@@ -16,7 +16,6 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/metrics"
-	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
@@ -383,7 +382,7 @@ func (s *Service) auditAsyncIn(parent context.Context, actx auditapp.AuditContex
 	if s.auditSvc == nil && s.auditRepo == nil {
 		return
 	}
-	safego.Go(s.logger, "ingest:quarantine-audit-log", func() {
+	s.background("ingest:quarantine-audit-log", func() {
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		defer cancel()
 		if err := s.writeIngestAuditLog(ctx, actx, event); err != nil {

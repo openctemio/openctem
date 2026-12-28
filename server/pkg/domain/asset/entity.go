@@ -54,8 +54,11 @@ type Asset struct {
 	findingSeverityCounts *FindingSeverityCounts
 	description           string
 	tags                  []string
-	tagChange             *tag.Change    // ChangeTags since load: written against the stored list
-	properties            map[string]any // All asset properties (merged metadata + properties)
+	tagChange             *tag.Change // ChangeTags since load: written against the stored list
+	// expected is what the stored row must still hold when this copy is
+	// written (ExpectStored).
+	expected   map[string]string
+	properties map[string]any // All asset properties (merged metadata + properties)
 
 	// External provider info
 	provider       Provider

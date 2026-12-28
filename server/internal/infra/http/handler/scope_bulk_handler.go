@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/app/scope"
+	"github.com/openctemio/openctem/server/internal/app/scopereach"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -31,6 +32,9 @@ type BulkCreateScopeTargetsRequest struct {
 	// MaxTier is the deepest probe every entry allows (t0, t1, t2);
 	// omitted: the organization's default.
 	MaxTier string `json:"max_tier" validate:"omitempty,oneof=t0 t1 t2"`
+	// SensorID names the sensor for the private addresses and ranges of the
+	// batch that no sensor reaches yet. Needs sensors:zones:write.
+	SensorID string `json:"sensor_id" validate:"omitempty,uuid"`
 }
 
 // BulkScopeTargetItem is one entry of a bulk add.
@@ -61,6 +65,8 @@ type BulkScopeTargetResult struct {
 	// DiscoveryLeftOff: the entry finds no further names, because the caller's
 	// data scope is limited; an administrator can turn discovery on.
 	DiscoveryLeftOff bool `json:"discovery_left_off,omitempty"`
+	// Sensor is the created entry's sensor state (as on the entry).
+	Sensor string `json:"sensor,omitempty" enums:"not_needed,missing,on_approval,too_wide,applied,failed"`
 }
 
 // BulkCreateScopeTargetsResponse lists every item's result and the counts.
@@ -96,6 +102,11 @@ func (h *ScopeHandler) BulkCreateTargets(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	sensorID, ok := h.chosenSensor(w, r, req.SensorID)
+	if !ok {
+		return
+	}
+
 	items := make([]scope.BulkTargetItem, 0, len(req.Items))
 	for _, it := range req.Items {
 		items = append(items, scope.BulkTargetItem{TargetType: it.TargetType, Pattern: it.Pattern})
@@ -116,6 +127,8 @@ func (h *ScopeHandler) BulkCreateTargets(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// The sensor first: scans that wait for these entries start with it.
+	states := h.bulkSensors(r, sensorID, outcomes)
 	out := BulkCreateScopeTargetsResponse{Results: make([]BulkScopeTargetResult, 0, len(outcomes))}
 	var started, swept bool
 	for _, o := range outcomes {
@@ -126,6 +139,7 @@ func (h *ScopeHandler) BulkCreateTargets(w http.ResponseWriter, r *http.Request)
 			res.TargetType, res.Pattern = o.Target.TargetType().String(), o.Target.Pattern()
 			res.NeedsFullAccess = o.NeedsFullAccess
 			res.DiscoveryLeftOff = o.DiscoveryLeftOff
+			res.Sensor = string(states[res.ID])
 			h.auditTarget(r, audit.ActionScopeTargetCreated, res.ID, nil, o.Target)
 			// The scans waiting for scope and a discovery sweep run once per
 			// tenant for the whole batch.
@@ -159,6 +173,27 @@ func (h *ScopeHandler) BulkCreateTargets(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// bulkSensors gives the created entries the chosen sensor, or without a
+// choice reads which of them no sensor reaches.
+func (h *ScopeHandler) bulkSensors(r *http.Request, sensorID *shared.ID, outcomes []scope.BulkTargetOutcome) map[string]scopereach.State {
+	created := make([]*scopedom.Target, 0, len(outcomes))
+	outs := make([]*ScopeTargetResponse, 0, len(outcomes))
+	for _, o := range outcomes {
+		if o.Err == nil {
+			created, outs = append(created, o.Target), append(outs, &ScopeTargetResponse{})
+		}
+	}
+	if sensorID != nil {
+		return h.chooseSensor(r, sensorID, created)
+	}
+	h.addSensorStates(r, outs, created)
+	states := make(map[string]scopereach.State, len(created))
+	for i, t := range created {
+		states[t.ID().String()] = scopereach.State(outs[i].Sensor)
+	}
+	return states
 }
 
 // bulkItemRefusal is the code and message of an item that was not added: the

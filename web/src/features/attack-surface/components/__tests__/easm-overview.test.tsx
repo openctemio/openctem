@@ -87,6 +87,17 @@ describe('EASMOverview', () => {
     )
   })
 
+  it('does not say "No open external risks" while no external asset is known', async () => {
+    api.get.mockResolvedValue({
+      ...summary,
+      surface: { total: 0, by_type: {}, exposed_services: 0 },
+      top_risks: [],
+    })
+    wrap(<EASMOverview />)
+    expect(await screen.findByText('No external assets yet')).toBeInTheDocument()
+    expect(screen.queryByText('No open external risks')).toBeNull()
+  })
+
   it('opens the monitoring settings in a drawer, not inline', async () => {
     api.get.mockResolvedValue(summary)
     wrap(<EASMOverview />)

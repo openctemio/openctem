@@ -210,6 +210,18 @@ next_attempt_at, last_attempt_at, last_error, message_id}` with status
   checks for an entry in status `dead`, which the per-channel path never
   sets, so it does not fire.
 
+**What a channel did not get.** A connection test says that the address and the
+credentials worked once, not that messages arrive. `GET /api/v1/integrations` and
+`GET /api/v1/integrations/notifications` therefore carry `undelivered` on a
+channel whose last delivery failed: `count` (messages it did not get since its
+last success, within the last 7 days, tried again or given up), `error` (worded
+as in the queue) and `last_at`. The next successful delivery clears it. Only
+callers who may read the queue get it (`integrations:manage` and
+`notifications:read`); when the queue cannot be read they get
+`delivery_unknown: true` instead. The console then shows "Messages not
+delivered" and counts the channel under "Needs attention". The queue's
+statistics have `retrying`: the pending entries whose last attempt failed.
+
 ### 2. Notification Events (Archive)
 
 The `notification_events` table stores **permanent audit trail**:
@@ -573,6 +585,13 @@ per-plan defaults. The e-mail notification channel's own alerts are not yet subj
   changelog; a receiver routes on the pair.
 - `idempotency_key` equals the `Idempotency-Key` header and stays the same
   across retries of one event, so a receiver can drop a duplicate.
+- An automation step that sends straight to one channel
+  (`notification_config.integration_id`) does not go through the outbox. Its
+  `event_type` is `workflow_notification`, its `idempotency_key` is
+  `automation-<uuid>`, the same for every sending of that step in that run,
+  and `finding_id` is the finding the run is about. `finding_id` is absent
+  when the run is not about exactly one finding, and in every other event.
+  The step has no `notification` object: `title` and `body` are its own text.
 - `occurred_at` is when the event was recorded; `timestamp` is when this
   attempt was sent.
 
@@ -618,7 +637,7 @@ Every generic webhook delivery carries the Standard Webhooks headers
 
 | Header | Value |
 |---|---|
-| `webhook-id` | the idempotency key (`outbox-<event id>`), the same on every retry and redelivery of the event; `msg_<uuid>` for a test delivery |
+| `webhook-id` | the idempotency key (`outbox-<event id>`, or `automation-<uuid>` for the message of an automation step), the same on every retry and redelivery of the event; `msg_<uuid>` for a test delivery |
 | `webhook-timestamp` | unix seconds when this attempt was sent |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256(key, id + "." + timestamp + "." + body)>`, one per valid secret, space separated |
 
@@ -862,7 +881,10 @@ Organization: Example Corp
 Each channel then escapes for its target, labels and the template's literal
 text included: Telegram HTML (`html.EscapeString`, URLs inside values
 defanged), Slack mrkdwn (`&`, `<`, `>`), Teams markdown links (`[`, `]`,
-`\`), `html/template` for e-mail. Golden files per provider
+`\`), `html/template` for e-mail. A message without a card (a test message, or
+the message step of an automation) is escaped the same way, and the addresses in
+its title, body and fields are defanged in chat and e-mail; the link field of the
+step is a button. Golden files per provider
 (`internal/infra/notifier/testdata/golden`) and an injection corpus
 (markup, mentions, disguised links, bidi overrides, braces inside values)
 cover every renderer.

@@ -23,6 +23,8 @@ interface ChainHopResponse {
   name: string
   asset_type: string
   exposure: string
+  /** Every known route to the asset uses this step. */
+  required?: boolean
 }
 
 interface ExposureChainResponse {
@@ -62,6 +64,8 @@ export interface ChainHop {
   name: string
   assetType: string
   exposure: string
+  /** Every known route to the asset uses this step; never set on the asset itself. */
+  required: boolean
 }
 
 export interface ExposureChain {
@@ -110,6 +114,7 @@ function transformResponse(data: ExposureChainsResponse): ExposureChains {
             name: h.name,
             assetType: h.asset_type,
             exposure: h.exposure,
+            required: h.required === true,
           })) ?? [],
         length: c.length,
         kevCount: c.kev_count,
@@ -135,9 +140,8 @@ async function fetchExposureChains(url: string): Promise<ExposureChains> {
 export function useExposureChains() {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
-  const canReadAssets = can(Permission.AssetsRead)
 
-  const shouldFetch = currentTenant && canReadAssets
+  const shouldFetch = currentTenant && can(Permission.AttackPathsRead)
 
   const key = shouldFetch ? '/api/v1/attack-surface/exposure-chains' : null
 

@@ -5,12 +5,14 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/aiquestion"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
@@ -18,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/domain/threatintel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -62,6 +65,14 @@ type OwnNames interface {
 // looks like a host is masked.
 func (s *MaskingService) SetOwnNames(o OwnNames) { s.ownNames = o }
 
+// KnownExploited reads the catalog of known exploited vulnerabilities.
+type KnownExploited interface {
+	GetByCVEID(ctx context.Context, cveID string) (*threatintel.KEVEntry, error)
+}
+
+// SetKnownExploited wires the catalog. Without it nothing is said about ransomware.
+func (s *MaskingService) SetKnownExploited(k KnownExploited) { s.exploited = k }
+
 // MaskingService reads and changes the masking policy and previews it.
 type MaskingService struct {
 	repo     tenant.AIMaskingRepository
@@ -80,6 +91,7 @@ type MaskingService struct {
 	evidenceStore tenant.AIEvidenceRepository
 	notifier      LooseningNotifier
 	ownNames      OwnNames
+	exploited     KnownExploited
 	log           *logger.Logger
 	now           func() time.Time
 }
@@ -328,6 +340,31 @@ func (s *MaskingService) AssetNames(ctx context.Context, tenantID shared.ID, f *
 	return a.Identifiers, nil
 }
 
+// InternetReach says whether the finding can be reached from the internet, with
+// its asset as it is now.
+func (s *MaskingService) InternetReach(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error) {
+	a, err := s.assetOf(ctx, tenantID, f)
+	if err != nil {
+		return vulnerability.InternetReach{State: vulnerability.InternetReachUnknown}, err
+	}
+	return aibundle.InternetReach(f, a), nil
+}
+
+// usedByRansomware: the catalog says so. A failed read leaves the fact out.
+func (s *MaskingService) usedByRansomware(ctx context.Context, f *vulnerability.Finding) bool {
+	if s.exploited == nil || !f.IsInKEV() || f.CVEID() == "" {
+		return false
+	}
+	e, err := s.exploited.GetByCVEID(ctx, f.CVEID())
+	if err != nil {
+		if !errors.Is(err, shared.ErrNotFound) {
+			s.log.Warn("known exploited vulnerability not read, ransomware use is left out", "error", err)
+		}
+		return false
+	}
+	return e != nil && e.HasRansomwareUse()
+}
+
 func (s *MaskingService) assetOf(ctx context.Context, tid shared.ID, f *vulnerability.Finding) (*aibundle.Asset, error) {
 	if s.assets == nil || f.AssetID().IsZero() {
 		return nil, nil //nolint:nilnil // no asset is no error
@@ -337,7 +374,7 @@ func (s *MaskingService) assetOf(ctx context.Context, tid shared.ID, f *vulnerab
 		return nil, fmt.Errorf("masking: asset name unavailable: %w", errOrMissing(err))
 	}
 	return &aibundle.Asset{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
-		Exposure: string(a.Exposure()), Identifiers: []string{a.Name()}}, nil
+		Exposure: string(a.Exposure()), Reached: a.IsInternetAccessible(), Identifiers: []string{a.Name()}}, nil
 }
 
 func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, policy aimask.Policy, key []byte) (aibundle.Input, error) {
@@ -352,6 +389,13 @@ func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vuln
 	ev, err := s.evidence.ForFinding(ctx, f, conn, ceiling, hosts)
 	if err != nil { // fail closed: the run is tried again
 		return aibundle.Input{}, err
+	}
+	if len(ev.Parts) == 0 {
+		n, err := s.evidence.CountRecorded(ctx, f)
+		if err != nil {
+			return aibundle.Input{}, err
+		}
+		ev.Recorded = &n
 	}
 	bin.Evidence = &ev
 	return bin, nil
@@ -373,10 +417,13 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 	if bin.Asset, err = s.assetOf(ctx, tid, f); err != nil {
 		return aibundle.Input{}, err
 	}
+	bin.Ransomware = s.usedByRansomware(ctx, f)
 	// The code of a secret finding goes to no model, so nothing in it is looked up.
 	secret := f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
-	if code := codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()); strings.TrimSpace(code) != "" && !secret && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
-		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
+	if secret || s.ownNames == nil || policy.Real || ceiling != aipolicy.ClassRestricted {
+		return bin, nil
+	}
+	if names := codeNames(f); len(names) > 0 {
 		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
 		switch {
 		case err != nil: // more is masked, nothing is lost
@@ -386,6 +433,17 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 		}
 	}
 	return bin, nil
+}
+
+// codeNames are the names in the lines of code a question can hold: the finding's own
+// and those of its data flow.
+func codeNames(f *vulnerability.Finding) []string {
+	names := aimask.CodeNames(aiprompt.CleanStored(codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()), f.FilePath()).Text, f.FilePath())
+	for _, c := range aiquestion.FlowOf(f).Code {
+		names = append(names, aimask.CodeNames(aiprompt.CleanStored(c.Text, c.File).Text, c.File)...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 func errOrMissing(err error) error {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
@@ -84,7 +85,7 @@ func (r *NotificationFactsRepository) Exposure(ctx context.Context, tenantID, ex
 	if err != nil {
 		return nil, fmt.Errorf("read exposure for notification: %w", err)
 	}
-	return &notifymsg.Facts{Title: title.String, Class: class.String,
+	return &notifymsg.Facts{Title: exposure.PublicTitle(exposure.EventType(class.String), title.String), Class: class.String,
 		AssetName: assetName.String, AssetType: assetType.String}, nil
 }
 

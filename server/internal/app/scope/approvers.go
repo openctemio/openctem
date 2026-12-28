@@ -84,7 +84,8 @@ type ApprovalStatus struct {
 	// Eligible approvers: everyone who may approve scope entries except the
 	// requester and those who already approved.
 	Eligible []scopedom.Approver
-	// NeedsFullAccess: only somebody with access to all assets can approve it.
+	// NeedsFullAccess: only somebody with access to all assets can approve it,
+	// or the viewer does not see everything it reaches and is told no more.
 	NeedsFullAccess bool
 	// SelfApprovalAvailable: the viewer may approve their own entry (they
 	// requested it, are an owner, hold the approval permission, and the
@@ -111,7 +112,16 @@ func (s *Service) ApprovalStatuses(ctx context.Context, tenantID shared.ID, targ
 	if err != nil {
 		return nil, fmt.Errorf("list scope approvers: %w", err)
 	}
-	full := s.approversNeedFullAccess(ctx, tenantID, pending)
+	// full is what viewer may know: also true where they miss an asset, or
+	// where there is none, so the two look the same. An owner misses nothing,
+	// so their own approval is decided on the real approvers.
+	full, reach := s.approversNeedFullAccess(ctx, tenantID, pending), make([]entryReach, len(pending))
+	for i, t := range pending {
+		reach[i] = targetReach(t)
+	}
+	for i, missing := range s.callerMissesSome(ctx, tenantID, reach) {
+		full[i] = full[i] || missing
+	}
 	able, err := s.approversByReach(ctx, tenantID, pending, full, all)
 	if err != nil {
 		return nil, err
@@ -244,7 +254,16 @@ func (s *Service) RemindApprovers(ctx context.Context, targetID, tenantID string
 	}
 	t.RestoreRemindedAt(&now)
 	n := s.notifyApprovers(ctx, t, "Reminder: scope entry awaiting your approval", true)
-	return t, n, nil
+	if n == 0 {
+		return t, 0, nil
+	}
+	// Told is the number the entry itself shows this person, not how many were
+	// reached: more would mean that somebody sees an asset they do not.
+	shown, err := s.ApprovalStatuses(ctx, t.TenantID(), []*scopedom.Target{t}, actor)
+	if err != nil {
+		return t, 0, nil //nolint:nilerr // the reminder is sent; only its number is unknown
+	}
+	return t, len(shown[t.ID().String()].Eligible), nil
 }
 
 // requestMessage is requestBody as a message code: the entry's values, the

@@ -5,6 +5,8 @@ import {
   humanize,
   paramFor,
   paramMeaning,
+  isEditableField,
+  onlyChoice,
   pickableFields,
   readFilters,
   valuesOf,
@@ -285,6 +287,15 @@ describe('pickableFields', () => {
     expect(all).not.toContain('asset_criticality')
     expect(all).not.toContain('asset_tag')
     expect(all).toContain('severity')
+  })
+
+  it('offers "AI took part", though a label id has no picker', () => {
+    const via: FieldContract = { name: 'via', type: 'string', ops: ['eq'] }
+    const all = pickableFields({ fields: [via] }, { canReadAssets: false })
+    expect(all.map((g) => [g.group, g.fields.map((f) => f.name)])).toEqual([['work', ['via']]])
+    expect(onlyChoice(via)).toEqual(['any'])
+    // One choice and no other operator: a chip has nothing to edit.
+    expect(isEditableField(via)).toBe(false)
   })
 
   it('groupOf places known fields and leaves unknown ones in other', () => {

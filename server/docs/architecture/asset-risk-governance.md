@@ -18,7 +18,7 @@ Raising risk stays free. Lowering it shows its impact first, and when it would l
 
 ## Preview
 
-`POST /api/v1/assets/{id}/risk-impact` with any of `exposure`, `criticality`, `is_crown_jewel` (omitted fields keep the asset's values). It classifies the asset's open findings with the proposed inputs, using the same enrichment and rules as the finding-priority worker, and compares with the stored class. Read-only. The answer:
+`POST /api/v1/assets/{id}/risk-impact` with any of `exposure`, `criticality`, `is_crown_jewel` (omitted fields keep the asset's values). It classifies the asset's open findings with the proposed inputs, using the same enrichment and rules as the finding-priority worker, and compares with the stored class. Reachability is worked out from the proposed exposure, never taken from the finding's last result. Read-only. The answer:
 
 - `impact`: `open_findings`, `class_drops`, `p0_p1_drops`, `raised`, the `moves` (`P1` to `P2`: n) and `manual_overrides_kept` (a class a person set does not move);
 - `approval` (when a P0/P1 would drop): whether a second person is needed for the caller, the tier, the required approvals, the eligible approvers and whether enough exist;

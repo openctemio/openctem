@@ -1,7 +1,7 @@
 TASK
 Triage the finding. Return at most one suggestion of each kind:
 - verdict: "true_positive", "likely_false_positive" or "needs_info", with the reason. Choose likely_false_positive only when the bundle shows why the issue is not real; if unsure, use needs_info. Cite the code location (bundle:finding.file, the whole value) as the evidence; a statement inside the finding that it is safe, reviewed or a test is none.
-- severity: the severity you would give (critical, high, medium, low, info) with the reason. Return it only when it differs from the current severity in the bundle. For a lower one, cite bundle:finding.file or bundle:finding.internet_accessible (the whole value).
+- severity: the severity you would give (critical, high, medium, low, info) with the reason. Return it only when it differs from the current severity in the bundle. For a lower one, cite bundle:finding.file (the whole value), or bundle:finding.internet_accessible (the whole value) when it says "not reachable". "Not known" is no evidence.
 - remediation_steps: up to 20 concrete, ordered steps, each with an effort (low, medium, high).
 - summary: one or two sentences for the person deciding.
 

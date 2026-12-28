@@ -11,7 +11,8 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { TriageStatusBadge } from './triage-status-badge'
-import { notFiledMessage, triageFailureMessage } from '../lib/messages'
+import { AnswerNotes } from './answer-notes'
+import { triageFailureMessage } from '../lib/messages'
 import {
   SEVERITY_BADGE_LIGHT,
   SEVERITY_TEXT_COLORS,
@@ -137,9 +138,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
 
         {result.answer && <AnswerBody answer={result.answer} />}
 
-        {result.notFiled && (
-          <p className="text-sm text-muted-foreground">{notFiledMessage(t, result.notFiled)}</p>
-        )}
+        <AnswerNotes result={result} />
 
         <Separator />
 

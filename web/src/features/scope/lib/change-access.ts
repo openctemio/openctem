@@ -30,7 +30,15 @@ export function correctionBlocked(t: Translate, item: Changeable): string | unde
  * Why an exclusion waits for somebody with access to all assets.
  * `hidden_address` is set for the person who asked for it.
  */
-export function exclusionWaitText(t: Translate, x: { hidden_address?: boolean }): string {
+export function exclusionWaitText(
+  t: Translate,
+  x: { hidden_address?: boolean; needs_confirm?: boolean }
+): string {
+  if (x.needs_confirm)
+    return t(
+      'scope.exclusion.waitsConfirm',
+      'Still waits: it may close critical findings, so a person has to confirm it. Scans still reach it until then.'
+    )
   return x.hidden_address
     ? t(
         'scope.exclusion.waitsHiddenAddress',

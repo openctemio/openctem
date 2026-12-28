@@ -156,7 +156,7 @@ func TestMCPUnknownArgumentIsRefused(t *testing.T) {
 	for i := range h.tools {
 		tool := h.tools[i]
 		text, isErr := callTool(t, h, wtUser, allToolPerms(h), tool.Name, `{"no_such_argument":"critical"}`)
-		if tool.Write || tool.Propose {
+		if tool.Write || tool.Propose || tool.OwnConnection {
 			continue // these need a connection; their arguments are read by the same function
 		}
 		if !isErr || !strings.Contains(text, mcpErrInvalidArgument) || !strings.Contains(text, "no_such_argument") {
@@ -200,8 +200,9 @@ func TestMCPSchemasNameEveryArgument(t *testing.T) {
 	args := map[string]any{
 		"list_findings": findingListArgs{}, "list_active_cves": activeCVEArgs{}, "list_assets": assetListArgs{},
 		"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
-		"list_campaign_findings": campaignFindingsArgs{}, "my_work": pageArgs{}, "list_retests": pageArgs{},
+		"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
 		"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
+		"report_fix": reportFixArgs{},
 	}
 	for _, tool := range h.tools {
 		a, ok := args[tool.Name]

@@ -83,7 +83,7 @@ vi.mock('@/features/credentials/api/use-credentials-api', () => ({
   }),
   useCredentialEnumsApi: () => ({ data: { source_types: ['data_breach', 'dark_web'] } }),
   useRelatedCredentialsApi: () => ({ data: [], isLoading: false, mutate: vi.fn() }),
-  useRevealCredentialApi: () => ({ trigger: vi.fn(), isMutating: false }),
+  revealCredential: vi.fn(),
   invalidateCredentialsCache: vi.fn(),
 }))
 vi.mock('@/lib/api/client', () => ({

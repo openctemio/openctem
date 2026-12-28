@@ -51,6 +51,10 @@ func (s storedEvidence) ForAI(_ context.Context, _ shared.ID, ids []shared.ID) (
 	return out, s.err
 }
 
+func (s storedEvidence) CountForAI(context.Context, shared.ID, shared.ID) (int, error) {
+	return 1, s.err
+}
+
 var ownEvidence = EvidenceInput{Connection: string(tenant.AIConnectionOwn), Provider: string(tenant.LLMProviderOpenAICompatible), BaseURL: ownURL, Version: confirmed.Version}
 
 func evidencePrompt(t *testing.T, s *MaskingService, tid shared.ID, f *vulnerability.Finding, conn tenant.AIConnection, class aipolicy.Class) string {
@@ -217,7 +221,12 @@ type countedSource struct{ reads int }
 
 func (c *countedSource) ForFinding(context.Context, *vulnerability.Finding, tenant.AIConnection, aipolicy.Class, []string) (aievidence.Evidence, error) {
 	c.reads++
-	return aievidence.Evidence{}, nil
+	return aievidence.Evidence{Parts: []aievidence.Part{{Field: aipolicy.FieldFindingOutput, Text: "x"}}}, nil
+}
+
+func (c *countedSource) CountRecorded(context.Context, *vulnerability.Finding) (int, error) {
+	c.reads++
+	return 4, nil
 }
 
 // The masker and the names of the asset need nothing of what was recorded.

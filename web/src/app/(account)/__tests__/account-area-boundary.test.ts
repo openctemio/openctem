@@ -4,7 +4,7 @@
  * so they render the same for a person with no organization and for one an
  * organization does not admit yet. A direct-import guard over the area's own
  * files: a page that needs organization data belongs in the organization's
- * settings ("Your membership"), not here.
+ * settings ("You in this organization"), not here.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'

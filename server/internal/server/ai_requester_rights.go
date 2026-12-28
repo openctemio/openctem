@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/openctemio/openctem/server/internal/app/automation"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -17,7 +18,10 @@ import (
 type aiRequesterRights struct {
 	auth      automation.StepAuthorizer
 	campaigns interface {
-		AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
+		AssertAIAnswer(ctx context.Context, tenantID, findingID shared.ID) error
+	}
+	access interface {
+		LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error)
 	}
 	findings interface {
 		GetByID(ctx context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error)
@@ -49,7 +53,7 @@ func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, find
 			return false, err
 		}
 	}
-	err := r.campaigns.AssertFindingCampaign(asPerson, tenantID, findingID)
+	err := r.campaigns.AssertAIAnswer(asPerson, tenantID, findingID)
 	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrNotFound) {
 		return false, nil
 	}
@@ -57,7 +61,9 @@ func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, find
 }
 
 // Holds implements the rights of an AI check: may the person start or continue
-// one now. Each finding is asked for by itself (MayTriage).
+// one now, and use AI. Each finding is asked for by itself (MayTriage), without
+// the list of who can use AI: a check stands still when its person has no AI, it
+// does not leave its findings out.
 func (r aiRequesterRights) Holds(ctx context.Context, tenantID, person shared.ID) (bool, error) {
 	for _, p := range []permission.Permission{permission.FindingsWrite, permission.AITriageTrigger} {
 		_, err := r.auth.AuthorizeStep(ctx, automation.StepAuthorization{TenantID: tenantID, PrincipalID: person, Permission: p})
@@ -68,7 +74,13 @@ func (r aiRequesterRights) Holds(ctx context.Context, tenantID, person shared.ID
 			return false, err
 		}
 	}
-	return true, nil
+	return r.UsesAI(ctx, tenantID, person)
+}
+
+// UsesAI implements aitriage.RequesterRights.
+func (r aiRequesterRights) UsesAI(ctx context.Context, tenant, person shared.ID) (bool, error) {
+	l, err := r.access.LevelOf(ctx, tenant, person)
+	return err == nil && l.Covers(aiaccess.Use), err
 }
 
 // aiPaused answers whether an administrator stopped the AI work: that of the

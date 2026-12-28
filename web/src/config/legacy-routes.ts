@@ -289,7 +289,7 @@ export const LEGACY_CI_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
 export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   { source: '/welcome', destination: '/account/organizations', permanent: true },
   // The per-organization personal pages read the organization's data, so they
-  // moved to the organization's settings, "Your membership".
+  // moved to the organization's settings, "You in this organization".
   { source: '/account/notifications', destination: '/settings/me/notifications', permanent: true },
   { source: '/account/activity', destination: '/settings/me/activity', permanent: true },
   {
@@ -297,6 +297,13 @@ export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/settings/me/connected-apps',
     permanent: true,
   },
+]
+
+/** Prioritization pages that were merged. */
+export const LEGACY_PRIORITIZATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
+  // Exposure chains and Attack paths became one page: the chains are its first
+  // page, the graph is the detail of one asset (?target=).
+  { source: '/exposure-chains', destination: '/attack-paths', permanent: true },
 ]
 
 /**
@@ -320,6 +327,7 @@ export const LEGACY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   ...LEGACY_DISCOVERY_ROUTE_REDIRECTS,
   ...LEGACY_ORPHAN_ROUTE_REDIRECTS,
   ...LEGACY_CI_ROUTE_REDIRECTS,
+  ...LEGACY_PRIORITIZATION_ROUTE_REDIRECTS,
   ...SECTION_PARENT_REDIRECTS,
 ]
 

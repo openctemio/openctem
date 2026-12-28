@@ -56,10 +56,10 @@ const (
 	ModePool    = "pool"
 )
 
-// AppliesTo values of a job's egress: a pool the organization set as its
-// default carries only public target addresses (internal targets never
-// pick up an external proxy by accident); a pool set on the sensor carries
-// all of them (a segment proxy).
+// AppliesTo values of a job's egress, and what a person says a pool carries
+// (Pool.Carries): public target addresses only, or all of them (the pool
+// leads into the organization's network, a segment proxy). A pool the
+// organization set as its default always carries public targets only.
 const (
 	AppliesPublic = "public"
 	AppliesAll    = "all"
@@ -77,6 +77,8 @@ var (
 	ErrPoolNameTaken        = shared.NewDomainError("PROXY_POOL_NAME_TAKEN", "a proxy pool with this name already exists", shared.ErrAlreadyExists)
 	ErrDefaultTaken         = shared.NewDomainError("PROXY_POOL_DEFAULT_EXISTS", "the organization already has a default proxy pool", shared.ErrAlreadyExists)
 	ErrPoolInUse            = shared.NewDomainError("PROXY_POOL_IN_USE", "sensors use this proxy pool; set their network path to another pool, Direct or Inherit first", shared.ErrConflict)
+	ErrReachUnanswered      = shared.NewDomainError("PROXY_POOL_REACH_UNANSWERED", "say where this proxy pool leads before a sensor uses it: set carries to public (out to the internet) or all (into your network)", shared.ErrConflict)
+	ErrReachConfirm         = shared.NewDomainError("PROXY_POOL_REACH_CONFIRM", "this pool also carries internal targets and a new proxy may be outside your network: send carries (public or all) with the list to say where the pool leads", shared.ErrConflict)
 	ErrTooManyPools         = shared.NewDomainError("TOO_MANY_PROXY_POOLS", fmt.Sprintf("an organization may define at most %d proxy pools", MaxPoolsPerTenant), shared.ErrValidation)
 	ErrEnabledNeedsEndpoint = shared.NewDomainError("PROXY_POOL_NEEDS_ENDPOINT", "add at least one proxy before enabling the pool: scans fail closed when an enabled pool has none", shared.ErrValidation)
 	ErrNoEncryption         = shared.NewDomainError("PROXY_CREDENTIALS_UNAVAILABLE", "proxy credentials cannot be stored: the server has no encryption key", shared.ErrValidation)
@@ -96,7 +98,16 @@ type Pool struct {
 	IsDefault   bool
 	Strategy    string
 	Revision    int
-	Endpoints   []*Endpoint // priority order; filled by the repository
+	// Carries is which targets the pool carries for a sensor it is named
+	// for: AppliesPublic or AppliesAll.
+	Carries string
+	// CarriesSetAt is when a person said it, nil while nobody has; the
+	// pool then works as Carries says all the same.
+	CarriesSetAt *time.Time
+	CarriesSetBy *shared.ID
+	answered     bool        // SetCarries was called on this value
+	changes      Changes     // what Update set on this value
+	Endpoints    []*Endpoint // priority order; filled by the repository
 	// AssignedSensors is how many sensors name the pool; filled by the
 	// repository.
 	AssignedSensors int
@@ -111,7 +122,7 @@ func NewPool(tenantID shared.ID, name, description, strategy string, enabled, is
 		return nil, fmt.Errorf("%w: tenant is required", shared.ErrValidation)
 	}
 	now := time.Now().UTC()
-	p := &Pool{ID: shared.NewID(), TenantID: tenantID, Enabled: enabled, IsDefault: isDefault, Revision: 1,
+	p := &Pool{ID: shared.NewID(), TenantID: tenantID, Enabled: enabled, IsDefault: isDefault, Revision: 1, Carries: AppliesPublic,
 		CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now}
 	if strategy == "" {
 		strategy = StrategySticky
@@ -131,6 +142,7 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 			return invalid("name must be 1 to %d characters", MaxNameLength)
 		}
 		p.Name = n
+		p.changes.Name = &n
 	}
 	if description != nil {
 		d := strings.TrimSpace(*description)
@@ -138,6 +150,7 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 			return invalid("description must be at most %d characters", MaxDescriptionLength)
 		}
 		p.Description = d
+		p.changes.Description = &d
 	}
 	if strategy != nil {
 		if *strategy != StrategySticky && *strategy != StrategyPriority {
@@ -146,17 +159,48 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 		if p.Strategy != "" && p.Strategy != *strategy {
 			p.Revision++
 		}
-		p.Strategy = *strategy
+		p.Strategy, p.changes.Strategy = *strategy, strategy
 	}
 	if enabled != nil {
-		p.Enabled = *enabled
+		p.Enabled, p.changes.Enabled = *enabled, enabled
 	}
 	if isDefault != nil {
-		p.IsDefault = *isDefault
+		p.IsDefault, p.changes.IsDefault = *isDefault, isDefault
 	}
 	p.UpdatedAt = time.Now().UTC()
 	return nil
 }
+
+// SetCarries records a person's answer to where the pool leads. The revision
+// moves only when the answer changes what the pool carries.
+func (p *Pool) SetCarries(carries string, by *shared.ID) error {
+	if carries != AppliesPublic && carries != AppliesAll {
+		return invalid("carries must be %q or %q", AppliesPublic, AppliesAll)
+	}
+	if p.Carries != carries {
+		p.Revision++
+	}
+	now := time.Now().UTC()
+	p.Carries, p.CarriesSetAt, p.CarriesSetBy, p.UpdatedAt = carries, &now, by, now
+	p.answered = true
+	return nil
+}
+
+// Changes is what Update set on a pool, nil for a field it left alone.
+type Changes struct {
+	Name, Description, Strategy *string
+	Enabled, IsDefault          *bool
+}
+
+// Changes returns what Update set on this value: only that is stored, so a
+// change to a pool read earlier never sets back another field changed
+// meanwhile.
+func (p *Pool) Changes() Changes { return p.changes }
+
+// CarriesAnswered reports whether SetCarries was called on this value: only
+// then is the answer stored, so another change to a pool read earlier never
+// sets back an answer given meanwhile.
+func (p *Pool) CarriesAnswered() bool { return p.answered }
 
 // Endpoint is one proxy of a pool.
 type Endpoint struct {

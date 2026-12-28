@@ -166,7 +166,7 @@ func TestExclusionKind_ClosingNeedsApproverAndReach(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tenant.String(), "approver"); err != nil {
+		if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tenant.String(), "approver", false); err != nil {
 			t.Fatal(err)
 		}
 		return e
@@ -219,7 +219,7 @@ func TestExclusionKind_ClosingNeedsApproverAndReach(t *testing.T) {
 		}
 		ds.ds = &shared.DataScope{TenantID: tenant}
 		defer func() { ds.ds = &shared.DataScope{TenantID: tenant, Unrestricted: true} }()
-		if _, err := svc.ActivateExclusion(ctx, e.ID().String(), tenant.String(), "u3"); !errors.Is(err, scope.ErrEntryNeedsFullAccess) {
+		if _, err := svc.ActivateExclusion(ctx, e.ID().String(), tenant.String(), "u3", false); !errors.Is(err, scope.ErrEntryNeedsFullAccess) {
 			t.Fatalf("err %v, want ErrEntryNeedsFullAccess", err)
 		}
 	})

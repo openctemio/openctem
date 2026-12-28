@@ -73,6 +73,18 @@ func (s *Service) checkCriticalClosures(ctx context.Context, tenantID shared.ID,
 	return nil
 }
 
+// checkTakesEffect is checkCriticalClosures for a stored exclusion that a
+// person puts into effect: the findings of what it matches may have changed
+// since it was requested or lifted.
+func (s *Service) checkTakesEffect(ctx context.Context, e *scopedom.Exclusion, confirmed bool) error {
+	if !closesOnceInEffect(e) {
+		return nil
+	}
+	return s.checkCriticalClosures(ctx, e.TenantID(), []BulkExclusionItem{
+		{ExclusionType: string(e.ExclusionType()), Pattern: e.Pattern()},
+	}, confirmed)
+}
+
 // checkBulkCriticalClosures is checkCriticalClosures for a bulk request that
 // closes findings (a closing kind, no end date), over its valid items, so
 // nothing is written before the caller confirmed.

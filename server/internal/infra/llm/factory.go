@@ -88,6 +88,9 @@ type Spec struct {
 	// when no stored key or header is in here; those are for the kind they were
 	// entered for.
 	FindFormat bool
+	// ModelsOnly lets a connection test (Check) read the names of the models and ask
+	// no question.
+	ModelsOnly bool
 }
 
 // SetPlatformSource wires the console's platform AI configuration.

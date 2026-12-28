@@ -2,6 +2,7 @@ package automation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -197,7 +199,7 @@ func (h *FindingActionHandler) addTags(ctx context.Context, input *ActionInput) 
 
 		// Merged with the tags as stored at write time (re-read on a lost
 		// race), so a concurrent tag change is kept.
-		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), tagStrings, nil)
+		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), tagStrings, nil, finding.TagsChangedBy{WorkflowID: input.WorkflowID.String()})
 		if err != nil {
 			return nil, fmt.Errorf("failed to add tags to finding: %w", err)
 		}
@@ -236,7 +238,7 @@ func (h *FindingActionHandler) removeTags(ctx context.Context, input *ActionInpu
 			"tags", tagStrings,
 		)
 
-		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), nil, tagStrings)
+		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), nil, tagStrings, finding.TagsChangedBy{WorkflowID: input.WorkflowID.String()})
 		if err != nil {
 			return nil, fmt.Errorf("failed to remove tags from finding: %w", err)
 		}
@@ -550,6 +552,9 @@ func NewAITriageActionHandler(aiTriageSvc *aitriage.AITriageService, log *logger
 	}
 }
 
+// heldAILimit: automations have asked about the finding often enough today.
+const heldAILimit = "ai_daily_limit"
+
 // Execute executes an AI triage action.
 func (h *AITriageActionHandler) Execute(ctx context.Context, input *ActionInput) (map[string]any, error) {
 	if input.ActionType != automationdom.ActionTypeTriggerAITriage {
@@ -590,7 +595,13 @@ func (h *AITriageActionHandler) triggerAITriage(ctx context.Context, input *Acti
 		FindingID:  findingID,
 		TriageType: triageType,
 		UserID:     nil, // System-triggered via workflow
+		// It counts by the person the step runs as.
+		Responsible: input.Principal,
+		Cause:       causeToStore(ctx),
 	})
+	if errors.Is(err, aitriagedom.ErrAutomationLimit) {
+		return map[string]any{"finding_id": findingID, "triggered": false, "held": true, "held_reason": heldAILimit}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to trigger AI triage: %w", err)
 	}

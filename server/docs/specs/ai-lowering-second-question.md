@@ -14,8 +14,8 @@ attention and wear down their care.
 
 - **R1.** A false positive or a lower severity is filed as a request only when it
   quotes evidence a tool or the platform made: the whole code location, or, for a
-  severity, that the finding is not reachable from the internet. The quote is
-  compared with the finding.
+  severity, the platform's answer that the finding is not reachable from the internet
+  ([when it says so](ai-reachability-facts.md)). The quote is compared with the finding.
 - **R2.** The model is then asked a second time, without title, description,
   comments or any other free text. It gets the tool when it is a known one, the
   CWE and CVE, the kind of place in the code (known folder words and the file

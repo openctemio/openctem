@@ -71,11 +71,38 @@ describe('globals.css page width rules', () => {
 
   it('stands a settings heading beside its rows only in a form page', () => {
     expect(css).toMatch(/\[data-page-width='form'\]\s*:is\(\[data-slot='settings-section'\]/)
-    expect(css).toContain('grid-template-columns: var(--page-form-aside) minmax(0, 1fr);')
+    // The rows fill the rest; past --page-form-rows the heading's column does.
+    expect(css.replace(/\s+/g, '')).toContain(
+      'grid-template-columns:minmax(var(--page-form-aside),1fr)minmax(0,var(--page-form-rows));'
+    )
+    expect(css).toContain("[data-rows='table']")
+    // The title and the first row's first line stand on one line.
+    expect(css).toContain('align-items: first baseline;')
+  })
+
+  it('gives no field a maximum width: its section, card or dialog owns the edges', () => {
+    // One global cap (40rem) ended every field of a form at another place than
+    // the section's rows and buttons (owner 2026-12-26).
+    const capped = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, sel]) =>
+        /\b(input|select|textarea|combobox)\b/.test(sel.replace(/\/\*[\s\S]*?\*\//g, ''))
+      )
+      .filter(([, , body]) => /max-width:(?!\s*(?:100%|none))/.test(body))
+      .map(([, sel]) => sel.trim())
+    expect(capped).toEqual([])
   })
 })
 
 describe('no page sets its own width', () => {
+  it('no labelled field carries a cap (a short value takes w-field-short on its control)', () => {
+    const offenders = sources.flatMap(({ file, text }) =>
+      [
+        ...text.matchAll(/<(?:SettingsField|FormField)\b[^>]*?\bclassName="[^"]*\bmax-w-[^"]*"/g),
+      ].map((m) => `${file}: ${m[0].replace(/\s+/g, ' ')}`)
+    )
+    expect(offenders).toEqual([])
+  })
+
   it('no PageStack carries a max-width or a centring of its own', () => {
     const offenders = sources.flatMap(({ file, text }) =>
       [...text.matchAll(/<PageStack[^>]*className="[^"]*\b(max-w-|mx-auto)/g)].map(

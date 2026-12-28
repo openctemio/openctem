@@ -40,6 +40,13 @@ const (
 	lowerLaneEvery = 5
 )
 
+// MaxAutomationAsks is how often a day automations may ask about one finding. A
+// person can always ask.
+const MaxAutomationAsks = 3
+
+// ErrAutomationLimit: automations have asked often enough about a finding today.
+var ErrAutomationLimit = fmt.Errorf("%w: automations have asked the AI about this finding %d times today", shared.ErrConflict, MaxAutomationAsks)
+
 // QueueFullError refuses a request that would pass a limit. Nothing of it was
 // queued.
 type QueueFullError struct {
@@ -207,6 +214,9 @@ type QueuedRun struct {
 	Run     shared.ID
 	// Joined: the run was there already.
 	Joined bool
+	// AIAgentOnIt: an AI agent somebody connected checks the finding, so nothing
+	// was queued. Run is empty.
+	AIAgentOnIt bool
 }
 
 // ClaimedRun is a run a worker holds. Claim numbers it: what an earlier holder
@@ -218,6 +228,12 @@ type ClaimedRun struct {
 	Failed int
 	// Automatic: a policy asked for it, so it runs without a person too.
 	Automatic bool
+	// Responsible is the person an automation's run counts by. Zero: a person
+	// asked, or automatic triage did, which counts by whoever turned it on.
+	Responsible shared.ID
+	// Cause is the automation step that asked, as the automations wrote it. Its
+	// event carries it, so that no automation starts itself. Empty: none did.
+	Cause string
 	// Check: it is a question of an AI check. Its answer changes nothing by itself.
 	Check bool
 }
@@ -248,6 +264,8 @@ const (
 	WaitProviderAway = "provider_away"
 	WaitBudget       = "budget_exhausted"
 	WaitPaused       = "paused"
+	// WaitNoAIAccess: nobody who waits for it can use AI.
+	WaitNoAIAccess = "no_ai_access"
 )
 
 // Queue is the store of the waiting runs.
@@ -257,8 +275,11 @@ type Queue interface {
 	// joined.
 	Ask(ctx context.Context, tenant, person shared.ID, requests []QueueRequest) ([]QueuedRun, error)
 	// AskAutomatic queues a finding for automatic triage, or finds the run it has.
-	// Without room it is marked, to be queued later (zero run).
-	AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration) (run shared.ID, err error)
+	// Without room it is marked, to be queued later (zero run). responsible is the
+	// person behind an automation, zero for automatic triage; cause is the step of
+	// it (ClaimedRun.Cause). ErrAutomationLimit: automations have asked about the
+	// finding MaxAutomationAsks times today.
+	AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration, responsible shared.ID, cause string) (run shared.ID, err error)
 	// Marked lists marked findings of organizations with room, at most as many as
 	// each has room for: highest severity first, then oldest.
 	Marked(ctx context.Context, limit int) ([]MarkedFinding, error)
@@ -270,6 +291,8 @@ type Queue interface {
 	Renew(ctx context.Context, c ClaimedRun) (bool, error)
 	// PutBack returns a claimed run to the queue. failed counts a try in vain.
 	PutBack(ctx context.Context, c ClaimedRun, after time.Duration, reason string, failed bool) error
+	// WakeHeld lets the organization's runs that wait for this reason start now.
+	WakeHeld(ctx context.Context, tenant shared.ID, reason string) error
 	// Connections lists the connections with a run that may start now.
 	Connections(ctx context.Context) ([]QueuedConnection, error)
 	// Unassigned lists waiting runs from before the queue, Assign gives them
@@ -280,8 +303,8 @@ type Queue interface {
 	People(ctx context.Context, c ClaimedRun) ([]shared.ID, error)
 	Keep(ctx context.Context, c ClaimedRun, people []shared.ID) error
 	// ReturnDead puts runs whose worker died back, and ends those that were run
-	// MaxClaims times. It returns the ended ones.
-	ReturnDead(ctx context.Context) (ended []ClaimedRun, err error)
+	// MaxClaims times. It returns both.
+	ReturnDead(ctx context.Context) (ended, back []ClaimedRun, err error)
 	// Withdraw takes the person's request back while the run waits. Without
 	// anybody left the run ends. shared.ErrNotFound: they have no request;
 	// ErrRunStarted: too late.
@@ -308,7 +331,11 @@ type Queue interface {
 }
 
 // MarkedFinding is a finding automatic triage covers that found no room.
-type MarkedFinding struct{ Tenant, Finding shared.ID }
+type MarkedFinding struct {
+	Tenant, Finding, Responsible shared.ID
+	// Cause: see ClaimedRun.
+	Cause string
+}
 
 // RunState is a run that waits or runs.
 type RunState struct {

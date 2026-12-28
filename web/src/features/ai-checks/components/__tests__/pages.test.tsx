@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { aiCheck, groupView, item } from '../../__tests__/fixtures'
+import readyActions from '../../__tests__/ready-actions.json'
 import type { AICheck, CheckAction, GroupView, NoFalsePositive } from '../../types'
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -37,6 +38,10 @@ vi.mock('@/hooks/use-list-params', async () => {
         page: 1,
         perPage: 25,
         pagination: { pageIndex: 0, pageSize: 25 },
+        q: '',
+        searchTerm: '',
+        setSearch: vi.fn(),
+        reset: vi.fn(),
         setPagination: vi.fn(),
         setFilter: (k: string, v: string) => set((f) => ({ ...f, [k]: v })),
       }
@@ -114,10 +119,17 @@ describe('being there', () => {
   })
 })
 
+/** The address of one group of what a person asked. */
+const questions = (group: string) =>
+  `/api/v1/findings/ai-triage/requests?group=${group}&page=1&per_page=25`
+
 describe('the list of AI work with nothing in it', () => {
   const list = '/api/v1/findings/ai-checks?page=1&per_page=25'
-  const open = (config: object | (() => never), rows: object[] = []) => {
+  const none = { needs_look: 0, working: 0, finished: 0 }
+  const open = (config: object | (() => never), access?: object, rows: object[] = []) => {
     serve({
+      ...(access ? { '/api/v1/me/ai-access': access } : {}),
+      [questions('needs_look')]: { data: [], counts: none, total: 0, page: 1, per_page: 25 },
       [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
       '/api/v1/findings/ai-triage/config': config,
     })
@@ -129,6 +141,13 @@ describe('the list of AI work with nothing in it', () => {
     open({ is_enabled: true })
     expect(await screen.findByText('No work given yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open findings' })).toHaveAttribute('href', '/findings')
+  })
+
+  it('not on the list of who can use AI: says whom to ask', async () => {
+    open({ is_enabled: true, your_role: 'none' }, { role: 'none', ask: ['An Example'] })
+    expect(await screen.findByText('You cannot use AI yet')).toBeInTheDocument()
+    expect(screen.getByText('Ask one of them for it: An Example.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open findings' })).toBeNull()
   })
 
   it('AI not ready: an administrator is led to the AI settings', async () => {
@@ -160,7 +179,8 @@ describe('the list of AI work with nothing in it', () => {
   })
 
   it('work given before AI was turned off stays in the list', async () => {
-    open(off, [
+    search = 'tab=checks'
+    open(off, undefined, [
       { id: 'c1', state: 'done', created_at: '2026-12-24T10:00:00Z', started_by_name: 'An' },
     ])
     expect((await screen.findAllByText('An')).length).toBeGreaterThan(0)
@@ -181,6 +201,12 @@ describe('giving work to the AI', () => {
       level: 'prepare',
     })
     expect(push).toHaveBeenCalledWith('/ai-work/c9')
+  })
+
+  it('a list that stopped counting reads "10,000+", and the server decides whether it fits', () => {
+    open({ kind: 'filter', filter: {}, total: 10_000, totalCapped: true })
+    expect(screen.getByRole('dialog')).toHaveTextContent(/10[,.]000\+/)
+    expect(button(/Next/)).toBeEnabled()
   })
 
   it('does not send more findings than one piece of work takes', () => {
@@ -227,6 +253,21 @@ describe('the page of one piece of work', () => {
     )
   })
 
+  // What the server answers the runner of a ready check without a limit; a
+  // server test holds the file to it.
+  it('ready without a limit: the field has the suggestion and the work can start', async () => {
+    page({
+      state: 'ready',
+      limit_tokens: 0,
+      estimate: { questions: 900, tokens: 138_479, measured: false, fits: false },
+      actions: readyActions as CheckAction[],
+    })
+    expect(await screen.findByLabelText('Stop when this many tokens are used')).toHaveValue(
+      '167,000'
+    )
+    expect(button('Try 50 findings first')).toBeEnabled()
+  })
+
   it('shows no button the server does not allow', async () => {
     page({ state: 'running', actions: [] })
     await screen.findByText(/Findings done/)
@@ -247,7 +288,9 @@ describe('the page of one piece of work', () => {
   it('a wait that ends by itself has nothing to press but the end', async () => {
     page({ held: 'budget', actions: ['cancel'] })
     await screen.findByTestId('ai-check-notice')
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['End the work'])
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'More actions',
+    ])
   })
 
   it.each(['provider', 'model_away'] as const)(
@@ -285,23 +328,29 @@ describe('the page of one piece of work', () => {
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
   })
 
-  // Below 640 px a header button with an icon is a square, so the title keeps its row.
-  it('on a phone only the main action keeps its words', async () => {
-    page({ held: 'provider', actions: ['reactivate', 'cancel'] })
-    for (const name of ['End the work', 'Try now']) {
-      expect((await screen.findByRole('button', { name })).querySelector('svg')).not.toBeNull()
+  // A header button shows only its icon on a phone, so what a person presses
+  // stands under the header in words, and ending waits behind "More actions".
+  it('says in words what can be pressed, at every width', async () => {
+    page({ held: 'provider', actions: ['suspend', 'reactivate', 'cancel'] })
+    const header = (await screen.findByRole('button', { name: 'More actions' })).closest(
+      '[data-slot="page-header"]'
+    ) as HTMLElement
+    for (const name of ['Pause', 'Try now']) {
+      const pressed = screen.getByRole('button', { name })
+      expect(header).not.toContainElement(pressed)
+      expect(pressed.querySelector('svg')).toBeNull()
     }
-    expect(
-      screen.getByRole('link', { name: 'Open the AI settings' }).querySelector('svg')
-    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'End the work' })).toBeNull()
   })
 
   it('ending asks first', async () => {
     page({ actions: ['cancel'] })
     post.mockResolvedValue(aiCheck({ state: 'stopped' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'End the work' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'End the work' }))
     expect(post).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Its answers so far stay.')
     await userEvent.click(within(dialog).getByRole('button', { name: 'End the work' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${base}/cancel`, {}))
   })
@@ -588,6 +637,14 @@ describe('what the AI cannot call a false positive', () => {
     await waitFor(() => expect(post).toHaveBeenCalled())
     await waitFor(() => expect(button('Try 50 findings first')).toBeEnabled())
     expect(screen.queryByTestId('ai-check-remade')).toBeNull()
+  })
+})
+
+describe('the header of a work', () => {
+  it('gives the zone of its hours by name', async () => {
+    serve({ [base]: aiCheck({ hours: { from: '19:00', to: '07:00', zone: 'Asia/Ho_Chi_Minh' } }) })
+    show(<AICheckPage id="c1" />)
+    expect(await screen.findByText(/Works from 19:00 to 07:00, GMT\+7\./)).toBeInTheDocument()
   })
 })
 

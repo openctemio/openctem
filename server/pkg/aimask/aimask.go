@@ -174,6 +174,25 @@ func New(runKey []byte, p Policy) (*Masker, error) {
 // Policy returns the masker's policy.
 func (m *Masker) Policy() Policy { return m.policy }
 
+// Masked names the kinds of value the policy replaces, for people to read. It never
+// names a term of the organization.
+func (p Policy) Masked() []string {
+	out := []string{}
+	for _, k := range []struct {
+		name string
+		on   bool
+	}{
+		{"hosts", p.Hosts && !p.Real}, {"ips", p.IPs && !p.Real}, {"emails", p.Emails && !p.Real},
+		{"users", p.Users && !p.Real}, {"url_params", p.URLParams && !p.Real}, {"orgs", p.Orgs && !p.Real},
+		{"tickets", p.Tickets && !p.Real}, {"secrets", !p.Real || !p.RealSecrets},
+	} {
+		if k.on {
+			out = append(out, k.name)
+		}
+	}
+	return out
+}
+
 // enabled reports whether the policy masks a class.
 func (m *Masker) enabled(c Class) bool {
 	switch c {

@@ -48,6 +48,8 @@ Stored in `tenant_ai_settings.autonomy` (JSON, `version: 1`); `NULL` reads as th
 
 - Pausing and lowering a limit need no recent sign-in: one click in an incident. Audited
   `ai_autonomy.paused` (high) and `ai_autonomy.updated` (medium).
+- Pause and Resume in the console store the saved limits with the new state. A limit that is typed and not
+  saved stays in the form until it is saved or discarded.
 - Resuming, raising a limit or making it unlimited is a loosening: a recent sign-in
   (`403 STEP_UP_REQUIRED` otherwise), audited `ai_autonomy.resumed` / `ai_autonomy.updated` as
   critical, and every owner and administrator is told.

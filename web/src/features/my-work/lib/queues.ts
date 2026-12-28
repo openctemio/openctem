@@ -42,7 +42,8 @@ export const NEEDS_TRIAGE_VIEW = 'needs_triage'
 export const FINDING_QUEUE_SORT: Record<FindingQueueTab, string> = {
   // The remediation owner works by deadline: the nearest SLA first.
   assigned: 'sla_deadline,priority_class,-created_at',
-  team: 'priority_class,severity,-created_at',
+  // The order of the findings list, so "View all" goes on where the queue stops.
+  team: 'priority_class,severity,open_sla_deadline,-created_at',
   expiring: 'acceptance_expires_at',
 }
 

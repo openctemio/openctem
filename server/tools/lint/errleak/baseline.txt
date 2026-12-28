@@ -34,7 +34,6 @@ echo internal/infra/http/handler/admin_legal_handler.go:AdminLegalHandler.Update
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Create 2
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 1
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.SetSSOEnforcement 1
-echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestAlertWebhook 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestPlatformAI 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.writeSettingError 5
 echo internal/infra/http/handler/admin_scan_policy_handler.go:AdminScanPolicyHandler.writeErr 1
@@ -168,14 +167,13 @@ echo internal/infra/http/handler/toolcategory_handler.go:ToolCategoryHandler.Upd
 echo internal/infra/http/handler/user_dashboard_handler.go:UserDashboardHandler.handleError 3
 echo internal/infra/http/handler/verification_checklist_handler.go:VerificationChecklistHandler.writeError 1
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.GetFindingStats 1
-echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.checkBulkGuard 3
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.handleServiceError 2
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.writeApprovalRefusal 1
 echo internal/infra/http/handler/workflow_handler.go:WorkflowHandler.handleServiceError 2
 echo internal/infra/http/handler/workflow_version_handler.go:WorkflowHandler.writePublishResult 1
 echo internal/infra/http/middleware/campaign_rbac.go:RequireCampaignWritable 1
 id-message internal/infra/http/handler/tenant_handler.go:TenantHandler.Create 1
-raw-json internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 5
+raw-json internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 3
 raw-json internal/infra/http/handler/tenant_handler.go:writeToggleErrorJSON 1
 status internal/app/automation/executor.go:WorkflowExecutor.executeNode 1
 status internal/app/automation/executor.go:WorkflowExecutor.finalizeRun 1

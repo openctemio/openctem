@@ -1,7 +1,19 @@
 # In-product assistant
 
-Status: the answer service, its limits and the product help are shipped, off by
-default for every organization. The panel in the web console follows.
+Status: shipped, off by default for every organization.
+
+In the web console a round button in the lower right corner opens a window that
+floats above the page (a sheet from below on a phone). `/me/bootstrap` says
+whether the person may ask, so a page load sends no request for the assistant.
+While AI or the assistant is not set up, a member gets no button; `offer_setup`
+gives it to an administrator who may set it up, unless one saved it as off.
+Who is not on [the list of who can use AI](../specs/ai-access-list.md) gets no
+button either (`no_ai_access`), administrators included. The list is read again
+before each call of the model, and one that cannot be read refuses.
+The code loads when the window is first opened. The window belongs to the shell:
+it stays from page to page, and closing it keeps the conversation and lets an
+answer finish. Only Stop ends an answer. What the window shows and does is in
+[the specification](../specs/in-product-assistant.md) (R17, R20 to R29).
 
 A signed-in person asks questions about their organization's data (findings,
 assets, scope, campaigns, vulnerabilities, remediation, scans, sensors, their
@@ -25,6 +37,9 @@ more.** This is a security floor, not a setting.
   calls refuses the next one, and a revoked session ends the answer.
 - The assistant uses the tenant session only. Platform console powers are never
   reachable from it, and an API key or MCP connection cannot call it.
+- The person must be on the [list of who can use AI](authorization-matrix.md#who-can-use-ai),
+  asked with every message and while an answer is written. Who left it still reads,
+  stops and deletes their own conversations.
 - Read tools only. A tool that changes data or files a request is not part of
   the assistant's tool set.
 
@@ -80,7 +95,7 @@ person's own request, as server-sent events. There is no job and no worker.
 | `step` | the model is working |
 | `tool` | a tool ran: its name, how many rows it read, or a refusal code |
 | `answer` | the checked answer (`AssistantMessageResponse`) |
-| `error` | a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `unreadable_reply`, `internal` |
+| `error` | `counted`, and a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `no_ai_access`, `budget`, `provider_error`, `provider_refused`, `model_not_available`, `unreadable_reply`, `internal` |
 | `done` | the end |
 
 The service (`internal/app/assistant`) holds no repository of findings or
@@ -107,11 +122,21 @@ and an unchecked link or citation must never appear, not even for a moment.
   provider and model alike. If it cannot be read, nothing is sent. A name in the
   question that no pattern recognizes and no result has named yet is sent as
   typed.
+- What the person has open: a record's type and id, or the filters of the list
+  without typed text. It is stored with the question (`ai_assistant_messages.page`),
+  and an earlier question goes to the model with its own, so "and this one?" is
+  understood after the person moved on.
 - Every result, and every earlier answer, inside a tag whose name is random for
   this answer. `<` cannot appear in the data, so no stored text can close it.
 
 ### What is done with the answer
 
+- The model may list up to five records under its answer, each with one line of
+  reason. Only records read in this answer stay; title, severity, asset and due
+  date are the record's own. A reason goes through every check of the text.
+- The model is told which areas the person's permissions close, by name, never by
+  what the organization has. If the question needs one, the product says which
+  permission is missing; the model's own words are not used.
 - A link exists only as a citation `[[type:id]]` of a record read in this
   answer. The server builds its address from the type and id. Markdown links,
   images and HTML from the model are removed, an address in the text becomes its
@@ -121,6 +146,12 @@ and an unchecked link or citation must never appear, not even for a moment.
   and no link but the citations.
 - Every number must appear in a result or the question; otherwise the answer
   is marked (`unchecked_numbers`).
+- Where the number comes from a findings list the console can show, its filter
+  stands under the answer as chips and a link opens the page. The link says what
+  the page would otherwise assume (open ones, without checks), and is left out
+  when the page would show another number. Taking a chip away asks
+  `GET /findings` again from the browser as the person: no model runs, nothing is
+  stored and no question is counted.
 - When a read held only part of what matches, or the lists' default left
   findings out, the answer is marked (`part_of_data`, `left_out`).
 - A record the text names without citing is added to the citations. All are
@@ -177,7 +208,8 @@ built from. Rebuild it with each release.
 ## Audit and metrics
 
 - `assistant.tool_called` for each tool call, `assistant.question_asked` for
-  each question (how it ended, provider, model, tokens, tools). Never the
+  each question: the person, the agent (`assistant`), the connection
+  (`platform` or `own`), provider, model, tokens, tools, how it ended. Never the
   question, the answer or a result.
 - `openctem_assistant_questions_total{status}` and
   `openctem_assistant_unchecked_numbers_total`.

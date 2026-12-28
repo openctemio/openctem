@@ -6,15 +6,18 @@ the credential of the request. Nobody can leave it out, choose it or remove it.
 Code: `pkg/domain/vialabel` (the label), `internal/infra/postgres/via_label.go` (hands it to the database),
 migrations `via_labels` and the files after it (table, columns, triggers, indexes).
 
-> Shipped: the label in the database and in the audit log; in the API, with a filter; in the audit and findings exports.
-> Planned: showing it in the console and in notifications.
+> Shipped: the label in the database and in the audit log; in the API, with a filter; in the audit and findings exports;
+> in the console on the history and comments of a finding, with the filter "AI took part"
+> ([spec](../specs/via-in-history.md)).
+> Planned: showing it on approvals, tasks and scans, and in notifications.
 
 ## Who gets a label
 
 | Request | Kind | Person | Agent |
 |---|---|---|---|
 | An application a person connected over MCP | `connected` | that person | the application's name, and its publisher when its client id is a web address |
-| The built-in AI agent | `ai_agent` | none | the AI agent's name |
+| The built-in AI agent, a person gave it the work | `ai_agent` | that person | the AI agent's name |
+| The built-in AI agent, ran by itself (a schedule, an event, a rule) | `ai_agent`, `automatic` | who answered for it at that time; none for a team | the AI agent's name |
 | An API key | `api_key` | the key's owner, if any | the key's name |
 | A person in the console, a scanner, a job | none | | |
 
@@ -68,6 +71,9 @@ schema by a test. No code runs such a query; a statement that writes and returns
   order differs between databases. It does not matter as long as every labeled table has its own key to `tenants` with
   `ON DELETE CASCADE`: then all of them go before any key to a label is checked.
 
+The person on the label of a request an AI agent made does not approve that request, unless the agent ran by itself. The
+approval policy reads this from the label (`APPROVAL_BY_GIVER`), so no request field can change it.
+
 These rules protect against mistakes and against the application's own code paths. They do not protect against somebody
 who administers the database.
 
@@ -83,7 +89,13 @@ Rows written before the upgrade have no label.
 
 ## Reading it
 
-The API returns the label as `via` on the record: `{id, kind, name, publisher, verified, suggested, person, former_member}`.
+The API returns the label as `via` on the record: `{id, kind, name, publisher, verified, suggested, automatic, person,
+former_member}`.
+
+- **The name of that time.** A person is shown under the name they had when the record was written. `user_former_names` keeps
+  the name a rename replaced; a trigger on `users` fills it and empties it when the account is erased. A page reads the
+  former names of its people with one query ([spec](../specs/via-person-and-names.md)).
+- **Ran by itself.** With `automatic` the person answers for the agent and did nothing: the agent comes first.
 
 - **Always read with the viewer.** `vialabel.Reader` takes who reads. The client of a pentest campaign gets no label on
   what they read as the client (the finding, its timeline, comments, retests and requests, and tasks that hold it),

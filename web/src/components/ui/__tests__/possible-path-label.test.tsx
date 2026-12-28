@@ -9,7 +9,7 @@ describe('PossiblePathLabel', () => {
     const badge = label.closest('[data-slot="possible-path"]')
     expect(badge).not.toBeNull()
     expect(badge?.getAttribute('title')).toMatch(
-      /No check has shown that an attacker can follow it/
+      /Nobody has checked that an attacker can follow it/
     )
     expect(badge?.textContent).toMatch(/asset relationships and open findings/)
   })

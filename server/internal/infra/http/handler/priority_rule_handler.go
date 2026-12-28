@@ -87,6 +87,13 @@ type priorityRuleDryRunner interface {
 		cap int,
 		sampleSize int,
 	) (appfinding.DryRunResult, error)
+	DryRunRuleEdit(
+		ctx context.Context,
+		tenantID shared.ID,
+		draft *vulnerability.PriorityOverrideRule,
+		cap int,
+		sampleSize int,
+	) (appfinding.DryRunResult, error)
 }
 
 // NewPriorityRuleHandler creates a new handler.
@@ -439,6 +446,30 @@ type dryRunSampleResponse struct {
 	WouldBeClass string `json:"would_be_class"`
 }
 
+// editDraft gives a draft the identity of the organization's saved rule: its
+// id, its age and, unless the edit changes it, its order.
+func (h *PriorityRuleHandler) editDraft(ctx context.Context, tenantID shared.ID, rawID string, order *int, draft *vulnerability.PriorityOverrideRule) (*vulnerability.PriorityOverrideRule, error) {
+	id, err := shared.IDFromString(rawID)
+	if err != nil {
+		return nil, shared.ErrNotFound
+	}
+	data := vulnerability.PriorityOverrideRuleData{
+		ID: id, TenantID: tenantID, Name: draft.Name(), PriorityClass: draft.PriorityClass(), Conditions: draft.Conditions(), IsActive: true,
+	}
+	err = h.db.QueryRowContext(ctx, `SELECT COALESCE(evaluation_order, 0), created_at FROM priority_override_rules WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), id.String()).Scan(&data.EvaluationOrder, &data.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, shared.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if order != nil {
+		data.EvaluationOrder = *order
+	}
+	return vulnerability.ReconstitutePriorityOverrideRule(data), nil
+}
+
 // DryRun evaluates a DRAFT (possibly unsaved) priority rule against the tenant's
 // OPEN findings using the real classification engine (platform floors and the
 // attribution cap included), returning an exact match count over the whole
@@ -471,6 +502,9 @@ func (h *PriorityRuleHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Conditions    []vulnerability.RuleCondition `json:"conditions"`
 		PriorityClass string                        `json:"priority_class"`
+		// An edit of a saved rule: the run then compares with the rule in force.
+		RuleID          string `json:"rule_id"`
+		EvaluationOrder *int   `json:"evaluation_order"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -505,7 +539,15 @@ func (h *PriorityRuleHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.dryRunner.DryRunRule(r.Context(), tid, draft, 0, 0)
+	run := h.dryRunner.DryRunRule
+	if req.RuleID != "" {
+		if draft, err = h.editDraft(r.Context(), tid, req.RuleID, req.EvaluationOrder, draft); err != nil {
+			apierror.WriteServiceError(w, h.logger, err, "Priority rule")
+			return
+		}
+		run = h.dryRunner.DryRunRuleEdit
+	}
+	result, err := run(r.Context(), tid, draft, 0, 0)
 	if err != nil {
 		h.logger.Error("priority rule dry-run", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
@@ -528,6 +570,7 @@ func (h *PriorityRuleHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 		"open_findings":         result.OpenFindings,
 		"matched":               result.Matched,
 		"changed":               result.Changed,
+		"released":              result.Released,
 		"floored":               result.Floored,
 		"capped":                result.Capped,
 		"cap":                   result.Cap,

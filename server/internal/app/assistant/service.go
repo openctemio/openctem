@@ -9,10 +9,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -63,6 +65,7 @@ var (
 	ErrOff       = errors.New("assistant: turned off for the organization")
 	ErrAIOff     = errors.New("assistant: AI is off for the organization")
 	ErrNoModel   = errors.New("assistant: no AI model is set up")
+	ErrNoAccess  = errors.New("assistant: the person is not on the list of who can use AI")
 	ErrBudget    = errors.New("assistant: the organization's monthly AI budget is used up")
 	ErrRunning   = errors.New("assistant: an answer is already being written in this conversation")
 	ErrBusy      = errors.New("assistant: too many answers are being written")
@@ -103,6 +106,11 @@ type Budget interface {
 	Record(ctx context.Context, tenantID shared.ID, tokens int) error
 }
 
+// Access is the list of who can use AI (*aiaccess.Service).
+type Access interface {
+	Require(ctx context.Context, tenant, person shared.ID, need aiaccessdom.Level) error
+}
+
 // RunStore counts questions and tracks running answers across instances.
 type RunStore interface {
 	// Take counts question id of the person against both limits (0 =
@@ -126,6 +134,7 @@ type Deps struct {
 	Repo      assistantdom.Repository
 	Settings  SettingsReader
 	Config    AIConfigReader
+	Access    Access
 	Providers ProviderSource
 	Maskers   MaskerSource
 	Budget    Budget
@@ -143,6 +152,8 @@ type Service struct {
 	now func() time.Time
 	// runTimeout is RunTimeout; tests shorten it.
 	runTimeout time.Duration
+	// callTimeout bounds one model call; tests shorten it too.
+	callTimeout time.Duration
 
 	mu    sync.Mutex
 	open  map[string]int
@@ -155,44 +166,89 @@ func NewService(d Deps) *Service {
 		d.Log = logger.NewNop()
 	}
 	d.Log = d.Log.With("service", "assistant")
-	return &Service{d: d, now: time.Now, runTimeout: RunTimeout, open: map[string]int{}}
+	return &Service{d: d, now: time.Now, runTimeout: RunTimeout, callTimeout: callTimeout, open: map[string]int{}}
 }
 
 // Status says whether the person can ask, and why not.
 type Status struct {
 	Enabled bool
-	// Reason is empty when enabled: assistant_off, ai_off, no_model, budget.
+	// Reason is empty when enabled: assistant_off, ai_off, no_model,
+	// no_ai_access, budget.
 	Reason string
+	// ResetsAt is when the used up budget starts again (reason budget).
+	ResetsAt *time.Time
+	// Declined: an administrator saved the assistant as off, so setting it up
+	// is not offered again.
+	Declined bool
 }
 
 // Reasons of a status.
 const (
-	ReasonOff     = "assistant_off"
-	ReasonAIOff   = "ai_off"
-	ReasonNoModel = "no_model"
-	ReasonBudget  = "budget"
+	ReasonOff      = "assistant_off"
+	ReasonAIOff    = "ai_off"
+	ReasonNoModel  = "no_model"
+	ReasonNoAccess = "no_ai_access"
+	ReasonBudget   = "budget"
 )
 
-// Status reports whether the assistant can answer for the organization.
-func (s *Service) Status(ctx context.Context, tenantID string) (Status, error) {
-	_, err := s.ready(ctx, tenantID)
+// Status reports whether the assistant can answer the person.
+func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
+	tenantID := c.TenantID
+	_, err := s.ready(ctx, c)
 	switch {
 	case err == nil:
 		return Status{Enabled: true}, nil
 	case errors.Is(err, ErrOff):
-		return Status{Reason: ReasonOff}, nil
+		return s.declined(ctx, tenantID, Status{Reason: ReasonOff})
 	case errors.Is(err, ErrAIOff):
-		return Status{Reason: ReasonAIOff}, nil
+		return s.declined(ctx, tenantID, Status{Reason: ReasonAIOff})
 	case errors.Is(err, ErrNoModel):
 		return Status{Reason: ReasonNoModel}, nil
+	case errors.Is(err, ErrNoAccess):
+		return Status{Reason: ReasonNoAccess}, nil
 	case errors.Is(err, ErrBudget):
-		return Status{Reason: ReasonBudget}, nil
+		st := Status{Reason: ReasonBudget}
+		if cfg, cerr := s.d.Config.GetAIConfig(ctx, tenantID); cerr == nil {
+			st.ResetsAt = cfg.BudgetResetsAt
+		}
+		return st, nil
 	}
 	return Status{}, err
 }
 
-// ready reads the settings and refuses when the assistant cannot answer.
-func (s *Service) ready(ctx context.Context, tenantID string) (assistantdom.Settings, error) {
+// declined says whether an administrator chose off, or nobody chose yet.
+func (s *Service) declined(ctx context.Context, tenantID string, st Status) (Status, error) {
+	set, err := s.d.Settings.Assistant(ctx, tenantID)
+	if err != nil {
+		return Status{}, err
+	}
+	st.Declined = !set.Enabled && set.UpdatedAt != nil
+	return st, nil
+}
+
+// allowed refuses who is not on the list of who can use AI now (ErrNoAccess).
+// SECURITY: a list that is not there or cannot be read refuses as well.
+func (s *Service) allowed(ctx context.Context, c Caller) error {
+	if s.d.Access == nil {
+		return errNoList
+	}
+	tenant, person, err := c.ids()
+	if err != nil {
+		return err
+	}
+	err = s.d.Access.Require(ctx, tenant, person, aiaccessdom.Use)
+	if errors.Is(err, aiaccess.ErrRequired) {
+		return ErrNoAccess
+	}
+	return err
+}
+
+var errNoList = errors.New("assistant: the list of who can use AI is not available")
+
+// ready reads the settings and refuses when the assistant cannot answer the
+// person.
+func (s *Service) ready(ctx context.Context, c Caller) (assistantdom.Settings, error) {
+	tenantID := c.TenantID
 	cfg, err := s.d.Config.GetAIConfig(ctx, tenantID)
 	if err != nil {
 		return assistantdom.Settings{}, err
@@ -207,14 +263,16 @@ func (s *Service) ready(ctx context.Context, tenantID string) (assistantdom.Sett
 	if !set.Enabled {
 		return assistantdom.Settings{}, ErrOff
 	}
-	switch cfg.Reason {
-	case "":
-		return set, nil
-	case aitriage.ConfigReasonBudgetExhausted:
-		return assistantdom.Settings{}, ErrBudget
-	default:
+	if cfg.Reason != "" && cfg.Reason != aitriage.ConfigReasonBudgetExhausted {
 		return assistantdom.Settings{}, ErrNoModel
 	}
+	if err := s.allowed(ctx, c); err != nil {
+		return assistantdom.Settings{}, err
+	}
+	if cfg.Reason != "" {
+		return assistantdom.Settings{}, ErrBudget
+	}
+	return set, nil
 }
 
 // ceiling is the most sensitive class this run may send. Restricted data goes
@@ -235,6 +293,9 @@ func ceiling(set assistantdom.Settings, own bool) aipolicy.Class {
 type Page struct {
 	Type string
 	ID   string
+	// Filter is the open findings list's filter, checked by the list's parser and
+	// without any text the person typed ("severity=critical,high; state=open").
+	Filter string
 }
 
 // pageTypes are the pages that hold one record.
@@ -244,9 +305,16 @@ var pageTypes = map[string]bool{
 
 func (p Page) text() (string, error) {
 	if p.Type == "" {
+		if p.Filter != "" {
+			page := "the findings list, filtered by " + p.Filter
+			if utf8.RuneCountInString(page) > assistantdom.MaxPageRunes {
+				return "", fmt.Errorf("%w: the page's filter is too long", shared.ErrValidation)
+			}
+			return page, nil
+		}
 		return "", nil
 	}
-	if !pageTypes[p.Type] || !validRef(Ref(p)) {
+	if !pageTypes[p.Type] || !validRef(Ref{Type: p.Type, ID: p.ID}) {
 		return "", fmt.Errorf("%w: unknown page", shared.ErrValidation)
 	}
 	return p.Type + " " + p.ID, nil
@@ -263,20 +331,23 @@ func (s *Service) StartConversation(ctx context.Context, c Caller, question stri
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.ready(ctx, c.TenantID)
-	if err != nil {
+	if _, err := s.ready(ctx, c); err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()
 	conv := &assistantdom.Conversation{
 		ID: shared.NewID(), TenantID: tid, UserID: uid, Title: assistantdom.CleanTitle(question),
-		CreatedAt: now, UpdatedAt: now, ExpiresAt: expiry(now, set),
+		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(emptyRetention),
 	}
 	if err := s.d.Repo.CreateConversation(ctx, conv); err != nil {
 		return nil, err
 	}
 	return conv, nil
 }
+
+// emptyRetention is how long a conversation without a question is kept; the
+// first question gives it the organization's retention.
+const emptyRetention = time.Hour
 
 func expiry(now time.Time, set assistantdom.Settings) time.Time {
 	return now.AddDate(0, 0, set.RetentionDays)

@@ -52,6 +52,8 @@ const FAILURES: Record<string, string> = {
   requester_gone: 'Nobody who asked for this can still change the finding, so it was not analyzed.',
   canceled: 'The request was canceled.',
   joined_other_run: 'Another analysis of this finding answered this request.',
+  ai_agent_on_it:
+    'An AI agent is checking this finding now. The finding shows which one and who gave it.',
   answer_cut:
     'The AI’s answer was cut off before it was complete, so nothing was kept. Try again, or use another model.',
   model_not_available:
@@ -79,6 +81,8 @@ const REQUEST_ERRORS: Record<string, string> = {
     'AI is not set up on this installation. A platform administrator sets up the AI provider in the console.',
   AI_OWN_PROVIDER_NOT_ALLOWED:
     'The platform does not allow organizations to use their own AI provider. An organization administrator switches the AI source to the platform in Settings > AI.',
+  AI_ACCESS_REQUIRED:
+    'You are no longer on the list of people who can use AI. Ask an administrator of your organization.',
   AI_POLICY_RESTRICTED: FAILURES.ai_policy_restricted,
   AI_USE_CASE_OFF:
     'AI triage is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.',
@@ -87,6 +91,9 @@ const REQUEST_ERRORS: Record<string, string> = {
     'You already have as many requests waiting as one person may have. Wait for some of them, then try again.',
   AI_QUEUE_FULL_ORG:
     'Your organization already has as many requests waiting as it may have. Try again later.',
+  AI_AGENT_ON_IT: FAILURES.ai_agent_on_it,
+  AI_REPEAT_LIMIT:
+    'The AI was asked again about this finding three times today, and nothing has changed. The last answer still holds.',
   RATE_LIMIT_EXCEEDED: 'Too many AI triage requests. Wait a minute and try again.',
 }
 
@@ -115,4 +122,23 @@ export function notFiledMessage(
 ): string {
   const text = reason && Object.hasOwn(NOT_FILED, reason) ? NOT_FILED[reason] : ''
   return text && t(`findings.aiTriage.notFiled.${reason}`, text)
+}
+
+const LOWER_SEVERITY: Record<string, string> = {
+  known_exploited:
+    'The AI proposes a lower severity, but the vulnerability is known to be exploited. A person decides.',
+  internet_reachable:
+    'The AI proposes a lower severity, but the finding can be reached from the internet. A person decides.',
+  both: 'The AI proposes a lower severity, but the vulnerability is known to be exploited and the finding can be reached from the internet. A person decides.',
+}
+
+/** Why a proposed lower severity waits for a person; '' when there is nothing to say. */
+export function lowerSeverityMessage(
+  t: (key: string, fallback: string) => string,
+  why: string[] | undefined
+): string {
+  const known = (why ?? []).filter((w) => w === 'known_exploited' || w === 'internet_reachable')
+  if (known.length === 0) return ''
+  const key = known.length > 1 ? 'both' : known[0]
+  return t(`findings.aiTriage.lowerSeverity.${key}`, LOWER_SEVERITY[key])
 }

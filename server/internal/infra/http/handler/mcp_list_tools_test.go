@@ -126,6 +126,19 @@ func TestMCP_ListFindingsFilters(t *testing.T) {
 	}
 }
 
+// A total that stopped counting is never handed over as if it were exact.
+func TestMCP_ListFindingsCappedTotal(t *testing.T) {
+	out, _ := toolPayload(t, newTestMCP(&fakeFindingReader{listTotal: 10000, listCapped: true}), "list_findings", `{}`)
+	note, _ := out["total_note"].(string)
+	if out["total"] != float64(10000) || out["total_capped"] != true || !strings.Contains(note, "more than 10,000") {
+		t.Errorf("capped total: total %v, total_capped %v, note %q", out["total"], out["total_capped"], note)
+	}
+	out, _ = toolPayload(t, newTestMCP(&fakeFindingReader{listTotal: 10000}), "list_findings", `{}`)
+	if out["total_capped"] != nil || out["total_note"] != nil {
+		t.Errorf("an exact 10,000 is marked as capped: %v", out)
+	}
+}
+
 func TestMCP_ListActiveCVEsPaging(t *testing.T) {
 	fr := &fakeFindingReader{}
 	out, refused := toolPayload(t, newTestMCP(fr), "list_active_cves", `{"page":3,"limit":10}`)

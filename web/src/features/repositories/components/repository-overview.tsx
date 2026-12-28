@@ -1,5 +1,6 @@
 'use client'
 
+import type { RiskScan } from '@/features/shared/lib/risk-scan'
 import type { ReactNode } from 'react'
 import { AlertTriangle, CheckCircle, GitBranch, History, Play } from 'lucide-react'
 import Link from '@/components/link'
@@ -41,6 +42,8 @@ export interface RepositoryOverviewProps {
   id: string
   name: string
   riskScore: number
+  /** What stands behind a score of 0. */
+  riskScan: RiskScan
   /** Absent when nobody named one. */
   defaultBranch?: string
   lastScannedAt?: string
@@ -57,6 +60,7 @@ export function RepositoryOverview({
   id,
   name,
   riskScore,
+  riskScan,
   defaultBranch,
   lastScannedAt,
   branchesEnabled,
@@ -185,7 +189,7 @@ export function RepositoryOverview({
   items.push({
     key: 'risk',
     label: t('assets.overview2.riskScore', 'Risk score'),
-    value: <RiskScoreBadge score={riskScore} size="lg" />,
+    value: <RiskScoreBadge score={riskScore} scan={riskScan} size="lg" />,
   })
 
   return (
@@ -218,7 +222,9 @@ export function RepositoryOverview({
                 {gap && (
                   <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                     <GitBranch className="h-3.5 w-3.5 shrink-0" />
-                    <BreakText>{gap}</BreakText>
+                    <span className="min-w-0">
+                      <BreakText>{gap}</BreakText>
+                    </span>
                   </p>
                 )}
               </div>

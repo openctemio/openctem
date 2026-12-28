@@ -23,7 +23,8 @@ vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', name: 'ORG' } }),
 }))
 vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'u-me' }) }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -38,6 +39,8 @@ const wrap = (ui: ReactNode) =>
 beforeEach(() => {
   api.get.mockReset()
   api.post.mockReset()
+  toast.success.mockReset()
+  toast.warning.mockReset()
   api.get.mockImplementation(async (url: string) => {
     if (url === '/api/v1/rule-suggestions/scope-exclusion')
       return {
@@ -115,5 +118,32 @@ describe('ScopeExclusionDialog, URL of a whole site', () => {
     await type('https://app.example.com/admin')
     await waitFor(() => expect(api.post).toHaveBeenCalled())
     expect(screen.queryByTestId('exclusion-site-targets')).toBeNull()
+  })
+})
+
+describe('ScopeExclusionDialog, waiting for approval', () => {
+  it('says it is not out of scope yet, that scans can still reach it, and who can approve', async () => {
+    api.post.mockResolvedValue({
+      status: 'pending',
+      approval: {
+        eligible_approver_count: 5,
+        eligible_approvers: ['Ann', 'Ben', 'Cam', 'Dan', 'Eve'].map((name) => ({ name })),
+      },
+    })
+    const user = userEvent.setup()
+    wrap(
+      <ScopeExclusionDialog
+        open
+        onOpenChange={() => {}}
+        initial={{ pattern: 'shop.example.org', kind: 'do_not_scan', reason: 'Fragile' }}
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /exclusion|out of scope/i }))
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+    expect(toast.warning).toHaveBeenCalledWith('Not in effect yet: shop.example.org', {
+      description:
+        'Scans can still reach it until somebody approves. Can approve: Ann, Ben, Cam and 2 more.',
+    })
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })

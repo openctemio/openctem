@@ -38,6 +38,34 @@ var ErrAutoTriageUnavailable = fmt.Errorf("%w: automatic triage policy store not
 // without the check.
 var ErrStepUpUnavailable = errors.New("step-up re-authentication is not available")
 
+// ErrNeedsAI: the person who widens automatic triage cannot use AI. It counts by
+// them, so nothing would be sent.
+var ErrNeedsAI = fmt.Errorf("%w: only somebody who can use AI may turn automatic triage on or widen it", shared.ErrForbidden)
+
+// SetAIUsers wires who can use AI (docs/specs/ai-access-list.md). Without it
+// nobody can, so automatic triage cannot be widened.
+func (s *Service) SetAIUsers(may func(ctx context.Context, tenantID, person shared.ID) (bool, error)) {
+	s.usesAI = may
+}
+
+// autoTriageBy says who automatic triage counts by after a save: the person who
+// saves when they can use AI, else whoever it counted by.
+func (s *Service) autoTriageBy(ctx context.Context, tid shared.ID, actorID, before string, loosened bool) (string, error) {
+	uses := false
+	if person, err := shared.IDFromString(actorID); err == nil && s.usesAI != nil {
+		if uses, err = s.usesAI(ctx, tid, person); err != nil {
+			return "", err
+		}
+	}
+	switch {
+	case uses:
+		return actorID, nil
+	case loosened:
+		return "", ErrNeedsAI
+	}
+	return before, nil
+}
+
 // SetStepUpGate wires the recent re-authentication asked for a loosening.
 // Without it every loosening is refused (ErrStepUpUnavailable).
 func (s *Service) SetStepUpGate(g shared.RecentAuthGate) { s.stepUp = g }
@@ -119,6 +147,9 @@ func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant
 		if err := s.requireLooseningStepUp(ctx, actx.ActorID); err != nil {
 			return AutoTriageView{}, err
 		}
+	}
+	if next.By, err = s.autoTriageBy(ctx, tid, actx.ActorID, before.By, loosened); err != nil {
+		return AutoTriageView{}, err
 	}
 	if err := store.SaveAutoTriagePolicy(ctx, tid, next); err != nil {
 		return AutoTriageView{}, err

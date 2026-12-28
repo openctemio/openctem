@@ -39,6 +39,7 @@
   "help.reportSecurity": "Report a security vulnerability",
   "help.sendFeedback": "Send feedback or request a feature",
   "help.shortcut.add-filter": "Add a filter (findings and assets lists)",
+  "help.shortcut.ask": "Ask about your data or the product",
   "help.shortcut.clear-selection": "Clear the selected rows",
   "help.shortcut.command-palette": "Search pages and settings",
   "help.shortcut.create-asset": "Add asset",

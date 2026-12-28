@@ -230,6 +230,32 @@ func (s *Service) approversNeedFullAccess(ctx context.Context, tenantID shared.I
 	return out
 }
 
+// callerMissesSome reports for each entry whether the caller cannot be shown to
+// see everything it reaches. What such a caller is told about its approvers must
+// be the same whether or not a hidden asset is behind it, so only people with
+// access to all assets are named to them. Who may really approve is decided
+// again when an approval is given.
+func (s *Service) callerMissesSome(ctx context.Context, tenantID shared.ID, reach []entryReach) []bool {
+	out := make([]bool, len(reach))
+	if len(reach) == 0 {
+		return out
+	}
+	asked := make([]entryReach, len(reach))
+	for i, r := range reach {
+		// Having requested an entry gives no access to what it reaches.
+		r.createdBy, r.pending = "", false
+		asked[i] = r
+	}
+	access, err := s.changeAccess(ctx, tenantID, asked)
+	if err != nil {
+		s.logger.Warn("scope entry approval: caller", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+	}
+	for i := range out {
+		out[i] = err != nil || access[i] != ChangeAll
+	}
+	return out
+}
+
 // approversByReach answers for each target who of all may approve it: the
 // people who see everything it reaches, and for a program entry the owners
 // among them, because others may not know a private program. A target that

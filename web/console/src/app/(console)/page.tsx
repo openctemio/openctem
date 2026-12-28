@@ -24,9 +24,15 @@ import { buildHealthTiles } from '@console/features/admin-console/lib/installati
 import { useAdminOperations } from '@console/features/admin-console/api/use-admin-operations'
 import { useAdminSystem } from '@console/features/admin-console/api/use-admin-system'
 import {
+  useAlertDestinations,
+  useLeakedClearFields,
+} from '@console/features/admin-console/api/use-platform-settings'
+import {
+  buildAlertAttention,
   buildAttention,
   buildFeedAttention,
   buildJobAttention,
+  buildLeakedFieldsAttention,
   buildSystemAttention,
   mergeAttention,
 } from '@console/features/admin-console/lib/attention'
@@ -41,6 +47,8 @@ export default function AdminOverviewPage() {
   const system = useAdminSystem()
   const freshness = useFeedFreshness()
   const operations = useAdminOperations()
+  const leakedFields = useLeakedClearFields()
+  const alertDestinations = useAlertDestinations()
   const o = overview.data
   const sys = system.data
 
@@ -50,9 +58,11 @@ export default function AdminOverviewPage() {
         o ? buildAttention(o, admin) : [],
         sys ? buildSystemAttention(sys) : [],
         buildFeedAttention(freshness.data),
-        buildJobAttention(operations.data?.controllers)
+        buildJobAttention(operations.data?.controllers),
+        buildLeakedFieldsAttention(leakedFields.data),
+        buildAlertAttention(alertDestinations.data)
       ),
-    [o, sys, admin, freshness.data, operations.data]
+    [o, sys, admin, freshness.data, operations.data, leakedFields.data, alertDestinations.data]
   )
 
   const health = useMemo(() => (o && sys ? buildHealthTiles(o, sys) : []), [o, sys])

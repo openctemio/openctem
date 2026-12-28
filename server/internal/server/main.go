@@ -16,6 +16,7 @@ import (
 
 	accessrequestapp "github.com/openctemio/openctem/server/internal/app/accessrequest"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
@@ -354,6 +355,7 @@ func run() int {
 	// Warn about connected Jira integrations without their own webhook
 	// secret: their inbound deliveries are refused until one is set.
 	warnJiraIntegrationsWithoutSecret(ctx, db.DB, log)
+	warnAIAutomationsRefused(ctx, db.DB, log)
 	// Warn when the API connects as the owner of the audit tables: the
 	// database then cannot keep its credentials from changing audit history.
 	warnAPIRoleOwnsAuditLog(ctx, db.DB, log)
@@ -369,12 +371,13 @@ func run() int {
 		log.Error("failed to initialize email services", "error", err)
 		return 1
 	}
+	services.initAlertDestinations(cfg, repos, log)
 	// Console setting changes are told to every administrator (e-mail and
 	// the alert webhook).
-	services.SettingRecorder.SetNotifier(newAdminNotifier(cfg, repos, services, log))
+	services.SettingRecorder.SetNotifier(adminNotifier(services))
 	// A first-party tool reporting a type its descriptor does not declare is
 	// told to the platform administrators, once per tool, type and version a day.
-	if n := newAdminNotifier(cfg, repos, services, log); n != nil && services.Ingest != nil {
+	if n := adminNotifier(services); n != nil && services.Ingest != nil {
 		services.Ingest.SetMismatchNotifier(n)
 	}
 
@@ -502,7 +505,7 @@ func run() int {
 		services.AccessRequest.SetUserLookup(repos.User)
 		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
-	wireSignupEvents(services, repos, redisClient, cfg, log)
+	wireSignupEvents(services, repos, redisClient, log)
 
 	// ==========================================================================
 	// Handlers
@@ -565,11 +568,7 @@ func run() int {
 		bridge := websocket.NewRedisBridge(redisClient.Client(), services.WebSocketHub, &websocket.BridgeConfig{
 			Logger: log,
 		})
-		go func() {
-			if err := bridge.Start(wsCtx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("websocket bridge stopped with error", "error", err)
-			}
-		}()
+		go bridge.Run(wsCtx, 0)
 		log.Info("websocket redis bridge started")
 	}
 	if services.ModuleChangeBus != nil {
@@ -711,6 +710,9 @@ func run() int {
 				log.Info("leaked credential fingerprints keyed per organization",
 					"rekeyed", rep.Rekeyed, "unrecomputable", rep.Unrecomputable)
 			}
+			logLeakedClearFields(ctx, func(ctx context.Context) (leakedsecretpolicy.ClearFields, error) {
+				return postgres.CountLeakedClearFields(ctx, db.DB)
+			}, leakedClearFieldsCountLimit, log)
 		}()
 
 		// Request/responses recorded before they went through the evidence
@@ -847,7 +849,11 @@ func run() int {
 		}
 	}
 	stopInternalAPI(internalAPI, log)
-	if err := server.Shutdown(shutdownCtx); err != nil {
+	err = server.Shutdown(shutdownCtx)
+	// Nothing sends results any more: let their audit events and totals reach the
+	// database, which closes when this function returns.
+	services.Ingest.StopBackground(shutdownCtx)
+	if err != nil {
 		log.Error("shutdown error", "error", err)
 		return 1
 	}

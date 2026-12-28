@@ -33,7 +33,9 @@ func (r *keepRepo) InsertForFingerprints(_ context.Context, _ shared.ID, by map[
 }
 
 const (
-	hashedPIN = "4711"
+	// Short enough to guess. The letters keep it from turning up by chance in
+	// the time or a hash of the record: four digits alone once did.
+	hashedPIN = "pin-zq-4711"
 	toolHash  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 

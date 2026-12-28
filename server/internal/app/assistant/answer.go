@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 )
 
 // turn is one reply of the model: a tool call or the answer.
@@ -13,6 +16,25 @@ type turn struct {
 	Tool   string          `json:"tool"`
 	Args   json.RawMessage `json:"args"`
 	Answer *string         `json:"answer"`
+	// Records are the rows under the answer; Closed is the area the question
+	// needs and the person may not read.
+	Records json.RawMessage `json:"records"`
+	Closed  string          `json:"closed"`
+}
+
+// modelRow is a row as the model writes it.
+type modelRow struct {
+	Ref string `json:"ref"`
+	Why string `json:"why"`
+}
+
+// rows are the readable rows of t: a broken list costs the rows, not the answer.
+func (t turn) rows() []modelRow {
+	var out []modelRow
+	if json.Unmarshal(t.Records, &out) != nil {
+		return nil
+	}
+	return out
 }
 
 var errBadTurn = errors.New("assistant: the reply is not a tool call or an answer")
@@ -28,8 +50,10 @@ func parseTurn(content string) (turn, error) {
 	if err := json.NewDecoder(strings.NewReader(content[start:])).Decode(&t); err != nil {
 		return turn{}, errBadTurn
 	}
-	t.Tool = strings.TrimSpace(t.Tool)
+	t.Tool, t.Closed = strings.TrimSpace(t.Tool), strings.TrimSpace(t.Closed)
 	switch {
+	case t.Closed != "" && t.Tool == "" && t.Answer == nil:
+		return t, nil
 	case t.Answer != nil && strings.TrimSpace(*t.Answer) != "" && t.Tool == "":
 		return t, nil
 	case t.Tool != "" && t.Answer == nil:
@@ -66,7 +90,19 @@ type checked struct {
 	content          string
 	refs             []Ref
 	uncheckedNumbers bool
+	rows             []row
 }
+
+// row is a record listed under an answer, with the model's reason, cleaned.
+type row struct {
+	ref Ref
+	why string
+}
+
+const (
+	maxRows     = 5
+	maxWhyRunes = 200
+)
 
 // inert makes sure no Markdown renderer finds an image, a link or HTML in
 // text, whatever the removals before it missed: the characters that open one
@@ -120,9 +156,7 @@ func marksApart(text string) string {
 // question. A record the text names without citing is added to the citations,
 // so losing access to it later also hides the answer.
 func checkAnswer(answer, question string, s *seen) checked {
-	text := strings.ReplaceAll(strings.ReplaceAll(answer, "\r\n", "\n"), "\r", "\n")
-	text = htmlTagRE.ReplaceAllString(text, "")
-	text = refLink.ReplaceAllString(text, "")
+	text := withoutMarkup(answer)
 
 	var refs []Ref
 	have := map[Ref]bool{}
@@ -160,15 +194,95 @@ func checkAnswer(answer, question string, s *seen) checked {
 			keep(r)
 		}
 	}
+	return checked{content: text, refs: refs, uncheckedNumbers: s.unchecked(prose, question)}
+}
+
+// withoutMarkup drops HTML and link definitions.
+func withoutMarkup(text string) string {
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	return refLink.ReplaceAllString(htmlTagRE.ReplaceAllString(text, ""), "")
+}
+
+// unchecked reports a figure in prose that is in no result and not in the
+// question.
+func (s *seen) unchecked(prose, question string) bool {
 	asked := newSeen()
 	asked.addNumbers(question)
-	unchecked := false
 	for _, n := range numberRE.FindAllString(skipNumbers.ReplaceAllString(prose, " "), -1) {
-		c := canonicalNumber(n)
-		if !s.numbers[c] && !asked.numbers[c] {
-			unchecked = true
-			break
+		if c := canonicalNumber(n); !s.numbers[c] && !asked.numbers[c] {
+			return true
 		}
 	}
-	return checked{content: text, refs: refs, uncheckedNumbers: unchecked}
+	return false
+}
+
+// checkRows keeps the first rows whose record was read, each record once. The
+// reason goes through the checks of the text: one plain line, no link, no
+// citation, its figures checked. refs are the rows' records and any other record
+// a reason names.
+func checkRows(rows []modelRow, question string, s *seen) (out []row, extra checked) {
+	have := map[Ref]bool{}
+	keep := func(r Ref) {
+		if !have[r] {
+			have[r] = true
+			extra.refs = append(extra.refs, r)
+		}
+	}
+	var named []string
+	for _, mr := range rows {
+		typ, id, _ := strings.Cut(strings.Trim(strings.TrimSpace(mr.Ref), "[]"), ":")
+		r := Ref{Type: typ, ID: id}
+		if r.Type == RefVulnerability {
+			r.ID = strings.ToUpper(r.ID)
+		}
+		if _, read := s.names[r]; !read || have[r] {
+			continue
+		}
+		if len(out) == maxRows {
+			break
+		}
+		keep(r)
+		why := mdLinkRE.ReplaceAllString(citeRE.ReplaceAllString(withoutMarkup(mr.Why), " "), "$1")
+		why = strings.Join(strings.Fields(why), " ")
+		if utf8.RuneCountInString(why) > maxWhyRunes {
+			why = string([]rune(why)[:maxWhyRunes-1]) + "…"
+		}
+		plain := strings.TrimSpace(inert(why))
+		named = append(named, strings.ToLower(why), strings.ToLower(plain))
+		extra.uncheckedNumbers = extra.uncheckedNumbers || s.unchecked(plain, question)
+		out = append(out, row{ref: r, why: plain})
+	}
+	all := strings.Join(named, "\n")
+	for _, r := range s.order {
+		if all != "" && s.namedIn(r, all) {
+			keep(r)
+		}
+	}
+	return out, extra
+}
+
+// add puts the rows' records first: they are the sources that matter most.
+func (c *checked) add(rows []row, extra checked) {
+	c.rows = rows
+	c.uncheckedNumbers = c.uncheckedNumbers || extra.uncheckedNumbers
+	refs := extra.refs
+	for _, r := range c.refs {
+		if !slices.Contains(refs, r) {
+			refs = append(refs, r)
+		}
+	}
+	c.refs = refs
+}
+
+// stored are the records as they are kept with the answer.
+func (c *checked) stored() []assistantdom.Citation {
+	out := make([]assistantdom.Citation, 0, len(c.refs))
+	for _, r := range c.refs {
+		cit := assistantdom.Citation{Type: r.Type, ID: r.ID}
+		if i := slices.IndexFunc(c.rows, func(w row) bool { return w.ref == r }); i >= 0 {
+			cit.Row, cit.Why = true, c.rows[i].why
+		}
+		out = append(out, cit)
+	}
+	return out
 }

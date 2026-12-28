@@ -74,7 +74,7 @@ describe('ScheduleCell', () => {
     expect(dialog).toHaveTextContent('Turn on the schedule of "Nightly recon"?')
     expect(onToggle).not.toHaveBeenCalled()
     expect(screen.getByRole('switch', { hidden: true })).not.toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: 'Turn on schedule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Turn schedule on' }))
     await waitFor(() => expect(onToggle).toHaveBeenCalledWith('activate', c))
   })
 

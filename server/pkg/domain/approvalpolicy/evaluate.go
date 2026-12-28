@@ -51,6 +51,9 @@ const (
 	ExcludedAssignee   ExcludeReason = "assignee"
 	// ExcludedEditor: the person changed what a waiting rule matches.
 	ExcludedEditor ExcludeReason = "editor"
+	// ExcludedWorkGiver: the person gave an AI agent the work in which it made
+	// the request.
+	ExcludedWorkGiver ExcludeReason = "work_giver"
 )
 
 // Candidate is one member of the approver pool: they hold the kind's approve
@@ -95,6 +98,9 @@ type Request struct {
 	// Editors are the people who changed what a waiting rule matches (rule
 	// id, tool or path) since it was made. None of them signs off.
 	Editors []shared.ID
+	// WorkGiver gave an AI agent the work in which it made the request; they
+	// do not sign it off.
+	WorkGiver *shared.ID
 	// Approvers is the approver pool.
 	Approvers []Candidate
 	// SecurityPoolConfigured: the organization named a security pool group.
@@ -286,6 +292,8 @@ func (res *Result) fillPools(p Policy, r Request, isOwner func(shared.ID) bool) 
 		switch {
 		case !r.RequesterID.IsZero() && c.UserID == r.RequesterID:
 			res.Excluded[c.UserID] = ExcludedRequester
+		case r.WorkGiver != nil && c.UserID == *r.WorkGiver:
+			res.Excluded[c.UserID] = ExcludedWorkGiver
 		case containsID(r.Editors, c.UserID):
 			res.Excluded[c.UserID] = ExcludedEditor
 		case isOwner(c.UserID):
@@ -464,7 +472,10 @@ type Signoff struct {
 // Refusal codes of a sign-off (stable, returned by the API).
 const (
 	CodeApproverNotEligible = "APPROVER_NOT_ELIGIBLE"
-	CodeNoEligibleApprover  = "NO_ELIGIBLE_APPROVER"
+	// CodeApprovalByGiver: the signer gave an AI agent the work in which it
+	// made the request.
+	CodeApprovalByGiver    = "APPROVAL_BY_GIVER"
+	CodeNoEligibleApprover = "NO_ELIGIBLE_APPROVER"
 )
 
 // Refusal reasons beyond ExcludeReason.
@@ -533,6 +544,9 @@ func (r Result) Sign(signer shared.ID, prior []Signoff) (complete bool, err erro
 		}
 	}
 	if why, ok := r.Excluded[signer]; ok {
+		if why == ExcludedWorkGiver {
+			return false, refuse(CodeApprovalByGiver, string(why), excludedMessage(why))
+		}
 		return false, refuse(CodeApproverNotEligible, string(why), excludedMessage(why))
 	}
 	if !containsID(r.Eligible, signer) {
@@ -564,6 +578,8 @@ func excludedMessage(why ExcludeReason) string {
 		return "you cannot approve your own request"
 	case ExcludedAssetOwner:
 		return "you own the asset of this finding; another person must approve"
+	case ExcludedWorkGiver:
+		return "you gave the AI agent this work; another person must approve what it requests"
 	case ExcludedEditor:
 		return "you changed what this exception matches; another person must approve it"
 	case ExcludedAssignee:

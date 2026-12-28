@@ -48,7 +48,10 @@ describe('SettingsEditRow', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Full name' }), 'Binh Tran{Enter}')
     await waitFor(() => expect(onSave).toHaveBeenCalledWith('Binh Tran'))
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Edit Full name' })).toHaveFocus()
+    // The row gives the focus back in a timer, after it has rendered again.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Edit Full name' })).toHaveFocus()
+    )
   })
 
   it('Escape cancels, keeps the old value and returns focus to Edit', async () => {
@@ -57,7 +60,10 @@ describe('SettingsEditRow', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Full name' }), 'zzz{Escape}')
     expect(onSave).not.toHaveBeenCalled()
     expect(screen.getByText('An Nguyen')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Edit Full name' })).toHaveFocus()
+    // The row gives the focus back in a timer, after it has rendered again.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Edit Full name' })).toHaveFocus()
+    )
   })
 
   it('a failed save stays open with the error under the field', async () => {

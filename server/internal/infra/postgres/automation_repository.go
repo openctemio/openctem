@@ -469,14 +469,14 @@ const automationColumns = `id, tenant_id, name, description, is_active, tags,
 		       total_runs, successful_runs, failed_runs,
 		       last_run_id, last_run_at, last_run_status,
 		       created_by, created_at, updated_at, disabled_reason,
-		       mode, published_version_id, max_changes_per_run`
+		       mode, published_version_id, max_changes_per_run, owner_refused_at`
 
 // automationColumnsW is automationColumns qualified with the alias w.
 const automationColumnsW = `w.id, w.tenant_id, w.name, w.description, w.is_active, w.tags,
 		       w.total_runs, w.successful_runs, w.failed_runs,
 		       w.last_run_id, w.last_run_at, w.last_run_status,
 		       w.created_by, w.created_at, w.updated_at, w.disabled_reason,
-		       w.mode, w.published_version_id, w.max_changes_per_run`
+		       w.mode, w.published_version_id, w.max_changes_per_run, w.owner_refused_at`
 
 func (r *AutomationRepository) scanWorkflow(row *sql.Row) (*automation.Workflow, error) {
 	w, err := scanAutomation(row)
@@ -536,6 +536,7 @@ func scanAutomationWith(row interface{ Scan(dest ...any) error }, extra ...any) 
 		&mode,
 		&publishedVer,
 		&w.MaxChangesPerRun,
+		&w.OwnerRefusedAt,
 	}
 	if err := scanNullAsZero(row, append(dest, extra...)...); err != nil {
 		return nil, err
@@ -797,10 +798,62 @@ func modeOrSimulate(m automation.Mode) automation.Mode {
 	return automation.ModeSimulate
 }
 
+// MarkOwnerRefused implements automation.OwnerRefusalMarker.
+func (r *AutomationRepository) MarkOwnerRefused(ctx context.Context, tenantID, id shared.ID) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE automations SET owner_refused_at = NOW() WHERE tenant_id = $1 AND id = $2 AND owner_refused_at IS NULL`,
+		tenantID.String(), id.String())
+	if err != nil {
+		return false, fmt.Errorf("mark the owner of an automation as refused: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ClearOwnerRefused implements automation.OwnerRefusalMarker.
+func (r *AutomationRepository) ClearOwnerRefused(ctx context.Context, tenantID, id shared.ID) error {
+	if _, err := r.db.ExecContext(ctx,
+		`UPDATE automations SET owner_refused_at = NULL WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), id.String()); err != nil {
+		return fmt.Errorf("clear the refused owner of an automation: %w", err)
+	}
+	return nil
+}
+
+// CountAIAutomationsRefused counts the live automations of the whole installation that
+// ask the AI and whose owner may not: no active member, or without findings:write or
+// ai_triage:trigger. For the operator's checks; it returns a number and no names.
+func CountAIAutomationsRefused(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM automations a
+		JOIN automation_versions v ON v.id = a.published_version_id AND v.tenant_id = a.tenant_id
+		WHERE a.is_active AND a.mode = 'live'
+		  AND v.definition @> '{"nodes":[{"config":{"action_type":"trigger_ai_triage"}}]}'
+		  AND NOT EXISTS (
+		      SELECT 1 FROM tenant_members m
+		      JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
+		      WHERE m.tenant_id = a.tenant_id AND m.user_id = a.created_by AND m.status = 'active'
+		        AND (ver.role IN ('owner', 'admin') OR 2 = (
+		            SELECT count(DISTINCT rp.permission_id)
+		            FROM v_user_role_grants ur
+		            JOIN role_permissions rp ON rp.role_id = ur.role_id
+		            JOIN permissions p ON p.id = rp.permission_id AND p.is_active
+		            WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
+		              AND rp.permission_id IN ('findings:write', 'ai_triage:trigger'))))`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count automations whose owner may not ask the AI: %w", err)
+	}
+	return n, nil
+}
+
 // SetOwner implements automation.OwnerSetter.
 func (r *AutomationRepository) SetOwner(ctx context.Context, tenantID, id, ownerID shared.ID) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE automations SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND id = $2`,
+		`UPDATE automations SET created_by = $3, owner_refused_at = NULL, updated_at = NOW() WHERE tenant_id = $1 AND id = $2`,
 		tenantID.String(), id.String(), ownerID.String())
 	if err != nil {
 		return fmt.Errorf("failed to set workflow owner: %w", err)

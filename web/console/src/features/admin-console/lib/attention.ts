@@ -265,6 +265,21 @@ export function buildAttention(
     })
   }
 
+  const aiRefused = p.ai_automations_owner_refused ?? 0
+  if (aiRefused > 0) {
+    // No link: the fix is on the automation's page in the organization.
+    items.push({
+      id: 'ai-automations-refused',
+      severity: 'warning',
+      titleKey: 'admin.attention.aiAutomations.title',
+      title: 'Automations cannot ask the AI',
+      detailKey: 'admin.attention.aiAutomations.detail',
+      detail:
+        '{count, plural, one {# live automation needs} other {# live automations need}} an owner with permission; an administrator of the organization fixes this on its page.',
+      vars: { count: aiRefused },
+    })
+  }
+
   if (p.command_oldest_pending_seconds > STALE_COMMAND_SECONDS) {
     items.push({
       id: 'commands-waiting',
@@ -310,6 +325,28 @@ export function buildJobAttention(
   ]
 }
 
+/** Old leaked accounts that still hold fields in clear text: one line, one link. */
+export function buildLeakedFieldsAttention(
+  fields: { accounts: number } | undefined
+): AttentionItem[] {
+  if (!fields?.accounts) return []
+  return [
+    {
+      id: 'leaked-clear-fields',
+      severity: 'warning',
+      titleKey: 'admin.attention.leakedFields.title',
+      title: 'Old leaked accounts are not encrypted',
+      detailKey: 'admin.attention.leakedFields.detail',
+      detail:
+        '{count, plural, one {# account holds} other {# accounts hold}} extra fields in clear text in the database.',
+      vars: { count: fields.accounts },
+      href: '/system/leaked-credentials#leaked-clear-fields',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
 /** The platform's vulnerability data is out of date: one line, one link. */
 export function buildFeedAttention(freshness: { stale: boolean } | undefined): AttentionItem[] {
   if (!freshness?.stale) return []
@@ -322,6 +359,26 @@ export function buildFeedAttention(freshness: { stale: boolean } | undefined): A
       detailKey: 'admin.attention.feedsStale.detail',
       detail: 'Users may not see new vulnerabilities.',
       href: '/system/threat-intel',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
+/** No alert destination works: one line, one link. */
+export function buildAlertAttention(
+  destinations: { reached: boolean } | undefined
+): AttentionItem[] {
+  if (!destinations || destinations.reached) return []
+  return [
+    {
+      id: 'alerts-unreached',
+      severity: 'warning',
+      titleKey: 'admin.attention.alertsUnreached.title',
+      title: 'Alerts reach nobody',
+      detailKey: 'admin.attention.alertsUnreached.detail',
+      detail: 'Every alert destination is off or not working.',
+      href: '/system/alerts',
       actionKey: 'admin.attention.inspect',
       action: 'Inspect',
     },

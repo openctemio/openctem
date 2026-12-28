@@ -56,6 +56,7 @@ import {
   criticalClosuresOf,
 } from '../../api/triage-api'
 import { KeptOpenCount } from '@/features/findings/components/kept-open-count'
+import { exclusionNotice, inEffect } from '@/features/scope/lib/exclusion-outcome'
 import { exactExclusions, ruleProposals } from '../../lib/out-of-scope-rules'
 import type { Asset } from '../../types/asset.types'
 
@@ -207,7 +208,8 @@ export function MarkOutOfScopeAction({
       confirmCritical: needsCriticalConfirm && criticalConfirmed,
     })
     // "Not ours" on exactly the selection is also the decision, so
-    // discovery stops offering these names again.
+    // discovery stops offering these names again. It needs no approval, and
+    // active scans leave such an asset out also while its exclusion waits.
     let decided: string[] = []
     if (effectiveKind === 'not_ours' && permanent && granularity === 'exact' && canReject) {
       const d = await decideAttribution(
@@ -216,37 +218,30 @@ export function MarkOutOfScopeAction({
       )
       decided = (d.decided ?? []).map((x) => x.asset_id)
     }
+    const markedNotOurs = new Set(
+      exactExclusions(selected.filter((a) => decided.includes(a.id)).map((a) => a.name)).items.map(
+        keyOf
+      )
+    )
     const ids = res.results.filter((r) => r.result === 'created' && r.id).map((r) => r.id as string)
-    const waiting = res.results.filter((r) => r.needs_full_access).length
-    const text = [
-      t('assets.triage.exclude.created', '{count} exclusions added', { count: res.created }),
-      waiting > 0
-        ? t(
-            'assets.triage.exclude.waiting',
-            '{count, plural, one {# waits} other {# wait}} for approval by someone with access to all assets',
-            { count: waiting }
-          )
-        : '',
-      res.existing > 0
-        ? t('assets.triage.exclude.existing', '{count} already excluded', { count: res.existing })
-        : '',
-      res.refused > 0
-        ? t('assets.triage.exclude.refused', '{count} refused', { count: res.refused })
-        : '',
-    ]
-      .filter(Boolean)
-      .join('. ')
-    const show = res.refused > 0 && res.created === 0 ? toast.error : toast.success
+    const notice = exclusionNotice(t, res, (i) => !!items[i] && markedNotOurs.has(keyOf(items[i])))
+    const anyInEffect = res.results.some((r) => r.result === 'created' && inEffect(r))
     const undoable = ids.length > 0 || decided.length > 0
-    show(text, {
-      duration: UNDO_TOAST_MS,
-      description:
-        undoable && !canUndoExclusions && ids.length > 0
+    const askAdmin =
+      ids.length === 0 || canUndoExclusions
+        ? ''
+        : anyInEffect
           ? t(
               'assets.triage.exclude.undoNeedsAdmin',
               'Re-including needs the scope delete permission: ask an administrator.'
             )
-          : undefined,
+          : t(
+              'assets.triage.exclude.withdrawNeedsAdmin',
+              'To withdraw the request, ask an administrator.'
+            )
+    toast[notice.tone](notice.message, {
+      duration: UNDO_TOAST_MS,
+      description: [notice.description, askAdmin].filter(Boolean).join(' ') || undefined,
       action:
         undoable && (canUndoExclusions || ids.length === 0)
           ? {

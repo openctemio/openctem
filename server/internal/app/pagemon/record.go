@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/contentrule"
 	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/pagemon"
@@ -67,6 +68,7 @@ func (s *Service) recordOne(ctx context.Context, tenantID shared.ID, w pagemon.W
 		out.Failed, out.ChangeStreak = true, w.ChangeStreak
 		return s.store.SaveFetch(ctx, tenantID, out)
 	}
+	s.scanContent(ctx, tenantID, w, c)
 	known, err := s.knownHosts(ctx, tenantID, c)
 	if err != nil {
 		return err
@@ -105,6 +107,27 @@ func (s *Service) recordOne(ctx context.Context, tenantID shared.ID, w pagemon.W
 		s.alert(ctx, tenantID, w, snap, diff)
 	}
 	return nil
+}
+
+// scanContent runs the organization's detection rules on the raw fetch, before
+// it is normalized; the body itself is not kept. Every kept fetch is read,
+// unchanged content too, so a rule added since finds what was already there.
+// Best effort: a failed scan never fails the recording.
+func (s *Service) scanContent(ctx context.Context, tenantID shared.ID, w pagemon.Watch, c pagemon.Capture) {
+	if s.scanner == nil {
+		return
+	}
+	doc := contentrule.Document{URL: c.URL, FinalURL: c.FinalURL, Body: []byte(c.Body)}
+	// A script of a watched page is followed to its new address when the page
+	// is rebuilt: what is found in it stays the same exposure.
+	if w.Source == pagemon.SourceDerived {
+		if u, err := url.Parse(c.URL); err == nil {
+			doc.Identity = pagemon.ScriptIdentity(u)
+		}
+	}
+	if _, err := s.scanner.ScanDocument(ctx, tenantID, w.AssetID, doc); err != nil {
+		s.log.Warn("page monitoring: fetch not checked by the detection rules", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+	}
 }
 
 // knownHosts looks up, once per capture, which third-party-looking script

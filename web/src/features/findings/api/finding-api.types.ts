@@ -16,6 +16,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info' | 'none'
  * Workflow: new → confirmed → in_progress → resolved
  * Terminal states: false_positive, accepted, duplicate (can reopen to confirmed)
  */
+import type { ApiVia } from '@/features/shared/lib/via'
 import type { FindingStatus } from '../types/finding.types'
 export type { FindingStatus }
 
@@ -378,6 +379,7 @@ export interface ApiFinding {
   duplicates_marked?: number
   duplicate_of?: string // the finding this one was folded into (status duplicate)
   comments_count?: number // number of comments
+  turn?: string // check | fix | approver | platform | none; a later server may send more
   sla_status?: string // on_track | warning | overdue | exceeded | not_applicable
   sla_deadline?: string // ISO timestamp of the remediation deadline (nullable)
   sla_kev_capped?: boolean // the deadline was shortened by the policy's known exploited (KEV) cap
@@ -655,6 +657,8 @@ export interface ApiFindingListResponse {
   per_page: number
   total_pages: number
   links?: PaginationLinks
+  /** With count=capped: more findings match than `total` (10,000) says. */
+  total_capped?: boolean
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
   /** With out_of_scope=only: how many findings each reason hides. */
@@ -763,6 +767,8 @@ export interface ApiFindingComment {
   visibility?: 'team' | 'client'
   /** Edited after it was posted. */
   edited?: boolean
+  /** The AI or API key that wrote it, and for whom. */
+  via?: ApiVia
   /** Aggregated reactions, ordered by first use. */
   reactions?: ApiCommentReaction[]
 }
@@ -814,6 +820,8 @@ export interface FindingApiFilters {
   assigned_to_me?: boolean
   /** `my_team`: findings assigned to the caller's groups or their members (My Work). */
   related_to?: 'my_team'
+  /** Whose turn it is: check, fix, approver, platform. Sent as `turn` (comma-separated). */
+  turns?: string[]
   /** SLA status filter — sent as `sla_status` (comma-separated). Backend accepts
    *  on_track | warning | overdue | exceeded | not_applicable. */
   sla_statuses?: string[]
@@ -838,6 +846,8 @@ export interface FindingApiFilters {
   practice_not?: string
   /** Response options of the list: `practice_counts` adds the practice switch's counts. */
   include?: string
+  /** `capped`: the list stops counting at 10,000 (`total_capped`). The findings list only. */
+  count?: 'capped'
   /** An approval request for the finding is pending (or, with false, is not). Sent as `pending_approval`. */
   pending_approval?: boolean
   /** Informational findings (info and none) only, or (false) none of them. Sent as `informational`. */
@@ -860,7 +870,7 @@ export interface FindingApiFilters {
   asset_crown_jewel?: boolean
   /** The "No owner" queue: no assignee, no team, no asset owner. Sent as `no_owner=true`. */
   no_owner?: boolean
-  /** Sort spec, e.g. 'priority_class,severity,-created_at'. */
+  /** Sort spec, e.g. 'priority_class,severity,open_sla_deadline,-created_at'. */
   sort?: string
   page?: number
   per_page?: number

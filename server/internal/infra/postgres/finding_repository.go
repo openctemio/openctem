@@ -18,6 +18,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -253,7 +254,8 @@ var findingCreateSQL = `
 			` + findingObservedColumnsSQL + `,
 			` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
-			` + findingExploitFeedColumnsSQL + `
+			` + findingExploitFeedColumnsSQL + `,
+			assigned_to, assigned_at, assigned_by
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
 			$35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
@@ -268,8 +270,15 @@ var findingCreateSQL = `
 	findingObservedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount) +
 	findingPracticePlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount) +
 	findingVerificationPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount) +
-	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) + `)
+	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) +
+	findingAssignmentPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount+findingExploitFeedColumnCount) + `)
 	`
+
+// findingAssignmentPlaceholders are the values of assigned_to, assigned_at and
+// assigned_by.
+func findingAssignmentPlaceholders(first int) string {
+	return ", " + placeholder(first) + ", " + placeholder(first+1) + ", " + placeholder(first+2)
+}
 
 // findingCreateArgs is the argument list for findingCreateSQL. metadata is
 // passed in because Create merges the source metadata into it.
@@ -402,6 +411,9 @@ func findingCreateArgs(finding *vulnerability.Finding, metadata []byte) ([]any, 
 	args = append(args, findingPracticeArgs(finding)...)
 	args = append(args, findingVerificationArgs(finding)...)
 	args = append(args, findingExploitFeedArgs(finding)...)
+	// Who it is assigned to. Left out before, so a pentest finding written with
+	// an assignee was stored without one.
+	args = append(args, nullID(finding.AssignedTo()), nullTime(finding.AssignedAt()), nullID(finding.AssignedBy()))
 	return args, nil
 }
 
@@ -1777,7 +1789,7 @@ func (r *FindingRepository) ListAffectedAssetsByVulnerabilityID(
 		)
 		SELECT
 			a.id, a.name, a.asset_type, a.criticality, a.status, a.exposure,
-			a.risk_score, COALESCE(a.is_internet_accessible, false),
+			a.risk_score, ` + asset.InternetFacingSQL("a") + `,
 			agg.finding_count, agg.open_count,
 			(ARRAY['critical','high','medium','low','info','none']::text[])[LEAST(agg.sev_rank, 6)] AS highest_severity,
 			(ARRAY['exceeded','overdue','warning','on_track','not_applicable']::text[])[LEAST(agg.sla_rank, 5)] AS worst_sla_status,
@@ -4548,12 +4560,17 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 
 	allArgs := make([][]interface{}, 0, len(existing))
 	fpByID := make(map[string]string, len(existing))
+	moved := make(map[string]string) // finding id -> package version it is linked to now
 	for _, f := range existing {
 		newData, ok := newByFP[f.Fingerprint()]
 		if !ok {
 			continue
 		}
+		linked := f.ComponentID()
 		f.EnrichFrom(newData)
+		if now := f.ComponentID(); now != nil && (linked == nil || *linked != *now) {
+			moved[f.ID().String()] = now.String()
+		}
 		args, argErr := collectEnrichArgs(f)
 		if argErr != nil {
 			return 0, nil, fmt.Errorf("failed to collect enrich args for %s: %w", f.Fingerprint(), argErr)
@@ -4590,6 +4607,10 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		return 0, nil, err
 	}
 
+	if err := movePackageLinks(ctx, tx, tenantID, moved, landed); err != nil {
+		return 0, nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return 0, nil, fmt.Errorf("failed to commit enrichment transaction: %w", err)
 	}
@@ -4602,6 +4623,30 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 	}
 	sort.Strings(lost)
 	return int64(len(landed)), lost, nil
+}
+
+// movePackageLinks links the findings whose product was reported with another
+// version to that version, for the rows this enrichment wrote and still holds
+// locked. It is a statement of its own because naming component_id in an
+// UPDATE runs its tenant check on every row, and hardly any row moves.
+func movePackageLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, moved map[string]string, landed map[string]bool) error {
+	ids, versions := make([]string, 0, len(moved)), make([]string, 0, len(moved))
+	for id, version := range moved {
+		if landed[id] {
+			ids, versions = append(ids, id), append(versions, version)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE findings f SET component_id = m.version_id
+		FROM unnest($2::uuid[], $3::uuid[]) AS m(id, version_id)
+		WHERE f.tenant_id = $1 AND f.id = m.id`,
+		tenantID.String(), pq.Array(ids), pq.Array(versions)); err != nil {
+		return fmt.Errorf("move package links of enriched findings: %w", err)
+	}
+	return nil
 }
 
 // collectEnrichArgs marshals a single finding into the ordered parameter slice

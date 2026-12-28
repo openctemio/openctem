@@ -369,6 +369,7 @@ export const Permission = {
   // ===========================================
   AITriageRead: 'ai_triage:read',
   AITriageTrigger: 'ai_triage:trigger',
+  AIWorkTake: 'ai_work:take',
   AIKnowledgeRead: 'ai_knowledge:read',
   AIKnowledgeManage: 'ai_knowledge:manage',
 
@@ -687,8 +688,8 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.FindingsRetestChecksWrite]: 'Manage Finding Retest Checks',
   [Permission.FindingsViewsShare]: 'Share Saved Views With the Organization',
   [Permission.VulnerabilitiesRead]: 'View Vulnerabilities',
-  [Permission.CredentialsRead]: 'View Credentials',
-  [Permission.CredentialsWrite]: 'Manage Credentials',
+  [Permission.CredentialsRead]: 'See Leaked Accounts',
+  [Permission.CredentialsWrite]: 'Handle Leaked Accounts',
   [Permission.RemediationRead]: 'View Remediation',
   [Permission.RemediationWrite]: 'Manage Remediation',
   [Permission.AutomationsRead]: 'View Automations',
@@ -834,6 +835,7 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   // AI Triage
   [Permission.AITriageRead]: 'View AI Triage',
   [Permission.AITriageTrigger]: 'Trigger AI Triage',
+  [Permission.AIWorkTake]: 'Give Work to Own AI Agents',
   [Permission.AIKnowledgeRead]: 'View AI Knowledge',
   [Permission.AIKnowledgeManage]: 'Manage AI Knowledge',
 
@@ -1045,6 +1047,7 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     // AI Triage
     Permission.AITriageRead,
     Permission.AITriageTrigger,
+    Permission.AIWorkTake,
     Permission.AIKnowledgeRead,
     Permission.AIKnowledgeManage,
   ],
@@ -1226,6 +1229,7 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     // AI Triage
     Permission.AITriageRead,
     Permission.AITriageTrigger,
+    Permission.AIWorkTake,
     Permission.AIKnowledgeRead,
     Permission.AIKnowledgeManage,
   ],
@@ -1257,7 +1261,6 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.ExposuresWrite,
     Permission.SuppressionsRead,
     Permission.VulnerabilitiesRead,
-    Permission.CredentialsRead,
     Permission.RemediationRead,
     Permission.RemediationWrite,
     Permission.AutomationsRead,
@@ -1327,6 +1330,7 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     // AI Triage
     Permission.AITriageRead,
     Permission.AITriageTrigger,
+    Permission.AIWorkTake,
   ],
 
   // A fixer who also assigns findings and plans tasks
@@ -1371,7 +1375,6 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.ExposuresRead,
     Permission.SuppressionsRead,
     Permission.VulnerabilitiesRead,
-    Permission.CredentialsRead,
     Permission.RemediationRead,
     Permission.AutomationsRead,
     // Scans (read only)

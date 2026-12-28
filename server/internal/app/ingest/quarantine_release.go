@@ -282,16 +282,16 @@ func declaredTypesOf(r *ctis.Report) []string {
 
 // ReleaseHeldForSensor is the descriptor-change trigger: it runs a bounded
 // release for one sensor off the caller's path. A run already in progress
-// makes it a no-op (the periodic sweep covers what it skipped).
+// makes it a no-op, and a stop of the process ends it (the periodic sweep covers
+// what it skipped).
 func (s *Service) ReleaseHeldForSensor(tenantID, sensorID shared.ID, retention time.Duration) {
 	if s == nil || s.results == nil {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		if _, err := s.ReleaseOutOfContract(ctx, ReleaseOptions{TenantID: &tenantID, SensorID: &sensorID, Retention: retention}); err != nil {
+	s.backgroundUntilStop("ingest:release-held", 2*time.Minute, func(ctx context.Context) {
+		_, err := s.ReleaseOutOfContract(ctx, ReleaseOptions{TenantID: &tenantID, SensorID: &sensorID, Retention: retention})
+		if err != nil && !errors.Is(ctx.Err(), context.Canceled) {
 			s.logger.Warn("release of held results after a descriptor change failed", "sensor_id", sensorID.String(), "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }

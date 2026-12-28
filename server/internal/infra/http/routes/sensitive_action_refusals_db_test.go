@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/auth/domainverify"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
@@ -56,7 +57,7 @@ type sensitiveHarness struct {
 	creds   *handler.CredentialImportHandler
 }
 
-func newSensitiveHarness(t *testing.T) *sensitiveHarness {
+func newSensitiveHarness(t *testing.T, more ...func(*Handlers, *postgres.DB)) *sensitiveHarness {
 	t.Helper()
 	fresh := true
 	out := &sensitiveHarness{fresh: &fresh}
@@ -103,8 +104,13 @@ func newSensitiveHarness(t *testing.T) *sensitiveHarness {
 
 		hs.StepUp = checker
 		hs.StepUpPolicies = sensitiveOnPolicies()
+		for _, add := range more {
+			add(hs, db)
+		}
 	})
 	out.keyRESTHarness = h
+	out.creds.SetRevealLimit(domainverify.NewWindowLimiter(integration.MaxRevealsPerPerson, integration.RevealWindow),
+		domainverify.NewWindowLimiter(1, integration.RevealWindow), nil)
 	out.creds.SetAuditService(h.audit) // reveal is refused unless audited
 	return out
 }

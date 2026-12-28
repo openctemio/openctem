@@ -56,8 +56,15 @@ type CompletionResponse struct {
 	// Content is the generated text.
 	Content string
 
-	// PromptTokens is the number of tokens in the prompt.
+	// PromptTokens is the number of tokens in the prompt: the whole input, also what
+	// the provider had in its cache or put there.
 	PromptTokens int
+
+	// CacheRead and CacheWritten are the parts of PromptTokens that came from the
+	// provider's cache and that it put there; nil: it did not say. Never add them.
+	// SECURITY: on a connection of several organizations they can tell one what
+	// another one asked; do not show them to an organization there.
+	CacheRead, CacheWritten *int
 
 	// CompletionTokens is the number of tokens in the response.
 	CompletionTokens int

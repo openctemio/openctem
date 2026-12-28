@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
@@ -1415,5 +1416,64 @@ func TestCancelRun_NotFound(t *testing.T) {
 	}
 	if !errors.Is(err, shared.ErrNotFound) {
 		t.Errorf("Expected ErrNotFound, got %v", err)
+	}
+}
+
+// docs/specs/automation-ai-step.md R2: an automation that would start itself is
+// refused wherever it is saved or switched on; a stored one can still be read,
+// renamed, switched off and repaired.
+func TestWorkflow_AIAsksItself(t *testing.T) {
+	service, workflows, nodes, _, _ := newTestWorkflowService()
+	ctx := context.Background()
+	tenantID, user := shared.NewID(), shared.NewID()
+	end := automation.NodeConfig{TriggerType: automation.TriggerTypeAITriageFailed}
+	ask := automation.NodeConfig{ActionType: automation.ActionTypeTriggerAITriage}
+	refused := func(what string, err error) {
+		t.Helper()
+		var de *shared.DomainError
+		if !errors.As(err, &de) || de.Code != automation.ErrCodeAIAsksItself {
+			t.Fatalf("%s: err = %v, want %s", what, err, automation.ErrCodeAIAsksItself)
+		}
+	}
+	graph := []automationsvc.CreateNodeInput{
+		{NodeKey: "t", NodeType: automation.NodeTypeTrigger, Name: "t", Config: end},
+		{NodeKey: "a", NodeType: automation.NodeTypeAction, Name: "a", Config: ask},
+	}
+	edges := []automationsvc.CreateEdgeInput{{SourceNodeKey: "t", TargetNodeKey: "a"}}
+	_, err := service.CreateWorkflow(ctx, automationsvc.CreateWorkflowInput{TenantID: tenantID, UserID: user, Name: "new", Nodes: graph, Edges: edges})
+	refused("create", err)
+
+	wf := createTestWorkflow(tenantID, "stored")
+	wf.IsActive = false
+	trigger, _ := automation.NewNode(wf.ID, "t", automation.NodeTypeTrigger, "t")
+	trigger.Config = end
+	action, _ := automation.NewNode(wf.ID, "a", automation.NodeTypeAction, "a")
+	action.Config = ask
+	edge, _ := automation.NewEdge(wf.ID, "t", "a")
+	wf.Nodes, wf.Edges = []*automation.Node{trigger, action}, []*automation.Edge{edge}
+	workflows.workflows[wf.ID.String()] = wf
+	nodes.nodes[action.ID.String()] = action
+
+	_, err = service.UpdateWorkflowGraph(ctx, automationsvc.UpdateWorkflowGraphInput{TenantID: tenantID, UserID: user, WorkflowID: wf.ID, Nodes: graph, Edges: edges})
+	refused("change the graph", err)
+	on, name := true, "renamed"
+	_, err = service.UpdateWorkflow(ctx, automationsvc.UpdateWorkflowInput{TenantID: tenantID, UserID: user, WorkflowID: wf.ID, IsActive: &on})
+	refused("switch on", err)
+	_, err = service.AddNode(ctx, automationsvc.AddNodeInput{TenantID: tenantID, UserID: user, WorkflowID: wf.ID, NodeKey: "b", NodeType: automation.NodeTypeAction, Name: "b", Config: ask})
+	refused("add a step", err)
+	res, err := service.Validate(ctx, automationsvc.DraftInput{TenantID: tenantID, UserID: user, WorkflowID: wf.ID})
+	if err != nil || !slices.ContainsFunc(res.Problems, func(p automationsvc.Problem) bool { return p.Code == automation.ErrCodeAIAsksItself }) {
+		t.Fatalf("check before going live: %+v %v", res, err)
+	}
+
+	if _, err := service.GetWorkflow(ctx, tenantID, wf.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UpdateWorkflow(ctx, automationsvc.UpdateWorkflowInput{TenantID: tenantID, UserID: user, WorkflowID: wf.ID, Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	tags := automation.NodeConfig{ActionType: automation.ActionTypeAddTags, ActionConfig: map[string]any{"tags": []any{"x"}}}
+	if _, err := service.UpdateNode(ctx, automationsvc.UpdateNodeInput{TenantID: tenantID, UserID: user, WorkflowID: wf.ID, NodeID: action.ID, Config: &tags}); err != nil {
+		t.Fatal(err)
 	}
 }

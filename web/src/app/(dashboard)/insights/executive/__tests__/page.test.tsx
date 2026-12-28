@@ -57,6 +57,22 @@ describe('ExecutiveSummaryPage', () => {
     expect(executiveSpy).toHaveBeenCalledWith('t1', 30)
   })
 
+  it('says not measured when no asset is marked as a crown jewel', () => {
+    summary = { ...idle, data: { ...baseSummary, crown_jewels_designated: 0 } }
+    render(<ExecutiveSummaryPage />)
+    const tile = screen.getByText('No asset is marked as a crown jewel').closest('a')
+    expect(tile?.textContent).toContain('Not measured')
+  })
+
+  it('counts crown jewels with open findings out of the marked ones', () => {
+    summary = {
+      ...idle,
+      data: { ...baseSummary, crown_jewels_at_risk: 2, crown_jewels_designated: 5 },
+    }
+    render(<ExecutiveSummaryPage />)
+    expect(screen.getByText('Of 5 marked as crown jewels')).toBeInTheDocument()
+  })
+
   it('labels the fixed-window sections', () => {
     process = {
       ...idle,

@@ -148,6 +148,14 @@ func NewSecretProtector(enc crypto.Encryptor, keyMaterial []byte) *SecretProtect
 // Encrypts reports whether secrets are actually encrypted at rest.
 func (p *SecretProtector) Encrypts() bool { return p.real }
 
+// scheme names how this protector seals a value.
+func (p *SecretProtector) scheme() string {
+	if p.real {
+		return SecretSchemeAESGCM
+	}
+	return SecretSchemeNone
+}
+
 // tenantKey is the organization's fingerprint key:
 // HKDF-SHA256(platform key, info = "openctem:credential-fingerprint:v2:" || tenant id).
 // It is nil when no key can be derived (no PRK, or no tenant).
@@ -187,7 +195,7 @@ func (p *SecretProtector) FingerprintV1(secret string) string {
 // way this protector would seal it now: legacy plaintext, or a SchemeNone
 // secret once a real key is configured.
 func (p *SecretProtector) NeedsSealing(details map[string]any) bool {
-	if legacyPlaintext(details) != "" {
+	if legacyPlaintext(details) != "" || p.needsExtraSealing(details) {
 		return true
 	}
 	return p.real && details[DetailSecretScheme] == SecretSchemeNone
@@ -204,6 +212,9 @@ func (p *SecretProtector) NeedsSealing(details map[string]any) bool {
 func (p *SecretProtector) Seal(tenantID shared.ID, details map[string]any, store bool) error {
 	if details == nil {
 		return nil
+	}
+	if err := p.resealExtra(details); err != nil {
+		return err
 	}
 	plaintext := legacyPlaintext(details)
 	if plaintext == "" && p.real && details[DetailSecretScheme] == SecretSchemeNone {
@@ -230,12 +241,8 @@ func (p *SecretProtector) Seal(tenantID shared.ID, details map[string]any, store
 	if err != nil {
 		return fmt.Errorf("seal leaked credential secret: %w", err)
 	}
-	scheme := SecretSchemeNone
-	if p.real {
-		scheme = SecretSchemeAESGCM
-	}
 	details[DetailSecretCiphertext] = sealed
-	details[DetailSecretScheme] = scheme
+	details[DetailSecretScheme] = p.scheme()
 	return nil
 }
 
@@ -373,6 +380,8 @@ func RedactDetails(details map[string]any) map[string]any {
 	delete(out, DetailSecretValue)
 	delete(out, DetailSecretCiphertext)
 	delete(out, DetailSecretScheme)
+	delete(out, DetailFingerprintsSeen)
+	redactExtra(out)
 	if isShortSecret(out[detailSecretLength]) {
 		delete(out, detailSecretLength)
 	}

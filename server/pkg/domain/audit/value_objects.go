@@ -306,6 +306,9 @@ const (
 	// ActionFindingClassified records a change to a finding's classification
 	// (CVE, CVSS, CWE, OWASP ids): the old and new values.
 	ActionFindingClassified Action = "finding.classified"
+	// ActionFindingTagsChanged records tags added to or removed from a finding
+	// by a person, a program or an automation, with both lists.
+	ActionFindingTagsChanged Action = "finding.tags_changed"
 	// ActionFindingCommentReactionRemoved records an administrator removing
 	// another member's reaction from a finding comment (moderation). A
 	// person adding or removing their own reaction is not audited.
@@ -951,6 +954,7 @@ const (
 	ActionAITriageNeedsReview     Action = "ai_triage.needs_review"     // validator flagged output
 	ActionAITriageBudgetExhausted Action = "ai_triage.budget_exhausted" // tenant hit monthly token ceiling
 	ActionAITriageCanceled        Action = "ai_triage.canceled"         // a waiting request was taken back
+	ActionAITriageLooked          Action = "ai_triage.answer_looked"    // a person looked at an answer and left the finding as it is
 	ActionAIQueuePaused           Action = "ai_triage.queue_paused"     // an administrator stopped the AI work
 	ActionAIQueueContinued        Action = "ai_triage.queue_continued"
 
@@ -1043,7 +1047,7 @@ func (a Action) IsValid() bool {
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
-		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified,
+		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
 		ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
@@ -1144,7 +1148,7 @@ func (a Action) IsValid() bool {
 		ActionIngestVEXDryRun, ActionIngestVEXApplied,
 		ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAITriageLooked, ActionAIQueuePaused, ActionAIQueueContinued,
 		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
 		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
@@ -1197,7 +1201,7 @@ func (a Action) Category() string {
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
-		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
+		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingTagsChanged, ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
 		ActionFindingRetestCheckSaved, ActionFindingRetestCheckRemoved, ActionFindingRetestCheckApproved,
 		ActionFindingsRefingerprinted, ActionFindingsReclassified,
 		ActionFindingSeverityChanged, ActionFindingSeverityRequested, ActionFindingSeverityRequestClosed:
@@ -1284,7 +1288,7 @@ func (a Action) Category() string {
 		return "ingest"
 	case ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAITriageLooked, ActionAIQueuePaused, ActionAIQueueContinued,
 		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
 		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided:
 		return "ai_triage"
@@ -1430,7 +1434,8 @@ func (r ResourceType) IsValid() bool {
 		ResourceTypeCredential, ResourceTypeExposure, ResourceTypeAuditChain, ResourceTypeTemplateSource,
 		ResourceTypeScopeTarget, ResourceTypeScopeExclusion, ResourceTypeBountyProgram, ResourceTypeAuthorizationLetter, ResourceTypeSuppressionRule, ResourceTypeScannerTemplate, ResourceTypeIntegration,
 		ResourceTypeRemediationCampaign, ResourceTypeRemediationTask, ResourceTypeVulnerabilitySelection, ResourceTypeRemediationSuggestion, ResourceTypeRemediationAction, ResourceTypeReportSchedule, ResourceTypeEASMSeed,
-		ResourceTypeFindingApproval, ResourceTypeSupportGrant:
+		ResourceTypeFindingApproval, ResourceTypeSupportGrant,
+		ResourceTypeAIWork, ResourceTypeMCPAIAgent:
 		return true
 	}
 	return isConfigResourceType(r)

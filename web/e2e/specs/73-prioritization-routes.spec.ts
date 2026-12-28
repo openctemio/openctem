@@ -14,6 +14,7 @@ const ROUTES = [
   '/attack-paths',
   '/business-impact',
   '/emerging-threats',
+  // Merged into /attack-paths: the old address must keep opening it.
   '/exposure-chains',
   '/priority-rules',
   '/threat-intel',
@@ -39,6 +40,7 @@ for (const [name, size] of [
             timeout: 30_000,
           })
           await expect(page.getByText('Prioritization Error')).toHaveCount(0)
+          if (route === '/exposure-chains') await expect(page).toHaveURL(/\/attack-paths$/)
           expect(pageErrors).toEqual([])
         }
       )

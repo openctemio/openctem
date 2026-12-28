@@ -231,8 +231,10 @@ the device grant type.
 | `mcp:compliance.read` | `compliance:frameworks:read` | compliance posture |
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` | pentest campaigns, findings, retests, templates, report prompts |
 | `mcp:scope.read` | `attack_surface:scope:read` | check_scope: may this target be tested at this intensity (§10b) |
+| `mcp:tasks.read` | `findings:remediation:read` | remediation tasks |
 | `mcp:findings.comment` (write) | `findings:comment` | add a comment, confirmed per call (§10) |
-| `mcp:findings.propose` (write) | `findings:write` | propose a false positive or an accepted risk (§10a) |
+| `mcp:findings.propose` (write) | `findings:write`, `findings:request` | propose a false positive or an accepted risk (§10a) |
+| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request` | comment, report a fix, file and withdraw requests; when it has to ask: [ai-acts.md](../specs/ai-acts.md) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write` | save a pentest finding as a draft (§10a) |
 
 On every request:
@@ -300,8 +302,7 @@ sign-in (step-up, 10 minutes).
 
 ## 8. Organization policy
 
-Organization settings, Security, "AI assistants (MCP)" (owner or
-administrator, with step-up):
+Settings, "Outside AI apps (MCP)" (owner or administrator, with step-up):
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -367,6 +368,9 @@ a URL-mode elicitation in an `InputRequiredResult` (§11).
 The first write tool is `add_finding_comment` (`mcp:findings.comment` →
 `findings:comment`): an internal comment, never sent to integrations.
 
+With `mcp:work` a tool asks only where [ai-acts.md](../specs/ai-acts.md) says
+so; a connection without it asks for every write as described here.
+
 ## 10a. Proposal tools
 
 A proposal tool sits between read and confirmed write: it runs at once, but
@@ -377,7 +381,7 @@ per-call confirmation: a write scope obtained only through an
 there is no person to act for).
 
 The first proposal tool is `propose_finding_status` (`mcp:findings.propose`
-→ `findings:write`, the permission of the REST request route): `finding_id`,
+→ `findings:write` or `findings:request`, as the REST request route): `finding_id`,
 `status` (`false_positive` or `accepted`), `closure_reason` (one of the
 reasons of that status), `justification` (plain text, at most 2000
 characters, hidden characters refused) and, for an accepted risk,

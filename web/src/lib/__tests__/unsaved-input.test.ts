@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { hasUnsavedInput, holdUnsaved, watchUnsavedInput } from '../unsaved-input'
+import { hasUnsavedInput, holdUnsaved, markSaved, watchUnsavedInput } from '../unsaved-input'
 
 const el = <T extends Element>(q: string) => document.querySelector(q) as T
 
@@ -69,5 +69,23 @@ describe('hasUnsavedInput', () => {
     expect(hasUnsavedInput()).toBe(true)
     release()
     expect(hasUnsavedInput()).toBe(false)
+  })
+
+  it('starts again from the text that was saved', async () => {
+    document.body.innerHTML = '<input id="a"><input id="b"><input id="p" type="password">'
+    await userEvent.type(el('#a'), 'web')
+    markSaved(el('#a'), 'web')
+    expect(hasUnsavedInput()).toBe(false)
+    await userEvent.type(el('#a'), ' servers')
+    expect(hasUnsavedInput()).toBe(true)
+    markSaved(el('#a'), 'web servers')
+    // Another field with the same text was not saved with it.
+    await userEvent.type(el('#b'), 'web servers')
+    expect(hasUnsavedInput()).toBe(true)
+    markSaved(el('#b'), 'web servers')
+    await userEvent.type(el('#p'), 'example')
+    markSaved(el('#p'), 'example')
+    expect(hasUnsavedInput()).toBe(true)
+    expect(() => markSaved(null, 'web')).not.toThrow()
   })
 })

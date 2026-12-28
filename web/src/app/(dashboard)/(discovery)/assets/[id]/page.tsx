@@ -16,6 +16,7 @@
 
 'use client'
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import { permissionName } from '@/lib/permissions/permission-name'
 import * as React from 'react'
 import { useRouter, useParams } from 'next/navigation'
@@ -522,7 +523,11 @@ export default function AssetDetailPage() {
               <PropertyList label={t('assetDetail.properties', 'Properties')}>
                 <PropertyGroup>
                   <PropertyRow label={t('assetDetail.riskScore', 'Risk score')}>
-                    <RiskScoreBadge score={asset.riskScore} state={riskScoreState(asset)} />
+                    <RiskScoreBadge
+                      score={asset.riskScore}
+                      scan={assetRiskScan(asset)}
+                      state={riskScoreState(asset)}
+                    />
                   </PropertyRow>
                   {/* The row's label already says "Open findings": the value is the
                       number (a link) or a muted 0, as in every asset table. */}
@@ -547,7 +552,7 @@ export default function AssetDetailPage() {
                     </PropertyRow>
                     {asset.tags && asset.tags.length > 0 && (
                       <PropertyRow label={t('assetDetail.tags', 'Tags')} top>
-                        <span className="flex flex-wrap gap-1 max-md:justify-end">
+                        <span className="flex flex-wrap gap-1 max-md:justify-end max-md:group-data-under/row:justify-start">
                           {asset.tags.map((tag) => (
                             <Badge key={tag} variant="secondary">
                               {tag}

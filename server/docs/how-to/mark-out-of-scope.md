@@ -57,6 +57,11 @@ the request with `EXCLUSION_CLOSES_CRITICAL_FINDINGS` (409, details
 still yours, choose Do not scan instead: its findings stay open and keep
 counting.
 
+Putting back an exclusion that was lifted and approving a waiting one ask the
+same, with the number at that moment. When an organization leaves Strict, a
+waiting exclusion that would close such findings stays waiting until a person
+confirms it; the Scope page says so.
+
 Only decisions made after the feature went live close findings: an asset
 already marked "Not ours" before then stays unscanned and keeps its findings
 open until someone decides again. With limited data access (no full data
@@ -67,6 +72,11 @@ with full data access for those.
 
 Every action in the inventory answers with an Undo toast. Undoing an
 exclusion widens scope, so it asks you to re-authenticate.
+
+Where an exclusion needs approval, the notice says "Not in effect yet": scans
+can still reach the target until somebody approves, and the notice says who
+can. An asset you marked "Not ours" one by one is left out by new active scans at
+once, also while its exclusion waits.
 
 ## 2. Exclusion kinds
 
@@ -250,8 +260,8 @@ does not refuse them by itself.
 - **Add to out of scope:** with scope write, click the label on an address.
   A confirm dialog explains why, then adds a *Do not scan* exclusion of that
   address (audited; in the Strict scan approval mode it waits for an
-  exclusion approver). From then on no scan, retest or coverage run reaches
-  it.
+  exclusion approver). From then on no new scan, retest or coverage run starts
+  on it; one that is already running may still finish.
 - **Names behind the address:** excluding a shared edge address excludes
   only that address. Names served through it keep being scanned (web ports
   only), because a scan of the name reaches your origin through the
@@ -270,6 +280,13 @@ does not refuse them by itself.
 - **After it ran**: the run page shows "N targets left out by exclusions",
   each target (a range shows how many addresses it lost) and the rule that
   matched, linked to Scoping > Out of scope.
+- **What one exclusion takes out**: `GET /scope/exclusions/assets?ids=` counts the
+  assets you may see that it matches, with their findings;
+  `GET /assets?excluded_by=<id>&out_of_scope=include` lists them. A path
+  exclusion takes out no asset, so it has no count.
+- **What a wider exclusion already covers**: `GET /scope/exclusions?covered=true`.
+  Removing these changes nothing that is out of scope now. If you remove the
+  wider one later, what the narrower one named comes back too.
 - **Any target, any time**: the inventory's scope column and the scan
   dialog's check (`POST /scope/check`) say whether a target may be scanned,
   and why not.

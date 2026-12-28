@@ -170,11 +170,9 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		return nil, vulnerability.ErrDecisionOverdue
 	case a.IsExpired():
 		return nil, fmt.Errorf("%w: the requested acceptance end has passed; submit a new request", shared.ErrValidation)
-	case a.RequestedBy.IsZero() || a.RequestedBy != uid:
-		return nil, vulnerability.ErrSoloApprovalNotAllowed
-	case a.IsAIApplicationRequest():
-		// An AI application's proposal is never decided by the person it
-		// acted for, not even alone: they reject it and act themselves.
+	case !a.IsOwnRequestOf(uid):
+		// Nor is an AI application's proposal decided by the person it acted
+		// for, not even alone: they reject it and act themselves.
 		return nil, vulnerability.ErrSoloApprovalNotAllowed
 	}
 	// An accepted risk under the risk acceptance level "all" is four-eyes:
@@ -249,7 +247,7 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		return nil, err
 	}
 	s.afterApplied(ctx, tid, in.UserID, []*vulnerability.Finding{f}, status)
-	s.announceSelfApproval(ctx, a, channelName(f), channelNote(f, reason))
+	s.announceSelfApproval(ctx, a, channelName(f), channelNote(f, reason, false))
 	s.logger.Warn("finding request self-approved by the sole member", "approval_id", a.ID.String())
 	return &SelfApproveResult{Approval: a, EndShortened: shortened}, nil
 }
@@ -413,7 +411,7 @@ func (s *VulnerabilityService) SelfApproveSoloBatch(ctx context.Context, in Self
 	finish := func(a *vulnerability.Approval) (*vulnerability.FindingActivity, bool, error) {
 		// Every member is the requester's own request; an AI application's
 		// proposal is never decided by the person it acted for.
-		if a.RequestedBy != in.UserID || a.IsAIApplicationRequest() {
+		if !a.IsOwnRequestOf(in.UserID) {
 			return nil, false, vulnerability.ErrSoloApprovalNotAllowed
 		}
 		f, ok := byFinding[a.FindingID]
@@ -492,7 +490,7 @@ func (s *VulnerabilityService) soloBatchAllowed(ctx context.Context, store batch
 		return nil, nil, false, "", vulnerability.ErrBatchNotPending
 	case !b.DecideBy.After(time.Now()):
 		return nil, nil, false, "", vulnerability.ErrDecisionOverdue
-	case in.UserID.IsZero() || b.RequestedBy.IsZero() || b.RequestedBy != in.UserID:
+	case !b.IsOwnRequestOf(in.UserID):
 		return nil, nil, false, "", vulnerability.ErrSoloApprovalNotAllowed
 	}
 	acceptAlone, err := s.soloMayAcceptStatus(ctx, in.TenantID, b.RequestedStatus)

@@ -544,7 +544,12 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
 
   return (
     <>
-      {frame(<Can route="POST /api/v1/assignment-rules">{createButton}</Can>, content, !canCreate)}
+      {frame(
+        <Can route="POST /api/v1/assignment-rules">{createButton}</Can>,
+        content,
+        !canCreate,
+        isError || (isLoading && assignmentRules.length === 0) ? undefined : assignmentRules.length
+      )}
 
       <FilterSheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen} title={filtersLabel}>
         {facets}

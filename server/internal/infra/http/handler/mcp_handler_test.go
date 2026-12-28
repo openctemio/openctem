@@ -46,6 +46,7 @@ type fakeFindingReader struct {
 	gotListCaller findingapp.FilterCaller
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
+	listCapped    bool
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -60,13 +61,21 @@ func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFi
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
-func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error) {
+func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec
 	if f.scopeErr != nil {
-		return pagination.Result[*vulnerability.Finding]{}, f.scopeErr
+		return findingapp.FindingListPage{}, f.scopeErr
 	}
-	return pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}), nil
+	return findingapp.FindingListPage{TotalCapped: f.listCapped,
+		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
+}
+func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {
+	out := map[shared.ID]vulnerability.FindingTurn{}
+	for _, x := range findings {
+		out[x.ID()] = x.Turn(vulnerability.FindingTurnSignals{})
+	}
+	return out, nil
 }
 func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, actingUserID string, _ bool) (*vulnerability.Finding, error) {
 	f.gotTenant = tenantID
@@ -905,7 +914,8 @@ func TestMCP_PromptsList(t *testing.T) {
 	}
 }
 
-// prompts/list is scope-filtered: a key without pentest scopes sees no prompts.
+// prompts/list is scope-filtered: a key without pentest scopes sees only the
+// guides, which hold no data.
 func TestMCP_PromptsListFilteredByScope(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"findings:read"},
@@ -918,8 +928,10 @@ func TestMCP_PromptsListFilteredByScope(t *testing.T) {
 	if err := json.Unmarshal(resp.Result, &r); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(r.Prompts) != 0 {
-		t.Errorf("expected no prompts for a key lacking pentest scopes, got %d", len(r.Prompts))
+	for _, p := range r.Prompts {
+		if mcpPromptTwins[p.Name].everyone == "" {
+			t.Errorf("prompt %s listed for a key lacking pentest scopes", p.Name)
+		}
 	}
 }
 

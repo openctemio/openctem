@@ -218,6 +218,17 @@ func toAIRun(run *aidom.Run) AIRunResponse {
 	}
 }
 
+// answerOnly is a run for somebody who reads the finding but not the AI's working
+// data: what it did, who it is and who answers for it, not what was sent and what
+// that cost.
+func answerOnly(r AIRunResponse) AIRunResponse {
+	r.FieldsSent, r.FieldsWithheld = []string{}, []string{}
+	r.SensorID, r.DataClass, r.BundleDigest, r.PromptTemplateID, r.PromptTemplateDigest = "", "", "", "", ""
+	r.OutputSchema, r.Provider, r.ResultDigest = "", "", ""
+	r.TokensIn, r.TokensOut, r.CostMicroUSD, r.DurationMS = 0, 0, 0, nil
+	return r
+}
+
 // nameAIAgents puts each run's AI agent name on it (read once per AI agent,
 // in the caller's tenant). An AI agent that cannot be read leaves the name
 // empty; the run still shows.
@@ -662,6 +673,7 @@ func (h *AIAnalysisHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 // ListFindingRuns handles GET /api/v1/findings/{id}/ai/runs.
 //
 // @Summary      List a finding's AI runs
+// @Description  Everybody who may open the finding. What was sent and what it cost is left out without ai_triage:read.
 // @Tags         AI
 // @Produce      json
 // @Param        id path string true "Finding ID"
@@ -687,8 +699,13 @@ func (h *AIAnalysisHandler) ListFindingRuns(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := AIRunListResponse{Data: make([]AIRunResponse, 0, len(runs))}
+	all := middleware.HasPermission(r.Context(), permission.AITriageRead.String())
 	for _, run := range runs {
-		out.Data = append(out.Data, toAIRun(run))
+		x := toAIRun(run)
+		if !all {
+			x = answerOnly(x)
+		}
+		out.Data = append(out.Data, x)
 	}
 	refs := make([]*AIRunResponse, 0, len(out.Data))
 	for i := range out.Data {
@@ -771,10 +788,10 @@ func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Reques
 		TenantID: tenantID, FindingID: findingID, Kind: req.Kind, AIAgentID: aiAgent, TriggeredBy: &viewer,
 		Trigger: aidom.TriggerOnDemand,
 	})
-	switch {
-	case errors.Is(err, aidom.ErrRunInFlight):
-		apierror.New(http.StatusConflict, aiErrRunInFlightCode, "An AI analysis of this finding is already running.").WriteJSON(w)
+	if writeAnalysisTaken(w, err) {
 		return
+	}
+	switch {
 	case errors.Is(err, aidom.ErrAIAgentNotFound) && aiAgent == nil:
 		apierror.New(http.StatusConflict, aiErrNoAIAgentCode, "No active AI agent may read this finding.").WriteJSON(w)
 		return
@@ -793,4 +810,18 @@ func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Reques
 		status = http.StatusAccepted
 	}
 	writeAIJSON(w, status, AIAnalyzeResponse{Run: toAIRun(d.Run), Actions: actions})
+}
+
+// writeAnalysisTaken answers when somebody is on the finding already: a run of the
+// platform, or an AI agent a person connected.
+func writeAnalysisTaken(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, aidom.ErrRunInFlight):
+		apierror.New(http.StatusConflict, aiErrRunInFlightCode, "An AI analysis of this finding is already running.").WriteJSON(w)
+	case errors.Is(err, aidom.ErrAIAgentOnIt):
+		apierror.New(http.StatusConflict, aiErrAIAgentOnIt, "An AI agent is working on this finding now. The finding shows which one and who gave it.").WriteJSON(w)
+	default:
+		return false
+	}
+	return true
 }

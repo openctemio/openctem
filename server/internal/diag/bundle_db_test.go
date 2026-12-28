@@ -101,6 +101,11 @@ func seedInstallation(t *testing.T, db *sql.DB) {
 		VALUES (gen_random_uuid(), $1, $2, 'manual', 'note', jsonb_build_object('text', $3::text), 'sha-seed')`, tenant, finding, seeded.evidence)
 	exec(`INSERT INTO integrations (id, tenant_id, name, category, provider, auth_type, status)
 		VALUES (gen_random_uuid(), $1, $2, 'ticketing', 'jira', 'token', 'connected')`, tenant, seeded.integrationName)
+	exec(`INSERT INTO automations (id, tenant_id, name, is_active, mode) VALUES ($1, $2, $3, TRUE, 'live')`,
+		"55555555-5555-4555-8555-555555555555", tenant, "Ask about "+seeded.assetName)
+	exec(`WITH v AS (INSERT INTO automation_versions (tenant_id, automation_id, version, definition, digest, risk_class, status)
+		VALUES ($1, $2, 1, '{"nodes":[{"node_key":"a","config":{"action_type":"trigger_ai_triage"}}],"edges":[]}', 'd', 'elevated', 'published') RETURNING id)
+		UPDATE automations SET published_version_id = (SELECT id FROM v) WHERE id = $2`, tenant, "55555555-5555-4555-8555-555555555555")
 	exec(`INSERT INTO sensors (id, tenant_id, name, type, status, health, execution_mode, api_key_hash, api_key_prefix, max_concurrent_jobs, version)
 		VALUES (gen_random_uuid(), $1, $2, 'worker', 'active', 'online', 'daemon', 'hash-seed-1', '', 5, 'v0.0.1'),
 		       (gen_random_uuid(), $1, $3, 'worker', 'active', 'offline', 'daemon', 'hash-seed-2', '', 5, 'not-a-version')`,
@@ -194,27 +199,46 @@ func TestBundle_SeededInstallationLeaksNothing(t *testing.T) {
 
 	// The doctor on this installation.
 	wantStatus := map[string]Status{
-		"database.reachable":  StatusPass,
-		"database.migrations": StatusPass,
-		"database.clock":      StatusPass,
-		"database.role":       StatusWarn, // the test connects as the schema owner
-		"redis.reachable":     StatusFail,
-		"sensors.heartbeat":   StatusPass,
-		"sensors.versions":    StatusWarn, // one sensor older than the minimum
-		"audit.chain":         StatusInfo,
-		"queue.backlog":       StatusPass,
-		"config.base_url":     StatusPass,
+		"database.reachable":   StatusPass,
+		"database.migrations":  StatusPass,
+		"database.clock":       StatusPass,
+		"database.role":        StatusWarn, // the test connects as the schema owner
+		"redis.reachable":      StatusFail,
+		"sensors.heartbeat":    StatusPass,
+		"sensors.versions":     StatusWarn, // one sensor older than the minimum
+		"audit.chain":          StatusInfo,
+		"automations.ai_owner": StatusWarn, // one asks the AI without an owner
+		"queue.backlog":        StatusPass,
+		"config.base_url":      StatusPass,
 	}
 	for id, want := range wantStatus {
 		if c := findCheck(t, report, id); c.Status != want {
 			t.Errorf("%s = %s (%s %s), want %s", id, c.Status, c.Summary, c.Detail, want)
 		}
 	}
+
+	// An index a cut-off build left behind is named with its repair.
+	mark := func(valid bool) {
+		if _, err := db.ExecContext(ctx, `UPDATE pg_index SET indisvalid = $1 WHERE indexrelid = 'idx_findings_asset_severity'::regclass`, valid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark(false)
+	unfinished := deps.checkMigrations(ctx)
+	mark(true)
+	if unfinished.Status != StatusWarn || !strings.Contains(unfinished.Summary, "idx_findings_asset_severity on findings") ||
+		!strings.Contains(unfinished.Fix, "REINDEX INDEX CONCURRENTLY public.idx_findings_asset_severity") {
+		t.Errorf("an unfinished index: %+v", unfinished)
+	}
+
 	if c := findCheck(t, report, "sensors.heartbeat"); !strings.Contains(c.Summary, "2 active sensors: 1 online, 1 offline") {
 		t.Errorf("sensors.heartbeat = %q", c.Summary)
 	}
 	if c := findCheck(t, report, "sensors.versions"); !strings.Contains(c.Summary, "1 older than supported, 1 of unknown version") {
 		t.Errorf("sensors.versions = %q", c.Summary)
+	}
+	if c := findCheck(t, report, "automations.ai_owner"); !strings.HasPrefix(c.Summary, "1 live automations") {
+		t.Errorf("automations.ai_owner = %q", c.Summary)
 	}
 	if report.ExitCode() != 1 {
 		t.Errorf("exit code = %d, want 1 (Redis fails)", report.ExitCode())

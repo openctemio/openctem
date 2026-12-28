@@ -29,8 +29,7 @@ import { BlockedRunHint } from '../last-run-cell'
 import { EmptySelectionNote } from '../selection-notes'
 import { ScheduleMissedNote } from '../schedule-missed-note'
 import { formatScanDate } from '../../lib/format'
-import { runTaskProgress } from '../../lib/run-display'
-import { MIN_RUNS_FOR_RATE } from '../../lib/run-history'
+import { runTaskProgress, successRateStat } from '../../lib/run-display'
 import { isManagedScan, lastRunOf } from '../../lib/scan-status'
 import { formatNumber } from '@/lib/app-locale'
 
@@ -40,6 +39,9 @@ type RunCounts = {
   successful: number
   partial: number
   failed: number
+  blocked: number
+  canceled: number
+  other: number
   successRate: number | null
 }
 
@@ -76,7 +78,7 @@ export function ScanFacts({
   const last = lastRunOf(config)
   const lastKey = last ? (last.status === 'cancelled' ? 'canceled' : last.status) : null
   const total = counts?.total ?? config.total_runs
-  const rate = counts?.successRate ?? null
+  const rate = successRateStat({ total, successRate: counts?.successRate ?? null }, t)
 
   const nextNote =
     !managed && config.status === 'paused' && config.next_run_at
@@ -89,11 +91,18 @@ export function ScanFacts({
     : t(`scans.scheduleType.${config.schedule_type}`, SCHEDULE_TYPE_LABELS[config.schedule_type])
   const nextCaption = [nextNote, schedule, config.schedule_timezone].filter(Boolean).join(', ')
 
-  const parts = [
-    { key: 'ok', status: 'completed', n: config.successful_runs, word: 'successful' },
-    { key: 'partial', status: 'partial', n: config.partial_runs ?? 0, word: 'partial' },
-    { key: 'failed', status: 'failed', n: config.failed_runs, word: 'failed' },
-  ] as const
+  // Only the kinds this scan has: together they are the total.
+  const parts = counts
+    ? (
+        [
+          { word: 'successful', status: 'completed', n: counts.successful },
+          { word: 'partial', status: 'partial', n: counts.partial },
+          { word: 'failed', status: 'failed', n: counts.failed },
+          { word: 'blocked', status: 'blocked', n: counts.blocked },
+          { word: 'canceled', status: 'canceled', n: counts.canceled },
+        ] as const
+      ).filter((p) => p.n > 0)
+    : []
 
   return (
     <section aria-label={t('scanDetail.fact.label', 'Scan facts')} data-slot="scan-facts">
@@ -148,7 +157,7 @@ export function ScanFacts({
           caption={
             <>
               {parts.map((p, i) => (
-                <Fragment key={p.key}>
+                <Fragment key={p.word}>
                   {i > 0 && ', '}
                   <Link
                     href={safeHref(scanRunsHref(config.id, p.status)) ?? '/scans/runs'}
@@ -160,26 +169,22 @@ export function ScanFacts({
               ))}
               {counts && counts.inProgress > 0 && (
                 <>
-                  {', '}
+                  {parts.length > 0 && ', '}
                   {t('scanDetail.metric.inProgress', '{count} in progress', {
                     count: counts.inProgress,
                   })}
                 </>
               )}
+              {counts && counts.other > 0 && (
+                <>
+                  {(parts.length > 0 || counts.inProgress > 0) && ', '}
+                  {t('scanDetail.fact.other', '{count} other', { count: counts.other })}
+                </>
+              )}
             </>
           }
         />
-        <DetailStat
-          label={t('scans.list.successRate')}
-          value={rate === null ? t('scans.list.notAvailable') : `${rate}%`}
-          caption={
-            rate === null
-              ? t('scanDetail.fact.rateTooFew', 'Shown after {count} finished runs', {
-                  count: MIN_RUNS_FOR_RATE,
-                })
-              : t('scanDetail.fact.rateNote', 'Partly done runs count as successful')
-          }
-        />
+        <DetailStat label={t('scans.list.successRate')} value={rate.value} caption={rate.caption} />
       </DetailStatGrid>
     </section>
   )

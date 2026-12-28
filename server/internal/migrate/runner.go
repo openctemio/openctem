@@ -453,10 +453,21 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("SET lock_timeout = %d", timeout.Milliseconds())); err != nil {
 		return fmt.Errorf("set lock_timeout: %w", err)
 	}
+	index := indexBuilt(code)
+	if index != "" {
+		if err := r.dropUnfinished(ctx, conn, t, stem, index); err != nil {
+			return r.leaveClean(ctx, conn, t, err)
+		}
+	}
 	atomic := !txControlRe.MatchString(code) && !concurrentRe.MatchString(code)
 	for attempt := 1; ; attempt++ {
 		reports = nil
 		_, err = conn.ExecContext(ctx, string(body))
+		if index != "" {
+			if err = indexBuildResult(ctx, conn, t, stem, index, err); err != nil {
+				return r.leaveClean(ctx, conn, t, err)
+			}
+		}
 		if err == nil {
 			for _, text := range reports {
 				r.logf("%s: %s", stem, text)
@@ -466,7 +477,7 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 			return err
 		}
 		if attempt == lockAttempts {
-			if cerr := inTx(ctx, conn, func(tx *sql.Tx) error { return setTracker(ctx, tx, t, 0, false) }); cerr != nil {
+			if cerr := setClean(ctx, conn, t); cerr != nil {
 				return errors.Join(err, cerr)
 			}
 			return &LockTimeoutError{Stem: stem, Timeout: timeout, Attempts: attempt, Err: err}
@@ -483,6 +494,22 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 		case <-time.After(wait):
 		}
 	}
+}
+
+// leaveClean clears the dirty flag after an index build that stopped: up can
+// simply run the file again. When the connection is gone the flag stays, and
+// the next up clears it (resumeIndexBuild).
+func (r *Runner) leaveClean(ctx context.Context, conn *sql.Conn, t tables, err error) error {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if cerr := setClean(cctx, conn, t); cerr != nil {
+		r.logf("the database stays marked dirty; the next up clears it: %v", cerr)
+	}
+	return err
+}
+
+func setClean(ctx context.Context, conn *sql.Conn, t tables) error {
+	return inTx(ctx, conn, func(tx *sql.Tx) error { return setTracker(ctx, tx, t, 0, false) })
 }
 
 // A migration tells the upgrade log what it did with
@@ -542,6 +569,13 @@ var (
 
 func stripLineComments(s string) string { return lineCommentRe.ReplaceAllString(s, "") }
 
+// leftClean reports whether a failed file left the database clean.
+func leftClean(err error) bool {
+	var lockErr *LockTimeoutError
+	var buildErr *IndexBuildError
+	return errors.As(err, &lockErr) || errors.As(err, &buildErr)
+}
+
 func isLockTimeout(err error) bool {
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) && string(pqErr.Code) == lockNotAvailable
@@ -553,6 +587,9 @@ func isLockTimeout(err error) bool {
 func (r *Runner) Up(ctx context.Context) (Result, error) {
 	var res Result
 	err := r.withLock(ctx, func(conn *sql.Conn, t tables) error {
+		if err := r.resumeIndexBuild(ctx, conn, t); err != nil {
+			return err
+		}
 		p, err := r.prepare(ctx, conn, t)
 		res.Recorded, res.Unknown = p.Record, p.Unknown
 		if err != nil {
@@ -565,8 +602,7 @@ func (r *Runner) Up(ctx context.Context) (Result, error) {
 			}
 			start := time.Now()
 			if err := r.runFile(ctx, conn, t, m.UpPath, m.Stem()); err != nil {
-				var lockErr *LockTimeoutError
-				if errors.As(err, &lockErr) {
+				if leftClean(err) {
 					return err
 				}
 				return fmt.Errorf("migration %s failed; the database is marked dirty at %d: %w", m.Stem(), m.Version, err)
@@ -591,6 +627,7 @@ func (r *Runner) Up(ctx context.Context) (Result, error) {
 		if len(p.Pending) == 0 {
 			r.logf("no change")
 		}
+		r.warnUnfinished(ctx, conn, t)
 		return nil
 	})
 	return res, err
@@ -624,8 +661,7 @@ func (r *Runner) Down(ctx context.Context, n int) ([]Migration, error) {
 				return err
 			}
 			if err := r.runFile(ctx, conn, t, m.DownPath, m.Stem()+" (down)"); err != nil {
-				var lockErr *LockTimeoutError
-				if errors.As(err, &lockErr) {
+				if leftClean(err) {
 					return err
 				}
 				return fmt.Errorf("down migration %s failed; the database is marked dirty at %d: %w", m.Stem(), v, err)
@@ -755,6 +791,11 @@ func Inspect(ctx context.Context, q queryer, migs []Migration, tk Takeover) (Rep
 		rep.Version = st.Tracker
 	}
 	p, err := resolve(st, migs, tk)
+	var dirty ErrDirty
+	if errors.As(err, &dirty) {
+		dirty.Index = st.cutOffIndexBuild(migs)
+		return rep, dirty
+	}
 	var newer ErrNewerDatabase
 	if err != nil && !errors.As(err, &newer) {
 		return rep, err

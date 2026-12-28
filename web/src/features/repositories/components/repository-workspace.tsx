@@ -1,5 +1,6 @@
 'use client'
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-info'
 import { Tag } from '@/components/ui/tag'
 import { Counter } from '@/components/ui/counter'
@@ -256,6 +257,8 @@ interface ApiAssetResponse {
   exposure: string
   risk_score: number
   finding_count: number
+  /** When a scan last reached it (`at` null: never); absent = not known. */
+  last_scan?: { at?: string | null }
   description?: string
   tags?: string[]
   metadata?: Record<string, unknown>
@@ -406,6 +409,7 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
       'public' | 'restricted' | 'private' | 'isolated' | 'unknown',
     riskScore: asset.risk_score,
     findingCount: asset.finding_count,
+    lastScan: asset.last_scan,
     tags: asset.tags || [],
     firstSeen: asset.first_seen,
     lastSeen: asset.last_seen,
@@ -1952,6 +1956,10 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               id={repository.id}
               name={repository.name}
               riskScore={repository.risk_score}
+              riskScan={assetRiskScan({
+                lastScan: lastScan ? { at: lastScan } : repository.lastScan,
+                findingCount: repository.findingCount,
+              })}
               defaultBranch={repository.default_branch}
               lastScannedAt={lastScan}
               branchesEnabled={branchesEnabled}

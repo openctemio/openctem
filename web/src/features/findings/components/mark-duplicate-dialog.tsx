@@ -134,6 +134,7 @@ export function MarkDuplicateDialog({
                 aria-hidden
               />
               <Input
+                role="searchbox"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('findings.markDuplicate.search', 'Search findings on this asset')}

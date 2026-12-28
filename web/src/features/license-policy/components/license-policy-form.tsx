@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
-import { SettingsSection } from '@/features/shared'
+import { SettingsBlock, SettingsSection } from '@/features/shared'
 import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
@@ -160,15 +160,16 @@ export function LicensePolicyForm({
   }
 
   return (
-    <form id={formId} onSubmit={submit} className="space-y-6">
+    <form id={formId} onSubmit={submit} className="flex min-w-0 flex-col gap-section">
       <SettingsSection
+        framed
         title={t('licensePolicy.section.general', 'Policy')}
         description={t(
           'licensePolicy.section.generalHelp',
           'Judges the licenses each package declares. A denied license opens a high finding per asset and package.'
         )}
       >
-        <div className="space-y-4">
+        <SettingsBlock divider={false} className="gap-4">
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="lp-enabled">{t('licensePolicy.enabled', 'Evaluate licenses')}</Label>
             <Switch
@@ -241,17 +242,18 @@ export function LicensePolicyForm({
               onCheckedChange={(v) => setForm((f) => ({ ...f, review_findings: v }))}
             />
           </div>
-        </div>
+        </SettingsBlock>
       </SettingsSection>
 
       <SettingsSection
+        framed
         title={t('licensePolicy.section.rules', 'Rules')}
         description={t(
           'licensePolicy.section.rulesHelp',
           'An SPDX id (MIT, GPL-2.0-only WITH Classpath-exception-2.0) or a category (category:copyleft). A rule for an id beats a category rule; for the same match the first rule that applies to the dependency scope wins. In MIT OR GPL-3.0-only the most permissive allowed choice counts.'
         )}
       >
-        <div className="space-y-3">
+        <SettingsBlock divider={false}>
           {form.rules.length === 0 && (
             <p className="text-sm text-muted-foreground">
               {t(
@@ -401,7 +403,7 @@ export function LicensePolicyForm({
               })
             }
           />
-        </div>
+        </SettingsBlock>
       </SettingsSection>
     </form>
   )

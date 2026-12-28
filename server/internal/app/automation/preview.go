@@ -403,6 +403,9 @@ func (s *WorkflowService) Validate(ctx context.Context, in DraftInput) (*Validat
 	if err := automationdom.ValidateTriggerConfig(automationdom.DefinitionOf(w).Configs()...); err != nil {
 		res.Problems = append(res.Problems, Problem{Code: "TRIGGER_CONFIG_INVALID", Message: err.Error()})
 	}
+	if err := w.ValidateNoAICircle(); err != nil {
+		res.Problems = append(res.Problems, Problem{Code: automationdom.ErrCodeAIAsksItself, Message: err.Error()})
+	}
 	if err := w.ValidateGraph(); err != nil {
 		code := "GRAPH_INVALID"
 		var de *shared.DomainError

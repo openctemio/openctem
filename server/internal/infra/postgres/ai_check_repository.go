@@ -746,11 +746,21 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 			if question == "" {
 				return nil
 			}
+			if finding == "" && members > 0 { // connected agents took the rest just now
+				return nil
+			}
 			if finding == "" { // nobody is left who needs the answer
 				if _, err := tx.ExecContext(ctx, `UPDATE ai_check_questions SET state = 'answered', outcome = NULL WHERE tenant_id = $1 AND id = $2`, tenant.String(), question); err != nil {
 					return err
 				}
 				continue
+			}
+			aiAgents, err := openAIAgentChecks(ctx, tx, tenant, []string{finding})
+			if err != nil {
+				return err
+			}
+			if aiAgents[finding] { // the next round looks again
+				return nil
 			}
 			if err := askAIQuestion(ctx, tx, s, question, finding, connection); err != nil {
 				return err
@@ -764,11 +774,21 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 }
 
 // nextAIQuestion finds the next question and one of its findings, after leaving
-// out those that were closed or hidden meanwhile.
+// out those that were closed or hidden meanwhile. One agent at a time checks a
+// finding: it does not choose one a connected agent checks, and passes over a
+// question that has no other.
 func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (question, finding string, members int, err error) {
 	err = tx.QueryRowContext(ctx, `
+		WITH taken AS (
+			SELECT c.question_id FROM ai_runs r`+aiAgentWorkOf+`
+			JOIN ai_check_findings c ON c.tenant_id = r.tenant_id AND c.finding_id = r.subject_id AND c.left_out IS NULL AND c.verdict IS NULL
+			JOIN ai_check_questions o ON o.tenant_id = c.tenant_id AND o.id = c.question_id AND o.check_id = $2
+			WHERE r.tenant_id = $1 AND `+aiAgentChecks+`
+			GROUP BY c.question_id
+			HAVING count(*) = (SELECT count(*) FROM ai_check_findings a WHERE a.tenant_id = $1 AND a.question_id = c.question_id AND a.left_out IS NULL AND a.verdict IS NULL))
 		SELECT q.id::text FROM ai_check_questions q
 		WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.state = 'waiting' AND (q.in_trial OR NOT $3) AND (q.ask_from IS NULL OR q.ask_from <= now())
+		  AND q.id NOT IN (SELECT question_id FROM taken WHERE question_id IS NOT NULL)
 		ORDER BY q.in_trial DESC, q.place, q.id LIMIT 1`, s.Tenant.String(), s.ID.String(), s.State == aicheck.StateTrial).Scan(&question)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", 0, nil
@@ -785,7 +805,8 @@ func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (questio
 	}
 	var first sql.NullString
 	err = tx.QueryRowContext(ctx, `
-		SELECT count(*), min(c.finding_id::text) FROM ai_check_findings c
+		SELECT count(*), min(c.finding_id::text) FILTER (WHERE NOT EXISTS (
+			SELECT 1 FROM ai_runs r`+aiAgentWorkOf+` WHERE r.tenant_id = c.tenant_id AND r.subject_id = c.finding_id AND `+aiAgentChecks+`)) FROM ai_check_findings c
 		WHERE c.tenant_id = $1 AND c.question_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL`, s.Tenant.String(), question).Scan(&members, &first)
 	return question, first.String, members, err
 }
@@ -971,13 +992,15 @@ func (r *AIChecks) KeepVerdict(ctx context.Context, tenant, run shared.ID, v aic
 	// A worker whose claim ended does not write over the one that has the run now.
 	claim, _ := aitriage.ClaimOf(ctx)
 	res, err := r.q.db.ExecContext(ctx, `
-		INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, why, reasons, missing, second, cut, first_verdict, question_version, answered_by, second_answered_by)
-		SELECT r.id, r.tenant_id, $4, NULLIF($5, ''), $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, '') FROM ai_triage_results r
+		INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, why, reasons, missing, second, cut, first_verdict, question_version, answered_by, second_answered_by, asked_as)
+		SELECT r.id, r.tenant_id, $4, NULLIF($5, ''), $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''),
+		       (SELECT a.name FROM findings f JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id WHERE f.tenant_id = r.tenant_id AND f.id = r.finding_id)
+		FROM ai_triage_results r
 		WHERE r.tenant_id = $1 AND r.id = $2 AND r.claims = $3 AND r.status = 'processing'
 		ON CONFLICT (run_id) DO UPDATE SET verdict = EXCLUDED.verdict, why = EXCLUDED.why, reasons = EXCLUDED.reasons,
 			missing = EXCLUDED.missing, second = EXCLUDED.second, cut = EXCLUDED.cut,
 			first_verdict = EXCLUDED.first_verdict, question_version = EXCLUDED.question_version, answered_by = EXCLUDED.answered_by,
-			second_answered_by = EXCLUDED.second_answered_by, created_at = now()`,
+			second_answered_by = EXCLUDED.second_answered_by, asked_as = EXCLUDED.asked_as, created_at = now()`,
 		tenant.String(), run.String(), claim.Claim, string(v.Verdict), string(v.Why), reasons, missing, string(v.Second), cut,
 		string(v.First), v.Question, v.Model, v.SecondModel)
 	if err != nil {

@@ -74,9 +74,9 @@ export function ScopePicker({
           )}
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="@container">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5 @[60rem]:grid @[60rem]:grid-cols-2 @[60rem]:items-center @[60rem]:gap-x-4 @[60rem]:space-y-0">
             <label className="text-sm font-medium" htmlFor="crown-jewel-scope">
               {t('threatModel.picker.scopeLabel', 'Crown-jewel scope')}
             </label>

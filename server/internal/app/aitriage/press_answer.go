@@ -35,6 +35,8 @@ type opinion struct {
 	differs bool
 	// looked is the answer from what was recorded; nil: not asked, or no answer.
 	looked *aicheck.Kept
+	// recorded is the evidence the first question held.
+	recorded []aiquestion.Text
 }
 
 // pressAnswer decides the answer from what the model said. "Real" needs a quote
@@ -52,7 +54,7 @@ func pressAnswer(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Mas
 	case o.orders:
 		return cannot(aicheck.WhyOrders)
 	case o.likelihood < falsePositiveLean:
-		return realBecause(f, ceiling, m, o.content)
+		return realBecause(f, ceiling, m, o)
 	case o.differs:
 		return cannot(aicheck.WhyTwoAnswers)
 	case o.looked == nil:
@@ -65,7 +67,7 @@ func pressAnswer(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Mas
 
 // realBecause reads what the analysis quoted for a real finding, the way the
 // answer to a check's question is read.
-func realBecause(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Masker, content string) aicheck.Kept {
+func realBecause(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Masker, o opinion) aicheck.Kept {
 	var said struct {
 		Because []struct {
 			Text  string `json:"text"`
@@ -73,10 +75,10 @@ func realBecause(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Mas
 		} `json:"real_because"`
 	}
 	none := aicheck.Kept{Decided: aicheck.Decided{Verdict: aicheck.CannotTell, Why: aicheck.WhyNoQuote}}
-	if err := json.Unmarshal([]byte(aiquestion.WithoutCodeBlock(content)), &said); err != nil || len(said.Because) == 0 {
+	if err := json.Unmarshal([]byte(aiquestion.WithoutCodeBlock(o.content)), &said); err != nil || len(said.Because) == 0 {
 		return none
 	}
-	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m})
+	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Evidence: o.recorded})
 	if err != nil {
 		return none
 	}

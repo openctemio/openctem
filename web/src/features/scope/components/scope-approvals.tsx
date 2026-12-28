@@ -36,6 +36,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 import {
   approveScopeTarget,
   decideScopeExclusion,
+  invalidateScopeAndZonesCache,
   invalidateScopeCache,
   rejectScopeTarget,
   remindScopeApprovers,
@@ -44,12 +45,14 @@ import {
   useScopeTargetsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeExclusion, ApiScopeTarget } from '../api/scope-api.types'
-import { changeBlocked } from '../lib/change-access'
+import { changeBlocked, exclusionWaitText } from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import { canApproveEntry, coversText, expiryText, TIER_LABEL } from '../lib/scope-entry'
+import { useCriticalConfirm } from './critical-closures'
 import { scopeTargetTypeLabel } from './scope-target-type'
 import { ScopeSelfApproveDialog } from './scope-self-approve-dialog'
 import { ScopeAttestations } from './scope-attestations'
+import { scopeSensorWaitingText } from './scope-sensor-field'
 
 type Translate = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
@@ -223,17 +226,26 @@ export function ScopeApprovals() {
   const [pendingReject, setPendingReject] = useState<PendingChange[] | null>(null)
   // An approval widens (or narrows) what scans may reach, so it asks first.
   const [pendingApprove, setPendingApprove] = useState<PendingChange[] | null>(null)
+  const critical = useCriticalConfirm()
   const meId = user?.id
 
   const decide = async (list: PendingChange[], approve: boolean) => {
     setBusy(true)
+    // One question at a time: an approval may ask about critical findings.
+    setPendingApprove(null)
     let done = 0
     for (const c of list) {
       try {
         if (c.kind === 'entry') {
           await (approve ? approveScopeTarget(c.id) : rejectScopeTarget(c.id))
-        } else {
-          await decideScopeExclusion(c.id, approve)
+        } else if (!approve) {
+          await decideScopeExclusion(c.id, false)
+        } else if (
+          !(await critical.ask(c.item.pattern ?? '', (confirm) =>
+            decideScopeExclusion(c.id, true, confirm)
+          ))
+        ) {
+          continue // it stays in the queue
         }
         done += 1
       } catch (err) {
@@ -242,10 +254,11 @@ export function ScopeApprovals() {
         )
       }
     }
-    await invalidateScopeCache()
+    const sensorJoins =
+      approve && list.some((c) => c.kind === 'entry' && c.item.sensor === 'on_approval')
+    await (sensorJoins ? invalidateScopeAndZonesCache() : invalidateScopeCache())
     setDecided((n) => n + 1)
     setPendingReject(null)
-    setPendingApprove(null)
     setBusy(false)
     if (done > 0)
       toast.success(
@@ -323,9 +336,11 @@ export function ScopeApprovals() {
         // where it stands instead of showing dead buttons.
         return (
           <span className="text-meta" data-slot="approval-waiting">
-            {mine
-              ? t('scope.approvals.youAsked', 'You asked for this. It waits for an approver.')
-              : t('scope.approvals.waiting', 'Waiting for an approver.')}
+            {!isEntry && c.item.needs_confirm
+              ? exclusionWaitText(t, c.item)
+              : mine
+                ? t('scope.approvals.youAsked', 'You asked for this. It waits for an approver.')
+                : t('scope.approvals.waiting', 'Waiting for an approver.')}
           </span>
         )
       return (
@@ -577,6 +592,7 @@ export function ScopeApprovals() {
           />
         )}
       </ConfirmDialog>
+      {critical.dialog}
       <ConfirmDialog
         open={pendingReject !== null}
         onOpenChange={(o) => !o && setPendingReject(null)}
@@ -670,6 +686,11 @@ function ChangeDetail({ c }: { c: PendingChange }) {
   return (
     <div className="min-w-0 space-y-0.5">
       <p className="text-meta break-words">{line}</p>
+      {c.kind === 'entry' && c.item.sensor === 'on_approval' && (
+        <p className="text-meta break-words" data-testid="scope-sensor-waiting">
+          {scopeSensorWaitingText(c.item, t)}
+        </p>
+      )}
       {c.item.reason && <p className="break-words text-sm">&ldquo;{c.item.reason}&rdquo;</p>}
     </div>
   )

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { Loader2, UserPlus, Search, Mail, Users, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTenant } from '@/context/tenant-provider'
@@ -46,7 +47,7 @@ export function AddMemberToRoleDialog({
     members: tenantMembers,
     isLoading: isLoadingMembers,
     isError: isMembersError,
-  } = useMembers(currentTenant?.slug, { account: 'person' })
+  } = useMembers(useOpenedOnce(open) ? currentTenant?.slug : undefined, { account: 'person' })
   const { bulkAssignMembers, isAssigning } = useBulkAssignRoleMembers(role?.id || null)
 
   // Combined loading state
@@ -184,6 +185,7 @@ export function AddMemberToRoleDialog({
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                role="searchbox"
                 placeholder={t('org.roleAddMember.searchPlaceholder', 'Search members...')}
                 aria-label={t('org.roleAddMember.searchLabel', 'Search members')}
                 value={searchQuery}

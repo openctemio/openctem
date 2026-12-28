@@ -8,6 +8,21 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.36.5 (2026-12-26)
+
+### Upgrade notes
+
+#### API contract changes
+
+- Fixed: AI work can be started in the browser again (`ai-work-start-button.md`)
+
+### Fixed: AI work can be started in the browser again
+
+- The page of new AI work showed no token limit field and no start button, so it
+  could not be started from the browser. Both are there now, with a suggested
+  limit. Starting still needs a limit above zero.
+- Docs: none (restores what the guide and the specification already say)
+
 ## v0.36.4 (2026-12-26)
 
 ### Upgrade notes

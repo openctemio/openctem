@@ -13,8 +13,9 @@
  */
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { IntensityBadge } from './intensity-badge'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSWRConfig } from 'swr'
 import Link from '@/components/link'
@@ -35,7 +36,7 @@ import {
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { FilterSelect } from '@/features/shared/components/filter-select'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
@@ -90,6 +91,9 @@ import {
   fetchRunsForExport,
 } from '@/features/scans/lib/export-runs'
 
+/** Failed and timed out together: the list query, and the overview's `failed`. */
+const FAILED_RUNS = 'failed,timeout' as const
+
 /** Run statuses as the API stores them (scanrun.RunStatus). */
 export const RUN_STATUS_FILTERS = [
   { value: 'all' },
@@ -97,6 +101,8 @@ export const RUN_STATUS_FILTERS = [
   { value: 'pending' },
   { value: 'completed' },
   { value: 'partial' },
+  // Both ways a run fails, as the overview counts them.
+  { value: FAILED_RUNS },
   { value: 'failed' },
   { value: 'timeout' },
   { value: 'canceled' },
@@ -112,7 +118,7 @@ export const RUNS_PAGE_SIZE = DEFAULT_SCAN_PAGE_SIZE
 const getRunId = (r: ScanRun) => r.id
 const NO_RUNS: ScanRun[] = []
 
-export function ScanRunsTab() {
+export function ScanRunsTab({ notices }: { notices?: ReactNode }) {
   const { t } = useTranslation()
   return (
     <Can
@@ -124,24 +130,12 @@ export function ScanRunsTab() {
         />
       }
     >
-      <ScanRunsTable />
+      <ScanRunsTable notices={notices} />
     </Can>
   )
 }
 
-/** A filter value with its count at the row's end (the phone filter sheet). */
-function CountedLabel({ label, count }: { label: string; count?: number }) {
-  return (
-    <span className="flex min-w-0 items-center justify-between gap-2">
-      <span className="min-w-0 truncate">{label}</span>
-      {count !== undefined && (
-        <span className="shrink-0 tabular-nums text-muted-foreground">{formatNumber(count)}</span>
-      )}
-    </span>
-  )
-}
-
-function ScanRunsTable() {
+function ScanRunsTable({ notices }: { notices?: ReactNode }) {
   const { t } = useTranslation()
   // One list per route (/scans/runs), so plain page / per_page / sort and
   // field-named filters: `status`, and `scan_id` from a scan's "View all runs".
@@ -405,13 +399,6 @@ function ScanRunsTable() {
       active: statusFilter === 'running',
     },
     {
-      key: 'pending',
-      label: t('scans.runStatus.pending'),
-      value: counts?.pending ?? 0,
-      onClick: () => toggleStatus('pending'),
-      active: statusFilter === 'pending',
-    },
-    {
       key: 'completed',
       label: t('scans.runStatus.completed'),
       value: counts?.completed ?? 0,
@@ -426,11 +413,22 @@ function ScanRunsTable() {
       onClick: () => toggleStatus('partial'),
       active: statusFilter === 'partial',
     },
+    {
+      key: 'failed',
+      label: t('scans.runs.metricFailed'),
+      value: counts?.failed ?? 0,
+      tone: 'danger',
+      onClick: () => toggleStatus(FAILED_RUNS),
+      active: statusFilter === FAILED_RUNS,
+    },
   ]
-  // Five tiles, each the shortcut of one Status value (research/244: a tile
-  // filters the list below, at most five). Failed, timed out, canceled and
-  // blocked are in the Status filter: the overview counts failed and timed
-  // out together, so a "Failed" tile could not equal the list it opens.
+  // Five tiles, each the shortcut of one Status value: a tile filters the list
+  // below, at most five. Failed runs are one of them, timed out included, so a
+  // run that failed is never missing from the figures. Pending, canceled and
+  // blocked are in the Status filter.
+
+  const statusFilterLabel = (v: RunStatusFilterValue) =>
+    v === FAILED_RUNS ? t('scans.runs.failedOrTimedOut') : t(`scans.runStatus.${v}`)
 
   /** The counter of a status, for the five the overview counts on their own. */
   const statusCount = (v: RunStatusFilterValue): number | undefined => {
@@ -446,6 +444,8 @@ function ScanRunsTable() {
         return counts.completed
       case 'partial':
         return counts.partial
+      case FAILED_RUNS:
+        return counts.failed
       default:
         return undefined
     }
@@ -493,7 +493,7 @@ function ScanRunsTable() {
             key: 'status',
             text: t('scans.filter.chip', '{field}: {value}', {
               field: t('scans.runs.colStatus'),
-              value: t(`scans.runStatus.${statusFilter}`),
+              value: statusFilterLabel(statusFilter),
             }),
             clear: () => setStatus('all'),
           },
@@ -572,50 +572,14 @@ function ScanRunsTable() {
 
   // Filters are single-valued in the list's URL, so each section behaves like
   // a radio group: ticking an option replaces the previous one, unticking
-  // returns to the default. `withSelects`: the phone sheet also holds Origin
-  // and Status (the toolbar's two selects), with the counters of the metric
-  // strip; the Add filter popover holds only what the toolbar does not
-  // already show.
-  const facetPanel = (withSelects: boolean) => (
+  // returns to the default. `inSheet`: Clear all of the phone sheet also
+  // resets Origin and Status, which the toolbar lends to the sheet's top
+  // (never drawn here as well: it would show twice).
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={withSelects ? activeFiltersCount : chipList.length}
-      onClearAll={withSelects ? clearFilters : clearChipFilters}
+      activeCount={inSheet ? activeFiltersCount : chipList.length}
+      onClearAll={inSheet ? clearFilters : clearChipFilters}
     >
-      {withSelects && (
-        <FacetSection
-          title={t('scans.runs.filterOrigin')}
-          selectedCount={originFilter !== DEFAULT_RUN_ORIGIN ? 1 : 0}
-        >
-          {RUN_ORIGIN_FILTERS.map((f) => (
-            <FacetOption
-              key={f.value}
-              label={t(`scans.runOriginFilter.${f.value}`)}
-              checked={originFilter === f.value}
-              onCheckedChange={(on) => setFilter('origin', on ? f.value : DEFAULT_RUN_ORIGIN)}
-            />
-          ))}
-        </FacetSection>
-      )}
-      {withSelects && (
-        <FacetSection
-          title={t('scans.runs.colStatus')}
-          selectedCount={statusFilter !== 'all' ? 1 : 0}
-        >
-          {RUN_STATUS_FILTERS.filter((f) => f.value !== 'all').map((f) => (
-            <FacetOption
-              key={f.value}
-              label={
-                <CountedLabel
-                  label={t(`scans.runStatus.${f.value}`)}
-                  count={statusCount(f.value)}
-                />
-              }
-              checked={statusFilter === f.value}
-              onCheckedChange={(on) => setStatus(on ? f.value : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.runs.kind', 'Kind')}
         selectedCount={kindFilter !== 'all' ? 1 : 0}
@@ -655,7 +619,7 @@ function ScanRunsTable() {
         value={statusFilter}
         options={RUN_STATUS_FILTERS.map((f) => ({
           value: f.value,
-          label: t(`scans.runStatus.${f.value}`),
+          label: statusFilterLabel(f.value),
           count: statusCount(f.value),
         }))}
         onChange={(v) => setStatus(v || 'all')}
@@ -666,7 +630,7 @@ function ScanRunsTable() {
   const toolbarStart = (
     <>
       <AddFilterPanel>{facetPanel(false)}</AddFilterPanel>
-      {!isPhone && selects}
+      {selects}
     </>
   )
 
@@ -751,18 +715,14 @@ function ScanRunsTable() {
   const total = data?.total ?? 0
 
   return (
-    // Fragment: the strip, the title row and the table are blocks of the
+    // Fragment: the lead row and the table are blocks of the
     // page's PageStack, which owns the gaps between them (research/244).
     <>
-      {/* On a phone the list comes first: the strip follows it (CSS order,
-          so it never jumps after hydration), and the same counts are beside
-          each Status value in the filter sheet. */}
-      {strip}
-
-      <ListTitleRow
+      <PageLead
         title={viewTitle}
         count={
           <ListCount
+            failed={error && !data && 'said-below'}
             total={total}
             loading={!data}
             label={t('scans.runs.total', '{count, plural, one {# run} other {# runs}}', {
@@ -770,6 +730,7 @@ function ScanRunsTable() {
             })}
           />
         }
+        help={t('scans.header.description')}
       >
         <div className="flex items-center gap-2 max-md:hidden">
           <Tooltip>
@@ -803,7 +764,7 @@ function ScanRunsTable() {
             {exportLabel}
           </Button>
         </div>
-      </ListTitleRow>
+      </PageLead>
 
       {noAccess ? (
         <NoAccessState title={t('scans.runs.listName', 'the run list')} />
@@ -838,6 +799,9 @@ function ScanRunsTable() {
               sheetOnly: true,
             }}
             toolbarStart={toolbarStart}
+            figures={strip}
+            // Notices come with the rows, so the search row above never moves.
+            beforeRows={notices}
             // Phone: Refresh and Export are one More beside Filters, so the
             // title row keeps the view name and the count only.
             toolbarEnd={

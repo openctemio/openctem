@@ -26,11 +26,13 @@ import {
 } from '@/features/shared/components/detail'
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { RelativeTime } from '@/features/shared/components/relative-time'
-import { daysUntil, isBreach } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
 import { StatusSelect } from '../status-select'
+import { FindingTurnLine } from '../finding-turn'
+import { isFindingTurn } from '../../lib/finding-turn'
 import { FindingTicketLinks } from './finding-ticket-links'
 import { SeveritySelect } from '../severity-select'
 import { SeverityProvenance } from './severity-provenance'
@@ -57,7 +59,7 @@ function formatDate(iso: string | undefined, _locale: string): string {
   return localeFormatDate(d, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-/** "May 12, 2026 · 143 days overdue" with the overdue part in the destructive colour. */
+/** The date, and under it the time left or past due in the words of the findings list. */
 export function SlaDue({
   deadline,
   status,
@@ -73,26 +75,12 @@ export function SlaDue({
   const { t, locale } = useTranslation()
   if (!deadline)
     return <span className="text-muted-foreground">{t('findings.properties.noSla', 'No SLA')}</span>
-  const days = daysUntil(deadline)
-  const late = days !== null && days < 0
-  const rel =
-    days === null
-      ? ''
-      : days === 0
-        ? t('findings.properties.dueToday', 'due today')
-        : late
-          ? Math.abs(days) === 1
-            ? t('findings.properties.overdueOne', '{count} day overdue', { count: 1 })
-            : t('findings.properties.overdueMany', '{count} days overdue', {
-                count: Math.abs(days),
-              })
-          : days === 1
-            ? t('findings.properties.leftOne', '{count} day left', { count: 1 })
-            : t('findings.properties.leftMany', '{count} days left', { count: days })
+  const c = slaCountdown(deadline)
+  const late = c?.overdue === true
   return (
     <span>
       <span className="tabular-nums">{formatDate(deadline, locale)}</span>
-      {rel && !closed && (
+      {c && !closed && (
         <span
           className={cn(
             'block text-xs tabular-nums',
@@ -100,7 +88,7 @@ export function SlaDue({
             !late && status === 'warning' && 'text-warning'
           )}
         >
-          {rel}
+          {slaCountdownText(c, t)}
         </span>
       )}
       {kevCapped && (
@@ -257,6 +245,8 @@ export function FindingProperties({
       ].filter((part): part is string => Boolean(part))
     : []
   const closed = CLOSED.has(triage.status)
+  // A line of words under the status: whose turn it is, or why it is locked.
+  const statusHasNote = locked || isFindingTurn(finding.turn)
   // People's labels only; scanner artefacts (tool, file, type) are noise here.
   const tags = userTags(finding)
   // A version-based match has no scanning tool behind it (RFC-066).
@@ -303,7 +293,12 @@ export function FindingProperties({
       <PropertyGroup>
         {!hideTriage && (
           <>
-            <PropertyRow label={t('findings.properties.status', 'Status')}>
+            <PropertyRow
+              label={t('findings.properties.status', 'Status')}
+              top={statusHasNote}
+              // The note keeps as far from the severity control as the SLA lines from their rule.
+              className={cn(statusHasNote && 'md:pb-2')}
+            >
               <StatusSelect
                 findingId={finding.id}
                 value={triage.status}
@@ -313,6 +308,10 @@ export function FindingProperties({
                 loading={triage.statusBusy}
                 disabled={locked}
               />
+              {/* After a status change the turn is the old one until the finding is read again. */}
+              {triage.status === finding.status && (
+                <FindingTurnLine turn={finding.turn} className="mt-0.5" />
+              )}
               {/* A locked control says why, once (status, severity and assignee). */}
               {locked && <TriageLockedNote className="mt-0.5 block" />}
             </PropertyRow>
@@ -354,8 +353,11 @@ export function FindingProperties({
         {closed ? (
           <ClosedStateRow finding={finding} status={triage.status} />
         ) : (
-          <PropertyRow label={t('findings.properties.slaDue', 'SLA due')}>
-            <div className="flex flex-col items-start gap-0.5">
+          <PropertyRow
+            label={t('findings.properties.slaDue', 'SLA due')}
+            top={!!finding.slaDeadline}
+          >
+            <div className="flex flex-col items-start gap-0.5 max-md:items-end max-md:group-data-under/row:items-start">
               <SlaDue
                 deadline={finding.slaDeadline}
                 status={finding.slaStatus}

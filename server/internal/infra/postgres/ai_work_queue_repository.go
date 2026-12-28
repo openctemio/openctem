@@ -99,9 +99,14 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 		if err != nil {
 			return err
 		}
+		// One agent at a time: what a connected agent checks gets no run.
+		aiAgents, err := openAIAgentChecks(ctx, tx, tenant, findings)
+		if err != nil {
+			return err
+		}
 		added := map[string]bool{}
 		for _, f := range findings {
-			if live[f] == "" {
+			if live[f] == "" && !aiAgents[f] {
 				added[f] = true
 			}
 		}
@@ -117,6 +122,10 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 			f := r.Finding.String()
 			id := live[f]
 			joined := id != ""
+			if !joined && aiAgents[f] {
+				out = append(out, aitriage.QueuedRun{Finding: r.Finding, AIAgentOnIt: true})
+				continue
+			}
 			if !joined {
 				id = shared.NewID().String()
 				live[f] = id
@@ -153,11 +162,13 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 }
 
 // joinAIRun moves a waiting run to the lane of the person who joins it, and to
-// their turn when it was in a later lane. A delay of automatic triage ends.
+// their turn when it was in a later lane. A delay of automatic triage ends, and
+// so does the wait of a run whose people cannot use AI.
 func joinAIRun(ctx context.Context, tx *sql.Tx, tenant shared.ID, run string, person shared.ID, lane aitriage.Lane) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE ai_triage_results SET lane = $3, requested_by = $4, due_at = LEAST(due_at, now()), updated_at = now()
-		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND lane > $3`, tenant.String(), run, lane, person.String())
+		UPDATE ai_triage_results SET lane = LEAST(lane, $3), requested_by = $4, due_at = LEAST(due_at, now()), wait_reason = NULLIF(wait_reason, $5), updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND (lane > $3 OR wait_reason = $5)`,
+		tenant.String(), run, lane, person.String(), aitriage.WaitNoAIAccess)
 	return err
 }
 
@@ -192,7 +203,7 @@ func (q *AIWorkQueue) newForPerson(ctx context.Context, tx *sql.Tx, tenant, pers
 }
 
 // AskAutomatic implements aitriage.Queue.
-func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration) (run shared.ID, err error) {
+func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration, responsible shared.ID, cause string) (run shared.ID, err error) {
 	err = q.inTx(ctx, func(tx *sql.Tx) error {
 		if err := lockAIQueueOf(ctx, tx, tenant); err != nil {
 			return err
@@ -203,6 +214,9 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 		}
 		id := live[finding.String()]
 		if id == "" {
+			if err := mayAutomationAsk(ctx, tx, tenant, finding, responsible); err != nil {
+				return err
+			}
 			_, all, err := q.waiting(ctx, tx, tenant, shared.ID{})
 			if err != nil {
 				return err
@@ -212,17 +226,22 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 				tenant.String(), finding.String()).Scan(&hidden); err != nil {
 				return err
 			}
-			// Nobody sees a finding whose asset is out of scope: it waits as a mark.
-			if hidden || all >= aitriage.MaxWaitingOrg {
-				_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-					tenant.String(), finding.String())
+			aiAgents, err := openAIAgentChecks(ctx, tx, tenant, []string{finding.String()})
+			if err != nil {
+				return err
+			}
+			// Nobody sees a finding whose asset is out of scope, and a connected
+			// agent may be checking this one: it waits as a mark.
+			if hidden || aiAgents[finding.String()] || all >= aitriage.MaxWaitingOrg {
+				_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id, responsible, automation_cause) VALUES ($1, $2, NULLIF($3, '`+aiQueueNobody+`')::uuid, $4) ON CONFLICT DO NOTHING`,
+					tenant.String(), finding.String(), aiQueuePerson(responsible), aiQueueCause(cause))
 				return err
 			}
 			id = shared.NewID().String()
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO ai_triage_results (id, tenant_id, finding_id, triage_type, requested_at, status, lane, connection, due_at)
-				VALUES ($1, $2, $3, `+aiQueueTypeOfLane+`, now(), 'pending', $4, $5, now() + make_interval(secs => $6))`,
-				id, tenant.String(), finding.String(), aitriage.LaneAutomatic, connection, delay.Seconds()); err != nil {
+				INSERT INTO ai_triage_results (id, tenant_id, finding_id, triage_type, requested_at, status, lane, connection, due_at, responsible, automation_cause)
+				VALUES ($1, $2, $3, `+aiQueueTypeOfLane+`, now(), 'pending', $4, $5, now() + make_interval(secs => $6), NULLIF($7, '`+aiQueueNobody+`')::uuid, $8)`,
+				id, tenant.String(), finding.String(), aitriage.LaneAutomatic, connection, delay.Seconds(), aiQueuePerson(responsible), aiQueueCause(cause)); err != nil {
 				return err
 			}
 		}
@@ -237,6 +256,30 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 	return run, nil
 }
 
+// mayAutomationAsk refuses the fourth question of a day (UTC) that automations
+// ask about one finding, whichever they are and however the others ended.
+func mayAutomationAsk(ctx context.Context, tx *sql.Tx, tenant, finding, responsible shared.ID) error {
+	if responsible.IsZero() {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT count(*) FROM ai_triage_results r
+		WHERE r.tenant_id = $1 AND r.finding_id = $2 AND r.responsible IS NOT NULL AND r.requested_at >= $3`,
+		tenant.String(), finding.String(), time.Now().UTC().Truncate(24*time.Hour)).Scan(&n); err != nil {
+		return err
+	}
+	if n >= aitriage.MaxAutomationAsks {
+		return aitriage.ErrAutomationLimit
+	}
+	return nil
+}
+
+// aiQueueCause is a cause as it is stored; NULL for none.
+func aiQueueCause(c string) sql.NullString {
+	return sql.NullString{String: c, Valid: c != ""}
+}
+
 func unmarkAI(ctx context.Context, tx execer, tenant, finding shared.ID) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM ai_triage_marks WHERE tenant_id = $1 AND finding_id = $2`, tenant.String(), finding.String())
 	return err
@@ -249,32 +292,38 @@ func (q *AIWorkQueue) Unmark(ctx context.Context, tenant, finding shared.ID) err
 
 // Marked implements aitriage.Queue. It reads the marks of every organization on
 // purpose: the worker puts each into the queue of its own organization. A finding
-// nobody sees, because its asset is out of scope, keeps its mark and takes no
-// room.
+// nobody sees, because its asset is out of scope, or a connected agent checks,
+// keeps its mark and takes no room.
 func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.MarkedFinding, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		WITH room AS (
 			SELECT t.tenant_id, $2 - (SELECT count(*) FROM ai_triage_results r WHERE r.tenant_id = t.tenant_id AND r.status = 'pending' AND r.lane IS DISTINCT FROM `+aiQueueOfChecks+`) AS free
 			FROM (SELECT DISTINCT k.tenant_id FROM ai_triage_marks k) t),
 		ranked AS (
-			SELECT m.tenant_id, m.finding_id, room.free,
+			SELECT m.tenant_id, m.finding_id, m.responsible, m.automation_cause, room.free,
 			       row_number() OVER (PARTITION BY m.tenant_id ORDER BY
 			           CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
 			           m.marked_at, m.finding_id) AS n
 			FROM room JOIN ai_triage_marks m ON m.tenant_id = room.tenant_id
 			JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id AND NOT f.asset_out_of_scope
-			WHERE room.free > 0)
-		SELECT ranked.tenant_id::text, ranked.finding_id::text FROM ranked WHERE ranked.n <= ranked.free ORDER BY ranked.n, ranked.tenant_id LIMIT $1`, limit, aitriage.MaxWaitingOrg)
+			WHERE room.free > 0 AND NOT EXISTS (
+				SELECT 1 FROM ai_runs r`+aiAgentWorkOf+` WHERE r.tenant_id = m.tenant_id AND r.subject_id = m.finding_id AND `+aiAgentChecks+`))
+		SELECT ranked.tenant_id::text, ranked.finding_id::text, COALESCE(ranked.responsible, '`+aiQueueNobody+`')::text, COALESCE(ranked.automation_cause::text, '') FROM ranked WHERE ranked.n <= ranked.free ORDER BY ranked.n, ranked.tenant_id LIMIT $1`, limit, aitriage.MaxWaitingOrg)
 	if err != nil {
 		return nil, fmt.Errorf("AI queue: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var tenant, finding string
-		if err := rows.Scan(&tenant, &finding); err != nil {
+		var (
+			tenant, finding, responsible string
+			m                            aitriage.MarkedFinding
+		)
+		if err := rows.Scan(&tenant, &finding, &responsible, &m.Cause); err != nil {
 			return nil, err
 		}
-		var m aitriage.MarkedFinding
+		if m.Responsible, err = shared.IDFromString(responsible); err != nil {
+			return nil, err
+		}
 		if m.Tenant, err = shared.IDFromString(tenant); err != nil {
 			return nil, err
 		}
@@ -517,6 +566,7 @@ func claimAIRun(ctx context.Context, tx *sql.Tx, connection string, w aitriage.W
 		running       sql.NullString
 		claim, failed sql.NullInt64
 		automatic     sql.NullBool
+		responsible   string
 	)
 	if err := tx.QueryRowContext(ctx, `
 		WITH c AS (
@@ -530,10 +580,10 @@ func claimAIRun(ctx context.Context, tx *sql.Tx, connection string, w aitriage.W
 			UPDATE ai_triage_results r SET status = 'processing', started_at = now(), updated_at = now(),
 			       claims = r.claims + 1, claimed_until = now() + make_interval(secs => $5), wait_reason = NULL
 			FROM c WHERE r.tenant_id = $3::uuid AND r.id = c.id AND NOT EXISTS (SELECT 1 FROM o)
-			RETURNING r.claims, r.failed_claims, r.triage_type = 'auto' AS automatic)
-		SELECT c.id::text, c.finding_id::text, (SELECT o.id::text FROM o), u.claims, u.failed_claims, u.automatic FROM c LEFT JOIN u ON true`,
+			RETURNING r.claims, r.failed_claims, r.triage_type = 'auto' AS automatic, r.responsible, r.automation_cause)
+		SELECT c.id::text, c.finding_id::text, (SELECT o.id::text FROM o), u.claims, u.failed_claims, u.automatic, COALESCE(u.responsible, '`+aiQueueNobody+`')::text, COALESCE(u.automation_cause::text, '') FROM c LEFT JOIN u ON true`,
 		connection, w.Lane, w.Tenant.String(), aiQueuePerson(w.Person), aitriage.ClaimLease.Seconds()).
-		Scan(&id, &finding, &running, &claim, &failed, &automatic); err != nil {
+		Scan(&id, &finding, &running, &claim, &failed, &automatic, &responsible, &c.Cause); err != nil {
 		return c, err
 	}
 	if running.Valid {
@@ -551,6 +601,9 @@ func claimAIRun(ctx context.Context, tx *sql.Tx, connection string, w aitriage.W
 	c.Claim, c.Failed, c.Automatic = int(claim.Int64), int(failed.Int64), automatic.Bool
 	c.Check = w.Lane == aitriage.LaneCheck
 	c.Tenant = w.Tenant
+	if c.Responsible, err = shared.IDFromString(responsible); err != nil {
+		return c, err
+	}
 	if c.Run, err = shared.IDFromString(id); err != nil {
 		return c, err
 	}
@@ -585,8 +638,19 @@ func (q *AIWorkQueue) PutBack(ctx context.Context, c aitriage.ClaimedRun, after 
 	return nil
 }
 
+// WakeHeld implements aitriage.Queue.
+func (q *AIWorkQueue) WakeHeld(ctx context.Context, tenant shared.ID, reason string) error {
+	_, err := q.db.ExecContext(ctx, `
+		UPDATE ai_triage_results r SET due_at = now(), wait_reason = NULL, updated_at = now()
+		WHERE r.tenant_id = $1 AND `+aiQueueWaits+` AND r.wait_reason = $2`, tenant.String(), reason)
+	if err != nil {
+		return fmt.Errorf("AI queue: %w", err)
+	}
+	return nil
+}
+
 // ReturnDead implements aitriage.Queue.
-func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended []aitriage.ClaimedRun, err error) {
+func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended, back []aitriage.ClaimedRun, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		WITH dead AS (
 			SELECT d.id FROM ai_triage_results d WHERE d.status = 'processing' AND d.claimed_until < now()
@@ -601,7 +665,7 @@ func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended []aitriage.ClaimedR
 		FROM dead WHERE r.id = dead.id
 		RETURNING r.id::text, r.tenant_id::text, r.finding_id::text, r.claims, r.status = 'failed'`, aitriage.MaxClaims)
 	if err != nil {
-		return nil, fmt.Errorf("AI queue: %w", err)
+		return nil, nil, fmt.Errorf("AI queue: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -611,19 +675,20 @@ func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended []aitriage.ClaimedR
 			over                 bool
 		)
 		if err := rows.Scan(&run, &tenant, &finding, &c.Claim, &over); err != nil {
-			return nil, err
-		}
-		if !over {
-			continue
+			return nil, nil, err
 		}
 		for s, to := range map[string]*shared.ID{run: &c.Run, tenant: &c.Tenant, finding: &c.Finding} {
 			if *to, err = shared.IDFromString(s); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
-		ended = append(ended, c)
+		if over {
+			ended = append(ended, c)
+		} else {
+			back = append(back, c)
+		}
 	}
-	return ended, rows.Err()
+	return ended, back, rows.Err()
 }
 
 // Withdraw implements aitriage.Queue.

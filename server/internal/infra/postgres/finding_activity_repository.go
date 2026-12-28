@@ -224,7 +224,7 @@ func (r *FindingActivityRepository) ListByFinding(
 	}
 
 	// Always order by created_at DESC (newest first)
-	baseQuery += " ORDER BY fa.created_at DESC"
+	baseQuery += " ORDER BY fa.created_at DESC, fa.id DESC"
 
 	// Security: Enforce maximum limit to prevent DoS
 	limit := page.Limit()
@@ -260,6 +260,9 @@ func (r *FindingActivityRepository) ListByFinding(
 		return pagination.Result[*vulnerability.FindingActivity]{}, fmt.Errorf("failed to iterate activities: %w", err)
 	}
 
+	if err := r.nameAsThen(ctx, activities); err != nil {
+		return pagination.Result[*vulnerability.FindingActivity]{}, err
+	}
 	return pagination.NewResult(activities, total, page), nil
 }
 
@@ -305,7 +308,7 @@ func (r *FindingActivityRepository) ListByTenant(
 	}
 
 	// Always order by created_at DESC (newest first)
-	baseQuery += " ORDER BY fa.created_at DESC"
+	baseQuery += " ORDER BY fa.created_at DESC, fa.id DESC"
 
 	// Security: Enforce maximum limit to prevent DoS
 	limit := page.Limit()
@@ -341,7 +344,31 @@ func (r *FindingActivityRepository) ListByTenant(
 		return pagination.Result[*vulnerability.FindingActivity]{}, fmt.Errorf("failed to iterate activities: %w", err)
 	}
 
+	if err := r.nameAsThen(ctx, activities); err != nil {
+		return pagination.Result[*vulnerability.FindingActivity]{}, err
+	}
 	return pagination.NewResult(activities, total, page), nil
+}
+
+// nameAsThen gives each entry of a page the name its actor had when it was
+// written, with one lookup for the page.
+func (r *FindingActivityRepository) nameAsThen(ctx context.Context, page []*vulnerability.FindingActivity) error {
+	people := make([]shared.ID, 0, len(page))
+	for _, a := range page {
+		if id := a.ActorID(); id != nil {
+			people = append(people, *id)
+		}
+	}
+	former, err := readFormerNames(ctx, r.db, people)
+	if err != nil {
+		return err
+	}
+	for _, a := range page {
+		if id := a.ActorID(); id != nil {
+			a.NameActorAs(former.at(*id, a.CreatedAt(), a.ActorName()))
+		}
+	}
+	return nil
 }
 
 // Helper methods
@@ -455,6 +482,16 @@ func (r *FindingActivityRepository) doScan(scan func(dest ...any) error) (*vulne
 	), nil
 }
 
+// notOurCheckComment leaves out the copies of our own check comments that came
+// back from the tracker before they were recognized (jira_own_comments): the
+// timeline has the check itself. Such a copy is told by our whole sentence,
+// from its first word to the time at its end; the escapes of the tracker's
+// markup are dropped first. A comment that somebody edited, or that only
+// quotes ours, stays. The rows are kept.
+const notOurCheckComment = `NOT (fa.activity_type = 'tracker_comment'
+	AND COALESCE(fa.changes->>'edited', 'false') <> 'true'
+	AND replace(COALESCE(fa.changes->>'content', ''), '\', '') ~ '^\s*(Fixed: ".*" is no longer detected|Verified fix regressed: ".*" was fixed and verified, and is detected again|Fix did not hold: ".*" is still detected|Regression: ".*" was detected again and reopened)\s.*Observed by [^\n]{1,100} \((retest|scan)\) at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\.\s*$')`
+
 func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.FindingActivityFilter, findingID shared.ID, tenantID shared.ID) (string, []any) {
 	var conditions []string
 	var args []any
@@ -466,6 +503,8 @@ func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.Findin
 	// Always filter by finding_id
 	args = append(args, findingID.String())
 	conditions = append(conditions, fmt.Sprintf("fa.finding_id = $%d", len(args)))
+
+	conditions = append(conditions, notOurCheckComment)
 
 	// Filter by activity types
 	if len(filter.ActivityTypes) > 0 {

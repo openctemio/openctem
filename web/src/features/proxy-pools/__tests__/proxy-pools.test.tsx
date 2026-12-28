@@ -98,6 +98,8 @@ function pool(over: Partial<ProxyPool> = {}): ProxyPool {
     strategy: 'sticky',
     revision: 3,
     assigned_sensors: 0,
+    carries: 'all',
+    carries_confirmed: true,
     created_at: '2026-10-01T00:00:00Z',
     updated_at: '2026-10-01T00:00:00Z',
     endpoints_text: 'socks5://••••@10.0.0.5:1080#dc1\nhttp://proxy.corp.example:3128',
@@ -272,11 +274,9 @@ describe('Proxies page', () => {
     await waitFor(() =>
       expect(saveEndpoints).toHaveBeenCalledWith('p1', 'socks5://••••@10.0.0.5:1080#dc1')
     )
-    expect(updatePool).toHaveBeenCalledWith('p1', {
-      name: 'Corp egress',
-      description: '',
-      strategy: 'sticky',
-    })
+    // Only the list changed, so only the list is sent.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(updatePool).not.toHaveBeenCalled()
   })
 
   it('creates the default pool off when none exists, from the empty state', async () => {

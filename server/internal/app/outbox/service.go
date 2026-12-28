@@ -348,7 +348,7 @@ func (s *Service) finishPass(ctx context.Context, p *entryPass, now time.Time) e
 		case !delivery.Allows(intg.Integration.ID()):
 			// The routing rule changed (the event's asset moved into a
 			// private program): never deliver it to this channel.
-			d.Abandon(now, "channel may no longer receive this event")
+			d.Abandon(now, outboxdom.AbandonedReason)
 			continue
 		}
 		if g, ok := p.grouped[i]; ok {

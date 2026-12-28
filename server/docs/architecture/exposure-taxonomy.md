@@ -48,7 +48,7 @@ exposures, so empty placeholders never appear.
 
 API: every exposure carries `display_category`; `GET /exposures?category=` filters
 by category (ANDed with `event_type`; an unknown category is a validation
-error); `GET /exposures/stats` returns `by_category`.
+error); `GET /exposures/stats` returns `by_category`, and `scanned`: whether anything was scanned yet ([asset-last-scan.md](asset-last-scan.md)).
 
 ## Template scanner info matches
 

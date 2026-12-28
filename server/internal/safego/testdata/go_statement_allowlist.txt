@@ -26,9 +26,7 @@ internal/app/feedsync/runner.go:Runner.Shutdown 1 long-lived or worker goroutine
 internal/app/feedsync/runner.go:Runner.Trigger 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/app/finding/lifecycle_scheduler.go:FindingLifecycleScheduler.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/app/ingest/name_probe.go:probeNames 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
-internal/app/ingest/quarantine_release.go:Service.ReleaseHeldForSensor 1 one-shot release after a sensor update; a later change uses safego.Go with the sensor completion limit
 internal/app/orgtrust/service.go:Service.inBackground 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
-internal/app/platformalert/service.go:Service.NotifyAdmins 1 one-shot alert delivery off the caller; a later change uses safego.Go
 internal/app/privatedestinations/service.go:Service.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/app/scan/shared_name_check.go:Service.namesResolvingInternal 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
 internal/app/scope/effects.go:Effects.Kick 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
@@ -77,7 +75,6 @@ internal/server/scope_approvers_wiring.go:scopeApprovalMailer.SendScopeApprovalM
 internal/server/scope_approvers_wiring.go:scopePolicyMailer.NotifyScopePolicyChanged 1 one-shot e-mail send off the request path; a later change uses safego.Go
 internal/server/services.go:NewServices 1 server wiring goroutine; a later change moves it to safego with the shutdown drain
 internal/server/signup_policy_mailer.go:signupPolicyMailer.NotifySignupPolicyChanged 1 one-shot e-mail send off the request path; a later change uses safego.Go
-internal/server/system_status_wiring.go:systemMailer.NotifyAdmins 1 one-shot e-mail send off the request path; a later change uses safego.Go
 internal/server/workers.go:Workers.Start 3 background worker start; a later change wraps each tick in safego.Run and drains it at shutdown
 pkg/dnsprobe/dnstest/server.go:Server.serveTCP 1 command-line tool or test harness, not the API process
 pkg/dnsprobe/dnstest/server.go:StartOn 2 command-line tool or test harness, not the API process

@@ -7,9 +7,11 @@ import { XIcon } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { ignoreToasterInteractions } from '@/components/ui/toaster-guard'
+import { useHeldClose, useModalUnsavedGuard } from '@/components/ui/unsaved-guard'
 import { closeAutoFocus } from '@/components/ui/focus-return'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
+  MODAL_MOTION,
   MODAL_SIZE,
   ModalBody,
   ModalForm,
@@ -49,7 +51,8 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none fixed inset-0 z-50 bg-black/50',
+        MODAL_MOTION,
+        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50',
         className
       )}
       {...props}
@@ -63,8 +66,13 @@ const dialogCloseClassName =
 
 function DialogCloseButton({ className }: { className?: string }) {
   const { t } = useTranslation()
+  const close = useHeldClose()
   return (
-    <DialogPrimitive.Close data-slot="dialog-close" className={cn(dialogCloseClassName, className)}>
+    <DialogPrimitive.Close
+      data-slot="dialog-close"
+      onClick={close}
+      className={cn(dialogCloseClassName, className)}
+    >
       <XIcon className="size-5" aria-hidden />
       <span className="sr-only">{t('common.close', 'Close')}</span>
     </DialogPrimitive.Close>
@@ -97,6 +105,8 @@ function DialogContent({
   children,
   showCloseButton = true,
   size = 'md',
+  guardUnsaved = true,
+  onEscapeKeyDown,
   onInteractOutside,
   onOpenAutoFocus,
   onCloseAutoFocus,
@@ -112,6 +122,11 @@ function DialogContent({
    */
   showCloseButton?: boolean
   size?: DialogSize
+  /**
+   * Closing asks first while a field holds unsaved text (`unsaved-guard`).
+   * false only for a form that asks by itself with `useDiscardPrompt`.
+   */
+  guardUnsaved?: boolean
   /**
    * Its one purpose is typing (`TOUCH_TYPING_SURFACES`): its first field gets
    * focus on open on a touch screen too.
@@ -137,6 +152,7 @@ function DialogContent({
   )
   const layout = useModalLayoutState(closeButton)
   useKeyboardInset(node)
+  const guard = useModalUnsavedGuard(contentRef, guardUnsaved)
   const autoFocus = useOpenAutoFocus(contentRef, 'dialog-body', onOpenAutoFocus, typingSurface)
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -153,16 +169,27 @@ function DialogContent({
             : 'grid gap-4 overflow-x-hidden overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6',
           className
         )}
-        onInteractOutside={ignoreToasterInteractions(onInteractOutside)}
+        onEscapeKeyDown={(e) => {
+          onEscapeKeyDown?.(e)
+          guard.hold(e)
+        }}
+        onInteractOutside={(e) => {
+          ignoreToasterInteractions(onInteractOutside)(e)
+          guard.hold(e)
+        }}
         onOpenAutoFocus={autoFocus}
         onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
-        <ModalLayoutContext.Provider value={layout}>
-          <FloatingFocusScope typingSurface={typingSurface}>{children}</FloatingFocusScope>
-        </ModalLayoutContext.Provider>
-        {showCloseButton && !layout.sections && (
-          <DialogCloseButton className="absolute top-3 right-3" />
+        {guard.wrap(
+          <>
+            <ModalLayoutContext.Provider value={layout}>
+              <FloatingFocusScope typingSurface={typingSurface}>{children}</FloatingFocusScope>
+            </ModalLayoutContext.Provider>
+            {showCloseButton && !layout.sections && (
+              <DialogCloseButton className="absolute top-3 right-3" />
+            )}
+          </>
         )}
       </DialogPrimitive.Content>
     </DialogPortal>

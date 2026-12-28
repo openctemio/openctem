@@ -37,7 +37,7 @@ Grouped by CTEM stage in `src/config/sidebar-data.ts`:
   views are in-page section tabs), Credential leaks, Components.
   `/attack-surface/internal` and `/cloud` were retired; they redirect to the
   filtered inventory.
-- **Prioritization** — Exposure Chains, Attack Paths, Threat Intel, Business Impact.
+- **Prioritization** — Attack Paths, Threat Intel, Business Impact.
 - **Validation** — Pentest (campaigns, findings, retests, templates, reports,
   MITRE coverage), Attack Simulation, Control Testing, Compensating Controls.
 - **Mobilization** — Remediation, Workflows, Pipelines, SLA, Exceptions.

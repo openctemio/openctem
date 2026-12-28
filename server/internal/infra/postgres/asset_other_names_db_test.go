@@ -84,26 +84,40 @@ func TestOtherNames_DB(t *testing.T) {
 	}
 }
 
-// The recorded names are read from idx_assets_recorded_name, whose predicate
-// must stay the one of the query.
+// The other names are read from two partial indexes, whose predicates must stay the
+// ones of the query. Each index stands alone on an empty copy of its table, so
+// neither the other indexes nor what the shared tables hold decide the plan.
 func TestOtherNames_IndexesFit_DB(t *testing.T) {
 	db := openScanDB(t)
 	ctx := context.Background()
-	tenant := seedScanTriggerTenant(ctx, t, db)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	indexes := map[string]string{"assets": "idx_assets_recorded_name", "asset_state_history": "idx_asset_state_history_renamed"}
+	for table, index := range indexes {
+		var def string
+		if err := tx.QueryRowContext(ctx, `SELECT pg_get_indexdef($1::regclass)`, "public."+index).Scan(&def); err != nil {
+			t.Fatal(err)
+		}
+		onCopy := strings.Replace(def, " ON public."+table+" ", " ON pg_temp."+table+" ", 1)
+		if onCopy == def {
+			t.Fatalf("%s is not on public.%s: %s", index, table, def)
+		}
+		// A query finds the copy before the real table.
+		for _, q := range []string{`CREATE TEMP TABLE ` + table + ` (LIKE public.` + table + `) ON COMMIT DROP`, onCopy} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	for index, q := range map[string]string{
-		"idx_assets_recorded_name":        `SELECT id FROM assets WHERE tenant_id = $1 AND deleted_at IS NULL AND ` + recordedNameDiffers,
-		"idx_asset_state_history_renamed": `SELECT old_value FROM asset_state_history WHERE tenant_id = $1 AND change_type = 'renamed'`,
-	} {
-		// The planner takes an index only when its predicate follows from the query.
-		plan := planOf(ctx, t, tx, strings.ReplaceAll(q, "$1", "'"+tenant.String()+"'"))
+	// The planner takes an index only when its predicate follows from the query.
+	plan := planOf(ctx, t, tx, strings.ReplaceAll(otherNamesSQL, "$1", "'"+shared.NewID().String()+"'"))
+	for _, index := range indexes {
 		if !strings.Contains(plan, index) {
 			t.Errorf("%s is not used:\n%s", index, plan)
 		}

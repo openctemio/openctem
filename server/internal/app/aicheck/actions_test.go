@@ -1,6 +1,8 @@
 package aicheck
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -21,13 +23,17 @@ func TestActions(t *testing.T) {
 		}
 		return x
 	}
+	noLimit := func(x *aicheckdom.Stored) { x.LimitTokens = 0 }
 	for name, tc := range map[string]struct {
 		s    *aicheckdom.Stored
 		c    Caller
 		want []string
 	}{
 		"ready":                   {s(aicheckdom.StateReady, nil), runner, []string{"start", "suspend", "cancel", "change"}},
-		"ready without a limit":   {s(aicheckdom.StateReady, func(x *aicheckdom.Stored) { x.LimitTokens = 0 }), runner, []string{"suspend", "cancel", "change"}},
+		"ready without a limit":   {s(aicheckdom.StateReady, noLimit), runner, []string{"start", "suspend", "cancel", "change"}},
+		"no limit, another":       {s(aicheckdom.StateReady, noLimit), Caller{Person: other, MayAsk: true}, []string{"suspend", "cancel"}},
+		"no limit, without AI":    {s(aicheckdom.StateReady, noLimit), Caller{Person: who, MayDecide: true}, nil},
+		"no limit, a program":     {s(aicheckdom.StateReady, noLimit), Caller{Person: who, MayAsk: true, ByAutomation: true}, nil},
 		"trial":                   {s(aicheckdom.StateTrial, func(x *aicheckdom.Stored) { x.TrialLeft = 2 }), runner, []string{"suspend", "cancel", "change", "judge"}},
 		"trial to be judged":      {s(aicheckdom.StateReview, func(x *aicheckdom.Stored) { x.TrialLeft = 2 }), runner, []string{"enlarge", "suspend", "cancel", "change", "judge", "decide"}},
 		"trial judged":            {s(aicheckdom.StateReview, nil), runner, []string{"run", "enlarge", "suspend", "cancel", "change", "decide"}},
@@ -44,4 +50,17 @@ func TestActions(t *testing.T) {
 	} {
 		require.Equal(t, tc.want, Actions(tc.s, tc.c), name)
 	}
+}
+
+// The page's test draws the ready screen with this file: it has to stay the
+// answer the server gives. The limit is typed on that screen, so "start" is
+// offered before there is one.
+func TestActions_ReadyWithoutALimit_IsWhatThePageIsTestedWith(t *testing.T) {
+	raw, err := os.ReadFile("../../../../web/src/features/ai-checks/__tests__/ready-actions.json")
+	require.NoError(t, err)
+	var page []string
+	require.NoError(t, json.Unmarshal(raw, &page))
+	who := shared.NewID()
+	ready := &aicheckdom.Stored{Check: aicheckdom.Check{State: aicheckdom.StateReady}, StartedBy: who, Runner: who, Prepare: true}
+	require.Equal(t, page, Actions(ready, Caller{Person: who, MayAsk: true, MayDecide: true}))
 }

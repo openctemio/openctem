@@ -37,6 +37,7 @@ const NOT_NOUN = new Set([
   'ms',
   'goes',
   'needs',
+  'serious',
   'gets',
 ])
 const PLURAL_BLOCK = /\{\w+,\s*plural,(?:\s*(?:=\d+|\w+)\s*\{[^{}]*\})+\s*\}/g

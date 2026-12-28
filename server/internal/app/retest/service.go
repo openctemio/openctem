@@ -82,6 +82,9 @@ type Store interface {
 	ListSettleCandidates(ctx context.Context, now time.Time, limit int) ([]*retestdom.Retest, error)
 	Settle(ctx context.Context, in retestdom.SettleInput) (retestdom.SettleResult, error)
 	RecordRequested(ctx context.Context, rt *retestdom.Retest, source vulnerability.ActivitySource) error
+	// NetworkPath compares the retest's network path with that of the scan
+	// that last saw the finding.
+	NetworkPath(ctx context.Context, rt *retestdom.Retest) (retestdom.PathMatch, error)
 }
 
 // RunRecorder records a retest as a scan run (kind retest) so it shows up in
@@ -1306,6 +1309,14 @@ func (s *Service) templateBaseline(ctx context.Context, rt *retestdom.Retest) (s
 // the row lock from its current status) and the completion is written with the
 // actor "system: retest".
 func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.Verdict, checkedAt time.Time) (bool, error) {
+	if v.Outcome.FoundNothing() {
+		path, err := s.store.NetworkPath(ctx, rt)
+		if err != nil {
+			s.logger.Warn("retest: cannot compare the network path; it counts as unknown", "finding_id", rt.FindingID.String(), "error", err)
+			path = retestdom.PathUnknown
+		}
+		v = retestdom.ApplyNetworkPath(v, path, rt.Trigger)
+	}
 	outcome, reason := v.Outcome, evidence.RedactText(v.Reason)
 	autoResolve := s.policy != nil && s.policy.AutoResolve(ctx, rt.TenantID)
 	var resolvedBy *shared.ID
