@@ -52,20 +52,20 @@ func MaskEmailsMoving(s string, offsets ...*int) string {
 	b.WriteString(s[prev:])
 	for _, o := range offsets {
 		if o != nil {
-			*o = movedOffset(*o, locals)
+			*o = movedOffset(*o, locals, len(EmailMask))
 		}
 	}
 	return b.String()
 }
 
 // movedOffset is where offset o of the original text sits after the local
-// parts in locals are replaced by EmailMask.
-func movedOffset(o int, locals [][2]int) int {
+// parts in locals are replaced by a mask of that length.
+func movedOffset(o int, locals [][2]int, mask int) int {
 	delta := 0
 	for _, l := range locals {
 		switch {
 		case o >= l[1]:
-			delta += len(EmailMask) - (l[1] - l[0])
+			delta += mask - (l[1] - l[0])
 		case o > l[0]:
 			return l[0] + delta
 		default:

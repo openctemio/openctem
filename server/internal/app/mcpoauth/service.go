@@ -22,6 +22,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -35,6 +36,11 @@ import (
 // with an active account (apikey.NewMembershipChecker).
 type MembershipChecker interface {
 	IsActiveMember(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+}
+
+// AIAccess answers how far a person may use AI now (the list of who can use AI).
+type AIAccess interface {
+	LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error)
 }
 
 // HolderPermissions returns what a user holds in a tenant now; all=true for
@@ -83,6 +89,7 @@ type Service struct {
 	fetcher       MetadataFetcher
 	members       MembershipChecker
 	permissions   HolderPermissions
+	aiAccess      AIAccess
 	fullData      FullDataChecker
 	reach         ReachCounter
 	factor        SecondFactor
@@ -115,6 +122,9 @@ type Config struct {
 	Fetcher     MetadataFetcher
 	Members     MembershipChecker
 	Permissions HolderPermissions
+	// AIAccess is the list of who can use AI; without it
+	// MayHaveWorkTaken is an error.
+	AIAccess AIAccess
 	// FullData lets a person with a full-data role allow a connection to
 	// read all organization data (RFC-062 MA25); nil keeps every connection
 	// scoped.
@@ -163,7 +173,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	return &Service{
 		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
@@ -359,6 +369,9 @@ type ConsentView struct {
 	// FullDataAvailable: the person's role has full organization data
 	// access, so the page may offer "Allow access to all organization data".
 	FullDataAvailable bool
+	// FindingDetailsAvailable: the organization lets this application read
+	// the details of findings when the person allows it here.
+	FindingDetailsAvailable bool
 	// Work is the work the person could give the application, with what is
 	// ticked; nil when they cannot give it any.
 	Work      *aiagentwork.Connection
@@ -413,6 +426,7 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
 	view.FullDataAvailable = s.holdsFullData(ctx, tenantID, userID, all)
+	view.FindingDetailsAvailable = !s.detailsUnder(pol, req.Client, tenantID, req.Flow).IsZero()
 	if req.Flow == mcpoauth.FlowDevice {
 		s.deviceConsentView(view, req, pol)
 	}
@@ -493,7 +507,7 @@ func (s *Service) holdsFullDataNow(ctx context.Context, tenantID, userID shared.
 // read all organization data. That choice needs a full-data role now and a
 // fresh step-up, and is audited; the grant then has shorter lifetimes.
 func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, actor Actor) (string, error) {
-	return s.ApproveWork(ctx, requestID, userID, tenantID, fullData, nil, actor)
+	return s.ApproveChoice(ctx, requestID, userID, tenantID, Choice{FullData: fullData}, actor)
 }
 
 // grantable returns the scopes the person can give, sorted: those that stand on
@@ -527,9 +541,9 @@ func (s *Service) mayAllowFullData(ctx context.Context, tenantID, userID shared.
 	return s.stepUp.RequireRecentAuth(ctx, userID.String())
 }
 
-// ApproveWork is ApproveAccess with the kinds of work the person ticked. nil
-// means that the page said nothing about work: what they agreed to before stays.
-func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, ticked []aiagentwork.Kind, actor Actor) (string, error) {
+// ApproveChoice is ApproveAccess with every choice of the consent page.
+func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID shared.ID, choice Choice, actor Actor) (string, error) {
+	fullData, ticked := choice.FullData, choice.Work
 	now := s.now()
 	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
 	if err != nil || req.Client.BlockedAt != nil {
@@ -556,6 +570,11 @@ func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID s
 	if device && fullData {
 		return "", ErrDeviceFullData
 	}
+	detailsUnder, err := s.chosenDetails(choice, pol, req, tenantID)
+	if err != nil {
+		return "", err
+	}
+	allowed := mcpoauth.Allowed{FullData: fullData, FindingDetails: detailsUnder}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
@@ -600,7 +619,7 @@ func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID s
 		}
 		codeHash = s.hash(code)
 	}
-	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, fullData, proof, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
+	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, allowed, proof, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
 		return "", ErrConsentUnavailable
 	}
 	if ticked != nil && s.work != nil {
@@ -618,7 +637,8 @@ func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID s
 			WithMetadata("client_kind", string(req.Client.Kind)).
 			WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 			WithMetadata("scopes", mcpoauth.Join(granted)).
-			WithMetadata("full_data", fullData), req))
+			WithMetadata("full_data", fullData).
+			WithMetadata("finding_details", choice.FindingDetails), req))
 	if fullData {
 		s.logAudit(ctx, tenantID.String(), userID.String(), actor,
 			auditapp.NewSuccessEvent(auditdom.ActionMCPFullDataAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
@@ -629,6 +649,7 @@ func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID s
 				WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 				WithMetadata("full_data", true))
 	}
+	s.auditDetailsChoice(ctx, choice, req, tenantID, userID, actor)
 	if device {
 		// Nothing to send the browser to: the terminal picks the grant up.
 		return "", nil
@@ -796,6 +817,9 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 		ExpiresAt: now.Add(min(mcpoauth.MaxLifetime(fullData), grantLifetime(pol))),
 		DPoPJKT:   jkt,
 		FullData:  fullData,
+	}
+	if s.detailsAccess(pol, req.Client, *req.TenantID, req.Flow, req.FindingDetails) == DetailsAllowed {
+		grant.FindingDetails = req.FindingDetails
 	}
 	resp, tokens, err := s.newTokens(grant, now)
 	if err != nil {
@@ -1032,6 +1056,9 @@ type Principal struct {
 	// user holds a full-data role right now. False otherwise: the request
 	// reads only what the user's scope rows allow.
 	FullData bool
+	// Details says whether the request may read the details of findings:
+	// DetailsAllowed, or why not.
+	Details DetailsAccess
 	// RunsAtOnce: a write the organization lets run at once does not ask the
 	// user first. False: it asks.
 	RunsAtOnce bool
@@ -1124,6 +1151,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		HeldAll:     all,
 		Held:        held,
 		FullData:    fullData,
+		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
 		RunsAtOnce:  !grant.AsksFirst(),
 		Flow:        grant.Flow,
 	}, nil

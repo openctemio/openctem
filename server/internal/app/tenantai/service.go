@@ -97,6 +97,7 @@ type Service struct {
 	policy    OrgPolicy
 	log       *logger.Logger
 	stepUp    shared.RecentAuthGate
+	usesAI    func(ctx context.Context, tenantID, person shared.ID) (bool, error)
 	notifier  LooseningNotifier
 	defaults  func() tenant.AISettings
 	// providers builds the provider of an assistant answer (SetTenantProviders).

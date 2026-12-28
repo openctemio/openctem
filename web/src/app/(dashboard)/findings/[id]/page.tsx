@@ -53,7 +53,7 @@ import {
 } from '@/features/shared/components/detail'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { getTriageCacheKey } from '@/features/ai-triage/api'
 import { FindingAIAnswer } from '@/features/findings/components/detail/finding-ai-answer'
@@ -67,7 +67,6 @@ import {
 } from '@/features/findings/api/use-finding-verification'
 import { useFindingActivityFeed } from '@/features/findings/hooks/use-finding-activity-feed'
 import { useFindingTriage } from '@/features/findings/hooks/use-finding-triage'
-import { useFindingEvidenceCount } from '@/features/findings/hooks/use-finding-evidence-count'
 import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
@@ -225,9 +224,6 @@ export default function FindingDetailPage() {
     { onStatusChange: () => void mutateFinding(), onAssigneeChange: () => void mutateFinding() }
   )
 
-  // The Evidence tab's number counts every source the tab shows.
-  const evidenceTabCount = useFindingEvidenceCount(finding)
-
   // Tabs: the source layout decides order and which apply; Related is last.
   // Activity is not a tab (it opens the ActivityPanel); `?tab=activity` links
   // open the panel instead (useActivityPanel's legacy tab).
@@ -239,8 +235,8 @@ export default function FindingDetailPage() {
   // reachability check the viewer could run (the requests are the panel's own).
   const { data: validation } = useFindingValidationEvidenceApi(finding?.id ?? null)
   const { data: plan } = useFindingVerificationPlan(finding?.id ?? null)
-  const validationCount = validation?.evidence?.length ?? 0
-  const hasValidation = validationCount > 0 || !!planMethod(plan, 'safe_check')?.available
+  const hasValidation =
+    !!validation?.evidence?.length || !!planMethod(plan, 'safe_check')?.available
   // A key without a label is not a tab (no raw key as a tab name). Evidence is
   // followed by Validation; Related and Details close the strip.
   const tabs = [
@@ -357,13 +353,6 @@ export default function FindingDetailPage() {
                     <TabsTrigger key={key} value={key}>
                       <Icon aria-hidden />
                       {t(`findings.detail.tab.${key}`, TAB_LABEL[key])}
-                      {key === 'evidence' && evidenceTabCount - validationCount > 0 && (
-                        <TabsCount value={evidenceTabCount - validationCount} />
-                      )}
-                      {key === 'validation' && validationCount > 0 && (
-                        <TabsCount value={validationCount} />
-                      )}
-                      {key === 'attack-path' && <TabsCount value={dataFlowCount(finding)} />}
                     </TabsTrigger>
                   )
                 })}

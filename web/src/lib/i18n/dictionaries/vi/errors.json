@@ -2,6 +2,8 @@
   "errors.AGENT_NOT_CONNECTED": "AI agent này không còn kết nối. Hãy đăng nhập lại từ AI agent.",
   "errors.AGENT_WORK_LIMIT": "AI agent này đang có quá nhiều việc chưa xong. Hãy dừng bớt hoặc chờ xong.",
   "errors.AGENT_WORK_OFF": "Tổ chức của bạn không giao việc cho ứng dụng AI này.",
+  "errors.AI_ACCESS_COUNT_CHANGED": "Danh sách vừa thay đổi nên chưa đổi gì. Hãy xem lại rồi chọn lại.",
+  "errors.AI_ACCESS_REQUIRED": "Bạn không có trong danh sách được dùng AI. Hãy hỏi quản trị viên của tổ chức.",
   "errors.AI_ANSWER_REPLACED": "Đã có câu trả lời mới hơn. Hãy xem câu đó.",
   "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại, hãy xem trước khi bắt đầu.",

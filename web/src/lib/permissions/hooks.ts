@@ -45,10 +45,11 @@ export function usePermissions() {
   // usePermissionsSafe returns empty array when outside PermissionProvider
   const { permissions: providerPermissions, isLoading: permissionsLoading } = usePermissionsSafe()
 
-  // Get tenant role from auth store first, then fall back to tenant context
-  // This is needed because the auth store may be empty when the page first loads
-  // (access token is in httpOnly cookie, not directly accessible by JS)
-  const tenantRole = user?.tenantRole || currentTenant?.role
+  // The session's role counts only in the organization the page shows: it
+  // follows a role changed since. The store may be empty (page just loaded) or
+  // still hold the organization before a switch: then the organization's own.
+  const ofThisOrganization = !!currentTenant && user?.tenantId === currentTenant.id
+  const tenantRole = (ofThisOrganization && user?.tenantRole) || currentTenant?.role
 
   // Get permissions - priority order:
   // 1. From PermissionProvider (real-time sync from API) - THE SOURCE OF TRUTH
@@ -193,7 +194,7 @@ export function usePermissions() {
   return {
     // User info
     permissions,
-    tenantId: user?.tenantId || currentTenant?.id,
+    tenantId: currentTenant?.id || user?.tenantId,
     tenantRole,
 
     // Loading state - true when permissions are still being fetched

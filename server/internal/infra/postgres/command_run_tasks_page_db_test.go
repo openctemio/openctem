@@ -98,3 +98,34 @@ func TestRunTasksPage_CursorWalksEveryTaskOnce_DB(t *testing.T) {
 		}
 	}
 }
+
+// The largest page has a cursor when more tasks follow: with 201 tasks the
+// first page of 200 leads to the last one.
+func TestRunTasksPage_LargestPageHasACursor_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+	for range scanrundom.MaxRunTasks + 1 {
+		f.command(t, f.tenant, run.ID, nil, "pending", map[string]any{"scanner": "nuclei"})
+	}
+	pg := &DB{DB: f.db}
+	svc := scanrun.NewService(nil, nil, NewScanRunRepository(pg), nil, nil, NewCommandRepository(pg), nil, logger.NewNop())
+	first, err := svc.ListRunTasksPage(f.ctx, f.tenant.String(), run.ID.String(), "", scanrundom.MaxRunTasks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Items) != scanrundom.MaxRunTasks || first.NextCursor == "" {
+		t.Fatalf("first page: %d tasks, next_cursor %q; want %d and a cursor", len(first.Items), first.NextCursor, scanrundom.MaxRunTasks)
+	}
+	last, err := svc.ListRunTasksPage(f.ctx, f.tenant.String(), run.ID.String(), first.NextCursor, scanrundom.MaxRunTasks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(last.Items) != 1 || last.NextCursor != "" {
+		t.Fatalf("last page: %d tasks, next_cursor %q; want 1 and none", len(last.Items), last.NextCursor)
+	}
+	for _, it := range first.Items {
+		if it.ID == last.Items[0].ID {
+			t.Fatal("the last page repeats a task of the first")
+		}
+	}
+}

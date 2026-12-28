@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	sladom "github.com/openctemio/openctem/server/pkg/domain/sla"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -112,7 +113,9 @@ func NewApplier(calc DeadlineCalculator) *Applier {
 // (severity as fallback) and the tenant's policy
 // (docs/architecture/scoring-versions.md, "SLA on a priority change"):
 //
-//   - no deadline yet: first_detected_at + SLA;
+//   - no deadline yet: first_detected_at + SLA; now + SLA when a new
+//     priority model recomputes a finding from before it, so the model never
+//     hands out a deadline that has passed;
 //   - a deadline already set (an open finding being recomputed): only
 //     tighten, to min(old deadline, now + SLA). A priority rise late in a
 //     finding's life gets the new SLA from now, never a deadline in the past;
@@ -151,6 +154,7 @@ func (a *Applier) ApplyBatch(ctx context.Context, tenantID shared.ID, findings [
 		}
 	}
 	now := time.Now().UTC()
+	model, modelChange := scoring.ModelChangeFrom(ctx)
 	var applied, failed int
 	for _, f := range findings {
 		old := f.SLADeadline()
@@ -167,9 +171,10 @@ func (a *Applier) ApplyBatch(ctx context.Context, tenantID shared.ID, findings [
 			assetID = f.AssetID().String()
 		}
 
-		// A recompute counts the new SLA from now (tighten only).
+		// A recompute counts the new SLA from now (tighten only). So does the first
+		// deadline a new priority model gives to a finding from before it.
 		start := f.FirstDetectedAt()
-		if old != nil {
+		if old != nil || (modelChange && f.CreatedAt().Before(model.At)) {
 			start = now
 		}
 		practice := slaPractice(f)

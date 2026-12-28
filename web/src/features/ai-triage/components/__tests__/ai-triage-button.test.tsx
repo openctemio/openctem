@@ -105,6 +105,7 @@ describe('AITriageButton', () => {
     ['not opted in', { isEnabled: false, reason: 'not_enabled' as const }],
     ['no platform provider', { isEnabled: false, reason: 'platform_not_configured' as const }],
     ['allowance used up', { isEnabled: false, reason: 'budget_exhausted' as const }],
+    ['not on the list of who can use it', { isEnabled: true, yourRole: 'none' as const }],
   ])('renders nothing when the organization cannot use AI triage (%s)', (_n, cfg) => {
     config = cfg
     const { container } = render(<AITriageButton findingId="f1" />)
@@ -122,6 +123,24 @@ describe('AITriageButton', () => {
     render(<AITriageButton findingId="f1" />)
     await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: false }))
+  })
+
+  it('says that it is on hold when the work that has the finding stands still', async () => {
+    trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false, onHold: true })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await waitFor(() =>
+      expect(toastInfo).toHaveBeenCalledWith('Its AI work is on hold', { id: 'triage-f1' })
+    )
+  })
+
+  it('says that AI already has it when a work took the finding first', async () => {
+    trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await waitFor(() =>
+      expect(toastInfo).toHaveBeenCalledWith('AI already has it', { id: 'triage-f1' })
+    )
   })
 
   it('asks the model once more when a result is already shown', async () => {

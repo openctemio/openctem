@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"strconv"
 
+	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -24,9 +26,28 @@ import (
 // 2. Service availability (checks if LLM provider is configured)
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
+	access        *aiaccessapp.Service
 	logger        *logger.Logger
 	modules       moduleReader    // nil: every module is on
 	works         *AICheckHandler // says which large work has a finding
+}
+
+// SetAccess wires who can use AI, so that the setup also says it of who asks.
+func (h *AITriageHandler) SetAccess(s *aiaccessapp.Service) { h.access = s }
+
+// ConfigOf is the AI setup of the organization with how far the person of the
+// request may use it.
+func (h *AITriageHandler) ConfigOf(ctx context.Context, tenantID shared.ID) (*aitriage.AIConfigInfo, error) {
+	out, err := h.triageService.GetAIConfig(ctx, tenantID.String())
+	if err != nil || h.access == nil {
+		return out, err
+	}
+	l, err := h.access.LevelOf(ctx, tenantID, aiPerson(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out.YourRole = aiRoleName(l)
+	return out, nil
 }
 
 // SetWorks wires the large AI works.
@@ -83,6 +104,11 @@ type RequestTriageResponse struct {
 	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
 	// Result is the last result: nothing changed since, so nothing was sent.
 	Result *TriageResultResponse `json:"result,omitempty"`
+	// WorkID is the large work that has the finding (status "with_ai"), for who
+	// may open it.
+	WorkID string `json:"work_id,omitempty"`
+	// OnHold: that work stands still.
+	OnHold bool `json:"on_hold,omitempty"`
 }
 
 // BulkTriageRequest represents a request to triage multiple findings.
@@ -99,6 +125,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int `json:"already_with_ai"`
 }
 
 // BulkTriageJob represents a single job in bulk triage response.
@@ -236,11 +264,19 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("Content-Type", "application/json")
 	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
-	if result.Result != nil { // nothing was queued
+	switch {
+	case result.Status == aitriage.StatusWithAI: // nothing was queued
+		if h.works != nil {
+			resp.WorkID = h.works.workOf(r, findingID)
+			in := h.works.InWork(r, findingID)
+			resp.OnHold = in != nil && in.State == string(aicheck.AtOnHold)
+		}
+		w.WriteHeader(http.StatusOK)
+	case result.Result != nil: // nothing was queued
 		last := h.toTriageResponse(r.Context(), result.Result)
 		resp.Result = &last
 		w.WriteHeader(http.StatusOK)
-	} else {
+	default:
 		w.WriteHeader(http.StatusAccepted)
 	}
 	_ = json.NewEncoder(w).Encode(resp)
@@ -459,6 +495,8 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 		TotalCount: result.TotalCount,
 		Queued:     result.Queued,
 		Failed:     result.Failed,
+
+		AlreadyWithAI: result.AlreadyWithAI,
 	}
 	for i, job := range result.Jobs {
 		resp.Jobs[i] = BulkTriageJob{
@@ -613,9 +651,12 @@ func (h *AITriageHandler) GetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tenantID := middleware.MustGetTenantID(r.Context())
-
-	config, err := h.triageService.GetAIConfig(r.Context(), tenantID)
+	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	config, err := h.ConfigOf(r.Context(), tenantID)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

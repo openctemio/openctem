@@ -106,6 +106,7 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 		Fetcher:      mcpoauthapp.NewHTTPMetadataFetcher(),
 		Members:      apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
 		Permissions:  apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
+		AIAccess:     svc.AIAccess,
 		FullData:     fullData,
 		Reach:        reach,
 		Audit:        audit,

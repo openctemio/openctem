@@ -22,10 +22,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// onlyRights leaves a member with these permissions alone.
+// onlyRights leaves a member with these permissions alone. They stay on the list
+// of who can use AI, so that the missing permission is what counts.
 func (r *workRig) onlyRights(a workAIAgent, perms ...string) {
 	r.t.Helper()
-	r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`, a.id.String(), r.tenantA.String())
+	r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2
+		AND role_id NOT IN (SELECT id FROM roles WHERE ai_level IS NOT NULL)`, a.id.String(), r.tenantA.String())
 	if len(perms) > 0 {
 		role := r.uid()
 		r.exec(`INSERT INTO roles (id, tenant_id, slug, name) VALUES ($1::uuid, $2, $3, $3)`, role, r.tenantA.String(), "r"+role)

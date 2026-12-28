@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { Box } from 'lucide-react'
+import { RemovableFilterChip } from '../removable-filter-chip'
 import { ContextFilterChips, type ContextFilterChip } from '../context-filter-chips'
 
 // Focusing a chip opens its tooltip; Radix's popper measures with ResizeObserver.
@@ -121,6 +122,24 @@ describe('ContextFilterChips', () => {
     render(<ContextFilterChips chips={[asset()]} onRemove={() => {}} />)
     const list = screen.getByTestId('context-filter-chips')
     expect(list).toHaveClass('min-w-0', 'max-w-full', 'flex-wrap')
-    expect(screen.getByTestId('context-chip-asset_id')).toHaveClass('max-w-full', 'h-7')
+    expect(screen.getByTestId('context-chip-asset_id')).toHaveClass('max-w-full')
+  })
+
+  it('looks like every other filter chip, with its icon', () => {
+    render(
+      <>
+        <ContextFilterChips
+          chips={[{ param: 'asset_id', kind: 'Asset', icon: Box, label: 'web-01.example.com' }]}
+          onRemove={() => {}}
+        />
+        <RemovableFilterChip text="State: Open" onRemove={() => {}} />
+      </>
+    )
+    const chip = screen.getByTestId('context-chip-asset_id')
+    const other = screen.getByTestId('filter-chip')
+    expect(chip.className).toBe(other.className)
+    expect(chip.querySelector('button')!.className).toBe(other.querySelector('button')!.className)
+    expect(chip).toHaveTextContent('Asset:web-01.example.com')
+    expect(chip.querySelector('svg')).not.toBeNull()
   })
 })

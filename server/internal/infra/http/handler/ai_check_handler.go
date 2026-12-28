@@ -161,7 +161,7 @@ type AICheckView struct {
 	LastAnswerAt *time.Time `json:"last_answer_at,omitempty"`
 	// HoursOpenAt is when it asks again while it waits for its hours.
 	HoursOpenAt *time.Time `json:"hours_open_at,omitempty"`
-	// Now names at most 5 findings you may open that are at the model.
+	// Now names at most 8 findings you may open that are at the model.
 	Now []AICheckNow `json:"now,omitempty"`
 	// OneByOne is how many findings wait that you dismiss one by one.
 	OneByOne int `json:"one_by_one_waiting"`
@@ -454,6 +454,18 @@ func (h *AICheckHandler) caller(w http.ResponseWriter, r *http.Request) (context
 		MayAsk:    has(permission.FindingsWrite) && has(permission.FindingsBulkUpdate) && has(permission.AITriageTrigger),
 		MayDecide: has(permission.FindingsBulkUpdate) && (has(permission.FindingsWrite) || has(permission.FindingsStatus)),
 	}, true
+}
+
+// workOf names the large work that has a finding, for who may open it; "" for
+// everybody else.
+func (h *AICheckHandler) workOf(r *http.Request, finding string) string {
+	if !middleware.HasPermission(r.Context(), permission.AITriageRead.String()) {
+		return ""
+	}
+	if in := h.InWork(r, finding); in != nil {
+		return in.CheckID
+	}
+	return ""
 }
 
 // person is caller for what only a person does.

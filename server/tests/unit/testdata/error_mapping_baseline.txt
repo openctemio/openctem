@@ -15,7 +15,6 @@ echo internal/infra/http/handler/admin_legal_handler.go:AdminLegalHandler.Update
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Create 2
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 2
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.SetSSOEnforcement 1
-echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestAlertWebhook 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestPlatformAI 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.writeSettingError 5
 echo internal/infra/http/handler/admin_platform_user_handler.go:AdminPlatformUserHandler.writeActionError 1
@@ -297,7 +296,6 @@ hand-map internal/infra/http/handler/mcp_clients_handler.go:MCPClientsHandler.Cr
 hand-map internal/infra/http/handler/mcp_oauth.go:MCPOAuthHandler.consentError 1
 hand-map internal/infra/http/handler/mcp_propose_tools.go:MCPHandler.toolDraftPentestFinding 1
 hand-map internal/infra/http/handler/mcp_results.go:classifyMCPError 5
-hand-map internal/infra/http/handler/mcp_settings_handler.go:MCPSettingsHandler.Update 2
 hand-map internal/infra/http/handler/membership_leave_handler.go:UserHandler.LeaveMembership 1
 hand-map internal/infra/http/handler/notification_handler.go:NotificationHandler.handleServiceError 1
 hand-map internal/infra/http/handler/onboarding_handler.go:LocalAuthHandler.OnboardingAccept 3

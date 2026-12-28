@@ -288,6 +288,19 @@ passed (`-path … -database … up`).
   without the timeout: it blocks no reads or writes while it waits, and it must
   wait for every older transaction. A file may still set its own
   `lock_timeout`.
+- A `CREATE INDEX CONCURRENTLY` that is cut off, or that meets duplicate rows,
+  leaves its index behind unfinished (PostgreSQL calls it invalid): no query
+  uses it, and `IF NOT EXISTS` takes it for the finished one. A file that only
+  builds an index is therefore recorded only when its index is valid, and an
+  unfinished index of that name is dropped (`DROP INDEX CONCURRENTLY`) and built
+  again. Such a file never needs `force`: whatever stopped it, run `up` again.
+  The runner stops and says why, without dropping anything, when the unfinished
+  index backs a constraint or when another session is building an index on the
+  same table. For a unique index over duplicate rows it names the index, the
+  table and the columns, never the values.
+- At its end, `up` warns about every unfinished index it finds in the schema,
+  with the statement that repairs it. That does not fail the upgrade. The
+  Migrations line of `server doctor` says the same.
 - The app role can read but never write either table
   (`least-privilege-roles.sql`).
 
@@ -297,6 +310,10 @@ A migration file runs in one implicit transaction (unless it manages its own,
 for example `CREATE INDEX CONCURRENTLY`). If it fails, the file rolls back, but
 the database is marked **dirty** at its version, and both the runner and the
 app's schema check refuse to proceed.
+
+A migration that only builds an index with `CREATE INDEX CONCURRENTLY` is the
+exception: run `up` again, it starts that migration over by itself (see the
+runner's rules above). Use the steps below for every other file.
 
 Recover:
 

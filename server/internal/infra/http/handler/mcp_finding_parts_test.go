@@ -60,8 +60,9 @@ func TestGetFindingReadsNoPartOfAHiddenFinding(t *testing.T) {
 func TestGetFindingNamesWhatItLeavesOut(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{finding: partsFinding(t)})
 	h.SetWorkReaders(MCPWorkReaders{Retests: &fakeRetests{}}, "https://openctem.example")
-	text, isErr := callTool(t, h, "user-1", allReadScopes, "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
-	if isErr || !strings.Contains(text, `"left_out":["evidence","comments"]`) || !strings.Contains(text, `"details_available":false`) {
+	out, isErr := callAs(t, h, "key", "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
+	text, _ := out["text"].(string)
+	if isErr || !strings.Contains(text, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"api_key"}]`) || !strings.Contains(text, `"details_available":false`) {
 		t.Fatalf("answer: %s", text)
 	}
 	if !strings.Contains(text, `"retests":{"items":[],"total":0}`) {
@@ -161,6 +162,10 @@ func TestListFindingsHasThePageDefaultsForAConnectedApplication(t *testing.T) {
 				t.Errorf("%s: %s named = %v, want %v: %.600s", name, left, got, c.defaults, text)
 			}
 		}
+	}
+	// What stopped counting is named, so no count of the rest reads as exact.
+	if text := listAs(t, newTestMCP(&fakeFindingReader{listTotal: 10000, listCapped: true}), true, `{}`); !strings.Contains(text, `left_out_capped`) {
+		t.Errorf("capped left_out is not named: %.900s", text)
 	}
 	// A state the caller names is kept, and closed ones are then not "left out".
 	if text := listAs(t, newTestMCP(&fakeFindingReader{listTotal: 7}), true, `{"state":"all"}`); strings.Contains(text, `\"closed\":7`) {

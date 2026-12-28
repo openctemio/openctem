@@ -3,6 +3,7 @@ package routes
 import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -65,6 +66,9 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 	router.Group("/api/v1/mcp-access/settings", func(r Router) {
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
+		// Lets data leave: a fresh second factor whatever the policy says.
+		r.POST("/finding-details", h.AllowFindingDetails, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
+		r.DELETE("/finding-details", h.StopFindingDetails, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, tenantMiddlewares...)
 	// When AI has to ask (docs/specs/ai-acts.md).
 	router.Group("/api/v1/mcp-access/acts", func(r Router) {
@@ -87,6 +91,7 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
+		r.POST("/{id}/without-details", h.StopMyDetails)
 		r.POST("/{id}/ask-first", h.AskFirstMine)
 		// Allowing it not to ask is part of what approving the connection
 		// allows, and asks for the same re-authentication.
@@ -100,6 +105,7 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListAll, middleware.RequireAdmin())
 		r.DELETE("/{id}", h.RevokeAny, middleware.RequireAdmin())
 		r.POST("/{id}/scoped", h.ScopeAny, middleware.RequireAdmin())
+		r.POST("/{id}/without-details", h.StopAnyDetails, middleware.RequireAdmin())
 	}, tenantMiddlewares...)
 	// Write-action confirmations (RFC-062 §10): the person the connection
 	// belongs to, in their browser session.
@@ -122,7 +128,7 @@ func registerAIAgentWorkRoutes(router Router, h *handler.AIAgentWorkHandler, aut
 	}, tenantMiddlewares...)
 	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)
 	router.Group("/api/v1/agent-work", func(r Router) {
-		r.POST("/", h.Give, give)
+		r.POST("/", h.Give, give, requireAI(aiaccess.Use))
 	}, append(tenantMiddlewares, moduleGate)...)
 	// Taking it back needs no more than the right to see findings: the giver,
 	// who may have lost the others, or an administrator. It is not of the module:

@@ -335,11 +335,13 @@ scope_effect_state
 scope_exclusions
 scope_name_exceptions
 scope_provider_keeps
+scope_sensor_choices
 scope_snapshots
 scope_target_approvals
 scope_target_ci_trusts
 scope_targets
 scoring_change_impacts
+scoring_change_p0_findings
 scoring_changes
 sensor_config_reports
 sensor_content_policies

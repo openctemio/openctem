@@ -1,7 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Bot, Database, Loader2, ShieldMinus, ShieldQuestion, Terminal, Unplug } from 'lucide-react'
+import {
+  Bot,
+  Database,
+  FileText,
+  FileX,
+  Loader2,
+  ShieldMinus,
+  ShieldQuestion,
+  Terminal,
+  Unplug,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +42,8 @@ interface ConnectionsListProps {
   onRevoke: (id: string) => Promise<void>
   /** Sets a connection that reads all organization data back to its person's scope. */
   onScope?: (id: string) => Promise<void>
+  /** Stops a connection from reading details of findings; it stays connected. */
+  onStopDetails?: (id: string) => Promise<void>
   /** Decides whether an application asks before each comment (the person's own page). */
   onAskFirst?: (id: string, ask: boolean) => Promise<void>
   /** What the organization lets AI do with a comment; only "run" leaves a choice. */
@@ -41,7 +53,7 @@ interface ConnectionsListProps {
 }
 
 const canComment = (c: McpConnection) =>
-  c.scopes.some((s) => s === 'mcp:work' || s === 'mcp:findings.comment')
+  c.scopes.some((s) => s === 'mcp:write' || s === 'mcp:work' || s === 'mcp:findings.comment')
 
 /** Rows shown at first, and added by each "Show more". */
 const STEP = 20
@@ -60,6 +72,7 @@ export function ConnectionsList({
   showUser = false,
   onRevoke,
   onScope,
+  onStopDetails,
   onAskFirst,
   organizationComments = 'run',
   emptyTitle,
@@ -92,6 +105,25 @@ export function ConnectionsList({
   }
   if (!connections || connections.length === 0) {
     return <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} />
+  }
+
+  const stopDetails = async (c: McpConnection) => {
+    if (!onStopDetails) return
+    setScoping(c.id)
+    try {
+      await onStopDetails(c.id)
+      toast.success(
+        t('mcp.connections.detailsStopped', '{name} no longer reads details of findings', {
+          name: c.client_name,
+        })
+      )
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, t('mcp.connections.limitFailed', 'Could not limit the application'))
+      )
+    } finally {
+      setScoping(null)
+    }
   }
 
   const confirm = async () => {
@@ -189,11 +221,21 @@ export function ConnectionsList({
           },
         ]
       : []),
+    ...(c.finding_details && onStopDetails
+      ? [
+          {
+            label: t('mcp.connections.stopDetails', 'Stop details of findings'),
+            icon: scoping === c.id ? Loader2 : FileX,
+            disabled: scoping === c.id,
+            onClick: () => void stopDetails(c),
+          },
+        ]
+      : []),
     {
       label: t('mcp.connections.disconnect', 'Disconnect'),
       icon: Unplug,
       destructive: true,
-      separatorBefore: !!(c.full_data && onScope),
+      separatorBefore: !!((c.full_data && onScope) || (c.finding_details && onStopDetails)),
       onClick: () => setPending(c),
     },
   ]
@@ -229,6 +271,12 @@ export function ConnectionsList({
                   <Badge variant="outline" className="gap-1">
                     <Database className="h-3 w-3" aria-hidden />
                     {t('mcp.connections.fullData', 'All organization data')}
+                  </Badge>
+                )}
+                {c.finding_details && (
+                  <Badge variant="outline" className="gap-1">
+                    <FileText className="h-3 w-3" aria-hidden />
+                    {t('mcp.connections.details', 'Details of findings')}
                   </Badge>
                 )}
               </div>

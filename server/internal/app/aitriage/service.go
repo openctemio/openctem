@@ -58,6 +58,9 @@ const FalsePositiveProposalThreshold = 0.9
 // member who may ask for a triage of this finding, and may they still see it?
 type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+	// UsesAI: the person is on the organization's list of who can use AI now. An
+	// error means unknown, never yes.
+	UsesAI(ctx context.Context, tenantID, person shared.ID) (bool, error)
 }
 
 // personWaits reports whether a person asked for the run and waits for it: by how
@@ -646,6 +649,9 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 		return nil, err
 	}
 	run := runs[0]
+	if run.InWork {
+		return &TriageResponse{Status: StatusWithAI}, nil
+	}
 	if run.AIAgentOnIt {
 		return nil, ErrAIAgentOnIt
 	}
@@ -1576,6 +1582,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int
 }
 
 // BulkTriageJob represents a single job in bulk triage.
@@ -1591,7 +1599,9 @@ const (
 	bulkQueued    = "queued"
 	bulkJoined    = "joined"
 	bulkUnchanged = "unchanged"
-	bulkFailed    = "failed"
+	// StatusWithAI: a large work has the finding; nothing was asked.
+	StatusWithAI = "with_ai"
+	bulkFailed   = "failed"
 )
 
 // RequestBulkTriage queues every finding of a selection that may be sent, or
@@ -1681,6 +1691,11 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 		}
 		s.wake()
 		for _, r := range runs {
+			if r.InWork {
+				response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: r.Finding.String(), Status: StatusWithAI})
+				response.AlreadyWithAI++
+				continue
+			}
 			if r.AIAgentOnIt {
 				refuse(r.Finding.String(), FailAIAgentOnIt)
 				continue
@@ -2397,6 +2412,9 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// YourRole is how far the person who asks may use AI: use, work or none.
+	// Filled in where the person is known.
+	YourRole string `json:"your_role,omitempty"`
 	// BudgetResetsAt is when the monthly budget starts again (nil: none).
 	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
 }

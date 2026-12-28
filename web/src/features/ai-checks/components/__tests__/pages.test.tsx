@@ -126,8 +126,9 @@ const questions = (group: string) =>
 describe('the list of AI work with nothing in it', () => {
   const list = '/api/v1/findings/ai-checks?page=1&per_page=25'
   const none = { needs_look: 0, working: 0, finished: 0 }
-  const open = (config: object | (() => never), rows: object[] = []) => {
+  const open = (config: object | (() => never), access?: object, rows: object[] = []) => {
     serve({
+      ...(access ? { '/api/v1/me/ai-access': access } : {}),
       [questions('needs_look')]: { data: [], counts: none, total: 0, page: 1, per_page: 25 },
       [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
       '/api/v1/findings/ai-triage/config': config,
@@ -140,6 +141,13 @@ describe('the list of AI work with nothing in it', () => {
     open({ is_enabled: true })
     expect(await screen.findByText('No work given yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open findings' })).toHaveAttribute('href', '/findings')
+  })
+
+  it('not on the list of who can use AI: says whom to ask', async () => {
+    open({ is_enabled: true, your_role: 'none' }, { role: 'none', ask: ['An Example'] })
+    expect(await screen.findByText('You cannot use AI yet')).toBeInTheDocument()
+    expect(screen.getByText('Ask one of them for it: An Example.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open findings' })).toBeNull()
   })
 
   it('AI not ready: an administrator is led to the AI settings', async () => {
@@ -172,7 +180,7 @@ describe('the list of AI work with nothing in it', () => {
 
   it('work given before AI was turned off stays in the list', async () => {
     search = 'tab=checks'
-    open(off, [
+    open(off, undefined, [
       { id: 'c1', state: 'done', created_at: '2026-12-24T10:00:00Z', started_by_name: 'An' },
     ])
     expect((await screen.findAllByText('An')).length).toBeGreaterThan(0)
@@ -193,6 +201,12 @@ describe('giving work to the AI', () => {
       level: 'prepare',
     })
     expect(push).toHaveBeenCalledWith('/ai-work/c9')
+  })
+
+  it('a list that stopped counting reads "10,000+", and the server decides whether it fits', () => {
+    open({ kind: 'filter', filter: {}, total: 10_000, totalCapped: true })
+    expect(screen.getByRole('dialog')).toHaveTextContent(/10[,.]000\+/)
+    expect(button(/Next/)).toBeEnabled()
   })
 
   it('does not send more findings than one piece of work takes', () => {

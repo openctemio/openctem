@@ -868,7 +868,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		registerRelayFeeds(cfg, svc, feeds.importer)
 		// Relay offline, stale feed, failed verification: the
 		// administrators' channel (e-mail and the alert webhook).
-		svc.FeedRelay.SetNotifier(newAdminNotifier(cfg, repos, svc, log))
+		svc.FeedRelay.SetNotifier(adminNotifier(svc))
 		w.ControllerManager.Register(controller.NewFeedRelayController(svc.FeedRelay))
 	}
 
@@ -876,7 +876,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// the newest record's age and the daily CVE count alert the
 	// administrators and raise the banner every user sees.
 	if svc.FeedWatch != nil {
-		svc.FeedWatch.SetNotifier(newAdminNotifier(cfg, repos, svc, log))
+		svc.FeedWatch.SetNotifier(adminNotifier(svc))
 		w.ControllerManager.Register(svc.FeedWatch)
 	}
 
@@ -926,7 +926,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
 		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, newAdminDeliverer(cfg, repos, svc, log), settingsRepo(repos),
+		w.ControllerManager.Register(systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
 			cfg.System.WatchInterval, log))
 	}
 
@@ -1486,7 +1486,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			Interval: time.Hour,
 			// PerTenantLimit unset: walk every chain in full. A cap here
 			// left everything past the first 10,000 entries unverified.
-			Notifier:   newAdminDeliverer(cfg, repos, svc, log),
+			Notifier:   adminDeliverer(svc),
 			Settings:   settingsRepo(repos),
 			AdminChain: adminChain(repos),
 			// Logger: the controller adds its own "controller" attribute.
@@ -1529,7 +1529,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			// Platform-side failures (the check did not run) are the
 			// operator's signal: a metric and the platform administrators'
 			// alert channel, never the organization's "keeps failing" alert.
-			svc.AssetCoverage.EnableOperatorAlerts(repos.AssetCoverage, newAdminNotifier(cfg, repos, svc, log))
+			svc.AssetCoverage.EnableOperatorAlerts(repos.AssetCoverage, adminNotifier(svc))
 		}
 		w.ControllerManager.Register(controller.NewAssetCoverageController(svc.AssetCoverage, cfg.Worker.AssetCoverageInterval))
 

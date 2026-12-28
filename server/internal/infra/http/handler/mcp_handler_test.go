@@ -46,6 +46,7 @@ type fakeFindingReader struct {
 	gotListCaller findingapp.FilterCaller
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
+	listCapped    bool
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -54,19 +55,23 @@ type fakeFindingReader struct {
 	// finding, when set, is returned by GetFindingWithScope so tests can exercise
 	// rich-DTO projection (e.g. evidence redaction).
 	finding *vulnerability.Finding
+	// set, when set, is what GetFindingsWithScope knows; setReads counts it.
+	set      map[shared.ID]*vulnerability.Finding
+	setReads int
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
-func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error) {
+func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec
 	if f.scopeErr != nil {
-		return pagination.Result[*vulnerability.Finding]{}, f.scopeErr
+		return findingapp.FindingListPage{}, f.scopeErr
 	}
-	return pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}), nil
+	return findingapp.FindingListPage{TotalCapped: f.listCapped,
+		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
 }
 func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
 	return nil, nil
@@ -86,6 +91,22 @@ func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, 
 		return nil, f.scopeErr
 	}
 	return f.finding, nil
+}
+func (f *fakeFindingReader) GetFindingsWithScope(ctx context.Context, tenantID string, ids []shared.ID, actingUserID string, isAdmin bool) (map[shared.ID]*vulnerability.Finding, error) {
+	f.setReads++
+	out := map[shared.ID]*vulnerability.Finding{}
+	for _, id := range ids {
+		if got, ok := f.set[id]; ok {
+			out[id] = got
+		} else if f.set == nil {
+			got, err := f.GetFindingWithScope(ctx, tenantID, id.String(), actingUserID, isAdmin)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = got
+		}
+	}
+	return out, nil
 }
 func (f *fakeFindingReader) GetFindingStatsBySpec(_ context.Context, c findingapp.FilterCaller, _ *filterspec.Spec) (*vulnerability.FindingStats, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
@@ -202,6 +223,7 @@ func TestMCP_Initialize(t *testing.T) {
 
 func TestMCP_ToolsListSchemasAreValid(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
+	h.ListEveryTool()
 	_, resp := doRPC(t, h, "tenant-a", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if resp.Error != nil {
 		t.Fatalf("tools/list errored: %+v", resp.Error)
@@ -310,6 +332,7 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 // narrow key never even sees a tool it could not call.
 func TestMCP_ToolsListFilteredByScope(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
+	h.ListEveryTool()
 	// Key carries only findings:read.
 	_, resp := doRPCScoped(t, h, "tenant-a", "user-1", []string{"findings:read"},
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
@@ -1223,6 +1246,9 @@ func (a fakeTotalAssets) ListAssets(_ context.Context, in assetapp.ListAssetsInp
 }
 func (a fakeTotalAssets) ListAssetsWhere(context.Context, assetapp.ListCaller, assetapp.ListQuery) (assetdom.WhereResult, error) {
 	return assetdom.WhereResult{Total: a.total}, nil
+}
+func (a fakeTotalAssets) GetAssets(context.Context, string, []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	return nil, shared.ErrNotFound
 }
 func (a fakeTotalAssets) GetAsset(context.Context, string, string) (*assetdom.Asset, error) {
 	return nil, shared.ErrNotFound

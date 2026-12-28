@@ -4,14 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
 // No alert storms (docs/architecture/scoring-versions.md): a recompute caused
@@ -232,5 +237,192 @@ func TestScoringSummary_FailedEnqueueIsRetried(t *testing.T) {
 	}
 	if pending != 0 {
 		t.Fatalf("pending summaries after the retry = %d, want 0", pending)
+	}
+}
+
+type captureOutbox struct {
+	mu  sync.Mutex
+	got []outbox.EnqueueParams
+}
+
+func (c *captureOutbox) EnqueueInTx(_ context.Context, _ *sql.Tx, p outbox.EnqueueParams) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.got = append(c.got, p)
+	return nil
+}
+
+func (c *captureOutbox) forTenant(tid shared.ID) (out []outbox.EnqueueParams) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, p := range c.got {
+		if p.TenantID == tid {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// 200 findings that a new model makes P0 are one critical message, whose link
+// lists these 200 and nothing else. A P0 of an ordinary day keeps its own.
+func TestScoringModelChange_200NewP0(t *testing.T) {
+	fx := newScoringFixture(t)
+	fx.newModel(t)
+	events, box := &capturePriorityEvents{}, &captureOutbox{}
+	fx.cls.SetChangePublisher(events)
+	fx.recl.SetSummaryPublisher(finding.NewOutboxScoringSummaryPublisher(box, nil))
+
+	tid, other := fx.newTenant(t), fx.newTenant(t)
+	aid := fx.newAsset(t, tid, "github.com/acme/new-p0")
+	raised := make([]shared.ID, 0, 200)
+	for i := range 200 {
+		raised = append(raised, fx.newFinding(t, tid, aid, vulnerability.SeverityHigh, "p0-"+strconv.Itoa(i)))
+	}
+	later := fx.newFinding(t, tid, aid, vulnerability.SeverityLow, "later")
+	fx.addRule(t, tid, "high", "P0")
+	fx.drain(t, aid)
+	// As the old model left them: ranked P1, not yet ranked by the new one.
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET priority_class = 'P1' WHERE tenant_id = $1 AND severity = 'high'`, tid.String()); err != nil {
+		t.Fatal(err)
+	}
+	fx.before(t, tid, append([]shared.ID{later}, raised...)...)
+	if err := fx.scoring.EnqueueAssets(t.Context(), tid, []shared.ID{aid}, scoring.ReasonAssetChange); err != nil {
+		t.Fatal(err)
+	}
+	// The budget of single messages is full again: the rule above spent it.
+	fx.cls.SetPriorityFloodGuard(finding.NewPriorityFloodGuard(finding.PriorityFloodConfig{}))
+	singles, sent := events.intoP0(tid), len(box.forTenant(tid))
+	fx.drain(t, aid)
+
+	if n := events.intoP0(tid) - singles; n != 0 {
+		t.Errorf("%d single messages beside the summary, want 0", n)
+	}
+	got := box.forTenant(tid)[sent:]
+	if len(got) != 1 {
+		t.Fatalf("%d summaries for 200 new P0, want 1: %+v", len(got), got)
+	}
+	if got[0].Severity != "critical" || !strings.Contains(got[0].Title, "200 findings became P0") {
+		t.Errorf("summary %q, %s", got[0].Title, got[0].Severity)
+	}
+	link, err := url.Parse(got[0].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The page reads "all" as no condition on the practice; the API has no such value.
+	query := link.Query()
+	if got := query.Get("practice"); got != "all" {
+		t.Errorf("the link shows practice %q, so the page would leave findings out", got)
+	}
+	query.Del("practice")
+	list := func(tenant shared.ID) map[string]bool {
+		t.Helper()
+		spec, err := filterspec.ParseValues(query, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
+		if err != nil {
+			t.Fatalf("link %s: %v", got[0].URL, err)
+		}
+		where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, filterspec.SystemActor(tenant, "test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := fx.db.QueryContext(t.Context(), `SELECT findings.id FROM findings WHERE `+where.SQL, where.Args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		out := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	exactly := func(when string) {
+		t.Helper()
+		in := list(tid)
+		if len(in) != len(raised) {
+			t.Errorf("%s: the link lists %d findings, want the 200", when, len(in))
+		}
+		for _, id := range raised {
+			if !in[id.String()] {
+				t.Fatalf("%s: a new P0 is not in the list", when)
+			}
+		}
+	}
+	exactly("at once")
+	if n := len(list(other)); n != 0 {
+		t.Errorf("the link lists %d findings to another organization", n)
+	}
+
+	// The next day: one is fixed, another finding becomes P0 for its own reason.
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET status = 'resolved' WHERE id = $1`, raised[0].String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET severity = 'high' WHERE id = $1`, later.String()); err != nil {
+		t.Fatal(err)
+	}
+	fx.drain(t, aid)
+	if n := events.intoP0(tid) - singles; n != 1 {
+		t.Errorf("%d messages for a P0 of an ordinary day, want its own one", n)
+	}
+	if n := len(box.forTenant(tid)) - sent; n != 1 {
+		t.Errorf("%d summaries, want the first only", n)
+	}
+	exactly("later")
+}
+
+// A finding that the model never ranks keeps the change open, but not its
+// summaries: two at most, then each new P0 sends its own message. None is
+// left without one.
+func TestScoringModelChange_SummariesEnd(t *testing.T) {
+	fx := newScoringFixture(t)
+	fx.newModel(t)
+	events, box := &capturePriorityEvents{}, &captureOutbox{}
+	fx.cls.SetChangePublisher(events)
+	fx.recl.SetSummaryPublisher(finding.NewOutboxScoringSummaryPublisher(box, nil))
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := fx.db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tid := fx.newTenant(t)
+	moving, stuck := fx.newAsset(t, tid, "github.com/acme/moving"), fx.newAsset(t, tid, "github.com/acme/stuck")
+	never := fx.newFinding(t, tid, stuck, vulnerability.SeverityLow, "never")
+	raised := make([]shared.ID, 0, 5)
+	for i := range 5 {
+		raised = append(raised, fx.newFinding(t, tid, moving, vulnerability.SeverityHigh, "moves-"+strconv.Itoa(i)))
+	}
+	fx.addRule(t, tid, "high", "P0")
+	fx.drain(t, moving, stuck)
+	singles, sent := events.intoP0(tid), len(box.forTenant(tid))
+
+	for _, id := range raised {
+		exec(`UPDATE findings SET priority_class = 'P1' WHERE id = $1`, id.String())
+		fx.before(t, tid, id, never)
+		exec(`UPDATE finding_priority_queue SET enqueued_at = now() + interval '1 day' WHERE asset_id = $1`, stuck.String())
+		if err := fx.scoring.EnqueueAssets(t.Context(), tid, []shared.ID{moving}, scoring.ReasonAssetChange); err != nil {
+			t.Fatal(err)
+		}
+		fx.drain(t, moving)
+		exec(`UPDATE scoring_change_impacts SET updated_at = now() - interval '61 minutes' WHERE tenant_id = $1`, tid.String())
+		if _, err := fx.recl.ProcessQueue(t.Context(), 500, 500, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := box.forTenant(tid)[sent:]
+	if len(got) != 2 {
+		t.Errorf("%d summaries, want 2", len(got))
+	}
+	if n := events.intoP0(tid) - singles; n != 3 {
+		t.Errorf("%d single messages, want 3 for the P0 after the last summary", n)
+	}
+	if len(got) > 1 && !strings.Contains(got[1].Title, "2 findings became P0") {
+		t.Errorf("second summary %q, want the total of 2", got[1].Title)
 	}
 }

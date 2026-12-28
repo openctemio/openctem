@@ -141,3 +141,14 @@ describe('raisedByCrownJewel', () => {
     expect(raisedByCrownJewel(reason)).toBe(want)
   })
 })
+
+describe('an asset that was reached from the internet', () => {
+  it('is said in the language of the page, and the list keeps the first part', () => {
+    const reason = 'high severity, reachable \u00b7 the asset was reached from the internet'
+    expect(priorityReasonText(reason)).toBe(
+      'High severity, reachable. The asset was reached from the internet.'
+    )
+    expect(priorityReasonText(reason, tVi)).toContain('Tài sản đã được truy cập từ internet.')
+    expect(priorityReasonFirst(reason)).toBe('High severity, reachable')
+  })
+})

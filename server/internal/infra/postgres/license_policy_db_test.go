@@ -182,6 +182,17 @@ func TestLicensePolicy_DB(t *testing.T) {
 	if res, err := svc.EvaluateTenant(ctx, f.tenant); err != nil || res.Resolved != 1 {
 		t.Fatalf("resolve on allow: %+v %v", res, err)
 	}
+	// The entry of the close says where the finding was and where it went.
+	var oldStatus, newStatus string
+	if err := f.db.QueryRowContext(ctx, `SELECT COALESCE(a.changes->>'old_status', ''), COALESCE(a.changes->>'new_status', '')
+		FROM finding_activities a JOIN findings x ON x.id = a.finding_id
+		WHERE a.tenant_id = $1 AND x.asset_id = $2 AND a.activity_type = 'status_changed'`,
+		f.tenant.String(), f.a1.String()).Scan(&oldStatus, &newStatus); err != nil {
+		t.Fatalf("read the close entry: %v", err)
+	}
+	if oldStatus != "new" || newStatus != "resolved" {
+		t.Errorf("close entry = %q to %q, want new to resolved", oldStatus, newStatus)
+	}
 	for _, st := range f.findings(f.tenant, f.a1) {
 		if st[0] != "resolved" {
 			t.Errorf("after allow: %v", st)

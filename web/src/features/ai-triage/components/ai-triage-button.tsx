@@ -68,7 +68,7 @@ export function AITriageButton({
 
   // Check if AI is actually configured (LLM provider set up)
   const { data: aiConfig, isLoading: isLoadingConfig, mutate: mutateConfig } = useAIConfig()
-  const isAIAvailable = aiConfig?.isEnabled === true
+  const isAIAvailable = aiConfig?.isEnabled === true && aiConfig.yourRole !== 'none'
 
   const { trigger: requestTriage } = useRequestTriage(findingId)
 
@@ -146,6 +146,14 @@ export function AITriageButton({
         )
         void mutate()
         onTriageCompleted?.()
+      } else if (result?.status === 'with_ai') {
+        toast.info(
+          result.onHold
+            ? t('findings.aiTriage.toast.onHold', 'Its AI work is on hold')
+            : t('findings.aiTriage.button.alreadyHas', 'AI already has it'),
+          { id: `triage-${findingId}` }
+        )
+        void mutate()
       } else if (result) {
         toast.info(t('findings.aiTriage.toast.queued', 'AI analysis queued'), {
           id: `triage-${findingId}`,
@@ -162,7 +170,11 @@ export function AITriageButton({
     } catch (error) {
       const code = error instanceof ApiClientError ? error.code : undefined
       // AI became unavailable since the page loaded: show the new state.
-      if (code === 'AI_DISABLED' || code === 'AI_PLATFORM_NOT_CONFIGURED') {
+      if (
+        code === 'AI_DISABLED' ||
+        code === 'AI_PLATFORM_NOT_CONFIGURED' ||
+        code === 'AI_ACCESS_REQUIRED'
+      ) {
         void mutateConfig()
       }
       toast.error(t('findings.aiTriage.toast.notStarted', 'AI analysis did not start'), {

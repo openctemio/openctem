@@ -25,14 +25,10 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 			continue
 		}
 		n++
-		perm := tool.ActPerm
-		if perm == "" {
-			perm = tool.RequiredPerm
+		if way := aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...); way == aiact.WayNever {
+			t.Errorf("%s: no kind of work allows %s", tool.Name, tool.actPerm())
 		}
-		if way := aiact.Decide(aiact.Settings{}, perm); way == aiact.WayNever {
-			t.Errorf("%s: no kind of work allows %s", tool.Name, perm)
-		}
-		if tool.prepare == nil || !slices.Contains(schemaProperties(tool.InputSchema), "confirmation_id") {
+		if (tool.prepare == nil) == (tool.plan == nil) || !slices.Contains(schemaProperties(tool.InputSchema), "confirmation_id") {
 			t.Errorf("%s cannot ask", tool.Name)
 		}
 	}
@@ -42,12 +38,12 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 }
 
 func TestScopesToAskFor(t *testing.T) {
-	work, comment := mcpoauth.ScopeWork, mcpoauth.ScopeFindingsComment
+	wide, work, comment := mcpoauth.ScopeWrite, mcpoauth.ScopeWork, mcpoauth.ScopeFindingsComment
 	for name, c := range map[string]struct {
 		offered []string
 		want    mcpoauth.Scope
 	}{
-		"nothing chosen":         {nil, work},
+		"nothing chosen":         {nil, wide},
 		"offered":                {[]string{string(work)}, work},
 		"only the older offered": {[]string{string(comment)}, comment},
 	} {

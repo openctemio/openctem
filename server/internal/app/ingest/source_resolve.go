@@ -63,8 +63,8 @@ func ParseSourceResolveMode(v string) SourceResolveMode {
 }
 
 // sourceResolveTools are the tools whose "mitigated" state the platform acts
-// on. A tool not listed here never resolves anything by its say-so, and its
-// resolved-status findings are ingested like any other.
+// on. A tool not listed here never resolves anything by its say-so: what it
+// reports as fixed is counted and changes nothing (isReportedFixed).
 var sourceResolveTools = map[string]bool{
 	"tenable_sc": true,
 }
@@ -115,6 +115,23 @@ func isSourceMitigated(report *ctis.Report, f *ctis.Finding) bool {
 	}
 	state, _ := f.Properties["tenable_state"].(string)
 	return strings.EqualFold(strings.TrimSpace(state), sourceMitigatedState)
+}
+
+// isReportedFixed reports whether a report finding is its source's statement
+// that the finding is fixed, whatever tool sends it: status resolved, source
+// state fixed and the time of the fix. It is never a sighting. A compliance
+// check that opens no finding (a pass, not applicable, an error) keeps its own
+// meaning (compliance_checks.go).
+func isReportedFixed(f *ctis.Finding) bool {
+	if f == nil || f.Status != ctis.FindingStatusResolved {
+		return false
+	}
+	l := f.SourceLifecycle
+	if l == nil || l.State != ctis.SourceStateFixed || l.LastFixedAt == nil || l.LastFixedAt.IsZero() {
+		return false
+	}
+	result, ok := complianceResultOf(f)
+	return !ok || result.OpensFinding()
 }
 
 // mitigatedAt is when the source says the finding was mitigated:

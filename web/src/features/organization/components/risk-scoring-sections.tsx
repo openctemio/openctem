@@ -13,7 +13,7 @@ import type { ReactNode } from 'react'
 import { ArrowUpDown, ListOrdered, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CommittedNumberInput } from '@/components/ui/committed-number-input'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { OptionCards, type OptionCard } from '@/components/ui/option-cards'
 import {
   Select,
   SelectContent,
@@ -44,8 +44,24 @@ export type WeightKey = keyof Weights
 const WEIGHT_KEYS: WeightKey[] = ['exposure', 'criticality', 'findings', 'ctem']
 const WEIGHT_COLOR = WEIGHT_KEYS.map((_, i) => categoricalVar(i))
 
+/** Number fields of one group: five to a line over the whole width, two on a phone. */
 const GRID =
-  'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,7.5rem),1fr))] items-start gap-x-4 gap-y-3'
+  'grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 @[34rem]:grid-cols-3 @[48rem]:grid-cols-5'
+
+/** The four risk level minimums: one line of four, so the last ends with the section. */
+const THRESHOLD_GRID = cn(GRID, '@[34rem]:grid-cols-4 @[48rem]:grid-cols-4')
+
+/** A row whose button stands right after its text, not at the far end. */
+const BUTTON_ROW =
+  'justify-start gap-x-6 @[45rem]:flex @[45rem]:items-start @[45rem]:gap-x-6 [&>:first-child]:max-w-72'
+
+/** A row whose switch stands before its text. */
+const SWITCH_ROW =
+  'flex-nowrap justify-start gap-x-3 @[45rem]:flex @[45rem]:items-start @[45rem]:gap-x-3 [&>:last-child]:order-first'
+
+/** One cell per exposure level under a weighted model: wide enough for its two fields and hint. */
+const LEVEL_GRID =
+  'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] items-start gap-x-4 gap-y-4'
 
 // Copy for the known presets; an unknown preset name falls back to its capitalised name.
 const PRESET_COPY: Record<string, { name: string; desc: string }> = {
@@ -191,83 +207,41 @@ export function PresetsSection({
   onSelect: (name: string) => void
 }) {
   const { t } = useTranslation()
-  const title = t('riskScore.settings.presets.title', 'Presets')
+  const options: OptionCard<string>[] = sortPresets(presets).map(({ name }) => {
+    const copy = PRESET_COPY[name]
+    return {
+      key: name,
+      label: copy ? t(copy.name, name) : name.charAt(0).toUpperCase() + name.slice(1),
+      hint: copy && t(copy.desc),
+    }
+  })
+  // Custom is one more choice of the group once the values match no preset.
+  if (current === 'custom')
+    options.push({
+      key: 'custom',
+      label: t('riskScore.settings.presets.custom', 'Custom'),
+      hint: t('riskScore.settings.presets.customDesc', 'Manually configured values'),
+    })
   return (
     <SettingsSection
       framed
       id="risk-presets"
-      title={title}
+      title={t('riskScore.settings.presets.title', 'Presets')}
       description={t(
         'riskScore.settings.presets.desc',
         'Start from a preset made for your industry. Changing any value switches to Custom.'
       )}
     >
-      <RadioGroup
-        value={current ?? ''}
-        // Custom is where the values are, not a preset to apply.
-        onValueChange={(v) => v !== 'custom' && onSelect(v)}
-        aria-label={title}
-        className="gap-0"
-      >
-        {sortPresets(presets).map((preset) => {
-          const copy = PRESET_COPY[preset.name]
-          const name = copy
-            ? t(copy.name, preset.name)
-            : preset.name.charAt(0).toUpperCase() + preset.name.slice(1)
-          const id = `risk-preset-${preset.name}`
-          return (
-            <div
-              key={preset.name}
-              data-slot="settings-row"
-              className="flex min-w-0 items-start gap-3 border-t border-border-subtle py-3.5"
-            >
-              <RadioGroupItem
-                id={id}
-                value={preset.name}
-                className="mt-0.5"
-                aria-describedby={`${id}-desc`}
-              />
-              <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-                <span className="block text-body font-medium">{name}</span>
-                {copy && (
-                  <span
-                    id={`${id}-desc`}
-                    className="mt-0.5 block text-cap text-muted-foreground text-pretty"
-                  >
-                    {t(copy.desc)}
-                  </span>
-                )}
-              </label>
-            </div>
-          )
-        })}
-        {/* Custom is drawn as one more choice of the same group (a radio,
-            never a check mark), shown once the values no longer match a preset. */}
-        {current === 'custom' && (
-          <div
-            data-slot="settings-row"
-            className="flex min-w-0 items-start gap-3 border-t border-border-subtle py-3.5"
-          >
-            <RadioGroupItem
-              id="risk-preset-custom"
-              value="custom"
-              className="mt-0.5"
-              aria-describedby="risk-preset-custom-desc"
-            />
-            <label htmlFor="risk-preset-custom" className="min-w-0 flex-1 cursor-pointer">
-              <span className="block text-body font-medium">
-                {t('riskScore.settings.presets.custom', 'Custom')}
-              </span>
-              <span
-                id="risk-preset-custom-desc"
-                className="mt-0.5 block text-cap text-muted-foreground text-pretty"
-              >
-                {t('riskScore.settings.presets.customDesc', 'Manually configured values')}
-              </span>
-            </label>
-          </div>
-        )}
-      </RadioGroup>
+      <SettingsBlock divider={false}>
+        <OptionCards
+          labelledBy="risk-presets"
+          value={current ?? ''}
+          // Custom is where the values are, not a preset to apply.
+          onChange={(v) => v !== 'custom' && onSelect(v)}
+          options={options}
+          className="@[34rem]:grid-cols-2 @[48rem]:grid-cols-3"
+        />
+      </SettingsBlock>
     </SettingsSection>
   )
 }
@@ -339,6 +313,7 @@ export function CompositionSection({
       </SettingsRow>
       <SettingsSwitchRow
         id="floor-unowned-toggle"
+        className={SWITCH_ROW}
         label={t('riskScore.floor.title', 'Floor unowned findings at P2')}
         hint={t(
           'riskScore.floor.desc',
@@ -350,6 +325,7 @@ export function CompositionSection({
       {weighted && (
         <SettingsSwitchRow
           id="ctem-toggle"
+          className={SWITCH_ROW}
           label={t('riskScore.settings.ctem.title', 'CTEM bonus points')}
           hint={t(
             'riskScore.settings.ctem.switchHint',
@@ -541,29 +517,46 @@ export function ExposureSection({
           : t('riskScore.settings.exposure.desc', 'Base score (0-100) for each exposure level')
       }
     >
-      {levels.map((l) => (
-        <SettingsRow key={l.key} label={l.name} hint={l.hint}>
-          <div className="flex flex-wrap gap-x-4 gap-y-3">
-            <NumberField
-              className="w-28"
-              label={scoreLabel}
-              value={config.exposure_scores[l.key]}
-              onChange={(v) => update(setNumber('exposure_scores', l.key, v))}
-            />
-            {weighted && (
+      <SettingsBlock divider={false}>
+        <div className={weighted ? LEVEL_GRID : GRID}>
+          {levels.map((l) =>
+            weighted ? (
+              <div
+                key={l.key}
+                role="group"
+                aria-label={l.name}
+                className="flex min-w-0 flex-col gap-1.5"
+              >
+                <p className="text-body font-medium">{l.name}</p>
+                <div className="grid grid-cols-2 gap-x-3">
+                  <NumberField
+                    label={scoreLabel}
+                    value={config.exposure_scores[l.key]}
+                    onChange={(v) => update(setNumber('exposure_scores', l.key, v))}
+                  />
+                  <NumberField
+                    label={multiplierLabel}
+                    value={config.exposure_multipliers[l.key]}
+                    onChange={(v) => update(setNumber('exposure_multipliers', l.key, v))}
+                    min={0.1}
+                    max={3}
+                    step={0.1}
+                  />
+                </div>
+                <p className="text-cap text-muted-foreground text-pretty">{l.hint}</p>
+              </div>
+            ) : (
               <NumberField
-                className="w-28"
-                label={multiplierLabel}
-                value={config.exposure_multipliers[l.key]}
-                onChange={(v) => update(setNumber('exposure_multipliers', l.key, v))}
-                min={0.1}
-                max={3}
-                step={0.1}
+                key={l.key}
+                label={l.name}
+                hint={l.hint}
+                value={config.exposure_scores[l.key]}
+                onChange={(v) => update(setNumber('exposure_scores', l.key, v))}
               />
-            )}
-          </div>
-        </SettingsRow>
-      ))}
+            )
+          )}
+        </div>
+      </SettingsBlock>
     </SettingsSection>
   )
 }
@@ -621,7 +614,7 @@ export function CriticalitySection({ config, update }: { config: RiskConfig; upd
         <p className="text-body font-medium">
           {t('riskScore.settings.thresholds.title', 'Risk level thresholds (min score)')}
         </p>
-        <div className={GRID}>
+        <div className={THRESHOLD_GRID}>
           {thresholds.map(([key, name]) => (
             <NumberField
               key={key}
@@ -918,6 +911,7 @@ export function RecalculateSection({
       title={t('riskScore.recalc.title', 'Recalculate scores')}
     >
       <SettingsRow
+        className={BUTTON_ROW}
         label={t('riskScore.recalc.button', 'Recalculate all scores')}
         hint={
           dirty
@@ -940,6 +934,7 @@ export function RecalculateSection({
       </SettingsRow>
       {showPriorityRules && (
         <SettingsRow
+          className={BUTTON_ROW}
           label={t('riskScore.settings.priorityRules', 'Priority rules')}
           hint={t(
             'riskScore.settings.priorityRulesHint',

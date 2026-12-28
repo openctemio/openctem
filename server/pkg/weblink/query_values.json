@@ -37,6 +37,7 @@
     "is_reachable": ["true"],
     "last_reopened_at_gte": ["*"],
     "notification_group_id": ["*"],
+    "p0_by_scoring_change": ["*"],
     "practice": ["compliance"],
     "priority_class": ["*"],
     "resolved_at_gte": ["*"],

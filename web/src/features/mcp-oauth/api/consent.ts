@@ -51,6 +51,8 @@ export interface ConsentRequest {
    * "Allow access to all organization data" (off by default).
    */
   full_data_available?: boolean
+  /** The organization lets this application read details of findings when the person agrees here. */
+  finding_details_available?: boolean
   expires_at: string
   /**
    * "code": the application sent the browser here. "device": a terminal
@@ -102,16 +104,25 @@ export async function fetchConsentRequest(id: string): Promise<ConsentRequest> {
   return (await response.json()) as ConsentRequest
 }
 
+/** What the person ticked beyond the scopes; nothing by default. */
+export interface ConsentChoice {
+  fullData?: boolean
+  findingDetails?: boolean
+}
+
 async function decide(
   id: string,
   decision: 'approve' | 'deny',
-  fullData = false,
+  choice: ConsentChoice = {},
   stepUpRetried = false
 ): Promise<string> {
   const init: RequestInit = { method: 'POST' }
-  if (fullData) {
+  if (choice.fullData || choice.findingDetails) {
     init.headers = { 'Content-Type': 'application/json' }
-    init.body = JSON.stringify({ full_data: true })
+    init.body = JSON.stringify({
+      ...(choice.fullData && { full_data: true }),
+      ...(choice.findingDetails && { finding_details: true }),
+    })
   }
   const response = await csrfFetch(`${base(id)}/${decision}`, init)
   if (!response.ok) {
@@ -123,7 +134,7 @@ async function decide(
       isStepUpRequired({ statusCode: err.status, code: err.code }) &&
       (await requestStepUp())
     ) {
-      return decide(id, decision, fullData, true)
+      return decide(id, decision, choice, true)
     }
     throw err
   }
@@ -137,8 +148,11 @@ async function decide(
 /**
  * fullData allows the connection to read all organization data: offered only
  * to a full-data role (full_data_available) and always needs a fresh step-up.
+ * findingDetails lets it read descriptions, places and evidence of findings:
+ * offered only with finding_details_available.
  */
-export const approveConsent = (id: string, fullData = false) => decide(id, 'approve', fullData)
+export const approveConsent = (id: string, choice: ConsentChoice = {}) =>
+  decide(id, 'approve', choice)
 export const denyConsent = (id: string) => decide(id, 'deny')
 
 /**

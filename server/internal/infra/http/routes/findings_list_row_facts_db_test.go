@@ -66,7 +66,7 @@ func TestFindingsList_DuplicatesMarkedFollowScope(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, yes, err := postgres.NewFindingRepository(&postgres.DB{DB: h.db}).ListWhereMarked(t.Context(), w, pagination.New(1, 20))
+		_, _, yes, err := postgres.NewFindingRepository(&postgres.DB{DB: h.db}).ListWhereMarked(t.Context(), w, pagination.New(1, 20), false)
 		if err != nil {
 			t.Fatal(err)
 		}

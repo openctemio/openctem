@@ -41,6 +41,7 @@ import (
 	webevidenceapp "github.com/openctemio/openctem/server/internal/app/webevidence"
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
@@ -68,6 +69,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
 	"github.com/openctemio/openctem/server/internal/app/ticketbridge"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeedsources"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 
 	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
@@ -150,6 +152,7 @@ import (
 	scanzoneapp "github.com/openctemio/openctem/server/internal/app/scanzone"
 	"github.com/openctemio/openctem/server/internal/app/scim"
 	"github.com/openctemio/openctem/server/internal/app/scopenames"
+	"github.com/openctemio/openctem/server/internal/app/scopereach"
 	signupapp "github.com/openctemio/openctem/server/internal/app/signup"
 	"github.com/openctemio/openctem/server/internal/app/sla"
 	"github.com/openctemio/openctem/server/internal/app/storagequota"
@@ -878,7 +881,9 @@ type Services struct {
 	// SensorGrant manages per-sensor grants (RFC-052 §5).
 	SensorGrant *sensorgrant.Service
 	ScanZone    *scanzoneapp.Service
-	ProxyPool   *proxypoolapp.Service
+	// ScopeReach is the sensor of a private range in scope.
+	ScopeReach *scopereach.Service
+	ProxyPool  *proxypoolapp.Service
 	// ToolSource holds the organization keys of third-party tool sources.
 	ToolSource *toolsourceapp.Service
 	// TaskSecrets lists a claimed job's secret refs and answers the sealed
@@ -1086,6 +1091,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AIAccess is the list of who can use AI.
+	AIAccess *aiaccess.Service
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
 	WorkflowExecutor  *automation.WorkflowExecutor
@@ -1167,6 +1174,9 @@ type Services struct {
 	// PlatformEmail is the platform's SMTP settings, set in the admin console
 	// (RFC-079); its Sender backs Email.
 	PlatformEmail *platformemail.Service
+	// AlertDestinations sends to the platform administrators and knows whether
+	// the messages arrive.
+	AlertDestinations *platformalert.Destinations
 	// Settings moved from the environment into the console (RFC-079): the
 	// CAPTCHA keys, the one-time deployment region, the default storage
 	// quota, the alert webhook and the platform AI provider. SettingRecorder
@@ -2312,6 +2322,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		llmFactory.SetPlaces(places)
 		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
+		s.AIAccess = aiaccess.NewService(postgres.NewAIAccessRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+		s.AIAccess.SetWork(s.aiQueue)
 		llmFactory.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
@@ -2343,6 +2355,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		s.TenantAI.SetAIUsers(func(ctx context.Context, tenantID, person shared.ID) (bool, error) {
+			l, err := s.AIAccess.LevelOf(ctx, tenantID, person)
+			return l.Covers(aiaccessdom.Use), err
+		})
 		s.AssistantConversations = assistantapp.NewConversationService(repos.AIAssistant, s.Audit, log)
 		if s.Tenant != nil {
 			s.TenantAI.SetLooseningNotifier(s.Tenant)
@@ -2410,7 +2426,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			log.Error("assistant: product help unavailable", "error", helpErr)
 		}
 		s.Assistant = assistantapp.NewService(assistantapp.Deps{
-			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Providers: s.TenantAI, Maskers: s.AIMasking,
+			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Access: s.AIAccess, Providers: s.TenantAI, Maskers: s.AIMasking,
 			Budget: budgetSvc, Runs: assistantRuns, Help: help, Product: brand.Name(), Audit: s.Audit, Log: log,
 		})
 		// Per-use-case settings: off refuses, suggest never applies, the data
@@ -3391,6 +3407,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.Scan.SetProgramRules(s.BountyProgram) // RFC-065 §12
 	}
 	s.ScanZone = scanzoneapp.NewService(repos.ScanZone, s.Audit, log)
+	s.ScanZone.SetReacher(repos.ScanZone)
+	s.ScopeReach = scopereach.NewService(s.ScanZone, postgres.NewScopeSensorChoiceRepository(&postgres.DB{DB: deps.DB}),
+		workrights.New(s.DataScope, repos.Tenant, workflowPermissionReader{roles: repos.Role}, middleware.BindWorkRights), log)
 	if s.ScanWindowResolver != nil {
 		s.ScanWindow = scanwindowapp.NewService(repos.ScanWindowPolicy, repos.ScanWindowPolicy, repos.ScanWindowOverride, s.ScanWindowResolver, log)
 		s.ScanWindow.SetTagRulesInvalidator(s.TagGovernor)
@@ -3536,7 +3555,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		workflowPrincipalContext,
 	)
 
-	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, access: s.AIAccess, findings: repos.Finding}
 	s.AIRequesterRights = requesterRights
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)

@@ -31,8 +31,12 @@ func (r *markedRepo) CountWhere(context.Context, *filterspec.Where) (int64, erro
 func (r *markedRepo) GetStatsWhere(context.Context, *filterspec.Where) (*vulnerability.FindingStats, error) {
 	return nil, nil
 }
-func (r *markedRepo) ListWhereMarked(_ context.Context, _ *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], bool, error) {
-	return pagination.NewResult(r.page, 1, page), r.marked, nil
+func (r *markedRepo) ListWhereCapped(_ context.Context, _ *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], bool, error) {
+	r.plain++
+	return pagination.NewResult(r.page, 1, page), false, nil
+}
+func (r *markedRepo) ListWhereMarked(_ context.Context, _ *filterspec.Where, page pagination.Pagination, _ bool) (pagination.Result[*vulnerability.Finding], bool, bool, error) {
+	return pagination.NewResult(r.page, 1, page), false, r.marked, nil
 }
 func (r *markedRepo) FindingPageFactsWhere(_ context.Context, _ *filterspec.Where, _ shared.ID, _ []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error) {
 	r.asked = marked
@@ -52,11 +56,11 @@ func TestListWithFacts_TheMarkStaysInside(t *testing.T) {
 	repo := &markedRepo{page: []*vulnerability.Finding{f}}
 	svc := NewVulnerabilityService(nil, repo, logger.New(logger.Config{Level: "debug", Format: "json", Output: &log}))
 	svc.SetDataScope(newFullDataEnforcer(&fullDataScopeRepo{}))
-	list := func(marked bool) (pagination.Result[*vulnerability.Finding], map[shared.ID]FindingRowFacts) {
+	list := func(marked bool) (FindingListPage, map[shared.ID]FindingRowFacts) {
 		t.Helper()
 		repo.marked, repo.asked = marked, !marked
 		log.Reset()
-		result, facts, err := svc.ListFindingsWithFactsBySpec(context.Background(), FilterCaller{TenantID: tenant.String(), UserID: user.String()}, &filterspec.Spec{})
+		result, facts, err := svc.ListFindingsWithFactsBySpec(context.Background(), FilterCaller{TenantID: tenant.String(), UserID: user.String()}, &filterspec.Spec{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +122,7 @@ func TestListWithFacts_RestrictedCallerNeverReadsTheMark(t *testing.T) {
 				repo := &markedRepo{marked: marked}
 				svc := NewVulnerabilityService(nil, repo, logger.NewNop())
 				svc.SetDataScope(c.enforcer)
-				if _, _, err := svc.ListFindingsWithFactsBySpec(context.Background(), c.caller, &filterspec.Spec{}); err != nil {
+				if _, _, err := svc.ListFindingsWithFactsBySpec(context.Background(), c.caller, &filterspec.Spec{}, false); err != nil {
 					t.Fatal(err)
 				}
 				if repo.plain != 1 || !repo.asked {

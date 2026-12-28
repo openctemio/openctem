@@ -1,6 +1,8 @@
 {
   "serverText.agent_work.given_to_other.body": "{agent} did not take {count, plural, one {# finding} other {# findings}} you gave it for over an hour, so another AI agent is on it now.",
   "serverText.agent_work.given_to_other.title": "Given to another AI agent",
+  "serverText.ai_access.choose.body": "{count, plural, one {# person} other {# people}} used AI in the last 30 days. Nobody can use it now until you choose who.",
+  "serverText.ai_access.choose.title": "Choose who can use AI",
   "serverText.ai_check.finished.body": "Look at the groups and decide.",
   "serverText.ai_check.finished.title": "The AI check is done",
   "serverText.ai_check.goes_on.body": "The connection to the model works again.",
@@ -661,6 +663,8 @@
   "serverText.settings.cycle_loosened.title": "CTEM cycle policy loosened",
   "serverText.settings.easm_loosened.body": "{who} changed the attack-surface monitoring settings (less is watched, or less often).",
   "serverText.settings.easm_loosened.title": "Attack-surface monitoring loosened",
+  "serverText.settings.mcp_details_allowed.body": "{who} let details and evidence of findings go to AI applications members connect, when each member agrees. Login data is removed first.",
+  "serverText.settings.mcp_details_allowed.title": "AI applications may read finding details",
   "serverText.settings.pentest_loosened.body": "{who} changed the pentest settings (tracker TLP limit or authorization before testing).",
   "serverText.settings.pentest_loosened.title": "Pentest policy loosened",
   "serverText.settings.proof_to_close_lowered.body": "{who} lowered the proof a person needs to close a finding by hand.",

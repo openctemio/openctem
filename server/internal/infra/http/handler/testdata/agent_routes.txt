@@ -2,6 +2,7 @@
 #
 # One line for each route, sorted by path, then method:
 #   <path> <METHOD> tool: <name>...    the MCP tools that return or do the same
+#   <path> <METHOD> page: <name>...    the tool prepares the case and gives the page where the person does it
 #   <path> <METHOD> none: <reason>     no tool, because
 #     account    it is about the person's own account, sign-in or connections
 #     admin      it is administration, done in the web console
@@ -12,6 +13,7 @@
 #     platform   it belongs to the platform console
 #     public     nobody has to be signed in, or it is the protocol itself
 #
+# What an ordinary person can do needs a way (tool: or page:); the ones without are in agent_routes_web_only.txt.
 # TestEveryRouteHasAnAIAgentDecision keeps this list complete. It grants nothing.
 
 /.well-known/oauth-authorization-server GET none: public
@@ -24,6 +26,9 @@
 /api/v1/admin/administrators/promotions GET none: platform
 /api/v1/admin/administrators/promotions POST none: platform
 /api/v1/admin/administrators/promotions/{id} DELETE none: platform
+/api/v1/admin/alert-destinations GET none: platform
+/api/v1/admin/alert-destinations/{id}/seen POST none: platform
+/api/v1/admin/alert-destinations/{id}/test POST none: platform
 /api/v1/admin/announcements GET none: platform
 /api/v1/admin/announcements POST none: platform
 /api/v1/admin/announcements/{announcement_id}/cancel POST none: platform
@@ -1130,6 +1135,7 @@
 /api/v1/mcp-access/connections GET none: admin
 /api/v1/mcp-access/connections/{id} DELETE none: admin
 /api/v1/mcp-access/connections/{id}/scoped POST none: admin
+/api/v1/mcp-access/connections/{id}/without-details POST none: admin
 /api/v1/mcp-access/my-agents GET none: account
 /api/v1/mcp-access/my-agents/{client_ref}/kinds PUT none: browser
 /api/v1/mcp-access/my-connections GET none: account
@@ -1137,12 +1143,15 @@
 /api/v1/mcp-access/my-connections/{id}/ask-first DELETE none: account
 /api/v1/mcp-access/my-connections/{id}/ask-first POST none: account
 /api/v1/mcp-access/my-connections/{id}/scoped POST none: account
+/api/v1/mcp-access/my-connections/{id}/without-details POST none: account
 /api/v1/mcp-access/my-reach GET none: page
 /api/v1/mcp-access/requests GET none: admin
 /api/v1/mcp-access/requests/{id}/approve POST none: admin
 /api/v1/mcp-access/requests/{id}/deny POST none: admin
 /api/v1/mcp-access/settings GET none: admin
 /api/v1/mcp-access/settings PUT none: admin
+/api/v1/mcp-access/settings/finding-details DELETE none: admin
+/api/v1/mcp-access/settings/finding-details POST none: admin
 /api/v1/mcp-access/skills GET none: browser
 /api/v1/mcp-access/status GET none: page
 /api/v1/mcp-access/work-items/{id}/cancel POST none: browser
@@ -1153,6 +1162,7 @@
 /api/v1/me/admin-promotion GET none: account
 /api/v1/me/admin-promotion/accept POST none: account
 /api/v1/me/admin-promotion/decline POST none: account
+/api/v1/me/ai-access GET none: account
 /api/v1/me/assets GET none: account
 /api/v1/me/bootstrap GET none: account
 /api/v1/me/dashboards GET none: account
@@ -1247,6 +1257,10 @@
 /api/v1/organization/security-overview GET none: admin
 /api/v1/organization/settings/ai GET none: admin
 /api/v1/organization/settings/ai PUT none: admin
+/api/v1/organization/settings/ai/access GET none: admin
+/api/v1/organization/settings/ai/access PATCH none: admin
+/api/v1/organization/settings/ai/access/candidates GET none: admin
+/api/v1/organization/settings/ai/access/recent-users GET none: admin
 /api/v1/organization/settings/ai/assistant GET none: admin
 /api/v1/organization/settings/ai/assistant PUT none: admin
 /api/v1/organization/settings/ai/auto-triage GET none: admin
@@ -1301,6 +1315,7 @@
 /api/v1/organization/settings/owner-confirmation PUT none: admin
 /api/v1/organization/settings/retest GET none: admin
 /api/v1/organization/settings/retest PUT none: admin
+/api/v1/organization/settings/risk-scoring/last-model-change GET none: admin
 /api/v1/organization/settings/scan-governance GET none: open
 /api/v1/organization/settings/scan-governance/mode PUT none: admin
 /api/v1/organization/settings/scan-governance/rules PUT none: admin
@@ -1706,6 +1721,7 @@
 /api/v1/scope/targets/bulk/preview POST none: open
 /api/v1/scope/targets/preview POST none: admin
 /api/v1/scope/targets/providers GET none: open
+/api/v1/scope/targets/reach POST none: page
 /api/v1/scope/targets/{id} DELETE none: admin
 /api/v1/scope/targets/{id} GET none: open
 /api/v1/scope/targets/{id} PUT none: admin
@@ -1718,6 +1734,7 @@
 /api/v1/scope/targets/{id}/replace POST none: admin
 /api/v1/scope/targets/{id}/replace/preview POST none: admin
 /api/v1/scope/targets/{id}/self-approve POST none: browser
+/api/v1/scope/targets/{id}/sensor POST none: admin
 /api/v1/scoping/summary GET none: open
 /api/v1/secret-store GET none: admin
 /api/v1/secret-store POST none: admin
@@ -1935,7 +1952,7 @@
 /api/v1/vex-statements/{id} DELETE none: browser
 /api/v1/vex-statements/{id} GET none: open
 /api/v1/vex-statements/{id} PATCH none: browser
-/api/v1/views GET none: page
+/api/v1/views GET tool: list_saved_views
 /api/v1/views POST none: page
 /api/v1/views/{id} DELETE none: page
 /api/v1/views/{id} GET none: page
