@@ -54,6 +54,9 @@ const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
+  // The list may still be reading when a test ends; its rewritten answer is no fault then.
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
   test('a card shows its id and time left; "Show 25 more" grows the list in place (390)', async ({
     page,
   }) => {
