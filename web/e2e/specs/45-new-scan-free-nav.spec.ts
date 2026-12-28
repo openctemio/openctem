@@ -39,9 +39,15 @@ async function openNewScan(page: Page): Promise<Locator> {
   return dialog
 }
 
-/** A step button of the step strip (one strip at every width). */
+/**
+ * A step button of the step strip (one strip at every width). The strip undoes
+ * a scroll that no person made, on purpose, so the scroll of `click()` alone
+ * never brings a step past the edge into view. Focus does, as with a keyboard.
+ */
 async function openStep(dialog: Locator, _width: number, name: RegExp) {
-  await dialog.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name }).click()
+  const step = dialog.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name })
+  await step.focus()
+  await step.click()
 }
 
 for (const width of [390, 1440]) {

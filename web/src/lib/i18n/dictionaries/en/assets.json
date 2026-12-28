@@ -294,7 +294,6 @@
   "assets.cia.rating.moderate": "Moderate",
   "assets.cia.tooltipTitle": "{dimension}: {rating} impact",
   "assets.col.openFindings": "Open findings",
-  "assets.count.capped": "{count}+",
   "assets.dedup.approveFailed": "Could not approve review",
   "assets.dedup.assetMany": "{count, plural, one {# asset} other {# assets}}",
   "assets.dedup.assetOne": "1 asset",

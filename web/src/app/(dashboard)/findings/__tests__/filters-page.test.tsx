@@ -14,6 +14,9 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver
 
 const listCalls: Array<Record<string, unknown>> = []
+/** Whether each request for the practice counts was enabled. */
+const countCalls: boolean[] = []
+const listState = { answered: true }
 const statsCalls: Array<Record<string, unknown> | undefined> = []
 const routerPush = vi.fn()
 
@@ -31,10 +34,14 @@ vi.mock('swr', () => ({
 
 vi.mock('@/features/findings/api/use-findings-api', () => ({
   useFindingApi: () => ({ data: undefined }),
-  useFindingsApi: (filters: Record<string, unknown>) => {
+  useFindingsApi: (filters: Record<string, unknown>, config?: { enabled?: boolean }) => {
+    if (filters.include) {
+      countCalls.push(config?.enabled !== false)
+      return { data: undefined }
+    }
     listCalls.push(filters)
     return {
-      data: { data: [], total: 0, page: 1, per_page: 20 },
+      data: listState.answered ? { data: [], total: 0, page: 1, per_page: 20 } : undefined,
       error: undefined,
       isLoading: false,
       mutate: vi.fn(),
@@ -136,6 +143,8 @@ const lastListFilters = () => listCalls[listCalls.length - 1]
 
 beforeEach(() => {
   listCalls.length = 0
+  countCalls.length = 0
+  listState.answered = true
   statsCalls.length = 0
   sourcesCalls.length = 0
   quickViewsState.views = []
@@ -165,6 +174,19 @@ describe('Findings list filters', () => {
     expect(lastListFilters().practice).toBeUndefined()
     expect(screen.getByRole('button', { name: 'Practice: Vulnerabilities' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'State: Open' })).toBeInTheDocument()
+  })
+
+  it('asks which practices hold findings only after the rows answered', () => {
+    listState.answered = false
+    openAt('')
+    const page = render(<FindingsPage />)
+    expect(lastListFilters().include).toBeUndefined()
+    expect(countCalls.length).toBeGreaterThan(0)
+    expect(countCalls.some(Boolean)).toBe(false)
+    page.unmount()
+    listState.answered = true
+    render(<FindingsPage />)
+    expect(countCalls[countCalls.length - 1]).toBe(true)
   })
 
   it('shows compliance, one practice, or everything from the practice param', () => {
