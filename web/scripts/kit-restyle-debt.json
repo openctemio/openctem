@@ -112,7 +112,7 @@
   "src/features/findings/components/detail/finding-type-details.tsx": 1,
   "src/features/findings/components/detail/finding-type-panel.tsx": 1,
   "src/features/findings/components/detail/finding-why-it-matters.tsx": 1,
-  "src/features/findings/components/detail/manual-evidence-notes.tsx": 2,
+  "src/features/findings/components/detail/manual-evidence-notes.tsx": 1,
   "src/features/findings/components/detail/overview-tab.tsx": 2,
   "src/features/findings/components/detail/pentest-details-tab.tsx": 2,
   "src/features/findings/components/detail/related-tab.tsx": 1,

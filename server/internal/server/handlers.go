@@ -665,6 +665,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
 	aiTriageHandler.SetModuleGate(moduleGate)
+	aiTriageHandler.SetAccess(svc.AIAccess)
 	// The organization MCP policy applies to oct_ keys on the MCP endpoint
 	// (access tokens are checked by the authorization server).
 	var mcpPolicies middleware.MCPPolicyReader
@@ -982,7 +983,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		PentestChecklist:       handler.NewPentestChecklistHandler(svc.PentestChecklists, svc.Audit, log),
 
 		// File Attachments (shared across pentest/retest/campaign)
-		Attachment: newAttachmentHandlerWithAccessCheck(svc.Attachment, svc.Pentest, deps.DB.DB, svc.Encryptor, svc.Audit, log),
+		Attachment: newAttachmentHandlerWithAccessCheck(svc.Attachment, svc.Pentest, svc.Vulnerability, deps.DB.DB, svc.Encryptor, svc.Audit, log),
 
 		// Compliance Framework Management
 		Compliance: handler.NewComplianceHandler(svc.Compliance, log),
@@ -1017,6 +1018,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
+		AIAccess:    handler.NewAIAccessHandler(svc.AIAccess, log),
 		AITriage:    aiTriageHandler,
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
@@ -1848,9 +1850,10 @@ func ciRunnerVersionPolicy(cfg *config.Config, log *logger.Logger) func() cirun.
 
 // newAttachmentHandlerWithAccessCheck creates an AttachmentHandler with campaign
 // membership verification for finding-scoped attachments.
-func newAttachmentHandlerWithAccessCheck(attachSvc *integration.AttachmentService, pentestSvc *compliance.PentestService, db *sql.DB, enc crypto.Encryptor, auditSvc *auditsvc.AuditService, log *logger.Logger) *handler.AttachmentHandler {
+func newAttachmentHandlerWithAccessCheck(attachSvc *integration.AttachmentService, pentestSvc *compliance.PentestService, findings handler.FindingFilesAccess, db *sql.DB, enc crypto.Encryptor, auditSvc *auditsvc.AuditService, log *logger.Logger) *handler.AttachmentHandler {
 	h := handler.NewAttachmentHandler(attachSvc, log)
 	h.SetAccessChecker(pentestSvc)
+	h.SetFindingFiles(findings)
 	h.SetStorageResolver(authapp.NewSettingsStorageResolver(db, enc, log))
 	h.SetAuditService(auditSvc)
 	return h
@@ -2529,9 +2532,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		boot.SupportAccess = h.SupportAccess.ActiveResponse
 	}
 	if svc.AITriage != nil {
-		triage := svc.AITriage
+		triage := h.AITriage
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
-			return triage.GetAIConfig(ctx, tenantID.String())
+			return triage.ConfigOf(ctx, tenantID)
 		}
 	}
 	if h.Assistant.Answering() {

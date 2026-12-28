@@ -365,6 +365,26 @@ export function buildFeedAttention(freshness: { stale: boolean } | undefined): A
   ]
 }
 
+/** No alert destination works: one line, one link. */
+export function buildAlertAttention(
+  destinations: { reached: boolean } | undefined
+): AttentionItem[] {
+  if (!destinations || destinations.reached) return []
+  return [
+    {
+      id: 'alerts-unreached',
+      severity: 'warning',
+      titleKey: 'admin.attention.alertsUnreached.title',
+      title: 'Alerts reach nobody',
+      detailKey: 'admin.attention.alertsUnreached.detail',
+      detail: 'Every alert destination is off or not working.',
+      href: '/system/alerts',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
 /** Volume, backup and certificate levels: 1 warning, 2 critical. */
 function levelSeverity(level: number): AttentionSeverity {
   return level >= 2 ? 'critical' : 'warning'

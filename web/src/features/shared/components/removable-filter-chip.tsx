@@ -5,6 +5,12 @@ import { Lock, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
+/** The look of a filter chip that can be removed, and of its button. ContextFilterChips uses it too. */
+export const filterChipClass =
+  'inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/50 py-0.5 text-xs ps-2.5 pe-1'
+export const filterChipRemoveClass =
+  'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
 export interface RemovableFilterChipProps {
   /** The sentence the chip reads ("Severity is Critical"), already display-safe text. */
   text: string
@@ -52,10 +58,7 @@ export function RemovableFilterChip({
     <span
       data-testid={testId}
       data-locked={locked ? 'true' : undefined}
-      className={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/50 py-0.5 text-xs',
-        locked || !onRemove ? 'ps-2 pe-2' : 'ps-2.5 pe-1'
-      )}
+      className={cn(filterChipClass, (locked || !onRemove) && 'ps-2 pe-2')}
     >
       {locked && lockedHint && (
         <Tooltip>
@@ -92,7 +95,7 @@ export function RemovableFilterChip({
           type="button"
           onClick={onRemove}
           aria-label={removeLabel ?? text}
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={filterChipRemoveClass}
         >
           <X className="size-3" aria-hidden />
         </button>

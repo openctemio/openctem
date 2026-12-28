@@ -3,32 +3,47 @@
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsPage } from '@/features/shared'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
-import { useAlertWebhook } from '@console/features/admin-console/api/use-platform-settings'
+import {
+  useAlertDestinations,
+  useAlertWebhook,
+} from '@console/features/admin-console/api/use-platform-settings'
+import { AlertDestinationsList } from '@console/features/admin-console/components/alert-destinations-list'
 import { AlertWebhookForm } from '@console/features/admin-console/components/alert-webhook-form'
 import { adminHas } from '@console/features/admin-console/types'
 
-/** Settings -> Alerts: the alert webhook (RFC-079). */
+/** Settings > Alerts: where alerts go, whether they arrive, and the webhook. */
 export default function AlertsSettingsPage() {
   const { t } = useTranslation()
   const me = useAdmin()
-  const { data, error, isLoading, mutate } = useAlertWebhook()
+  const webhook = useAlertWebhook()
+  const destinations = useAlertDestinations()
+  const error = webhook.error ?? destinations.error
   const canEdit = adminHas(me, 'platform.settings.general.write')
+  const reload = () => {
+    void webhook.mutate()
+    void destinations.mutate()
+  }
   return (
     <SettingsPage
-      title={t('admin.nav.alerts', 'Alerts')}
-      description={t(
-        'admin.alerts.pageDescription',
-        'Where administrator alerts go besides email.'
-      )}
-      state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
+      title={t('admin.alerts.destinations', 'Alert destinations')}
+      state={error ? 'error' : webhook.data && destinations.data ? 'ready' : 'loading'}
       error={error}
-      onRetry={() => void mutate()}
+      onRetry={reload}
       readOnly={
         !canEdit &&
         t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
       }
     >
-      {data && <AlertWebhookForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />}
+      {destinations.data && (
+        <AlertDestinationsList
+          destinations={destinations.data.destinations}
+          canEdit={canEdit}
+          onChanged={() => void destinations.mutate()}
+        />
+      )}
+      {webhook.data && (
+        <AlertWebhookForm settings={webhook.data} canEdit={canEdit} onSaved={reload} />
+      )}
     </SettingsPage>
   )
 }

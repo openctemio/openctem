@@ -664,7 +664,8 @@ func registerAssistantRoutes(router Router, h *handler.AssistantHandler, authMid
 	// An answer is streamed for up to two minutes: the whole tenant chain can
 	// be run again while it is written, so a signed-out session or a removed
 	// right stops it (middleware.RecheckSession).
-	chain := middleware.WithSessionRecheck(asHandlers(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware))...)
+	// The list of who can use AI is part of it.
+	chain := middleware.WithSessionRecheck(asHandlers(append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), requireAIToAsk()))...)
 	router.Group("/api/v1/assistant", func(r Router) {
 		r.GET("/conversations", h.ListConversations)
 		r.DELETE("/conversations", h.DeleteAllConversations)
