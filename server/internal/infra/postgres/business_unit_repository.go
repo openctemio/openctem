@@ -32,7 +32,8 @@ const buSelectCols = `id, tenant_id, name, description, owner_name, owner_email,
 	asset_count, finding_count, avg_risk_score, critical_finding_count,
 	tags, created_at, updated_at`
 
-func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*businessunit.BusinessUnit, error) {
+// scanBU reads one row of buSelectCols, and the columns after them into extra.
+func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error, extra ...any) (*businessunit.BusinessUnit, error) {
 	var (
 		id, tenantID                        string
 		name, desc                          string
@@ -44,10 +45,10 @@ func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*business
 		tags                                pq.StringArray
 		createdAt, updatedAt                time.Time
 	)
-	err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
+	err := scanNullAsZero(scanFunc(scan), append([]any{&id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
 		&criticality, &riskTolerance, &parentID,
 		&assetCount, &findingCount, &avgRisk, &critCount,
-		&tags, &createdAt, &updatedAt)
+		&tags, &createdAt, &updatedAt}, extra...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +170,7 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	defer rows.Close()
 	items := make([]*businessunit.BusinessUnit, 0)
 	for rows.Next() {
-		bu, err := r.scanBU(func(dest ...any) error { return rows.Scan(append(dest, &total)...) })
+		bu, err := r.scanBU(rows.Scan, &total)
 		if err != nil {
 			return pagination.Result[*businessunit.BusinessUnit]{}, err
 		}
