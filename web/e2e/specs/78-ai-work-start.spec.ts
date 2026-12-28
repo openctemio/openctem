@@ -8,7 +8,9 @@ import { test, expect } from '../fixtures/authenticated-page'
  *
  * The model is a stand-in that never answers: the organization's own provider at
  * a documentation address (RFC 5737), so nothing leaves the stack. What is
- * checked ends where the trial has started. The settings are put back after.
+ * checked ends where the trial has started. Nobody can use AI until an
+ * administrator chooses them, so the signed-in owner chooses themselves first,
+ * through the same requests as the page Who can use AI. All is put back after.
  */
 async function send(page: Page, method: string, url: string, body?: unknown): Promise<number> {
   return page.evaluate(
@@ -27,10 +29,30 @@ async function send(page: Page, method: string, url: string, body?: unknown): Pr
 }
 
 const settings = '/api/v1/organization/settings/ai'
+const access = `${settings}/access`
 
-test('give findings to the AI and start the trial', { tag: ['@findings'] }, async ({ page }) => {
+type Entry = { kind: string; id: string; email?: string; role: string }
+
+/** The person as the search of the page Who can use AI finds them, with their role now. */
+async function findPerson(page: Page, email: string): Promise<Entry> {
+  const res = await page.request.get(`${access}/candidates?search=${encodeURIComponent(email)}`)
+  expect(res.status()).toBe(200)
+  const { data } = (await res.json()) as { data: Entry[] }
+  const person = data.find((e) => e.kind === 'person' && e.email === email)
+  expect(person, 'the signed-in person can be chosen').toBeDefined()
+  return person!
+}
+
+const setRole = (page: Page, { kind, id }: Entry, role: string) =>
+  send(page, 'PATCH', access, { role, entries: [{ kind, id }] })
+
+test('give findings to the AI and start the trial', { tag: ['@findings'] }, async ({
+  page,
+  e2eConfig,
+}) => {
   await page.goto('/findings')
   await page.waitForLoadState('networkidle')
+  const person = await findPerson(page, e2eConfig.userEmail)
   expect(
     await send(page, 'PUT', settings, {
       enabled: true,
@@ -43,6 +65,7 @@ test('give findings to the AI and start the trial', { tag: ['@findings'] }, asyn
 
   let check = ''
   try {
+    expect(await setRole(page, person, 'use')).toBe(200)
     await page.goto('/findings')
     const rows = page.getByRole('row').filter({ hasText: 'E2E finding' })
     await expect(rows.nth(1)).toBeVisible({ timeout: 30_000 })
@@ -89,6 +112,7 @@ test('give findings to the AI and start the trial', { tag: ['@findings'] }, asyn
       .toBe('trial')
   } finally {
     if (check) await send(page, 'POST', `/api/v1/findings/ai-checks/${check}/cancel`)
+    await setRole(page, person, person.role)
     await send(page, 'PUT', settings, { enabled: false, source: 'off' })
   }
 })
