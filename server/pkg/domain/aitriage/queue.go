@@ -217,6 +217,9 @@ type QueuedRun struct {
 	// InWork: a large work has the finding; nothing was queued and there is no
 	// run.
 	InWork bool
+	// AIAgentOnIt: an AI agent somebody connected checks the finding, so nothing
+	// was queued. Run is empty.
+	AIAgentOnIt bool
 }
 
 // ClaimedRun is a run a worker holds. Claim numbers it: what an earlier holder

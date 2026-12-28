@@ -645,11 +645,14 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	if err != nil {
 		return nil, err
 	}
-	s.wake()
 	run := runs[0]
 	if run.InWork {
 		return &TriageResponse{Status: StatusWithAI}, nil
 	}
+	if run.AIAgentOnIt {
+		return nil, ErrAIAgentOnIt
+	}
+	s.wake()
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
 	if !run.Joined {
 		s.announceChanged(tenantID, findingID)
@@ -1688,6 +1691,10 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 			if r.InWork {
 				response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: r.Finding.String(), Status: StatusWithAI})
 				response.AlreadyWithAI++
+				continue
+			}
+			if r.AIAgentOnIt {
+				refuse(r.Finding.String(), FailAIAgentOnIt)
 				continue
 			}
 			job := BulkTriageJob{FindingID: r.Finding.String(), JobID: r.Run.String(), Status: bulkQueued}

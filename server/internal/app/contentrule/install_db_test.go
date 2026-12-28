@@ -3,15 +3,10 @@ package contentrule
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	_ "github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/contentpack"
 	"github.com/openctemio/openctem/server/internal/app/contentrule/builtin"
@@ -27,25 +22,15 @@ import (
 // The built-in rule packs through the real platform store (lint, canonical
 // form, platform signature, channels): installed once with stable pointing
 // at them, never moved on a second start, and read back into an engine
-// that holds both kinds. Names get a unique suffix: platform packs are
-// global. Requires DATABASE_URL.
+// that holds both kinds. It has a database of its own: platform packs are
+// global and stored by their content, and a server that another test started
+// has installed the same ones. Requires DATABASE_URL.
 func TestInstallBuiltinRulePacks_DB(t *testing.T) {
-	dbURL := testdb.URL()
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set")
-	}
-	db, err := sql.Open("postgres", dbURL)
-	if err != nil {
-		t.Skip(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := testdb.PrivateDatabase(t, "contentrule", "../../../migrations")
 	ctx := context.Background()
-	// Blobs are content addressed and global: a database that ran this test
-	// before holds the blob rows, so the files live in one fixed directory.
-	blobDir := filepath.Join(os.TempDir(), "openctem-test-rule-packs")
 	signer, _ := dom.NewSigner(bytes.Repeat([]byte{9}, 32))
 	svc := contentpack.NewPlatformService(postgres.NewPlatformContentPackRepository(&postgres.DB{DB: db}),
-		storage.NewLocalStorage(blobDir), signer, logger.NewNop())
+		storage.NewLocalStorage(t.TempDir()), signer, logger.NewNop())
 	packs, err := builtin.Packs()
 	if err != nil {
 		t.Fatal(err)

@@ -302,7 +302,8 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "triage operates on findings"},
 			{ModuleID: ModuleThreatIntel, Type: DependencySoft, Reason: "triage uses KEV/EPSS context when scoring"},
 		},
-		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/ai-checks", "/api/v1/findings/{}/ai-check", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai"},
+		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/ai-checks", "/api/v1/findings/{}/ai-check", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai", "/api/v1/agent-work"},
+		MCP:    []string{"describe_agent"},
 		Jobs:   []string{"AIAgentSweepController", "AICheckEmailController"},
 	},
 	{
@@ -501,7 +502,7 @@ var Registry = []Definition{
 		UserFacing: true,
 		Permission: "settings:read",
 		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
-		Jobs:       []string{"AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
+		Jobs:       []string{"AIAgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{
 		ID: ModuleAPIKeys, Slug: "api_keys", Name: "API Keys",
