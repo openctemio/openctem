@@ -1,6 +1,11 @@
 package handler
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
 
 var _ = registerMCPArea(mcpArea{
 	twins: map[string]mcpTwin{
@@ -87,4 +92,19 @@ func TestSpreadRows(t *testing.T) {
 	if got := spreadRows([]int{}); got.Total != 0 || got.Truncated {
 		t.Errorf("empty: %+v", got)
 	}
+}
+
+// The audit entry names a text that went, also a suspicious one, and why one
+// did not go; the notes of several findings add up.
+func TestDetailsNote_AddText(t *testing.T) {
+	n, first, second := &detailsNote{}, shared.NewID(), shared.NewID()
+	n.addText(first, "ai_answer", "", true)
+	n.addText(second, "ai_answer", "", false)
+	n.addText(shared.NewID(), "ai_answer", detailsReasonTooMany, true)
+	want := []string{"details_sent", "ai_answer", "details_left_out", "ai_answer:too_many_reads", "details_suspicious", "ai_answer",
+		"details_findings", first.String() + "," + second.String()}
+	if got := n.pairs(); !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	(*detailsNote)(nil).addText(first, "ai_answer", "", false)
 }

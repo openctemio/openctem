@@ -193,20 +193,13 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 			answer = full
 		}
 	}
-	note := detailsNoteFrom(ctx)
-	if refusal == "" {
-		if suspicious {
-			meta["suspicious"] = []string{"ai_answer"}
-		}
-		if note != nil {
-			note.sent, note.findings = []string{"ai_answer"}, []string{f.ID().String()}
-		}
-	} else {
-		meta["words_reason"] = refusal
-		if note != nil {
-			note.leftOut = []string{"ai_answer:" + refusal}
-		}
+	if refusal != "" {
+		meta["words_reason"], suspicious = refusal, false
 	}
+	if suspicious {
+		meta["suspicious"] = []string{"ai_answer"}
+	}
+	detailsNoteFrom(ctx).addText(f.ID(), "ai_answer", refusal, suspicious)
 	meta["has_answer"], meta["words_available"], meta[fieldLeftOut] = true, refusal == "", notSent("quotes", "people")
 	return untrustedResult(map[string]any{"answer": answer}, meta), nil
 }
