@@ -1257,6 +1257,8 @@ every 30 s for one tenant). Instead:
    in `dash_dirty_parked` (tenant, asset, attempts, reason, parked and retry
    times). The queue skips the asset's marks and the rest drains. Nothing is
    dropped: the marks stay in `dash_dirty_assets`.
+   The findings without an asset have one mark of their own (the all-zero id),
+   parked and retried like any other.
 3. The reconcile controller retries each due parked asset on its own
    (`dash_process_parked`, up to 2 minutes, at most half of its tick). On
    success the marks are processed and the asset is unparked; when it stops
