@@ -44,7 +44,7 @@ func TestDashboardDaySnapshot_OneFailureDoesNotStopTheOthers(t *testing.T) {
 // A tick that runs out of time goes on with the next organization, not with
 // the slow first ones again, and each is stored under the time it is counted.
 func TestDashboardDaySnapshot_SlowOnesDoNotStarveTheRest(t *testing.T) {
-	ids := sortedIDs(4)
+	ids := append(slices.Clone(sortedIDs(3)), shared.MustIDFromString("00000000-0000-0000-0000-00000000000d"))
 	store := &fakeDayStore{due: ids, cost: 4 * time.Minute, clock: time.Date(2026, 12, 31, 23, 55, 0, 0, time.UTC)}
 	c := NewDashboardDaySnapshotController(store, nil)
 	c.now = func() time.Time { return store.clock }
