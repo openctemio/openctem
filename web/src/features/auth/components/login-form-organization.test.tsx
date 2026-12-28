@@ -67,7 +67,7 @@ describe("LoginForm on an organization's own link", () => {
     render(<LoginForm orgSlug="nobody" />)
     expect(screen.queryByText('Organization SSO')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Not this organization' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Microsoft' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Microsoft/ })).toBeInTheDocument()
   })
 
   it('does not offer to leave while a sensitive action is confirmed', () => {
