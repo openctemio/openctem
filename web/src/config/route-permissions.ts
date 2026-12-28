@@ -702,6 +702,9 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.TeamUpdate,
     module: Module.AITriage,
   },
+  '/settings/ai/actions': {
+    permission: Permission.TeamUpdate,
+  },
   // Reading is open to whoever may read knowledge; writing is checked per action.
   '/settings/ai/knowledge': {
     permission: Permission.AIKnowledgeRead,
