@@ -61,10 +61,10 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   protected as connecting an application is: it asks for a recent sign-in only where the installation or the organization turned
   that on for sensitive changes, which is not the default. Asking again needs none. It is audited and holds from the next call. What the
   organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.
-- **R11b.** Until the person decides, a connection that was allowed "Everyday work" (`mcp:work`) comments at once and an older one asks. An
+- **R11b.** Until the person decides, a connection that was allowed "Everyday work" (`mcp:work`) or "Work for you" (`mcp:write`) comments at once and an older one asks. An
   application that is connected again goes on asking if its last connection, or any that still works, was set to ask; it never keeps
   the permission not to ask. An application that registers itself anew is a new one to the platform: the choice does not follow it, and
-  "Everyday work", without which it asks, is allowed again on the consent page.
+  one of these two scopes, without which it asks, is allowed again on the consent page.
 - **R11c.** The choice covers what R10 lets run at once too: an application that asks before each comment also asks before it
   withdraws a request. Filing a request is not covered: another person decides it.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
