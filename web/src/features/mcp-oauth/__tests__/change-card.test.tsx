@@ -21,7 +21,10 @@ const assign: ChangeView = {
     {
       name: 'assignee',
       type: 'person',
-      old: [{ empty: true, count: 1 }, { label: 'An', count: 1 }],
+      old: [
+        { empty: true, count: 1 },
+        { label: 'An', count: 1 },
+      ],
       new: { value: 'u1', label: 'Binh' },
     },
   ],

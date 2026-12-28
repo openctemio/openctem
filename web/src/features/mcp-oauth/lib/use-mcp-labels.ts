@@ -38,6 +38,9 @@ export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 /** Comments, fixes and requests, without asking each time. */
 export const MCP_WORK_SCOPE = 'mcp:work'
 
+/** Reads whatever the person may read. */
+export const MCP_READ_SCOPE = 'mcp:read'
+
 /** Works for the person: whatever they may change. */
 export const MCP_WRITE_SCOPE = 'mcp:write'
 
@@ -71,7 +74,7 @@ export function useMcpLabels() {
           return t('mcp.scope.scopeCheck.short', 'Scope check')
         case 'mcp:tasks.read':
           return t('mcp.scope.tasks.short', 'Tasks')
-        case 'mcp:read':
+        case MCP_READ_SCOPE:
           return t('mcp.scope.read.short', 'Read for you')
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.short', 'Comments')
@@ -117,11 +120,8 @@ export function useMcpLabels() {
           )
         case 'mcp:tasks.read':
           return t('mcp.scope.tasks.title', 'Read remediation tasks')
-        case 'mcp:read':
-          return t(
-            'mcp.scope.read.title',
-            'Read what you may read yourself, apart from administration and secrets'
-          )
+        case MCP_READ_SCOPE:
+          return t('mcp.scope.read.title', 'Read what you may read yourself')
         case MCP_COMMENT_SCOPE:
           return t(
             'mcp.scope.comment.title',
@@ -135,10 +135,7 @@ export function useMcpLabels() {
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_WRITE_SCOPE:
-          return t(
-            'mcp.scope.write.title',
-            'Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you'
-          )
+          return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -151,12 +148,29 @@ export function useMcpLabels() {
     [t]
   )
 
-  /** What a scope also allows, in a second line; nothing for most. */
-  const scopeNote = useCallback(
-    (scope: string): string | undefined =>
-      scope === MCP_WORK_SCOPE
-        ? t('mcp.scope.work.hint', 'It can also take back your own requests.')
-        : undefined,
+  /** What a scope also allows, what it leaves out and what still asks first, a sentence each. */
+  const scopeLimits = useCallback(
+    (scope: string): string[] => {
+      switch (scope) {
+        case MCP_READ_SCOPE:
+          return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
+        case MCP_WORK_SCOPE:
+          return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
+        case MCP_WRITE_SCOPE:
+          return [
+            t(
+              'mcp.scope.write.limitDesc',
+              "Not included: administration, approvals, secrets and starting your organization's AI."
+            ),
+            t(
+              'mcp.scope.write.waitDesc',
+              'Deleting, scanning, sending data out and changing many at once always ask first.'
+            ),
+          ]
+        default:
+          return []
+      }
+    },
     [t]
   )
 
@@ -204,5 +218,5 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopeTitle, scopeNote, clientKind, blockedMessage }
+  return { scopeShort, scopeTitle, scopeLimits, clientKind, blockedMessage }
 }

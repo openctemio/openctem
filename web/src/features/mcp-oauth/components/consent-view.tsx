@@ -62,7 +62,7 @@ interface ConsentViewProps {
  */
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
-  const { scopeTitle, scopeNote, clientKind, blockedMessage } = useMcpLabels()
+  const { scopeTitle, scopeLimits, clientKind, blockedMessage } = useMcpLabels()
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -324,11 +324,12 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                       )}
                     </span>
                   )}
-                  {s.granted && scopeNote(s.scope) && (
-                    <span className="block text-xs text-muted-foreground">
-                      {scopeNote(s.scope)}
-                    </span>
-                  )}
+                  {s.granted &&
+                    scopeLimits(s.scope).map((line) => (
+                      <span key={line} className="block text-xs text-muted-foreground">
+                        {line}
+                      </span>
+                    ))}
                 </span>
               </li>
             ))}
