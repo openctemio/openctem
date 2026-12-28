@@ -60,6 +60,7 @@ import { useCanCreateTicket } from '../hooks/use-can-create-ticket'
 import { SeveritySelect } from './severity-select'
 import { useCanMutate } from '@/lib/permissions'
 import { StatusSelect } from './status-select'
+import { FindingTurnLine } from './finding-turn'
 import { FindingWhyItMatters } from './detail/finding-why-it-matters'
 import { FindingApprovalBand } from './detail/finding-approval-band'
 import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
@@ -385,6 +386,9 @@ export function FindingDetailDrawer({
                   disabled={locked || !canAssign}
                 />
                 {listNav && !taskNav && <DrawerListNav nav={listNav} />}
+                {triage.status === detail.status && (
+                  <FindingTurnLine turn={detail.turn} className="basis-full" />
+                )}
                 {locked && <TriageLockedNote className="basis-full" />}
               </>
             }

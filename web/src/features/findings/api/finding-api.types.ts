@@ -379,6 +379,7 @@ export interface ApiFinding {
   duplicates_marked?: number
   duplicate_of?: string // the finding this one was folded into (status duplicate)
   comments_count?: number // number of comments
+  turn?: string // check | fix | approver | platform | none; a later server may send more
   sla_status?: string // on_track | warning | overdue | exceeded | not_applicable
   sla_deadline?: string // ISO timestamp of the remediation deadline (nullable)
   sla_kev_capped?: boolean // the deadline was shortened by the policy's known exploited (KEV) cap
@@ -817,6 +818,8 @@ export interface FindingApiFilters {
   assigned_to_me?: boolean
   /** `my_team`: findings assigned to the caller's groups or their members (My Work). */
   related_to?: 'my_team'
+  /** Whose turn it is: check, fix, approver, platform. Sent as `turn` (comma-separated). */
+  turns?: string[]
   /** SLA status filter — sent as `sla_status` (comma-separated). Backend accepts
    *  on_track | warning | overdue | exceeded | not_applicable. */
   sla_statuses?: string[]

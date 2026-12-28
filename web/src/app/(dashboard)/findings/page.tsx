@@ -257,6 +257,8 @@ import {
   type FindingRowAction,
 } from '@/features/findings/components/finding-row-menu'
 import { FindingPhoneCard } from '@/features/findings/components/finding-phone-card'
+import { FindingTurnPerson } from '@/features/findings/components/finding-turn'
+import { FINDING_TURNS, isFindingTurn } from '@/features/findings/lib/finding-turn'
 import { AssigneeSelect, type AssigneeUser } from '@/features/findings/components/assignee-select'
 import {
   FindingGroupsTable,
@@ -442,6 +444,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     createdAt: api.created_at,
     updatedAt: api.updated_at,
     // SLA tracking
+    turn: api.turn,
     slaStatus: api.sla_status,
     slaDeadline: api.sla_deadline,
     slaKevCapped: api.sla_kev_capped,
@@ -685,6 +688,8 @@ function FindingsContent() {
   // them out unless this is on (then it shows only them).
   const [branchOnlyFilter, setBranchOnlyFilter] = useUrlFilter('branch_only', 'false')
   const [slaFilter, setSlaFilter] = useUrlFilterList('sla_status')
+  const [turnParam, setTurnParam] = useUrlFilterList('turn')
+  const turnFilter = useMemo(() => turnParam.filter(isFindingTurn), [turnParam])
   // Set by the Pending approval and Accepted · expiring quick views.
   const [pendingApprovalParam, setPendingApprovalParam] = useUrlFilter('pending_approval', '')
   const [acceptanceExpiresParam, setAcceptanceExpiresParam] = useUrlFilter(
@@ -1077,6 +1082,7 @@ function FindingsContent() {
     mineActive,
     teamActive,
     slaFilter.join(),
+    turnFilter.join(),
     pendingApprovalParam,
     acceptanceExpiresParam,
     extraKey,
@@ -1156,6 +1162,7 @@ function FindingsContent() {
     if (mineActive) filters.assigned_to_me = true
     if (teamActive) filters.related_to = 'my_team'
     if (slaFilter.length > 0) filters.sla_statuses = slaFilter
+    if (turnFilter.length > 0) filters.turns = turnFilter
     if (pendingApprovalFilter !== undefined) filters.pending_approval = pendingApprovalFilter
     if (!savedId || rawPractice) Object.assign(filters, practiceViewParams(practiceView))
     if (Object.keys(extraParams).length > 0) filters.extra = extraParams
@@ -1189,6 +1196,7 @@ function FindingsContent() {
     mineActive,
     teamActive,
     slaFilter,
+    turnFilter,
     pendingApprovalFilter,
     acceptanceExpiresParam,
     extraParams,
@@ -1949,6 +1957,19 @@ function FindingsContent() {
         cell: ({ row }) => <FindingWhyCell reason={row.original.priorityClassReason} />,
       },
       {
+        id: 'turn',
+        meta: {
+          kind: 'owner',
+          dropOrder: FINDINGS_DROP_ORDER.turn,
+          label: t('findings.filter.field.turn', 'Whose turn'),
+        },
+        enableSorting: false,
+        header: () => t('findings.filter.field.turn', 'Whose turn'),
+        cell: ({ row }) => (
+          <FindingTurnPerson turn={row.original.turn} fixer={row.original.assignee} />
+        ),
+      },
+      {
         id: 'source',
         // A classification chip: whole, never cut.
         meta: { kind: 'status', label: t('findings.columns.source', 'Source') },
@@ -2023,6 +2044,7 @@ function FindingsContent() {
     setReachableFilter('false')
     setBranchOnlyFilter('false')
     setSlaFilter([])
+    setTurnParam([])
     setSourceFilter([])
     // Filters the page does not draw itself: every one of them goes.
     if (unownedParams.length > 0) {
@@ -2055,8 +2077,10 @@ function FindingsContent() {
     Number(acceptanceExpiresParam !== '') +
     unownedParams.length +
     slaFilter.length +
+    turnFilter.length +
     sourceFilter.length
 
+  const turnTitle = t('findings.filter.field.turn', 'Whose turn')
   const facetPanel = (
     <FacetPanel activeCount={activeCount} onClearAll={clearAllFilters}>
       <FacetToggle
@@ -2076,6 +2100,16 @@ function FindingsContent() {
           replaceUrlSearch(withFilter(searchParams, VIA_FIELD, 'eq', v ? ['any'] : []))
         }
       />
+      <FacetSection title={turnTitle} selectedCount={turnFilter.length}>
+        {FINDING_TURNS.map((v) => (
+          <FacetOption
+            key={v}
+            label={t(`findings.filter.value.turn.${v}`)}
+            checked={turnFilter.includes(v)}
+            onCheckedChange={() => setTurnParam(toggleIn(turnFilter, v))}
+          />
+        ))}
+      </FacetSection>
       <FacetSection
         title={t('findings.facet.severity', 'Severity')}
         selectedCount={severities.length}
