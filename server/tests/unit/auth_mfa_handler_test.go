@@ -310,3 +310,127 @@ func TestMFAHandler_TurnOffRefusedByPolicyAndReplace(t *testing.T) {
 		t.Fatalf("second confirm: %d, want 400", rec.Code)
 	}
 }
+
+// The setup token of the account routes travels in a cookie only: the page
+// never sees it, no other host can plant it, and it goes when the setup ends.
+func TestMFAHandler_SetupTokenCookie(t *testing.T) {
+	for _, secure := range []bool{true, false} {
+		h := newMFAHarness(t)
+		uid := h.seedUser(t, "cookie@example.com")
+		cfg := defaultAuthTestConfig()
+		cfg.CookieSecure = secure
+		sess := auth.NewSessionService(h.sessions, newMockAuthRefreshTokenRepo(), logger.NewNop())
+		lh := handler.NewLocalAuthHandler(h.svc, sess, nil, cfg, logger.NewNop())
+		name := "mfa_setup"
+		if secure {
+			name = "__Host-mfa_setup"
+		}
+		call := func(fn http.HandlerFunc, body any, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+			b, _ := json.Marshal(body)
+			req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(b))
+			req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDKey, uid.String()))
+			for _, c := range cookies {
+				req.AddCookie(c)
+			}
+			rec := httptest.NewRecorder()
+			fn(rec, req)
+			return rec
+		}
+		cookieOf := func(rec *httptest.ResponseRecorder) *http.Cookie {
+			for _, c := range rec.Result().Cookies() {
+				if c.Name == name {
+					return c
+				}
+			}
+			t.Fatalf("no %s cookie in %v", name, rec.Result().Cookies())
+			return nil
+		}
+		secretOf := func(rec *httptest.ResponseRecorder) string {
+			var s handler.MFASetupResponse
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &s) != nil || s.Secret == "" {
+				t.Fatalf("setup: %d %s", rec.Code, rec.Body.String())
+			}
+			return s.Secret
+		}
+
+		first := call(lh.SetupMFA, map[string]string{})
+		c := cookieOf(first)
+		if !c.HttpOnly || c.Secure != secure || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.Domain != "" || c.MaxAge != 15*60 {
+			t.Fatalf("cookie = %+v", c)
+		}
+		if strings.Contains(first.Body.String(), c.Value) || strings.Contains(first.Body.String(), "setup_token") {
+			t.Fatal("the page was given the setup token")
+		}
+		if got := secretOf(call(lh.SetupMFA, map[string]string{}, c)); got != secretOf(first) {
+			t.Fatal("the same browser got another secret")
+		}
+		other := call(lh.SetupMFA, map[string]string{})
+		if secretOf(other) == secretOf(first) {
+			t.Fatal("another browser got the same secret")
+		}
+		c = cookieOf(other)
+		if secure {
+			// A cookie a sibling host could set, without the prefix, is ignored.
+			planted := &http.Cookie{Name: "mfa_setup", Value: c.Value}
+			next := call(lh.SetupMFA, map[string]string{}, planted)
+			if secretOf(next) == secretOf(other) {
+				t.Fatal("a cookie without the __Host- prefix was used")
+			}
+			c, other = cookieOf(next), next
+		}
+
+		wrong := call(lh.EnableMFA, map[string]string{"password": mfaTestPassword, "code": wrongCode(currentCode(t, secretOf(other)))}, c)
+		if wrong.Code != http.StatusBadRequest || !strings.Contains(wrong.Body.String(), `"MFA_CODE_INVALID"`) {
+			t.Fatalf("wrong code: %d %s", wrong.Code, wrong.Body.String())
+		}
+		done := call(lh.EnableMFA, map[string]string{"password": mfaTestPassword, "code": currentCode(t, secretOf(other))}, c)
+		if done.Code != http.StatusOK {
+			t.Fatalf("enable: %d %s", done.Code, done.Body.String())
+		}
+		if gone := cookieOf(done); gone.Value != "" || gone.MaxAge >= 0 {
+			t.Fatalf("the cookie stays after the setup: %+v", gone)
+		}
+
+		// A replacement: the same browser again gets the same new secret.
+		h.forgetLastStep(uid)
+		active := secretOf(other)
+		body := func() map[string]string {
+			h.forgetLastStep(uid)
+			return map[string]string{"password": mfaTestPassword, "code": currentCode(t, active)}
+		}
+		r1 := call(lh.ReplaceMFA, body(), c)
+		if secretOf(r1) == active {
+			t.Fatal("the active secret was shown again")
+		}
+		if r2 := call(lh.ReplaceMFA, body(), cookieOf(r1)); secretOf(r2) != secretOf(r1) {
+			t.Fatal("starting the replacement again changed the secret")
+		}
+	}
+}
+
+// The sign-in start answers the token to the web server, which gives it back.
+func TestMFAHandler_EnrollmentStartSetupToken(t *testing.T) {
+	h := newMFAHarness(t)
+	tn := newPolicyTenant(t, h.tenants, "setup-token", true)
+	h.tenants.userMemberships = []tenant.UserMembership{{TenantID: tn.ID().String(), TenantSlug: tn.Slug(), TenantName: "Acme", Role: "member"}}
+	h.seedUser(t, "st@example.com")
+	lh := newMFAHandler(h)
+	start := func(setupToken string) handler.MFAEnrollmentStartResponse {
+		t.Helper()
+		var ch handler.MFAChallengeResponse
+		_ = json.Unmarshal(postJSON(t, lh.Login, map[string]string{"email": "st@example.com", "password": mfaTestPassword}).Body.Bytes(), &ch)
+		rec := postJSON(t, lh.StartMFAEnrollment, map[string]string{"mfa_token": ch.MFAToken, "setup_token": setupToken})
+		var s handler.MFAEnrollmentStartResponse
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &s) != nil || s.Secret == "" || s.SetupToken == "" {
+			t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
+		}
+		return s
+	}
+	a := start("")
+	if b := start(a.SetupToken); b.Secret != a.Secret {
+		t.Fatal("the same browser got another secret")
+	}
+	if b := start(""); b.Secret == a.Secret {
+		t.Fatal("another browser got the same secret")
+	}
+}

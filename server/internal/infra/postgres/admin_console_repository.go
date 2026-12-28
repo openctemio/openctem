@@ -27,14 +27,14 @@ var _ admin.ConsoleRepository = (*AdminConsoleRepository)(nil)
 // GetCredentials returns the admin's console credentials.
 func (r *AdminConsoleRepository) GetCredentials(ctx context.Context, adminID shared.ID) (*admin.Credentials, error) {
 	const q = `
-		SELECT admin_id, COALESCE(mfa_secret_encrypted, ''), mfa_enabled, mfa_last_step
+		SELECT admin_id, COALESCE(mfa_secret_encrypted, ''), mfa_enabled, mfa_last_step, updated_at
 		FROM admin_credentials WHERE admin_id = $1`
 	var (
 		c  admin.Credentials
 		id string
 	)
 	err := r.db.QueryRowContext(ctx, q, adminID.String()).Scan(
-		&id, &c.MFASecretEncrypted, &c.MFAEnabled, &c.MFALastStep,
+		&id, &c.MFASecretEncrypted, &c.MFAEnabled, &c.MFALastStep, &c.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, admin.ErrCredentialsNotFound

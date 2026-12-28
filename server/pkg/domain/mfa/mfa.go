@@ -60,12 +60,20 @@ type Factor struct {
 	// PendingSecretEncrypted is a secret issued by a setup call that has not
 	// been confirmed with a code yet. It never authenticates anything.
 	PendingSecretEncrypted string
-	PendingCreatedAt       *time.Time
-	Enabled                bool
-	EnabledAt              *time.Time
+	// PendingCreatedAt is when the pending secret was last shown: when it was
+	// made, or when the same browser was shown it again.
+	PendingCreatedAt *time.Time
+	Enabled          bool
+	EnabledAt        *time.Time
 	// LastUsedStep is the newest RFC 6238 time step accepted for this user. A
 	// code whose step is not greater is a replay and is rejected.
 	LastUsedStep int64
+}
+
+// PendingWithin reports whether there is a pending secret last shown at most d
+// before now.
+func (f *Factor) PendingWithin(d time.Duration, now time.Time) bool {
+	return f.PendingSecretEncrypted != "" && f.PendingCreatedAt != nil && now.Sub(*f.PendingCreatedAt) <= d
 }
 
 // RecoveryCode is one stored (hashed) recovery code.
@@ -108,6 +116,10 @@ type Repository interface {
 	// SavePendingSecret stores a not-yet-confirmed secret, creating the row if
 	// needed. It never touches an already enabled secret.
 	SavePendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) error
+	// RenewPendingSecret restarts the time of the pending secret when it is
+	// still secretEncrypted, in one statement. False: another start replaced
+	// it or a confirmation promoted it, and nothing changed.
+	RenewPendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) (bool, error)
 	// Activate promotes the pending secret to active, records step as the last
 	// used step and replaces all recovery codes with codeHashes, atomically.
 	// It returns false when there was no pending secret to promote (raced with

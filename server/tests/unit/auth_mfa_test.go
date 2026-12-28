@@ -65,6 +65,18 @@ func (r *fakeMFARepo) SavePendingSecret(_ context.Context, userID shared.ID, enc
 	return nil
 }
 
+func (r *fakeMFARepo) RenewPendingSecret(_ context.Context, userID shared.ID, enc string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f, ok := r.factors[userID.String()]
+	if !ok || enc == "" || f.PendingSecretEncrypted != enc {
+		return false, nil
+	}
+	now := time.Now()
+	f.PendingCreatedAt = &now
+	return true, nil
+}
+
 func (r *fakeMFARepo) Activate(_ context.Context, userID shared.ID, step int64, hashes []string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -389,7 +401,7 @@ func (h *mfaHarness) login(t *testing.T, email string) *auth.LoginResult {
 // enroll turns 2FA on for the user and returns the secret and recovery codes.
 func (h *mfaHarness) enroll(t *testing.T, userID shared.ID) (string, []string) {
 	t.Helper()
-	setup, err := h.svc.BeginMFASetup(context.Background(), userID.String())
+	setup, err := h.svc.BeginMFASetup(context.Background(), userID.String(), "")
 	if err != nil {
 		t.Fatalf("BeginMFASetup: %v", err)
 	}
@@ -506,7 +518,7 @@ func TestMFA_Enrollment(t *testing.T) {
 	t.Run("wrong code does not enable", func(t *testing.T) {
 		h := newMFAHarness(t)
 		uid := h.seedUser(t, "b@example.com")
-		setup, _ := h.svc.BeginMFASetup(context.Background(), uid.String())
+		setup, _ := h.svc.BeginMFASetup(context.Background(), uid.String(), "")
 		_, err := h.svc.EnableMFA(context.Background(), auditsvc.AuditContext{}, uid.String(), mfaTestPassword, wrongCode(currentCode(t, setup.Secret)))
 		if !errors.Is(err, auth.ErrMFACodeInvalid) {
 			t.Fatalf("want ErrMFACodeInvalid, got %v", err)
@@ -534,7 +546,7 @@ func TestMFA_Enrollment(t *testing.T) {
 		h := newMFAHarness(t)
 		uid := h.seedUser(t, "d@example.com")
 		h.enroll(t, uid)
-		if _, err := h.svc.BeginMFASetup(context.Background(), uid.String()); !errors.Is(err, auth.ErrMFAAlreadyEnabled) {
+		if _, err := h.svc.BeginMFASetup(context.Background(), uid.String(), ""); !errors.Is(err, auth.ErrMFAAlreadyEnabled) {
 			t.Fatalf("want ErrMFAAlreadyEnabled, got %v", err)
 		}
 	})
@@ -542,7 +554,7 @@ func TestMFA_Enrollment(t *testing.T) {
 	t.Run("federated account cannot enroll; status says unsupported", func(t *testing.T) {
 		h := newMFAHarness(t)
 		u := seedAuthOIDCUser(h.users, "sso@example.com")
-		if _, err := h.svc.BeginMFASetup(context.Background(), u.ID().String()); !errors.Is(err, auth.ErrMFANotSupported) {
+		if _, err := h.svc.BeginMFASetup(context.Background(), u.ID().String(), ""); !errors.Is(err, auth.ErrMFANotSupported) {
 			t.Fatalf("want ErrMFANotSupported, got %v", err)
 		}
 		st, err := h.svc.GetMFAStatus(context.Background(), u.ID().String())
@@ -557,7 +569,7 @@ func TestMFA_Enrollment(t *testing.T) {
 		cur := h.login(t, "e@example.com")
 		other := h.login(t, "e@example.com")
 
-		setup, _ := h.svc.BeginMFASetup(context.Background(), uid.String())
+		setup, _ := h.svc.BeginMFASetup(context.Background(), uid.String(), "")
 		_, err := h.svc.EnableMFA(context.Background(), auditsvc.AuditContext{ActorID: uid.String(), SessionID: cur.SessionID}, uid.String(), mfaTestPassword, currentCode(t, setup.Secret))
 		if err != nil {
 			t.Fatalf("EnableMFA: %v", err)
@@ -703,7 +715,7 @@ func TestMFA_Login(t *testing.T) {
 		uid := h.seedUser(t, "p@example.com")
 		h.enroll(t, uid)
 		ch := h.login(t, "p@example.com").MFAChallenge
-		if _, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), ch.Token); !errors.Is(err, auth.ErrMFAChallengeInvalid) {
+		if _, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), ch.Token, ""); !errors.Is(err, auth.ErrMFAChallengeInvalid) {
 			t.Fatalf("want ErrMFAChallengeInvalid, got %v", err)
 		}
 	})
@@ -883,7 +895,7 @@ func TestMFA_OrganizationPolicy(t *testing.T) {
 			t.Fatalf("enroll token accepted at verify: %v", err)
 		}
 
-		setup, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), res.MFAChallenge.Token)
+		setup, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), res.MFAChallenge.Token, "")
 		if err != nil {
 			t.Fatalf("BeginMFAEnrollmentFromChallenge: %v", err)
 		}
@@ -1169,7 +1181,7 @@ func TestSessionService_RevocationIsImmediate(t *testing.T) {
 func TestEnableMFA_NeedsCurrentPassword(t *testing.T) {
 	h := newMFAHarness(t)
 	uid := h.seedUser(t, "pw@example.com")
-	setup, err := h.svc.BeginMFASetup(context.Background(), uid.String())
+	setup, err := h.svc.BeginMFASetup(context.Background(), uid.String(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1328,7 +1340,7 @@ func TestMFA_ChallengeEnrollmentEndsOlderSessions(t *testing.T) {
 		if res.MFAChallenge == nil || res.MFAChallenge.Purpose != mfa.PurposeEnroll {
 			t.Fatalf("expected an enrollment challenge, got %+v", res)
 		}
-		s, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), res.MFAChallenge.Token)
+		s, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), res.MFAChallenge.Token, "")
 		if err != nil {
 			t.Fatalf("BeginMFAEnrollmentFromChallenge: %v", err)
 		}
@@ -1365,7 +1377,7 @@ func TestMFA_ChallengeEnrollmentEndsOlderSessions(t *testing.T) {
 		if err != nil || info.Purpose != mfa.PurposeEnroll {
 			t.Fatalf("SessionMFAChallenge: %+v %v", info, err)
 		}
-		s, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), info.Token)
+		s, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), info.Token, "")
 		if err != nil {
 			t.Fatalf("BeginMFAEnrollmentFromChallenge: %v", err)
 		}
@@ -1396,7 +1408,7 @@ func TestMFA_ChallengeEnrollmentEndsOlderSessions(t *testing.T) {
 		st.Security.MFARequired = true
 		_ = req.UpdateSettings(st)
 		res := h.login(t, "enrolls@example.com")
-		s, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), res.MFAChallenge.Token)
+		s, err := h.svc.BeginMFAEnrollmentFromChallenge(context.Background(), res.MFAChallenge.Token, "")
 		if err != nil {
 			t.Fatalf("BeginMFAEnrollmentFromChallenge: %v", err)
 		}
