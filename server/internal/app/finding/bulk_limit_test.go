@@ -37,7 +37,7 @@ func TestBulkLimit_HoldsInTheService(t *testing.T) {
 		t.Fatalf("two findings over a ceiling of one: %v", err)
 	}
 	// What the caller of the API reads: the limit's sentence and nothing else.
-	if e := apierror.FromServiceError(change(BulkLimit{}), "Finding"); e.Status != http.StatusBadRequest || !strings.HasPrefix(e.Message, ErrBulkTooLarge.Error()) {
+	if e := apierror.FromServiceError(change(BulkLimit{}), "Finding"); e.Status != http.StatusBadRequest || !strings.HasPrefix(e.Message, "bulk request exceeds size ceiling") {
 		t.Fatalf("the answer: %d %q", e.Status, e.Message)
 	}
 	if _, err := svc.BulkAssignFindings(context.Background(), tenantID.String(), BulkAssignInput{FindingIDs: ids, UserID: shared.NewID().String()}); !errors.Is(err, ErrBulkTooLarge) {

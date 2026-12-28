@@ -80,15 +80,15 @@ func NewBulkGuard(cfg BulkGuardConfig) *BulkGuard {
 
 // ErrBulkTooLarge is returned when a single request exceeds the
 // per-request ceiling without operator approval.
-var ErrBulkTooLarge = errors.New("bulk request exceeds size ceiling; requires operator approval")
+var ErrBulkTooLarge = fmt.Errorf("%w: bulk request exceeds size ceiling; requires operator approval", shared.ErrValidation)
 
 // ErrBulkBudgetExceeded is returned when the rolling-hour budget is
 // exhausted for the tenant.
-var ErrBulkBudgetExceeded = errors.New("bulk operation budget exceeded for this hour")
+var ErrBulkBudgetExceeded = fmt.Errorf("%w: bulk operation budget exceeded for this hour", shared.ErrValidation)
 
 // ErrBulkNegativeSize defends against callers passing a computed
 // size that went negative (overflow bugs, bad filters).
-var ErrBulkNegativeSize = errors.New("bulk request size must be positive")
+var ErrBulkNegativeSize = fmt.Errorf("%w: bulk request size must be positive", shared.ErrValidation)
 
 // CheckBulk enforces both guards for a single request. On success,
 // records the usage so subsequent calls see it. On rejection,
@@ -177,11 +177,7 @@ func (s *VulnerabilityService) checkBulkLimit(ctx context.Context, tenantID stri
 	if err != nil {
 		return fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-	err = s.bulkGuard.CheckBulk(ctx, tid, size, l.OperatorApproved)
-	if IsBulkLimitError(err) {
-		return fmt.Errorf("%w: %w", shared.ErrValidation, err) // 400 with the limit's own sentence
-	}
-	return err
+	return s.bulkGuard.CheckBulk(ctx, tid, size, l.OperatorApproved)
 }
 
 // IsBulkLimitError reports a change refused by BulkGuard.
