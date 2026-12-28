@@ -212,7 +212,9 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrSSOAwaitingApproval), http.StatusForbidden, codeSSOAwaitingApproval, "Your access to this organization is waiting for an administrator's approval.", "awaiting_approval"},
 	{e(auth.ErrSSONotAMember, auth.ErrSSOFederatedNotMember), http.StatusForbidden, codeSSONotAMember, "You do not have access to this organization. Contact your administrator.", "not_member"},
 	{e(auth.ErrEmailNotAuthoritative), http.StatusForbidden, codeEmailNotAuthoritative, "This provider cannot prove that you own this email address. Sign in with your password, or ask an administrator, and link the provider afterwards.", "link_required"},
-	{e(auth.ErrAccountLinkRequiresVerification, auth.ErrSSOFederatedTakeover), http.StatusForbidden, codeAccountLinkRequired, "If you have a password here, sign in with it, then link this sign-in under Account > Security.", "link_required"},
+	// One answer whatever the installation knows about the person
+	// (auth/sso_refusal.go).
+	{e(auth.ErrSSOSignInRefused, auth.ErrAccountLinkRequiresVerification, auth.ErrSSOFederatedTakeover), http.StatusForbidden, codeAccountLinkRequired, "You cannot sign in this way yet. If you have an account here, sign in with it, then link this sign-in under Account > Security. Otherwise ask your administrator.", "link_required"},
 
 	// Social sign-in.
 	{e(auth.ErrOAuthDisabled), http.StatusForbidden, codeOAuthDisabled, "OAuth is disabled.", ""},
@@ -317,7 +319,7 @@ func samlLoginErrorCode(err error) string {
 	// and the redirect must not tell whether an account exists for the
 	// address: it says to use a password, if there is one, or to ask an
 	// administrator.
-	if errors.Is(err, auth.ErrSSOFederatedTakeover) {
+	if errors.Is(err, auth.ErrSSOSignInRefused) || errors.Is(err, auth.ErrSSOFederatedTakeover) {
 		return "saml_ask_admin"
 	}
 	if en, ok := lookupAuthError(err); ok && en.Login != "" {

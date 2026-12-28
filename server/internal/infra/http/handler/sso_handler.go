@@ -189,10 +189,11 @@ type SSOCallbackRequest struct {
 // POST /api/v1/auth/sso/{provider}/callback
 //
 // A refusal carries a stable `code` from the auth error table
-// (auth_error_codes.go): SSO_AWAITING_APPROVAL, SSO_NOT_A_MEMBER, LIMIT_REACHED,
-// SSO_DOMAIN_NOT_ALLOWED, ACCOUNT_LINK_REQUIRED, SSO_DIFFERENT_METHOD,
-// EMAIL_UNVERIFIED_AT_IDP, USE_ADMIN_CONSOLE and the others. They are 4xx, not
-// server errors.
+// (auth_error_codes.go): SSO_AWAITING_APPROVAL, LIMIT_REACHED,
+// SSO_DOMAIN_NOT_ALLOWED, ACCOUNT_LINK_REQUIRED, EMAIL_UNVERIFIED_AT_IDP,
+// USE_ADMIN_CONSOLE and the others. They are 4xx, not server errors.
+// ACCOUNT_LINK_REQUIRED is the one answer to a person the organization does not
+// let in: it does not say whether an account exists for the address.
 func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	provider := r.PathValue("provider")
 	if provider == "" {

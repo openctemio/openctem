@@ -623,8 +623,18 @@ set. Nothing is inferred from identities or sign-in history.
 ## Linking an existing account
 
 A federated sign-in never adopts a password account because the identity
-provider sends its email: it is refused with `403 ACCOUNT_LINK_REQUIRED`. The
-person links the organization's sign-in from their own account instead
+provider sends its email: it is refused with `403 ACCOUNT_LINK_REQUIRED`.
+
+**One answer** (`internal/app/auth/sso_refusal.go`, spec
+[organization-sign-in-one-answer.md](../specs/organization-sign-in-one-answer.md)).
+An address without an account, a person who is not a member, an account with a
+password and an account made another way get the same status, code and text (over
+SAML the same `/login?error=saml_ask_admin`), no sooner than 300 ms after the
+identity was verified. An organization runs its own identity provider, so any
+difference would tell it which addresses have an account here. The reason is in
+the server log.
+
+The person links the organization's sign-in from their own account instead
 (`internal/app/auth/sso_link.go`, Account > Security, "Organization sign-in").
 This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes

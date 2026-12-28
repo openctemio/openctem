@@ -120,7 +120,7 @@
   "errors.VALIDATION_FAILED": "Some values are not valid.",
   "errors.VIA_LABELS_UNAVAILABLE": "Could not load who made these changes, so they are not shown. Try again.",
   "errors.auth.ACCOUNT_CANNOT_JOIN_ORGANIZATION": "This account cannot be a member of an organization.",
-  "errors.auth.ACCOUNT_LINK_REQUIRED": "If you have a password here, sign in with it, then link this sign-in under Account > Security.",
+  "errors.auth.ACCOUNT_LINK_REQUIRED": "You cannot sign in this way yet. If you have an account here, sign in with it, then link this sign-in under Account > Security. Otherwise ask your administrator.",
   "errors.auth.ACCOUNT_LOCKED": "This account is locked after too many failed attempts. Try again later or reset your password.",
   "errors.auth.ACCOUNT_SUSPENDED": "This account is suspended. Contact your administrator.",
   "errors.auth.CAPTCHA_REQUIRED": "Complete the security check and try again.",
