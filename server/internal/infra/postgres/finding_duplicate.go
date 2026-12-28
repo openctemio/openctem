@@ -23,9 +23,10 @@ import (
 
 // MarkDuplicateOf folds duplicateID into canonicalID, both of tenantID, in one
 // transaction. Both rows are locked (in the global lock order of findings, so
-// two opposite requests or a batched writer cannot deadlock) and the duplicate rules are checked again under the lock,
-// so a concurrent change cannot slip past the checks the caller made. A
-// finding that is not in the tenant is not found.
+// neither an opposite request nor a batched writer deadlocks with it) and the
+// duplicate rules are checked again under the lock, so a concurrent change
+// cannot slip past the checks the caller made. A finding that is not in the
+// tenant is not found.
 func (r *FindingRepository) MarkDuplicateOf(ctx context.Context, tenantID, duplicateID, canonicalID shared.ID, actorID string) error {
 	tenant := tenantID.String()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -67,7 +68,8 @@ func (r *FindingRepository) MarkDuplicateOf(ctx context.Context, tenantID, dupli
 }
 
 // lockDuplicateCandidates locks the two findings of the tenant, in the global
-// lock order (finding_lock_order.go), and returns them by id; a finding not in the tenant is absent.
+// lock order (finding_lock_order.go), and returns them by id; a finding not in
+// the tenant is absent.
 func lockDuplicateCandidates(ctx context.Context, tx *sql.Tx, tenant string, ids ...shared.ID) (map[string]vulnerability.DuplicateCandidate, error) {
 	strs := make([]string, 0, len(ids))
 	for _, id := range ids {
