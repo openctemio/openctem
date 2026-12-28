@@ -7,4 +7,5 @@
 - New permission `ai_work:take`. Every role that may start AI triage gets it.
 - New MCP tool `describe_agent`: an agent says what it can do. It gives the agent nothing by itself.
 - Upgrade note: this version cannot follow work an agent has already taken. Once a later version lets agents take work, do not run this version against that database again while an agent holds work, neither beside the new servers nor by going back.
+- Going back a version: finish or cancel open agent work first, the migration refuses it otherwise. Going back also forgets what a person chose under "Ask before each comment"; after the next upgrade they set it again.
 - Docs: server/docs/specs/agent-work.md, server/docs/architecture/mcp-server.md, server/docs/architecture/ai-analysis.md, server/docs/architecture/authorization-matrix.md
