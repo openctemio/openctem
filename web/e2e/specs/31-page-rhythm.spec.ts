@@ -88,6 +88,7 @@ const DETAIL_ROUTES: { route: string; list: string; key?: string }[] = [
 /** Pages that are not a page of blocks, with the reason. */
 const EXCEPTIONS: Record<string, string> = {
   // Not pages: they only redirect or finish a flow.
+  '/settings': 'opens the first settings page the person may open',
   '/settings/tenant/create': 'creates an organization, then leaves',
   '/ci-cd/github-app/callback': 'finishes the GitHub App install, then leaves',
 }
