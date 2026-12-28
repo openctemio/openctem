@@ -48,8 +48,8 @@ type AdminSignInRefused struct {
 	// reset_no_account, reset_other_sign_in or reset_domain_lapsed.
 	Reason  string    `json:"reason"`
 	Tries   int64     `json:"tries"`
-	FirstAt time.Time `json:"first_at"`
-	LastAt  time.Time `json:"last_at"`
+	FirstAt time.Time `json:"first_at,omitzero"`
+	LastAt  time.Time `json:"last_at,omitzero"`
 }
 
 // AdminSignInAnswer is why one address cannot sign in.
@@ -84,7 +84,7 @@ type AdminSignInAnswer struct {
 // tries are left out: they would tell the two apart.
 func (h *AdminPlatformUserHandler) signInByAddress(r *http.Request, address string, now time.Time) (*AdminSignInAnswer, error) {
 	account, err := h.dir.ByAddress(r.Context(), address)
-	if err != nil && !shared.IsNotFound(err) {
+	if err != nil && !shared.IsNotFound(err) { //errmap:ok not found means "no account with this address", which is the answer
 		return nil, err
 	}
 	if err != nil || account.Erased {
