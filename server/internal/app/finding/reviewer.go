@@ -302,6 +302,9 @@ const MaxBulkReviewer = 1000
 
 // BulkSetReviewer is SetReviewer for many findings: those that do not allow it
 // are left out with the reason, the new reviewer is told once.
+//
+// It does not count against BulkGuard: it closes nothing and has a limit of its
+// own (MaxBulkReviewer ids here, the selection by filter in its own run).
 func (s *VulnerabilityService) BulkSetReviewer(ctx context.Context, tenantID string, findingIDs []string, c ReviewerChange) (*BulkUpdateResult, error) {
 	act := &assignedAct{}
 	res, err := s.bulkSetReviewer(ctx, tenantID, findingIDs, c, act)
