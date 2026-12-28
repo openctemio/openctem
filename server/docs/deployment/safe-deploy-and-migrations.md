@@ -309,9 +309,12 @@ passed (`-path … -database … up`).
   builds an index is therefore recorded only when its index is valid, and an
   unfinished index of that name is dropped (`DROP INDEX CONCURRENTLY`) and built
   again. Such a file never needs `force`: whatever stopped it, run `up` again.
-  The runner stops and says why, without dropping anything, when the unfinished
-  index backs a constraint or when another session is building an index on the
-  same table. For a unique index over duplicate rows it names the index, the
+  When the migration container is killed, PostgreSQL goes on with the build:
+  until it has ended, `up` stops after `-lock-timeout` and names the index being
+  built; after that, `up` keeps the finished index and records the migration.
+  The runner stops and says why, without dropping anything, when the name belongs
+  to an index with another definition or on another table, when the index backs a
+  constraint, or when another session is building an index on the same table. For a unique index over duplicate rows it names the index, the
   table and the columns, never the values.
 - At its end, `up` warns about every unfinished index it finds in the schema,
   with the statement that repairs it. That does not fail the upgrade. The

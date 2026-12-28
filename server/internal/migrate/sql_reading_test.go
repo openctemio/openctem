@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -142,6 +143,11 @@ func TestMigrationsWithTheirOwnTransactions(t *testing.T) {
 	}
 }
 
+// buildBefore recognised a file that only builds an index before its parts were
+// read too.
+var buildBefore = regexp.MustCompile(`(?is)^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+` +
+	`(?:IF\s+NOT\s+EXISTS\s+)?("[^".]+"|[a-z_][a-z0-9_$]*)\s+ON\s[^;]*;?\s*$`)
+
 // The files that run outside a transaction, without lock_timeout: those with
 // the word CONCURRENTLY, exactly as before the SQL was read statement by
 // statement. Every one that runs it consists of that one statement.
@@ -164,7 +170,10 @@ func TestMigrationsThatRunConcurrently(t *testing.T) {
 		if runsConcurrently(code) != statement || (statement && len(stmts) != 1) {
 			odd = append(odd, name)
 		}
-		if indexBuilt(code) != "" {
+		if (parseIndexBuild(code).name != "") != buildBefore.MatchString(code) {
+			t.Errorf("%s: read as an index build: %q, not as before", name, parseIndexBuild(code).name)
+		}
+		if parseIndexBuild(code).name != "" {
 			builds++
 			if !runsConcurrently(code) {
 				t.Errorf("%s builds an index concurrently, but would run as one transaction", name)

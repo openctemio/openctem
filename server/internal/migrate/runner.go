@@ -195,7 +195,7 @@ func (r *Runner) withLock(ctx context.Context, fn func(*sql.Conn, tables) error)
 			waited = true
 		}
 		if time.Now().After(deadline) {
-			return ErrLockTimeout
+			return lockTimeoutError(ctx, conn, key)
 		}
 		select {
 		case <-ctx.Done():
@@ -210,6 +210,31 @@ func (r *Runner) withLock(ctx context.Context, fn func(*sql.Conn, tables) error)
 		_, _ = conn.ExecContext(uctx, `SELECT pg_advisory_unlock($1)`, key)
 	}()
 	return fn(conn, tablesIn(schema.String))
+}
+
+// lockTimeoutError is ErrLockTimeout with what the other run is doing when it
+// builds an index: PostgreSQL goes on with a build whose client was killed, and
+// that session keeps the migration lock until the index is finished.
+func lockTimeoutError(ctx context.Context, conn *sql.Conn, key int64) error {
+	var pid int
+	var index, table, phase string
+	err := conn.QueryRowContext(ctx, `
+		SELECT l.pid, COALESCE(p.index_relid::regclass::text, ''), COALESCE(p.relid::regclass::text, ''), COALESCE(p.phase, '')
+		FROM pg_locks l
+		JOIN pg_stat_progress_create_index p ON p.pid = l.pid
+		WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+		  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		  AND (l.classid::bigint << 32) + l.objid::bigint = $1
+		LIMIT 1`, key).Scan(&pid, &index, &table, &phase)
+	if err != nil {
+		return ErrLockTimeout
+	}
+	what := ""
+	if index != "" && table != "" {
+		what = fmt.Sprintf(" %s on the table %s", index, table)
+	}
+	return fmt.Errorf("%w. Session %d is building the index%s (%s); PostgreSQL finishes it even when the run that started it was killed. "+
+		"Run up again when it has ended (pg_stat_progress_create_index shows it)", ErrLockTimeout, pid, what, phase)
 }
 
 // ensureTables creates the two tracking tables when they are missing, then
@@ -472,8 +497,8 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("SET lock_timeout = %d", timeout.Milliseconds())); err != nil {
 		return fmt.Errorf("set lock_timeout: %w", err)
 	}
-	index := indexBuilt(code)
-	if index != "" {
+	index := parseIndexBuild(code)
+	if index.name != "" {
 		if err := r.dropUnfinished(ctx, conn, t, stem, index); err != nil {
 			return r.leaveClean(ctx, conn, t, err)
 		}
@@ -497,7 +522,7 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 		})
 		_, err = conn.ExecContext(ctx, string(body))
 		saw := stopWatching()
-		if index != "" {
+		if index.name != "" {
 			if err = indexBuildResult(ctx, conn, t, stem, index, err); err != nil {
 				return r.leaveClean(ctx, conn, t, err)
 			}
@@ -943,7 +968,8 @@ func Inspect(ctx context.Context, q queryer, migs []Migration, tk Takeover) (Rep
 	p, err := resolve(st, migs, tk)
 	var dirty ErrDirty
 	if errors.As(err, &dirty) {
-		dirty.Index = st.cutOffIndexBuild(migs)
+		_, b := st.cutOffIndexBuild(migs)
+		dirty.Index = b.name
 		return rep, dirty
 	}
 	var newer ErrNewerDatabase

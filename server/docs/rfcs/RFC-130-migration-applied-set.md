@@ -79,9 +79,13 @@ half-applied migration.
    behind but an unfinished (invalid) index. The runner drops an unfinished
    index of that name before it runs the file, records the file only when the
    index is valid, and leaves the database clean when the build fails. When the
-   run was cut off and the database is dirty at such a file, `up` starts it over
-   without `force`. It never drops a valid index, one that backs a constraint,
-   or any while another session builds an index on the table. After the last
+   run was cut off and the database is dirty at such a file, `up` settles it
+   without `force`: PostgreSQL finishes a build whose client was killed, so a
+   valid index with the definition the file would build is kept and the file is
+   recorded as applied; an unfinished one is dropped and built again. PostgreSQL
+   compares the definitions, on an empty copy of the table in a transaction that
+   is rolled back. It never drops a valid index, one of another table, one that
+   backs a constraint, or any while another session builds an index on the table. After the last
    migration it warns about the unfinished indexes that are left.
 
 `down N` rolls back the N most recently applied migrations (by when they were
