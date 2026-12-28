@@ -6,21 +6,25 @@ it to test passwords. The console shows you which one it is.
 
 ## Find the cause
 
-Open **Customers > Users** in the console, search for the address, and open the account.
+Open **Customers > Users** in the console and search for the whole address. A box says why this address cannot sign in
+and what to do next, and which tries were refused in the last 30 days: how, how often, first and last. This holds for an
+address without an account too, and after a restart or an upgrade. **Open the account** leads to the account, where the
+same box is above the details.
 
-When the search is one whole address, the server also answers why this address cannot sign in, and which tries were
-refused in the last 30 days: how, how often, first and last. This holds for an address without an account too, and after
-a restart or an upgrade. For now the answer is in the API only
-(`GET /api/v1/admin/platform-users?q=person@example.com`, field `sign_in`); its place on the page is planned.
-
-| You see | It means | Do this |
+| The box says | It means | Do this |
 |---|---|---|
-| No account | The address is spelled differently, or the account does not exist | Check the address with the person |
-| **Signs in with** names a provider | The account has no password here | The person uses the provider's or the organization's sign-in button |
-| **Failed sign-ins** with "locked until" | Too many failures. Every password is refused until then, also the right one | Wait, use **Unlock**, or send a reset link |
-| **Last counted failure**, "wrong password", a few minutes ago, not locked | The password that arrived was not the stored one | Send a reset link |
-| **Last counted failure**, "wrong code" | The password was right, the code was not | The person checks the clock of their phone or uses a recovery code |
-| No new failure after the person tried again, not locked | The try did not reach this account: another address, or another server | Compare the address in the browser with yours |
+| No account with this address | The address is spelled differently, or the account does not exist | Check the address with the person, or invite them |
+| Signs in with a provider, or through its organization | The account has no password here | The person uses the provider's or the organization's sign-in button |
+| No password has been set | The person never chose a password | Give them a reset link |
+| The address is not verified | The person has not opened the verification email | **Resend verification**, or **Mark email verified** when the server cannot send email |
+| This account is blocked | An administrator blocked it | The reason is on the account's page. **Unblock account** ends it |
+| Locked until a time | Too many failures. Every password is refused until then, also the right one | Wait, use **Unlock**, or give the person a reset link |
+| Another sign-in was refused | The account has a password, and the last refused try was with Google, Microsoft or GitHub | The person signs in with the password, then links the other sign-in under **Account > Security** |
+| The last try had a wrong password | The password that arrived was not the stored one | Give the person a reset link |
+| The code was wrong | The password was right, the code was not | The person checks the clock of their phone or uses a backup code |
+| Nothing stops this account | No try since the last sign-in reached this account: another address, or another server | Compare the address in the browser with yours |
+
+The same answer is in the API: `GET /api/v1/admin/platform-users?q=person@example.com`, field `sign_in`.
 
 A try during a lock is not counted and does not make the lock longer, so "last counted failure" can be older than the
 person's last try.
@@ -62,14 +66,17 @@ one, never the address.
 
 `sign_in.refused` counts only tries that leave nothing on an account: a password for an address without a password here, a
 refused Google, Microsoft or GitHub sign-in, and "Forgot password" without a link. A wrong password on an account with a
-password is on the account's page and in the audit log.
+password is on the account's page and in the audit log. Refusals of an organization's own sign-in are not recorded yet.
+While the server cannot send email, "Forgot password" does nothing for any address and is not recorded either.
 
 - The address is stored only as a keyed hash, so there is no list to browse: you type the address the person gave you. A
   text that is not one address is not recorded.
 - Anybody can cause such tries, so there is a limit: 5,000 new addresses and reasons a day, and 300 a day from one
   network on each server. After that, new ones are only counted for the day, and known ones keep counting. The answer then
-  has `records_complete: false`. The cause is still right, because it comes from the account and not from the record.
-- Rows go after 30 days. A new session secret (`AUTH_JWT_SECRET`, or `APP_ENCRYPTION_KEY` when the first is not set) makes older rows unreadable.
+  says that some tries were not recorded (`records_complete: false`). The cause is still right, because it comes from the account and not from the record.
+- Rows go after 30 days, also when the account is erased: until then a keyed hash of the address stays.
+- A new session secret (`AUTH_JWT_SECRET`, or `APP_ENCRYPTION_KEY` when the first is not set) makes older rows
+  unreadable.
 - Only an administrator who may read people sees this, no organization does. If you may not see the accounts of console
-  administrators, their address gets the same answer as one without an account, and `may_be_hidden` says that both are
-  possible.
+  administrators, their address gets the same answer as one without an account, and the box says that both are possible
+  (`may_be_hidden`).

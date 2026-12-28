@@ -113,7 +113,7 @@ account's page carries the same. The cause comes from the account as it is now; 
 account come from `refused_sign_ins`, a small table with a keyed hash of the address, a row per address, reason and UTC
 day, a daily cap and 30 days of rows ([spec](../specs/refused-sign-ins-stay-visible.md)). A sign-in only notes the try in
 memory (`internal/app/refusedsignin`); it is written a few seconds later, and at a stop. No organization route reads it.
-The box on the page is planned.
+The Users page shows it in a box above the table, and the account's page above the details.
 
 ### Accounts on a server that cannot send email
 
