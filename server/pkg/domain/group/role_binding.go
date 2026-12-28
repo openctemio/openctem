@@ -64,6 +64,9 @@ const MaxOutsideMembersListed = 20
 type RoleBindingRepository interface {
 	ListGroupRoles(ctx context.Context, tenantID, groupID shared.ID) ([]RoleBinding, error)
 	ListRoleGroups(ctx context.Context, tenantID, roleID shared.ID) ([]RoleBinding, error)
+	// GivesAI reports whether the team is on the list of who can use AI: whoever
+	// is in it uses AI. ListGroupRoles does not name that role.
+	GivesAI(ctx context.Context, tenantID, groupID shared.ID) (bool, error)
 	BindRole(ctx context.Context, tenantID, groupID, roleID shared.ID, createdBy *shared.ID) error
 	UnbindRole(ctx context.Context, tenantID, groupID, roleID shared.ID) error
 	// ListActiveMemberIDs returns the members whose membership has not

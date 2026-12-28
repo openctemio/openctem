@@ -67,6 +67,14 @@ half-applied migration.
    file as one simple-protocol batch (one implicit transaction unless the file
    manages its own, exactly as before), then in one transaction record it and
    put the fence back.
+5. A file whose only statement is `CREATE INDEX CONCURRENTLY` can leave nothing
+   behind but an unfinished (invalid) index. The runner drops an unfinished
+   index of that name before it runs the file, records the file only when the
+   index is valid, and leaves the database clean when the build fails. When the
+   run was cut off and the database is dirty at such a file, `up` starts it over
+   without `force`. It never drops a valid index, one that backs a constraint,
+   or any while another session builds an index on the table. After the last
+   migration it warns about the unfinished indexes that are left.
 
 `down N` rolls back the N most recently applied migrations (by when they were
 applied, then by version). `force V` clears the dirty flag and records V

@@ -73,16 +73,16 @@ test.describe('Property rows on a phone', { tag: ['@findings'] }, () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openFirst(page)
-    const assignee = page
+    const fixer = page
       .locator('main [data-slot="property-row"]')
-      .filter({ has: page.getByText('Assignee', { exact: true }) })
-    await expect(assignee).toBeVisible()
-    const name = assignee.locator('dd [data-cut-tooltip]')
+      .filter({ has: page.getByText('Fixer', { exact: true }) })
+    await expect(fixer).toBeVisible()
+    const name = fixer.locator('dd [data-cut-tooltip]')
     if (await name.count())
       await name.evaluate(
         (el) => void (el.textContent = 'a.very.long.account.name@demo.example.com')
       )
-    await expect(assignee).not.toHaveAttribute('data-under')
+    await expect(fixer).not.toHaveAttribute('data-under')
 
     const date = page.locator('main [data-slot="sla-why"]').locator('xpath=..')
     test.skip(!(await date.isVisible()), 'the finding has no deadline')

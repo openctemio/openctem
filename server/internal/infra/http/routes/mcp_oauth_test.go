@@ -38,6 +38,7 @@ func newMCPOAuthMux(t *testing.T, p *mcpoauthapp.Principal) http.Handler {
 	mcp := handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log)
 	mcp.SetResourceMetadataURL(e.ResourceMetadata)
 	auth := middleware.MCPCredentialAuth(middleware.NewAPIKeyAuth(refuseEveryKey{}, log).Handler, fakeTokens{p}, nil, log)
+	letEverybodyUseAI(t)
 	registerMCPRoutes(router, mcp, nil, auth, d)
 	return router.(interface{ Handler() http.Handler }).Handler()
 }
@@ -155,6 +156,7 @@ func TestMCPDPoPScheme(t *testing.T) {
 	e, _ := mcpoauth.NewEndpoints("https://openctem.example")
 	router := infrahttp.NewChiRouter()
 	auth := middleware.MCPCredentialAuth(middleware.NewAPIKeyAuth(refuseEveryKey{}, log).Handler, dpopTokens{}, nil, log)
+	letEverybodyUseAI(t)
 	registerMCPRoutes(router, handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log), nil, auth,
 		&MCPDiscovery{Endpoints: e, Metadata: handler.NewMCPResourceMetadataHandler(e)})
 	mux := router.(interface{ Handler() http.Handler }).Handler()

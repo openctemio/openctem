@@ -162,11 +162,13 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 }
 
 // joinAIRun moves a waiting run to the lane of the person who joins it, and to
-// their turn when it was in a later lane. A delay of automatic triage ends.
+// their turn when it was in a later lane. A delay of automatic triage ends, and
+// so does the wait of a run whose people cannot use AI.
 func joinAIRun(ctx context.Context, tx *sql.Tx, tenant shared.ID, run string, person shared.ID, lane aitriage.Lane) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE ai_triage_results SET lane = $3, requested_by = $4, due_at = LEAST(due_at, now()), updated_at = now()
-		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND lane > $3`, tenant.String(), run, lane, person.String())
+		UPDATE ai_triage_results SET lane = LEAST(lane, $3), requested_by = $4, due_at = LEAST(due_at, now()), wait_reason = NULLIF(wait_reason, $5), updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND (lane > $3 OR wait_reason = $5)`,
+		tenant.String(), run, lane, person.String(), aitriage.WaitNoAIAccess)
 	return err
 }
 
@@ -630,6 +632,17 @@ func (q *AIWorkQueue) PutBack(ctx context.Context, c aitriage.ClaimedRun, after 
 		       failed_claims = failed_claims + CASE WHEN $6 THEN 1 ELSE 0 END
 		WHERE tenant_id = $1 AND id = $2 AND claims = $3 AND status = 'processing'`,
 		c.Tenant.String(), c.Run.String(), c.Claim, after.Seconds(), reason, failed)
+	if err != nil {
+		return fmt.Errorf("AI queue: %w", err)
+	}
+	return nil
+}
+
+// WakeHeld implements aitriage.Queue.
+func (q *AIWorkQueue) WakeHeld(ctx context.Context, tenant shared.ID, reason string) error {
+	_, err := q.db.ExecContext(ctx, `
+		UPDATE ai_triage_results r SET due_at = now(), wait_reason = NULL, updated_at = now()
+		WHERE r.tenant_id = $1 AND `+aiQueueWaits+` AND r.wait_reason = $2`, tenant.String(), reason)
 	if err != nil {
 		return fmt.Errorf("AI queue: %w", err)
 	}

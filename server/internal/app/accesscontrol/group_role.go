@@ -32,6 +32,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 )
 
 // ErrPrivilegedTeamOwnerOnly refuses a non-owner change to a team that
@@ -124,6 +125,11 @@ func (s *GroupService) requireOwnerStepUp(ctx context.Context, a grantActor) err
 // remove). It returns whether the team carries roles, so the caller knows to
 // invalidate the member's permissions afterwards.
 func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Group, userID shared.ID, actorID string, adding bool) (bool, error) {
+	if adding {
+		if err := s.mayGiveAI(ctx, g, actorID); err != nil {
+			return false, err
+		}
+	}
 	roles, err := s.boundRoles(ctx, g)
 	if err != nil || len(roles) == 0 {
 		return false, err
@@ -172,6 +178,35 @@ func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Gro
 		}
 	}
 	return true, nil
+}
+
+// ErrTeamGivesAI refuses adding somebody to a team that gives AI, or switching it
+// on, by somebody who may not choose who can use AI.
+var ErrTeamGivesAI = fmt.Errorf("%w: whoever is in this team can use AI, so an owner or an administrator has to do this", ErrGrantForbidden)
+
+// mayGiveAI refuses the actor when the team is on the list of who can use AI and
+// they may not change that list: whoever puts somebody into the team, or switches
+// it on, gives them AI. It asks what the list itself asks: an owner or
+// administrator with a recent sign-in, where the organization wants one.
+func (s *GroupService) mayGiveAI(ctx context.Context, g *groupdom.Group, actorID string) error {
+	if s.bindings == nil || s.roles == nil || actorID == "" {
+		return nil
+	}
+	gives, err := s.bindings.GivesAI(ctx, g.TenantID(), g.ID())
+	if err != nil || !gives {
+		return err
+	}
+	a, err := s.roles.loadGrantActor(ctx, asRoleID(g.TenantID()), actorID)
+	if err != nil {
+		return err
+	}
+	if !a.owner && !a.admin {
+		return ErrTeamGivesAI
+	}
+	if s.roles.stepUp == nil {
+		return nil
+	}
+	return stepup.Require(ctx, s.roles.stepUp, a.id, stepup.TierSensitive)
 }
 
 // invalidateMembers drops the cached permissions of the given users.
@@ -435,6 +470,11 @@ func (s *GroupService) authorizeActiveFlip(ctx context.Context, g *groupdom.Grou
 	}
 	if err := s.requireSecurityPoolStepUp(ctx, g, actx.ActorID); err != nil {
 		return nil, err
+	}
+	if want {
+		if err := s.mayGiveAI(ctx, g, actx.ActorID); err != nil {
+			return nil, err
+		}
 	}
 	members := s.activeMemberIDs(ctx, g)
 

@@ -251,6 +251,22 @@ describe('Findings list filters', () => {
     expect(params().has('via')).toBe(false)
   })
 
+  it('filters by whose turn it is, with a chip and no contract request', () => {
+    openAt('?severity=high&page=2')
+    render(<FindingsPage />)
+    fireEvent.click(screen.getByRole('button', { name: /^filters/i }))
+    const sheet = () => within(screen.getByRole('dialog', { name: 'Finding filters' }))
+    fireEvent.click(sheet().getByRole('checkbox', { name: 'Check' }))
+    fireEvent.click(sheet().getByRole('checkbox', { name: 'Fix' }))
+    expect(params().get('turn')).toBe('check,fix')
+    expect(params().has('page')).toBe(false)
+    expect(lastListFilters().turns).toEqual(['check', 'fix'])
+    expect(contractState.asked.every((a) => a === false)).toBe(true)
+    expect(screen.getByText('Whose turn: Check, Fix')).toBeInTheDocument()
+    fireEvent.click(sheet().getByRole('checkbox', { name: 'Check' }))
+    expect(params().get('turn')).toBe('fix')
+  })
+
   it('the filter sheet of a phone shows Practice and State once, at the top', () => {
     openAt('')
     render(<FindingsPage />)

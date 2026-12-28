@@ -18,6 +18,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -290,6 +291,7 @@ func TestAIAgentWork_Give(t *testing.T) {
 			t.Error("another person's agent is in the list")
 		}
 		admin := workAIAgent{mcpPerson: mcpPerson{id: r.userA, web: r.tokenA}}
+		r.useAI(r.tenantA, r.userA, aiaccessdom.Use, r.userA)
 		for name, p := range map[string]workAIAgent{"a colleague": b, "the administrator": admin} {
 			if code, out := r.giveRaw(p, a.client, kindCheck, nil, f); code != http.StatusConflict || !strings.Contains(out, "AGENT_NOT_CONNECTED") {
 				t.Errorf("%s: %d %.300s", name, code, out)
