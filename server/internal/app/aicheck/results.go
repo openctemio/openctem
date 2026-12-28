@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	aicheckdom "github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -26,6 +27,8 @@ type Caller struct {
 	StatusAllowed, Verifies, AppliesFixes bool
 	// MayAsk and MayDecide: the permissions of the routes, for Actions.
 	MayAsk, MayDecide bool
+	// Audit is who asked, as the audit log names them.
+	Audit audit.AuditContext
 }
 
 // Order is what the person wants done.
@@ -55,14 +58,13 @@ type Came struct {
 	// StepUp: the person has to sign in again first. NoteMin is the shortest note.
 	StepUp  bool
 	NoteMin int
-	// Dismissal is what the existing dismissal said, for its audit entries.
+	// Dismissal is what the existing dismissal said.
 	Dismissal *finding.BulkDismissResult
 }
 
 // Decided is a decision that was carried out now, or earlier with this token.
 type Decided struct {
 	aicheckdom.Decision
-	Dismissal *finding.BulkDismissResult
 	// Now: this call carried it out.
 	Now   bool
 	Model string
@@ -412,7 +414,7 @@ func (r *Results) record(ctx context.Context, c Caller, d aicheckdom.Decision, c
 	if came.Approval > 0 {
 		d.Counts["approval"] = came.Approval
 	}
-	return &Decided{Decision: d, Dismissal: came.Dismissal}, r.groups.FinishDecision(context.WithoutCancel(ctx), c.Tenant, d, notDone)
+	return &Decided{Decision: d}, r.groups.FinishDecision(context.WithoutCancel(ctx), c.Tenant, d, notDone)
 }
 
 func orderHash(c Caller, check shared.ID, key string, o Order) string {
