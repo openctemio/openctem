@@ -47,7 +47,7 @@ export function ViewPicker({
       onFocus={onWanted}
       // The words start on the page's edge and the count follows the chevron:
       // the button's own padding hangs outside both.
-      className="-mx-2 min-w-0 shrink px-2 has-[>svg]:px-2"
+      className="-mx-2.5 min-w-0 shrink max-md:-mx-2"
       {...(phone && {
         'aria-haspopup': 'dialog' as const,
         'aria-expanded': open,
