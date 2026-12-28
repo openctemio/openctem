@@ -287,15 +287,15 @@ export function IdentityProvidersPanel({
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 p-4 text-start hover:bg-accent/50 transition-colors"
+                    className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 text-start hover:bg-accent/50 transition-colors"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-1 basis-20 items-center gap-3">
                       <div>
                         <p className="font-medium">{providerDef.label}</p>
                         <p className="text-muted-foreground text-xs">{providerDef.description}</p>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-end gap-2">
+                    <div className="ms-auto flex items-center gap-2">
                       {waiting.has(providerDef.value) && (
                         <TonePill
                           tone="warning"
