@@ -14,6 +14,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 const WRONG_MCP_PATH = '/mcp'
 
+// i18n-ok: answer for a program in plain text, before any language is known
 export const WRONG_MCP_ADDRESS_TEXT = 'There is no MCP server here. Its path is /api/v1/mcp.\n'
 
 /** The 404 for POST /mcp, or null for any other request. */
