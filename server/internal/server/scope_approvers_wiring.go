@@ -97,6 +97,7 @@ func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeA
 	if repos != nil && repos.ScanPolicy != nil {
 		svc.ScanPolicy = scanpolicy.NewService(repos.ScanPolicy, repos.AdminAuditLog, repos.Admin,
 			scopePolicyMailer{email: svc.Email, log: log}, svc.Scope, log)
+		svc.ScanPolicy.SetPlatformChanges(svc.PlatformChanges)
 		if svc.Tenant != nil {
 			svc.ScanPolicy.SetSettings(svc.Tenant)
 			// The organization owner's shared sensor opt-out (RFC-100 §5).

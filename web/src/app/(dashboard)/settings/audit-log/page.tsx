@@ -129,8 +129,14 @@ function ResultBadge({ result }: { result: AuditResult }) {
   return <Badge variant={result === 'success' ? 'secondary' : 'destructive'}>{label}</Badge>
 }
 
-const actorText = (log: AuditLog, t: TFn) =>
-  log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+/** The actor the API gives for a platform administrator, who is not named. */
+const PLATFORM_ACTOR = 'platform-admin'
+
+const actorText = (log: AuditLog, t: TFn) => {
+  if (log.actor_email === PLATFORM_ACTOR)
+    return t('auditLog.platformAdministrator', 'Platform administrator')
+  return log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+}
 // An event without a resource name shows the kind of resource, never its id.
 const resourceText = (log: AuditLog, typeLabel: (type: string) => string) =>
   toDisplayText(log.resource_name || typeLabel(log.resource_type), 200)
@@ -661,7 +667,7 @@ export default function AuditLogPage() {
                 </>
               }
               meta={[
-                selectedLog.actor_email || t('auditLog.system', 'System'),
+                actorText(selectedLog, t),
                 formatDateTime(new Date(selectedLog.timestamp)),
               ]}
               menu={[
@@ -701,7 +707,7 @@ export default function AuditLogPage() {
               <DetailFieldGrid>
                 <DetailField label={t('auditLog.col.actor', 'Actor')}>
                   <span className="break-words">
-                    {selectedLog.actor_email || t('auditLog.system', 'System')}
+                    {actorText(selectedLog, t)}
                   </span>
                 </DetailField>
                 {selectedLog.actor_ip && (

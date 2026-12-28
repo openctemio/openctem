@@ -17,10 +17,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -60,6 +62,9 @@ type Service struct {
 	cachedAt time.Time
 
 	modulesChanged ModulesChangeNotifier
+
+	// changes writes an administrator's change to the organization's own log.
+	changes *platformchange.Recorder
 
 	// envStart are the starting limits of self-service organizations from
 	// the environment (SELF_SERVICE_START_LIMITS); nil when not set.
@@ -117,6 +122,10 @@ func NewService(repo limits.Repository, audit AuditWriter, log *logger.Logger) *
 	}
 	return &Service{repo: repo, audit: audit, log: log.With("service", "entitlement"), now: time.Now}
 }
+
+// SetPlatformChanges writes what an administrator changes to the organization's
+// own audit log, before the change is made.
+func (s *Service) SetPlatformChanges(r *platformchange.Recorder) { s.changes = r }
 
 // SetSources replaces the configured sources (limits.NoneSource when none).
 func (s *Service) SetSources(src ...limits.Source) { s.sources = src }
@@ -440,7 +449,13 @@ func (s *Service) PutLimit(ctx context.Context, actor *admin.AdminUser, tenantID
 	id := actor.ID()
 	l := limits.Limit{TenantID: tenantID, Key: in.Key, Value: in.Value, Origin: limits.OriginOperator,
 		Reason: reason, ExpiresAt: in.ExpiresAt, SetBy: &id, SetAt: now}
-	if err := s.repo.SetLimit(ctx, l); err != nil {
+	before, _, err := s.limitValues(ctx, tenantID, in.Key)
+	if err != nil {
+		return err
+	}
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "limit." + string(in.Key), Name: limitName(in.Key),
+		Before: before, After: limitValues(in.Value, in.ExpiresAt), Reason: reason},
+		func() error { return s.repo.SetLimit(ctx, l) }); err != nil {
 		return err
 	}
 	body := map[string]any{"key": string(in.Key), "value": in.Value, "reason": reason}
@@ -456,11 +471,73 @@ func (s *Service) DeleteLimit(ctx context.Context, actor *admin.AdminUser, tenan
 	if actor == nil || !key.PerOrganization() {
 		return limits.ErrInvalid
 	}
-	if err := s.repo.DeleteLimit(ctx, tenantID, key, limits.OriginOperator); err != nil {
+	before, set, err := s.limitValues(ctx, tenantID, key)
+	if err != nil {
+		return err
+	}
+	if !set {
+		return shared.ErrNotFound
+	}
+	after, err := s.sourceLimit(ctx, tenantID, key)
+	if err != nil {
+		return err
+	}
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "limit." + string(key), Name: limitName(key),
+		Before: before, After: limitValues(after, nil)},
+		func() error { return s.repo.DeleteLimit(ctx, tenantID, key, limits.OriginOperator) }); err != nil {
 		return err
 	}
 	s.writeAudit(ctx, actor, ActionLimitRemoved, &tenantID, "tenant", map[string]any{"key": string(key)}, ip, ua)
 	return nil
+}
+
+func limitName(key limits.Key) string { return "Limit: " + strings.ReplaceAll(string(key), "_", " ") }
+
+// limitValues are a limit as the organization's log shows it.
+func limitValues(value int, until *time.Time) platformchange.Values {
+	v := platformchange.Values{"limit": value}
+	if value == limits.Unlimited {
+		v["limit"] = "unlimited"
+	}
+	if until != nil {
+		v["until"] = until.UTC().Format(time.RFC3339)
+	}
+	return v
+}
+
+// limitValues returns the limit that applies now, and whether an
+// administrator's row exists (one whose end date has passed too).
+func (s *Service) limitValues(ctx context.Context, tenantID shared.ID, key limits.Key) (platformchange.Values, bool, error) {
+	byKey, err := s.stored(ctx, tenantID)
+	if err != nil {
+		return nil, false, err
+	}
+	v := limitValues(limits.Unlimited, nil)
+	if l, ok := byKey[key]; ok {
+		v = limitValues(l.Value, l.ExpiresAt)
+	}
+	ops, err := s.repo.ListLimits(ctx, tenantID, limits.OriginOperator)
+	if err != nil {
+		return nil, false, err
+	}
+	return v, slices.ContainsFunc(ops, func(l limits.Limit) bool { return l.Key == key }), nil
+}
+
+// sourceLimit is the limit without the administrator's row.
+func (s *Service) sourceLimit(ctx context.Context, tenantID shared.ID, key limits.Key) (int, error) {
+	value, now := limits.Unlimited, s.now()
+	for _, src := range s.sources {
+		list, err := src.Limits(ctx, tenantID)
+		if err != nil {
+			return 0, err
+		}
+		for _, l := range list {
+			if l.TenantID == tenantID && l.Key == key && l.Active(now) {
+				value = l.Value
+			}
+		}
+	}
+	return value, nil
 }
 
 func (s *Service) writeAudit(ctx context.Context, actor *admin.AdminUser, action string, id *shared.ID, resource string, body map[string]any, ip, ua string) {

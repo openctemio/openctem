@@ -81,6 +81,8 @@ export interface AdminConfirmDialogProps {
   typeToConfirm?: string
   /** A reason that was already typed for the same act; it can still be changed. */
   initialReason?: string
+  /** The reason goes to the organization's own audit log too: say so. */
+  organizationSees?: boolean
   onConfirm: (proof: AdminConfirmProof) => Promise<void>
 }
 
@@ -103,6 +105,7 @@ export function AdminConfirmDialog({
   canSubmit = true,
   typeToConfirm,
   initialReason,
+  organizationSees = false,
   onConfirm,
 }: AdminConfirmDialogProps) {
   const { t } = useTranslation()
@@ -201,6 +204,7 @@ export function AdminConfirmDialog({
                   'At least {min} characters. Kept in the administrator audit log.',
                   { min: REASON_MIN }
                 )}
+                {organizationSees && <> {t('admin.reason.organizationSees', 'The organization will see this reason.')}</>}
               </p>
             </div>
             {typeToConfirm && (

@@ -230,6 +230,7 @@ function ModuleActionDialog({
 
   return (
     <AdminConfirmDialog
+      organizationSees
       reasonPlaceholder={
         kind === 'deny'
           ? t('admin.modules.reasonDeny', 'Not in their contract, ticket 2231')
