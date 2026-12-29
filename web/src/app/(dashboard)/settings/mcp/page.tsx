@@ -54,7 +54,6 @@ export default function MCPSettingsPage() {
   const status = useMcpStatus(true)
   const mcpOff = (policy.data ?? status.data)?.enabled === false
   const requests = useAccessRequests(canReadPolicy)
-  const orgConnections = useOrgConnections(isOrgAdmin)
 
   const available: TabId[] = [
     'connect',
@@ -63,6 +62,8 @@ export default function MCPSettingsPage() {
     ...(canReadPolicy ? (['policy'] as const) : []),
   ]
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
+  // Read when their tab opens: no other tab shows them.
+  const orgConnections = useOrgConnections(tab === 'connections')
 
   const setTab = setUrlTab
   // After registering an application: its next steps.

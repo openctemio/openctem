@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import MCPSettingsPage from '../page'
 
 const mockCreate = vi.fn()
+const mockOrgConnections = vi.fn((_on: boolean) => ({ data: undefined, isLoading: false }))
 let perms = new Set<string>()
 let role = 'member'
 let mcpEnabled = true
@@ -63,7 +64,7 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
   useMcpStatus: (on: boolean) => ({ data: on ? { enabled: mcpEnabled } : undefined }),
   useMyReach: () => ({ data: undefined }),
   useOrgClients: () => ({ data: undefined, isLoading: false }),
-  useOrgConnections: () => ({ data: undefined, isLoading: false }),
+  useOrgConnections: (on: boolean) => mockOrgConnections(on),
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
   scopeOrgConnection: vi.fn(),
@@ -175,9 +176,19 @@ describe('Outside AI apps (MCP) settings page', () => {
     expect(window.location.search).toBe('')
   })
 
+  it('reads the connections of everyone only when their tab is open', async () => {
+    role = 'owner'
+    perms = new Set(['settings:read'])
+    render(<MCPSettingsPage />)
+    expect(mockOrgConnections).not.toHaveBeenCalledWith(true)
+    await userEvent.click(screen.getByRole('tab', { name: 'Connections' }))
+    expect(mockOrgConnections).toHaveBeenLastCalledWith(true)
+  })
+
   it('ignores a tab the caller may not see', () => {
     setTabParam('connections')
     render(<MCPSettingsPage />)
+    expect(mockOrgConnections).not.toHaveBeenCalledWith(true)
     expect(screen.queryByText('No connected applications')).toBeNull()
   })
 
