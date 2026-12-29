@@ -27,6 +27,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 const (
@@ -135,6 +136,7 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 			`DELETE FROM remediation_tasks WHERE tenant_id = $1`,
 			`DELETE FROM remediation_actions WHERE tenant_id = $1`,
 			`DELETE FROM findings WHERE tenant_id = $1`,
+			`DELETE FROM user_accessible_assets WHERE tenant_id = $1`,
 			`DELETE FROM assets WHERE tenant_id = $1`,
 			`DELETE FROM tenants WHERE id = $1`,
 		} {
@@ -224,6 +226,31 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 		}
 	}
 
+	// The catalog list of a member who sees one asset in ten: the check that
+	// the caller has a finding of a CVE must not run once per CVE.
+	member := shared.NewID()
+	if _, err := app.ExecContext(ctx, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
+		SELECT $2::uuid, $1::uuid, md5($1::text || 'a' || g)::uuid, 'secondary' FROM generate_series(1, $3::int) g`,
+		tenant.String(), member.String(), cveListBudgetAssets/10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.ExecContext(ctx, `ANALYZE user_accessible_assets`); err != nil {
+		t.Fatal(err)
+	}
+	f := vulnerability.NewVulnerabilityFilter()
+	f.CatalogView, f.ViewerTenantID = true, &tenant
+	f.ViewerScope = &shared.DataScope{TenantID: tenant, UserID: member}
+	st := time.Now()
+	res, err := NewVulnerabilityRepository(&DB{DB: app}).List(shared.WithFindingViewer(ctx, shared.FindingViewer{UserID: member}),
+		f, vulnerability.NewVulnerabilityListOptions(), pagination.New(1, 20))
+	if err != nil || len(res.Data) == 0 {
+		t.Fatalf("catalog list of a limited member: %d rows, %v", len(res.Data), err)
+	}
+	if took := time.Since(st); took > budget {
+		t.Errorf("the catalog list of a limited member took %v, over %v", took, budget)
+	} else {
+		t.Logf("the catalog list of a limited member took %v", took)
+	}
 }
 
 func containsPlaceholder(q string, n int) bool {
