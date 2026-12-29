@@ -247,6 +247,22 @@ func AssigneeScopeSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, f
 		assetExpr, first, first+1, assigneeExpr, first, NotHiddenSQL(assetExpr, first, first+1)), args
 }
 
+// AssigneeScopeSetSQL is AssigneeScopeSQL for a read that goes through all of
+// a tenant's findings once, to collect something from them: the same rows,
+// with the scope rows hashed instead of read into an array. As a filter the
+// array is searched from its start for every finding, which takes seconds for
+// a person who sees thousands of assets. A read of few findings by an index
+// uses AssigneeScopeSQL.
+func AssigneeScopeSetSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, first int) (string, []any) {
+	cond, args := ScopeSQL(assetExpr, scope, first)
+	if scope.Unrestricted || assigneeExpr == "" {
+		return cond, args
+	}
+	return fmt.Sprintf(
+		"((%s IN (SELECT uaa.asset_id FROM user_accessible_assets uaa WHERE uaa.user_id = $%d AND uaa.tenant_id = $%d) OR %s = $%d) AND %s)",
+		assetExpr, first, first+1, assigneeExpr, first, NotHiddenSQL(assetExpr, first, first+1)), args
+}
+
 // HiddenAssetWhere is the condition "asset ph is hidden from user $userArg
 // in tenant $tenantArg" (RFC-065 §15.3), for a query that binds ph
 // ("FROM assets ph WHERE ..."): the asset is program-only, linked to a

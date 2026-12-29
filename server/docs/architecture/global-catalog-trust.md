@@ -57,7 +57,10 @@ others see. A hostile or compromised sensor, or just a buggy one, could:
   its filters) and `/{id}` show the caller's own CVEs, those of findings it
   may see: the organization from the authenticated principal, the data scope
   and the pentest member rule (`VulnerabilityFilter.CatalogView`). A finding
-  not linked to its row yet counts by its CVE id. `/cve/{cveId}` answers any
+  not linked to its row yet counts by its CVE id. The list reads those findings
+  once per request and the catalog rows by key, so its time follows the
+  caller's findings, not the size of the catalog
+  (`TestVulnerabilityListBudget_DB`). `/cve/{cveId}` answers any
   CVE the public feeds know: from the row when the caller has such a finding,
   otherwise from the feeds alone (`GetFeedRecord`: `cve_records`,
   `kev_catalog`, `epss_scores`) with an empty `id` and an empty list of
