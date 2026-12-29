@@ -15,6 +15,24 @@ sign-in page offers no **Allow** and names whom to ask. An application connected
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add
 the skills. The page says which applications we have tried.
 
+### Reading only, or also commenting and reporting
+
+The command for Claude Code asks for two things: to read, and to comment, report fixes and file requests (a false positive or
+an accepted risk, which another person decides). The sign-in page shows both, and you allow it or not. For
+reading only, name `mcp:read` alone. Where your organization allows reading only, the connection reads.
+
+An application whose settings name nothing asks for reading only, and shows no tool that changes something. This is also true
+for Claude Code when it was added with an earlier command of this page. To change that, remove the connection and add it again:
+
+```sh
+claude mcp logout openctem
+claude mcp remove --scope user openctem
+claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
+claude mcp login openctem
+```
+
+The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:work`.
+
 ### Does it need a public address?
 
 It depends on where the application calls from. The browser you sign in with does not decide it.
@@ -102,6 +120,6 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
 | It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
-| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. To allow more, disconnect and sign in again |
+| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [Reading only, or also commenting and reporting](#reading-only-or-also-commenting-and-reporting) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

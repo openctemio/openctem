@@ -615,7 +615,7 @@ type RunStats struct {
 	Updated    int `json:"updated"`
 	Expired    int `json:"expired"`
 	Surfaced   int `json:"surfaced"`
-	Held       int `json:"held"` // dismissed and not materially changed
+	Held       int `json:"held"` // dismissed and not materially changed, or already open from another generator
 	Woken      int `json:"woken"`
 	AutoJoined int `json:"auto_joined"`
 }
@@ -639,7 +639,9 @@ type SuggestionRepository interface {
 	Candidates(ctx context.Context, tenantID shared.ID) ([]Candidate, error)
 	AcceptedActions(ctx context.Context, tenantID shared.ID, keys []string) (map[string]AcceptedAction, error)
 	Exclusions(ctx context.Context, tenantID shared.ID) (map[string]map[shared.ID]bool, error)
-	ApplyRun(ctx context.Context, tenantID shared.ID, ss []Suggestion, now time.Time) (RunStats, error)
+	// ApplyRun stores a run of one generator (algorithm); the open
+	// suggestions of other generators are left as they are.
+	ApplyRun(ctx context.Context, tenantID shared.ID, algorithm string, ss []Suggestion, now time.Time) (RunStats, error)
 	RunInfo(ctx context.Context, tenantID shared.ID) (lastRun, lastDigest *time.Time, err error)
 	SurfacedSince(ctx context.Context, tenantID shared.ID, since time.Time) (int, error)
 	MarkDigest(ctx context.Context, tenantID shared.ID, at time.Time) error

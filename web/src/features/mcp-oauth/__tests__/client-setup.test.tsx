@@ -14,6 +14,7 @@ import {
   TRIED_VERSIONS,
   type ApplicationId,
 } from '../lib/client-setup'
+import { buildSnippets } from '../lib/client-snippets'
 
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -91,6 +92,38 @@ describe('the steps are those of the README of the skills', () => {
   it('names the skills of the package', () => {
     const manifest = JSON.parse(readFileSync(path.join(skillsDir, 'manifest.json'), 'utf8'))
     expect(manifest.skills.map((s: { name: string }) => s.name).sort()).toEqual([...SKILL_NAMES])
+  })
+})
+
+describe('Claude Code asks for reading and everyday work', () => {
+  const oauthOf = (commands: string) => {
+    const [, settings] = commands.match(/add-json .*?openctem '([^']+)'/) ?? []
+    return JSON.parse(settings ?? '{}')
+  }
+
+  it('names the two scopes, because it asks only for what is named or advertised', () => {
+    const { connect } = buildSetup(URL_HERE)['claude-code']
+    expect(oauthOf(connect!)).toEqual({
+      type: 'http',
+      url: URL_HERE,
+      oauth: { scopes: 'mcp:read mcp:work' },
+    })
+    expect(connect).not.toContain('mcp:write')
+  })
+
+  it('does so too through an SSH connection, with the fixed port', () => {
+    expect(oauthOf(buildSnippets(URL_HERE).sshForward)).toEqual({
+      type: 'http',
+      url: URL_HERE,
+      oauth: { callbackPort: 33418, scopes: 'mcp:read mcp:work' },
+    })
+  })
+
+  it('says that the person allows it or not on the sign-in page', () => {
+    show()
+    expect(
+      screen.getByText(/it shows what the application may do, and you allow it or not/)
+    ).toBeInTheDocument()
   })
 })
 

@@ -286,7 +286,9 @@ second row of pills. The list has no metric strip: its numbers are the
 quick-view counts and the facet counts.
 
 Filters are chips in one row under the toolbar: what the default list hides
-(names awaiting review and names marked not ours, with Show), then every
+(names awaiting review and names marked not ours, with Show; the chip
+states the rule without a figure, because the list's answer does not carry one
+and a difference of totals is not that number), then every
 active filter as "Field is value" with a remove button, then Add filter. Add
 filter lists the facet registry (`web/src/features/assets/lib/inventory-facets.ts`)
 by group, searchable, and a picked facet opens its own editor, which applies

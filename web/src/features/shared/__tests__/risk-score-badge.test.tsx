@@ -107,6 +107,10 @@ describe('a risk score of 0', () => {
   })
 
   it('counts the members of a group that were never scanned', async () => {
+    // Findings nobody counted: not even a full scan makes the 0 good news.
+    expect(groupRiskScan({ assetCount: 5, neverScanned: 0, findingCount: null })).toEqual({
+      kind: 'uncounted',
+    })
     expect(groupRiskScan({ assetCount: 5, neverScanned: 5 })).toEqual({ kind: 'never' })
     expect(groupRiskScan({ assetCount: 5, neverScanned: 0 })).toEqual({ kind: 'allScanned' })
     expect(groupRiskScan({ assetCount: 5 })).toEqual({ kind: 'unknown' })

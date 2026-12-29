@@ -4,6 +4,8 @@
  * usual steps per application are in client-setup.ts.
  */
 
+import { claudeCodeSettings } from './client-setup'
+
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
 
@@ -49,7 +51,7 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
     deviceBridgeJson: json({ mcpServers: { [SERVER]: { command: 'npx', args: bridgeArgs } } }),
     sshForward: [
       `ssh -L ${CALLBACK_PORT}:127.0.0.1:${CALLBACK_PORT} you@your-server`,
-      `claude mcp add --transport http --callback-port ${CALLBACK_PORT} ${SERVER} ${url}`,
+      `claude mcp add-json ${SERVER} ${claudeCodeSettings(url, { callbackPort: CALLBACK_PORT })}`,
       `claude mcp login ${SERVER}`,
     ].join('\n'),
   }

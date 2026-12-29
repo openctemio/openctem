@@ -77,6 +77,19 @@ export interface SetupCode {
   removeConnection?: string
 }
 
+/**
+ * What an application asks for when its settings can name it: reading, and
+ * commenting, reporting fixes and filing requests. Without it an application
+ * asks for the advertised scopes, which only read. The person and the
+ * organization decide what of it is given.
+ */
+export const ASKED_SCOPES = ['mcp:read', 'mcp:work'] as const
+
+/** The settings of Claude Code for the endpoint, quoted for a shell. */
+export function claudeCodeSettings(url: string, oauth: { callbackPort?: number } = {}): string {
+  return `'${JSON.stringify({ type: 'http', url, oauth: { ...oauth, scopes: ASKED_SCOPES.join(' ') } })}'`
+}
+
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
 /** The code of every application for the MCP endpoint at url. */
@@ -86,7 +99,7 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
   return {
     'claude-code': {
       connect: lines(
-        `claude mcp add --transport http --scope user openctem ${url}`,
+        `claude mcp add-json --scope user openctem ${claudeCodeSettings(url)}`,
         'claude mcp login openctem'
       ),
       skills: lines('claude plugin marketplace add ./', 'claude plugin install openctem@openctem'),
