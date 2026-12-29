@@ -228,8 +228,29 @@ func TestManager_JobOfAKilledServerRunsWithTheNextStart(t *testing.T) {
 	})
 }
 
+// A lease left by v0.37.0 that ends in 5 to 10 minutes is too short to be taken
+// over at once: the start-up run waits until it has ended.
+func TestManager_StartWaitsForAShortLeftoverLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newClockLeases()
+		_, _, _ = store.TryAcquire(context.Background(), "controller:daily", "server-a", 8*time.Minute)
+		j := &job{exclusive: true}
+		m, end := startServer(t, store, "server-b", logger.NewNop(), j)
+		defer end()
+		pass(8*time.Minute - time.Second)
+		if runs, _, _, _ := j.state(); runs != 0 {
+			t.Errorf("ran %d times while the lease was held", runs)
+		}
+		pass(time.Minute + 2*time.Second)
+		if runs, _, _, _ := j.state(); runs != 1 {
+			t.Errorf("ran %d times after the lease had ended, want 1", runs)
+		}
+		_ = m.Stop()
+	})
+}
+
 // A run longer than the lease keeps it by renewing it, and the server that
-// waits gives up after a little more than one lease.
+// waits gives up after a while.
 func TestManager_LongRunKeepsItsLease(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := newClockLeases()

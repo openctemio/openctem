@@ -24,6 +24,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/controllerlease"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -83,10 +84,13 @@ type Exclusive interface {
 }
 
 // startRetry and startWait are how often and for how long the run at the start
-// of the server tries again to get a lease another server holds.
+// of the server tries again to get a lease another server holds. The lease of a
+// killed server ends within ControllerTTL. One left by v0.37.0 or earlier can
+// end up to shared.ClockTolerance later than that without being taken over at
+// once, so the wait covers both.
 const (
 	startRetry = time.Minute
-	startWait  = controllerlease.ControllerTTL + startRetry
+	startWait  = controllerlease.ControllerTTL + shared.ClockTolerance + startRetry
 )
 
 // Manager manages multiple controllers, running them in parallel goroutines.
@@ -254,7 +258,8 @@ func (m *Manager) runController(ctx context.Context, c Controller) {
 
 // firstRun runs c at the start of the server. When another server holds c's
 // lease, that server may have been killed: firstRun tries again every
-// startRetry until it gets the lease, for a little longer than a lease lives,
+// startRetry until it gets the lease, for a little longer than such a lease can
+// last (startWait),
 // instead of leaving the job to the next tick, up to a day later. Later ticks
 // do not wait, so servers do not repeat a job one after another.
 func (m *Manager) firstRun(ctx context.Context, c Controller) {

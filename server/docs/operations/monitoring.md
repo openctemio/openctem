@@ -345,8 +345,10 @@ controller waits for its lease, held by another server
 ```
 
 `name` is the job and `holder` the server that had it (host, process id and a
-random part). The job starts by itself within 6 minutes. With several servers the
-same line is normal at a start: another server is running the job.
+random part). The job starts by itself within 6 minutes; only at the first start
+after the upgrade from v0.37.0 or earlier it can take up to 11. With several
+servers the same line is normal at a start: another server is running the job.
+After 11 minutes the server stops waiting, and the job runs at its interval.
 
 `controller lease ends without a renewal; stopping this run` means that the
 server could not reach the database for about 5 minutes. The run was ended, since

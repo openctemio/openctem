@@ -499,11 +499,12 @@ API transaction ──(state change + INSERT domain_events, same tx)──► do
 - **Lease of a background controller** (`controller:<name>`): it lives 5 minutes
   at most, however long a run may take, and is renewed every third of that.
   - A holder that could not renew cancels its own run 10 seconds before its
-    lease ends, also when the database does not answer, since another server may take
-    the job from then on. After a failed renewal it tries again sooner.
+    lease ends, also when the database does not answer, since another server may
+    take the job from then on. After a failed renewal it tries again sooner.
   - The run at the start of a server does not give up when the lease is taken:
-    the holder may have been killed. It tries again every minute for 6 minutes,
-    then falls back to the interval. Later ticks skip as before. Servers started
+    the holder may have been killed. It tries again every minute, so the job of
+    a killed server starts within 6 minutes. It gives up after 11 minutes (the
+    lease, the clock tolerance and one more try) and falls back to the interval. Later ticks skip as before. Servers started
     together each do their start-up run, one after another; from the next tick on
     the job runs once per interval, because ticks count from the start of the
     server.
@@ -515,7 +516,8 @@ API transaction ──(state change + INSERT domain_events, same tx)──► do
   - Up to v0.37.0 this lease lasted a whole interval, up to 24 hours, and a
     killed server left it behind. A `controller:` lease that ends more than
     10 minutes from now (5 minutes and the clock tolerance) is taken over at
-    once and its epoch raised.
+    once and its epoch raised. One that ends sooner is waited for, so directly
+    after the upgrade a job can take up to 11 minutes to start.
   - **v0.37.0 beside a newer server is not supported: stop all old servers
     first.** The newer server takes the lease of a job the old one is running,
     so the job runs twice at once. The old server notices at its next renewal,
