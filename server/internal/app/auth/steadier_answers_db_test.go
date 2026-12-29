@@ -159,6 +159,20 @@ func TestRefusedSignIn_RightPassword_DB(t *testing.T) {
 	}
 }
 
+type everyoneIsBreakGlass struct{}
+
+func (everyoneIsBreakGlass) IsBreakGlass(context.Context, shared.ID) bool { return true }
+
+// A refusal decided after the password was right waits as well.
+func TestRefusedSignIn_AfterTheCheck_DB(t *testing.T) {
+	h := newSteadyHarness(t)
+	h.svc.breakGlassGate = everyoneIsBreakGlass{}
+	u := h.account()
+	h.take()
+	h.refuse(u, rightPassword)
+	h.steady("refused after the check", h.take())
+}
+
 // The try is counted before the answer waits: the next one meets the new count.
 func TestRefusedSignIn_CountedBeforeTheWait_DB(t *testing.T) {
 	h := newSteadyHarness(t)
