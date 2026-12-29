@@ -67,8 +67,8 @@ to edit groups.
 
 ## Interface
 
-- The unit in the group form: "Only an owner or an administrator can change the business
-  unit."
+- The unit in the group form: "You need the permission to manage
+  priority rules to change this."
 
 ## Out of scope
 

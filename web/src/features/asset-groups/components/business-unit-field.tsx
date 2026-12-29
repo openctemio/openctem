@@ -47,7 +47,7 @@ export function BusinessUnitField({
         <p id={`${id}-locked`} className="text-xs text-muted-foreground">
           {t(
             'assets.groups.bu.locked',
-            'Only an owner or an administrator can change the business unit.'
+            'You need the permission to manage priority rules to change this.'
           )}
         </p>
       </div>

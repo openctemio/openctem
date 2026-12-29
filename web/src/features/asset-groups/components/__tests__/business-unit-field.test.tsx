@@ -22,7 +22,7 @@ describe('the business unit of a group', () => {
     render(<BusinessUnitField id="bu" value="" onChange={onChange} />)
     fireEvent.click(screen.getByText('Retail'))
     expect(onChange).toHaveBeenCalledWith('Retail')
-    expect(screen.queryByText(/Only an owner or an administrator/)).toBeNull()
+    expect(screen.queryByText(/You need the permission to manage priority rules/)).toBeNull()
   })
 
   it('is only shown to anybody else, with the reason', () => {
@@ -31,6 +31,6 @@ describe('the business unit of a group', () => {
     const field = screen.getByRole('textbox')
     expect(field).toHaveValue('Retail')
     expect(field).toHaveAttribute('readonly')
-    expect(field).toHaveAccessibleDescription(/Only an owner or an administrator/)
+    expect(field).toHaveAccessibleDescription(/You need the permission to manage priority rules/)
   })
 })
