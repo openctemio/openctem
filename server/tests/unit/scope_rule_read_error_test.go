@@ -304,7 +304,7 @@ func TestScopeRuleHandler_UnfinishedIsNoSuccess(t *testing.T) {
 	router.Put("/groups/{groupId}/scope-rules/{ruleId}", h.UpdateScopeRule)
 	router.Post("/groups/{groupId}/scope-rules/reconcile", h.ReconcileGroup)
 	call := func(method, path, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/groups/"+team.String()+"/scope-rules/"+path, strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), method, "/groups/"+team.String()+"/scope-rules/"+path, strings.NewReader(body))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, tenant.String())))
 		return w
