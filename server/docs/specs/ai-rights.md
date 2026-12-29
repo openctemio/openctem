@@ -94,7 +94,8 @@ For whoever changes it with `ai_access:manage` and is no owner or administrator:
 ## Interface
 
 - 403 codes: `AI_LOOSENING_ADMIN`, `AI_ACCESS_LEVEL_TOO_HIGH`, `AI_ACCESS_NOT_ALLOWED`.
-- `GET /organization/settings/ai/access` gets `can_give_findings` for people, `missing_from_list`, and `may` (the highest level the caller may give).
+- `GET /organization/settings/ai/access` gets `can_give_findings` and `roles` for people, `missing_from_list`, and `may` (the highest level the caller may give).
+- `GET /organization/settings/ai/access/not-listed` (`ai_access:manage`): who could give findings to AI by their role and is not listed; with `role`, who holds this role and is not listed, and how many hold it.
 - Words: "Give findings to AI", "See AI work and its cost", "Give work to their own AI app", "Read AI knowledge", "Add and approve AI knowledge", "See AI settings", "Pause AI and lower its limits", "Choose who can use AI", "See and end people's AI connections".
 
 ## Out of scope

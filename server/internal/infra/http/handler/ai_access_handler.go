@@ -147,6 +147,18 @@ type AIAccessEntry struct {
 	// CanGiveFindings: the role of the person lets them give findings to AI. On the
 	// list only; left out for a group, where it depends on the person.
 	CanGiveFindings *bool `json:"can_give_findings,omitempty"`
+	// Roles are the roles of the person, those through a group included. On the
+	// list only.
+	Roles []AIAccessRole `json:"roles,omitempty"`
+}
+
+// AIAccessRole names a role of a person.
+type AIAccessRole struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+	// System: a built-in role.
+	System bool `json:"is_system"`
 }
 
 // AIAccessList is a page of the list.
@@ -232,6 +244,9 @@ func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
 		it := aiAccessEntry(e)
 		if e.Subject.Kind == aiaccess.KindPerson {
 			it.CanGiveFindings = &e.GivesFindings
+			for _, held := range e.Roles {
+				it.Roles = append(it.Roles, AIAccessRole{ID: held.ID.String(), Name: held.Name, Slug: held.Slug, System: held.System})
+			}
 		}
 		out.Data = append(out.Data, it)
 	}
@@ -321,7 +336,7 @@ type AIAccessRecentUsers struct {
 	Data []AIAccessRecentUser `json:"data"`
 }
 
-// AIAccessRecentUser is one of them.
+// AIAccessRecentUser is a person who can be put on the list.
 type AIAccessRecentUser struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -352,6 +367,56 @@ func (h *AIAccessHandler) RecentUsers(w http.ResponseWriter, r *http.Request) {
 	out := AIAccessRecentUsers{Data: make([]AIAccessRecentUser, len(people))}
 	for i, p := range people {
 		out.Data[i] = AIAccessRecentUser{ID: p.Subject.ID.String(), Name: p.Name, Email: p.Email, Avatar: p.Avatar}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// AIAccessNotListed is who is not on the list of who can use AI. Data holds the
+// first 1,000 by name.
+type AIAccessNotListed struct {
+	Data  []AIAccessRecentUser `json:"data"`
+	Total int                  `json:"total"`
+	// Holders is how many people hold the role that was asked for.
+	Holders *int `json:"holders,omitempty"`
+}
+
+// NotListed handles GET /api/v1/organization/settings/ai/access/not-listed
+// @Summary      List who is missing on the list of who can use AI
+// @Description  The members whose role lets them give findings to AI and who are not on the list, by name. With role, everybody who holds this role and is not on the list, and how many hold it. Needs ai_access:manage.
+// @Tags         AI Settings
+// @Produce      json
+// @Security     BearerAuth
+// @Param        role  query  string  false  "Only people who hold this role (its id)"
+// @Success      200  {object}  AIAccessNotListed
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Router       /organization/settings/ai/access/not-listed [get]
+func (h *AIAccessHandler) NotListed(w http.ResponseWriter, r *http.Request) {
+	var role *shared.ID
+	if v := r.URL.Query().Get("role"); v != "" {
+		id, err := shared.IDFromString(v)
+		if err != nil {
+			apierror.BadRequest("Invalid role").WriteJSON(w)
+			return
+		}
+		role = &id
+	}
+	tenant, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	found, err := h.svc.NotListed(r.Context(), tenant, role)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessNotListed{Data: make([]AIAccessRecentUser, len(found.People)), Total: found.Total}
+	for i, p := range found.People {
+		out.Data[i] = AIAccessRecentUser{ID: p.Subject.ID.String(), Name: p.Name, Email: p.Email, Avatar: p.Avatar}
+	}
+	if role != nil {
+		out.Holders = &found.Holders
 	}
 	writeJSON(w, http.StatusOK, out)
 }

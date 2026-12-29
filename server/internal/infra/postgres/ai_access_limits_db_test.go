@@ -133,3 +133,60 @@ func TestAIAccess_WhoGivesFindings_DB(t *testing.T) {
 	}
 	require.Equal(t, map[string]bool{"An": true, "Viewer": false, "Bosses": false}, got)
 }
+
+// Who is missing on the list, in all and of one role, and the roles of who is on
+// it. Nobody who may not act now, no service account, nobody of another
+// organization.
+func TestAIAccess_NotListed_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	an, binh, viewer, boss, off := f.person(f.tenant, "An"), f.person(f.tenant, "binh"), f.person(f.tenant, "Viewer"), f.person(f.tenant, "Boss"), f.person(f.tenant, "Off")
+	stranger := f.person(f.other, "Stranger")
+	f.exec(`UPDATE user_roles SET role_id = $2 WHERE user_id = $1`, viewer.String(), role.ViewerRoleID.String())
+	f.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1 AND tenant_id = $2`, off.String(), f.tenant.String())
+	f.makeAdmin(boss)
+	names := func(tenant shared.ID, of *shared.ID) (out []string, n aiaccess.NotListed) {
+		t.Helper()
+		n, err := f.repo.NotListed(ctx, tenant, of)
+		require.NoError(t, err)
+		for _, e := range n.People {
+			out = append(out, e.Name)
+			require.NotEmpty(t, e.Email)
+		}
+		require.Equal(t, len(out), n.Total)
+		return out, n
+	}
+	member, view := role.MemberRoleID, role.ViewerRoleID
+	got, _ := names(f.tenant, nil)
+	require.Equal(t, []string{"An", "binh", "Boss"}, got, "by name; the viewer's role gives no findings")
+	got, n := names(f.tenant, &member)
+	require.Equal(t, []string{"An", "binh", "Boss"}, got)
+	require.Equal(t, 3, n.Holders)
+
+	f.set(aiaccess.Use, aiaccess.Person(an), aiaccess.Group(f.group(f.tenant, "Night", binh)))
+	got, _ = names(f.tenant, nil)
+	require.Equal(t, []string{"Boss"}, got, "through a group counts as listed")
+	got, n = names(f.tenant, &member)
+	require.Equal(t, []string{"Boss"}, got)
+	require.Equal(t, 3, n.Holders)
+	got, n = names(f.tenant, &view)
+	require.Equal(t, []string{"Viewer"}, got, "a role asked for counts everybody who holds it")
+	require.Equal(t, 1, n.Holders)
+
+	// Another organization sees its own people only, also for a role of this one.
+	got, _ = names(f.other, nil)
+	require.Equal(t, []string{"Stranger"}, got)
+	custom := shared.NewID()
+	f.exec(`INSERT INTO roles (id, tenant_id, slug, name) VALUES ($1::uuid, $2, $1::text, 'SOC analyst')`, custom.String(), f.tenant.String())
+	f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, an.String(), f.tenant.String(), custom.String())
+	got, n = names(f.other, &custom)
+	require.Empty(t, got)
+	require.Zero(t, n.Holders)
+	_ = stranger
+
+	page, err := f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 10, Kind: aiaccess.KindPerson})
+	require.NoError(t, err)
+	require.Len(t, page.Entries, 1)
+	require.Equal(t, []aiaccess.Role{{ID: role.MemberRoleID, Name: "Member", Slug: "member", System: true},
+		{ID: custom, Name: "SOC analyst", Slug: custom.String()}}, page.Entries[0].Roles, "not the entry on the list itself")
+}

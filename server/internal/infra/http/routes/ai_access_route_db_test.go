@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/tools/lint/openapicontract"
@@ -178,6 +179,22 @@ func TestAIAccessRoutes_DB(t *testing.T) {
 	require.Equal(t, []string{owner.id, member.id}, lately(admin), "the last first; not who used it long ago")
 	require.Empty(t, lately(stranger))
 	h.expect(member, http.MethodGet, recent, "", http.StatusForbidden)
+
+	// Who is missing, of the organization of the caller only.
+	const missing = settings + "/not-listed"
+	notListed := func(u policyUser, query string) (out handler.AIAccessNotListed) {
+		t.Helper()
+		require.NoError(t, json.Unmarshal([]byte(h.expect(u, http.MethodGet, missing+query, "", http.StatusOK)), &out))
+		return out
+	}
+	require.Equal(t, 3, notListed(admin, "").Total)
+	require.Nil(t, notListed(admin, "").Holders)
+	require.Equal(t, 1, notListed(stranger, "").Total)
+	ofRole := notListed(admin, "?role="+role.MemberRoleID.String())
+	require.Equal(t, 1, *ofRole.Holders)
+	require.Equal(t, []string{member.id}, []string{ofRole.Data[0].ID})
+	h.expect(member, http.MethodGet, missing, "", http.StatusForbidden)
+	h.expect(admin, http.MethodGet, missing+"?role=x", "", http.StatusBadRequest)
 
 	// Who may not: a member, on the list or not, and another organization, which
 	// cannot name people of this one either.

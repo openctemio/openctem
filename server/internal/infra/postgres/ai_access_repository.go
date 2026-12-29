@@ -130,16 +130,22 @@ const aiMayGiveFindingsSQL = `(EXISTS (SELECT 1 FROM v_user_effective_role ver
 	OR EXISTS (SELECT 1 FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
 		WHERE v.tenant_id = $1 AND v.user_id = %[1]s AND rp.permission_id = 'ai_triage:trigger'))`
 
-// aiAccessMissingSQL counts the people whose role lets them give findings to AI
-// and who are not on the list.
+// aiAccessActingSQL is the people of the tenant $1 who may act now.
+const aiAccessActingSQL = `
+	FROM tenant_members m JOIN users u ON u.id = m.user_id AND u.status = 'active' AND u.kind <> 'service'
+	WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())`
+
+// aiAccessMissingSQL narrows them to those whose role lets them give findings to
+// AI, or who hold a role, and who are not on the list.
 //
-//nolint:gochecknoglobals // a statement put together once
-var aiAccessMissingSQL = `
-	SELECT count(*) FROM tenant_members m JOIN users u ON u.id = m.user_id AND u.status = 'active' AND u.kind <> 'service'
-	WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
-	  AND ` + fmt.Sprintf(aiMayGiveFindingsSQL, "m.user_id") + `
-	  AND NOT EXISTS (SELECT 1 FROM v_user_role_grants l JOIN roles ro ON ro.id = l.role_id AND ro.ai_level IS NOT NULL
-	                  WHERE l.tenant_id = $1 AND l.user_id = m.user_id)`
+//nolint:gochecknoglobals // statements put together once
+var (
+	aiHoldsRoleSQL = ` AND EXISTS (SELECT 1 FROM v_user_role_grants h
+		WHERE h.tenant_id = $1 AND h.user_id = m.user_id AND h.role_id = $2)`
+	aiNotListedSQL = ` AND NOT EXISTS (SELECT 1 FROM v_user_role_grants l JOIN roles ro ON ro.id = l.role_id AND ro.ai_level IS NOT NULL
+		WHERE l.tenant_id = $1 AND l.user_id = m.user_id)`
+	aiAccessMissingSQL = aiAccessActingSQL + ` AND ` + fmt.Sprintf(aiMayGiveFindingsSQL, "m.user_id") + aiNotListedSQL
+)
 
 func aiAccessArgs(tenant shared.ID, f aiaccess.Filter) []any {
 	words := ""
@@ -159,7 +165,7 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 	if err := r.db.QueryRowContext(ctx, aiAccessPeopleSQL, tenant.String()).Scan(&page.People); err != nil {
 		return aiaccess.Page{}, fmt.Errorf("count the people who can use AI: %w", err)
 	}
-	if err := r.db.QueryRowContext(ctx, aiAccessMissingSQL, tenant.String()).Scan(&page.Missing); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*)`+aiAccessMissingSQL, tenant.String()).Scan(&page.Missing); err != nil {
 		return aiaccess.Page{}, fmt.Errorf("count who is missing on the list: %w", err)
 	}
 	if page.Total == 0 {
@@ -198,6 +204,9 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 	}
 	if err := rows.Err(); err != nil {
 		return aiaccess.Page{}, fmt.Errorf("read who can use AI: %w", err)
+	}
+	if err := r.addRoles(ctx, tenant, page.Entries, at); err != nil {
+		return aiaccess.Page{}, err
 	}
 	return page, r.addWays(ctx, tenant, page.Entries, at)
 }
@@ -340,6 +349,76 @@ func (r *AIAccessRepository) addWays(ctx context.Context, tenant shared.ID, entr
 		entries[at[uid]].Through = append(entries[at[uid]].Through, w)
 	}
 	return rows.Err()
+}
+
+// addRoles adds the roles of the people of a page.
+func (r *AIAccessRepository) addRoles(ctx context.Context, tenant shared.ID, entries []aiaccess.Entry, at map[shared.ID]int) error {
+	if len(at) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(at))
+	for id := range at {
+		ids = append(ids, id.String())
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT v.user_id, ro.id, ro.name, ro.slug, ro.is_system
+		FROM v_user_role_grants v
+		JOIN roles ro ON ro.id = v.role_id AND ro.ai_level IS NULL
+		WHERE v.tenant_id = $1 AND v.user_id = ANY($2::uuid[])
+		ORDER BY ro.name, ro.id`, tenant.String(), pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("list the roles of who can use AI: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var user, id string
+		var held aiaccess.Role
+		if err := rows.Scan(&user, &id, &held.Name, &held.Slug, &held.System); err != nil {
+			return fmt.Errorf("read the roles of who can use AI: %w", err)
+		}
+		uid, err := shared.IDFromString(user)
+		if err != nil {
+			return fmt.Errorf("read the roles of who can use AI: %w", err)
+		}
+		if held.ID, err = shared.IDFromString(id); err != nil {
+			return fmt.Errorf("read the roles of who can use AI: %w", err)
+		}
+		entries[at[uid]].Roles = append(entries[at[uid]].Roles, held)
+	}
+	return rows.Err()
+}
+
+// NotListed implements aiaccess.Repository.
+func (r *AIAccessRepository) NotListed(ctx context.Context, tenant shared.ID, role *shared.ID) (aiaccess.NotListed, error) {
+	var out aiaccess.NotListed
+	from, args := aiAccessMissingSQL, []any{tenant.String()}
+	if role != nil {
+		args = append(args, role.String())
+		from = aiAccessActingSQL + aiHoldsRoleSQL + aiNotListedSQL
+		if err := r.db.QueryRowContext(ctx, `SELECT count(*)`+aiAccessActingSQL+aiHoldsRoleSQL, args...).Scan(&out.Holders); err != nil {
+			return aiaccess.NotListed{}, fmt.Errorf("count who holds a role: %w", err)
+		}
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT u.id, u.name, u.email, COALESCE(u.avatar_url, ''), m.kind = 'external', count(*) OVER ()`+from+
+		fmt.Sprintf(` ORDER BY lower(u.name), u.id LIMIT %d`, aiaccess.MaxAtOnce), args...)
+	if err != nil {
+		return aiaccess.NotListed{}, fmt.Errorf("list who is missing on the list: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		e := aiaccess.Entry{Active: true}
+		var id string
+		if err := rows.Scan(&id, &e.Name, &e.Email, &e.Avatar, &e.External, &out.Total); err != nil {
+			return aiaccess.NotListed{}, fmt.Errorf("read who is missing on the list: %w", err)
+		}
+		uid, err := shared.IDFromString(id)
+		if err != nil {
+			return aiaccess.NotListed{}, fmt.Errorf("read who is missing on the list: %w", err)
+		}
+		e.Subject = aiaccess.Person(uid)
+		out.People = append(out.People, e)
+	}
+	return out, rows.Err()
 }
 
 // Matching implements aiaccess.Repository.
