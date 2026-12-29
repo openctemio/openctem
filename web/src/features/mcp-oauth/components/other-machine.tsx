@@ -55,6 +55,7 @@ export function CheckMachine({
         <Answer says={<code>200</code>}>
           <Text>{t('mcp.machine.ready', 'That machine is ready. Choose Next.')}</Text>
         </Answer>
+        {/* i18n-ok: what curl prints */}
         <Answer says={<code>SSL certificate problem</code>}>
           {privateCA.length > 0 ? (
             <>
