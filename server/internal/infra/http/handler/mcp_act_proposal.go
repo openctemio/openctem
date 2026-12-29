@@ -174,8 +174,8 @@ func (h *MCPHandler) answerAgain(ctx context.Context, p *mcpoauthapp.Principal, 
 	case statusExpired:
 		return none(reasonExpired)
 	case string(mcpoauth.ConfirmationUsed):
-		var res ActResult
-		if err := json.Unmarshal(v.Result, &res); err != nil {
+		res, err := answerOf(v.Result, id)
+		if err != nil {
 			return toolErrorResult(mcpError{Code: mcpErrInternal, Message: mcpInternalText})
 		}
 		// The database keeps the answer with spaces.

@@ -76,6 +76,8 @@ type mcpError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// ran: the tool did its work, and only its answer cannot be given.
+	ran bool
 }
 
 // The fields of an error that a tool answers with.

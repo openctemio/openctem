@@ -138,8 +138,7 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 		return nil, err
 	}
 	v.Status = mcpoauth.ConfirmationUsed
-	res := h.runAct(ctx, r, v, tool)
-	v.Result, _ = json.Marshal(res)
+	h.runAct(ctx, r, v, tool)
 	return v, nil
 }
 
@@ -263,15 +262,18 @@ func (h *MCPHandler) pressStopped(r *http.Request, v *mcpoauthapp.ConfirmationVi
 	return err
 }
 
-// runAct runs the claimed change v and keeps its result.
-func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool) *ActResult {
+// runAct runs the claimed change v and keeps its result, in v too.
+func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool) {
 	ctx, cancel := context.WithTimeout(ctx, pressTimeout)
 	defer cancel()
 	var res *ActResult
 	if tool.carry == nil {
 		res = &ActResult{Outcome: outcomeDone}
 		text, terr := h.callTool(ctx, v.TenantID.String(), tool, v.Args)
-		if terr != nil {
+		switch {
+		case terr != nil && terr.ran:
+			text = nil // the change was made; only its answer cannot be given
+		case terr != nil:
 			res.Outcome, res.Code = outcomeFailed, terr.Code
 			text, _ = json.Marshal(map[string]any{fieldError: terr})
 		}
@@ -284,14 +286,13 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 			res = h.carryOut(ctx, v.TenantID.String(), tool, v.Args, items, v.ID.String())
 		}
 	}
-	h.keepResult(ctx, v.TenantID, v.ID, res)
+	v.Result = h.keepResult(ctx, v.TenantID, v.ID, res)
 	outcome := auditdom.ResultSuccess
 	if res.Outcome == outcomeFailed {
 		outcome = auditdom.ResultFailure
 	}
 	h.auditToolCall(r.WithContext(ctx), v.TenantID.String(), tool, v.Args, outcome, res.Outcome == outcomeFailed, len(res.Answer),
 		"confirmation_id", v.ID.String(), "outcome", res.Outcome)
-	return res
 }
 
 // carryOut makes the change for exactly items. A record the tool does not
@@ -377,18 +378,47 @@ func shownLeftOut(params map[string]any) ([]ChangeCount, error) {
 	return view.LeftOut, err
 }
 
-// keepResult stores what became of a change. It ran already, so a result that
-// cannot be stored is logged.
-func (h *MCPHandler) keepResult(ctx context.Context, tenantID, id shared.ID, res *ActResult) {
+// keepResult stores what became of a change and returns it. The change ran
+// already: a result that cannot be stored is stored without its answer and
+// its records, so that its outcome is known.
+func (h *MCPHandler) keepResult(ctx context.Context, tenantID, id shared.ID, res *ActResult) json.RawMessage {
 	ctx, cancel := afterAct(ctx)
 	defer cancel()
 	raw, err := json.Marshal(res)
 	if err == nil {
 		err = h.confirmer.SaveConfirmationResult(ctx, tenantID, id, raw)
 	}
+	if err == nil {
+		return raw
+	}
+	h.logger.Warn("mcp change: result stored without its answer", "confirmation_id", id.String(), "error", logger.SanitizeError(err))
+	raw, err = json.Marshal(ActResult{Outcome: res.Outcome, Code: res.Code, Counts: res.Counts})
+	if err == nil {
+		err = h.confirmer.SaveConfirmationResult(ctx, tenantID, id, raw)
+	}
 	if err != nil {
 		h.logger.Error("mcp change: result not stored", "confirmation_id", id.String(), "error", logger.SanitizeError(err))
 	}
+	return raw
+}
+
+// answerOf is what the application reads of the stored result raw of the
+// change id. A result kept without its answer says how the change ended.
+func answerOf(raw json.RawMessage, id string) (ActResult, error) {
+	var res ActResult
+	if err := json.Unmarshal(raw, &res); err != nil || len(res.Answer) > 0 {
+		return res, err
+	}
+	out := map[string]any{argStatus: res.Outcome, "change_id": id, answerNext: "The full answer was not kept. Read the records again to see what was done; do not repeat the change blindly."}
+	if len(res.Counts) > 0 {
+		out["counts"] = res.Counts
+	}
+	if res.Code != "" {
+		out[fieldCode] = res.Code
+	}
+	var err error
+	res.Answer, err = json.Marshal(out)
+	return res, err
 }
 
 // runChange runs a change that nobody has to confirm.

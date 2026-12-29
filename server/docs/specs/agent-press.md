@@ -23,7 +23,8 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - **R5.** The press names the version of the change that the person saw. An older version is refused, also from a second open page.
 - **R6.** Two presses at the same moment run it once. The act goes on when the browser is closed.
 - **R7.** Each record has its own result: done, asked (another person decides), left out or failed, with a reason code. The result and the
-  values before the change are kept for 30 days.
+  values before the change are kept for 30 days. An answer that cannot be kept, because it is too large or not valid, never hides that
+  the change was made: its outcome and counts are kept without it.
 - **R8.** A tool can require the sign-in of the organization's rule for critical acts (deleting for good) or for sensitive ones. A critical
   act passes both rules, so the stricter decides. A sign-in counts for the time that the rule gives it, by default ten minutes for
   critical acts: a second press within that time does not ask again. Where the rule is off, none is asked. The card says beforehand that

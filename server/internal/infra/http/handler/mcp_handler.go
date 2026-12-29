@@ -681,11 +681,11 @@ func (h *MCPHandler) execTool(ctx context.Context, tenantID string, tool *mcpToo
 	}
 	text, mErr := json.Marshal(result)
 	if mErr != nil {
-		return nil, &mcpError{Code: mcpErrInternal, Message: mcpInternalText, Retryable: true}
+		return nil, &mcpError{Code: mcpErrInternal, Message: mcpInternalText, Retryable: true, ran: true}
 	}
 	if len(text) > mcpMaxResultBytes {
 		h.logger.Warn("mcp result over cap", "tool", tool.Name, "size", len(text))
-		return text, &mcpError{Code: mcpErrResultTooLarge, Message: mcpResultTooLargeMessage}
+		return text, &mcpError{Code: mcpErrResultTooLarge, Message: mcpResultTooLargeMessage, ran: true}
 	}
 	return text, nil
 }

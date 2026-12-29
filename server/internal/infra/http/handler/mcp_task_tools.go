@@ -303,8 +303,8 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	case statusUnknown:
 		out[answerNext] = unknownOutcomeText
 	case string(mcpoauth.ConfirmationUsed):
-		var res ActResult
-		if err := json.Unmarshal(c.Result, &res); err != nil {
+		res, err := answerOf(c.Result, c.ID.String())
+		if err != nil {
 			return nil, err
 		}
 		var answer any
