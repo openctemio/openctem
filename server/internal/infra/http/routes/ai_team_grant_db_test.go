@@ -113,14 +113,13 @@ func TestAIAccessManager_Routes_DB(t *testing.T) {
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
 	h := newChangeAuditHarness(t)
-	saved := tenantPermissionChecker
-	tenantPermissionChecker = roleRepoChecker{h: h}
-	t.Cleanup(func() { tenantPermissionChecker = saved })
 	org := h.tenant()
 	admin, member := h.member(org, "admin"), h.member(org, "member")
 	blind, seeing := h.member(org, "viewer"), h.member(org, "viewer")
 	h.customRoleMember(blind, org, permission.AIAccessManage)
 	h.customRoleMember(seeing, org, permission.AIAccessManage, permission.MembersRead, permission.GroupsRead)
+	h.mintToken(&blind, org)
+	h.mintToken(&seeing, org)
 	const settings, own = "/api/v1/organization/settings/ai/access", "/api/v1/me/ai-access"
 	give := func(role string, who ...policyUser) string {
 		req := handler.AIAccessChangeRequest{Role: role}
@@ -177,12 +176,10 @@ func TestAIConnections_AddressOfOthers_DB(t *testing.T) {
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
 	h := newChangeAuditHarness(t)
-	saved := tenantPermissionChecker
-	tenantPermissionChecker = roleRepoChecker{h: h}
-	t.Cleanup(func() { tenantPermissionChecker = saved })
 	org := h.tenant()
 	owner, manager, member := h.member(org, "owner"), h.member(org, "viewer"), h.member(org, "member")
 	h.customRoleMember(manager, org, permission.AIConnectionsManage)
+	h.mintToken(&manager, org)
 	client := shared.NewID().String()
 	h.exec(`INSERT INTO mcp_oauth_clients (id, client_id, kind, tenant_id, name, redirect_uris)
 		VALUES ($1::uuid, 'client-' || $1::text, 'organization', $2, 'Desk', ARRAY['http://127.0.0.1:33418/callback'])`, client, org)
