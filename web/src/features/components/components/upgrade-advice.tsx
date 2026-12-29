@@ -22,14 +22,22 @@ export function UpgradeAdvice({ advice }: { advice?: Advice }) {
     result =
       open === 1
         ? t('components.upgrade.fixesOnly', 'fixes the open vulnerability')
-        : t('components.upgrade.fixesAll', 'fixes all {count} open vulnerabilities', {
-            count: open,
-          })
+        : t(
+            'components.upgrade.fixesAll',
+            'fixes all {count, plural, one {# open vulnerability} other {# open vulnerabilities}}',
+            {
+              count: open,
+            }
+          )
   } else if (advice.version) {
-    result = t('components.upgrade.fixesPart', 'fixes {fixes} of {count} open vulnerabilities', {
-      fixes,
-      count: open,
-    })
+    result = t(
+      'components.upgrade.fixesPart',
+      'fixes {fixes} of {count, plural, one {# open vulnerability} other {# open vulnerabilities}}',
+      {
+        fixes,
+        count: open,
+      }
+    )
   }
 
   const rest: string[] = []
@@ -46,7 +54,11 @@ export function UpgradeAdvice({ advice }: { advice?: Advice }) {
     rest.push(t('components.upgrade.noFixOne', '1 has no known fix'))
   } else if (advice.no_known_fix > 1) {
     rest.push(
-      t('components.upgrade.noFixMany', '{count} have no known fix', { count: advice.no_known_fix })
+      t(
+        'components.upgrade.noFixMany',
+        '{count, plural, one {# has} other {# have}} no known fix',
+        { count: advice.no_known_fix }
+      )
     )
   }
   if (advice.not_comparable > 0) {
