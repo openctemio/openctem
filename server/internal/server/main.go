@@ -356,6 +356,7 @@ func run() int {
 	// secret: their inbound deliveries are refused until one is set.
 	warnJiraIntegrationsWithoutSecret(ctx, db.DB, log)
 	warnAIAutomationsRefused(ctx, db.DB, log)
+	nameKeptAIChoices(ctx, services.TenantAI, log)
 	// Warn when the API connects as the owner of the audit tables: the
 	// database then cannot keep its credentials from changing audit history.
 	warnAPIRoleOwnsAuditLog(ctx, db.DB, log)
