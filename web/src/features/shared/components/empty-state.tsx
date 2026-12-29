@@ -177,7 +177,11 @@ function EmptyBlock({
       <p className="text-body font-medium text-balance">{title}</p>
       {description && <p className="text-body text-muted-foreground text-pretty">{description}</p>}
       {action && (
-        <OneFilledAction data-slot="empty-state-action" className={cn('mt-3', actionClassName)}>
+        // `empty:hidden`: an action hidden from this person (`Can`) leaves no gap.
+        <OneFilledAction
+          data-slot="empty-state-action"
+          className={cn('mt-3 empty:hidden', actionClassName)}
+        >
           {action}
         </OneFilledAction>
       )}

@@ -49,6 +49,14 @@ describe('EmptyState with the header action', () => {
   })
 })
 
+describe('EmptyState with an action the person may not take', () => {
+  it('leaves no gap where the hidden action was', () => {
+    const Hidden = () => null
+    const { container } = render(<EmptyState title="No credentials" action={<Hidden />} />)
+    expect(container.querySelector('[data-slot=empty-state-action]')).toHaveClass('empty:hidden')
+  })
+})
+
 describe('the way back from a record that is not there', () => {
   it('is the nearest level above the record that has a page', () => {
     expect(recordParentPath(`/settings/integrations/import-mappings/${ID}`)).toBe(
