@@ -320,3 +320,15 @@ func TestSAMLLogin_LeavingPage(t *testing.T) {
 		t.Fatal("a changed certificate kept the page away")
 	}
 }
+
+// Without a server secret there is no key: a key made from nothing would be
+// one that everybody can make.
+func TestLeavingKey_NoneWithoutASecret(t *testing.T) {
+	if k := LeavingKey(""); k != nil {
+		t.Errorf("a key of %d bytes without a secret", len(k))
+	}
+	a, b := LeavingKey("secret-a"), LeavingKey("secret-b")
+	if len(a) != 32 || string(a) == string(b) || string(a) == "secret-a" {
+		t.Error("the key must be derived from the secret")
+	}
+}

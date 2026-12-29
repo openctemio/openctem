@@ -50,8 +50,9 @@ const expectPage = async () => {
   expect(
     await screen.findByRole('heading', { level: 1, name: 'You are leaving OpenCTEM' })
   ).toBeInTheDocument()
+  // The name stands between isolates, so its direction ends with it.
   expect(
-    screen.getByText('acme chose this sign-in page. OpenCTEM does not run it.')
+    screen.getByText('\u2068acme\u2069 chose this sign-in page. OpenCTEM does not run it.')
   ).toBeInTheDocument()
   expect(screen.getByText('login.example.com')).toBeInTheDocument()
   expect(assign).not.toHaveBeenCalled()
@@ -104,6 +105,33 @@ describe('leaving for a sign-in page an organization entered', () => {
     await user.click(screen.getByRole('button', { name: 'Continue to login.example.com' }))
     await waitFor(() => expect(replace).toHaveBeenCalledWith('https://login.example.com/sso'))
     expect(post).toHaveBeenLastCalledWith(address, { confirmed: true })
+  })
+
+  it('keeps the sentence in order whatever the name holds', async () => {
+    // An override and closers that would leave a plain isolate early.
+    post.mockResolvedValueOnce({
+      leave: { organization: 'Acme\u2069\u202e\u2069 egap', host: 'login.example.com' },
+    })
+    render(<SamlLeavingPage connection="c1" />)
+    expect(
+      await screen.findByText(
+        '\u2068Acme egap\u2069 chose this sign-in page. OpenCTEM does not run it.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('goes back to the invitation the person came from, else to the sign-in page', async () => {
+    for (const [invitation, page] of [
+      [true, '/invitations'],
+      [false, '/login'],
+    ] as const) {
+      assign.mockReset()
+      post.mockResolvedValueOnce({ leave: LEAVE })
+      const { unmount } = render(<SamlLeavingPage connection="c1" invitation={invitation} />)
+      await userEvent.click(await screen.findByRole('button', { name: /^Back to/ }))
+      expect(assign).toHaveBeenCalledWith(page)
+      unmount()
+    }
   })
 
   it('names nobody when the API gives no name, whatever the address says', async () => {
