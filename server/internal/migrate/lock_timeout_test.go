@@ -381,7 +381,8 @@ func TestABusyTableIsWaitedForUntilTheTimeIsUp(t *testing.T) {
 	eq(t, "applied set", applied(t, db), []int64{1, 2})
 }
 
-// The defaults outlast a session of two minutes, and leave a server that still
+// The defaults outlast the longest time limit of the server's own statements
+// (15 minutes: a stopped server leaves its statement running), and leave a server that still
 // runs at least half of the time to use the table.
 func TestTheDefaultWaitOutlastsAReport(t *testing.T) {
 	r := &Runner{}
@@ -395,8 +396,8 @@ func TestTheDefaultWaitOutlastsAReport(t *testing.T) {
 		}
 		waited += pause
 	}
-	if waited < 3*time.Minute || waited > DefaultBusyTableWait+DefaultStatementLockTimeout {
-		t.Errorf("%d tries wait %s in all, want between 3 minutes and %s", tries, waited, DefaultBusyTableWait)
+	if waited <= 15*time.Minute || waited > DefaultBusyTableWait+DefaultStatementLockTimeout {
+		t.Errorf("%d tries wait %s in all, want between 15 minutes and %s", tries, waited, DefaultBusyTableWait)
 	}
 	if r.pause(20) < DefaultStatementLockTimeout || r.pause(1) != time.Second {
 		t.Errorf("pauses from %s to %s", r.pause(1), r.pause(20))
@@ -438,6 +439,111 @@ func TestStoppedDuringATryLeavesTheDatabaseClean(t *testing.T) {
 	eq(t, "applied set", applied(t, db), []int64{1, 2})
 }
 
+// Stopped before the watcher has looked once, so its transaction was not seen:
+// PostgreSQL answered that it canceled the statement, and the file is one
+// transaction, so nothing of it is there.
+func TestStoppedBeforeTheTransactionWasSeenLeavesTheDatabaseClean(t *testing.T) {
+	for _, c := range []struct{ name, body string }{
+		{"waiting for its first table", alterWithDoBlock},
+		{"after its first write", `CREATE TABLE before_it (id int); ` + alterWithDoBlock},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			db := testdb.EmptyDatabase(t, "migrate_stopearly")
+			f := newFixture(t)
+			if _, err := f.runner(db).Up(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			f.add(2, "alter", c.body, `SELECT 1;`)
+			release := holdLock(t, db, "ACCESS SHARE")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r := f.runner(db)
+			r.StatementLockTimeout = 30 * time.Second // the watcher first looks after one second
+			go cancelWhenWaiting(ctx, db, cancel)
+			_, err := r.Up(ctx)
+			var back *RolledBackError
+			if !errors.As(err, &back) {
+				t.Fatalf("up: %v, want a RolledBackError", err)
+			}
+			if v, dirty := tracker(t, db); dirty || v != Fence {
+				t.Fatalf("tracker = %d dirty=%v, want the fence", v, dirty)
+			}
+			release()
+			if _, err := f.runner(db).Up(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			eq(t, "applied set", applied(t, db), []int64{1, 2})
+		})
+	}
+}
+
+// cancelWhenWaiting calls cancel as soon as a session of this database waits
+// for a lock.
+func cancelWhenWaiting(ctx context.Context, db *sql.DB, cancel func()) {
+	for ctx.Err() == nil {
+		var n int
+		if db.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n) == nil && n > 0 {
+			cancel()
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A file with its own COMMIT that is stopped keeps what it committed: the
+// same answer of PostgreSQL proves nothing about it, and the mark stays.
+func TestStoppedInAFileThatCommitsStaysDirty(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_stopcommits")
+	f := newFixture(t)
+	if _, err := f.runner(db).Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.add(2, "commits", `BEGIN; CREATE TABLE first_half (id int); COMMIT; ALTER TABLE run_log ADD COLUMN x int;`, `SELECT 1;`)
+	holdLock(t, db, "ACCESS SHARE")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := f.runner(db)
+	r.StatementLockTimeout = 30 * time.Second
+	go cancelWhenWaiting(ctx, db, cancel)
+	if _, err := r.Up(ctx); err == nil || !strings.Contains(err.Error(), "does not run as one transaction") {
+		t.Fatalf("up: %v, want the message for a file that commits in steps", err)
+	}
+	if v, dirty := tracker(t, db); !dirty || v != 2 {
+		t.Fatalf("tracker = %d dirty=%v, want 2 dirty", v, dirty)
+	}
+}
+
+// An index build that is stopped is not a rolled back file: a part of the
+// index is there. The error says so, and the next up builds it again.
+func TestStoppedIndexBuildKeepsItsOwnHandling(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_stopindex")
+	f := newFixture(t)
+	if _, err := f.runner(db).Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.add(2, "index", `CREATE INDEX CONCURRENTLY ix_run_log_v ON run_log (v);`, `DROP INDEX CONCURRENTLY ix_run_log_v;`)
+	release := holdLock(t, db, "ROW EXCLUSIVE")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go cancelWhenWaiting(ctx, db, cancel)
+	_, err := f.runner(db).Up(ctx)
+	var back *RolledBackError
+	var build *IndexBuildError
+	if errors.As(err, &back) || !errors.As(err, &build) {
+		t.Fatalf("up: %v, want an IndexBuildError", err)
+	}
+	release()
+	if _, err := f.runner(db).Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "applied set", applied(t, db), []int64{1, 2})
+	var valid bool
+	if err := db.QueryRowContext(context.Background(), `SELECT indisvalid FROM pg_index WHERE indexrelid = 'ix_run_log_v'::regclass`).Scan(&valid); err != nil || !valid {
+		t.Fatalf("index valid = %v, %v", valid, err)
+	}
+}
+
 // The other half: a transaction PostgreSQL committed is never called undone,
 // nor is one it no longer knows, nor the mark of another version touched.
 func TestOnlyAnAbortedTransactionClearsTheMark(t *testing.T) {
@@ -464,13 +570,16 @@ func TestOnlyAnAbortedTransactionClearsTheMark(t *testing.T) {
 	committed, aborted := xid((*sql.Tx).Commit), xid((*sql.Tx).Rollback)
 	for _, c := range []struct {
 		name, xid string
+		canceled  bool
 		version   int64
 		want      bool
 	}{
-		{"not seen", "", 2, false},
-		{"committed", committed, 2, false},
-		{"aborted, another version", aborted, 3, false},
-		{"aborted", aborted, 2, true},
+		{"not seen", "", false, 2, false},
+		{"committed", committed, false, 2, false},
+		{"aborted, another version", aborted, false, 3, false},
+		{"aborted", aborted, false, 2, true},
+		{"canceled, another version", "", true, 3, false},
+		{"canceled, not seen", "", true, 2, true},
 	} {
 		conn, err := db.Conn(ctx)
 		if err != nil {
@@ -480,7 +589,7 @@ func TestOnlyAnAbortedTransactionClearsTheMark(t *testing.T) {
 		if err := markDirty(ctx, conn, tb, 2); err != nil {
 			t.Fatal(err)
 		}
-		got := f.runner(db).clearIfAborted(ctx, conn, tb, c.version, c.xid)
+		got := f.runner(db).clearIfAborted(ctx, conn, tb, c.version, c.xid, c.canceled)
 		_ = conn.Close()
 		if _, dirty := tracker(t, db); got != c.want || dirty == c.want {
 			t.Errorf("%s: cleared %v, dirty %v, want cleared %v", c.name, got, dirty, c.want)

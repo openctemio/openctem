@@ -52,4 +52,31 @@ describe('DataTable name column', () => {
       expect.arrayContaining(['[&>*]:[contain:inline-size]', '[&>button]:w-full'])
     )
   })
+
+  // The state before the rows are measured, as while they load (jsdom measures
+  // nothing). Without a floor the column is as wide as its padding: 12 px.
+  it.each([true, false])(
+    'keeps its floor when the page freezes it itself (loading: %s)',
+    (loading) => {
+      const pinned: ColumnDef<Row>[] = [
+        {
+          accessorKey: 'name',
+          header: 'Name',
+          meta: { kind: 'name', pin: 'start', label: 'Name' },
+        },
+        { accessorKey: 'id', header: 'ID', meta: { kind: 'id', label: 'ID' } },
+      ]
+      const { container } = render(
+        <DataTable
+          columns={pinned}
+          data={loading ? [] : [{ id: '1', name: 'x'.repeat(200) }]}
+          isLoading={loading}
+          getRowId={(r) => r.id}
+        />
+      )
+      const [name, id] = container.querySelectorAll('thead th')
+      expect(name.className).toContain('min-w-[min(12rem,36vw)]')
+      expect(id.className).not.toContain('min-w-[min(12rem,36vw)]')
+    }
+  )
 })

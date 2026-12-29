@@ -67,6 +67,7 @@ import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import { formatEpssScore } from '@/lib/epss'
 import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
 import type { SeverityLevel } from '@/lib/severity'
+import { Permission, usePermissions } from '@/lib/permissions'
 import { accessStateOf } from '@/lib/api/access-state'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { safeHref } from '@/lib/safe-href'
@@ -180,6 +181,7 @@ export function VulnerabilitiesList() {
 }
 
 function VulnerabilitiesListBody() {
+  const { can } = usePermissions()
   const { t } = useTranslation()
   const router = useRouter()
   const severityLabel = useSeverityLabel()
@@ -1090,6 +1092,14 @@ function VulnerabilitiesListBody() {
   const noAccess = accessStateOf(error) === 'no_access'
   const firstRun = !!data && !error && total === 0 && !narrowed && !viewId
   const readError = error && !data ? error : undefined
+  // "None open" and "nothing ever reported" are different news: the second is
+  // not good news. One more read, only on an empty first run.
+  const { data: ever } = useVulnerabilityList(
+    new URLSearchParams({ state: 'all', per_page: '1' }),
+    firstRun
+  )
+  const neverReported = ever?.total === 0
+  const mayScan = can(Permission.ScansWrite)
 
   return (
     <Main>
@@ -1181,20 +1191,39 @@ function VulnerabilitiesListBody() {
               nothingYet: (
                 <EmptyState
                   icon={Bug}
-                  title={t(
-                    'vulnPage.list.empty.title',
-                    'No open vulnerabilities on the assets you can see'
-                  )}
-                  description={t(
-                    'vulnPage.list.empty.hint',
-                    'Vulnerabilities appear here once a scan, an import or the software inventory reports a CVE on one of your assets.'
-                  )}
+                  title={
+                    neverReported
+                      ? t('vulnPage.list.empty.neverTitle', 'No vulnerability data yet')
+                      : t(
+                          'vulnPage.list.empty.title',
+                          'No open vulnerabilities on the assets you can see'
+                        )
+                  }
+                  description={
+                    neverReported
+                      ? t(
+                          'vulnPage.list.empty.neverHint',
+                          'None reported on the assets you can see, which does not mean there are none.'
+                        )
+                      : t(
+                          'vulnPage.list.empty.hint',
+                          'Vulnerabilities appear here once a scan, an import or the software inventory reports a CVE on one of your assets.'
+                        )
+                  }
                   action={
-                    <Button asChild variant="outline" size="sm">
-                      <Link href="/exposures/vulnerabilities?tab=catalog">
-                        {t('vulnPage.list.empty.catalog', 'Browse the CVE catalog')}
-                      </Link>
-                    </Button>
+                    neverReported && !mayScan ? undefined : (
+                      <Button asChild variant="outline" size="sm">
+                        {neverReported ? (
+                          <Link href="/scans">
+                            {t('exposures.empty.setUpScan', 'Set up a scan')}
+                          </Link>
+                        ) : (
+                          <Link href="/exposures/vulnerabilities?tab=catalog">
+                            {t('vulnPage.list.empty.catalog', 'Browse the CVE catalog')}
+                          </Link>
+                        )}
+                      </Button>
+                    )
                   }
                 />
               ),

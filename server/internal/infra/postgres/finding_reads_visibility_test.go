@@ -20,12 +20,12 @@ var readsFindings = regexp.MustCompile(`(?is)\b(from|join)\s+findings\b`)
 // pentest campaign visibility) in one call.
 // aiAnswerVisibleCond is findingVisibleCond and more: what an AI wrote is hidden
 // from a campaign's client too.
-var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingViewerCond": true, "aiAnswerVisibleCond": true}
+var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingVisibleSetCond": true, "findingViewerCond": true, "aiAnswerVisibleCond": true}
 
 // scopeHelpers and pentestHelpers are the older per-rule helpers; a read
 // that uses one of each applies both rules too.
 var scopeHelpers = map[string]bool{
-	"dataScopeCond": true, "dataScopeCondAt": true, "ScopeSQL": true, "AssigneeScopeSQL": true,
+	"dataScopeCond": true, "dataScopeCondAt": true, "ScopeSQL": true, "AssigneeScopeSQL": true, "AssigneeScopeSetSQL": true,
 	"TaskViewScopeSQL": true, "taskViewScopeCond": true, "dashboardScope": true, "inScopeAsset": true,
 	"actionScope": true, "findingVisibilityWhere": true, "pairInScopeCond": true,
 }
@@ -342,7 +342,7 @@ var findingReadsReviewed = map[string]string{
 	"DataScopeRepository.FindingIDsOwnedViaTask":               "system: data scope enforcer back end",
 	"DataScopeRepository.FindingIDsVisible":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataScopeRepository.FindingPentestAccess":                 "system: data scope enforcer back end",
-	"FindingRepository.ListOpenByAssetAfter":                   "system: the finding-priority worker reads one asset of the queue, tenant-scoped; no person reads the result",
+	"FindingRepository.listByAssetAfter":                       "system: the finding-priority worker reads one asset of the queue, tenant-scoped; no person reads the result",
 	"FindingRepository.NoteSeenInOlderCommit":                  "system: a CI report notes in the timeline that a finding stays closed",
 	"FindingRepository.PentestFindingPublishedToClient":        "system: by-id client publication check behind the campaign gate",
 	"FindingRepository.PentestFindingsNotPublishedToClient":    "system: report delivery check (counts, no rows) behind the campaign lead gate",
@@ -513,6 +513,8 @@ var findingReadsReviewed = map[string]string{
 	"IngestReceiptRepository.ActionCountsBySeverity":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"IngestReceiptRepository.FindingSightings":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"IngestReceiptRepository.ListActions":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"KEVEscalator.countUnmarked":                               "system: how many findings the known-exploited job left unmarked, one number over the organizations that failed, for the operator's log; no person reads it in the product",
+	"KEVEscalator.pending":                                     "writer/system: the ids the known-exploited job marks next, tenant by tenant; no person reads the result",
 	"LicensePolicyRepository.LicenseFindings":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"LifecycleSubStatusRepository.CountFindings":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"LimitsRepository.Usage":                                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -553,6 +555,7 @@ var findingReadsReviewed = map[string]string{
 	"ScopeCoverageRepository.countMatches":                     "follow-up: open and critical counts of a scope exclusion preview without the pentest rule",
 	"ScopeEffectsRepository.CloseOutOfScope":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScopeEffectsRepository.ReopenBackInScope":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"ScoringRepository.AnyRanked":                              "system: the finding-priority worker asks only whether an asset has open findings ranked with a given range of versions; no person reads the result",
 	"ScoringRepository.Claim":                                  "system: the priority worker takes assets off its queue and asks only whether one still has findings from before the new model; no person reads the result",
 	"ScoringRepository.ClaimDrainedSummaries":                  "system: asks only whether findings are still waiting for the new model before the organization's one summary goes out; the summary has the organization's totals, no finding",
 	"ScoringRepository.RecordImpact":                           "writes only: keeps the ids of the findings the worker has just made P0; the findings list shows them under its own rule",

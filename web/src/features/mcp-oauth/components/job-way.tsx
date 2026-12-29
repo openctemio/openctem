@@ -70,7 +70,7 @@ export function JobWay({
               <Text>
                 {t(
                   'mcp.job.keyWhy',
-                  'The key only reads and belongs to your account. For a job that must outlive your membership, make the key for a service account.'
+                  'The key only reads and belongs to your account. The key of a service account works only while the person responsible for the account, who created it, may use AI.'
                 )}
               </Text>
               <div className="flex flex-wrap gap-2">
@@ -89,7 +89,7 @@ export function JobWay({
             <Text>
               {t(
                 'mcp.job.askAdmin',
-                'You may not make API keys. Ask an owner or administrator of {org} for that right, or for a key of a service account.',
+                'You may not make API keys. Ask an owner or administrator of {org} for that right, or for the key of a service account. That key works only while the person who created the account may use AI.',
                 { org: orgName }
               )}
             </Text>

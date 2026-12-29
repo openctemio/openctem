@@ -2506,12 +2506,12 @@ function FindingsContent() {
   const needsTriageView = knownQuickViews(quickViewData?.views).find(
     (v) => v.key === 'needs_triage'
   )
-  // A count the server left out is unknown, not "nothing to triage".
-  const triageCount = needsTriageView ? needsTriageView.count : 0
-  const triageKnown = quickViewData != null
+  const triageCount = needsTriageView?.count
+  // A count that did not come in time is unknown, not zero.
+  const triageKnown = triageCount !== undefined
   const triageParams = needsTriageView?.params ?? 'status=new'
   const openTriage = () => {
-    if (triageCount === 0) {
+    if (!quickViewData || triageCount === 0) {
       pushUrlSearch(new URLSearchParams(quickViewHref(triageParams).split('?')[1]))
       return
     }

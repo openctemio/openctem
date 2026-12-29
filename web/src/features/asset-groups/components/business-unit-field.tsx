@@ -3,14 +3,17 @@
 /**
  * The asset group's business unit: chips for the organization's own units
  * (GET /business-units), never a built-in list, plus free text. With no unit
- * yet it says so and links to where units are created.
+ * yet it says so and links to where units are created. A unit sets the
+ * criticality of the group's assets, so without the permission for priority
+ * rules the field only shows it (the server refuses the change).
  */
 
 import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from '@/context/i18n-provider'
-import { useBusinessUnits } from '@/features/business-units/api/use-business-units'
+import { useBusinessUnitNames } from '@/features/business-units/api/use-business-units'
+import { Permission, useHasPermission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 
 interface BusinessUnitFieldProps {
@@ -31,10 +34,25 @@ export function BusinessUnitField({
   max = 8,
 }: BusinessUnitFieldProps) {
   const { t } = useTranslation()
-  const { data, isLoading, error } = useBusinessUnits()
+  const canChange = useHasPermission(Permission.PriorityRulesWrite)
+  const { data, isLoading, error } = useBusinessUnitNames()
   const units = (data?.data ?? []).map((u) => u.name)
   const shown = units.slice(0, max)
   const isUnit = units.includes(value)
+
+  if (!canChange) {
+    return (
+      <div className="space-y-2">
+        <Input id={id} value={value} placeholder="-" readOnly aria-describedby={`${id}-locked`} />
+        <p id={`${id}-locked`} className="text-xs text-muted-foreground">
+          {t(
+            'assets.groups.bu.locked',
+            'You need the permission to manage priority rules to change this.'
+          )}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-2">

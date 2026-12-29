@@ -144,7 +144,7 @@ const ActionKindManual = "manual"
 // is refused with a reason when accepted, instead of failing in the database.
 func ActionKindStorable(kind string) bool {
 	switch kind {
-	case KindUpgrade, KindRotate, KindSol, ActionKindManual:
+	case KindUpgrade, KindRotate, KindSol, KindControl, ActionKindManual:
 		return true
 	default:
 		return false

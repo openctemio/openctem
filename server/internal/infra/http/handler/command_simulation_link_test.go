@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestTriggerValidationEvidence_CarriesTheSimulationLink(t *testing.T) {
 	simRunID := shared.NewID()
 	cmd := simulationValidateCommand(t, shared.NewID(), shared.NewID(), simRunID.String())
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 	waitFor(t, func() bool { calls, _, _, _ := ing.snapshot(); return calls == 1 })
 
 	got := ing.simRun()
@@ -84,7 +85,7 @@ func TestTriggerValidationEvidence_NoSimulationStaysNil(t *testing.T) {
 
 	cmd := simulationValidateCommand(t, shared.NewID(), shared.NewID(), "")
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 	waitFor(t, func() bool { calls, _, _, _ := ing.snapshot(); return calls == 1 })
 
 	if got := ing.simRun(); got != nil {
@@ -102,7 +103,7 @@ func TestTriggerValidationEvidence_MalformedSimulationIDStillIngests(t *testing.
 
 	cmd := simulationValidateCommand(t, shared.NewID(), shared.NewID(), "not-a-uuid")
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 	waitFor(t, func() bool { calls, _, _, _ := ing.snapshot(); return calls == 1 })
 
 	if got := ing.simRun(); got != nil {

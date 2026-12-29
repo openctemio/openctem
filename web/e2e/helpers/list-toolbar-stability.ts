@@ -435,9 +435,17 @@ function compare(step: string, a: Snap, b: Snap, modeSwitch: false | 'phone' | '
     const rowGrew = a.chipsRow !== null && b.chipsRow !== null && delta === b.chipsRow - a.chipsRow
     const tokensGrew =
       tokensWrap && delta === stackEdge(b) - stackEdge(a) + chipsPart(b) - chipsPart(a)
+    // Query mode on a phone: the row of end actions, and the chips row that is on
+    // both sides loses or gains lines, because the filter's chips step aside.
+    const modeRewrapped =
+      phoneModeSwitch &&
+      a.chipsRow !== null &&
+      b.chipsRow !== null &&
+      Math.abs(delta - (b.chipsRow - a.chipsRow)) === ROW
     if (!(
       rowGrew ||
       tokensGrew ||
+      modeRewrapped ||
       (phoneModeSwitch && Math.abs(delta) === ROW) ||
       (rowCame && delta === step) ||
       (rowWent && delta === -step) ||

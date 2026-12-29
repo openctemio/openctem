@@ -135,6 +135,7 @@ export function IOCsPanel() {
     () => [
       {
         accessorKey: 'value',
+        meta: { label: t('threatIntel.iocs.col.value', 'Value') },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('threatIntel.iocs.col.value', 'Value')} />
         ),
@@ -144,6 +145,7 @@ export function IOCsPanel() {
       },
       {
         accessorKey: 'type',
+        meta: { label: t('threatIntel.iocs.col.type', 'Type'), cardFact: true },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('threatIntel.iocs.col.type', 'Type')} />
         ),
@@ -151,6 +153,7 @@ export function IOCsPanel() {
       },
       {
         accessorKey: 'source',
+        meta: { label: t('threatIntel.iocs.col.source', 'Source'), cardFact: true },
         header: t('threatIntel.iocs.col.source', 'Source'),
         cell: ({ row }) =>
           row.original.source ? (
@@ -161,6 +164,10 @@ export function IOCsPanel() {
       },
       {
         accessorKey: 'confidence',
+        meta: {
+          label: t('threatIntel.iocs.col.confidence', 'Confidence'),
+          cardFact: true,
+        },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -171,6 +178,7 @@ export function IOCsPanel() {
       },
       {
         accessorKey: 'active',
+        meta: { kind: 'status', label: t('threatIntel.iocs.col.status', 'Status') },
         header: t('threatIntel.iocs.col.status', 'Status'),
         cell: ({ row }) => (
           <Badge variant={row.original.active ? 'default' : 'outline'}>
@@ -182,6 +190,10 @@ export function IOCsPanel() {
       },
       {
         accessorKey: 'last_seen_at',
+        meta: {
+          label: t('threatIntel.iocs.col.lastSeen', 'Last seen'),
+          cardFact: true,
+        },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

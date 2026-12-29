@@ -9,9 +9,16 @@ import { DEFAULT_PRACTICE_VIEW, type PracticeView } from '../lib/practice'
 
 export const QUICK_VIEWS_URL = '/api/v1/findings/quick-views'
 
-/** The counts' URL under a practice view (the list's scope). */
-export function quickViewsUrl(practice: PracticeView = DEFAULT_PRACTICE_VIEW): string {
-  return `${QUICK_VIEWS_URL}?practice=${encodeURIComponent(practice)}`
+/**
+ * The counts' URL under a practice view (the list's scope), for the named
+ * views only when a page uses a few (none named: every view).
+ */
+export function quickViewsUrl(
+  practice: PracticeView = DEFAULT_PRACTICE_VIEW,
+  views?: readonly string[]
+): string {
+  const url = `${QUICK_VIEWS_URL}?practice=${encodeURIComponent(practice)}`
+  return views ? `${url}&views=${views.map(encodeURIComponent).join(',')}` : url
 }
 
 /**
@@ -23,10 +30,11 @@ export function quickViewsUrl(practice: PracticeView = DEFAULT_PRACTICE_VIEW): s
  */
 export function useFindingQuickViews(
   enabled: boolean,
-  practice: PracticeView = DEFAULT_PRACTICE_VIEW
+  practice: PracticeView = DEFAULT_PRACTICE_VIEW,
+  views?: readonly string[]
 ) {
   const { currentTenant } = useTenant()
-  const key = enabled && currentTenant?.id ? quickViewsUrl(practice) : null
+  const key = enabled && currentTenant?.id ? quickViewsUrl(practice, views) : null
   return useSWR<QuickViewsResponse>(key, (url: string) => get<QuickViewsResponse>(url), {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,

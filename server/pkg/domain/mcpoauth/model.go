@@ -88,6 +88,21 @@ const (
 	FlowDevice Flow = "device"
 )
 
+// DocumentSource is where the description of a metadata-document client came
+// from when a person was asked to connect it.
+type DocumentSource string
+
+const (
+	// DocumentPublished: read from the publisher, or still fresh.
+	DocumentPublished DocumentSource = "published"
+	// DocumentStored: the publisher could not be read; what it said when it
+	// was last read.
+	DocumentStored DocumentSource = "stored"
+	// DocumentShipped: the publisher could not be read; the copy that came
+	// with the release.
+	DocumentShipped DocumentSource = "shipped"
+)
+
 // AuthRequest is one authorization transaction.
 type AuthRequest struct {
 	ID     shared.ID
@@ -96,6 +111,9 @@ type AuthRequest struct {
 	// ClientPending: Client is a metadata document fetched for this request
 	// and not stored yet. It is stored when a signed-in person approves.
 	ClientPending bool
+	// Document is where that document came from; empty for a client without
+	// one.
+	Document      DocumentSource
 	RedirectURI   string
 	State         string
 	CodeChallenge string
@@ -168,13 +186,15 @@ type Grant struct {
 }
 
 // AsksFirst reports whether the application asks its person before a write
-// the organization would let it do at once. Until the person decides, only a
-// grant they allowed to work for them (ScopeWork, ScopeWrite) does not ask.
-func (g *Grant) AsksFirst() bool {
+// the organization would let it do at once. allowed are the grant's scopes
+// that the organization's policy allows now, not the stored ones: until the
+// person decides, only a grant that may still work for them (ScopeWork,
+// ScopeWrite) does not ask. The person's own answer wins.
+func (g *Grant) AsksFirst(allowed []Scope) bool {
 	if g.AskFirst != nil {
 		return *g.AskFirst
 	}
-	return !slices.Contains(g.Scopes, ScopeWork) && !slices.Contains(g.Scopes, ScopeWrite)
+	return !slices.Contains(allowed, ScopeWork) && !slices.Contains(allowed, ScopeWrite)
 }
 
 // AccessTTL is the life of an access token of the grant: shorter when the
@@ -280,7 +300,8 @@ type Repository interface {
 	// agents, for the check that an application does not pass for one of them.
 	MemberNames(ctx context.Context, tenantID shared.ID) ([]string, error)
 	// UpsertClient creates the client or, when client_id exists, refreshes
-	// its name, redirect URIs and metadata times. It returns the stored row.
+	// its name, redirect URIs and metadata times, unless the stored document
+	// was read later than c. It returns the stored row.
 	UpsertClient(ctx context.Context, c *Client) (*Client, error)
 	GetClientByClientID(ctx context.Context, clientID string) (*Client, error)
 

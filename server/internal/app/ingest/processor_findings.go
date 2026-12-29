@@ -2425,22 +2425,24 @@ func (p *FindingProcessor) resolveBranches(ctx context.Context, tenantID shared.
 
 	branchInfo := report.Metadata.Branch
 
-	// For each asset, check if it's a repository before creating branch
-	// PERFORMANCE NOTE: GetByID is called per asset, but assetMap typically has 1-2 entries
-	// (auto-created assets are single). If batch processing many explicit assets becomes
-	// common, consider adding GetByIDs batch method to asset.Repository.
+	if p.assetRepo == nil {
+		return branchMap
+	}
+	// Load the report's assets in one tenant-scoped batch, then create a
+	// branch for each repository among them.
+	ids := make([]shared.ID, 0, len(assetMap))
 	for _, assetID := range assetMap {
-		// Load asset to check type and branch rules
-		if p.assetRepo == nil {
-			continue
-		}
-
-		a, err := p.assetRepo.GetByID(ctx, tenantID, assetID)
-		if err != nil || a == nil {
-			p.logger.Debug("failed to load asset for branch resolution",
-				"asset_id", assetID.String(),
-				"error", err,
-			)
+		ids = append(ids, assetID)
+	}
+	loaded, err := asset.LoadByIDs(ctx, p.assetRepo, tenantID, ids)
+	if err != nil {
+		p.logger.Warn("failed to load assets for branch resolution", "error", logger.SanitizeError(err))
+		return branchMap
+	}
+	for _, assetID := range assetMap {
+		a := loaded[assetID]
+		if a == nil {
+			p.logger.Debug("asset for branch resolution not found", "asset_id", assetID.String())
 			continue
 		}
 
@@ -2734,18 +2736,20 @@ func (p *FindingProcessor) enrichAndClassify(ctx context.Context, tenantID share
 		return c
 	}
 
-	// Build asset map for classification context — each unique asset fetched
-	// once. Typical batch has 1-5 unique assets.
-	c.assets = make(map[shared.ID]*asset.Asset)
+	// The assets of the findings, for classification context, in one
+	// tenant-scoped batch. A finding whose asset cannot be read gets unknown
+	// facts (classified.facts).
+	ids := make([]shared.ID, 0, len(findings))
 	for _, f := range findings {
-		if _, ok := c.assets[f.AssetID()]; !ok {
-			if a, err := p.assetRepo.GetByID(ctx, tenantID, f.AssetID()); err == nil {
-				c.assets[f.AssetID()] = a
-			}
-		}
+		ids = append(ids, f.AssetID())
 	}
+	assets, err := asset.LoadByIDs(ctx, p.assetRepo, tenantID, ids)
+	if err != nil {
+		p.logger.Warn("failed to load assets for priority classification", "error", logger.SanitizeError(err))
+		assets = map[shared.ID]*asset.Asset{}
+	}
+	c.assets = assets
 
-	var err error
 	if q, ok := p.priorityClassifier.(quietClassifier); ok {
 		c.announce, err = q.EnrichAndClassifyQuietly(ctx, tenantID, findings, c.assets)
 		c.incomplete = errors.Is(err, vulnerability.ErrPriorityIncomplete)

@@ -101,6 +101,35 @@ describe('ConsentView', () => {
     expect(String(fetchFn.mock.calls[0][0])).toBe(`/api/v1/oauth/requests/${REQUEST_ID}`)
   })
 
+  it.each(['stored', 'shipped'])('names the day of a %s description', async (source) => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, document: source, document_date: '2026-12-20' }),
+          { status: 200 }
+        )
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(
+      await screen.findByText(
+        /could not read the publisher's page\. It used the description from .*20.*2026/
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing about a description read from the publisher', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, document: 'published', document_date: '2026-12-29' }),
+          { status: 200 }
+        )
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText('Published by assistant.example')).toBeInTheDocument()
+    expect(screen.queryByText(/could not read the publisher/)).toBeNull()
+  })
+
   it('tells who is not on the list of who can use AI, and still connects', async () => {
     own = { role: 'none', can_change: true }
     render(<ConsentView requestId={REQUEST_ID} />)
@@ -467,7 +496,11 @@ describe('ConsentView', () => {
   )
 
   it.each([
-    ['mcp:findings.propose', true, /^Each change still asks you/],
+    ['mcp:findings.read', true, /^Each change still asks you/],
+    // A request and a draft are sent without asking: somebody else decides them.
+    ['mcp:findings.propose', true, /^You confirm each change in OpenCTEM, except/],
+    ['mcp:pentest.draft', true, /^You confirm each change in OpenCTEM, except/],
+    ['mcp:findings.propose', false, /^Each change still asks you/],
     ['mcp:work', true, /^You confirm each change in OpenCTEM, except/],
     ['mcp:write', true, /^You confirm each change in OpenCTEM, except/],
     ['mcp:work', false, /^Each change still asks you/],
@@ -488,6 +521,60 @@ describe('ConsentView', () => {
       screen.getAllByText(/^Each change still asks you|^You confirm each change/)
     ).toHaveLength(1)
     expect(screen.getByText(says)).toBeInTheDocument()
+  })
+
+  describe.each([
+    [
+      'en',
+      'Add comments to findings',
+      ', each one confirmed by you in OpenCTEM',
+      'Propose false positives and accepted risks, each decided by another person',
+      'Save pentest findings as drafts, each confirmed by another campaign member',
+    ],
+    [
+      'vi',
+      'Thêm bình luận vào phát hiện',
+      ', mỗi bình luận do bạn xác nhận trong OpenCTEM',
+      'Đề xuất dương tính giả và chấp nhận rủi ro, mỗi đề xuất do người khác quyết định',
+      'Lưu phát hiện pentest dưới dạng bản nháp, mỗi bản do một thành viên khác của chiến dịch xác nhận',
+    ],
+  ] as const)('promises only what holds (%s)', (locale, comment, promise, propose, draft) => {
+    it.each([
+      ['nothing else', [], [], true],
+      ['requests and drafts', ['mcp:findings.propose', 'mcp:pentest.draft'], [], true],
+      ['everyday work', ['mcp:work'], [], false],
+      ['work for you', ['mcp:write'], [], false],
+      ['both', ['mcp:work', 'mcp:write'], [], false],
+      ['both asked for, neither allowed', [], ['mcp:work', 'mcp:write'], true],
+      ['one of the two allowed', ['mcp:work'], ['mcp:write'], false],
+    ] as const)('comments with %s', async (_, allowed, refused, asks) => {
+      const line = (scope: string, granted: boolean) => ({
+        scope,
+        title: 'x',
+        write: true,
+        granted,
+        not_allowed: !granted,
+      })
+      const scopes = [
+        line('mcp:findings.comment', true),
+        ...allowed.map((s) => line(s, true)),
+        ...refused.map((s) => line(s, false)),
+      ]
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(asks ? comment + promise : comment)).toBeInTheDocument()
+      expect(screen.queryByText(asks ? comment : comment + promise)).toBeNull()
+      // Whoever is asked first, another person decides these.
+      const others = (allowed as readonly string[]).includes('mcp:findings.propose') ? 1 : 0
+      expect(screen.queryAllByText(propose)).toHaveLength(others)
+      expect(screen.queryAllByText(draft)).toHaveLength(others)
+    })
   })
 
   it('says nothing more about a scope that is not granted', async () => {
