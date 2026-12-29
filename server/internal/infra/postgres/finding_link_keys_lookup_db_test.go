@@ -12,6 +12,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/issuelink"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -109,24 +110,45 @@ func TestLoadHoldersAnswersTheSameForEveryKind(t *testing.T) {
 }
 
 // Both reads enter the index with the kind, not by tenant alone, and neither
-// reads the key table whole.
+// reads the key table whole for a few keys.
+//
+// Runs on a private database with filled and analysed tables: on an empty table
+// the plans cost the same and the planner's pick (it differs on PostgreSQL 16)
+// says nothing about a real one.
 func TestLoadHoldersReadsUseKindInTheIndex(t *testing.T) {
 	ctx := context.Background()
-	db := openGroupsDB(t)
-	tenant := seedTestTenant(ctx, t, db)
+	db := testdb.PrivateDatabase(t, "linkkeyplan", "../../../migrations")
+	// Enough keys that reading the table whole costs far more than ten lookups.
+	const findings, keysPerFinding = 500, 40
+
+	var tenant shared.ID
+	for range 2 {
+		tenant = seedTestTenant(ctx, t, db)
+		asset := seedOwnedAsset(ctx, t, db, tenant, nil)
+		if _, err := db.ExecContext(ctx, `
+			WITH f AS (
+				INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+				SELECT gen_random_uuid(), $1, $2, 'sast', 'link-test', 'm', 'high', gen_random_uuid()::text, 'new'
+				FROM generate_series(1, $4::int)
+				RETURNING id)
+			INSERT INTO finding_link_keys (tenant_id, finding_id, kind, key)
+			SELECT $1, f.id, ($3::text[])[1 + n % cardinality($3::text[])],
+			       encode(sha256(convert_to(f.id::text || ':' || n, 'UTF8')), 'hex')
+			FROM f CROSS JOIN generate_series(1, $5::int) n`,
+			tenant.String(), asset.String(), pq.Array(issuelink.KeyKinds()), findings, keysPerFinding); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, table := range []string{"findings", "finding_link_keys"} {
+		if _, err := db.ExecContext(ctx, "ANALYZE "+table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys := stringRows(ctx, t, db, `SELECT key FROM finding_link_keys WHERE tenant_id = $1 ORDER BY key LIMIT 10`, tenant.String())
 
 	for name, q := range map[string]string{"crowded count": countCrowdedLinkKeysSQL, "holders": linkKeyHoldersSQL} {
-		tx, err := db.BeginTx(ctx, &sql.TxOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		// A test table is tiny: without this the planner reads it whole.
-		if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
-			t.Fatal(err)
-		}
-		plan := strings.Join(stringRows(ctx, t, tx, "EXPLAIN "+q, tenant.String(), pq.Array([]string{strings.Repeat("a", 64)}),
+		plan := strings.Join(stringRows(ctx, t, db, "EXPLAIN "+q, tenant.String(), pq.Array(keys),
 			issuelink.MaxHolders, pq.Array(issuelink.KeyKinds())), "\n")
-		_ = tx.Rollback()
 		if !regexp.MustCompile(`Index Cond: .*\bkind\b.{0,8} = ANY`).MatchString(plan) {
 			t.Errorf("%s does not enter the index with the kind:\n%s", name, plan)
 		}
