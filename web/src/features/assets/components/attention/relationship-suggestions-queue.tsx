@@ -441,6 +441,7 @@ export function RelationshipSuggestionsQueue() {
     <>
       <DecisionQueueHeader
         count={firstLoad || error ? undefined : total}
+        failed={!!error}
         actions={
           <>
             {canReview && !isPhone && (

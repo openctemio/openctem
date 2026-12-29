@@ -38,6 +38,8 @@ var ErrDetailsNotAvailable = fmt.Errorf("%w: details of findings cannot be given
 type Choice struct {
 	FullData       bool
 	FindingDetails bool
+	// WideRead answers "Read for you"; nil when the page did not ask.
+	WideRead *bool
 	// Work is the kinds of work the person ticked. nil means that the page said
 	// nothing about work: what they agreed to before stays.
 	Work []aiagentwork.Kind

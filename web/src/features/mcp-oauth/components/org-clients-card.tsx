@@ -14,7 +14,7 @@ import { RegisterClientDialog } from './register-client-dialog'
 import { confirmName } from '@/lib/confirm-name'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
-import { EmptyState } from '@/features/shared'
+import { EmptyState, ErrorState } from '@/features/shared'
 
 interface OrgClientsCardProps {
   canEdit: boolean
@@ -30,7 +30,7 @@ interface OrgClientsCardProps {
  */
 export function OrgClientsCard({ canEdit, onContinue }: OrgClientsCardProps) {
   const { t } = useTranslation()
-  const { data, isLoading } = useOrgClients(true)
+  const { data, error, isLoading, mutate } = useOrgClients(true)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<McpOrgClient | null>(null)
@@ -77,6 +77,12 @@ export function OrgClientsCard({ canEdit, onContinue }: OrgClientsCardProps) {
       <CardContent>
         {isLoading ? (
           <Skeleton className="h-16 w-full" />
+        ) : error && !data ? (
+          <ErrorState
+            title={t('mcp.orgClients.errorTitle', 'the registered applications')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         ) : !data || data.data.length === 0 ? (
           <EmptyState title={t('mcp.orgClients.none', 'None registered.')} />
         ) : (

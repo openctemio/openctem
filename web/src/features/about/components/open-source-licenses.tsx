@@ -167,7 +167,7 @@ export function OpenSourceLicenses({
             <Skeleton key={i} className="h-10 w-full" />
           ))}
         </div>
-      ) : shown.length === 0 ? (
+      ) : rows.length === 0 && missing.length > 0 ? null : shown.length === 0 ? (
         <EmptyState
           icon={ScrollText}
           title={

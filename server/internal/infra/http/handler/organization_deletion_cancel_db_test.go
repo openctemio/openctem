@@ -208,7 +208,7 @@ func TestCancelOrganizationDeletion_OwnerIsNeverLockedOut_DB(t *testing.T) {
 		if res.MFAChallenge == nil || res.RefreshToken != "" {
 			t.Fatalf("the sign-in must lead to the set-up of the second factor: %+v", res)
 		}
-		setup, err := svc.BeginMFAEnrollmentFromChallenge(ctx, res.MFAChallenge.Token)
+		setup, err := svc.BeginMFAEnrollmentFromChallenge(ctx, res.MFAChallenge.Token, "")
 		if err != nil {
 			t.Fatalf("set-up: %v", err)
 		}

@@ -372,6 +372,10 @@ type ConsentView struct {
 	// FindingDetailsAvailable: the organization lets this application read
 	// the details of findings when the person allows it here.
 	FindingDetailsAvailable bool
+	// WideReadAvailable: "Read for you" can be left out here, and WideRead is
+	// how that choice starts.
+	WideReadAvailable bool
+	WideRead          bool
 	// Work is the work the person could give the application, with what is
 	// ticked; nil when they cannot give it any.
 	Work      *aiagentwork.Connection
@@ -443,6 +447,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 			Granted:    allowed && (all || len(intersect(mcpoauth.Permissions([]mcpoauth.Scope{sc}), held)) > 0),
 			NotAllowed: !allowed,
 		})
+	}
+	if err := s.consentWideRead(ctx, view, tenantID, userID); err != nil {
+		return nil, err
 	}
 	return view, nil
 }
@@ -584,6 +591,7 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		return "", err
 	}
 	granted := grantable(allowedScopes(pol, req.Scopes), takesWork, all, held)
+	granted, allowed.WideRead = chosenWideRead(granted, choice.WideRead)
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant
 	}
@@ -817,6 +825,7 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 		ExpiresAt: now.Add(min(mcpoauth.MaxLifetime(fullData), grantLifetime(pol))),
 		DPoPJKT:   jkt,
 		FullData:  fullData,
+		WideRead:  req.WideRead,
 	}
 	if s.detailsAccess(pol, req.Client, *req.TenantID, req.Flow, req.FindingDetails) == DetailsAllowed {
 		grant.FindingDetails = req.FindingDetails

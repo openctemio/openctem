@@ -23,9 +23,11 @@ type AssetGroup struct {
 	// match any BU record. Populated by the persistence layer, which resolves
 	// it from the businessUnit string, so it stays in sync automatically.
 	businessUnitID *shared.ID
-	owner          string
-	ownerEmail     string
-	tags           []string
+	// unitLinkScope: see LimitUnitLink. Not stored.
+	unitLinkScope *shared.DataScope
+	owner         string
+	ownerEmail    string
+	tags          []string
 
 	// Computed counts
 	assetCount      int
@@ -147,6 +149,13 @@ func (g *AssetGroup) BusinessUnitID() *shared.ID { return g.businessUnitID }
 // SetBusinessUnitID sets the reconciled BU FK. Used by the persistence layer
 // after it resolves the FK from the free-text business_unit string.
 func (g *AssetGroup) SetBusinessUnitID(id *shared.ID) { g.businessUnitID = id }
+
+// LimitUnitLink makes the next save link the business-unit label only to a
+// unit visible in scope, the data scope of the person saving. Not stored.
+func (g *AssetGroup) LimitUnitLink(scope *shared.DataScope) { g.unitLinkScope = scope }
+
+// UnitLinkScope returns the scope LimitUnitLink set, nil for no limit.
+func (g *AssetGroup) UnitLinkScope() *shared.DataScope { return g.unitLinkScope }
 
 func (g *AssetGroup) Owner() string        { return g.owner }
 func (g *AssetGroup) OwnerEmail() string   { return g.ownerEmail }

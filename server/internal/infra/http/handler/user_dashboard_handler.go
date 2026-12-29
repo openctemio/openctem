@@ -60,6 +60,9 @@ type UserDashboardResponse struct {
 	Audience  []DashboardAudienceEntry `json:"audience,omitempty"`
 	CreatedAt time.Time                `json:"created_at"`
 	UpdatedAt time.Time                `json:"updated_at"`
+	// Revision names the stored name, description, columns and layout. Send it
+	// back as expected_revision when replacing the dashboard.
+	Revision string `json:"revision"`
 }
 
 // DashboardAudienceEntry is one role or team of an audience.
@@ -79,6 +82,10 @@ type UserDashboardRequest struct {
 	Description                 string             `json:"description"`
 	Columns                     int                `json:"columns"`
 	Layout                      []dashboard.Widget `json:"layout"`
+	// ExpectedRevision (replace only) is the revision the caller read. When
+	// the dashboard was saved again since, nothing is stored and the answer is
+	// 409 DASHBOARD_CHANGED. Left out, the dashboard is replaced as it is.
+	ExpectedRevision string `json:"expected_revision,omitempty"`
 }
 
 // DashboardScheduleRequest sets a refresh schedule.
@@ -146,6 +153,7 @@ func toUserDashboardResponse(d *dashboard.Dashboard) UserDashboardResponse {
 		FlowPanelAt:        d.FlowPanelAt(),
 		CreatedAt:          d.CreatedAt(),
 		UpdatedAt:          d.UpdatedAt(),
+		Revision:           d.Revision(),
 	}
 	if d.Kind() == dashboard.KindOrganization {
 		pos := d.Position()
@@ -296,6 +304,7 @@ func (h *UserDashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 // @Success      200   {object}  UserDashboardResponse
 // @Failure      400   {object}  apierror.Error
 // @Failure      404   {object}  apierror.Error
+// @Failure      409   {object}  apierror.Error  "The name is taken, or the dashboard was changed since expected_revision was read (DASHBOARD_CHANGED)"
 // @Router       /me/dashboards/{id} [put]
 func (h *UserDashboardHandler) Update(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.caller(w, r)
@@ -531,6 +540,7 @@ func (h *UserDashboardHandler) CreateOrg(w http.ResponseWriter, r *http.Request)
 // @Failure      400   {object}  apierror.Error
 // @Failure      403   {object}  apierror.Error
 // @Failure      404   {object}  apierror.Error
+// @Failure      409   {object}  apierror.Error  "The name is taken, or the dashboard was changed since expected_revision was read (DASHBOARD_CHANGED)"
 // @Router       /organization/dashboards/{id} [put]
 func (h *UserDashboardHandler) UpdateOrg(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.caller(w, r)
@@ -864,7 +874,10 @@ func toDashboardSettingsResponse(st *dashboardapp.Settings) DashboardSettingsRes
 }
 
 func toCreateInput(req UserDashboardRequest) dashboardapp.CreateInput {
-	return dashboardapp.CreateInput{Name: req.Name, Description: req.Description, Columns: req.Columns, Widgets: req.Layout}
+	return dashboardapp.CreateInput{
+		Name: req.Name, Description: req.Description, Columns: req.Columns, Widgets: req.Layout,
+		ExpectedRevision: req.ExpectedRevision,
+	}
 }
 
 func toScheduleInput(req DashboardScheduleRequest) dashboardapp.ScheduleInput {
@@ -879,6 +892,9 @@ func (h *UserDashboardHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.Forbidden(strings.TrimPrefix(err.Error(), shared.ErrForbidden.Error()+": ")).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
+	case errors.Is(err, dashboard.ErrChanged):
+		apierror.New(http.StatusConflict, "DASHBOARD_CHANGED",
+			"This dashboard was changed after you opened it. Reload it and make your change again.").WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
 		apierror.Conflict(strings.TrimPrefix(err.Error(), shared.ErrConflict.Error()+": ")).WriteJSON(w)
 	default:

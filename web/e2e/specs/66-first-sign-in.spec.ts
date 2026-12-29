@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, randomInt } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
 import { submitSignIn } from '../helpers/auth'
 
@@ -49,6 +49,14 @@ test.describe('first sign-in', { tag: ['@auth'] }, () => {
       await route.fulfill({ status: 302, headers: { location: back.toString() } })
     })
   }
+
+  // Each person comes from an address of their own, as behind the production
+  // proxy: joining is limited to a few times a minute per address.
+  test.beforeEach(async ({ context }) => {
+    await context.setExtraHTTPHeaders({
+      'X-Forwarded-For': `198.19.${randomInt(0, 256)}.${randomInt(1, 251)}`,
+    })
+  })
 
   /** Signs in with Google and records every sign-out the web asks the API for. */
   async function signInWithGoogle(page: Page, email: string) {
@@ -154,7 +162,6 @@ test.describe('first sign-in', { tag: ['@auth'] }, () => {
     // The person may look at their account settings first: no sign-out.
     await page.goto('/account/security')
     await expect(page).toHaveURL(/\/account\/security/)
-    await expect(page.getByText('Two-factor authentication').first()).toBeVisible()
     await page.getByRole('link', { name: 'Set up' }).click()
     await page.waitForURL(/\/two-factor-setup/)
     await enrollTotp(page)

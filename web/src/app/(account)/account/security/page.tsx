@@ -18,7 +18,13 @@ import { PageStack } from '@/features/shared'
  */
 export default function SecurityPage() {
   const { profile } = useProfile()
-  const { sessions, activeApiKeys, isLoading, mutate: mutateSessions } = useSessions()
+  const {
+    sessions,
+    activeApiKeys,
+    isLoading,
+    error: sessionsError,
+    mutate: mutateSessions,
+  } = useSessions()
 
   return (
     <PageStack>
@@ -36,6 +42,7 @@ export default function SecurityPage() {
       <OrganizationSignInCard />
       <SessionsCard
         sessions={sessions}
+        error={sessionsError}
         isLoading={isLoading}
         onChanged={() => mutateSessions()}
         activeApiKeys={activeApiKeys}

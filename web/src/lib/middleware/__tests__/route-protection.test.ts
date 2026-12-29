@@ -396,3 +396,60 @@ describe('a session with no organization selected (the sign-in callback left onl
     ).toEqual({ type: 'allow' })
   })
 })
+
+// v0.37.0 left the organization's bare name in the organization cookie after a
+// sign-in through its provider, with a token that names no organization: every
+// page then stayed on "Loading...". Only the JSON the app writes (with the
+// organization's id) means that one is open.
+describe('an organization cookie that names no open organization', () => {
+  const stuck = { auth_token: JWT, refresh_token: JWT }
+  const decide = (pathname: string, cookies: Record<string, string>) =>
+    decideAuth({ pathname, search: '', cookie: jar(cookies) })
+
+  it.each([
+    'acme',
+    '%7Bbroken',
+    '{"slug":"acme"}',
+    '{"id":""}',
+    '{"id":7}',
+    '"acme"',
+    'null',
+    '[]',
+  ])('is a session without an organization, sent once to the landing: %s', (value) => {
+    expect(decide('/findings', { ...stuck, app_tenant: value })).toEqual({
+      type: 'redirect',
+      location: '/auth/continue?next=%2Ffindings',
+      clearCookies: [],
+    })
+  })
+
+  it('leaves the landing, the account pages and the picker reachable', () => {
+    for (const page of [
+      '/auth/continue',
+      '/account/organizations',
+      '/account/security',
+      '/select-tenant',
+    ]) {
+      expect(decide(page, { ...stuck, app_tenant: 'acme' }), page).toEqual({ type: 'allow' })
+    }
+  })
+
+  it('does not come back to the landing once it has decided', () => {
+    // It opened nothing: the account-only marker or the picker's list is left.
+    expect(decide('/findings', { ...stuck, app_tenant: 'acme', app_account_only: '1' })).toEqual({
+      type: 'redirect',
+      location: '/account/organizations',
+      clearCookies: [],
+    })
+    expect(
+      decide('/findings', { ...stuck, app_tenant: 'acme', app_pending_tenants: '[{"id":"t1"}]' })
+    ).toEqual({ type: 'redirect', location: '/select-tenant', clearCookies: [] })
+  })
+
+  it.each(['{"id":"t1","slug":"acme"}', encodeURIComponent('{"id":"t1","slug":"acme"}')])(
+    'the cookie the app writes still opens the page: %s',
+    (value) => {
+      expect(decide('/findings', { ...stuck, app_tenant: value })).toEqual({ type: 'allow' })
+    }
+  )
+})

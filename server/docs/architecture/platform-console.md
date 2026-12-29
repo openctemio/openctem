@@ -108,6 +108,13 @@ happened), block reason, memberships and sessions are on the account's page,
 whose viewing is audited ([a person cannot sign in](../how-to/a-person-cannot-sign-in.md)). Every list view writes an admin audit row
 (`platform_user.list`, with the state, search and page).
 
+When the search is one whole email address, the list answer also carries `sign_in`: why this address cannot sign in. The
+account's page carries the same. The cause comes from the account as it is now; the refused tries that leave nothing on an
+account come from `refused_sign_ins`, a small table with a keyed hash of the address, a row per address, reason and UTC
+day, a daily cap and 30 days of rows ([spec](../specs/refused-sign-ins-stay-visible.md)). A sign-in only notes the try in
+memory (`internal/app/refusedsignin`); it is written a few seconds later, and at a stop. No organization route reads it.
+The Users page shows it in a box above the table, and the account's page above the details.
+
 ### Accounts on a server that cannot send email
 
 `GET /api/v1/auth/providers` reports `email_delivery` (SMTP is configured).
@@ -305,6 +312,11 @@ and token exchange), cannot join an organization (409
 `ACCOUNT_CANNOT_JOIN_ORGANIZATION`) and cannot approve a four-eyes request.
 Other administrators may also be members on the main site (one identity);
 only break-glass accounts are console-only.
+
+At the first console enrolment the same browser is shown the same QR code for
+15 minutes, also after signing in again; another browser gets a new one
+([how](user-two-factor-authentication.md#the-same-qr-code-until-the-setup-is-done)).
+The console's cookie is `__Host-admin_mfa_setup`.
 
 A new administrator gets a new, dedicated account by default. For a person
 whose only e-mail already has an account, a super admin can instead promote

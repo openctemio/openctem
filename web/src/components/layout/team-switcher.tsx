@@ -24,9 +24,12 @@ import {
   useSidebar,
   useSidebarActions,
 } from '@/components/ui/sidebar'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTenant } from '@/context/tenant-provider'
 import { useBootstrapContextSafe } from '@/context/bootstrap-provider'
 import { useTranslation } from '@/context/i18n-provider'
+import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
+import { hasUnsavedInput } from '@/lib/unsaved-input'
 import { cn } from '@/lib/utils'
 import { DecorativeText } from '@/components/ui/decorative-text'
 import {
@@ -122,7 +125,7 @@ export function TeamSwitcher() {
     if (error) devLog.error('[TeamSwitcher] Error fetching tenants:', error)
   }, [error])
 
-  const handleSelect = React.useCallback(
+  const switchTo = React.useCallback(
     async (tenantId: string) => {
       if (isTransitioning) return
       const target = organizations.find((o) => o.id === tenantId)
@@ -143,6 +146,20 @@ export function TeamSwitcher() {
       }
     },
     [switchTeam, isTransitioning, organizations, currentTenant?.id, t]
+  )
+
+  // A switch drops the page of this organization: unsaved work asks first.
+  const [askSwitch, setAskSwitch] = React.useState<string | null>(null)
+  const handleSelect = React.useCallback(
+    (tenantId: string) => {
+      if (tenantId !== currentTenant?.id && hasUnsavedInput({ onScreenOnly: true })) {
+        setIsOpen(false)
+        setAskSwitch(tenantId)
+        return
+      }
+      return switchTo(tenantId)
+    },
+    [switchTo, currentTenant?.id]
   )
 
   // Keyboard shortcuts: ⌘⇧1-9 / Ctrl+Shift+1-9.
@@ -180,6 +197,7 @@ export function TeamSwitcher() {
 
   const goCreate = React.useCallback(() => {
     closeAll()
+    if (heldByUnsavedChanges(CREATE_ORGANIZATION_URL)) return
     router.push(CREATE_ORGANIZATION_URL)
   }, [closeAll, router])
 
@@ -318,6 +336,20 @@ export function TeamSwitcher() {
             />
           </PopoverContent>
         </Popover>
+        <ConfirmDialog
+          open={askSwitch !== null}
+          onOpenChange={(open) => !open && setAskSwitch(null)}
+          destructive
+          title={t('common.leaveGuard.leaveTitle')}
+          desc={t('common.leaveGuard.leaveDesc')}
+          cancelBtnText={t('common.leaveGuard.stay')}
+          confirmText={t('common.leaveGuard.leave')}
+          handleConfirm={() => {
+            const to = askSwitch
+            setAskSwitch(null)
+            if (to) void switchTo(to)
+          }}
+        />
       </SidebarMenuItem>
     </SidebarMenu>
   )
