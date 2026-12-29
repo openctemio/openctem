@@ -28,7 +28,9 @@ var _ identityprovider.UsageReader = (*ConnectionUsageRepository)(nil)
 // It reads the members with their identities once and groups them, and the
 // owners once: looking up the role for each member may read every role of the
 // organization each time. Holding the owner role is what
-// v_user_effective_role calls an owner.
+// v_user_effective_role calls an owner. The status of a user is compared as
+// text to keep the planner off the index on it: without fresh statistics it
+// walks every active user through that index for each member.
 //
 // conn holds the organization's own connections with the issuers whose
 // identities each accepts. The two sides err the same way, towards counting
@@ -59,7 +61,7 @@ WITH conn AS (
 	                         OR ($4 AND i.issuer LIKE 'https://login.microsoftonline.com/%')
 	                         OR ($5 AND i.issuer = 'https://github.com'))), FALSE) AS own
 	  FROM tenant_members m
-	  JOIN users u ON u.id = m.user_id AND u.kind = 'person' AND u.status = 'active'
+	  JOIN users u ON u.id = m.user_id AND u.kind = 'person' AND u.status::text = 'active'
 	  LEFT JOIN user_identities i ON i.user_id = m.user_id
 	  LEFT JOIN accepts a ON a.issuer = i.issuer AND a.scope IS NOT DISTINCT FROM i.scope_tenant_id
 	 WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
