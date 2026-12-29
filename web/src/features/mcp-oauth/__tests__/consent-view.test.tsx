@@ -17,6 +17,9 @@ const tenant = {
 }
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
+let own: { role: string; can_change: boolean } | undefined
+vi.mock('@/features/ai-access/api/use-ai-access', () => ({ useOwnAccess: () => ({ data: own }) }))
+
 const requestPublisherAccess = vi.fn()
 const allowPublisher = vi.fn()
 vi.mock('../api/access-requests', () => ({
@@ -80,6 +83,7 @@ describe('ConsentView', () => {
       writable: true,
     })
     assign.mockReset()
+    own = { role: 'use', can_change: false }
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -95,6 +99,15 @@ describe('ConsentView', () => {
     // Loopback-only clients carry the impersonation warning.
     expect(screen.getByText('Only continue if you started this')).toBeInTheDocument()
     expect(String(fetchFn.mock.calls[0][0])).toBe(`/api/v1/oauth/requests/${REQUEST_ID}`)
+  })
+
+  it('tells who is not on the list of who can use AI, and still connects', async () => {
+    own = { role: 'none', can_change: true }
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText(/gets no answers until an owner/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the list' })).toHaveAttribute('target', '_blank')
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    await waitFor(() => expect(assign).toHaveBeenCalled())
   })
 
   it('posts the approval with the CSRF header and follows the returned address', async () => {

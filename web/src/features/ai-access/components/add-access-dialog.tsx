@@ -39,6 +39,7 @@ import {
   type AIRole,
 } from '../api/use-ai-access'
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
+import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { AI_ROLES, changedWho, roleHint, roleLabel } from './role-text'
 
 const keyOf = (e: Pick<AccessEntry, 'kind' | 'id'>) => `${e.kind}:${e.id}`
@@ -64,6 +65,7 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
   const { t } = useTranslation()
   const facts = useWhoFacts()
   const change = useChangeAccess()
+  const triage = useModuleEnabled('ai_triage')
   const roleId = useId()
   const [typed, setTyped] = useState('')
   const [chosen, setChosen] = useState<Map<string, AccessEntry>>(new Map())
@@ -228,7 +230,7 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
             options={AI_ROLES.map((r) => ({
               key: r,
               label: roleLabel(t, r),
-              hint: roleHint(t, r),
+              hint: roleHint(t, r, triage),
             }))}
           />
         </div>

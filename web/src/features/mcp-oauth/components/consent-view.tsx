@@ -46,6 +46,7 @@ import { MCP_WORK_SCOPE, MCP_WRITE_SCOPE, useMcpLabels } from '../lib/use-mcp-la
 import { formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
+import { NotOnAIList } from './not-on-ai-list'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -478,6 +479,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
+        {!blocked && <NotOnAIList newTab />}
         {!verified && !blocked && !device && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />

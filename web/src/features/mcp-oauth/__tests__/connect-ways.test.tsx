@@ -32,6 +32,8 @@ vi.mock('@/features/api-keys/api/use-api-keys', () => ({
   useCreateApiKey: () => ({ trigger: mint, isMutating: false }),
   useApiKeyPolicy: () => ({ data: { max_lifetime_days: 90 } }),
 }))
+let own: { role: string; can_change: boolean } | undefined
+vi.mock('@/features/ai-access/api/use-ai-access', () => ({ useOwnAccess: () => ({ data: own }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: vi.fn(async () => true) }))
 
@@ -73,6 +75,7 @@ function show(props: Partial<typeof admin>, way = '') {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  own = { role: 'use', can_change: false }
   clients = []
   reach = { visible_assets: 0, full_data: false }
   asked.clients = asked.reach = false
@@ -88,6 +91,31 @@ describe('where the AI runs', () => {
     await userEvent.click(screen.getByRole('radio', { name: /In your own AI agent/ }))
     expect(window.location.search).toBe('?way=own')
     expect(openStep()).toBe('1')
+  })
+})
+
+describe('not on the list of who can use AI', () => {
+  const line = /gets no answers until an owner or administrator adds you/
+  it('says so, with the way to the list only for who may change it', () => {
+    own = { role: 'none', can_change: false }
+    const { unmount } = show(member)
+    expect(screen.getByText(line)).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Open the list' })).toBeNull()
+    unmount()
+    own = { role: 'none', can_change: true }
+    show(admin)
+    expect(screen.getByRole('link', { name: 'Open the list' })).toHaveAttribute(
+      'href',
+      '/settings/ai/access'
+    )
+  })
+  it('says nothing to who is on it, or while it is not known', () => {
+    const { unmount } = show(member)
+    expect(screen.queryByText(line)).toBeNull()
+    unmount()
+    own = undefined
+    show(member)
+    expect(screen.queryByText(line)).toBeNull()
   })
 })
 
