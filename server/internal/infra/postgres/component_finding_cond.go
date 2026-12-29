@@ -26,30 +26,51 @@ func packageVulnCond(ctx context.Context, alias, tenantExpr string, scope *share
 // itself, so one vulnerability on ten assets is one.
 const packageVulnKeySQL = `COALESCE(NULLIF(upper(v.cve_id), ''), NULLIF(upper(f.cve_id), ''), NULLIF(upper(f.rule_id), ''), f.id::text)`
 
+// linkAssetJoin joins the assets a, not deleted, of package links s. The
+// organization is compared in a form no index serves: without statistics an
+// index on it alone looks as good as the key, and every link would read every
+// asset of the organization.
+const linkAssetJoin = `JOIN assets a ON a.id = s.asset_id AND a.tenant_id IS NOT DISTINCT FROM s.tenant_id AND a.deleted_at IS NULL`
+
+// findingsOnLinksSQL are the findings f of a SELECT whose asset uses their
+// version by a package link of the CTE links (asset_id, version_id). An inner
+// join would be read link by link when the database has no statistics, as right
+// after a large import: every link times every finding of the organization. A
+// full join is always hashed or sorted; COALESCE and OFFSET 0 keep the planner
+// from turning it back into an inner one.
+func findingsOnLinksSQL(findings string) string {
+	return `(SELECT f.* FROM (SELECT DISTINCT asset_id, version_id, true AS used FROM links) used
+		FULL JOIN (` + findings + `) f ON f.asset_id = used.asset_id AND f.component_id = used.version_id
+		WHERE COALESCE(used.used AND f.id IS NOT NULL, false) OFFSET 0) f`
+}
+
+// linkVersionsCond limits findings f to the versions of the CTE links, for the
+// links of one package.
+const linkVersionsCond = `f.component_id = ANY (ARRAY(SELECT DISTINCT version_id FROM links))`
+
 // openFixesByVersion returns, per version of the package, one entry for each
 // open vulnerability with the fixed versions its findings and the catalog
 // name.
-func (r *ComponentRepository) openFixesByVersion(ctx context.Context, tenantID, productID shared.ID,
+func openFixesByVersion(ctx context.Context, q groupQuerier, tenantID, productID shared.ID,
 	scope *shared.DataScope) (map[string][]vulnerability.PackageFixSibling, error) {
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
 	scoped := args.scope("s.asset_id", scope)
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := q.QueryContext(ctx, `
 		WITH links AS (
-			SELECT DISTINCT s.asset_id, s.software_version_id AS version_id
+			SELECT s.asset_id, s.software_version_id AS version_id
 			FROM asset_software s
-			JOIN assets a ON a.id = s.asset_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL
+			`+linkAssetJoin+`
 			WHERE s.tenant_id = `+tenant+` AND s.product_id = `+product+` AND s.source = 'package'
 			  AND s.superseded_at IS NULL`+scoped+`
 		)
-		SELECT l.version_id::text, `+packageVulnKeySQL+` AS vuln,
+		SELECT f.component_id::text, `+packageVulnKeySQL+` AS vuln,
 		       jsonb_agg(DISTINCT f.metadata->'fixed_versions') FILTER (WHERE jsonb_typeof(f.metadata->'fixed_versions') = 'array'),
 		       jsonb_agg(DISTINCT to_jsonb(v.fixed_versions)) FILTER (WHERE v.fixed_versions IS NOT NULL)
-		FROM links l
-		JOIN findings f ON f.tenant_id = `+tenant+` AND f.asset_id = l.asset_id AND f.component_id = l.version_id
+		FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+`
+			AND NOT f.asset_out_of_scope AND `+packageVulnCond(ctx, "f", tenant, scope))+`
 		LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
-		WHERE NOT f.asset_out_of_scope AND `+packageVulnCond(ctx, "f", tenant, scope)+`
 		GROUP BY 1, 2
 		ORDER BY 1, 2`, args.vals...)
 	if err != nil {

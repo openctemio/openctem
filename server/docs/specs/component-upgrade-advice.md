@@ -68,7 +68,9 @@ vulnerability page) and keeps its own label.
 
 - Migration: none.
 - Existing data: unchanged.
-- Size: one more statement per component page, limited to the package's own links.
+- Size: one more statement per component page. It reads the package's findings and
+  links once each, also right after a large import when the database has no
+  statistics (`TestComponentVersions_RowsRead`).
 
 ## Interface
 

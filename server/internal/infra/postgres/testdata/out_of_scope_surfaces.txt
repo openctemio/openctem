@@ -70,9 +70,9 @@ internal/infra/postgres/compliance_check_repository.go:findingsByFingerprint	kee
 internal/infra/postgres/compliance_check_repository.go:upsertCheckStates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/component_repository.go:ComponentRepository.GetVersion	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/component_repository.go:ComponentRepository.ListSBOMEntries	pending: outputs: gate, exports, software and compliance
-internal/infra/postgres/component_repository.go:ComponentRepository.ListVersions	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/component_repository.go:ComponentRepository.ListVulnerabilities	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/component_repository.go:graphNodeSelect	pending: outputs: gate, exports, software and compliance
+internal/infra/postgres/component_repository.go:listVersions	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/component_repository.go:packagesCTE	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/component_repository.go:usageSelect	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/credential_fingerprint_rekey.go:CountLeakedCredentialFingerprintsToRekey	keeps records: matches or changes findings by key, shows and counts none

@@ -1,0 +1,65 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// The rows a package page reads grow with the findings and links of the
+// package, never with their product, and not with the findings of the whole
+// organization for each link.
+//
+// DB-gated: needs DATABASE_URL pointing at a scratch database.
+func TestComponentVersions_RowsRead(t *testing.T) {
+	// Large enough that the planner tells an index on all columns of a key from
+	// one on the first, also without statistics.
+	const assets, others = 2000, 4 // others: findings of another package on every asset
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	tenant := seedTestTenant(ctx, t, db)
+	product, version := testdb.SeedPackageVersion(t, db, tenant.String(), "pkg:npm/cost-"+shared.NewID().String()+"@1.0.0")
+	otherProduct, otherVersion := testdb.SeedPackageVersion(t, db, tenant.String(), "pkg:npm/other-"+shared.NewID().String()+"@1.0.0")
+	user := shared.NewID()
+	mustExec(t, db, `INSERT INTO users (id, email, name) VALUES ($1::uuid, $1::text || '@example.com', 'cost')`, user.String())
+	mustExec(t, db, `INSERT INTO assets (id, tenant_id, name, asset_type)
+		SELECT gen_random_uuid(), $1::uuid, 'cost-' || i, 'repository' FROM generate_series(1, $2::int) i`, tenant.String(), assets)
+	mustExec(t, db, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
+		SELECT $1::uuid, tenant_id, id, 'secondary' FROM assets WHERE tenant_id = $2::uuid`, user.String(), tenant.String())
+	for _, p := range []struct {
+		product, version string
+		findings         int
+	}{{product, version, 1}, {otherProduct, otherVersion, others}} {
+		mustExec(t, db, `INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location, source, confidence)
+			SELECT tenant_id, id, $2::uuid, $3::uuid, 'package-lock.json', 'package', 100 FROM assets WHERE tenant_id = $1::uuid`,
+			tenant.String(), p.product, p.version)
+		mustExec(t, db, `INSERT INTO findings (id, tenant_id, asset_id, component_id, source, tool_name, message, title, severity, fingerprint, status, finding_type, cve_id)
+			SELECT gen_random_uuid(), a.tenant_id, a.id, $2::uuid, 'sca', 'trivy', 'm', 't', 'high', a.id::text || $2::text || g, 'new', 'vulnerability', 'CVE-2031-' || (10000 + g)
+			FROM assets a, generate_series(1, $3::int) g WHERE a.tenant_id = $1::uuid`, tenant.String(), p.version, p.findings)
+	}
+	// Not user_accessible_assets: the shared scope rule (filterspec.ScopeSQL)
+	// decides how those are read.
+	tables := []string{"asset_software", "assets", "findings"}
+	// Links times findings would be 20 million.
+	const limit = 100 * assets
+	admin := shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
+	member := shared.WithFindingViewer(ctx, shared.FindingViewer{UserID: user})
+	for _, c := range []struct {
+		name  string
+		ctx   context.Context
+		scope *shared.DataScope
+	}{{"administrator", admin, nil}, {"member", member, &shared.DataScope{TenantID: tenant, UserID: user}}} {
+		t.Run(c.name, func(t *testing.T) {
+			atMostRowsRead(ctx, t, db, limit, tables, func(tx *sql.Tx) error {
+				got, err := listVersions(c.ctx, tx, tenant, shared.MustIDFromString(product), c.scope)
+				if err == nil && (len(got) != 1 || got[0].Upgrade == nil || got[0].Assets != assets) {
+					t.Errorf("versions = %+v", got)
+				}
+				return err
+			})
+		})
+	}
+}

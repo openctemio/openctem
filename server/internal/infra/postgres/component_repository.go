@@ -486,24 +486,26 @@ func (r *ComponentRepository) GetPackage(ctx context.Context, tenantID, productI
 
 // ListVersions lists the in-scope versions of a package, newest-seen first.
 func (r *ComponentRepository) ListVersions(ctx context.Context, tenantID, productID shared.ID, scope *shared.DataScope) ([]component.Version, error) {
+	return listVersions(ctx, r.db, tenantID, productID, scope)
+}
+
+func listVersions(ctx context.Context, q groupQuerier, tenantID, productID shared.ID, scope *shared.DataScope) ([]component.Version, error) {
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
 	scoped := args.scope("s.asset_id", scope)
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := q.QueryContext(ctx, `
 		WITH links AS (
 			SELECT s.asset_id, s.software_version_id AS version_id, s.licenses, s.first_seen_at, s.last_seen_at
 			FROM asset_software s
-			JOIN assets a ON a.id = s.asset_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL
+			`+linkAssetJoin+`
 			WHERE s.tenant_id = `+tenant+` AND s.product_id = `+product+` AND s.source = 'package'
 			  AND s.superseded_at IS NULL`+scoped+`
 		), vf AS (
 			SELECT f.component_id AS version_id, f.severity, `+pkgKEVExpr+` AS kev,
 			       COALESCE(v.fixed_versions, '{}'::text[]) AS fixed
-			FROM findings f
+			FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+` AND f.status NOT IN `+closedStatusesSQL)+`
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
-			WHERE f.tenant_id = `+tenant+` AND f.status NOT IN `+closedStatusesSQL+`
-			  AND EXISTS (SELECT 1 FROM links l WHERE l.asset_id = f.asset_id AND l.version_id = f.component_id)
 		)
 		SELECT sv.id, sv.raw, COALESCE(sv.purl, ''), count(DISTINCT l.asset_id),
 		       (SELECT count(*) FROM vf WHERE vf.version_id = sv.id AND severity = 'critical'),
@@ -539,7 +541,7 @@ func (r *ComponentRepository) ListVersions(ctx context.Context, tenantID, produc
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list package versions: %w", err)
 	}
-	open, err := r.openFixesByVersion(ctx, tenantID, productID, scope)
+	open, err := openFixesByVersion(ctx, q, tenantID, productID, scope)
 	if err != nil {
 		return nil, err
 	}
