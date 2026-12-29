@@ -507,7 +507,8 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 		}
 		secret, derr := s.encryptor.DecryptString(ip.ClientSecretEncrypted())
 		if derr != nil {
-			s.logger.Error("failed to decrypt client secret", "provider_id", ip.ID(), "error", derr)
+			s.logger.Error("SSO refused: the client secret cannot be read; enter it again in the admin console",
+				"provider_id", ip.ID(), "tenant_id", tenantID, "error", derr)
 			return nil, ErrSSODecryptionFailed
 		}
 		return &resolvedProvider{
@@ -2674,6 +2675,13 @@ func (s *SSOService) GetProviderByType(ctx context.Context, tenantID, provider s
 // ListProviders lists all identity provider configurations for a tenant.
 func (s *SSOService) ListProviders(ctx context.Context, tenantID string) ([]*identityproviderdom.IdentityProvider, error) {
 	return s.ipRepo.ListByTenant(ctx, tenantID)
+}
+
+// ClientSecretUnreadable reports whether the stored client secret cannot be
+// decrypted: nobody can sign in through the provider until it is entered again.
+func (s *SSOService) ClientSecretUnreadable(ip *identityproviderdom.IdentityProvider) bool {
+	_, err := s.encryptor.DecryptString(ip.ClientSecretEncrypted())
+	return err != nil
 }
 
 // DeleteProvider deletes an identity provider configuration.

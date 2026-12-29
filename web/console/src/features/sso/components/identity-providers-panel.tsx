@@ -310,6 +310,13 @@ export function IdentityProvidersPanel({
                         <Badge variant="destructive">
                           {t('admin.identityProvidersPanel.needsDirectoryId', 'Needs directory ID')}
                         </Badge>
+                      ) : existing?.client_secret_unreadable ? (
+                        <Badge variant="destructive">
+                          {t(
+                            'admin.identityProvidersPanel.needsClientSecret',
+                            'Needs client secret'
+                          )}
+                        </Badge>
                       ) : isConfigured ? (
                         <Badge variant={existing.is_active ? 'default' : 'secondary'}>
                           {existing.is_active
@@ -448,6 +455,14 @@ export function IdentityProvidersPanel({
                               }
                               disabled={!canManage}
                             />
+                            {existing?.client_secret_unreadable && (
+                              <p className="text-destructive text-sm" role="alert">
+                                {t(
+                                  'admin.identityProvidersPanel.clientSecretUnreadableNotice',
+                                  'Sign-in through this provider is refused: the stored client secret cannot be read. Enter the client secret again and save.'
+                                )}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -667,7 +682,11 @@ function ProviderValues({
           },
           {
             label: t('admin.identityProvidersPanel.clientSecret', 'Client secret'),
-            value: existing ? t('admin.ssoSetup.secretStored', 'Stored, not shown') : '',
+            value: existing?.client_secret_unreadable
+              ? t('admin.ssoSetup.secretUnreadable', 'Stored, but cannot be read')
+              : existing
+                ? t('admin.ssoSetup.secretStored', 'Stored, not shown')
+                : '',
           },
           {
             label: t('admin.identityProvidersPanel.allowedEmailDomains', 'Allowed email domains'),

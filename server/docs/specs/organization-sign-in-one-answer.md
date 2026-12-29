@@ -38,9 +38,11 @@ Solved when every such refusal is one answer that tells the person how to go on.
   not verify, a response that is not valid. "Known limits" says where the first
   three tell an account from no account.
 - **R7.** A connection that is turned off, one that was never set up or is not
-  complete, and an organization that does not exist get the same `404
+  complete, one whose stored client secret cannot be read, and an organization that does not exist get the same `404
   SSO_NOT_CONFIGURED`, with the same body and headers, at the start of a sign-in
-  and at its callback. Only the server log says which it was.
+  and at its callback. Only the server log says which it was. The platform
+  administrators' list of connections marks a client secret that cannot be read and
+  asks for it again.
 
 ## Acceptance scenarios
 
@@ -54,7 +56,7 @@ Solved when every such refusal is one answer that tells the person how to go on.
    failure keep their own answer.
 5. **The linked person** signs in as before.
 6. **Connection that cannot be used** (R7): turned off, never set up, not complete,
-   unknown organization: one answer, also through the web.
+   secret not readable, unknown organization: one answer, also through the web.
 
 ## Known limits
 
@@ -132,5 +134,5 @@ Texts in R2. No new page and no setting.
 | R4 | `internal/app/auth` `TestFederatedRefusal_LogHoldsTheFixedReasonOnly` |
 | R4, R6 | `internal/app/auth` `TestFederatedRefusal_KeepsOtherFailures` |
 | Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
-| R7 | `tests/unit` `TestSSOConnectionRefusal_SameAnswerAtTheStart`, `TestSSOConnectionRefusal_SameAnswerAtTheCallback`; `web/e2e` `67-organization-sign-in.spec.ts` |
+| R7 | `tests/unit` `TestSSOConnectionRefusal_SameAnswerAtTheStart`, `TestSSOConnectionRefusal_SameAnswerAtTheCallback`, `TestSSOProviderList_SaysTheSecretCannotBeRead`; `web/console` `sso-pending-approval.test.tsx`; `web/e2e` `67-organization-sign-in.spec.ts` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |

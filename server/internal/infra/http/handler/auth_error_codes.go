@@ -188,8 +188,9 @@ var authErrorTable = []authErrorEntry{
 	{e(session.ErrTokenFamilyMismatch), http.StatusUnauthorized, codeTokenFamilyMismatch, "Invalid token.", ""},
 
 	// Organization SSO. An unknown organization, one without that provider and
-	// one whose provider is off or not complete answer the same.
-	{e(auth.ErrSSOTenantNotFound, auth.ErrSSONoActiveProviders, auth.ErrSSOProviderNotFound, auth.ErrSSOProviderInactive, auth.ErrSSOProviderMisconfigured), http.StatusNotFound, codeSSONotConfigured, "SSO provider not configured.", ""},
+	// one whose provider is off, not complete or has a secret that cannot be
+	// read answer the same.
+	{e(auth.ErrSSOTenantNotFound, auth.ErrSSONoActiveProviders, auth.ErrSSOProviderNotFound, auth.ErrSSOProviderInactive, auth.ErrSSOProviderMisconfigured, auth.ErrSSODecryptionFailed), http.StatusNotFound, codeSSONotConfigured, "SSO provider not configured.", ""},
 	{e(auth.ErrSSOInvalidState), http.StatusBadRequest, codeSSOInvalidState, "Invalid or expired state token.", ""},
 	{e(auth.ErrSSOInvalidRedirectURI), http.StatusBadRequest, codeSSOInvalidRedirect, "Invalid redirect URI.", ""},
 	{e(auth.ErrSSOExchangeFailed), http.StatusBadRequest, codeSSOExchangeFailed, "Failed to complete SSO authentication.", ""},
