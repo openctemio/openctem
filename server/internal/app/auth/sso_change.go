@@ -545,6 +545,15 @@ func (s *SSOChangeService) List(ctx context.Context, tenantID shared.ID, pending
 	return changes, nil
 }
 
+// Closed returns the changes that were closed with their connection lately.
+func (s *SSOChangeService) Closed(ctx context.Context, tenantID shared.ID) ([]*ssochange.Change, error) {
+	all, err := s.repo.List(ctx, tenantID, false, 50)
+	if err != nil {
+		return nil, err
+	}
+	return ssochange.RecentlyClosed(all, s.now()), nil
+}
+
 // leavesSAMLOn reports whether c is a SAML change that was proposed while the
 // connection was on and does not change that.
 func leavesSAMLOn(c *ssochange.Change) bool {

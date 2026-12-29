@@ -474,6 +474,10 @@ func (h *SAMLHandler) writeSetError(w http.ResponseWriter, err error) {
 		apierror.BadRequest("invalid SAML configuration").WriteJSON(w)
 		return
 	}
+	if errors.Is(err, samldom.ErrNotFound) {
+		apierror.NotFound("SAML configuration").WriteJSON(w)
+		return
+	}
 	h.logger.Error("set saml config failed", "error", err)
 	apierror.InternalServerError("failed to save SAML configuration").WriteJSON(w)
 }

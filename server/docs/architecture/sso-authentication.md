@@ -212,7 +212,8 @@ owner approves or rejects it under Settings › SSO approvals
 (`/api/v1/tenants/{t}/settings/sso/changes/{id}/approve|reject`, owner only,
 re-checked in the database); approval writes the live config and marks the
 change approved in one transaction. Changes expire after 7 days; a newer
-submission supersedes an older one. An organization with no active owner yet
+submission supersedes an older one, and turning its connection off at once or
+removing it closes a waiting change (`closed_reason`). An organization with no active owner yet
 (first-time setup) gets the change applied directly. Deleting a SAML config or
 an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,

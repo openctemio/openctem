@@ -13,7 +13,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/samlprovider"
-	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -115,10 +114,10 @@ func TestRemovedSAML_EditIsRefused(t *testing.T) {
 		want  int
 	}{
 		"save": {func(w http.ResponseWriter) {
-			NewSAMLHandler(nil, CookieConfig{}, "", log).writeSetError(w, samldom.ErrNotFound)
+			NewSAMLHandler(nil, CookieConfig{}, "", log).writeSetError(w, samlprovider.ErrNotFound)
 		}, http.StatusNotFound},
 		"approve": {func(w http.ResponseWriter) {
-			NewSSOChangeHandler(nil, nil, log).writeDecideError(w, samldom.ErrNotFound)
+			NewSSOChangeHandler(nil, nil, log).writeDecideError(w, samlprovider.ErrNotFound)
 		}, http.StatusConflict},
 	} {
 		w := httptest.NewRecorder()

@@ -157,7 +157,7 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 		id, unchanged = existing.ID(), existing.Enabled() == in.Enabled
 	} else {
 		if in.EnabledUnchanged {
-			in.Enabled = false // removed since the change was proposed
+			return nil, samldom.ErrNotFound // it was removed: an edit does not bring it back
 		}
 		// Only the first SAML configuration adds a connection.
 		if err := s.sso.requireRoomForConnection(ctx, tenantID); err != nil {

@@ -67,6 +67,11 @@ what it does to people, and nobody in the organization can undo it while it is l
   of the change. A save that was read, or a change that was proposed, before the connection was
   turned off and is written after it leaves it off. The summary an owner reads before approving
   says so: it never reads as if the connection were turned on.
+- **R17.** Turning a connection off closes its changes that wait for an owner, in the same act: one
+  of them could turn it on again. Removing a connection closes them too. The owners' page of
+  waiting changes and the console show such a change for 7 days with the reason, unless a newer
+  change of the same connection exists. An edit of a SAML connection that is gone is refused; it
+  does not bring the connection back.
 - **R16.** The console warns while the organization is locked and has a connection that was turned
   on after it was locked, and names it. Only an API instance of an older version can do that.
 
@@ -109,6 +114,12 @@ what it does to people, and nobody in the organization can undo it while it is l
    - When they turn it off, lock or unlock
    - Then it is refused and nothing changes
 
+10. **An older change waits** (R15, R17)
+    - Given a change of the connection that waits for an owner
+    - When the connection is turned off
+    - Then the change can no longer be approved, and the owner and the administrator who proposed
+      it read that it was closed because the connection was turned off
+
 ## Permissions and isolation
 
 - Who may do it: `platform.tenants.sso.write`, with a code entered for this act. Reading the
@@ -131,6 +142,8 @@ what it does to people, and nobody in the organization can undo it while it is l
   time, and the connections that stayed on when it was locked (R16). New column
   `sessions.idp_connection_id`, empty on existing sessions, which therefore end with any
   connection of their organization (R3).
+- New column `sso_pending_changes.closed_reason`, empty on every existing change (R17). The status
+  of such a change is `superseded`, which an older server knows.
 - An older server during a rolling update does not know the lock, so it can still let an owner
   turn a connection on, and it writes no connection id on a session: finish the update before
   relying on the lock. Its sessions do not outlive the update (R12); a member who signed in
@@ -154,7 +167,7 @@ what it does to people, and nobody in the organization can undo it while it is l
 - `POST /api/v1/admin/tenants/{id}/sso/unlock`: `reason` and `locked_at`, the `at` of the lock.
 - `GET /api/v1/admin/tenants/{id}/sso/lock`: whether it is locked, when, why and by whom, and
   `turned_on_since` (R16). The
-  owners' list of waiting changes has `lock` with when and why, never who.
+  owners' list of waiting changes has `lock` with when and why, never who, and `closed` (R17).
 - `GET /api/v1/scim-tokens` has `paused_since` while it is locked (R14).
 - Console: "Turn off now" on each connection that is on, the numbers and the choice in the
   dialog, "Locked" with "Unlock" above the connections. "Lock sign-in setup" in the same place
@@ -190,6 +203,7 @@ None.
 | R13 | `internal/infra/postgres`: `TestLockByItself`; `internal/app/signinlock`: `TestLockNow_*` |
 | R14 | `internal/infra/http/routes`: `TestLockedOrganization_ProvisioningPauses`; `internal/infra/http/handler`: `TestSCIMTokenHandler_ListSaysProvisioningIsPaused`; `internal/infra/http/middleware`: `TestSCIMLockGate` |
 | R15 | `internal/infra/postgres`: `TestSaveReadBeforeTurnOff_LeavesItOff`; `internal/app/auth`: `TestWaitingChange_LeavesTheConnectionOff`, `TestWaitingSAMLChange_SaysTheConnectionStaysOff` |
+| R17 | `internal/infra/postgres`: `TestTurnOff_ClosesItsWaitingChanges`, `TestTurnOff_ApprovedAtTheSameTime`, `TestRemovedConnection_ClosesItsWaitingChanges`; `pkg/domain/ssochange`: `TestRecentlyClosed`; `internal/infra/http/handler`: `TestRemovedSAML_EditIsRefused` |
 | R16 | `internal/infra/postgres`: `TestLocked_NamesWhatWasTurnedOnSince` |
 | R6, R7, R9 | `internal/infra/postgres`: `TestEmergencyOff_LockedRefusesOwner`, `TestEmergencyOff_LockedRefusesNewConnection` |
 | R7 | `internal/infra/postgres`: `TestLocked_OwnerMayStopRequiring` |

@@ -12,8 +12,13 @@
 -- saml_providers) that started a session, so stopping one connection ends its
 -- own sessions. No foreign key: a removed connection must not touch sessions.
 --
--- Live impact: a new, empty table and one nullable column without a default;
--- no rewrite and no scan. The API does not need to stop.
+-- sso_pending_changes.closed_reason: why a change that waited for an owner was
+-- closed when its connection was turned off or removed. Such a change is
+-- 'superseded', which an older API instance knows.
+--
+-- Live impact: a new, empty table and two nullable columns without a default;
+-- no rewrite. The check is on a column that is empty in every row. The API does not
+-- need to stop.
 SET LOCAL lock_timeout = '2s';
 
 CREATE TABLE tenant_sso_locks (
@@ -36,3 +41,8 @@ CREATE POLICY tenant_sso_locks_tenant_isolation ON tenant_sso_locks
 ALTER TABLE sessions ADD COLUMN idp_connection_id uuid;
 COMMENT ON COLUMN sessions.idp_connection_id IS
     'Sign-in connection of the organization in idp_tenant_id that started this session. NULL for other sessions and for those started before it was recorded.';
+
+ALTER TABLE sso_pending_changes ADD COLUMN closed_reason text
+    CONSTRAINT chk_sso_pending_changes_closed_reason CHECK (closed_reason IN ('connection_turned_off', 'connection_removed'));
+COMMENT ON COLUMN sso_pending_changes.closed_reason IS
+    'Why a waiting change was closed without a decision. NULL for every other change.';

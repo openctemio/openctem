@@ -75,6 +75,8 @@ type TurnedOff struct {
 	// Locked: the organization is locked now, by this act or an earlier one.
 	Locked   bool
 	Sessions []Session
+	// ChangesClosed counts the changes of the connection that waited for an owner.
+	ChangesClosed int
 }
 
 // People counts the different people whose sessions ended.

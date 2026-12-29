@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 )
 
 // SAMLProviderRepository persists per-tenant SAML SP config.
@@ -165,10 +166,14 @@ func upsertSAMLProvider(ctx context.Context, exec executor, p *samlprovider.SAML
 
 // Delete removes the tenant's configuration and its reserved connection id
 // in one transaction, so the address is retired and the next configuration
-// gets a new one; a failure leaves both as they were. It refuses the last
+// gets a new one; a failure leaves both as they were. Its changes that wait for
+// an owner are closed. It refuses the last
 // working connection as Upsert does.
 func (r *SAMLProviderRepository) Delete(ctx context.Context, tenantID shared.ID) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if _, err := closeWaitingChanges(ctx, tx, tenantID.String(), "", ssochange.ClosedRemoved); err != nil {
+			return err
+		}
 		return keepLastConnection(ctx, tx, tenantID.String(), func() error {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM saml_providers WHERE tenant_id = $1`, tenantID.String()); err != nil {
 				return fmt.Errorf("delete saml provider: %w", err)

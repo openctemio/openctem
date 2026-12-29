@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 )
 
 // IdentityProviderRepository implements identityprovider.Repository.
@@ -140,10 +141,13 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 	return nil
 }
 
-// Delete removes the provider. It refuses the last working connection as
-// Update does.
+// Delete removes the provider and closes its changes that wait for an owner. It
+// refuses the last working connection as Update does.
 func (r *IdentityProviderRepository) Delete(ctx context.Context, tenantID, id string) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if _, err := closeWaitingChanges(ctx, tx, tenantID, id, ssochange.ClosedRemoved); err != nil {
+			return err
+		}
 		return keepLastConnection(ctx, tx, tenantID, func() error { return deleteIdentityProvider(ctx, tx, tenantID, id) })
 	})
 }

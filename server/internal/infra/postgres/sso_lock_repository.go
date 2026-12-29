@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 )
 
@@ -104,7 +105,8 @@ func (r *SSOLockRepository) SignedInThrough(ctx context.Context, tenantID shared
 }
 
 // TurnOff stops the connection, ends the sessions it started with their
-// refresh tokens, and locks the organization when asked, all or nothing. The
+// refresh tokens, closes its changes that wait for an owner, and locks the
+// organization when asked, all or nothing. The
 // rule that keeps the last connection of an organization that requires single
 // sign-on does not apply: this is for when that connection is the danger.
 func (r *SSOLockRepository) TurnOff(ctx context.Context, in ssolock.TurnOff) (ssolock.TurnedOff, error) {
@@ -114,10 +116,13 @@ func (r *SSOLockRepository) TurnOff(ctx context.Context, in ssolock.TurnOff) (ss
 	}
 	var out ssolock.TurnedOff
 	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		var err error
+		if out.ChangesClosed, err = closeWaitingChanges(ctx, tx, in.TenantID.String(), id.String(), ssochange.ClosedTurnedOff); err != nil {
+			return err
+		}
 		if err := holdOrganization(ctx, tx, in.TenantID); err != nil {
 			return err
 		}
-		var err error
 		if out.Connection, err = connectionOf(ctx, tx, in.TenantID, in.ConnectionID); err != nil {
 			return err
 		}

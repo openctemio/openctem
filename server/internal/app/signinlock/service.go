@@ -206,7 +206,7 @@ func (s *Service) TurnOff(ctx context.Context, actor *admin.AdminUser, in Reques
 	facts := map[string]any{
 		"reason": reason, "connection_id": in.ConnectionID, "provider": off.Provider, "name": off.Name,
 		"locked": off.Locked, "sessions_ended": len(off.Sessions), "people_signed_out": off.People(),
-		"stopped_requiring": out.StoppedRequiring, "stop_requiring_failed": out.StopRequiringFailed,
+		"changes_closed": off.ChangesClosed, "stopped_requiring": out.StoppedRequiring, "stop_requiring_failed": out.StopRequiringFailed,
 	}
 	s.record(ctx, actor, in.TenantID, ActionTurnedOff, auditdom.ActionSSOConnectionTurnedOff, auditdom.SeverityCritical,
 		"The platform administrator turned a sign-in connection off", facts, actx)

@@ -2219,6 +2219,7 @@ source_retirements.restored_at
 source_retirements.restored_by
 source_retirements.retired_by
 source_retirements.sensor_id
+sso_pending_changes.closed_reason
 sso_pending_changes.decided_at
 sso_pending_changes.decided_by
 sso_pending_changes.requested_by_admin
