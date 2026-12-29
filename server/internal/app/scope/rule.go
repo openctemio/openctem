@@ -2,9 +2,12 @@ package scope
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/internal/metrics"
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/group"
@@ -23,6 +26,7 @@ type RuleService struct {
 	acRepo      accesscontrol.Repository
 	groupRepo   group.Repository
 	agValidator assetGroupValidator
+	agReader    assetGroupReader
 	broadcaster RuleBroadcaster
 	delegation  *datascope.Enforcer
 	logger      *logger.Logger
@@ -76,6 +80,26 @@ func (s *RuleService) SetAssetGroupValidator(v assetGroupValidator) {
 	s.agValidator = v
 }
 
+// assetGroupReader names the asset groups an asset of tenantID is in.
+type assetGroupReader interface {
+	ListAssetGroupIDsOfAsset(ctx context.Context, tenantID, assetID shared.ID) ([]shared.ID, error)
+}
+
+// SetAssetGroupReader wires what EvaluateAsset reads when its caller does not
+// know the asset groups of the asset.
+func (s *RuleService) SetAssetGroupReader(r assetGroupReader) { s.agReader = r }
+
+// errNoAssetGroupReader: the asset groups of an asset cannot be read.
+var errNoAssetGroupReader = errors.New("no asset group reader")
+
+// ruleFailure logs and counts a step that failed. The caller removes nothing
+// that depends on it; a later pass tries again.
+func (s *RuleService) ruleFailure(step, msg string, err error, args ...any) error {
+	metrics.TeamRuleFailuresTotal.WithLabelValues(step).Inc()
+	s.logger.Error(msg, append(args, "error", err)...)
+	return fmt.Errorf("%s: %w", msg, err)
+}
+
 // SetBroadcaster sets the WebSocket broadcaster for real-time UI updates.
 func (s *RuleService) SetBroadcaster(b RuleBroadcaster) {
 	s.broadcaster = b
@@ -83,6 +107,7 @@ func (s *RuleService) SetBroadcaster(b RuleBroadcaster) {
 
 // RuleEvaluatorFunc is the callback type for scope rule evaluation.
 // Used by AssetService to trigger evaluation when asset tags change.
+// assetGroupIDs nil = not known, the evaluator reads them.
 type RuleEvaluatorFunc func(ctx context.Context, tenantID, assetID shared.ID, tags []string, assetGroupIDs []shared.ID) error
 
 // RuleGroupReconcilerFunc is the callback type for asset group membership changes.
@@ -249,6 +274,8 @@ type UpdateRuleInput struct {
 }
 
 // UpdateRule updates an existing scope rule.
+// With ErrRulesUnfinished the rule is returned too: it was saved, but not all of the
+// team's rules were applied.
 func (s *RuleService) UpdateRule(ctx context.Context, tenantID, ruleID string, input UpdateRuleInput) (*accesscontrol.ScopeRule, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
@@ -340,15 +367,19 @@ func (s *RuleService) UpdateRule(ctx context.Context, tenantID, ruleID string, i
 	// whole group: it adds the new matches AND removes the auto-assignments no
 	// active rule matches any more (a narrowed or deactivated rule used to
 	// keep everything it had granted, research 21b M-2). A deactivation also
-	// drops the rule's rows in the database (migration 001051).
+	// drops the rule's rows in the database (migration 001051). A narrowed rule
+	// takes assets away from the team on purpose, so a failure is not a success:
+	// the rule is saved, and saving it again tries again.
 	if matchingChanged {
 		rr, err := s.ReconcileGroup(ctx, tid.String(), rule.GroupID().String())
 		if err != nil {
-			s.logger.Warn("reconciliation after update failed", "rule_id", rule.ID().String(), "error", err)
-		} else {
-			s.logger.Info("scope rule updated and reconciled", "rule_id", rule.ID().String(),
-				"assets_added", rr.AssetsAdded, "assets_removed", rr.AssetsRemoved)
+			if !errors.Is(err, ErrRulesUnfinished) {
+				err = fmt.Errorf("%w: %w", ErrRulesUnfinished, err)
+			}
+			return rule, err
 		}
+		s.logger.Info("scope rule updated and reconciled", "rule_id", rule.ID().String(),
+			"assets_added", rr.AssetsAdded, "assets_removed", rr.AssetsRemoved)
 	}
 
 	return rule, nil
@@ -505,8 +536,15 @@ type ReconcileGroupResult struct {
 	AssetsRemoved  int `json:"assets_removed"`
 }
 
+// ErrRulesUnfinished: not every rule of a team was applied, so the team may still have
+// assets that no rule gives any more. Whoever asked must hear it; the periodic pass
+// tries again.
+var ErrRulesUnfinished = errors.New("not all rules of the team were applied")
+
 // ReconcileGroup re-evaluates all active scope rules for a group.
 // It adds newly matching assets AND removes stale auto-assigned assets that no longer match.
+// When a rule failed, nothing is removed: the assets it gives are not known. Then, and
+// when a removal failed, the result comes with ErrRulesUnfinished.
 func (s *RuleService) ReconcileGroup(ctx context.Context, tenantID, groupID string) (*ReconcileGroupResult, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
@@ -538,10 +576,15 @@ func (s *RuleService) ReconcileGroup(ctx context.Context, tenantID, groupID stri
 	allMatchedAssets := make(map[shared.ID]struct{})
 	var allNewlyAdded []shared.ID
 	var lastOwnershipType accesscontrol.OwnershipType
+	var failed error
 	for _, rule := range rules {
 		rr, err := s.reconcileRuleWithExistingSet(ctx, rule, existingSet)
 		if err != nil {
-			s.logger.Warn("reconciliation failed for rule", "rule_id", rule.ID().String(), "error", err)
+			failed = errors.Join(failed, s.ruleFailure("rule", "team rule failed, the team keeps its assets", err,
+				"tenant_id", tenantID, "group_id", groupID, "rule_id", rule.ID().String()))
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("%w: %w", ErrRulesUnfinished, failed)
+			}
 			continue
 		}
 		result.AssetsAdded += rr.added
@@ -552,26 +595,9 @@ func (s *RuleService) ReconcileGroup(ctx context.Context, tenantID, groupID stri
 		}
 	}
 
-	// Remove stale auto-assigned assets that no longer match any active rule
 	var staleIDs []shared.ID
-	currentAutoAssigned, err := s.acRepo.ListAutoAssignedAssets(ctx, tid, gid)
-	if err != nil {
-		s.logger.Warn("failed to list auto-assigned assets for cleanup", "error", err)
-	} else {
-		staleIDs = make([]shared.ID, 0)
-		for _, assetID := range currentAutoAssigned {
-			if _, stillMatches := allMatchedAssets[assetID]; !stillMatches {
-				staleIDs = append(staleIDs, assetID)
-			}
-		}
-		if len(staleIDs) > 0 {
-			removed, err := s.acRepo.BulkDeleteAutoAssignedForAssets(ctx, staleIDs, gid)
-			if err != nil {
-				s.logger.Warn("failed to remove stale auto-assignments", "error", err)
-			} else {
-				result.AssetsRemoved = removed
-			}
-		}
+	if failed == nil {
+		staleIDs, result.AssetsRemoved, failed = s.removeUnmatched(ctx, tid, gid, allMatchedAssets)
 	}
 
 	// Incremental refresh for added and removed assets
@@ -581,6 +607,7 @@ func (s *RuleService) ReconcileGroup(ctx context.Context, tenantID, groupID stri
 	s.logger.Info("group reconciliation complete",
 		"group_id", groupID,
 		"rules_evaluated", result.RulesEvaluated,
+		"finished", failed == nil,
 		"assets_added", result.AssetsAdded,
 	)
 
@@ -588,13 +615,51 @@ func (s *RuleService) ReconcileGroup(ctx context.Context, tenantID, groupID stri
 	if s.broadcaster != nil && (result.AssetsAdded > 0 || result.AssetsRemoved > 0) {
 		s.broadcastGroupChange(tid, gid, "scope_rule_reconciled", result.AssetsAdded, result.AssetsRemoved)
 	}
+	if failed != nil {
+		return result, fmt.Errorf("%w: %w", ErrRulesUnfinished, failed)
+	}
 
 	return result, nil
+}
+
+// removeUnmatched removes the assets the team got from its rules and that are
+// not in matched. It returns the ids whose access must be refreshed.
+func (s *RuleService) removeUnmatched(ctx context.Context, tenantID, groupID shared.ID, matched map[shared.ID]struct{}) ([]shared.ID, int, error) {
+	current, err := s.acRepo.ListAutoAssignedAssets(ctx, tenantID, groupID)
+	if err != nil {
+		return nil, 0, s.ruleFailure("current", "team's assets not read, none removed", err,
+			"tenant_id", tenantID.String(), "group_id", groupID.String())
+	}
+	var stale []shared.ID
+	for _, assetID := range current {
+		if _, ok := matched[assetID]; !ok {
+			stale = append(stale, assetID)
+		}
+	}
+	if len(stale) == 0 {
+		return nil, 0, nil
+	}
+	removed, err := s.acRepo.BulkDeleteAutoAssignedForAssets(ctx, stale, groupID)
+	if err != nil {
+		err = s.ruleFailure("remove", "assets no rule gives any more not removed", err,
+			"tenant_id", tenantID.String(), "group_id", groupID.String(), "removed", removed, "assets", len(stale))
+		// The refresh of one asset assumes the team no longer has it. Which
+		// of these it still has is not known, so recompute from what is stored.
+		if removed > 0 {
+			if rerr := s.acRepo.RefreshUserAccessibleAssetsForTenant(ctx, tenantID); rerr != nil {
+				s.logger.Error("failed to refresh user accessible assets (full)", "error", rerr)
+			}
+		}
+		return nil, removed, err
+	}
+	return stale, removed, nil
 }
 
 // EvaluateAsset evaluates all active scope rules in a tenant against a single asset.
 // Called when an asset is created or its tags change.
 // It both adds new matches and removes stale auto-assignments for groups that no longer match.
+// assetGroupIDs nil means the caller does not know them: they are read here. When they
+// cannot be read, the teams with an asset group rule keep the asset.
 func (s *RuleService) EvaluateAsset(ctx context.Context, tenantID shared.ID, assetID shared.ID, tags []string, assetGroupIDs []shared.ID) error {
 	rules, err := s.acRepo.ListActiveScopeRulesByTenant(ctx, tenantID)
 	if err != nil {
@@ -610,6 +675,10 @@ func (s *RuleService) EvaluateAsset(ctx context.Context, tenantID shared.ID, ass
 	if len(rules) == 0 && len(currentAutoGroups) == 0 {
 		return nil
 	}
+
+	// The teams whose rules could not all be checked keep the asset.
+	unchecked := make(map[shared.ID]struct{})
+	assetGroupIDs, failed := s.assetGroupsForRules(ctx, tenantID, assetID, assetGroupIDs, rules, unchecked)
 
 	// Collect all matched assignments, then batch insert + single refresh
 	type matchedAssignment struct {
@@ -631,7 +700,9 @@ func (s *RuleService) EvaluateAsset(ctx context.Context, tenantID shared.ID, ass
 		if isMatch {
 			ao, err := accesscontrol.NewAssetOwnerForGroup(assetID, rule.GroupID(), rule.OwnershipType(), nil)
 			if err != nil {
-				s.logger.Warn("failed to create asset owner", "error", err)
+				failed = errors.Join(failed, s.ruleFailure("rule", "team rule failed, the team keeps its assets", err,
+					"tenant_id", tenantID.String(), "group_id", rule.GroupID().String(), "rule_id", rule.ID().String()))
+				unchecked[rule.GroupID()] = struct{}{}
 				continue
 			}
 			matched = append(matched, matchedAssignment{ao: ao, rule: rule})
@@ -651,34 +722,15 @@ func (s *RuleService) EvaluateAsset(ctx context.Context, tenantID shared.ID, ass
 	}
 
 	// Remove stale auto-assignments: groups the asset was assigned to but no longer matches
-	// Batch delete instead of per-group N+1 queries
-	staleGroupIDs := make([]shared.ID, 0)
-	for _, gid := range currentAutoGroups {
-		if _, stillMatched := matchedGroupIDs[gid]; !stillMatched {
-			staleGroupIDs = append(staleGroupIDs, gid)
-		}
-	}
-	for _, gid := range staleGroupIDs {
-		if err := s.acRepo.DeleteAutoAssignedForAsset(ctx, assetID, gid); err != nil {
-			s.logger.Warn("failed to remove stale auto-assignment", "asset_id", assetID.String(), "group_id", gid.String(), "error", err)
-			continue
-		}
-	}
-	// Batch refresh for all stale unassignments
-	if len(staleGroupIDs) > incrementalRefreshThreshold {
-		if err := s.acRepo.RefreshUserAccessibleAssetsForTenant(ctx, tenantID); err != nil {
-			s.logger.Warn("failed to refresh access after stale cleanup (full)", "error", err)
-		}
-	} else {
-		for _, gid := range staleGroupIDs {
-			if err := s.acRepo.RefreshAccessForAssetUnassign(ctx, gid, assetID); err != nil {
-				s.logger.Warn("failed to refresh access for stale unassign", "error", err)
-			}
-		}
-	}
+	staleGroupIDs, err := s.takeAssetFromTeams(ctx, tenantID, assetID, slices.DeleteFunc(slices.Clone(currentAutoGroups), func(gid shared.ID) bool {
+		_, stillMatched := matchedGroupIDs[gid]
+		_, keep := unchecked[gid]
+		return stillMatched || keep
+	}))
+	failed = errors.Join(failed, err)
 
 	if len(matched) == 0 {
-		return nil
+		return failed
 	}
 
 	// Group by rule for source tracking - each rule needs its own bulk insert
@@ -717,7 +769,67 @@ func (s *RuleService) EvaluateAsset(ctx context.Context, tenantID shared.ID, ass
 		}
 	}
 
-	return nil
+	return failed
+}
+
+// takeAssetFromTeams removes an asset that the rules of these teams no longer give, and
+// its access. It returns the teams that lost it. Only a removal that happened is
+// refreshed: the refresh takes the access of the team's members away.
+func (s *RuleService) takeAssetFromTeams(ctx context.Context, tenantID, assetID shared.ID, teams []shared.ID) ([]shared.ID, error) {
+	var failed error
+	removed := make([]shared.ID, 0, len(teams))
+	for _, gid := range teams {
+		if err := s.acRepo.DeleteAutoAssignedForAsset(ctx, assetID, gid); err != nil {
+			failed = errors.Join(failed, s.ruleFailure("remove", "assets no rule gives any more not removed", err,
+				"tenant_id", tenantID.String(), "group_id", gid.String(), "asset_id", assetID.String()))
+			continue
+		}
+		removed = append(removed, gid)
+	}
+	if len(removed) > incrementalRefreshThreshold {
+		if err := s.acRepo.RefreshUserAccessibleAssetsForTenant(ctx, tenantID); err != nil {
+			s.logger.Warn("failed to refresh access after stale cleanup (full)", "error", err)
+		}
+		return removed, failed
+	}
+	for _, gid := range removed {
+		if err := s.acRepo.RefreshAccessForAssetUnassign(ctx, gid, assetID); err != nil {
+			s.logger.Warn("failed to refresh access for stale unassign", "error", err)
+		}
+	}
+	return removed, failed
+}
+
+// assetGroupsForRules reads the asset groups of an asset when a rule needs them and
+// the caller does not know them (known nil). When that fails, the teams of those rules
+// are put in unchecked.
+func (s *RuleService) assetGroupsForRules(ctx context.Context, tenantID, assetID shared.ID, known []shared.ID,
+	rules []*accesscontrol.ScopeRule, unchecked map[shared.ID]struct{}) ([]shared.ID, error) {
+	if known != nil || !slices.ContainsFunc(rules, isAssetGroupRule) {
+		return known, nil
+	}
+	ids, err := s.assetGroupsOf(ctx, tenantID, assetID)
+	if err == nil {
+		return ids, nil
+	}
+	for _, rule := range rules {
+		if isAssetGroupRule(rule) {
+			unchecked[rule.GroupID()] = struct{}{}
+		}
+	}
+	return nil, s.ruleFailure("asset_groups", "asset groups of an asset not read, its teams keep it", err,
+		"tenant_id", tenantID.String(), "asset_id", assetID.String())
+}
+
+func isAssetGroupRule(rule *accesscontrol.ScopeRule) bool {
+	return rule.RuleType() == accesscontrol.ScopeRuleAssetGroupMatch
+}
+
+func (s *RuleService) assetGroupsOf(ctx context.Context, tenantID, assetID shared.ID) ([]shared.ID, error) {
+	if s.agReader == nil {
+		return nil, errNoAssetGroupReader
+	}
+	return s.agReader.ListAssetGroupIDsOfAsset(ctx, tenantID, assetID)
 }
 
 // reconcileResult holds the results of a rule reconciliation.
@@ -971,6 +1083,7 @@ func (s *RuleService) ReconcileByAssetGroup(ctx context.Context, tenantID, asset
 }
 
 // ReconcileGroupByIDs reconciles a group using parsed IDs (for use by background controller).
+// A pass that did not finish is an error: what could be added was, the next pass does the rest.
 func (s *RuleService) ReconcileGroupByIDs(ctx context.Context, tenantID, groupID shared.ID) error {
 	_, err := s.ReconcileGroup(ctx, tenantID.String(), groupID.String())
 	return err
