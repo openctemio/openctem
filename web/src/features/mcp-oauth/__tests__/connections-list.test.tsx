@@ -188,10 +188,7 @@ describe('ConnectionsList', () => {
     const { unmount } = mine({ ...comments, asks_first: true }, { onAskFirst: vi.fn() })
     expect(screen.getByRole('switch')).toBeChecked()
     unmount()
-    mine(
-      { ...conn, scopes: ['mcp:findings.comment'], asks_first: false },
-      { onAskFirst: vi.fn() }
-    )
+    mine({ ...conn, scopes: ['mcp:findings.comment'], asks_first: false }, { onAskFirst: vi.fn() })
     expect(screen.getByRole('switch')).not.toBeChecked()
     expect(screen.queryByText(/confirmed by you/)).toBeNull()
   })

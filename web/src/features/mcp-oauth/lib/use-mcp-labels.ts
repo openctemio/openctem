@@ -261,5 +261,13 @@ export function useMcpLabels() {
     [t, scopeTitle]
   )
 
-  return { scopeShort, scopePart, scopeTitle, scopeTitleAmong, scopeLimits, clientKind, blockedMessage }
+  return {
+    scopeShort,
+    scopePart,
+    scopeTitle,
+    scopeTitleAmong,
+    scopeLimits,
+    clientKind,
+    blockedMessage,
+  }
 }

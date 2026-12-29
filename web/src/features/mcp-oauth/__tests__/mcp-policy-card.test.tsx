@@ -93,11 +93,14 @@ describe('MCP policy card', () => {
   it.each([
     ['en', 'Add comments to findings', /each one confirmed by you/],
     ['vi', 'Thêm bình luận vào phát hiện', /mỗi bình luận do bạn xác nhận/],
-  ])('does not promise that a comment asks, each connection decides (%s)', (locale, text, promise) => {
-    renderCard(locale)
-    expect(screen.getByText(text)).toBeInTheDocument()
-    expect(screen.queryByText(promise)).toBeNull()
-  })
+  ])(
+    'does not promise that a comment asks, each connection decides (%s)',
+    (locale, text, promise) => {
+      renderCard(locale)
+      expect(screen.getByText(text)).toBeInTheDocument()
+      expect(screen.queryByText(promise)).toBeNull()
+    }
+  )
 
   it('asks before giving a write scope back, and stores every scope as the empty list', async () => {
     render(

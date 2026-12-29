@@ -183,10 +183,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
 
   const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
-  const changesAtOnce = useMemo(
-    () => runsChangesAtOnce(grantable.map((s) => s.scope)),
-    [grantable]
-  )
+  const changesAtOnce = useMemo(() => runsChangesAtOnce(grantable.map((s) => s.scope)), [grantable])
 
   if (!validId) {
     return (
