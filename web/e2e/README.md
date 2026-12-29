@@ -205,6 +205,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item, a dialog and a drawer |
 | `lost-page-files.spec.ts` | A page whose files are lost, late or replaced by an upgrade works again or says so. `LOST_FILES=all` tries every file instead of a sample (the nightly run does) |
 | `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
+| `92-name-column-while-loading.spec.ts` | The Name column of the Needs attention lists has a readable width while the rows are held back, at 1440 and 768 |
 
 <!-- prettier-ignore-end -->
 
