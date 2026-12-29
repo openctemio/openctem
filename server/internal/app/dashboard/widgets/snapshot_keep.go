@@ -74,8 +74,8 @@ func (s *Service) keepLastFigures(ctx context.Context, out *DashboardData, d *da
 	if snap == nil || snap.TenantID != d.TenantID() || snap.OwnerID != d.UserID() || snap.Kind != d.Kind() || snap.ScopeKey != key {
 		return 1, nil
 	}
-	var prev storedData
-	if err := json.Unmarshal(snap.Data, &prev); err != nil || prev.DashboardData == nil {
+	prev, ok := readStored(snap.Data)
+	if !ok {
 		return 1, nil // unreadable: as good as none
 	}
 	if shared.StampedInFuture(prev.ComputedAt, s.now()) {
@@ -113,6 +113,13 @@ func (s *Service) keepLastFigures(ctx context.Context, out *DashboardData, d *da
 		out.ComputedAt = prev.ComputedAt
 	}
 	return prev.Failures + 1, nil
+}
+
+// readStored decodes a snapshot, false when it cannot be read.
+func readStored(raw []byte) (storedData, bool) {
+	var d storedData
+	err := json.Unmarshal(raw, &d)
+	return d, err == nil && d.DashboardData != nil
 }
 
 // hasAnswer reports a widget that was computed: a figure, or the reason why

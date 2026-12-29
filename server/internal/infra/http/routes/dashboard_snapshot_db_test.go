@@ -156,7 +156,7 @@ func TestDashboardSnapshots_FailedWidgetKeepsRowsWithinScope_DB(t *testing.T) {
 		t.Errorf("list that failed: state %s (%s), items %+v, want the last %d rows", w.State, w.Reason, w.Items, len(first.Items.Rows))
 	}
 	var soon bool
-	if err := h.db.QueryRow(`SELECT next_refresh_at BETWEEN now() + interval '4 minutes' AND now() + interval '7 minutes'
+	if err := h.db.QueryRowContext(context.Background(), `SELECT next_refresh_at BETWEEN now() + interval '4 minutes' AND now() + interval '7 minutes'
 		FROM dash_snapshots WHERE dashboard_id = $1`, id).Scan(&soon); err != nil || !soon {
 		t.Errorf("next try within minutes = %v (%v)", soon, err)
 	}
@@ -167,7 +167,7 @@ func TestDashboardSnapshots_FailedWidgetKeepsRowsWithinScope_DB(t *testing.T) {
 		t.Errorf("after the scope changed: state %s, items %+v, want an error and no rows", w.State, w.Items)
 	}
 	var kept bool
-	if err := h.db.QueryRow(`SELECT data::text LIKE '%snap-keep-A%' FROM dash_snapshots WHERE dashboard_id = $1`, id).Scan(&kept); err != nil || kept {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT data::text LIKE '%snap-keep-A%' FROM dash_snapshots WHERE dashboard_id = $1`, id).Scan(&kept); err != nil || kept {
 		t.Errorf("rows of the earlier scope are stored = %v (%v)", kept, err)
 	}
 }
