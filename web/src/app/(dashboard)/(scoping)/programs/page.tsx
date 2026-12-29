@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DataTable,
+  EmptyCell,
   EmptyState,
   ErrorState,
   GatedSectionTabs,
@@ -86,7 +87,7 @@ export default function ProgramsPage() {
         header: t('programs.col.platform', 'Platform'),
         cell: ({ row }) => (
           <span className="text-muted-foreground block truncate" title={row.original.platform}>
-            {row.original.platform || '-'}
+            {row.original.platform || <EmptyCell />}
           </span>
         ),
       },
@@ -109,7 +110,7 @@ export default function ProgramsPage() {
         header: t('programs.col.tier', 'Max tier'),
         cell: ({ row }) => (
           <span className="font-mono text-xs">
-            {row.original.locked ? '-' : row.original.max_tier}
+            {row.original.locked || !row.original.max_tier ? <EmptyCell /> : row.original.max_tier}
           </span>
         ),
       },

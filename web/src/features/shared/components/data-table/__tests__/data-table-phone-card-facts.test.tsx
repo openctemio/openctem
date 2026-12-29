@@ -99,7 +99,7 @@ describe('automatic phone card: facts', () => {
     expect(fieldLabels(container)).toEqual(['Type', 'Last seen'])
   })
 
-  it('still leaves out a fact that says nothing', () => {
+  it('keeps a fact that says nothing, with its label and the shared empty mark', () => {
     const { container } = render(
       <DataTable
         columns={[
@@ -111,7 +111,9 @@ describe('automatic phone card: facts', () => {
         getRowId={(r) => r.id}
       />
     )
-    expect(fieldLabels(container)).toEqual(['Type'])
+    expect(fieldLabels(container)).toEqual(['Type', 'Last seen'])
+    const lastSeen = container.querySelector('[data-column="lastSeen"] dd')
+    expect(lastSeen?.querySelector('[data-slot="empty-cell"]')).not.toBeNull()
   })
 
   it('labels an owner or a text on the subtitle line', () => {
