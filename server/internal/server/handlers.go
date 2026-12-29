@@ -760,7 +760,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
 			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
 		}
-		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
+		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
@@ -1640,6 +1640,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	}
 	if svc.Scope != nil {
 		svc.Scope.SetStepUpGate(gate)
+	}
+	if handlers.MCP != nil {
+		// Changes of an AI application that need a new sign-in to confirm.
+		handlers.MCP.SetSignInCheck(checker, policies)
 	}
 	if svc.Vulnerability != nil {
 		// Approvals whose policy tier needs a recent re-authentication.

@@ -1156,6 +1156,41 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	} else if strings.EqualFold(dp.Scheme, "DPoP") {
 		return nil, ErrDPoP
 	}
+	p, err := s.principalOf(ctx, grant, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.TouchGrant(ctx, grant.TenantID, grant.ID, ip, now); err != nil {
+		s.log.Debug("mcp oauth: touch grant", "error", err.Error())
+	}
+	return p, nil
+}
+
+// PrincipalOfConnection is the principal of a connection of the person, as
+// its application would have it now: for a change they confirmed in the
+// console. ErrInvalidToken: the connection has ended or is not allowed any
+// more.
+func (s *Service) PrincipalOfConnection(ctx context.Context, tenantID, userID, grantID shared.ID) (*Principal, error) {
+	if s.connections == nil {
+		return nil, ErrInvalidToken
+	}
+	grant, err := s.connections.GetGrant(ctx, tenantID, grantID)
+	if errors.Is(err, mcpoauth.ErrNotFound) {
+		return nil, ErrInvalidToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	if grant.UserID != userID || !grant.Active(now) || grant.Resource != s.endpoints.Resource {
+		return nil, ErrInvalidToken
+	}
+	return s.principalOf(ctx, grant, now)
+}
+
+// principalOf is what a live connection may do now: the person's current
+// access, narrowed by the scopes and by the organization's policy.
+func (s *Service) principalOf(ctx context.Context, grant *mcpoauth.Grant, now time.Time) (*Principal, error) {
 	ok, err := s.members.IsActiveMember(ctx, grant.TenantID, grant.UserID)
 	if err != nil || !ok {
 		s.log.Debug("mcp oauth: token of an inactive membership", "grant_id", grant.ID.String())
@@ -1179,9 +1214,6 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	// A full-data grant reads all organization data only while its user
 	// still holds a full-data role; losing it is scoped on this request.
 	fullData := grant.FullData && s.holdsFullData(ctx, grant.TenantID, grant.UserID, all)
-	if err := s.repo.TouchGrant(ctx, grant.TenantID, grant.ID, ip, now); err != nil {
-		s.log.Debug("mcp oauth: touch grant", "error", err.Error())
-	}
 	return &Principal{
 		GrantID:     grant.ID.String(),
 		TenantID:    grant.TenantID.String(),

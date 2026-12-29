@@ -354,11 +354,12 @@ The first call validates the arguments, checks the user can reach the data
 (data scope), and answers with `status: confirmation_required`, a
 `confirmation_url` (`${APP_URL}/mcp/confirm/<id>`) and a `confirmation_id`;
 nothing changes. The web page requires the same signed-in user in the same
-organization and shows the exact action as the server describes it. After
-the person confirms, the client calls the tool again with the same
-arguments and the `confirmation_id`; the server runs it once if the
-confirmation is approved, unexpired (5 minutes), for this connection, this
-tool and the SHA-256 of these arguments, and marks it used. A confirmation
+organization and shows the exact action as the server describes it. When the
+person confirms, the server carries out exactly the stored call, once, with the
+rights the connection has at that moment ([agent-press](../specs/agent-press.md);
+before, the client had to call the tool again). A
+confirmation expires after 5 minutes. The client reads the outcome with
+`get_status` or by calling again with the `confirmation_id`. A confirmation
 inside the client (form-mode elicitation) is not accepted as the control,
 because a compromised or prompt-injected agent can answer it.
 

@@ -19,7 +19,7 @@ const maxMCPConnections = 500
 // ListConnections implements mcpoauth.ConnectionRepository: the active
 // grants of an organization, of one user when userID is set, newest first.
 func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID, now time.Time) ([]mcpoauth.Connection, error) {
-	q := mcpGrantSelectCols + `, u.name, u.email
+	q := mcpGrantSelectCols + `, u.name, u.email, ` + approvedBeforeChange("g") + `
 		FROM mcp_oauth_grants g
 		JOIN mcp_oauth_clients c ON c.id = g.client_ref
 		JOIN users u ON u.id = g.user_id
@@ -47,9 +47,10 @@ func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID share
 
 // GetGrant implements mcpoauth.ConnectionRepository.
 func (r *MCPOAuthRepository) GetGrant(ctx context.Context, tenantID, grantID shared.ID) (*mcpoauth.Grant, error) {
-	q := mcpGrantSelectCols + `, '', ''
+	q := mcpGrantSelectCols + `, '', '', ` + approvedBeforeChange("g") + `
 		FROM mcp_oauth_grants g
 		JOIN mcp_oauth_clients c ON c.id = g.client_ref
+		JOIN users u ON u.id = g.user_id
 		WHERE g.tenant_id = $1 AND g.id = $2`
 	var name, email string
 	g, err := scanMCPGrantRow(r.db.QueryRowContext(ctx, q, tenantID.String(), grantID.String()), &name, &email)
@@ -62,7 +63,9 @@ func (r *MCPOAuthRepository) GetGrant(ctx context.Context, tenantID, grantID sha
 	return g, nil
 }
 
-// scanMCPGrantRow scans mcpGrantSelectCols followed by two text columns.
+// scanMCPGrantRow scans mcpGrantSelectCols followed by two text columns and
+// whether the approval is older than the last change of the person's
+// credentials.
 func scanMCPGrantRow(row rowScanner, extra1, extra2 *string) (*mcpoauth.Grant, error) {
 	var (
 		g                            mcpoauth.Grant
@@ -77,7 +80,7 @@ func scanMCPGrantRow(row rowScanner, extra1, extra2 *string) (*mcpoauth.Grant, e
 	if err := row.Scan(&id, &tenantID, &userID, &g.Resource, pq.Array(&scopes), &g.CreatedAt, &lastUsed,
 		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &details, &g.WideRead, &flow, &g.SecondFactor, &g.AskFirst,
 		&cid, &g.Client.ClientID, &ckind, &ctenant, &g.Client.Name, pq.Array(&g.Client.RedirectURIs),
-		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, extra1, extra2); err != nil {
+		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, extra1, extra2, &g.Superseded); err != nil {
 		return nil, err
 	}
 	g.ID = shared.MustIDFromString(id)

@@ -92,7 +92,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `list_saved_views` | `findings:read` | the person's saved views of the Findings page ([read.md](mcp-tools/read.md)) |
 | `list_tasks` | `findings:remediation:read` (remediation module) | remediation tasks, soonest deadline first, paged: `assignee` (`me` by default with the caller's groups, or `all`), `state` (unfinished by default), `overdue`, `search`; `hidden_findings` counts what the caller may not see |
 | `get_task` (`task_id`) | `findings:remediation:read` (remediation module; its findings also `findings:read`) | one task with its tickets and its findings, paged. Description and notes are named in `left_out` |
-| `get_status` (`kind`, `id`) | `findings:read` | what became of a decision request (`request`) or of a confirmation of this connection (`confirmation`), with `poll_after_seconds` |
+| `get_status` (`kind`, `id`) | `findings:read` | what became of a decision request (`request`) or of a confirmation of this connection (`confirmation`, with the result once the person confirmed), with `poll_after_seconds` |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
@@ -402,7 +402,8 @@ result guard too, since it can quote a name people wrote.
 | `forbidden` | the campaign role does not allow the action |
 | `permission_denied` | the credential lacks the tool's permission (OAuth connections also get an `insufficient_scope` step-up challenge) |
 | `module_disabled` | the organization has the tool's module off |
-| `not_confirmed` | a write call whose confirmation is missing, refused, expired, used or for other arguments |
+| `confirmation_pending` | the person has not answered yet; `retryable: true`, with `poll_after_seconds` and `confirmation_url` |
+| `not_confirmed` | nothing was done with this `confirmation_id`. `reason` is `refused`, `expired` or `other_arguments`, only for the connection that asked; without it the id is unknown |
 | `campaign_restricted` | the campaign is above the organization's TLP limit for AI applications, or its lead turned AI assistants off |
 | `unavailable`, `internal_error` | a timeout or a server fault; `retryable: true`; no internal detail is returned (it is logged) |
 

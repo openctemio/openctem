@@ -78,6 +78,14 @@ type mcpError struct {
 	Retryable bool   `json:"retryable"`
 }
 
+// The fields of an error that a tool answers with.
+const (
+	fieldCode      = "code"
+	fieldMessage   = "message"
+	fieldRetryable = "retryable"
+	fieldError     = "error"
+)
+
 // Fields that several answers have.
 const (
 	fieldTools         = "tools"

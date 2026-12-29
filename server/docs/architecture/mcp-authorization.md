@@ -429,9 +429,10 @@ connection may do and never adds a right.
 |---|---|
 | Scope | `mcp:findings.comment` → `findings:comment` (not `findings:write` or `findings:severity`); not in `scopes_supported`; grantable only when the organization policy lists it |
 | First tool | `add_finding_comment` (`finding_id`, `content` ≤ 4000, optional `visibility` `team`/`client`, optional `confirmation_id`): an internal comment by the user, never sent to integrations. On a pentest finding it is team-only unless `visibility: "client"`, which only the campaign lead or a reviewer may set; the confirmation summary says whether the client reads it, and the visibility is part of the confirmed arguments. The activity records `source = mcp` and the AI client's name |
-| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, 5-minute expiry |
-| Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text) |
-| API | `GET /api/v1/mcp-access/confirmations/{id}`, `POST …/approve`, `POST …/deny` (API keys refused) |
+| Store | `mcp_action_confirmations` (migrations `001487`, `mcp_confirmation_press`): connection, person, the tool, its exact arguments and their digest, the server-written summary, the records with their values before the change, the version shown (`view_digest`), status, result; answerable for 5 minutes |
+| Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text; after the press, what became of it) |
+| API | `GET /api/v1/mcp-access/confirmations/{id}`, `GET …/records`, `POST …/approve` with `{"digest"}`, `POST …/deny` (API keys and applications refused) |
+| Press | `handler/mcp_press.go` ([agent-press](../specs/agent-press.md)) |
 
 The summary is also stored as a stable message: `summary_code` (for
 example `mcp.add_finding_comment`) and `summary_params`, a JSON object of
@@ -452,12 +453,35 @@ its permission. When the act has to ask (above), the first call: arguments valid
 pending confirmation created (`mcp_action.requested`), result
 `status: confirmation_required` with `confirmation_url` and
 `confirmation_id`; nothing changes. The person confirms or refuses on the
-page (`mcp_action.confirmed` / `mcp_action.refused`). Second call with the
-same arguments and `confirmation_id`: the confirmation is consumed
-atomically (approved, unexpired, same connection, tool and argument
-digest), data scope is checked again, the action runs once. Any other case
-answers "not confirmed" and changes nothing. `oct_` keys never run write
-tools. Confirmations are purged a day after they expire.
+page. Confirm carries the change out:
+
+1. The page sends the version it showed; another version is refused.
+2. Whether the connection still stands (a new password or second factor ends
+   it), the person's permissions, the connection's scopes, the organization's rules
+   for AI and the data scope are read again. The browser session lends nothing:
+   the call runs as the connection.
+3. The change is worked out again for exactly the records that were shown, or
+   described again where the tool names none. A
+   difference stops it: `409 CONFIRMATION_CHANGED`, with the change as it is now
+   when it can still be made.
+4. A tool can require a sign-in: `critical` passes the organization's rules
+   for critical and for sensitive acts, `sensitive` the second one. A sign-in
+   within the time of the rule is enough. Such a tool never runs at once. Then
+   the limits of changes count the press.
+5. The confirmation is claimed, so that two presses run it once. It runs, also
+   when the browser is closed, and its result is stored.
+
+At most 50 changes of a connection wait at a time; one more is refused
+(`conflict`). An answered confirmation no longer says on the page what it was
+about, and erasing an account removes all of its confirmations.
+
+The application reads the outcome with `get_status`, or by calling the tool
+again with the same arguments and `confirmation_id`; neither runs anything.
+Audit: `mcp_action.requested`, `mcp_action.confirmed` or `mcp_action.refused`,
+`mcp.tool_called` with the confirmation, and a stopped press with its reason.
+`oct_` keys never run write tools. Refused and unanswered confirmations are
+purged a day after they expire, and the arguments of the others with them; the
+result and the values before the change are kept for 30 days.
 
 ## Proposal tools (shipped)
 
