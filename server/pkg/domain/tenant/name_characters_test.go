@@ -35,6 +35,7 @@ var hiddenNames = map[string]string{
 	"two joiners":                   "نمونه\u200c\u200cها",
 	"joiner in an emoji":            "Lab \U0001f469\u200d\U0001f52c",
 	"Mongolian selector on another": "Acme\u180b",
+	"two Mongolian selectors":       "ᠯ\u180b\u180b",
 	"only a filler":                 "\u3164",
 	"only joiners":                  "\u200d\u200c",
 	"only spaces":                   " \u00a0\u3000",

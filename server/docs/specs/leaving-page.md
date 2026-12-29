@@ -42,7 +42,10 @@ before the first visit.
 - **R11.** An organization's name cannot change the order of the words around it: on the
   page it stands apart, without direction controls. A name saved from now on, for a new
   organization or a rename, may not hold characters nobody sees (direction controls,
-  zero-width characters, line breaks). Joiners that scripts and emoji need stay allowed.
+  zero-width characters, line breaks, soft hyphens, fillers, variation selectors), nor only
+  such characters and spaces. Joiners are allowed between two letters of a script that needs
+  them, a Mongolian variation selector behind a Mongolian letter. An emoji that is written with
+  one of these characters is refused, with a hint.
   Existing names stay as they are.
 - **R12.** Without a server secret nothing is kept, so the page is shown every time.
 

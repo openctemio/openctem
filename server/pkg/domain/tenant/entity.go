@@ -9,7 +9,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
-	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 var slugRegex = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
@@ -173,16 +172,18 @@ func (t *Tenant) UpdatedAt() time.Time {
 	return t.updatedAt
 }
 
-// checkName refuses an empty name and one with characters nobody sees: line
-// breaks, direction controls and zero-width characters can turn a sentence
-// that holds the name into another one. Joiners stay, scripts and emoji need
-// them.
+// checkName refuses a name that is empty to the eye and one with characters
+// nobody sees (visibleName): line breaks, direction controls and zero-width
+// characters can turn a sentence that holds the name into another one, or make
+// two names look the same. Letters that look alike remain, and names are not
+// unique: a name never proves which organization it is.
 func checkName(name string) error {
-	if name == "" {
+	visible := visibleName(name)
+	if strings.TrimSpace(visible) == "" {
 		return fmt.Errorf("%w: name is required", shared.ErrValidation)
 	}
-	if safetext.Clean(name) != name || strings.ContainsAny(name, "\t\n\u2028\u2029") {
-		return fmt.Errorf("%w: the name has hidden characters; type it again without them", shared.ErrValidation)
+	if visible != name || strings.ContainsAny(name, "\t\n\u2028\u2029") {
+		return fmt.Errorf("%w: the name has hidden characters; type it again without them (some emoji contain one)", shared.ErrValidation)
 	}
 	return nil
 }
