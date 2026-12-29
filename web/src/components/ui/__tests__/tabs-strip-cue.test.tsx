@@ -56,6 +56,9 @@ describe('tab strip on a desktop', () => {
       // Beside the strip in the frame's row, never laid over it: a shown
       // button narrows the strip instead of covering its last tab.
       expect(b?.className).not.toMatch(/\babsolute\b/)
+      // A square 32px icon button centred in the 40px row: stretched to the
+      // row's height it would be 32 by 40.
+      expect(b).toHaveClass('size-8', 'self-center')
     }
     expect(frame).toHaveClass('flex')
   })

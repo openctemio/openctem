@@ -366,8 +366,9 @@ function TabStripScrollButton({ side }: { side: 'start' | 'end' }) {
       className={cn(
         // In the row beside the strip (the frame's rule runs on under it).
         // The start button comes after the strip in the DOM (it reads the
-        // strip's marks as a peer) and is drawn first.
-        'hidden w-8 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground',
+        // strip's marks as a peer) and is drawn first. A square, centred: the
+        // row stretches its items to 40px.
+        'hidden size-8 shrink-0 cursor-pointer items-center self-center justify-center text-muted-foreground hover:text-foreground',
         side === 'start'
           ? 'order-first pointer-fine:peer-data-[fade-start=true]/strip:flex'
           : 'pointer-fine:peer-data-[fade-end=true]/strip:flex'
