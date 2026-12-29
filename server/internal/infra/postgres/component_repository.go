@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/lib/pq"
 
@@ -144,7 +145,11 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 			}
 		} else {
 			s := parsePackageSearch(q)
-			if s.group != "" {
+			if !hasLetterOrDigit(s.group + s.name) {
+				// ":" or "@" alone is part of nearly every name; only a package
+				// really called that ("-", "_") is an answer.
+				prod.WriteString(" AND p.purl_name = " + args.add(s.group+s.name))
+			} else if s.group != "" {
 				prod.WriteString(" AND p.purl_namespace ILIKE " + args.add("%"+escapeLikePattern(s.group)+"%"))
 				if s.name != "" {
 					prod.WriteString(" AND p.purl_name ILIKE " + args.add("%"+escapeLikePattern(s.name)+"%"))
@@ -285,6 +290,10 @@ func parsePackageSearch(q string) packageSearch {
 	}
 	s.version = strings.TrimPrefix(strings.TrimSpace(s.version), "v")
 	return s
+}
+
+func hasLetterOrDigit(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
 }
 
 func looksLikeVersion(s string) bool {

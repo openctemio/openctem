@@ -92,6 +92,12 @@ func TestComponentRepository_SearchByPackageURL(t *testing.T) {
 			t.Errorf("search %q: %d packages, want %d", q, len(got), want)
 		}
 	}
+	// Signs alone name no package: they must not list the whole inventory.
+	for _, q := range []string{":", "@", "/", "::", "@ 1.0.0", ": 1.0.0", "@/", "%", "_"} {
+		if got := search(tenant, nil, q); len(got) != 0 {
+			t.Errorf("search %q lists %d packages, want none", q, len(got))
+		}
+	}
 	if got := search(tenant, nil, "org.example:"+name+":2.0.0"); len(got) == 1 && got[0].Assets != 1 {
 		t.Errorf("search with a version counts %d assets, want only the one with it", got[0].Assets)
 	}
