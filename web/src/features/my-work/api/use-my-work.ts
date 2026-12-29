@@ -44,7 +44,7 @@ export function useApprovalQueue(queue: ApprovalQueueTab, perPage: number, enabl
   )
 }
 
-/** The campaigns with checklist items left for me. */
+/** The checklists with items left for me. */
 export function useAssignedChecklists(enabled: boolean) {
   const { currentTenant } = useTenant()
   const key = enabled && currentTenant?.id ? CHECKLISTS_ENDPOINT : null

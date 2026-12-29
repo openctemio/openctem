@@ -56,6 +56,7 @@ describe('My Work queues', () => {
       campaign_id: 'c 1',
       campaign_name: 'x',
       checklist_id: 'l1',
+      checklist_name: 'y',
       items_left: 2,
     })
     expect(href).toBe('/campaigns/c%201?view=checklist&checklist=l1&assignee=mine&result=untested')

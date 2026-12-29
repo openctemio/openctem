@@ -6,6 +6,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -15,10 +16,11 @@ import (
 
 type checklistRows struct {
 	Data []struct {
-		CampaignID   string `json:"campaign_id"`
-		CampaignName string `json:"campaign_name"`
-		ChecklistID  string `json:"checklist_id"`
-		ItemsLeft    int64  `json:"items_left"`
+		CampaignID    string `json:"campaign_id"`
+		CampaignName  string `json:"campaign_name"`
+		ChecklistID   string `json:"checklist_id"`
+		ChecklistName string `json:"checklist_name"`
+		ItemsLeft     int64  `json:"items_left"`
 	} `json:"data"`
 	Total int64 `json:"total"`
 }
@@ -54,7 +56,7 @@ func (h *inboxHarness) campaign(tenant, name, status, kind, role string, user sh
 
 func (h *inboxHarness) checklist(tenant, campaign, list string, position int) {
 	h.exec(`INSERT INTO pentest_campaign_checklists (id, tenant_id, campaign_id, template_ref, name, template_version, content, position)
-		VALUES ($1::uuid, $2, $3, $1::text, 'list', 1, '[]', $4)`, list, tenant, campaign, position)
+		VALUES ($1::uuid, $2, $3, $1::text, $5, 1, '[]', $4)`, list, tenant, campaign, position, fmt.Sprintf("list %d", position))
 }
 
 func (h *inboxHarness) item(tenant, list, status string, assignee shared.ID) {
@@ -62,7 +64,9 @@ func (h *inboxHarness) item(tenant, list, status string, assignee shared.ID) {
 		VALUES ($1, $2, $3, $4, $5)`, tenant, list, shared.NewID().String(), status, assignee.String())
 }
 
-var assignedPerms = []string{permission.PentestCampaignsRead.String()} //nolint:gochecknoglobals // test fixture
+var assignedPerms = []string{ //nolint:gochecknoglobals // test fixture
+	permission.PentestCampaignsRead.String(), permission.PentestFindingsWrite.String(),
+}
 
 func TestInboxChecklists_OwnOpenItemsOnly(t *testing.T) {
 	h := newInboxHarness(t)
@@ -75,8 +79,8 @@ func TestInboxChecklists_OwnOpenItemsOnly(t *testing.T) {
 		t.Fatalf("with no items = %+v, want no row", got)
 	}
 
-	// Shown: two checklists, two items left in the second and one in the
-	// first; results and other people's items do not count.
+	// Shown: one row per checklist, two items left in the second and one in
+	// the first; results and other people's items do not count.
 	camp, first := h.campaign(tid, "a open", "in_progress", "external", "tester", me)
 	second := shared.NewID().String()
 	h.checklist(tid, camp, second, 1)
@@ -87,12 +91,25 @@ func TestInboxChecklists_OwnOpenItemsOnly(t *testing.T) {
 	h.item(tid, first, "failed", me)
 	h.item(tid, first, "not_applicable", me)
 	h.item(tid, first, "untested", h.owner)
-	_, held := h.campaign(tid, "b on hold", "on_hold", "external", "observer", me)
+	_, held := h.campaign(tid, "b on hold", "on_hold", "external", "lead", me)
 	h.item(tid, held, "untested", me)
+	// On the team through a group.
+	viaGroup, viaList := h.campaign(tid, "c through a group", "planning", "external", "", me)
+	group := shared.NewID().String()
+	h.exec(`INSERT INTO groups (id, tenant_id, name, slug, is_active) VALUES ($1::uuid, $2, $1::text, $1::text, TRUE)`, group, tid)
+	h.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, me.String())
+	h.exec(`INSERT INTO pentest_campaign_group_grants (tenant_id, campaign_id, group_id, role) VALUES ($1, $2, $3, 'tester')`,
+		tid, viaGroup, group)
+	h.item(tid, viaList, "untested", me)
+	// A role that may not record a result gets no row, though the items are
+	// still theirs.
+	for _, role := range []string{"observer", "reviewer", "client"} {
+		_, l := h.campaign(tid, "as "+role, "in_progress", "external", role, me)
+		h.item(tid, l, "untested", me)
+	}
 
 	// Left out: all have results; closed; never or no longer on the team;
-	// a red team campaign the person is not in; a client, who does not read
-	// checklists.
+	// a red team campaign the person is not in.
 	_, done := h.campaign(tid, "all done", "in_progress", "external", "tester", me)
 	h.item(tid, done, "passed", me)
 	for _, status := range []string{"completed", "canceled", "archived"} {
@@ -104,8 +121,6 @@ func TestInboxChecklists_OwnOpenItemsOnly(t *testing.T) {
 	h.exec(`DELETE FROM pentest_campaign_members WHERE tenant_id = $1 AND campaign_id = $2 AND user_id = $3`, tid, removed, me.String())
 	_, red := h.campaign(tid, "red team", "in_progress", "red_team", "tester", h.owner)
 	h.item(tid, red, "untested", me)
-	_, client := h.campaign(tid, "as client", "in_progress", "external", "client", me)
-	h.item(tid, client, "untested", me)
 
 	// Another organization where the same person is on a team.
 	other := shared.NewID().String()
@@ -116,28 +131,43 @@ func TestInboxChecklists_OwnOpenItemsOnly(t *testing.T) {
 	h.item(other, foreign, "untested", me)
 
 	got := h.checklists(t, memberA)
-	if got.Total != 2 || len(got.Data) != 2 {
-		t.Fatalf("rows = %+v, want campaigns \"a open\" and \"b on hold\"", got)
+	want := []struct {
+		campaign, list, checklist string
+		left                      int64
+	}{
+		{"a open", first, "list 0", 1},
+		{"a open", second, "list 1", 2},
+		{"b on hold", held, "list 0", 1},
+		{"c through a group", viaList, "list 0", 1},
 	}
-	if r := got.Data[0]; r.CampaignName != "a open" || r.CampaignID != camp || r.ItemsLeft != 3 || r.ChecklistID != first {
-		t.Errorf("first row = %+v, want a open, 3 left, its first checklist %s", r, first)
+	if got.Total != int64(len(want)) || len(got.Data) != len(want) {
+		t.Fatalf("rows = %+v, want %+v", got, want)
 	}
-	if r := got.Data[1]; r.CampaignName != "b on hold" || r.ItemsLeft != 1 {
-		t.Errorf("second row = %+v, want b on hold, 1 left", r)
+	for i, w := range want {
+		r := got.Data[i]
+		if r.CampaignName != w.campaign || r.ChecklistID != w.list || r.ChecklistName != w.checklist || r.ItemsLeft != w.left {
+			t.Errorf("row %d = %+v, want %+v", i, r, w)
+		}
+	}
+	if got.Data[0].CampaignID != camp {
+		t.Errorf("first row campaign = %s, want %s", got.Data[0].CampaignID, camp)
 	}
 	// The summary counts the same rows.
 	sum := h.summary(t, memberA)
-	if sum.Queues["checklists"] != 2 || sum.Total != 2 {
-		t.Errorf("summary = %+v, want checklists 2 and total 2", sum)
+	if sum.Queues["checklists"] != 4 || sum.Total != 4 {
+		t.Errorf("summary = %+v, want checklists 4 and total 4", sum)
 	}
 
-	// Without the campaign permission: empty, and no queue in the summary.
-	noPerm := inboxCaller{"no campaigns", me, false, []string{permission.FindingsRead.String()}}
-	if got := h.checklists(t, noPerm); got.Total != 0 || len(got.Data) != 0 {
-		t.Errorf("without pentest:campaigns:read = %+v, want empty", got)
-	}
-	if _, ok := h.summary(t, noPerm).Queues["checklists"]; ok {
-		t.Error("summary names checklists without pentest:campaigns:read")
+	// Without the permission to record a result: no row and no count, as
+	// without the campaign permission.
+	for _, only := range []permission.Permission{permission.PentestCampaignsRead, permission.PentestFindingsWrite} {
+		c := inboxCaller{"only " + only.String(), me, false, []string{only.String(), permission.FindingsRead.String()}}
+		if got := h.checklists(t, c); got.Total != 0 || len(got.Data) != 0 {
+			t.Errorf("%s = %+v, want empty", c.name, got)
+		}
+		if _, ok := h.summary(t, c).Queues["checklists"]; ok {
+			t.Errorf("%s: summary names checklists", c.name)
+		}
 	}
 	// An organization API key (no person) gets 400.
 	if status, _, body := h.get(t, inboxCaller{"api key", shared.ID{}, false, assignedPerms}, "/api/v1/me/inbox/checklists"); status != http.StatusBadRequest {

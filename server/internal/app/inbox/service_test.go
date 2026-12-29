@@ -208,25 +208,26 @@ func TestSummary_CountErrorFails(t *testing.T) {
 
 type fakeChecklists struct{ tenant, user shared.ID }
 
-func (f *fakeChecklists) AssignedOpen(_ context.Context, tenantID, userID shared.ID, _ int) ([]checklist.AssignedCampaign, int64, error) {
+func (f *fakeChecklists) AssignedOpen(_ context.Context, tenantID, userID shared.ID, _ int) ([]checklist.AssignedChecklist, int64, error) {
 	f.tenant, f.user = tenantID, userID
-	return []checklist.AssignedCampaign{{CampaignName: "c", ItemsLeft: 12}}, 1, nil
+	return []checklist.AssignedChecklist{{CampaignName: "c", ItemsLeft: 12}}, 1, nil
 }
 
-// Checklists need the campaign permission and the pentest module; the read is
+// Checklists need what opening and recording need, and the pentest module; the read is
 // bound to the caller's organization and user.
 func TestChecklistsFollowPermissionAndModule(t *testing.T) {
 	ctx := context.Background()
-	read := perms(permission.PentestCampaignsRead)
+	record := perms(permission.PentestCampaignsRead, permission.PentestFindingsWrite)
 	cases := []struct {
 		name    string
 		has     func(string) bool
 		modules fakeModules
 		want    bool
 	}{
-		{"allowed", read, fakeModules{}, true},
-		{"no permission", perms(permission.FindingsRead), fakeModules{}, false},
-		{"module off", read, fakeModules{moduledom.ModulePentest: true}, false},
+		{"allowed", record, fakeModules{}, true},
+		{"may not record", perms(permission.PentestCampaignsRead), fakeModules{}, false},
+		{"may not read", perms(permission.PentestFindingsWrite), fakeModules{}, false},
+		{"module off", record, fakeModules{moduledom.ModulePentest: true}, false},
 	}
 	for _, tc := range cases {
 		lists := &fakeChecklists{}

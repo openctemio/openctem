@@ -44,7 +44,7 @@ type TaskCounter interface {
 // ChecklistReader lists the campaigns where checklist items assigned to a
 // person are left (*compliance.PentestChecklistService).
 type ChecklistReader interface {
-	AssignedOpen(ctx context.Context, tenantID, userID shared.ID, limit int) ([]checklist.AssignedCampaign, int64, error)
+	AssignedOpen(ctx context.Context, tenantID, userID shared.ID, limit int) ([]checklist.AssignedChecklist, int64, error)
 }
 
 // ChecklistRows bounds the checklist rows of one answer.
@@ -83,7 +83,7 @@ type Queues struct {
 	Expiring     *int64
 	Tasks        *int64
 	ReadyToClose *int64
-	// Checklists: campaigns with checklist items left for the caller.
+	// Checklists: checklists with items left for the caller.
 	Checklists *int64
 }
 
@@ -181,10 +181,10 @@ func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 	return sum, nil
 }
 
-// Checklists lists the campaigns where checklist items assigned to the
-// caller have no result yet, and how many such campaigns there are. A caller
-// who may not read campaign checklists gets an empty list.
-func (s *Service) Checklists(ctx context.Context, c Caller) ([]checklist.AssignedCampaign, int64, error) {
+// Checklists lists the checklists where items assigned to the caller have no
+// result yet, and how many such checklists there are. A caller who may not
+// read campaigns and record results gets an empty list.
+func (s *Service) Checklists(ctx context.Context, c Caller) ([]checklist.AssignedChecklist, int64, error) {
 	if c.UserID == "" {
 		return nil, 0, ErrNoPerson
 	}
@@ -200,13 +200,16 @@ func (s *Service) Checklists(ctx context.Context, c Caller) ([]checklist.Assigne
 	return s.assignedChecklists(ctx, c, ChecklistRows)
 }
 
-// readsChecklists applies the gate of the campaign's checklist route.
+// readsChecklists applies the permissions of the two checklist routes a row
+// leads to: reading it and recording a result. The role in each campaign is
+// the list's own condition.
 func (s *Service) readsChecklists(ctx context.Context, c Caller) bool {
 	return s.checklists != nil && c.Has != nil && c.Has(permission.PentestCampaignsRead.String()) &&
+		c.Has(permission.PentestFindingsWrite.String()) &&
 		s.moduleOn(ctx, c.TenantID, moduledom.ModulePentest)
 }
 
-func (s *Service) assignedChecklists(ctx context.Context, c Caller, limit int) ([]checklist.AssignedCampaign, int64, error) {
+func (s *Service) assignedChecklists(ctx context.Context, c Caller, limit int) ([]checklist.AssignedChecklist, int64, error) {
 	tid, _ := shared.IDFromString(c.TenantID)
 	uid, _ := shared.IDFromString(c.UserID)
 	rows, total, err := s.checklists.AssignedOpen(ctx, tid, uid, limit)

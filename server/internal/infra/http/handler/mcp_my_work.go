@@ -43,7 +43,7 @@ const (
 
 const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
 	"to make, their own requests, accepted risks that end soon, remediation tasks, fixes ready to close, and checklists: the number of " +
-	"open pentest campaigns where checklist items assigned to them have no result, a count only, without the campaigns or items), " +
+	"checklists of open pentest campaigns with items assigned to them that have no result, where their campaign role lets them record one (lead or tester); a count only, without the campaigns or items), " +
 	"the first findings by deadline, their " +
 	"requests that are open or were decided since the given time, requests they may decide, their tasks, and their active " +
 	"pentest campaigns with the next action, and changes: the findings related to them on which something happened since then, " +

@@ -80,7 +80,10 @@ export function MyWorkPage() {
   const { hasPermission } = usePermissions()
   const canApprove = hasPermission(Permission.FindingsApprove)
   const canSeeTasks = hasPermission(Permission.RemediationRead)
-  const canSeeCampaigns = hasPermission(Permission.PentestCampaignsRead)
+  // A checklist row is work to record: it needs both permissions.
+  const canRecordChecklists =
+    hasPermission(Permission.PentestCampaignsRead) &&
+    hasPermission(Permission.PentestFindingsWrite)
   const canTriage = hasPermission(Permission.FindingsStatus)
   const canSeeApprovalRules = hasPermission(Permission.SettingsRead)
 
@@ -127,14 +130,18 @@ export function MyWorkPage() {
   const taskCount = useMyTaskCount(canSeeTasks)
   // Checklist rows sit on Assigned to me; they have no deadline, so the due
   // soon filter leaves them out.
-  const showChecklists = canSeeCampaigns && tab === 'assigned' && !dueSoon
+  const showChecklists = canRecordChecklists && tab === 'assigned' && !dueSoon
   const checklists = useAssignedChecklists(showChecklists)
   const checklistRows = (showChecklists && checklists.data?.data) || []
+  // The rows sit above the findings, so both are drawn together: rows that
+  // arrived later would push the table down.
+  const checklistsPending = showChecklists && !checklists.data && !checklists.error
   // "Assets I own" reads its count only after the page's own content (the
   // counts and the open queue's rows) has arrived, and stays on after that.
   const pageSettled =
     (views.data !== undefined || views.error !== undefined) &&
     (approvals.data !== undefined || approvals.error !== undefined) &&
+    !checklistsPending &&
     (!isFindingQueueTab(tab) || findingRows.data !== undefined || findingRows.error !== undefined)
   const [ownedReady, setOwnedReady] = useState(false)
   if (pageSettled && !ownedReady) setOwnedReady(true)
@@ -357,19 +364,19 @@ export function MyWorkPage() {
     )
   }
 
+  const panelSkeleton = (
+    <div className="space-y-2" aria-busy="true">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />
+      ))}
+    </div>
+  )
+
   const approvalPanel = (which: 'review' | 'requested') => {
     if (approvals.error) {
       return <ErrorState title={t('myWork.loadErrorRequests', 'your requests')} onRetry={refresh} />
     }
-    if (!approvals.data) {
-      return (
-        <div className="space-y-2" aria-busy="true">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />
-          ))}
-        </div>
-      )
-    }
+    if (!approvals.data) return panelSkeleton
     const rows = approvals.data.data ?? []
     const total = approvals.data.queue_counts?.[which] ?? approvals.data.total
     // Only the rule the tab does not say: requests still waiting.
@@ -466,27 +473,30 @@ export function MyWorkPage() {
           </TabsList>
           {available.map((key) => (
             <TabsContent key={key} value={key} className="mt-3 space-y-2">
-              {key === tab && (
-                <>
-                  {showChecklists &&
-                    (checklists.error ? (
-                      <ErrorState
-                        title={t('myWork.loadErrorChecklists', 'your checklist items')}
-                        onRetry={refresh}
-                      />
+              {key === tab &&
+                (checklistsPending ? (
+                  panelSkeleton
+                ) : (
+                  <>
+                    {showChecklists &&
+                      (checklists.error ? (
+                        <ErrorState
+                          title={t('myWork.loadErrorChecklists', 'your checklist items')}
+                          onRetry={refresh}
+                        />
+                      ) : (
+                        <ChecklistRows rows={checklistRows} />
+                      ))}
+                    {isFindingQueueTab(key) ? (
+                      findingPanel(key)
+                    ) : isApprovalQueueTab(key) ? (
+                      approvalPanel(key)
                     ) : (
-                      <ChecklistRows rows={checklistRows} />
-                    ))}
-                  {isFindingQueueTab(key) ? (
-                    findingPanel(key)
-                  ) : isApprovalQueueTab(key) ? (
-                    approvalPanel(key)
-                  ) : (
-                    <MyTasksQueue />
-                  )}
-                  {caption}
-                </>
-              )}
+                      <MyTasksQueue />
+                    )}
+                    {caption}
+                  </>
+                ))}
             </TabsContent>
           ))}
         </Tabs>

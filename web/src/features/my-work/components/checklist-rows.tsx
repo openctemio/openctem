@@ -2,8 +2,8 @@
 
 /**
  * Checklist items assigned to me (server/docs/architecture/my-work.md): one
- * row per campaign with items that have no result. Nothing is drawn without
- * such a campaign.
+ * row per checklist with items that have no result, its figure the one the
+ * campaign's tab shows after the click. Nothing is drawn without such a row.
  */
 
 import { ChevronRight, ListChecks } from 'lucide-react'
@@ -21,7 +21,7 @@ export function ChecklistRows({ rows }: { rows: AssignedChecklist[] }) {
       className="divide-y rounded-lg border bg-card"
     >
       {rows.map((row) => (
-        <li key={row.campaign_id}>
+        <li key={row.checklist_id}>
           <Link
             href={safeHref(checklistHref(row)) ?? '/campaigns'}
             className="flex items-center gap-3 px-3 py-2.5 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -34,7 +34,7 @@ export function ChecklistRows({ rows }: { rows: AssignedChecklist[] }) {
                 })}
               </span>
               <span className="block truncate text-xs text-muted-foreground">
-                {row.campaign_name}
+                {row.campaign_name}, {row.checklist_name}
               </span>
             </span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

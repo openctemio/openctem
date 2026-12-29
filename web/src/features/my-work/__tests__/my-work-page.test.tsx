@@ -59,11 +59,13 @@ type ChecklistRow = {
   campaign_id: string
   campaign_name: string
   checklist_id: string
+  checklist_name: string
   items_left: number
 }
 let checklistRows: ChecklistRow[] = []
+let checklistsPending = false
 const assignedChecklists = vi.fn((_enabled: boolean) => ({
-  data: { data: checklistRows, total: checklistRows.length },
+  data: checklistsPending ? undefined : { data: checklistRows, total: checklistRows.length },
   error: undefined,
   mutate: vi.fn(),
 }))
@@ -188,8 +190,10 @@ describe('My Work page', () => {
     locale = 'en'
     approvalRows = []
     checklistRows = []
+    checklistsPending = false
     perms.clear()
     perms.add('pentest:campaigns:read')
+    perms.add('pentest:findings:write')
     perms.add('findings:approve')
     perms.add('findings:remediation:read')
     perms.add('findings:status')
@@ -239,15 +243,16 @@ describe('My Work page', () => {
     campaign_id: 'c1',
     campaign_name: 'Order system assessment',
     checklist_id: 'l1',
+    checklist_name: 'Web checks',
     items_left: 12,
   }
   const checklistList = () => screen.queryByRole('list', { name: /checklist|kiểm tra/i })
 
-  it("adds one row per campaign with checklist items left, opening the person's own", () => {
+  it("adds one row per checklist with items left, opening the person's own", () => {
     checklistRows = [oneChecklist]
     renderPage()
     const link = within(checklistList()!).getByRole('link', { name: /Checklist, 12 items left/ })
-    expect(link.textContent).toContain('Order system assessment')
+    expect(link.textContent).toContain('Order system assessment, Web checks')
     expect(link.getAttribute('href')).toBe(
       '/campaigns/c1?view=checklist&checklist=l1&assignee=mine&result=untested'
     )
@@ -255,6 +260,28 @@ describe('My Work page', () => {
     // No findings, but not "nothing is assigned".
     expect(screen.queryByText('Nothing is assigned to you')).toBeNull()
     expect(screen.getByText('No findings are assigned to you')).toBeTruthy()
+  })
+
+  it('gives each checklist of a campaign its own row and figure', () => {
+    checklistRows = [
+      oneChecklist,
+      { ...oneChecklist, checklist_id: 'l2', checklist_name: 'API checks', items_left: 1 },
+    ]
+    renderPage()
+    const links = within(checklistList()!).getAllByRole('link')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      expect.stringContaining('checklist=l1'),
+      expect.stringContaining('checklist=l2'),
+    ])
+    expect(links[1].textContent).toContain('Checklist, 1 item left')
+  })
+
+  it('draws the rows and the findings together, so nothing moves when the rows arrive', () => {
+    checklistsPending = true
+    renderPage()
+    expect(screen.queryByRole('button', { name: /Overdue or due in 72 hours/ })).toBeNull()
+    expect(screen.queryByText('Nothing is assigned to you')).toBeNull()
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy()
   })
 
   it('writes the row in Vietnamese', () => {
@@ -272,7 +299,7 @@ describe('My Work page', () => {
     expect(screen.getByText('Nothing is assigned to you')).toBeTruthy()
   })
 
-  it('reads no checklist rows without pentest:campaigns:read or off Assigned to me', () => {
+  it('reads no checklist rows for someone who may not record results, or off Assigned to me', () => {
     checklistRows = [oneChecklist]
     perms.delete('pentest:campaigns:read')
     renderPage()
@@ -280,6 +307,11 @@ describe('My Work page', () => {
     expect(checklistList()).toBeNull()
 
     perms.add('pentest:campaigns:read')
+    perms.delete('pentest:findings:write')
+    renderPage()
+    expect(assignedChecklists).toHaveBeenLastCalledWith(false)
+
+    perms.add('pentest:findings:write')
     search.value = 'tab=team'
     renderPage()
     expect(assignedChecklists).toHaveBeenLastCalledWith(false)

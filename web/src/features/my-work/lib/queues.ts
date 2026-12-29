@@ -9,8 +9,8 @@
  * - approval queues are `GET /approvals?queue=review|requested`, whose
  *   `queue_counts` count the same rows the list pages through;
  * - My tasks is the remediation task list with `assignee=me`;
- * - checklist items assigned to me are one row per campaign above Assigned
- *   to me (`GET /me/inbox/checklists`), each opening that campaign's
+ * - checklist items assigned to me are one row per checklist above Assigned
+ *   to me (`GET /me/inbox/checklists`), each opening it on the campaign's
  *   Checklist tab.
  */
 
@@ -127,6 +127,7 @@ export interface AssignedChecklist {
   campaign_id: string
   campaign_name: string
   checklist_id: string
+  checklist_name: string
   items_left: number
 }
 

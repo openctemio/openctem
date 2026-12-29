@@ -49,26 +49,25 @@ type InboxQueuesResponse struct {
 	Tasks *int64 `json:"tasks,omitempty"`
 	// ReadyToClose: closure proposals in my scope (needs findings:verify).
 	ReadyToClose *int64 `json:"ready_to_close,omitempty"`
-	// Checklists: campaigns with checklist items assigned to me that have no
-	// result (needs pentest:campaigns:read and the pentest module).
+	// Checklists: checklists with items assigned to me that have no result
+	// (needs pentest:campaigns:read, pentest:findings:write and the module).
 	Checklists *int64 `json:"checklists,omitempty"`
 }
 
 // InboxChecklistRow is one campaign with checklist items left for the caller.
 type InboxChecklistRow struct {
-	CampaignID   string `json:"campaign_id"`
-	CampaignName string `json:"campaign_name"`
-	// ChecklistID: the first checklist of the campaign holding one of them.
-	ChecklistID string `json:"checklist_id"`
-	// ItemsLeft: items assigned to the caller with no result, over all the
-	// campaign's checklists.
+	CampaignID    string `json:"campaign_id"`
+	CampaignName  string `json:"campaign_name"`
+	ChecklistID   string `json:"checklist_id"`
+	ChecklistName string `json:"checklist_name"`
+	// ItemsLeft: items of this checklist assigned to the caller with no result.
 	ItemsLeft int64 `json:"items_left"`
 }
 
 // InboxChecklistsResponse is the response of GET /me/inbox/checklists.
 type InboxChecklistsResponse struct {
 	Data []InboxChecklistRow `json:"data"`
-	// Total: all such campaigns; data holds at most 100.
+	// Total: all such checklists; data holds at most 100.
 	Total int64 `json:"total"`
 }
 
@@ -90,8 +89,8 @@ type InboxSummaryResponse struct {
 // @Description  GET /approvals?queue=; tasks is GET /remediation/tasks?assignee=me over the open states; ready_to_close
 // @Description  is GET /findings/closure/proposals. A queue the caller has no permission or module for is absent:
 // @Description  every finding queue needs findings:read, review also findings:approve, ready_to_close also
-// @Description  findings:verify, tasks findings:remediation:read and the remediation module; checklists (the campaigns
-// @Description  of GET /me/inbox/checklists) pentest:campaigns:read and the pentest module. total = assigned + review
+// @Description  findings:verify, tasks findings:remediation:read and the remediation module; checklists (the rows
+// @Description  of GET /me/inbox/checklists) pentest:campaigns:read, pentest:findings:write and the pentest module. total = assigned + review
 // @Description  + requested + expiring + tasks + ready_to_close + checklists. An organization API key or a platform caller gets 400.
 // @Description  Never cached (Cache-Control: no-store).
 // @Tags         Users
@@ -129,9 +128,11 @@ func (h *InboxHandler) Summary(w http.ResponseWriter, r *http.Request) {
 
 // Checklists handles GET /api/v1/me/inbox/checklists
 // @Summary      Checklist items assigned to me
-// @Description  One row per open campaign (not completed, canceled or archived) on whose team the signed-in person is
-// @Description  (clients excluded) and where checklist items assigned to them have no result, with the number left.
-// @Description  Needs pentest:campaigns:read and the pentest module; without them the list is empty. An organization
+// @Description  One row per checklist of an open campaign (not completed, canceled or archived) where checklist items
+// @Description  assigned to the signed-in person have no result, with the number left. Only for campaigns whose team
+// @Description  the person is on as lead or tester, the roles that may record a result.
+// @Description  Needs pentest:campaigns:read, pentest:findings:write and the pentest module; without them the list is
+// @Description  empty. An organization
 // @Description  API key or a platform caller gets 400. Never cached (Cache-Control: no-store).
 // @Tags         Users
 // @Produce      json
@@ -150,7 +151,7 @@ func (h *InboxHandler) Checklists(w http.ResponseWriter, r *http.Request) {
 	out := InboxChecklistsResponse{Data: make([]InboxChecklistRow, 0, len(rows)), Total: total}
 	for _, c := range rows {
 		out.Data = append(out.Data, InboxChecklistRow{CampaignID: c.CampaignID.String(), CampaignName: c.CampaignName,
-			ChecklistID: c.ChecklistID.String(), ItemsLeft: c.ItemsLeft})
+			ChecklistID: c.ChecklistID.String(), ChecklistName: c.ChecklistName, ItemsLeft: c.ItemsLeft})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
