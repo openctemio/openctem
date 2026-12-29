@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { SSOLeavingPage } from '@/features/sso/types/sso.types'
 import { post } from '@/lib/api/client'
 import { isHttpsUrl } from '@/lib/redirect'
+import { INVITATION_PAGE } from '../lib/invitation-token'
 import { loginErrorHref } from '../lib/login-error'
 import { LeavingNotice } from './leaving-notice'
 
@@ -73,7 +74,8 @@ export function SamlLeavingPage({ connection, reauth, invitation, org }: SamlLea
             setBusy(true)
             void start(true)
           }}
-          onBack={() => window.location.assign('/login')}
+          invitation={invitation}
+          onBack={() => window.location.assign(invitation ? INVITATION_PAGE : '/login')}
         />
       ) : (
         <Skeleton className="h-40 w-full" />

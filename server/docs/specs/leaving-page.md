@@ -38,7 +38,13 @@ before the first visit.
   connection, answer as everywhere else.
 - **R9.** An address whose host is not plain ASCII starts no sign-in.
 - **R10.** Signing in again to confirm an action, and returning from an invitation, keep
-  working through the page.
+  working through the page. Back returns a person who came from an invitation to it.
+- **R11.** An organization's name cannot change the order of the words around it: on the
+  page it stands apart, without direction controls. A name saved from now on, for a new
+  organization or a rename, may not hold characters nobody sees (direction controls,
+  zero-width characters, line breaks). Joiners that scripts and emoji need stay allowed.
+  Existing names stay as they are.
+- **R12.** Without a server secret nothing is kept, so the page is shown every time.
 
 ## Acceptance scenarios
 
@@ -122,4 +128,6 @@ None.
 | R6, R7 | `internal/app/auth`: `TestLeavingPage_SkippedOnlyAfterSuccessAtSameHost`, `TestLeavingPage_CookieIsBoundAndBounded` |
 | R5, R8, R10 | `internal/infra/http/handler`: `TestSAMLLeavingPage_*`; `internal/app/auth`: `TestAuthorize_LeavingPageStartsNothing` |
 | R8 | `internal/app/auth`: `TestLeavingPage_FirstVisitNeverShowsTheDisplayName`; `internal/infra/http/handler`: `TestSAMLLeavingPage_FirstVisitNamesNobody` |
-| R1, R8, R10 | `web`: `leaving-page.test.tsx` |
+| R1, R8, R10, R11 | `web`: `leaving-page.test.tsx` |
+| R11 | `pkg/domain/tenant`: `TestOrganizationName_RefusesCharactersNobodySees`, `TestOrganizationName_ExistingNameStays`, `TestPersonalOrgName_HasNoHiddenCharacters` |
+| R12 | `internal/app/auth`: `TestLeavingKey_NoneWithoutASecret`, `TestLeavingPage_CookieIsBoundAndBounded` |

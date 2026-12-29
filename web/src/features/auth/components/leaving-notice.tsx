@@ -6,10 +6,13 @@ import { EntryActions, EntryHeader, EntrySubmit } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import type { SSOLeavingPage } from '@/features/sso/types/sso.types'
+import { isolateText } from '@/lib/isolate-text'
 
 export interface LeavingNoticeProps {
   page: SSOLeavingPage
   busy: boolean
+  /** The person came from an invitation: Back goes there. */
+  invitation?: boolean
   onContinue: () => void
   onBack: () => void
 }
@@ -18,7 +21,7 @@ export interface LeavingNoticeProps {
  * Shown before the browser goes to a sign-in page an organization entered
  * itself: who chose it and where it is. The API decides when, and gives both.
  */
-export function LeavingNotice({ page, busy, onContinue, onBack }: LeavingNoticeProps) {
+export function LeavingNotice({ page, busy, invitation, onContinue, onBack }: LeavingNoticeProps) {
   const { t } = useTranslation()
   return (
     <form
@@ -35,7 +38,7 @@ export function LeavingNotice({ page, busy, onContinue, onBack }: LeavingNoticeP
             ? t(
                 'auth.leave.body',
                 '{organization} chose this sign-in page. {product} does not run it.',
-                { organization: page.organization }
+                { organization: isolateText(page.organization) }
               )
             : t(
                 'auth.leave.bodyUnnamed',
@@ -62,7 +65,9 @@ export function LeavingNotice({ page, busy, onContinue, onBack }: LeavingNoticeP
         </EntrySubmit>
         <Button type="button" variant="outline" onClick={onBack}>
           <ArrowLeft aria-hidden className="size-4 rtl:rotate-180" />
-          {t('auth.common.backToSignIn', 'Back to sign in')}
+          {invitation
+            ? t('auth.leave.backToInvitation', 'Back to the invitation')
+            : t('auth.common.backToSignIn', 'Back to sign in')}
         </Button>
       </EntryActions>
     </form>

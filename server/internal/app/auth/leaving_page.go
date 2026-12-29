@@ -75,6 +75,17 @@ type LeavingGate struct {
 	now    func() time.Time
 }
 
+// LeavingKey derives the gate's key from the server's secret. Without a secret
+// there is no key: one made from nothing would be known to everybody.
+func LeavingKey(secret string) []byte {
+	if secret == "" {
+		return nil
+	}
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write([]byte("openctem/sso-leaving/v1"))
+	return h.Sum(nil)
+}
+
 // NewLeavingGate signs with key, which has no other use. Without a key nothing
 // is kept, so the page is shown every time.
 func NewLeavingGate(key []byte, origin AddressOrigin) *LeavingGate {

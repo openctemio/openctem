@@ -115,6 +115,9 @@ Consequences:
   attempts), so fields the caller did not send keep the concurrent value.
 - The organization profile (name, slug, description, logo URL) is written by
   `UpdateProfile`, which never touches `settings`.
+- A name saved for a new organization or a rename may not hold characters nobody
+  sees: direction controls, zero-width characters, line breaks. Joiners that
+  scripts and emoji need are allowed. Existing names stay.
 
 ## Optimistic concurrency for clients: ETag / If-Match
 

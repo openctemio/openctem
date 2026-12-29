@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // The personal organization at sign-up (docs/architecture/user-onboarding.md,
@@ -113,11 +114,12 @@ const maxOrgNameRunes = 60
 
 // PersonalOrgName is the organization's name from the person's display name
 // (the e-mail's local part when they have none), in their language: English
-// unless they chose Vietnamese. It can be renamed later.
+// unless they chose Vietnamese. It has no hidden characters (checkName) and can
+// be renamed later.
 func PersonalOrgName(displayName, email, language string) string {
-	name := strings.Join(strings.FieldsFunc(displayName, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	name := strings.Join(strings.FieldsFunc(safetext.Clean(displayName), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if name == "" {
-		name, _, _ = strings.Cut(email, "@")
+		name, _, _ = strings.Cut(safetext.Clean(email), "@")
 	}
 	if utf8.RuneCountInString(name) > maxOrgNameRunes {
 		name = strings.TrimSpace(string([]rune(name)[:maxOrgNameRunes]))
