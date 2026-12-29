@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import BusinessImpactPage from '../page'
 
@@ -76,4 +77,27 @@ describe('Business impact counts', () => {
     expect(within(row).getByText('Not known yet')).toBeInTheDocument()
     expect(within(row).queryByText('0')).toBeNull()
   })
+
+  it.each(['Findings', 'Critical findings'])(
+    'sorts by %s with the units nobody counted last, both ways',
+    async (column) => {
+      const user = userEvent.setup()
+      render(<BusinessImpactPage />)
+      const header = () => screen.getByRole('columnheader', { name: new RegExp(`^${column}`) })
+      const names = () =>
+        screen.getAllByText(/^(Payments|Legal|Logistics)$/).map((e) => e.textContent)
+      const seen = new Set<string>()
+      for (let i = 0; i < 2; i++) {
+        await user.click(within(header()).getByRole('button'))
+        const order = header().getAttribute('aria-sort')!
+        seen.add(order)
+        expect(names()).toEqual(
+          order === 'ascending'
+            ? ['Legal', 'Payments', 'Logistics']
+            : ['Payments', 'Legal', 'Logistics']
+        )
+      }
+      expect([...seen].sort()).toEqual(['ascending', 'descending'])
+    }
+  )
 })

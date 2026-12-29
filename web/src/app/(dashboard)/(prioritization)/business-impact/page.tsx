@@ -87,7 +87,10 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       cell: ({ row }) => <span className="tabular-nums">{row.original.asset_count}</span>,
     },
     {
-      accessorKey: 'critical_finding_count',
+      id: 'critical_finding_count',
+      // Not counted sorts last, in both directions.
+      accessorFn: (u) => u.critical_finding_count ?? undefined,
+      sortUndefined: 'last',
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -105,7 +108,9 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       },
     },
     {
-      accessorKey: 'finding_count',
+      id: 'finding_count',
+      accessorFn: (u) => u.finding_count ?? undefined,
+      sortUndefined: 'last',
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
