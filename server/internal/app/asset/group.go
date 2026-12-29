@@ -179,7 +179,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 		return nil, err
 	}
 
-	if err := s.limitUnitLink(ctx, tenantID, group, input.CanChangeContext, true); err != nil {
+	if err := s.limitUnitLink(ctx, tenantID, group, input.CanChangeContext, group.BusinessUnit() != ""); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Create(ctx, group); err != nil {

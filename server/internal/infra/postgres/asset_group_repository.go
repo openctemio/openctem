@@ -279,7 +279,7 @@ func (r *AssetGroupRepository) scanAssetGroup(row interface{ Scan(...any) error 
 // unrestricted writer; its arguments are numbered from first.
 func unitLinkCond(g *assetgroup.AssetGroup, first int) (string, []any) {
 	if g.UnitLinkKept() {
-		return " AND FALSE", nil
+		return " AND " + sqlFalse, nil
 	}
 	scope := g.UnitLinkScope()
 	if !scope.Restricted() {
@@ -414,7 +414,7 @@ func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g
 	// link, also one to a unit they do not see.
 	keepLink := sqlFalse
 	if g.UnitLinkKept() {
-		keepLink = "TRUE"
+		keepLink = sqlTrue
 	} else if linkable != "" {
 		keepLink = "lower(COALESCE(business_unit, '')) = lower(COALESCE($7::text, ''))"
 	}
