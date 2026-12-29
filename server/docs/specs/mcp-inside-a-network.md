@@ -238,7 +238,7 @@ anybody tries.
 | R23 to R26 | `web/src/features/mcp-oauth/__tests__/other-machine.test.tsx` |
 | R27 | `server/internal/app/mcpoauth/unreceived_db_test.go`, `web/src/features/mcp-oauth/__tests__/connection-test.test.tsx` |
 | R22 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`; by hand with Claude Code 2.1.358: both given, and reading only where the organization allows no more |
-| R16 | `.github/scripts/tests/test_mcp_documents.sh` |
+| R16 | a script test (planned with pull request 3) |
 | Scenario 1 by hand | Done on 29 December 2026 with Claude Code 2.1.358, `https` and an own certificate authority. Outbound traffic refused: the consent page after 0.5 s. No answer to the look-up or to the connection: 2.5 s at the first sign-in, 0.6 s at the second, with a stored and with a shipped copy. An unknown application is refused after 5 s |
 
 ## Pull requests

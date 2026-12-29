@@ -1,4 +1,4 @@
-### Improved: the page for connecting AI applications knows its own address
+### Changed: the page for connecting AI applications knows its own address
 
 - Every command holds the public address of the installation, also when the page was opened at another one, and a line says so.
 - The applications stand in two groups: those that run on your computer, and those that call from the internet. For the second group the page says when they cannot reach the address, because it is internal or has a port other than 443.
