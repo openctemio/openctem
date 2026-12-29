@@ -7,7 +7,7 @@ package tenantai
 //
 // Security model: reading needs settings:read; writing needs an owner or
 // administrator with settings:write (route). A loosening (auto-apply on,
-// ceiling above internal, lower confidence while auto-applying) is a
+// a higher ceiling, lower confidence while auto-applying) is a
 // person's decision on a fresh sign-in: it needs a recent re-authentication,
 // is audited critical and every owner and administrator is told. Tightening
 // (off, suggest, a lower ceiling) needs neither, so it is one click in an

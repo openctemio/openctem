@@ -83,7 +83,7 @@ A **loosening** needs re-verification when the organization requires it (403 `ST
 `ai_use_case.updated` at critical severity, and every owner and administrator is told:
 
 - turning `auto_apply` on (also after an automatic downgrade);
-- raising the ceiling above `internal`;
+- raising the ceiling, by one step or two, also while the use case is off;
 - lowering `min_confidence` while `auto_apply` stays on.
 
 Tightening (off, suggest, a lower ceiling, a higher confidence) needs neither and is audited at

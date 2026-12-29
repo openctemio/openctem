@@ -153,7 +153,8 @@ const (
 )
 
 // UseCaseLoosened lists why a change loosens a use case: turning auto_apply
-// on, raising the ceiling above internal, or lowering the minimum confidence
+// on, raising the ceiling (also while it is off: it would be in force the moment
+// it is turned on), or lowering the minimum confidence
 // while auto_apply stays on. Turning a use case off or down, and lowering the
 // ceiling, are never loosening (one click in an incident).
 func UseCaseLoosened(before, after UseCaseSetting) []string {
@@ -161,7 +162,7 @@ func UseCaseLoosened(before, after UseCaseSetting) []string {
 	if after.Mode == UseCaseAutoApply && before.Mode != UseCaseAutoApply {
 		out = append(out, LoosenAutoApplyOn)
 	}
-	if after.Mode != UseCaseOff && after.Ceiling.Rank() > before.Ceiling.Rank() && after.Ceiling.Rank() > DataClassInternal.Rank() {
+	if after.Ceiling.Rank() > before.Ceiling.Rank() {
 		out = append(out, LoosenCeilingRaised)
 	}
 	if after.Mode == UseCaseAutoApply && before.Mode == UseCaseAutoApply && after.MinConfidence < before.MinConfidence {

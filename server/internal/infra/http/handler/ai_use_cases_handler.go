@@ -144,7 +144,7 @@ func (h *AISettingsHandler) SetConfirmFollowers(f func(ctx context.Context, tena
 
 // UpdateUseCase handles PUT /api/v1/organization/settings/ai/use-cases/{use_case}
 // @Summary      Change one AI use case
-// @Description  Replaces the mode, the data class ceiling and the minimum confidence of triage, remediation or summary. Turning auto-apply on (also after an automatic downgrade, which it clears), raising the ceiling above internal, or lowering the minimum confidence while auto-applying needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Turning a use case off or to suggest and lowering the ceiling apply at once. Auto-apply never applies a severity change, a risk-lowering change or a flagged result. Owners and administrators with settings:write.
+// @Description  Replaces the mode, the data class ceiling and the minimum confidence of triage, remediation or summary. Turning auto-apply on (also after an automatic downgrade, which it clears), raising the ceiling, or lowering the minimum confidence while auto-applying needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Turning a use case off or to suggest and lowering the ceiling apply at once. Auto-apply never applies a severity change, a risk-lowering change or a flagged result. Owners and administrators with settings:write.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

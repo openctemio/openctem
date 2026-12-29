@@ -144,7 +144,7 @@ describe('widensUseCase', () => {
   it('matches the API loosening rules', () => {
     expect(widensUseCase(base, { ...base, mode: 'auto_apply' })).toBe(true)
     expect(widensUseCase(base, { ...base, ceiling: 'restricted' })).toBe(true)
-    expect(widensUseCase({ ...base, ceiling: 'public' }, base)).toBe(false)
+    expect(widensUseCase({ ...base, ceiling: 'public' }, base)).toBe(true)
     const auto = { ...base, mode: 'auto_apply' as const }
     expect(widensUseCase(auto, { ...auto, min_confidence: 0.6 })).toBe(true)
     expect(widensUseCase(auto, { ...auto, mode: 'off' })).toBe(false)
