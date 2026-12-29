@@ -123,7 +123,8 @@ func TestLoadHoldersAnswersTheSameForEveryKind(t *testing.T) {
 	}
 }
 
-// Both reads enter the index with the kind, not by tenant alone.
+// Both reads enter the index with the kind, not by tenant alone, and neither
+// reads the key table whole.
 func TestLoadHoldersReadsUseKindInTheIndex(t *testing.T) {
 	ctx := context.Background()
 	db := openGroupsDB(t)
@@ -158,6 +159,9 @@ func TestLoadHoldersReadsUseKindInTheIndex(t *testing.T) {
 		_ = tx.Rollback()
 		if !regexp.MustCompile(`Index Cond: .*\bkind\b.{0,8} = ANY`).MatchString(plan.String()) {
 			t.Errorf("%s does not enter the index with the kind:\n%s", name, plan.String())
+		}
+		if strings.Contains(plan.String(), "Seq Scan on finding_link_keys") {
+			t.Errorf("%s reads the key table whole:\n%s", name, plan.String())
 		}
 	}
 }

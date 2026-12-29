@@ -480,7 +480,7 @@ const (
 		FROM finding_link_keys k
 		JOIN ok ON ok.key = k.key
 		JOIN findings f ON f.id = k.finding_id AND f.tenant_id = k.tenant_id
-		WHERE k.tenant_id = $1 AND k.kind = ANY($4) AND f.status <> 'duplicate' AND NOT f.branch_only AND f.source <> 'pentest'`
+		WHERE k.tenant_id = $1 AND k.kind = ANY($4) AND k.key = ANY($2) AND f.status <> 'duplicate' AND NOT f.branch_only AND f.source <> 'pentest'`
 )
 
 // loadHolders fills in.Holders with every live finding holding one of keys,
