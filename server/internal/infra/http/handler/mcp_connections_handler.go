@@ -66,6 +66,15 @@ type MCPConnectionList struct {
 	// Comments is what the organization lets AI do with a comment; only
 	// with "run" does asks_first decide. Only in a person's own list.
 	Comments string `json:"comments,omitempty" enums:"run,ask,never"`
+	// NotReceived is the newest sign-in the caller allowed in the last hour that
+	// the application never collected. Only in a person's own list.
+	NotReceived *MCPNotReceived `json:"not_received,omitempty"`
+}
+
+// MCPNotReceived is a sign-in that was allowed and never arrived.
+type MCPNotReceived struct {
+	ClientName string    `json:"client_name"`
+	AllowedAt  time.Time `json:"allowed_at"`
 }
 
 func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConnectionList {
@@ -120,6 +129,12 @@ func (h *MCPConnectionsHandler) list(w http.ResponseWriter, r *http.Request, min
 			return
 		}
 		out.Comments = string(way)
+		// A help text only: the list stands without it.
+		if u, err := h.svc.LastUnreceived(r.Context(), tenantID, userID); err != nil {
+			h.log.Warn("read the last unreceived mcp sign-in", "error", logger.SanitizeError(err))
+		} else if u != nil {
+			out.NotReceived = &MCPNotReceived{ClientName: u.ClientName, AllowedAt: u.AllowedAt}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

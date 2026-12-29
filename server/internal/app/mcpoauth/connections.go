@@ -80,6 +80,21 @@ func (s *Service) MyReach(ctx context.Context, tenantID, userID shared.ID) (Reac
 	return out, nil
 }
 
+// unreceivedFor is how long a sign-in that never arrived is worth a word.
+const unreceivedFor = time.Hour
+
+// LastUnreceived returns the newest sign-in the person allowed in the
+// organization that the application never collected, nil when there is none. It
+// answers for the caller only, never for a person named in a request.
+func (s *Service) LastUnreceived(ctx context.Context, tenantID, userID shared.ID) (*mcpoauth.Unreceived, error) {
+	store, err := s.connectionStore()
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	return store.LastUnreceived(ctx, tenantID, userID, now.Add(-unreceivedFor), now)
+}
+
 // ListConnections returns the organization's active connections; only the
 // caller's own when userID is set.
 func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID) ([]ConnectionView, error) {

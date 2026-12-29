@@ -51,6 +51,8 @@ interface ClientSetupProps {
   /** Counts how often the person was led straight to the sign-in. */
   signInAgain?: number
   onTrouble?: (id: TroubleId) => void
+  /** Shows the sign-in for an application on another machine. */
+  onOtherMachine?: () => void
   /** Stands under the list of applications, on a phone after the steps. */
   children?: ReactNode
 }
@@ -113,6 +115,7 @@ export function ClientSetup({
   codeAllowed = true,
   signInAgain = 0,
   onTrouble,
+  onOtherMachine,
   children,
 }: ClientSetupProps) {
   const { t } = useTranslation()
@@ -172,6 +175,7 @@ export function ClientSetup({
               codeAllowed={codeAllowed}
               startAtSignIn={signInAgain > chosenAt}
               onTrouble={onTrouble}
+              onOtherMachine={onOtherMachine}
             />
           ) : (
             <NotTriedElsewhere
@@ -199,6 +203,7 @@ function ApplicationSteps({
   codeAllowed = true,
   startAtSignIn,
   onTrouble,
+  onOtherMachine,
 }: Omit<ClientSetupProps, 'children' | 'signInAgain'> & {
   id: ListedId
   name: string
@@ -498,7 +503,13 @@ function ApplicationSteps({
           title={t('mcp.steps.check', 'Check')}
           {...stepProps(first + 2)}
         >
-          <ConnectionTest endpoint={endpoint} mcpOff={mcpOff} onTrouble={onTrouble} />
+          <ConnectionTest
+            endpoint={endpoint}
+            mcpOff={mcpOff}
+            onTrouble={onTrouble}
+            onSignInAgain={elsewhere && (() => go(first))}
+            onOtherMachine={elsewhere ? undefined : onOtherMachine}
+          />
         </GuidedStep>
       </GuidedSteps>
 

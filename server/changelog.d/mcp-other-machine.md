@@ -4,4 +4,6 @@
 - Run from start to end with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6. The page says so for every application it was not tried with.
 - "It does not connect?" begins with "You pressed Allow, but the application still waits".
 - Where the public address has no https, the page says to put https in front of the installation.
+- **Test connection** says when you allowed an application and it never received the answer. Only the person who allowed it sees this.
+- API: `GET /api/v1/mcp-access/my-connections` gains `not_received`.
 - Docs: server/docs/how-to/connect-your-ai-over-mcp.md

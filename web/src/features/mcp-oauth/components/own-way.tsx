@@ -44,6 +44,8 @@ interface OwnWayProps {
   /** Opens the sign-in first. */
   startAtSignIn?: boolean
   onTrouble: (id: TroubleId) => void
+  /** Shows the sign-in for an AI agent on another machine. */
+  onOtherMachine?: () => void
 }
 
 type WayBack = 'ssh' | 'paste' | 'https' | 'code'
@@ -63,6 +65,7 @@ export function OwnWay({
   onRegister,
   startAtSignIn = false,
   onTrouble,
+  onOtherMachine,
 }: OwnWayProps) {
   const { t } = useTranslation()
   const clients = useOrgClients(canReadClients)
@@ -384,6 +387,8 @@ export function OwnWay({
             mcpOff={mcpOff}
             onRead={setMine}
             onTrouble={onTrouble}
+            onSignInAgain={machine === 'other' ? () => go(4) : undefined}
+            onOtherMachine={machine === 'other' ? undefined : onOtherMachine}
           />
         </GuidedStep>
       </GuidedSteps>

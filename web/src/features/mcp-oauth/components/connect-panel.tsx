@@ -154,6 +154,7 @@ export function ConnectPanel({
         mcpOff={mcpOff}
         codeAllowed={status?.device_flow_allowed !== false}
         onTrouble={showTrouble}
+        onOtherMachine={toOtherMachine}
       >
         {trouble}
       </ClientSetup>
@@ -182,6 +183,7 @@ export function ConnectPanel({
                 canJoin={canJoin}
                 onRegister={() => setRegisterOpen(true)}
                 onTrouble={showTrouble}
+                onOtherMachine={toOtherMachine}
               />
             ) : (
               <JobWay
