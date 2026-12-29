@@ -231,6 +231,8 @@ The work ships in three parts. A pull request says which part it delivers.
 
 - `GET /api/v1/roles/templates` returns every template with `offered`, `group` and
   `replaced_by`. A client that does not know them keeps working.
+- Using a template that is not offered for something new answers 400
+  `ROLE_TEMPLATE_NOT_OFFERED` with the names of the template and of its replacement.
 - `GET /api/v1/groups/{groupId}/access` and the `template` part of a role carry `offered`
   and `replaced_by`.
 - Names: Security analyst, Security lead, Risk approver, External tester, Application
@@ -254,7 +256,7 @@ Each test is written first and fails without the change, for the reason given.
 
 | Requirement | Test | Fails today because |
 |---|---|---|
-| R1, R2, R3 | `pkg/domain/permission` `TestRoleTemplates_Catalog` | the fields do not exist |
+| R1, R2, R3 | `pkg/domain/permission` `TestRoleTemplates_Catalog`, `TestRoleTemplates_ReplacementsCanBeUsed`; `internal/infra/http/handler` `TestListRoleTemplates_SaysWhatIsOffered` | the fields do not exist |
 | R3 | `pkg/domain/permission` `TestRoleTemplates_NoIDIsEverRemoved` | passes today; it guards the ids |
 | R4 | `pkg/domain/permission` `TestRoleTemplates_SupersetsOfWhatTheyReplace`, `TestRoleTemplates_VersionPinned` | the replacements lack permissions |
 | R4 | `internal/authzdoc` `TestRoleTemplates_PersonaFlows` | `GET /api/v1/groups` refuses `vulnerability-manager` |
@@ -264,7 +266,8 @@ Each test is written first and fails without the change, for the reason given.
 | R9 | `tests/unit` `TestRoleTemplate_NewVersionIsOfferedNotGiven` | there is no new version |
 | R10, R12 | `internal/infra/http/routes` `TestTeamAccess_RetiredPresetStaysAndIsNotNew` | the preset is accepted as new |
 | R11, R12 | `tests/unit` `TestRoleTemplate_RetiredTemplateStartsNoRole` | the role is created |
-| R13, R14 | web `role-templates.test.ts`, `access-tab` and `create-role-sheet` tests | all 19 are listed, in English |
+| R10, R11 | `internal/infra/http/handler` `TestTemplateNotOffered_NamesTheReplacement` | there is no such answer |
+| R13, R14 | web `role-templates.test.tsx`, `team-access-panel.test.tsx`, `authz-reference.test.ts` | all 19 are listed, in English |
 | R15, R16, R20 | part 2, `internal/infra/postgres`: approver pool by link | |
 | R17, R18, R19 | part 2, `internal/app/scope` and `internal/infra/http/routes` | |
 | R24 | part 2, `internal/infra/http/routes`: changing a team's type | the answer is 200 and the type stays |
