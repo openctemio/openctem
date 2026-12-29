@@ -119,12 +119,17 @@ func TestFindingReads_AskOneRule_DB(t *testing.T) {
 					t.Fatalf("%s on an ordinary finding: %d %.200s", who, code, body)
 				}
 			}
-			for _, route := range routes {
+			asked := routes
+			if who == "API key" { // its request limit is lower than the number of reads
+				asked = []string{"/api/v1/findings/@finding/evidence-items", "/api/v1/findings/@finding/transitions",
+					"/api/v1/findings/@finding/sightings", "/api/v1/findings/@finding"}
+			}
+			for _, route := range asked {
 				// A route the credential has no right to answers 403 for every id.
 				ghostCode, ghost := r.read(token, route, r.uid())
 				for name, finding := range map[string]string{"confirmed": r.pentest, "draft": draft} {
 					code, body := r.read(token, route, finding)
-					if code == http.StatusOK || code != ghostCode || xoNormalize(body) != xoNormalize(ghost) {
+					if code != http.StatusNotFound && code != http.StatusForbidden || code != ghostCode || xoNormalize(body) != xoNormalize(ghost) {
 						t.Errorf("%s, %s finding, %s = %d, an id that does not exist = %d", who, name, route, code, ghostCode)
 					}
 				}
