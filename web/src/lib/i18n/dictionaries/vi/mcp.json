@@ -325,6 +325,7 @@
   "mcp.consent.notGranted": "(không được cấp: bạn không có quyền này ở đây)",
   "mcp.consent.nothingToGrant": "Bạn không có quyền nào mà ứng dụng này yêu cầu trong tổ chức này.",
   "mcp.consent.organization": "Tổ chức",
+  "mcp.consent.ownAccess": "quyền dùng AI của bạn",
   "mcp.consent.requestAccess": "Xin quyền truy cập",
   "mcp.consent.requestFailed": "Không gửi được yêu cầu.",
   "mcp.consent.requestSent": "Đã gửi yêu cầu. Quản trị viên đã được thông báo; hãy kết nối lại sau khi họ phê duyệt.",

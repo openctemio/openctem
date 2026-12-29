@@ -325,6 +325,7 @@
   "mcp.consent.notGranted": "(not granted: you do not have this access here)",
   "mcp.consent.nothingToGrant": "You have none of the access this application asks for in this organization.",
   "mcp.consent.organization": "Organization",
+  "mcp.consent.ownAccess": "Your AI access",
   "mcp.consent.requestAccess": "Request access",
   "mcp.consent.requestFailed": "Could not send the request.",
   "mcp.consent.requestSent": "Request sent. Your administrators were notified; connect again after they approve it.",

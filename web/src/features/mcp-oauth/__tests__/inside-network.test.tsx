@@ -65,7 +65,7 @@ describe('the address', () => {
       screen.getByText(`You opened this page as ${HERE}. Applications must use the address above.`)
     ).toBeVisible()
     expect(screen.getByText(/claude mcp add/)).toHaveTextContent(
-      'openctem https://ctem.example.internal/api/v1/mcp'
+      '"url":"https://ctem.example.internal/api/v1/mcp"'
     )
     for (const block of screen.getAllByRole('region')) expect(block).not.toHaveTextContent(HERE)
   })
@@ -76,7 +76,7 @@ describe('the address', () => {
     unmount()
     show({ sign_in: undefined })
     expect(screen.queryByText(/You opened this page as/)).toBeNull()
-    expect(screen.getByText(new RegExp(`claude mcp add .*${HERE}/api/v1/mcp`))).toBeVisible()
+    expect(screen.getByText(new RegExp(`claude mcp add-json .*${HERE}/api/v1/mcp`))).toBeVisible()
   })
 
   it('shows no command while it is not known', () => {
@@ -97,7 +97,7 @@ describe('the address', () => {
 describe('an application that calls from the internet', () => {
   it.each([
     ['https://10.0.0.5', true, 'Cannot reach this internal address.', /an address the internet/],
-    ['https://ctem.example.com:8443', false, 'Works only on port 443.', /only on port 443/],
+    ['https://ctem.example.com:8443', false, 'Works only on port 443.', /and only on port 443/],
   ])('cannot reach %s', async (address, internal, line, fix) => {
     show({ address, address_internal: internal, private_ca: [PIN] })
     expect(screen.getByText(line)).toBeVisible()
