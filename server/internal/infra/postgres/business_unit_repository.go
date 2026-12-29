@@ -252,25 +252,37 @@ func unitStatsSQL(ctx context.Context, cond string) string {
 		 GROUP BY bua.business_unit_id`
 }
 
-// storeUnitCountsSQL writes the counters of the units of $2. They belong to
-// the organization, so they are counted without the rules of whoever asked.
-// also is a further assignment, or empty.
-func storeUnitCountsSQL(also string) string {
-	return `
-		UPDATE business_units bu SET
-			asset_count = COALESCE(s.assets, 0),
-			finding_count = COALESCE(s.open_count, 0),
-			critical_finding_count = COALESCE(s.critical_count, 0),
-			avg_risk_score = COALESCE(s.risk, 0)` + also + `
-		FROM business_units u
-		LEFT JOIN (` + unitStatsSQL(context.Background(), "") + `) s ON s.business_unit_id = u.id
-		WHERE u.tenant_id = $1 AND u.id = ANY($2::uuid[]) AND bu.id = u.id AND bu.tenant_id = $1`
-}
-
-// RecalculateCounts refreshes the stored counters of a business unit from
-// its members now, by the same rule as ScopedStats.
+// RecalculateCounts refreshes the cached rollup counters for a business unit
+// from its current membership (asset_count, finding_count, critical_finding_count,
+// avg_risk_score).
 func (r *BusinessUnitRepository) RecalculateCounts(ctx context.Context, tenantID, buID shared.ID) error {
-	if _, err := r.db.ExecContext(ctx, storeUnitCountsSQL(", updated_at = NOW()"), tenantID.String(), pq.Array([]string{buID.String()})); err != nil {
+	query := `
+		UPDATE business_units SET
+			asset_count = (
+				SELECT COUNT(*) FROM business_unit_assets
+				WHERE business_unit_id = $2 AND tenant_id = $1
+			),
+			finding_count = COALESCE((
+				SELECT COUNT(*) FROM findings f
+				JOIN business_unit_assets bua ON bua.asset_id = f.asset_id
+				WHERE bua.business_unit_id = $2 AND bua.tenant_id = $1 AND f.tenant_id = $1 AND NOT f.branch_only
+				  AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+			), 0),
+			critical_finding_count = COALESCE((
+				SELECT COUNT(*) FROM findings f
+				JOIN business_unit_assets bua ON bua.asset_id = f.asset_id
+				WHERE bua.business_unit_id = $2 AND bua.tenant_id = $1 AND f.tenant_id = $1 AND NOT f.branch_only AND f.severity = 'critical'
+				  AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+			), 0),
+			avg_risk_score = COALESCE((
+				SELECT AVG(a.risk_score) FROM business_unit_assets bua
+				JOIN assets a ON a.id = bua.asset_id
+				WHERE bua.business_unit_id = $2 AND bua.tenant_id = $1
+			), 0),
+			updated_at = NOW()
+		WHERE tenant_id = $1 AND id = $2
+	`
+	if _, err := r.db.ExecContext(ctx, query, tenantID.String(), buID.String()); err != nil {
 		return fmt.Errorf("recalculate business unit counts: %w", err)
 	}
 	return nil
@@ -280,7 +292,7 @@ func (r *BusinessUnitRepository) RecalculateCounts(ctx context.Context, tenantID
 // assets in scope (nil scope: every asset of the unit, those of its asset
 // groups included). Every reader gets these: the stored counters are
 // refreshed only when an asset joins or leaves the unit and after a rescore,
-// so they can miss a finding opened or fixed since.
+// and cover the assets added directly only.
 func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]businessunit.Stats, error) {
 	out := make(map[shared.ID]businessunit.Stats, len(buIDs))
 	if len(buIDs) == 0 {

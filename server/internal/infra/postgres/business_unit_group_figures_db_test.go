@@ -2,8 +2,8 @@ package postgres
 
 // The figures of a business unit cover every asset the unit reaches: those
 // added to it and those of the asset groups linked to it, each once. The
-// unit's page, its stored counters, "never scanned" and the asset list and
-// facet it opens all say the same number.
+// unit's page, "never scanned" and the asset list and facet it opens all say
+// the same number.
 
 import (
 	"context"
@@ -82,14 +82,6 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 		}
 		return m[bu]
 	}
-	stored := func() (f unitFigures) {
-		t.Helper()
-		if err := raw.QueryRowContext(ctx, `SELECT asset_count, finding_count, critical_finding_count, avg_risk_score FROM business_units WHERE id = $1`,
-			bu.String()).Scan(&f.assets, &f.open, &f.critical, &f.risk); err != nil {
-			t.Fatal(err)
-		}
-		return f
-	}
 	listed := func() int {
 		t.Helper()
 		spec, err := filterspec.ParseValues(url.Values{"business_unit": {bu.String()}}, assetlist.Fields, filterspec.Options{Unknown: filterspec.UnknownStrict})
@@ -115,12 +107,6 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 		st := live(nil)
 		if got := (unitFigures{st.AssetCount, st.FindingCount, st.CriticalFindingCount, st.AvgRiskScore}); got != want {
 			t.Errorf("%s: the unit shows %+v, want %+v", name, got, want)
-		}
-		if err := repo.RecalculateCounts(ctx, tenant, bu); err != nil {
-			t.Fatal(err)
-		}
-		if got := stored(); got != want {
-			t.Errorf("%s: stored after a recalculation %+v, want %+v", name, got, want)
 		}
 		if n := listed(); n != want.assets {
 			t.Errorf("%s: the asset list of the unit has %d, want %d", name, n, want.assets)
@@ -189,22 +175,7 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 	exec(`UPDATE asset_groups SET business_unit_id = $2 WHERE id = $1`, g2.String(), bu.String())
 	same("the group was linked again", unitFigures{2, 1, 0, 35})
 
-	// A rescore keeps the stored counters, of an emptied unit too.
-	queue := NewAssetRiskQueueRepository(db)
-	seedGroupFinding(ctx, t, raw, tenant, a2, "CVE-2099-6005", "critical", nil)
-	if err := queue.RefreshRollups(ctx, tenant, []shared.ID{a2}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := stored(), (unitFigures{2, 2, 1, 35}); got != want {
-		t.Errorf("stored after a rescore %+v, want %+v", got, want)
-	}
 	exec(`DELETE FROM asset_groups WHERE id IN ($1, $2)`, g1.String(), g2.String())
-	if err := queue.RefreshRollups(ctx, tenant, []shared.ID{a2}); err != nil {
-		t.Fatal(err)
-	}
-	if got := stored(); got != (unitFigures{}) {
-		t.Errorf("stored of the emptied unit after a rescore %+v, want nothing", got)
-	}
 	same("its groups are gone", unitFigures{})
 
 	// A deleted asset leaves the figures although its link stays.

@@ -290,35 +290,9 @@ func (r *AssetRiskQueueRepository) TopContributors(ctx context.Context, tenantID
 	return out, nil
 }
 
-// unitsToRefresh lists the business units that reach any of the assets,
-// directly or through an asset group, and those that still store a count
-// although their last asset left.
-func (r *AssetRiskQueueRepository) unitsToRefresh(ctx context.Context, tenantID shared.ID, assetIDs []string) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT business_unit_id::text FROM business_unit_members WHERE tenant_id = $1 AND asset_id = ANY($2::uuid[])
-		UNION
-		SELECT bu.id::text FROM business_units bu
-		WHERE bu.tenant_id = $1 AND bu.asset_count > 0
-		  AND NOT EXISTS (SELECT 1 FROM business_unit_members m WHERE m.tenant_id = $1 AND m.business_unit_id = bu.id)`,
-		tenantID.String(), pq.Array(assetIDs))
-	if err != nil {
-		return nil, fmt.Errorf("list business units to refresh: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("list business units to refresh: %w", err)
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
-}
-
 // RefreshRollups recomputes the stored roll-ups of the business units and
 // asset groups that contain any of the given assets of the tenant: a unit's
-// assets, average risk score and open finding counts, a group's average
+// average risk score and open (active) finding counts, a group's average
 // risk score. Called after a rescore so the roll-ups follow the asset scores.
 func (r *AssetRiskQueueRepository) RefreshRollups(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) error {
 	if len(assetIDs) == 0 {
@@ -328,14 +302,29 @@ func (r *AssetRiskQueueRepository) RefreshRollups(ctx context.Context, tenantID 
 	for _, id := range assetIDs {
 		ids = append(ids, id.String())
 	}
-	units, err := r.unitsToRefresh(ctx, tenantID, ids)
-	if err != nil {
-		return err
-	}
-	if len(units) > 0 {
-		if _, err := r.db.ExecContext(ctx, storeUnitCountsSQL(""), tenantID.String(), pq.Array(units)); err != nil {
-			return fmt.Errorf("refresh business unit roll-ups: %w", err)
-		}
+	bu := `
+		UPDATE business_units bu SET
+			finding_count = COALESCE((
+				SELECT COUNT(*) FROM findings f
+				JOIN business_unit_assets bua ON bua.asset_id = f.asset_id AND bua.tenant_id = f.tenant_id
+				WHERE bua.business_unit_id = bu.id AND bua.tenant_id = $1 AND NOT f.branch_only AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+			), 0),
+			critical_finding_count = COALESCE((
+				SELECT COUNT(*) FROM findings f
+				JOIN business_unit_assets bua ON bua.asset_id = f.asset_id AND bua.tenant_id = f.tenant_id
+				WHERE bua.business_unit_id = bu.id AND bua.tenant_id = $1 AND NOT f.branch_only AND f.severity = 'critical'
+				  AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+			), 0),
+			avg_risk_score = COALESCE((
+				SELECT AVG(a.risk_score) FROM business_unit_assets bua
+				JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = bua.tenant_id AND a.deleted_at IS NULL
+				WHERE bua.business_unit_id = bu.id AND bua.tenant_id = $1
+			), 0)
+		WHERE bu.tenant_id = $1 AND bu.id IN (
+			SELECT bua.business_unit_id FROM business_unit_assets bua
+			WHERE bua.tenant_id = $1 AND bua.asset_id = ANY($2::uuid[]))`
+	if _, err := r.db.ExecContext(ctx, bu, tenantID.String(), pq.Array(ids)); err != nil {
+		return fmt.Errorf("refresh business unit roll-ups: %w", err)
 	}
 	grp := `
 		UPDATE asset_groups g SET

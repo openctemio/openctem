@@ -71,7 +71,9 @@ scanned) and the asset list's `business_unit` filter and facet read the same
 members, each asset once. The rule of a smart
 asset group that names a unit matches the direct links only: through its own
 link a group would keep its assets for ever. Scan windows and CI gate policies
-of a unit match the direct links as well.
+of a unit, and the counters stored on `business_units`, use the direct links
+only too. No page or API answer shows those counters; the figures are counted
+when they are asked for.
 
 ## Where it feeds
 
