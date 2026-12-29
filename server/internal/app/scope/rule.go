@@ -374,7 +374,7 @@ func (s *RuleService) UpdateRule(ctx context.Context, tenantID, ruleID string, i
 		rr, err := s.ReconcileGroup(ctx, tid.String(), rule.GroupID().String())
 		if err != nil {
 			if !errors.Is(err, ErrRulesUnfinished) {
-				err = fmt.Errorf("%w: %w", ErrRulesUnfinished, err)
+				err = errors.Join(ErrRulesUnfinished, err)
 			}
 			return rule, err
 		}
