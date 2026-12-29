@@ -144,8 +144,7 @@ func TestDashboardSnapshots_FailedWidgetKeepsRowsWithinScope_DB(t *testing.T) {
 		t.Fatalf("first open: %+v", first)
 	}
 
-	h.exec(`ALTER TABLE dash_asset_rank RENAME TO dash_asset_rank_away`)
-	t.Cleanup(func() { h.exec(`ALTER TABLE dash_asset_rank_away RENAME TO dash_asset_rank`) })
+	e.lists.down.Store(true)
 	code, body := e.call(h.memberA, false, nil, http.MethodPost, path+"/refresh", nil)
 	if code != http.StatusOK {
 		t.Fatalf("refresh = %d %s", code, body)
