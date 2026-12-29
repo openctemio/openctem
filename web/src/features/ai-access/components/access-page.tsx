@@ -192,7 +192,7 @@ export function AIAccessPage() {
       title={t('aiAccess.title', 'Who can use AI')}
       description={t(
         'aiAccess.description',
-        'Only these people and groups can use AI. What each can do also depends on their role.'
+        'Only these people and groups can use AI, each as far as their role allows.'
       )}
       readOnly={!canChange}
       actions={

@@ -129,7 +129,10 @@ function AddAccess({ offer, onClose }: { offer?: AccessOffer; onClose: () => voi
           {recent
             ? t('aiAccess.add.recentHint', 'Choose who can use it again.')
             : offer
-              ? t('aiAccess.add.missingHint', 'Their role lets them use AI. Choose who can.')
+              ? t(
+                  'aiAccess.add.missingHint',
+                  'Choose who can use AI among people whose role lets them.'
+                )
               : t('aiAccess.add.hint', 'Choose who can use AI.')}
         </DialogDescription>
       </DialogHeader>
