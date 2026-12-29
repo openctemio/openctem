@@ -159,7 +159,7 @@ export function ScopeExclusionsTable({
   const needsReview = settings?.approval_policy?.entries_need_approval ?? true
   const canLift = canApproveExclusions || (!needsReview && canWrite)
   const kind = scopeKindOf(query.kind)
-  const { data, isLoading } = useScopeExclusionsApi({
+  const { data, error, isLoading, mutate } = useScopeExclusionsApi({
     search: query.search || undefined,
     exclusion_type: kind ? storedTypesFor(kind, 'exclusions') : undefined,
     // The strip's "Exclusions in effect" opens this list with status=active.
@@ -472,6 +472,9 @@ export function ScopeExclusionsTable({
         <DataTable
           columns={columns}
           data={rows}
+          error={!data ? error : undefined}
+          errorTitle={t('scope.exclusion.errorTitle', 'the exclusions')}
+          onRetry={() => void mutate()}
           getRowId={(r) => r.id ?? r.pattern ?? ''}
           showSearch={false}
           search={{

@@ -73,6 +73,9 @@ export default function AdminOrganizationPage({
   const canManageSSO = adminHas(admin, 'platform.tenants.sso.write')
   // Adding people to an organization: operations admins and up.
   const canManageUsers = adminHas(admin, 'platform.tenants.owner_bootstrap')
+  // Limits, the AI budget and module denies: one permission, which the Billing
+  // role holds without any other write.
+  const canChangeLimits = adminHas(admin, 'platform.tenants.limits.write')
   // Suspending an organization (abuse response): operations admins and up.
   const canSuspend = adminHas(admin, 'platform.tenants.lifecycle')
   // Deleting an organization now is irreversible: super admins only.
@@ -164,12 +167,9 @@ export default function AdminOrganizationPage({
 
               <TabsContent value="limits">
                 <PageStack>
-                  <OrganizationLimitsPanel tenantId={org.id} canManage={canManageUsers} />
-                  <OrganizationAIBudgetPanel
-                    tenantId={org.id}
-                    canManage={adminHas(admin, 'platform.tenants.limits.write')}
-                  />
-                  <OrganizationModulesPanel tenantId={org.id} canManage={canManageUsers} />
+                  <OrganizationLimitsPanel tenantId={org.id} canManage={canChangeLimits} />
+                  <OrganizationAIBudgetPanel tenantId={org.id} canManage={canChangeLimits} />
+                  <OrganizationModulesPanel tenantId={org.id} canManage={canChangeLimits} />
                 </PageStack>
               </TabsContent>
 

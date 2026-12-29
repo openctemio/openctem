@@ -147,6 +147,24 @@ func clientInfo(r *http.Request) adminconsole.ClientInfo {
 	return adminconsole.ClientInfo{IP: middleware.ClientIP(r), UserAgent: r.UserAgent()}
 }
 
+// signInClientInfo is clientInfo with the browser's setup token, for the two
+// routes that start a sign-in.
+func (h *AdminConsoleHandler) signInClientInfo(r *http.Request) adminconsole.ClientInfo {
+	c := clientInfo(r)
+	c.SetupToken = setupTokenFromCookie(r, adminMFASetupCookie, h.cookieSecure)
+	return c
+}
+
+// setPendingCookies keeps the started sign-in in the browser: its pending
+// token and, when an authenticator is being set up, the setup token.
+func (h *AdminConsoleHandler) setPendingCookies(w http.ResponseWriter, res *adminconsole.LoginResult) {
+	h.setCookie(w, middleware.AdminMFACookie, res.PendingToken, adminAuthPath, int(admin.PendingMFATTL.Seconds()), true)
+	if res.SetupToken != "" {
+		setSetupTokenCookie(w, adminMFASetupCookie, res.SetupToken, adminconsole.SetupTokenTTL, h.cookieSecure)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+}
+
 // setCookie writes an admin console cookie. admin_session, admin_mfa and
 // admin_csrf are HttpOnly (admin_session is forced so a caller can never weaken
 // it) and scoped to the console API. The console's pages echo the CSRF token
@@ -205,7 +223,7 @@ func (h *AdminConsoleHandler) Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	res, err := h.svc.Start(r.Context(), req.Email, req.Password, clientInfo(r))
+	res, err := h.svc.Start(r.Context(), req.Email, req.Password, h.signInClientInfo(r))
 	if err != nil {
 		switch {
 		// A wrong password, an unknown email, a tenant account that is not an
@@ -227,7 +245,7 @@ func (h *AdminConsoleHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// The failure counter is not cleared on success: a success must not reset
 	// the count an attacker is building against the address (the entries decay
 	// with LoginFailureWindow).
-	h.setCookie(w, middleware.AdminMFACookie, res.PendingToken, adminAuthPath, int(admin.PendingMFATTL.Seconds()), true)
+	h.setPendingCookies(w, res)
 	writeJSON(w, http.StatusOK, AdminLoginResponse{Status: string(res.Status), OTPAuthURI: res.OTPAuthURI, Secret: res.Secret, Methods: res.Methods, AccountCodeRequired: res.AccountCodeRequired})
 }
 
@@ -576,6 +594,7 @@ func (h *AdminConsoleHandler) issueSessionCookies(w http.ResponseWriter, token s
 	csrf := middleware.AdminCSRFToken(token)
 	maxAge := int(admin.SessionTTL.Seconds())
 	h.clearCookie(w, middleware.AdminMFACookie, adminAuthPath, true)
+	setSetupTokenCookie(w, adminMFASetupCookie, "", 0, h.cookieSecure)
 	h.setCookie(w, middleware.AdminSessionCookie, token, adminAPIPath, maxAge, true)
 	h.setCookie(w, middleware.AdminCSRFCookie, csrf, adminAPIPath, maxAge, true)
 	// The older readable copy at "/", from before the console's cookies were

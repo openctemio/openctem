@@ -107,6 +107,9 @@ type LoginResult struct {
 	// OTPAuthURI and Secret are set only for StatusMFAEnrollment.
 	OTPAuthURI string
 	Secret     string
+	// SetupToken is for the browser that is shown Secret: with it the next
+	// sign-in shows the same one (ClientInfo.SetupToken).
+	SetupToken string
 	// Methods lists the second factors this administrator may use, WebAuthn
 	// first (MethodWebAuthn, MethodTOTP, MethodRecoveryCode).
 	Methods []string
@@ -120,7 +123,15 @@ type LoginResult struct {
 type ClientInfo struct {
 	IP        string
 	UserAgent string
+	// SetupToken is the browser's proof that it was already shown the
+	// authenticator secret that waits for its first code (a cookie, set by
+	// the two sign-in routes only). Never recorded.
+	SetupToken string
 }
+
+// SetupTokenTTL is how long the same browser may be shown the secret of an
+// unfinished authenticator setup again.
+const SetupTokenTTL = 15 * time.Minute
 
 // Service implements console authentication.
 type Service struct {
@@ -326,7 +337,7 @@ func (s *Service) checkPasswordPathAllowed(ctx context.Context, a *admin.AdminUs
 }
 
 // beginSecondFactor issues a pending session for the TOTP step and, on first
-// use, a fresh TOTP secret to enroll. authMethod records how the first factor
+// use, a TOTP secret to enroll (enrolmentSecret). authMethod records how the first factor
 // was proven and carries over to the verified session.
 func (s *Service) beginSecondFactor(ctx context.Context, a *admin.AdminUser, authMethod string, client ClientInfo) (*LoginResult, error) {
 	return s.beginSecondFactorBinding(ctx, a, authMethod, client, "", "")
@@ -362,21 +373,16 @@ func (s *Service) beginSecondFactorBinding(ctx context.Context, a *admin.AdminUs
 		return &LoginResult{Status: StatusMFARequired, PendingToken: pending, Methods: signInMethods(st)}, nil
 	}
 
-	secret, err := totp.GenerateSecret()
+	secret, err := s.enrolmentSecret(ctx, creds, client.SetupToken)
 	if err != nil {
 		return nil, err
 	}
-	enc, err := s.encryptor.EncryptString(secret)
+	setupToken, err := totp.SetupToken(secret)
 	if err != nil {
-		return nil, fmt.Errorf("encrypt mfa secret: %w", err)
-	}
-	creds.MFASecretEncrypted = enc
-	creds.MFAEnabled = false
-	creds.MFALastStep = 0
-	if err := s.console.SaveCredentials(ctx, creds); err != nil {
 		return nil, err
 	}
 	return &LoginResult{
+		SetupToken:          setupToken,
 		Status:              StatusMFAEnrollment,
 		PendingToken:        pending,
 		OTPAuthURI:          totp.URI(secret, s.enrolmentIssuer(), a.Email()),
@@ -384,6 +390,36 @@ func (s *Service) beginSecondFactorBinding(ctx context.Context, a *admin.AdminUs
 		Methods:             []string{MethodTOTP},
 		AccountCodeRequired: s.promotedOrUnknown(ctx, a),
 	}, nil
+}
+
+// enrolmentSecret is the secret a first setup shows: the stored one when
+// setupToken proves that this browser was already shown it in the last
+// SetupTokenTTL, so that a page load does not make the entry just scanned
+// useless, and a new one for everybody else. Whoever has only the first factor
+// never sees a secret somebody else is about to confirm
+// (docs/specs/authenticator-setup-keeps-its-code.md).
+func (s *Service) enrolmentSecret(ctx context.Context, creds *admin.Credentials, setupToken string) (string, error) {
+	if setupToken != "" && !creds.MFAEnabled && creds.MFASecretEncrypted != "" && s.now().Sub(creds.UpdatedAt) <= SetupTokenTTL {
+		// An unreadable secret (another key) is replaced below.
+		if secret, err := s.encryptor.DecryptString(creds.MFASecretEncrypted); err == nil && totp.VerifySetupToken(secret, setupToken) {
+			return secret, nil
+		}
+	}
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		return "", err
+	}
+	enc, err := s.encryptor.EncryptString(secret)
+	if err != nil {
+		return "", fmt.Errorf("encrypt mfa secret: %w", err)
+	}
+	creds.MFASecretEncrypted = enc
+	creds.MFAEnabled = false
+	creds.MFALastStep = 0
+	if err := s.console.SaveCredentials(ctx, creds); err != nil {
+		return "", err
+	}
+	return secret, nil
 }
 
 // SetEnrolmentIssuer sets the label of new authenticator entries (see

@@ -174,6 +174,9 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 		return nil, err
 	}
 
+	if err := s.limitUnitLink(ctx, tenantID, group); err != nil {
+		return nil, err
+	}
 	if err := s.repo.Create(ctx, group); err != nil {
 		return nil, err
 	}
@@ -318,6 +321,20 @@ func (s *AssetGroupService) RequireReadable(ctx context.Context, tenantID string
 	return err
 }
 
+// limitUnitLink binds the group's business-unit label to what the caller may
+// see before a save (see LimitUnitLink). A group without a label links nothing.
+func (s *AssetGroupService) limitUnitLink(ctx context.Context, tenantID shared.ID, group *assetgroupdom.AssetGroup) error {
+	if group.BusinessUnit() == "" {
+		return nil
+	}
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+	group.LimitUnitLink(scope)
+	return nil
+}
+
 // writableGroup loads the group of the tenant for a change by the caller. A
 // restricted caller may change a group visible to them, or an empty one (a
 // group they just created holds none of their assets yet); any other group
@@ -449,6 +466,9 @@ func (s *AssetGroupService) updateAssetGroup(ctx context.Context, tenantIDStr st
 		group.SetTags(input.Tags)
 	}
 
+	if err := s.limitUnitLink(ctx, tenantID, group); err != nil {
+		return nil, err
+	}
 	if err := s.repo.Update(ctx, tenantID, group); err != nil {
 		return nil, err
 	}

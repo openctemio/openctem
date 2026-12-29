@@ -188,6 +188,7 @@
   "account.sessions.count": "{n, plural, one {# session} other {# sessions}}",
   "account.sessions.description": "Where you are signed in right now.",
   "account.sessions.empty": "No active sessions",
+  "account.sessions.errorTitle": "your sessions",
   "account.sessions.lastActive": "Last active {when}",
   "account.sessions.otherCount": "{n, plural, one {# other session} other {# other sessions}}",
   "account.sessions.revokeFailed": "Could not sign out the session",

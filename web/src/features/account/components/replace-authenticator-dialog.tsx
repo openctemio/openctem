@@ -20,17 +20,18 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
 import {
   ACCOUNT_RECOVERY_CODE,
+  AuthenticatorSetup,
   RecoveryCodesPanel,
-  SecretKey,
   StepUpDialog,
   TOTP_CODE_LENGTH,
-  TotpQrCode,
   VerificationCodeInput,
+  wrongSetupCodeText,
 } from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { useReplaceTwoFactor } from '../api/use-security'
+import { isWrongCode } from '../lib/wrong-code'
 
 interface ReplaceAuthenticatorDialogProps {
   open: boolean
@@ -84,7 +85,9 @@ export function ReplaceAuthenticatorDialog({
       )
     } catch (err) {
       setError(
-        getErrorMessage(err, t('settings.twoFactor.invalidCode', 'Invalid verification code'))
+        isWrongCode(err)
+          ? wrongSetupCodeText(t, setup.uri, { replacing: true })
+          : getErrorMessage(err, t('settings.twoFactor.invalidCode', 'Invalid verification code'))
       )
       setCode('')
     }
@@ -195,10 +198,7 @@ export function ReplaceAuthenticatorDialog({
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
-              <div className="flex flex-col items-center gap-3">
-                <TotpQrCode uri={setup.uri} size={176} />
-                <SecretKey secret={setup.secret} />
-              </div>
+              <AuthenticatorSetup uri={setup.uri} secret={setup.secret} />
               <VerificationCodeInput
                 label={t('settings.twoFactor.newCodeLabel', 'Code from the new app')}
                 value={code}

@@ -181,7 +181,7 @@ export function ScopeEntriesTable({
     }),
     [query.search, kind, query.status, provider]
   )
-  const { data, error, isLoading } = useScopeTargetsApi({
+  const { data, error, isLoading, mutate } = useScopeTargetsApi({
     ...listFilters,
     page: query.page,
     per_page: query.perPage,
@@ -560,13 +560,16 @@ export function ScopeEntriesTable({
             <Skeleton key={i} className="h-10 w-full" />
           ))}
         </div>
-      ) : !filtersActive && entries.length === 0 && emptyAction ? (
+      ) : !filtersActive && data && entries.length === 0 && emptyAction ? (
         emptyAction
       ) : (
         <div className="space-y-2">
           <DataTable
             columns={columns}
             data={entries}
+            error={!data ? error : undefined}
+            errorTitle={t('scope.entries.errorTitle', 'the scope')}
+            onRetry={() => void mutate()}
             getRowId={(r) => r.id ?? r.pattern ?? ''}
             showSearch={false}
             search={{

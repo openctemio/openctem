@@ -212,8 +212,12 @@ function HistoryContent() {
   const urlId = integrationIdFromParam(useUrlParam('integration'))
   const [pickedId, setPickedId] = useState('')
 
-  const { data: integrationsData, isLoading: loadingIntegrations } =
-    useNotificationIntegrationsApi()
+  const {
+    data: integrationsData,
+    isLoading: loadingIntegrations,
+    error: integrationsError,
+    mutate: mutateIntegrations,
+  } = useNotificationIntegrationsApi()
   const integrations = useMemo(() => integrationsData?.data ?? [], [integrationsData?.data])
 
   // The channel picked here, else the one in the link, else the first.
@@ -242,6 +246,12 @@ function HistoryContent() {
       <NotificationSectionHeader />
       {loadingIntegrations ? (
         <Skeleton className="h-64 w-full" />
+      ) : integrationsError && !integrationsData ? (
+        <ErrorState
+          title={t('notificationChannels.history.channelsErrorTitle', 'the channels')}
+          error={integrationsError}
+          onRetry={() => void mutateIntegrations()}
+        />
       ) : integrations.length === 0 ? (
         <EmptyState
           icon={Bell}

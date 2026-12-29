@@ -42,6 +42,28 @@ describe('ConnectionsList', () => {
     expect(onRetry).toHaveBeenCalled()
   })
 
+  it('says whether a connection reads for its person or only some parts', () => {
+    const list = (scopes: string[]) => (
+      <ConnectionsList
+        connections={[{ ...conn, scopes }]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    )
+    const { rerender } = render(list(['mcp:findings.read', 'mcp:read', 'mcp:findings.comment']))
+    expect(screen.getByText('Read for you')).toBeInTheDocument()
+    expect(screen.getByText('Comments')).toBeInTheDocument()
+    expect(screen.queryByText('Findings')).toBeNull()
+    expect(screen.queryByText('Reads only:')).toBeNull()
+
+    rerender(list(['mcp:findings.read', 'mcp:findings.comment']))
+    expect(screen.getByText('Reads only:')).toBeInTheDocument()
+    expect(screen.getByText('Findings')).toBeInTheDocument()
+    expect(screen.queryByText('Read for you')).toBeNull()
+  })
+
   it('shows the application, its host and the access, and disconnects after confirmation', async () => {
     const onRevoke = vi.fn(async () => {})
     render(

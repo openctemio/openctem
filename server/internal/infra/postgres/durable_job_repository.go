@@ -135,10 +135,7 @@ func (r *DurableJobRepository) Claim(ctx context.Context, kinds []durablejob.Kin
 		return nil, fmt.Errorf("correct durable job leases: %w", err)
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		UPDATE durable_jobs d
-		   SET status = 'processing', attempts = d.attempts + 1,
-		       locked_until = now() + make_interval(secs => $3)
-		  FROM (SELECT id FROM durable_jobs
+		WITH due AS MATERIALIZED (SELECT id FROM durable_jobs
 		         WHERE kind = ANY($1)
 		           AND ((status = 'pending' AND (next_attempt_at <= now()
 		                  OR next_attempt_at > now() + $4::interval + $5::interval
@@ -146,7 +143,11 @@ func (r *DurableJobRepository) Claim(ctx context.Context, kinds []durablejob.Kin
 		             OR (status = 'processing' AND locked_until < now()))
 		         ORDER BY next_attempt_at
 		         LIMIT $2
-		         FOR UPDATE SKIP LOCKED) due
+		         FOR UPDATE SKIP LOCKED)
+		UPDATE durable_jobs d
+		   SET status = 'processing', attempts = d.attempts + 1,
+		       locked_until = now() + make_interval(secs => $3)
+		  FROM due
 		 WHERE d.id = due.id
 		RETURNING d.id, d.tenant_id, d.kind, d.subject_id, COALESCE(d.payload, ''), d.attempts`,
 		pq.Array(ks), limit, lease.Seconds(), pgSeconds(durablejob.MaxDelay), tolerance)

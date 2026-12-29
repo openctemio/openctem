@@ -58,6 +58,7 @@ import {
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
 import { useAssistant } from '@/features/assistant/components/assistant-provider'
 import { useCreateActions } from '@/hooks/use-create-actions'
+import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
 import { scopeCheckHref } from '@/features/scope/lib/scope-check-link'
 import { usePaletteSearch } from '@/features/command-palette/use-palette-search'
 import type { PaletteEntityKind } from '@/features/command-palette/palette-search'
@@ -252,7 +253,11 @@ export function CommandMenu() {
     },
     [setOpen]
   )
-  const go = (href: string) => runCommand(() => router.push(href))
+  // A page with unsaved changes asks first (heldByUnsavedChanges).
+  const go = (href: string) =>
+    runCommand(() => {
+      if (!heldByUnsavedChanges(href)) router.push(href)
+    })
 
   const createGroup = commands.length > 0 && (
     <CommandGroup heading={t('nav.palette.group.create', 'Create')}>
@@ -483,7 +488,7 @@ export function CommandMenu() {
               value={t('userMenu.accountSettings', 'Account settings')}
               keywords={['Account', 'Profile', 'Password', 'Two-factor', 'Preferences']}
               onSelect={() => {
-                runCommand(() => router.push('/account'))
+                go('/account')
               }}
             >
               <CircleUserRound aria-hidden />
@@ -497,7 +502,7 @@ export function CommandMenu() {
                 t('nav.item.organizationSettings', 'Organization settings'),
               ]}
               onSelect={() => {
-                runCommand(() => router.push(settingsHome))
+                go(settingsHome)
               }}
             >
               <Settings aria-hidden />
@@ -529,7 +534,9 @@ export function CommandMenu() {
                     keywords={[a.title, ...(a.keywords ?? [])]}
                     onSelect={() => {
                       runCommand(() => {
-                        router.push(anchorHref(item.url, a.id))
+                        const href = anchorHref(item.url, a.id)
+                        if (heldByUnsavedChanges(href)) return
+                        router.push(href)
                         announceSettingsAnchor()
                       })
                     }}

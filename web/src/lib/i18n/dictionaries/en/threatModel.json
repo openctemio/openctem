@@ -43,6 +43,7 @@
   "threatModel.picker.description": "Pick a crown-jewel asset to build or refresh its derived threat model from attacker profiles and attack paths.",
   "threatModel.picker.emptyDescription": "Threat models are generated per crown jewel. Designate a critical asset as a crown jewel, then return here to generate its model.",
   "threatModel.picker.emptyTitle": "No crown jewels in scope",
+  "threatModel.picker.errorTitle": "the crown jewels",
   "threatModel.picker.generate": "Generate",
   "threatModel.picker.generating": "Generating…",
   "threatModel.picker.loading": "Loading crown jewels…",

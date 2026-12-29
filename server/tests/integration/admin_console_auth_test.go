@@ -215,6 +215,28 @@ func TestAdminConsoleLoginEndToEnd(t *testing.T) {
 	if login.Status != string(adminconsole.StatusMFAEnrollment) || login.Secret == "" {
 		t.Fatalf("expected enrollment, got %+v", login)
 	}
+	// Signing in again before the first code (a page load loses the step) shows
+	// the same secret in this browser, and another one in any other browser.
+	signInAgain := func(c *consoleClient) handler.AdminLoginResponse {
+		t.Helper()
+		var again handler.AdminLoginResponse
+		resp, body := c.do("POST", "/api/v1/admin/auth/login", map[string]string{"email": email, "password": pw})
+		if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &again) != nil || again.Secret == "" {
+			t.Fatalf("sign in again: %d", resp.StatusCode)
+		}
+		if resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatal("an answer with a secret may be stored")
+		}
+		return again
+	}
+	if again := signInAgain(c); again.Secret != login.Secret {
+		t.Fatal("the same browser was shown another secret")
+	}
+	otherJar, _ := cookiejar.New(nil)
+	if elsewhere := signInAgain(&consoleClient{t: t, base: srv.URL, http: &http.Client{Jar: otherJar}}); elsewhere.Secret == login.Secret {
+		t.Fatal("another browser was shown the secret of an unfinished setup")
+	}
+	login = signInAgain(c)
 	// A pending (pre-TOTP) session must not reach authenticated routes.
 	if resp, _ := c.do("GET", "/api/v1/admin/auth/validate", nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("validate before mfa: %d", resp.StatusCode)
