@@ -227,7 +227,8 @@ func TestConnectionUsage_TenThousandMembers(t *testing.T) {
 		SELECT id, $1::text::uuid, 'member' FROM users WHERE name = $1::text`, tag)
 	f.exec(t, `INSERT INTO user_identities (user_id, issuer, subject, source)
 		SELECT id, $2, id::text, 'sso' FROM users WHERE name = $1`, tag, connectionTestIssuer)
-	f.exec(t, `ANALYZE users, tenant_members, user_identities`)
+	// No ANALYZE: right after an import the planner has no statistics about these
+	// people, and that is when it chooses worst.
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
