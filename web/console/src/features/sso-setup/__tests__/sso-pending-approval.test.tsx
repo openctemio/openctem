@@ -61,6 +61,9 @@ describe('a provider whose client secret cannot be read', () => {
     expect(row(/^Okta/)).not.toHaveTextContent('Active')
     await userEvent.click(row(/^Okta/))
     expect(screen.getByRole('alert')).toHaveTextContent('Enter the client secret again and save.')
+    expect(screen.getByPlaceholderText('Leave empty to keep current')).toHaveAccessibleDescription(
+      /cannot be read/
+    )
   })
 
   it('says so to an administrator who cannot change it', async () => {

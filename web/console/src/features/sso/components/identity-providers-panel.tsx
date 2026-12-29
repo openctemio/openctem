@@ -18,6 +18,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import {
   createOrgIdentityProvider,
   deleteOrgIdentityProvider,
@@ -276,6 +277,15 @@ export function IdentityProvidersPanel({
           const isExpanded = ssoExpandedProvider === providerDef.value
           const form = getSsoForm(providerDef.value)
           const isSaving = ssoSaving === providerDef.value
+          const secretError = fieldErrorProps(
+            `idp-${providerDef.value}-secret`,
+            existing?.client_secret_unreadable
+              ? t(
+                  'admin.identityProvidersPanel.clientSecretUnreadableNotice',
+                  'Sign-in through this provider is refused: the stored client secret cannot be read. Enter the client secret again and save.'
+                )
+              : null
+          )
 
           return (
             <Collapsible
@@ -442,6 +452,7 @@ export function IdentityProvidersPanel({
                               onChange={(e) =>
                                 updateSsoForm(providerDef.value, 'client_secret', e.target.value)
                               }
+                              {...secretError.control}
                               placeholder={
                                 isConfigured
                                   ? t(
@@ -455,14 +466,7 @@ export function IdentityProvidersPanel({
                               }
                               disabled={!canManage}
                             />
-                            {existing?.client_secret_unreadable && (
-                              <p className="text-destructive text-sm" role="alert">
-                                {t(
-                                  'admin.identityProvidersPanel.clientSecretUnreadableNotice',
-                                  'Sign-in through this provider is refused: the stored client secret cannot be read. Enter the client secret again and save.'
-                                )}
-                              </p>
-                            )}
+                            <FieldError {...secretError.message} />
                           </div>
                         </div>
 
