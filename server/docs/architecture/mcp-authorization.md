@@ -298,7 +298,8 @@ The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
 than `refresh_days` or now outside the policy is revoked) and on every MCP
 request (a token of a blocked application stops working; scopes the policy no
-longer allows stop counting). Another organization's registered application
+longer allows stop counting, both for what the connection may do and for
+running without asking; the connections page shows the same). Another organization's registered application
 is never usable. A policy that cannot be read refuses the request.
 
 ## Access requests (shipped)
@@ -398,7 +399,7 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` still allowed by the organization policy does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
 | Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
