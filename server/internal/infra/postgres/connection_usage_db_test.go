@@ -138,6 +138,83 @@ func TestConnectionUsage_WhenRequired(t *testing.T) {
 	}
 }
 
+// Every mix of ways to sign in, counted by the rules written out here, for
+// both connections and every setting that changes the answer.
+func TestConnectionUsage_EveryMix(t *testing.T) {
+	f := newConnectionFixture(t, "usage-mix")
+	entra := f.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	var samlID string
+	if err := f.db.QueryRowContext(t.Context(), `SELECT id FROM saml_providers WHERE tenant_id = $1`, f.tenant.String()).Scan(&samlID); err != nil {
+		t.Fatal(err)
+	}
+	type person struct {
+		memberWays
+		// socialDirectory: the identity of the directory came from the Microsoft
+		// button, not from an organization's sign-on.
+		socialDirectory bool
+	}
+	var people []person
+	for mix := range 1 << 7 {
+		on := func(bit int) bool { return mix&(1<<bit) != 0 }
+		p := person{memberWays: memberWays{password: on(0), twoFactor: on(1), directory: on(2), google: on(3), viaSAML: on(4)}, socialDirectory: on(5)}
+		if on(6) {
+			p.role = "owner"
+		}
+		id := f.member(t, p.memberWays)
+		if p.directory && p.socialDirectory {
+			f.exec(t, `UPDATE user_identities SET source = 'social' WHERE user_id = $1 AND issuer = $2`, id.String(), connectionTestIssuer)
+		}
+		people = append(people, p)
+	}
+	// None of these can get in, whatever ways to sign in they have.
+	all := memberWays{role: "owner", password: true, twoFactor: true, directory: true, google: true, viaSAML: true}
+	f.exec(t, `UPDATE users SET status = 'suspended' WHERE id = $1`, f.member(t, all).String())
+	f.exec(t, `UPDATE tenant_members SET expires_at = now() - interval '1 hour' WHERE user_id = $1`, f.member(t, all).String())
+	// The role comes from the roles a person holds, not from the label beside them.
+	labelled := memberWays{password: true, twoFactor: true, directory: true}
+	f.exec(t, `INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001')`,
+		f.member(t, labelled).String(), f.tenant.String())
+	labelled.role = "owner"
+	people = append(people, person{memberWays: labelled})
+
+	for mix := range 1 << 5 {
+		on := func(bit int) bool { return mix&(1<<bit) != 0 }
+		required, google, microsoft, otherOn, askSAML := on(0), on(1), on(2), on(3), on(4)
+		f.require(t, required)
+		f.exec(t, `UPDATE tenant_identity_providers SET is_active = $2 WHERE tenant_id = $1`, f.tenant.String(), !askSAML || otherOn)
+		f.exec(t, `UPDATE saml_providers SET enabled = $2 WHERE tenant_id = $1`, f.tenant.String(), askSAML || otherOn)
+		id := entra.ID()
+		if askSAML {
+			id = samlID
+		}
+		want := identityprovider.ConnectionUsage{Members: 2 + len(people)} // the fixture's two have no way in
+		for _, p := range people {
+			through, another := p.directory, p.viaSAML
+			if askSAML {
+				through, another = p.viaSAML, p.directory && !p.socialDirectory
+			}
+			own := p.password || (p.google && google) || (p.directory && p.socialDirectory && microsoft)
+			owner := p.role == "owner"
+			other := (another && otherOn) || (own && (!required || (owner && p.twoFactor)))
+			if through {
+				want.CanSignIn++
+			}
+			if through && !other {
+				want.MayLoseAccess++
+			}
+			if owner && other {
+				want.OwnersStillIn++
+			}
+		}
+		got := f.usage(t, identityprovider.UsageQuery{ConnectionID: id, SocialGoogle: google, SocialMicrosoft: microsoft})
+		if got != want {
+			t.Errorf("required %v, Google %v, Microsoft %v, other connection on %v, asked about SAML %v: %+v, want %+v",
+				required, google, microsoft, otherOn, askSAML, got, want)
+		}
+	}
+}
+
 func TestConnectionUsage_TenThousandMembers(t *testing.T) {
 	f := newConnectionFixture(t, "usage-large")
 	entra := f.addOIDC(t, connectionTestDirectory)
