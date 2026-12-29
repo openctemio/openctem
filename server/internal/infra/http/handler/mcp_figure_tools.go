@@ -175,15 +175,7 @@ func (h *MCPHandler) figuresOf(ctx context.Context, tid shared.ID, section strin
 		}
 		return spreadRows(p), nil
 	case figuresProcess:
-		m, err := r.GetProcessMetrics(ctx, tid, days)
-		if err != nil {
-			return nil, err
-		}
-		return struct {
-			*module.ProcessMetrics
-			Approval *float64 `json:"approval_avg_hours"`
-			Retest   *float64 `json:"retest_avg_hours"`
-		}{ProcessMetrics: m, Approval: measured(m.ApprovalAvgHours, m.ApprovalCount), Retest: measured(m.RetestAvgHours, m.RetestCount)}, nil
+		return r.GetProcessMetrics(ctx, tid, days)
 	case figuresProgram:
 		return r.GetProgramMetrics(ctx, tid, days)
 	default:
@@ -191,25 +183,17 @@ func (h *MCPHandler) figuresOf(ctx context.Context, tid shared.ID, section strin
 		if err != nil {
 			return nil, err
 		}
-		return struct {
+		// The rate is taken over the assets, so it can be a number in an
+		// organization without a finding: there it says nothing.
+		out := struct {
 			*module.DataQualityScorecard
-			Ownership *float64 `json:"asset_ownership_pct"`
-			Stale     *float64 `json:"stale_asset_pct"`
-			LastSeen  *float64 `json:"median_last_seen_age_hours"`
-			Evidence  *float64 `json:"finding_evidence_pct"`
-			Dedup     *float64 `json:"deduplication_rate"`
-		}{DataQualityScorecard: q, Ownership: measured(q.AssetOwnershipPct, q.TotalAssets), Stale: measured(q.StaleAssetPct, q.TotalAssets),
-			LastSeen: measured(q.MedianLastSeenAgeHours, q.TotalAssets), Evidence: measured(q.FindingEvidencePct, q.TotalFindings),
-			Dedup: measured(q.DeduplicationRate, q.TotalFindings)}, nil
+			Dedup *float64 `json:"deduplication_rate"`
+		}{DataQualityScorecard: q}
+		if q.TotalFindings > 0 {
+			out.Dedup = q.DeduplicationRate
+		}
+		return out, nil
 	}
-}
-
-// measured is v, or nil when it was taken over nothing.
-func measured(v float64, over int) *float64 {
-	if over == 0 {
-		return nil
-	}
-	return &v
 }
 
 // newestRows bounds a series to its newest rows (oldest first).
