@@ -17,8 +17,13 @@ const tenant = {
 }
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
-let own: { role: string; can_change: boolean } | undefined
-vi.mock('@/features/ai-access/api/use-ai-access', () => ({ useOwnAccess: () => ({ data: own }) }))
+let own: { role: string; can_change: boolean; ask?: string[] } | undefined
+const changeAccess = vi.fn()
+vi.mock('@/features/ai-access/api/use-ai-access', () => ({
+  useOwnAccess: () => ({ data: own, isLoading: own === undefined }),
+  useChangeAccess: () => changeAccess,
+}))
+vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
 const requestPublisherAccess = vi.fn()
 const allowPublisher = vi.fn()
@@ -130,13 +135,36 @@ describe('ConsentView', () => {
     expect(screen.queryByText(/could not read the publisher/)).toBeNull()
   })
 
-  it('tells who is not on the list of who can use AI, and still connects', async () => {
-    own = { role: 'none', can_change: true }
+  it('stops for who cannot use AI: whom to ask, and no Allow', async () => {
+    own = { role: 'none', can_change: false, ask: ['Dana Example'] }
     render(<ConsentView requestId={REQUEST_ID} />)
-    expect(await screen.findByText(/gets no answers until an owner/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open the list' })).toHaveAttribute('target', '_blank')
+    expect(await screen.findByText('You cannot use AI yet')).toBeInTheDocument()
+    expect(screen.getByText('Ask one of them for it: Dana Example.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
+
+  it('goes on once who may change the list has added themselves', async () => {
+    own = { role: 'none', can_change: true }
+    changeAccess.mockResolvedValue(1)
+    const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Assign to me' }))
+    await waitFor(() =>
+      expect(changeAccess).toHaveBeenCalledWith({
+        role: 'use',
+        entries: [{ kind: 'person', id: 'me' }],
+      })
+    )
+    own = { role: 'use', can_change: true }
+    rerender(<ConsentView requestId={REQUEST_ID} />)
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
+  })
+
+  it('offers no Allow to press while that is not known', async () => {
+    own = undefined
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
   })
 
   it('posts the approval with the CSRF header and follows the returned address', async () => {
