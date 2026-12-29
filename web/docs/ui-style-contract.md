@@ -669,7 +669,10 @@ reference.
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
   label wraps to a second line; never a sideways scroll. A strip with a label
   of more than 22 characters (a Vietnamese one, often) never uses thirds, and
-  its labels wrap on two lines at every width instead of being cut.
+  its labels wrap on two lines at every width instead of being cut. A strip
+  with a caption (`hint`: "/ 100", "0 without an owner") or a detail line uses
+  halves too (the first tile the whole row when the count is odd) and shows
+  it: a caption is never only a tooltip on a phone.
 - **Under the search row**: on a page of a section the strip is the table's
   `figures` ("Pages hold still"), so the search row stands at one height whether
   a page has figures or not.
