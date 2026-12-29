@@ -284,9 +284,12 @@ passed (`-path … -database … up`).
   that waits for a table lock behind a long transaction fails fast instead of
   making every later query on that table queue behind it. A file that runs as
   one transaction applied nothing when that happens: the runner tries it again
-  for 4 minutes (`-busy-table-wait`; at least 3 tries, with pauses that grow to
-  10 seconds so that a server that still runs gets its turn). That outlasts an
-  open report or a backup of a few minutes. The output says at once which table
+  for 16 minutes (`-busy-table-wait`; at least 3 tries, with pauses that grow to
+  10 seconds so that a server that still runs gets its turn). That outlasts the
+  longest time limit of the server's own statements (15 minutes): a stopped
+  server leaves its running statement in PostgreSQL, and a migration may have to
+  wait for it. To hear of a busy table sooner, pass a shorter wait to
+  `openctem-migrate` before `up` (`-busy-table-wait 2m`; `0` gives 3 tries). The output says at once which table
   is busy and which sessions hold it: process id, database user, application and,
   when the migration role may see it (`pg_read_all_stats`), since when. It never
   shows their query.
