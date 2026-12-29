@@ -156,7 +156,7 @@ func TestAIAccess_NotListed_DB(t *testing.T) {
 		require.Equal(t, len(out), n.Total)
 		return out, n
 	}
-	member, view := role.MemberRoleID, role.ViewerRoleID
+	member, view := shared.MustIDFromString(role.MemberRoleID.String()), shared.MustIDFromString(role.ViewerRoleID.String())
 	got, _ := names(f.tenant, nil)
 	require.Equal(t, []string{"An", "binh", "Boss"}, got, "by name; the viewer's role gives no findings")
 	got, n := names(f.tenant, &member)
@@ -187,7 +187,7 @@ func TestAIAccess_NotListed_DB(t *testing.T) {
 	page, err := f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 10, Kind: aiaccess.KindPerson})
 	require.NoError(t, err)
 	require.Len(t, page.Entries, 1)
-	require.Equal(t, []aiaccess.Role{{ID: role.MemberRoleID, Name: "Member", Slug: "member", System: true},
+	require.Equal(t, []aiaccess.Role{{ID: member, Name: "Member", Slug: "member", System: true},
 		{ID: custom, Name: "SOC analyst", Slug: custom.String()}}, page.Entries[0].Roles, "not the entry on the list itself")
 }
 

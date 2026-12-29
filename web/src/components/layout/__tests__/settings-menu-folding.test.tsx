@@ -23,7 +23,9 @@ vi.mock('@/hooks/use-settings-nav', async () => {
           items: g.items
             .filter(
               (i) =>
-                !i.permission || !access.permissions || access.permissions.includes(i.permission)
+                !i.permission ||
+                !access.permissions ||
+                [i.permission].flat().some((p) => access.permissions?.includes(p))
             )
             .map((i) => ({
               ...i,
@@ -132,7 +134,10 @@ describe('the settings menu', () => {
     const user = userEvent.setup()
     render(tree())
     const mine = settingsNavItems.filter(
-      (i) => !i.permission || !permissions || (permissions as string[]).includes(i.permission)
+      (i) =>
+        !i.permission ||
+        !permissions ||
+        [i.permission].flat().some((p) => (permissions as string[]).includes(p))
     )
     const reached = new Set<string>()
     const collect = () => {
