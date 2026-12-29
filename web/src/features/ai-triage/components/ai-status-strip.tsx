@@ -1,12 +1,14 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { MetricStrip, type MetricStripItem } from '@/features/shared/components/metric-strip'
 
 import type { AISettings } from '../api/use-ai-settings'
 import type { AIMaskingPolicy } from '../api/use-ai-masking'
 import type { AIConfig } from '../types/ai-triage.types'
 import { formatNumber } from '@/lib/app-locale'
+import { subjectText } from '@/lib/subject-text'
 
 export type AISettingsTab =
   'provider' | 'use-cases' | 'assistant' | 'features' | 'limits' | 'activity'
@@ -14,6 +16,8 @@ export type AISettingsTab =
 interface AIStatusStripProps {
   settings?: AISettings
   config?: AIConfig
+  /** The last read of `config` failed. Without it, no `config` means that the person may not read it. */
+  configFailed?: boolean
   masking?: AIMaskingPolicy | null
   loading?: boolean
   /** A failed read behind the tiles: they show a dash with this as the reason. */
@@ -31,12 +35,13 @@ interface AIStatusStripProps {
 export function AIStatusStrip({
   settings,
   config,
+  configFailed,
   masking,
   loading,
   error,
   onTab,
 }: AIStatusStripProps) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const on = settings?.enabled === true && settings?.source !== 'off'
   const missing = config?.platformConfigured === false
   const limit = config?.monthlyTokenLimit ?? 0
@@ -45,6 +50,19 @@ export function AIStatusStrip({
   const real = masking?.connection?.real_data === true
   const masked = real ? 0 : (masking?.classes.filter((c) => c.masked).length ?? 0)
   const classes = masking?.classes.length ?? 0
+
+  // A part that was not read has no value, never "Off" or 0.
+  const notRead = (
+    <EmptyCell
+      title={
+        configFailed
+          ? t('common.metricsFailed', 'Could not read these numbers.')
+          : t('common.noAccessTo', 'You do not have access to {title}', {
+              title: subjectText(t('settings.ai.limits.title', 'Use and limits'), locale),
+            })
+      }
+    />
+  )
 
   const source =
     settings?.source === 'own'
@@ -72,9 +90,14 @@ export function AIStatusStrip({
     {
       key: 'month',
       label: t('settings.ai.status.month', 'This month'),
-      value: limit > 0 ? `${Math.min(100, Math.round((used / limit) * 100))}%` : formatNumber(used),
-      hint:
-        limit > 0
+      value: !config
+        ? notRead
+        : limit > 0
+          ? `${Math.min(100, Math.round((used / limit) * 100))}%`
+          : formatNumber(used),
+      hint: !config
+        ? undefined
+        : limit > 0
           ? t('settings.ai.status.monthOfLimit', 'of {limit} tokens', {
               limit: formatNumber(limit),
             })
@@ -85,15 +108,17 @@ export function AIStatusStrip({
     {
       key: 'auto',
       label: t('settings.ai.status.auto', 'Automatic triage'),
-      value: config?.autoTriageEnabled
-        ? t('settings.ai.status.on', 'On')
-        : t('settings.ai.status.off', 'Off'),
+      value: !config
+        ? notRead
+        : config.autoTriageEnabled
+          ? t('settings.ai.status.on', 'On')
+          : t('settings.ai.status.off', 'Off'),
       onClick: () => onTab('features'),
     },
     {
       key: 'masking',
       label: t('settings.ai.status.masking', 'Masked data kinds'),
-      value: classes > 0 ? `${masked}/${classes}` : '—',
+      value: classes > 0 ? `${masked}/${classes}` : notRead,
       hint: real ? t('settings.ai.status.maskingReal', 'real data is on') : undefined,
       onClick: () => onTab('limits'),
     },

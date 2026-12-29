@@ -18,8 +18,10 @@ const (
 	// scoreCacheTTL is the same for attack-path scores.
 	scoreCacheTTL = 5 * time.Minute
 	// graphComputeTimeout bounds one computation, so a huge graph cannot hold
-	// a request (and the callers waiting on it) indefinitely.
-	graphComputeTimeout = 30 * time.Second
+	// a request (and the callers waiting on it) indefinitely. At five million
+	// findings one takes about 25 seconds on a busy server. It stays below the
+	// one-minute statement limit of the database.
+	graphComputeTimeout = 55 * time.Second
 )
 
 // tenantCache holds a tenant-wide, unscoped graph result per tenant for a short

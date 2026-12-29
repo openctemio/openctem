@@ -1137,7 +1137,8 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		deviceRefused(pol, grant.Flow) || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) {
 		return nil, ErrInvalidToken
 	}
-	scopePerms := mcpoauth.Permissions(allowedScopes(pol, grant.Scopes))
+	allowed := allowedScopes(pol, grant.Scopes)
+	scopePerms := mcpoauth.Permissions(allowed)
 	effective := scopePerms
 	if !all {
 		effective = intersect(scopePerms, held)
@@ -1161,7 +1162,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		Held:        held,
 		FullData:    fullData,
 		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
-		RunsAtOnce:  !grant.AsksFirst(),
+		RunsAtOnce:  !grant.AsksFirst(allowed),
 		Flow:        grant.Flow,
 	}, nil
 }

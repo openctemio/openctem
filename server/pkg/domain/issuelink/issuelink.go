@@ -45,6 +45,13 @@ const (
 	KindDASTCheck = "dast_check"
 )
 
+// KeyKinds lists every key kind. The key table is indexed by (tenant, kind,
+// key), so reads by key name the kinds to use that index: a new kind belongs
+// here and in chk_finding_link_keys_kind.
+func KeyKinds() []string {
+	return []string{KindSASTCWE, KindSecretValue, KindVulnAsset, KindDASTPoint, KindDASTCheck}
+}
+
 // HostLocator is the locator of a finding that is about the whole host.
 const HostLocator = "host"
 

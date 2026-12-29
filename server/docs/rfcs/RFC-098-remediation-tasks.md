@@ -129,7 +129,8 @@ suggestions and 5000 findings, each on its own. Turning auto-join on needs a cal
 
 A finding is the primary member of at most one active task (`ux_remediation_task_members_primary`). Every path
 that adds primary members (accepting a suggestion, creating a task, adding members) claims the findings in its
-transaction: the tasks to move out of are locked in id order, then the findings in id order; each finding is
+transaction: the tasks to move out of are locked in id order, then the findings in fingerprint order (the lock
+order of every findings writer); each finding is
 closed (an accept drops it and lists it), free, or taken by another active task. A taken finding refuses the
 whole request with 409:
 
@@ -159,7 +160,7 @@ finding rows are locked; the unique index is the backstop) and the other answers
   a warning the person confirms: a different fix action or a different owner.
 - Both tasks are recomputed in the same transaction; a task emptied by moves is archived with a note; every
   finding and both tasks get a timeline entry; the tickets of both tasks get a comment through the ticketing
-  service; the request carries each task's `version` (409 when stale); finding rows are locked in id order.
+  service; the request carries each task's `version` (409 when stale); finding rows are locked in fingerprint order.
 - Shipped: `POST /api/v1/remediation/moves/preview` returns the warnings (`different_fix`, `different_owner`,
   `target_verifying`, `source_verifying`, `empties_source`); `POST /api/v1/remediation/moves` needs
   `confirm: true` when there are any (else 409 `MOVE_NEEDS_CONFIRMATION` with the warnings) and returns both

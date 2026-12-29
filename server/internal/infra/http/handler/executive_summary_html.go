@@ -102,10 +102,10 @@ var executiveSummaryTemplate = template.Must(
 
   <h2>Headline Metrics</h2>
   <div class="grid">
-    <div class="card {{if gt .Summary.RiskScoreChange 0.0}}up{{else}}down{{end}}">
+    <div class="card{{with .Summary.RiskScoreChange}} {{if gt (deref .) 0.0}}up{{else}}down{{end}}{{end}}">
       <div class="label">Risk Score (current)</div>
-      <div class="value">{{printf "%.1f" .Summary.RiskScoreCurrent}}</div>
-      <div class="delta">Δ {{printf "%+.1f" .Summary.RiskScoreChange}} vs previous period</div>
+      <div class="value">{{if .Summary.RiskScoreCurrent}}{{printf "%.1f" (deref .Summary.RiskScoreCurrent)}}{{else}}Not measured{{end}}</div>
+      <div class="delta">{{if .Summary.RiskScoreChange}}Δ {{printf "%+.1f" (deref .Summary.RiskScoreChange)}} vs previous period{{else if .Summary.RiskScoreCurrent}}no earlier score to compare with{{else}}no asset was scanned yet{{end}}</div>
     </div>
     <div class="card">
       <div class="label">Findings (total)</div>
@@ -144,7 +144,7 @@ var executiveSummaryTemplate = template.Must(
     </div>
     <div class="card">
       <div class="label">Regression Rate</div>
-      <div class="value">{{printf "%.1f%%" .Summary.RegressionRatePct}}</div>
+      <div class="value">{{optPct .Summary.RegressionRatePct}}</div>
       <div class="delta">{{.Summary.RegressionCount}} regressions recorded</div>
     </div>
   </div>

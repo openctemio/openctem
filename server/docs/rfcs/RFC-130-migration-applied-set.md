@@ -69,7 +69,8 @@ half-applied migration.
    put the fence back. The runner splits the file into statements the way
    PostgreSQL does to know which of the two it is. When PostgreSQL answers one
    transaction with an error, nothing of the file is left: the fence goes back at
-   once, or after 4 minutes of tries when the error was a lock timeout. While the
+   once, or after 16 minutes of tries (`-busy-table-wait`; longer than the 15
+   minutes a stopped server's statement may still run) when the error was a lock timeout. While the
    file runs, a second session reads its transaction id and what it waits for.
    When the run is stopped or loses its connection, `pg_xact_status` of that id
    decides: `aborted` puts the fence back, anything else keeps the mark. A file

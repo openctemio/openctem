@@ -99,8 +99,12 @@ func (c *FindingPriorityController) Name() string { return "finding-priority" }
 func (c *FindingPriorityController) Interval() time.Duration { return c.interval }
 
 // findingPriorityRunLimit bounds one run. Assets are started only within the
-// budget (7.5 s of a 10 s tick); the rest is for the asset started last.
-const findingPriorityRunLimit = time.Minute
+// budget (7.5 s of a 10 s tick); the rest is for the asset started last. An
+// ordinary pass starts from the first finding when it is cut off, so the limit
+// has room for the largest asset (91,203 open findings take 2 to 3 minutes, up
+// to 8 when a settings change makes every one of them stale). A pass of a new
+// model does not use it: it stops with the budget and goes on in the next run.
+const findingPriorityRunLimit = 10 * time.Minute
 
 // ReconcileTimeout is longer than the interval: with the interval as the
 // limit, an asset that takes longer than one tick was cut off on every run.

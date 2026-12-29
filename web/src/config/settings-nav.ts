@@ -370,14 +370,14 @@ const coreSettingsNav: SettingsNavGroup[] = [
         ],
       },
       {
-        // Owners and administrators read and change it (api RequireAdmin).
+        // Owners and administrators read and change it (api RequireAdmin). No
+        // module: the list also decides who may connect an outside AI app.
         id: 'aiAccess',
         title: 'Who can use AI',
         description: 'The people and groups that can use AI.',
         url: '/settings/ai/access',
         icon: UserCheck,
         permission: Permission.TeamUpdate,
-        module: 'ai_triage',
         keywords: ['ai', 'access', 'people', 'groups', 'allow', 'take work', 'permission'],
       },
       {

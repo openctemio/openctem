@@ -20,7 +20,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { RelativeTime } from '@/features/shared'
+import { ErrorState, RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -180,8 +180,12 @@ export function AIUseCasesSection({
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
           </div>
-        ) : error ? (
-          <p className="text-sm text-destructive">{getErrorMessage(error)}</p>
+        ) : error && !data ? (
+          <ErrorState
+            title={t('settings.ai.useCases.title', 'Use cases')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         ) : (
           <ul className="divide-y rounded-md border">
             {items.map((it) => {
