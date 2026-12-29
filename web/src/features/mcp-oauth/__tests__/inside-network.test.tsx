@@ -213,7 +213,7 @@ describe('an address without https', () => {
   it('tells a member whom to ask, and shows no command', () => {
     show(plain)
     const note = screen.getByTestId('mcp-sign-in-off')
-    expect(note).toHaveTextContent('Signing in from AI applications is off here')
+    expect(note).toHaveTextContent('AI applications cannot sign in here')
     expect(note).toHaveTextContent('Ask an administrator.')
     expect(note).not.toHaveTextContent('http://')
     expect(screen.queryByText(/claude mcp add/)).toBeNull()
