@@ -206,7 +206,11 @@ func TestRemediationSuggestions_TwoRunsAtOnce(t *testing.T) {
 	}
 	assert.Equal(t, groups, created)
 	assert.Zero(t, expired)
-	assert.Len(t, r.list(r.adminCtx(), remediation.SuggestionProposed), groups+1)
+	var proposed, identities int
+	require.NoError(t, r.db.QueryRowContext(context.Background(), `SELECT COUNT(*), COUNT(DISTINCT identity)
+		FROM remediation_suggestions WHERE tenant_id = $1 AND state = 'proposed'`, r.tenant.String()).Scan(&proposed, &identities))
+	assert.Equal(t, groups+1, proposed)
+	assert.Equal(t, proposed, identities)
 	state, _ := r.suggestionState(other)
 	assert.Equal(t, "proposed", state)
 }
