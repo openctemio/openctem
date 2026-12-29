@@ -60,6 +60,8 @@ export interface AuditLog {
   tenant_id?: string
   actor_id?: string
   actor_email: string
+  /** The platform administrator of a support session, whom an owner gave access. */
+  actor_name?: string
   actor_ip?: string
   action: AuditAction
   resource_type: AuditResourceType
