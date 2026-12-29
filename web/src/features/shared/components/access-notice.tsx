@@ -66,7 +66,7 @@ export function AccessNotice({
         : kind === 'two_factor'
           ? t(
               'common.twoFactorHint',
-              'Your organization asks for a second step at sign-in. Your access has not changed.'
+              'Your access has not changed; your organization asks for a second step at sign-in.'
             )
           : t(
               'limits.access.unavailableHelp',

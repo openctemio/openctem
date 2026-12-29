@@ -518,7 +518,7 @@
   "common.theList": "the list",
   "common.toolbarSelect.value": "{label}: {value}",
   "common.twoFactorFor": "Turn on two-factor authentication to see {title}",
-  "common.twoFactorHint": "Your organization asks for a second step at sign-in. Your access has not changed.",
+  "common.twoFactorHint": "Your access has not changed; your organization asks for a second step at sign-in.",
   "common.twoFactorSetUp": "Set up two-factor",
   "common.unexpectedError": "An unexpected error occurred",
   "common.unsafeLink": "Link not opened: the URL uses a scheme that is not allowed",

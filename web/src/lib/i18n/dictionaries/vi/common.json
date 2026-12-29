@@ -518,7 +518,7 @@
   "common.theList": "danh sách",
   "common.toolbarSelect.value": "{label}: {value}",
   "common.twoFactorFor": "Bật xác thực hai lớp để xem {title}",
-  "common.twoFactorHint": "Tổ chức của bạn yêu cầu thêm một bước khi đăng nhập. Quyền của bạn không thay đổi.",
+  "common.twoFactorHint": "Quyền của bạn không thay đổi; tổ chức yêu cầu thêm một bước khi đăng nhập.",
   "common.twoFactorSetUp": "Thiết lập hai lớp",
   "common.unexpectedError": "Đã xảy ra lỗi không mong muốn",
   "common.unsafeLink": "Liên kết không được mở: URL dùng giao thức không được phép",
