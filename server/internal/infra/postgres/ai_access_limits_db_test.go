@@ -139,11 +139,11 @@ func TestAIAccess_WhoGivesFindings_DB(t *testing.T) {
 func TestAIAccessAdmins_SameAsTheTeamRole_DB(t *testing.T) {
 	f := newAIAccessFixture(t)
 	ctx := context.Background()
-	give := func(tenant, user, r shared.ID) {
+	give := func(tenant, user shared.ID, r role.ID) {
 		f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, user.String(), tenant.String(), r.String())
 	}
-	custom := func(slug string) shared.ID {
-		id := shared.NewID()
+	custom := func(slug string) role.ID {
+		id := role.NewID()
 		f.exec(`INSERT INTO roles (id, tenant_id, slug, name, has_full_data_access) VALUES ($1, $2, $3, 'Administrator', true)`,
 			id.String(), f.tenant.String(), slug)
 		f.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT $1, permission_id FROM role_permissions WHERE role_id = $2`,
