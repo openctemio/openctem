@@ -203,7 +203,7 @@ func TestAssetCoverage_PlannerDispatchesAndSettles(t *testing.T) {
 // (here the trigger's zone coverage refusal) pauses the capability with its
 // readiness reason and retries it after RefusalRetry, instead of being
 // retried every pass; a refusal about the batch's targets blocks its pairs
-// with the code; any other error leaves them due.
+// with the code; any other error backs them off as a platform-side failure.
 func TestAssetCoverage_WholeBatchRefusal(t *testing.T) {
 	g := newCovRig(t)
 	ctx := context.Background()
@@ -231,8 +231,10 @@ func TestAssetCoverage_WholeBatchRefusal(t *testing.T) {
 	}
 	rows, _ = g.repo.ListForAsset(ctx, a.tenant, addr)
 	for _, r := range rows {
-		if r.Capability == "lookup.asn" && r.State != "due" {
-			t.Errorf("a database-style error must leave the pair due: %+v", r)
+		if r.Capability == "lookup.asn" && (r.State != "failed" || r.LastOutcome != "not_dispatched" || r.LastError == "" ||
+			r.PlatformFailStreak != 1 || r.FailStreak != 0 || r.LastAttemptAt != nil || r.NextDueAt == nil ||
+			!r.NextDueAt.After(time.Now().Add(50*time.Minute)) || r.NextDueAt.After(time.Now().Add(70*time.Minute))) {
+			t.Errorf("a database-style error must back the pair off for an hour and say so: %+v", r)
 		}
 		if r.Capability == "scan.ports" && (r.State != "blocked" || r.Reason != "all_targets_excluded") {
 			t.Errorf("a refusal about the targets must block the batch: %+v", r)
