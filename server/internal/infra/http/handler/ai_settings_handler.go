@@ -345,6 +345,8 @@ type AIAutoTriageStore interface {
 	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AutoTriageView, error)
 }
 
+var _ AIAutoTriageStore = (*tenantai.Service)(nil)
+
 // AIAutoTriageResponse is the automatic AI triage policy in force (the
 // platform defaults apply to an organization that never saved it).
 type AIAutoTriageResponse struct {
