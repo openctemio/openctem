@@ -11,6 +11,7 @@ import (
 
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
@@ -1092,6 +1093,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AILimits refuses a loosening of an AI setting to whoever may only tighten.
+	AILimits *ailimitapp.Guard
 	// AIAccess is the list of who can use AI.
 	AIAccess *aiaccess.Service
 	// AIRequesterRights: may a person still have an AI triage of a finding.
@@ -2343,6 +2346,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			log,
 		)
 		s.AITriage.SetAuditService(s.Audit)
+		s.AILimits = ailimitapp.NewGuard(s.Audit, log)
+		s.AITriage.SetLimits(s.AILimits)
 		s.AITriage.SetDataScope(s.DataScope)
 		// Whoever sends finding data reads the settings with the platform's
 		// mark of its model as internal.
@@ -2358,6 +2363,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			orgPolicy = s.PlatformAI
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
+		s.TenantAI.SetLimits(s.AILimits)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
 		s.TenantAI.SetAIUsers(func(ctx context.Context, tenantID, person shared.ID) (bool, error) {
 			l, err := s.AIAccess.LevelOf(ctx, tenantID, person)
@@ -3869,6 +3875,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// roles under the role service's grant ceiling and step-up gate.
 	if s.Group != nil {
 		s.Group.SetRoleBindings(repos.GroupRoleBinding, s.Role)
+		if s.AIAccess != nil {
+			s.Group.SetAIGivers(s.AIAccess.Givers)
+		}
 	}
 	// Service accounts: organization-owned identities that act only through
 	// API keys, held to the external-member role ceiling.

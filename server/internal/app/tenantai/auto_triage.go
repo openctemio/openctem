@@ -17,7 +17,9 @@ import (
 	"fmt"
 	"strings"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
@@ -108,19 +110,29 @@ func (s *Service) GetAutoTriage(ctx context.Context, tenantID string) (tenant.Au
 	if err != nil {
 		return tenant.AutoTriagePolicy{}, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
 	}
+	p, _, err := s.autoTriage(ctx, tid)
+	return p, err
+}
+
+// autoTriage is the policy in force and the stored form it was read from.
+func (s *Service) autoTriage(ctx context.Context, tid shared.ID) (tenant.AutoTriagePolicy, string, error) {
 	a, err := s.repo.Get(ctx, tid, s.autoTriageDefaults())
 	if err != nil {
-		return tenant.AutoTriagePolicy{}, err
+		return tenant.AutoTriagePolicy{}, "", err
 	}
 	p := a.AutoTriagePolicy()
 	if n, err := p.Normalized(); err == nil {
 		p = n
 	}
-	return p, nil
+	return p, a.StoredPolicy, nil
 }
 
+// SetLimits wires the guard that refuses, and records, a loosening by somebody who
+// may only tighten.
+func (s *Service) SetLimits(g *ailimitapp.Guard) { s.limits = g }
+
 // SaveAutoTriage replaces the automatic triage policy (every key written).
-func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext) (AutoTriageView, error) {
+func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext, may ailimit.Authority) (AutoTriageView, error) {
 	store, ok := s.repo.(tenant.AutoTriagePolicyRepository)
 	if !ok {
 		return AutoTriageView{}, ErrAutoTriageUnavailable
@@ -133,8 +145,12 @@ func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant
 	if err != nil {
 		return AutoTriageView{}, err
 	}
-	before, err := s.GetAutoTriage(ctx, tenantID)
+	before, stored, err := s.autoTriage(ctx, tid)
 	if err != nil {
+		return AutoTriageView{}, err
+	}
+	actx.TenantID = tenantID
+	if err := s.limits.Check(actx, may, ailimitapp.SettingAutoTriage, before, next); err != nil {
 		return AutoTriageView{}, err
 	}
 	loosened := tenant.AutoTriageLoosened(before, next)
@@ -148,14 +164,22 @@ func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant
 			return AutoTriageView{}, err
 		}
 	}
-	if next.By, err = s.autoTriageBy(ctx, tid, actx.ActorID, before.By, loosened); err != nil {
+	// Whoever may only tighten never becomes the person it counts by.
+	next.By = before.By
+	if may == ailimit.MayLoosen {
+		if next.By, err = s.autoTriageBy(ctx, tid, actx.ActorID, before.By, loosened); err != nil {
+			return AutoTriageView{}, err
+		}
+	}
+	// Written only over the setting this change was compared with.
+	saved, err := store.SaveAutoTriagePolicy(ctx, tid, stored, next)
+	if err != nil {
 		return AutoTriageView{}, err
 	}
-	if err := store.SaveAutoTriagePolicy(ctx, tid, next); err != nil {
-		return AutoTriageView{}, err
+	if !saved {
+		return AutoTriageView{}, ErrSettingChanged
 	}
 
-	actx.TenantID = tenantID
 	severity := audit.SeverityMedium
 	if loosened {
 		severity = audit.SeverityHigh

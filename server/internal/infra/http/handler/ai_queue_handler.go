@@ -13,7 +13,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 const (
@@ -146,23 +148,42 @@ func (h *AITriageHandler) CancelRequests(w http.ResponseWriter, r *http.Request)
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {object}  aitriage.QueueOverview
+// @Success      200  {object}  AIQueueResponse
 // @Router       /organization/settings/ai/queue [get]
 func (h *AITriageHandler) GetQueue(w http.ResponseWriter, r *http.Request) {
 	if h.triageService == nil {
 		apierror.ServiceUnavailable("AI is not available").WriteJSON(w)
 		return
 	}
-	var (
-		out *aitriage.QueueOverview
-		err error
-	)
-	out, err = h.triageService.QueueOf(r.Context(), middleware.MustGetTenantID(r.Context()))
+	ctx := r.Context()
+	tenantID := middleware.MustGetTenantID(ctx)
+	overview, err := h.triageService.QueueOf(ctx, tenantID)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
+	out := AIQueueResponse{QueueOverview: *overview, MayContinue: aiAuthority(ctx) == ailimit.MayLoosen}
+	if out.Paused && !out.MayContinue && h.access != nil {
+		tenant, err := shared.IDFromString(tenantID)
+		if err == nil {
+			out.Ask, err = h.access.Givers(ctx, tenant)
+		}
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// AIQueueResponse is the AI work of the organization, and who can continue it.
+type AIQueueResponse struct {
+	aitriage.QueueOverview
+	// MayContinue: the caller can continue the work after a pause.
+	MayContinue bool `json:"may_continue"`
+	// Ask names up to three people who can, for a caller who cannot, while it is
+	// paused.
+	Ask []string `json:"ask,omitempty"`
 }
 
 // UpdateAIQueueRequest pauses or continues the AI work.
@@ -172,13 +193,13 @@ type UpdateAIQueueRequest struct {
 
 // UpdateQueue handles PUT /api/v1/organization/settings/ai/queue
 // @Summary      Pause or continue the organization's AI work
-// @Description  While it is paused nothing new is sent to the model; what waits keeps its place and what has started ends. Audited. Owners and administrators with settings:write.
+// @Description  While it is paused nothing new is sent to the model; what waits keeps its place and what has started ends. Audited. Pausing needs ai_settings:limit and no recent sign-in; only an owner or administrator continues it (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
 // @Param        body  body  UpdateAIQueueRequest  true  "Paused or not"
-// @Success      200  {object}  aitriage.QueueOverview
+// @Success      200  {object}  AIQueueResponse
 // @Failure      400  {object}  apierror.Error
 // @Router       /organization/settings/ai/queue [put]
 func (h *AITriageHandler) UpdateQueue(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +212,7 @@ func (h *AITriageHandler) UpdateQueue(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request: send paused (true or false)").WriteJSON(w)
 		return
 	}
-	if err := h.triageService.PauseQueue(r.Context(), middleware.MustGetTenantID(r.Context()), middleware.GetLocalUserID(r.Context()), *req.Paused); err != nil {
+	if err := h.triageService.PauseQueue(r.Context(), middleware.MustGetTenantID(r.Context()), middleware.GetLocalUserID(r.Context()), *req.Paused, aiAuthority(r.Context())); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}

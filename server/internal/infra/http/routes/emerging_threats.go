@@ -58,58 +58,65 @@ func registerAPIKeySettingsRoutes(router Router, h *handler.TenantHandler, authM
 
 // registerAISettingsRoutes wires the organization's AI settings (consent,
 // source, own provider) under the token singleton /api/v1/organization.
-// Owner/admin only. Turning AI on or changing the provider changes where
-// finding content goes, so the write needs settings:write, a recent sign-in,
-// and is audited; the connection test needs settings:write.
+// Reading needs ai_settings:read. ai_settings:limit only tightens: the service
+// refuses it a loosening, which is for owners and administrators
+// (docs/specs/ai-rights.md). Turning AI on or changing the provider changes where
+// finding content goes, so the write is for them too, needs a recent sign-in and
+// is audited; so is the connection test.
 func registerAISettingsRoutes(router Router, h *handler.AISettingsHandler, masking *handler.AIMaskingHandler, authMiddleware, userSyncMiddleware Middleware) {
 	if h == nil {
 		return
 	}
+	seeAI := middleware.Require(permission.AISettingsRead)
+	limit := middleware.Require(permission.AISettingsLimit)
+	seeLimits := middleware.RequireAny(permission.AISettingsRead, permission.AISettingsLimit)
+	// These three were open to settings:read before, and stay so.
+	seeLimitsToo := middleware.RequireAny(permission.SettingsRead, permission.AISettingsRead, permission.AISettingsLimit)
 	router.Group("/api/v1/organization/settings/ai", func(r Router) {
-		r.GET("/", h.Get, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
+		r.GET("/", h.Get, seeAI)
 		r.PUT("/", h.Update, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUpSensitive())
 		r.POST("/test", h.Test, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 		// Automatic triage: a loosening (on, more severities) needs a recent
 		// sign-in, asked by the service; tightening is one click.
-		r.GET("/auto-triage", h.GetAutoTriage, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
-		r.PUT("/auto-triage", h.UpdateAutoTriage, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+		r.GET("/auto-triage", h.GetAutoTriage, seeLimits)
+		r.PUT("/auto-triage", h.UpdateAutoTriage, limit)
 		// Use cases (docs/architecture/ai-use-cases.md): per use case, whether
 		// results wait for a person or apply on their own, and the data class
 		// sent. Anyone with settings:read reads; a loosening (auto-apply on,
 		// ceiling above internal, lower confidence while auto-applying) needs
 		// a recent sign-in, asked by the service; tightening is one click.
-		r.GET("/use-cases", h.ListUseCases, middleware.Require(permission.SettingsRead))
-		r.PUT("/use-cases/{use_case}", h.UpdateUseCase, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+		r.GET("/use-cases", h.ListUseCases, seeLimitsToo)
+		r.PUT("/use-cases/{use_case}", h.UpdateUseCase, limit)
 		// Changes AI agents make without a person (docs/architecture/ai-autonomy.md):
 		// pause and limits. Anyone with settings:read reads; pausing or lowering
 		// a limit is one click; resuming, raising or removing a limit needs a
 		// recent sign-in, asked by the service.
-		r.GET("/autonomy", h.GetAutonomy, middleware.Require(permission.SettingsRead))
-		r.PUT("/autonomy", h.UpdateAutonomy, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+		r.GET("/autonomy", h.GetAutonomy, seeLimitsToo)
+		r.PUT("/autonomy", h.UpdateAutonomy, limit)
 		// In-product assistant (docs/architecture/ai-assistant.md): whether
 		// members can ask it, the data class sent, retention and limits.
 		// Anyone with settings:read reads; a loosening needs a recent
 		// sign-in, asked by the service; tightening is one click.
-		r.GET("/assistant", h.GetAssistant, middleware.Require(permission.SettingsRead))
-		r.PUT("/assistant", h.UpdateAssistant, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+		r.GET("/assistant", h.GetAssistant, seeLimitsToo)
+		r.PUT("/assistant", h.UpdateAssistant, limit)
 
 		// Masking of AI context (docs/architecture/ai-context-masking.md):
 		// what is replaced by placeholders before finding data reaches a
 		// model. A change can make less masked, so it needs a recent
 		// sign-in; the preview reads a finding under the caller's own scope.
 		if masking != nil {
-			r.GET("/masking", masking.Get, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
+			r.GET("/masking", masking.Get, seeAI)
 			r.PUT("/masking", masking.Update, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUpSensitive())
 			// Real data for the organization's own model: turning it on is asked
 			// for re-authentication whatever the organization's policy, like
 			// revealing a secret; turning it off is one click.
 			r.POST("/masking/real-data", masking.AllowRealData, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
 			r.POST("/masking/real-data/secrets", masking.AllowRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
-			r.DELETE("/masking/real-data", masking.StopRealData, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
-			r.DELETE("/masking/real-data/secrets", masking.StopRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+			r.DELETE("/masking/real-data", masking.StopRealData, limit)
+			r.DELETE("/masking/real-data/secrets", masking.StopRealSecrets, limit)
 			// What scanners recorded, for the connection in use: the same gates.
 			r.POST("/masking/evidence", masking.AllowEvidence, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
-			r.DELETE("/masking/evidence", masking.StopEvidence, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+			r.DELETE("/masking/evidence", masking.StopEvidence, limit)
 			r.POST("/masking/preview", masking.Preview, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
 		}
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)

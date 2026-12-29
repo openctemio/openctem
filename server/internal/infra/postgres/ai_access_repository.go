@@ -123,6 +123,24 @@ const aiAccessPeopleSQL = `
 	  AND EXISTS (SELECT 1 FROM v_user_role_grants o JOIN roles oro ON oro.id = o.role_id AND oro.ai_level IS NULL
 	              WHERE o.tenant_id = v.tenant_id AND o.user_id = v.user_id)`
 
+// aiMayGiveFindingsSQL is whether the role of the user %s in the tenant $1 lets
+// them give findings to AI, on the list or not.
+const aiMayGiveFindingsSQL = `(EXISTS (SELECT 1 FROM v_user_effective_role ver
+		WHERE ver.tenant_id = $1 AND ver.user_id = %[1]s AND ver.role IN ('owner', 'admin'))
+	OR EXISTS (SELECT 1 FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
+		WHERE v.tenant_id = $1 AND v.user_id = %[1]s AND rp.permission_id = 'ai_triage:trigger'))`
+
+// aiAccessMissingSQL counts the people whose role lets them give findings to AI
+// and who are not on the list.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiAccessMissingSQL = `
+	SELECT count(*) FROM tenant_members m JOIN users u ON u.id = m.user_id AND u.status = 'active' AND u.kind <> 'service'
+	WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
+	  AND ` + fmt.Sprintf(aiMayGiveFindingsSQL, "m.user_id") + `
+	  AND NOT EXISTS (SELECT 1 FROM v_user_role_grants l JOIN roles ro ON ro.id = l.role_id AND ro.ai_level IS NOT NULL
+	                  WHERE l.tenant_id = $1 AND l.user_id = m.user_id)`
+
 func aiAccessArgs(tenant shared.ID, f aiaccess.Filter) []any {
 	words := ""
 	if f.Search != "" {
@@ -141,6 +159,9 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 	if err := r.db.QueryRowContext(ctx, aiAccessPeopleSQL, tenant.String()).Scan(&page.People); err != nil {
 		return aiaccess.Page{}, fmt.Errorf("count the people who can use AI: %w", err)
 	}
+	if err := r.db.QueryRowContext(ctx, aiAccessMissingSQL, tenant.String()).Scan(&page.Missing); err != nil {
+		return aiaccess.Page{}, fmt.Errorf("count who is missing on the list: %w", err)
+	}
 	if page.Total == 0 {
 		return page, nil
 	}
@@ -150,7 +171,8 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 		       CASE WHEN p.kind = 'group' THEN (
 		            SELECT count(*) FROM group_members gm
 		            JOIN tenant_members m ON m.user_id = gm.user_id AND m.tenant_id = $1 AND m.status = 'active'
-		            WHERE gm.group_id = p.id AND (gm.expires_at IS NULL OR gm.expires_at > now())) ELSE 0 END
+		            WHERE gm.group_id = p.id AND (gm.expires_at IS NULL OR gm.expires_at > now())) ELSE 0 END,
+		       p.kind = 'person' AND `+fmt.Sprintf(aiMayGiveFindingsSQL, "p.id")+`
 		FROM (SELECT * FROM found ORDER BY kind, lower(name), id LIMIT $5 OFFSET $6) p
 		ORDER BY p.kind, lower(p.name), p.id`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
@@ -161,7 +183,7 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 	for rows.Next() {
 		var e aiaccess.Entry
 		var kind, id, level string
-		if err := rows.Scan(&kind, &id, &e.Name, &e.Email, &e.Avatar, &e.Active, &level, &e.External, &e.Directory, &e.AddedAt, &e.AddedBy, &e.Members); err != nil {
+		if err := rows.Scan(&kind, &id, &e.Name, &e.Email, &e.Avatar, &e.Active, &level, &e.External, &e.Directory, &e.AddedAt, &e.AddedBy, &e.Members, &e.GivesFindings); err != nil {
 			return aiaccess.Page{}, fmt.Errorf("read who can use AI: %w", err)
 		}
 		sid, err := shared.IDFromString(id)
@@ -425,6 +447,11 @@ func (r *AIAccessRepository) Set(ctx context.Context, tenant shared.ID, by *shar
 	role, err := aiRole(ctx, tx, tenant, level)
 	if err != nil {
 		return nil, err
+	}
+	if by != nil {
+		if err := aiAccessMayChange(ctx, tx, tenant, *by, level, ids[aiaccess.KindPerson], ids[aiaccess.KindGroup]); err != nil {
+			return nil, err
+		}
 	}
 	var actor sql.NullString
 	if by != nil {

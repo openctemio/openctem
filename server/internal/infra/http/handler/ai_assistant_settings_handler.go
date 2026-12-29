@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/assistant"
 )
 
@@ -22,7 +23,7 @@ import (
 // AIAssistantStore reads and changes the assistant settings (*tenantai.Service).
 type AIAssistantStore interface {
 	Assistant(ctx context.Context, tenantID string) (assistant.Settings, error)
-	SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext) (tenantai.AssistantView, error)
+	SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AssistantView, error)
 }
 
 // AIAssistantSettingsResponse is the organization's assistant settings.
@@ -125,7 +126,7 @@ func (h *AISettingsHandler) UpdateAssistant(w http.ResponseWriter, r *http.Reque
 	v, err := store.SaveAssistant(r.Context(), tenantID, assistant.Settings{
 		Enabled: req.Enabled, Ceiling: aidom.DataClass(req.Ceiling), KeepPrompts: req.KeepPrompts,
 		RetentionDays: req.RetentionDays, HourlyLimit: req.HourlyLimit, DailyLimit: req.DailyLimit,
-	}, h.actx(r))
+	}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

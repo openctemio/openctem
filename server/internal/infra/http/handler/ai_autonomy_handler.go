@@ -17,13 +17,14 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // AIAutonomyStore is the organization's switch and limits (*tenantai.Service).
 type AIAutonomyStore interface {
 	GetAutonomy(ctx context.Context, tenantID string) (tenantai.AutonomyView, error)
-	SaveAutonomy(ctx context.Context, tenantID string, in tenantai.AutonomyInput, actx auditapp.AuditContext) (tenantai.AutonomyView, error)
+	SaveAutonomy(ctx context.Context, tenantID string, in tenantai.AutonomyInput, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AutonomyView, error)
 }
 
 // AIAutonomyResponse is the setting in force.
@@ -138,7 +139,7 @@ func (h *AISettingsHandler) UpdateAutonomy(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	v, err := store.SaveAutonomy(r.Context(), tenantID,
-		tenantai.AutonomyInput{Paused: req.Paused, PerHour: req.PerHour.v, PerDay: req.PerDay.v}, h.actx(r))
+		tenantai.AutonomyInput{Paused: req.Paused, PerHour: req.PerHour.v, PerDay: req.PerDay.v}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

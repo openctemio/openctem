@@ -27,6 +27,7 @@ import (
 	"fmt"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -126,7 +127,7 @@ func (s *GroupService) requireOwnerStepUp(ctx context.Context, a grantActor) err
 // invalidate the member's permissions afterwards.
 func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Group, userID shared.ID, actorID string, adding bool) (bool, error) {
 	if adding {
-		if err := s.mayGiveAI(ctx, g, actorID); err != nil {
+		if err := s.mayGiveAI(ctx, g, actorID, &userID, true); err != nil {
 			return false, err
 		}
 	}
@@ -185,10 +186,11 @@ func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Gro
 var ErrTeamGivesAI = fmt.Errorf("%w: whoever is in this team can use AI, so an owner or an administrator has to do this", ErrGrantForbidden)
 
 // mayGiveAI refuses the actor when the team is on the list of who can use AI and
-// they may not change that list: whoever puts somebody into the team, or switches
-// it on, gives them AI. It asks what the list itself asks: an owner or
-// administrator with a recent sign-in, where the organization wants one.
-func (s *GroupService) mayGiveAI(ctx context.Context, g *groupdom.Group, actorID string) error {
+// they may not change that list: whoever puts person into the team, or switches it
+// on (person nil), gives AI. It asks what the list itself asks: an owner, an
+// administrator, or ai_access:manage within its limits, and, unless recent is
+// false, a recent sign-in where the organization wants one.
+func (s *GroupService) mayGiveAI(ctx context.Context, g *groupdom.Group, actorID string, person *shared.ID, recent bool) error {
 	if s.bindings == nil || s.roles == nil || actorID == "" {
 		return nil
 	}
@@ -201,12 +203,49 @@ func (s *GroupService) mayGiveAI(ctx context.Context, g *groupdom.Group, actorID
 		return err
 	}
 	if !a.owner && !a.admin {
-		return ErrTeamGivesAI
+		if err := s.mayGiveAIWithin(ctx, g, a, person); err != nil {
+			return err
+		}
 	}
-	if s.roles.stepUp == nil {
+	if !recent || s.roles.stepUp == nil {
 		return nil
 	}
 	return stepup.Require(ctx, s.roles.stepUp, a.id, stepup.TierSensitive)
+}
+
+// mayGiveAIWithin is mayGiveAI for somebody who is no owner or administrator.
+func (s *GroupService) mayGiveAIWithin(ctx context.Context, g *groupdom.Group, a grantActor, person *shared.ID) error {
+	actor, err := shared.IDFromString(a.id)
+	if err != nil {
+		return fmt.Errorf("%w: invalid actor id format", shared.ErrValidation)
+	}
+	if a.perms[string(permission.AIAccessManage)] {
+		err := s.bindings.MayGiveAI(ctx, g.TenantID(), g.ID(), actor, person)
+		var no *aiaccess.NotAllowedError
+		if err == nil || !errors.As(err, &no) {
+			return err
+		}
+	}
+	out := &TeamGivesAIError{}
+	if s.aiGivers != nil {
+		if out.Ask, err = s.aiGivers(ctx, g.TenantID()); err != nil { // the refusal stands without names
+			s.logger.Warn("who can give AI is not known", "error", err)
+		}
+	}
+	return out
+}
+
+// TeamGivesAIError is ErrTeamGivesAI with up to three people who may do it.
+type TeamGivesAIError struct{ Ask []string }
+
+func (e *TeamGivesAIError) Error() string { return ErrTeamGivesAI.Error() }
+
+// Unwrap makes it an ErrTeamGivesAI.
+func (e *TeamGivesAIError) Unwrap() error { return ErrTeamGivesAI }
+
+// SetAIGivers wires who is named when somebody may not give AI.
+func (s *GroupService) SetAIGivers(f func(ctx context.Context, tenant shared.ID) ([]string, error)) {
+	s.aiGivers = f
 }
 
 // invalidateMembers drops the cached permissions of the given users.
@@ -472,7 +511,7 @@ func (s *GroupService) authorizeActiveFlip(ctx context.Context, g *groupdom.Grou
 		return nil, err
 	}
 	if want {
-		if err := s.mayGiveAI(ctx, g, actx.ActorID); err != nil {
+		if err := s.mayGiveAI(ctx, g, actx.ActorID, nil, true); err != nil {
 			return nil, err
 		}
 	}

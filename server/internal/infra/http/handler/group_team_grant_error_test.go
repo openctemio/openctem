@@ -32,6 +32,7 @@ func TestGroupHandler_TeamGrantRefusalCodes(t *testing.T) {
 		{accesscontrol.ErrExternalTeamFullData, "TEAM_EXTERNAL_FULL_DATA"},
 		{accesscontrol.ErrSelfJoinRoleTeam, "TEAM_SELF_JOIN"},
 		{accesscontrol.ErrSelfMemberRoleTeam, "TEAM_SELF_MEMBER"},
+		{accesscontrol.ErrTeamGivesAI, "AI_ACCESS_NOT_ALLOWED"},
 		{accesscontrol.ErrGrantForbidden, "FORBIDDEN"},
 	}
 	for _, c := range cases {
@@ -52,6 +53,18 @@ func TestGroupHandler_TeamGrantRefusalCodes(t *testing.T) {
 	h.handleServiceError(rec, accesscontrol.ErrPrivilegedTeamOwnerOnly)
 	if want := "Only the organization owner can change the members of a team that carries a privileged role."; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("owner-only message missing: %s", rec.Body.String())
+	}
+}
+
+// A refusal to put somebody into a team that gives AI says whom to ask.
+func TestGroupHandler_TeamThatGivesAINamesWhomToAsk(t *testing.T) {
+	h := &GroupHandler{logger: logger.NewNop()}
+	for want, ask := range map[string][]string{"Ask Hoa, Minh.": {"Hoa", "Minh"}, "Ask an owner or administrator.": nil} {
+		rec := httptest.NewRecorder()
+		h.handleServiceError(rec, &accesscontrol.TeamGivesAIError{Ask: ask})
+		if !strings.Contains(rec.Body.String(), want) || strings.Contains(rec.Body.String(), `"ask"`) != (ask != nil) {
+			t.Errorf("%v: %s", ask, rec.Body.String())
+		}
 	}
 }
 

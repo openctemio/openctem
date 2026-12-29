@@ -248,8 +248,12 @@ func (h *aiExecHarness) setUseCase(org string, uc aidom.UseCase, mode aidom.UseC
 	tid, _ := shared.IDFromString(org)
 	set := aidom.DefaultUseCaseSetting()
 	set.Mode, set.Ceiling, set.MinConfidence = mode, ceiling, minConf
-	if err := h.useCases.SaveUseCase(context.Background(), tid, uc, set); err != nil {
-		h.t.Fatalf("save use case: %v", err)
+	pol, err := h.useCases.GetUseCases(context.Background(), tid)
+	if err != nil {
+		h.t.Fatalf("read use cases: %v", err)
+	}
+	if ok, err := h.useCases.SaveUseCase(context.Background(), tid, uc, pol.For(uc), set); err != nil || !ok {
+		h.t.Fatalf("save use case: %v %v", ok, err)
 	}
 }
 

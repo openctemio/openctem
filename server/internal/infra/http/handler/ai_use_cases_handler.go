@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -21,7 +22,7 @@ import (
 // (*tenantai.Service).
 type AIUseCaseStore interface {
 	UseCases(ctx context.Context, tenantID string) ([]tenantai.UseCaseView, error)
-	SaveUseCase(ctx context.Context, tenantID, useCase string, in tenantai.UseCaseInput, actx auditapp.AuditContext) (tenantai.UseCaseView, error)
+	SaveUseCase(ctx context.Context, tenantID, useCase string, in tenantai.UseCaseInput, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.UseCaseView, error)
 }
 
 // AIUseCaseDowngrade describes the last automatic fall-back from auto-apply
@@ -170,7 +171,7 @@ func (h *AISettingsHandler) UpdateUseCase(w http.ResponseWriter, r *http.Request
 		return
 	}
 	v, err := store.SaveUseCase(r.Context(), tenantID, r.PathValue("use_case"),
-		tenantai.UseCaseInput{Mode: req.Mode, Ceiling: req.Ceiling, MinConfidence: req.MinConfidence}, h.actx(r))
+		tenantai.UseCaseInput{Mode: req.Mode, Ceiling: req.Ceiling, MinConfidence: req.MinConfidence}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

@@ -292,6 +292,7 @@ func TestAIAccess_Set_DB(t *testing.T) {
 		f.want(an, aiaccess.None, name+": nothing is written")
 	}
 
+	f.makeAdmin(an) // changes their own entry
 	for _, step := range []struct {
 		why     string
 		level   aiaccess.Level

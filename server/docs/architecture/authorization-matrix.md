@@ -349,12 +349,13 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET /api/v1/mcp-access/my-reach` | any member; how many assets a connection of theirs would read and whether their own role may allow all organization data; no other person and no organization total |
 | `GET /api/v1/mcp-access/status` | any member; which ways to connect work (at all, API keys, a typed code, DPoP required), on or off, nothing else of the policy |
 | `GET /api/v1/mcp-access/skills` | any member; the skills for AI applications built into the server, the same for every organization |
-| `GET`/`PUT /api/v1/mcp-access/settings` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
-| `GET /api/v1/mcp-access/requests` | `settings:read` (the organization's waiting requests; requester name, no e-mail or IP) |
+| `GET`/`PUT /api/v1/mcp-access/settings` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
+| `DELETE /api/v1/mcp-access/settings/finding-details` | `ai_settings:limit`: takes the details back; audited |
+| `GET /api/v1/mcp-access/requests` | owner or administrator (the organization's waiting requests; requester name, no e-mail or IP) |
 | `POST /api/v1/mcp-access/requests/{id}/approve` | owner or administrator **and** `settings:write` + a recent sign-in (loosens the policy); another organization's request is 404; audited |
 | `POST /api/v1/mcp-access/requests/{id}/deny` | owner or administrator **and** `settings:write` (tightens nothing, no step-up); 404 across organizations; audited |
-| `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
-| `GET`/`DELETE /api/v1/mcp-access/connections` | owner or administrator (`RequireAdmin`) |
+| `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
+| `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404 |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
 | `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
 | `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
@@ -404,7 +405,12 @@ and SBOM import write it.
 | `POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject` (leave one member out) | `findings:approve`, every member in the caller's data scope, never the group's requester; audited `finding_approval.batch_member_rejected` |
 | `GET /api/v1/organization/settings/finding-approvals` | `findings:read` |
 | `PATCH /api/v1/organization/settings/finding-approvals` | owner or administrator **and** `settings:write` **and** step-up; a lower `fp_approval` or `accept_approval` level takes effect after 24 hours, raising at once; lowering a level or `second_look_percent`, relaxing the policy and changing `backup_contact_email` are **owner only** (403 for an administrator); audited `finding_approval.settings_changed` (high; critical with metadata `loosened` when a lowering is scheduled), approvers told (owners and administrators included; title "Finding approvals lowered") |
-| `GET`/`PUT /api/v1/organization/settings/ai/auto-triage` | owner or administrator **and** `settings:read` / `settings:write`; the organization comes from the token, never the body. Turning automatic AI triage on, or adding a severity while on, needs a recent sign-in (service-level, `403 STEP_UP_REQUIRED`), is audited high and every owner and administrator is told; turning it off, fewer severities and the delay need no step-up |
+| `GET /api/v1/organization/settings/ai/auto-triage`, `…/queue` | `ai_settings:read` or `ai_settings:limit` |
+| `GET /api/v1/organization/settings/ai/use-cases`, `…/autonomy`, `…/assistant` | `settings:read`, `ai_settings:read` or `ai_settings:limit` |
+| `PUT /api/v1/organization/settings/ai/auto-triage`, `…/use-cases/{use_case}`, `…/autonomy`, `…/assistant`, `…/queue` | `ai_settings:limit`. Whoever is no owner or administrator only tightens: anything else is `403 AI_LOOSENING_ADMIN`, nothing is stored, and the refusal is audited once a minute with a count. One function decides (`ailimit.OnlyTightens`); what it does not know is a loosening. A loosening by an owner or administrator needs a recent sign-in as before, is audited and the owners and administrators are told; pausing never asks for one. A setting changed since it was read is 409 |
+| `DELETE /api/v1/organization/settings/ai/masking/real-data`, `…/real-data/secrets`, `…/evidence` | `ai_settings:limit`: takes back what was allowed |
+| `GET /api/v1/organization/settings/ai`, `…/masking` | `ai_settings:read`; never the key of the provider |
+| `PUT /api/v1/organization/settings/ai`, `POST …/test`, `PUT …/masking`, `POST …/masking/*` | owner or administrator **and** `settings:write` + a recent sign-in (the preview without) |
 | `PUT /api/v1/organization/settings/scan-governance/mode`, `PUT …/rules` | mode: owner; rules: owner or administrator; both step-up and a reason. Lowering the mode or loosening an enforcing rule is audited critical and every owner and administrator is told |
 | `POST /api/v1/findings/{id}/verify` | `findings:verify` |
 
@@ -3070,15 +3076,23 @@ gate reads the role a person holds, never the permission check they pass.
 - Work in the background asks before each run: `aitriage.RequesterRights.UsesAI`,
   `Holds` for a large check. It is held, not dropped.
 - The roles stand in no role list and are refused by every route that changes roles.
-  Adding a person to a group that holds one, or switching such a group on, needs an
-  owner or administrator with a recent sign-in, like the list itself.
+  Adding or inviting a person to a group that holds one, or switching such a group
+  on, asks what the list asks, with a recent sign-in. Whoever may not hears whom to
+  ask (`403 AI_ACCESS_NOT_ALLOWED`); nobody is added without AI in silence.
+- Somebody with `ai_access:manage` who is no owner or administrator gives at most the
+  level they have (`403 AI_ACCESS_LEVEL_TOO_HIGH`), and changes neither their own entry
+  nor that of an owner or administrator. They give AI to no group from the company
+  directory, no group they are in and none with an owner or administrator in it. One
+  entry that is not theirs refuses the whole change; the reasons are named only to a
+  caller with `team:members:read` and `team:groups:read`. Checked in the transaction
+  that writes (`aiAccessMayChange`). They always may take away, within these limits.
 - The role gives no right on data. Both are asked: the list, and what the person may
   open and do.
 
 | Route | Who |
 |---|---|
-| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | owner or administrator, `settings:read` and `members:read` |
-| `PATCH /organization/settings/ai/access` | owner or administrator, `settings:write` and `members:read`, step-up |
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | `ai_access:manage` |
+| `PATCH /organization/settings/ai/access` | `ai_access:manage`, step-up |
 | `GET /me/ai-access` | every member, about themselves |
 
 ## Role templates
@@ -3182,6 +3196,10 @@ from a custom role to deny that one action.
 | `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
 | `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
+| `ai_settings:read` | reads of the AI settings, limits, queue, masking and rules for applications | new, owner and administrator |
+| `ai_settings:limit` | the five AI limits, tightening only; taking back real data, secrets, evidence and finding details | new, owner and administrator |
+| `ai_access:manage` | the list of who can use AI, within the limits under "Who can use AI". Privileged: only the owner binds a role with it to a team | new, owner and administrator |
+| `ai_connections:manage` | see, end and narrow everybody's AI connections. This one and the three above are for a person in a session: never an API key, an AI application, an AI agent or a service account (`permission.PersonOnly`) | new, owner and administrator |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

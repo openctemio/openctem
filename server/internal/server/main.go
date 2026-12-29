@@ -855,6 +855,7 @@ func run() int {
 	// database, which closes when this function returns.
 	services.Ingest.StopBackground(shutdownCtx)
 	services.RefusedSignIns.Flush(shutdownCtx)
+	services.AILimits.Flush()
 	if err != nil {
 		log.Error("shutdown error", "error", err)
 		return 1

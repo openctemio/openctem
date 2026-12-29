@@ -17,8 +17,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -81,7 +83,7 @@ func (s *Service) GetAutonomy(ctx context.Context, tenantID string) (AutonomyVie
 }
 
 // SaveAutonomy changes the setting. A loosening needs a recent sign-in.
-func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in AutonomyInput, actx auditapp.AuditContext) (AutonomyView, error) {
+func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in AutonomyInput, actx auditapp.AuditContext, may ailimit.Authority) (AutonomyView, error) {
 	store, ok := s.autonomyStore()
 	if !ok {
 		return AutonomyView{}, ErrAutonomyUnavailable
@@ -101,6 +103,10 @@ func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in Autonomy
 	next := before
 	next.Paused, next.PerHour, next.PerDay = in.Paused, in.PerHour, in.PerDay
 	if err := next.Validate(); err != nil {
+		return AutonomyView{}, err
+	}
+	actx.TenantID = tenantID
+	if err := s.limits.Check(actx, may, ailimitapp.SettingAutonomy, before, next); err != nil {
 		return AutonomyView{}, err
 	}
 	loosened := aidom.AutonomyLoosened(before, next)
@@ -132,7 +138,6 @@ func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in Autonomy
 		return AutonomyView{}, ErrAutonomyChanged
 	}
 
-	actx.TenantID = tenantID
 	changes := auditapp.DiffChanges(autonomyAuditMap(before), autonomyAuditMap(next))
 	if before.Paused != next.Paused {
 		action, sev, msg := audit.ActionAIAutonomyPaused, audit.SeverityHigh, "Changes by AI agents without a person were paused"

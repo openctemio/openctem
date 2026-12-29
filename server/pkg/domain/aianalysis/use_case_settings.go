@@ -212,8 +212,9 @@ type UseCaseRepository interface {
 	// GetUseCases returns the stored settings (empty for an organization
 	// without a row).
 	GetUseCases(ctx context.Context, tenantID shared.ID) (UseCasePolicy, error)
-	// SaveUseCase writes one use case's setting; the others are untouched.
-	SaveUseCase(ctx context.Context, tenantID shared.ID, uc UseCase, s UseCaseSetting) error
+	// SaveUseCase writes one use case's setting only while it is still before
+	// (UseCasePolicy.For); the others are untouched. False: it changed meanwhile.
+	SaveUseCase(ctx context.Context, tenantID shared.ID, uc UseCase, before, next UseCaseSetting) (bool, error)
 	// DowngradeUseCase writes next only while the stored setting is still
 	// exactly expected (nobody changed it since it was read); false when it
 	// was not written.

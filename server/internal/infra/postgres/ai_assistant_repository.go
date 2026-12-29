@@ -322,6 +322,10 @@ func (r *TenantAISettingsRepository) GetAssistant(ctx context.Context, tenantID 
 	if err != nil {
 		return assistant.Settings{}, fmt.Errorf("read assistant settings: %w", err)
 	}
+	return decodeAssistant(raw)
+}
+
+func decodeAssistant(raw []byte) (assistant.Settings, error) {
 	var st assistant.StoredSettings
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return assistant.Settings{}, fmt.Errorf("decode assistant settings: %w", err)
@@ -333,33 +337,36 @@ func (r *TenantAISettingsRepository) GetAssistant(ctx context.Context, tenantID 
 // created with the column defaults (AI stays off until an administrator
 // consents); the row's updated_at is left alone, so a concurrent edit of the
 // provider settings is not reported as a conflict. A shorter retention
-// applies to the conversations kept already, in the same transaction.
-func (r *TenantAISettingsRepository) SaveAssistant(ctx context.Context, tenantID shared.ID, s assistant.Settings) error {
-	raw, err := json.Marshal(s.ToStored())
+// applies to the conversations kept already, in the same transaction. It is
+// written only while the settings are still before.
+func (r *TenantAISettingsRepository) SaveAssistant(ctx context.Context, tenantID shared.ID, before, next assistant.Settings) (bool, error) {
+	raw, err := json.Marshal(next.ToStored())
 	if err != nil {
-		return fmt.Errorf("encode assistant settings: %w", err)
+		return false, fmt.Errorf("encode assistant settings: %w", err)
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	const q = `
-		INSERT INTO tenant_ai_settings (tenant_id, assistant) VALUES ($1, $2)
-		ON CONFLICT (tenant_id) DO UPDATE SET assistant = EXCLUDED.assistant`
-	if _, err := tx.ExecContext(ctx, q, tenantID.String(), raw); err != nil {
-		return fmt.Errorf("save assistant settings: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE ai_assistant_conversations SET expires_at = updated_at + make_interval(days => $2)
-		WHERE tenant_id = $1 AND expires_at > updated_at + make_interval(days => $2)`,
-		tenantID.String(), s.RetentionDays); err != nil {
-		return fmt.Errorf("apply assistant retention: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
+	return r.inLockedSettings(ctx, tenantID, func(tx *sql.Tx) (bool, error) {
+		var stored []byte
+		if err := tx.QueryRowContext(ctx, `SELECT assistant FROM tenant_ai_settings WHERE tenant_id = $1`, tenantID.String()).Scan(&stored); err != nil {
+			return false, fmt.Errorf("read assistant settings: %w", err)
+		}
+		now, err := decodeAssistant(stored)
+		if err != nil {
+			return false, err
+		}
+		if same, err := sameJSON(now, before); err != nil || !same {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE tenant_ai_settings SET assistant = $2::jsonb WHERE tenant_id = $1`, tenantID.String(), raw); err != nil {
+			return false, fmt.Errorf("save assistant settings: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE ai_assistant_conversations SET expires_at = updated_at + make_interval(days => $2)
+			WHERE tenant_id = $1 AND expires_at > updated_at + make_interval(days => $2)`,
+			tenantID.String(), next.RetentionDays); err != nil {
+			return false, fmt.Errorf("apply assistant retention: %w", err)
+		}
+		return true, nil
+	})
 }
 
 var _ assistant.SettingsRepository = (*TenantAISettingsRepository)(nil)

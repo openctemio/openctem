@@ -195,7 +195,7 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 		}
 		s := assistant.DefaultSettings()
 		s.Enabled, s.RetentionDays = true, 1
-		if err := settings.SaveAssistant(ctx, tenantA, s); err != nil {
+		if ok, err := settings.SaveAssistant(ctx, tenantA, got, s); err != nil || !ok {
 			t.Fatal(err)
 		}
 		got, err = settings.GetAssistant(ctx, tenantA)

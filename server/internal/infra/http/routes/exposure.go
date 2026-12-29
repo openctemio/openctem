@@ -684,7 +684,7 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 // - PUT /api/v1/findings/{id}/ai-triage/look - Looked at an answer, the finding stays as it is
 // - DELETE /api/v1/findings/ai-triage/requests - Take all of one's own back
 // - DELETE /api/v1/findings/{id}/ai-triage/waiting - Cancel a waiting run (administrators)
-// - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause (administrators)
+// - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause
 // - GET /api/v1/findings/{id}/ai-triage - Get latest triage result
 // - GET /api/v1/findings/{id}/ai-triage/history - Get triage history
 // - GET /api/v1/findings/{id}/ai-triage/{triageId} - Get specific triage result
@@ -729,11 +729,12 @@ func registerAITriageRoutes(
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// The queue, for owners and administrators.
+	// The queue. ai_settings:limit pauses it, in one press and without a code;
+	// the service leaves continuing to owners and administrators.
 	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
-		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))...)
+		with(middleware.RequireAny(permission.AISettingsRead, permission.AISettingsLimit))...)
 	router.PUT("/api/v1/organization/settings/ai/queue", h.UpdateQueue,
-		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))...)
+		with(middleware.Require(permission.AISettingsLimit))...)
 
 	// Several findings under the retired path: documented publicly, so it
 	// carries Deprecation/Sunset headers until it is removed.

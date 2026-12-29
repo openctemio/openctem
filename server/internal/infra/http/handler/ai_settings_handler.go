@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"time"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -215,6 +217,8 @@ func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
 
 func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ailimitapp.ErrLoosening):
+		writeAILooseningRefused(w)
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
@@ -338,7 +342,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 // (*tenantai.Service).
 type AIAutoTriageStore interface {
 	GetAutoTriage(ctx context.Context, tenantID string) (tenant.AutoTriagePolicy, error)
-	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext) (tenantai.AutoTriageView, error)
+	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AutoTriageView, error)
 }
 
 // AIAutoTriageResponse is the automatic AI triage policy in force (the
@@ -425,7 +429,7 @@ func (h *AISettingsHandler) UpdateAutoTriage(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	v, err := store.SaveAutoTriage(r.Context(), tenantID,
-		tenant.AutoTriagePolicy{Enabled: req.Enabled, Severities: req.Severities, DelaySeconds: req.DelaySeconds}, h.actx(r))
+		tenant.AutoTriagePolicy{Enabled: req.Enabled, Severities: req.Severities, DelaySeconds: req.DelaySeconds}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

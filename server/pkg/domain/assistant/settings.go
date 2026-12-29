@@ -184,6 +184,7 @@ func Loosened(before, next Settings) []string {
 type SettingsRepository interface {
 	// GetAssistant returns the settings; no row or {} is the default.
 	GetAssistant(ctx context.Context, tenantID shared.ID) (Settings, error)
-	// SaveAssistant writes the settings, creating the settings row if needed.
-	SaveAssistant(ctx context.Context, tenantID shared.ID, s Settings) error
+	// SaveAssistant writes next, creating the settings row if needed, only while
+	// the settings are still before; false: they changed meanwhile.
+	SaveAssistant(ctx context.Context, tenantID shared.ID, before, next Settings) (bool, error)
 }

@@ -86,6 +86,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// AI Triage
 		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
+		AISettingsRead, AISettingsLimit, AIAccessManage, AIConnectionsManage,
 		// Retire import sources
 		FindingsSourcesRetire,
 		// CTEM (RFC-004 + RFC-005)
@@ -171,6 +172,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// AI Triage
 		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
+		AISettingsRead, AISettingsLimit, AIAccessManage, AIConnectionsManage,
 		// Retire import sources
 		FindingsSourcesRetire,
 		// CTEM (RFC-004 + RFC-005)
