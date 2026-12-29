@@ -260,7 +260,13 @@ func (w *world) seedPrincipals(t testing.TB, ten *tenant, full bool) {
 
 	for _, tpl := range permission.RoleTemplates() {
 		perms := permission.ToStrings(tpl.Permissions)
-		id := w.createRole(t, ten, "tpl-"+tpl.ID, tpl.HasFullDataAccess, perms, tpl.ID)
+		// A retired template starts no new role, but roles made from it earlier
+		// keep their permissions: such a role is made without the link.
+		origin := tpl.ID
+		if !tpl.Offered() {
+			origin = ""
+		}
+		id := w.createRole(t, ten, "tpl-"+tpl.ID, tpl.HasFullDataAccess, perms, origin)
 		p := w.invite(t, ten, "tpl-"+tpl.ID, []string{id})
 		p.perms, p.fullData, p.teamRole = toSet(perms), tpl.HasFullDataAccess, teamMember
 		p.scoped = !tpl.HasFullDataAccess
