@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -26,6 +26,7 @@ import {
   RelativeTime,
   StackedCell,
 } from '@/features/shared'
+import { LeaveGuard, useDiscardPrompt } from '@/features/shared/components/forms'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -35,6 +36,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import {
+  SaveConflictDialog,
+  saveConflictOf,
+  type SaveConflict,
+} from '@/features/dashboards/components/save-conflict'
 import { TemplatePicker } from '@/features/dashboards/components/template-picker'
 import { DASHBOARD_CHOICE_KEY, refKey } from '@/features/dashboards/landing'
 import {
@@ -72,18 +78,25 @@ export default function DashboardsPage() {
   // dashboards:org:manage); it is opened from the dashboard itself, so Back
   // returns there.
   const kind: DashboardKind = params?.get('kind') === 'organization' ? 'organization' : 'personal'
+  // `?new=1` is the same form for a blank dashboard. Nothing is stored until
+  // it is saved, so Back leaves nothing behind.
+  const isNew = params?.get('new') === '1'
 
-  if (editId) {
+  if (editId || isNew) {
     return (
-      <DashboardEditForm
+      <DashboardDetails
+        key={editId ?? 'new'}
         id={editId}
-        kind={kind}
+        kind={editId ? kind : 'personal'}
         onBack={() => router.push(kind === 'organization' ? '/' : '/dashboards')}
       />
     )
   }
   return (
-    <DashboardsList onEdit={(id) => router.push(`/dashboards?edit=${encodeURIComponent(id)}`)} />
+    <DashboardsList
+      onEdit={(id) => router.push(`/dashboards?edit=${encodeURIComponent(id)}`)}
+      onNew={() => router.push('/dashboards?new=1')}
+    />
   )
 }
 
@@ -125,7 +138,7 @@ function LayoutPreview({ cols, active }: { cols: number; active: boolean }) {
  * row opens the dashboard; the menu customizes it, edits its details, makes
  * it the default or deletes it (confirmed).
  */
-function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
+function DashboardsList({ onEdit, onNew }: { onEdit: (id: string) => void; onNew: () => void }) {
   const router = useRouter()
   const { data, isLoading, error, mutate } = useMyDashboards()
   const revalidate = useRevalidateDashboards()
@@ -141,8 +154,7 @@ function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
     },
     [router]
   )
-  // A template copy opens on the dashboard itself (it is ready to read); a
-  // blank one opens its details form, as there is nothing to see yet.
+  // A template copy opens on the dashboard itself: it is ready to read.
   const createFrom = async (
     name: string,
     layout: DashboardWidget[],
@@ -162,8 +174,7 @@ function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
         columns,
       })
       await revalidate()
-      if (layout.length > 0) openView(d.id)
-      else onEdit(d.id)
+      openView(d.id)
     } catch (e) {
       toast.error(getErrorMessage(e))
     } finally {
@@ -321,10 +332,7 @@ function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
             'Start from a template or build your own.'
           )}
         >
-          <Button
-            disabled={busy}
-            onClick={() => createFrom(t('dashboards.manage.blankName', 'My dashboard'), [])}
-          >
+          <Button disabled={busy} onClick={onNew}>
             <Plus aria-hidden />
             {t('dashboards.switcher.new', 'New dashboard')}
           </Button>
@@ -407,108 +415,163 @@ function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
   )
 }
 
-// ── Edit form: name + description + layout only ──────────────────────────────
+// ── Details form: name + description + layout only ───────────────────────────
 
-function DashboardEditForm({
+/** Reads what the form needs, so the form itself always starts from it. */
+function DashboardDetails({
   id,
   kind,
   onBack,
 }: {
-  id: string
+  /** null: a new blank dashboard. */
+  id: string | null
   kind: DashboardKind
   onBack: () => void
 }) {
-  const router = useRouter()
   const isOrg = kind === 'organization'
-  const mine = useMyDashboard(isOrg ? null : id)
-  const org = useOrgDashboard(isOrg ? id : null)
-  const { data, isLoading } = isOrg ? org : mine
-  const revalidate = useRevalidateAllDashboards()
+  // The form copies what it opens with, so it waits for a fresh read: an
+  // older copy in the cache would show, and save, an old name.
+  const read = { revalidateOnMount: true, dedupingInterval: 0 }
+  const mine = useMyDashboard(isOrg ? null : id, read)
+  const org = useOrgDashboard(isOrg ? id : null, read)
+  const { data, error, mutate, isValidating } = isOrg ? org : mine
+  const list = useMyDashboards({ enabled: id === null })
   const { t } = useTranslation()
+  const [opened, setOpened] = useState<Dashboard | null>(null)
+  if (data && !isValidating && !error && !opened) setOpened(data)
 
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [columns, setColumns] = useState(2)
-  const [ready, setReady] = useState(false)
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (ready || isLoading || !data) return
-    setName(data.name)
-    setDescription(data.description ?? '')
-    setColumns(data.columns ?? 2)
-    setReady(true)
-  }, [ready, isLoading, data])
-
-  const submit = async (thenOpen: boolean) => {
-    if (!data) return
-    const trimmed = name.trim()
-    if (!trimmed) {
-      toast.error(t('dashboards.manage.nameRequired', 'Name is required'))
-      return
-    }
-    setSaving(true)
-    try {
-      // Widths are stored on a 12-unit grid and map to any column count, so
-      // a new column count keeps every widget's share of the row.
-      const layout: DashboardWidget[] = data.layout
-      const input = { name: trimmed, description: description.trim(), columns, layout }
-      await (isOrg ? updateOrgDashboard(id, input) : updateDashboard(id, input))
-      await revalidate()
-      if (thenOpen) {
-        rememberChoice(id, kind)
-        router.push('/')
-      } else {
-        onBack()
-      }
-    } catch (e) {
-      toast.error(getErrorMessage(e))
-    } finally {
-      setSaving(false)
-    }
+  if (id === null) {
+    if (list.isLoading) return <DetailsSkeleton />
+    return <DashboardDetailsForm taken={list.data?.data ?? []} kind={kind} onBack={onBack} />
   }
-
-  if (isLoading || !ready) {
-    return (
-      <Main>
-        <PageStack>
-          <Skeleton className="h-9 w-48" />
-          <div className="space-y-4">
-            <Skeleton className="h-40 w-full" />
-            <Skeleton className="h-32 w-full" />
-          </div>
-        </PageStack>
-      </Main>
-    )
-  }
-
-  if (!data) {
+  if (opened) return <DashboardDetailsForm dashboard={opened} kind={kind} onBack={onBack} />
+  if (error && !isValidating) {
+    // An address that names no dashboard (400) reads as one that is not there.
+    const notThere = (error as { statusCode?: unknown }).statusCode === 400
     return (
       <Main>
         <PageStack>
           <Button variant="ghost" onClick={onBack} className="self-start">
             <ArrowLeft className="h-4 w-4" aria-hidden /> {t('dashboards.manage.back', 'Back')}
           </Button>
-          <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-            {t('dashboards.manage.notFound', 'Dashboard not found.')}
-          </div>
+          <ErrorState
+            title={t('dashboards.manage.thisWhat', 'this dashboard')}
+            error={notThere ? { statusCode: 404 } : error}
+            onRetry={() => void mutate()}
+          />
         </PageStack>
       </Main>
     )
+  }
+  return <DetailsSkeleton />
+}
+
+function DetailsSkeleton() {
+  return (
+    <Main>
+      <PageStack>
+        <Skeleton className="h-9 w-48" />
+        <div className="space-y-4">
+          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-32 w-full" />
+        </div>
+      </PageStack>
+    </Main>
+  )
+}
+
+function DashboardDetailsForm({
+  dashboard,
+  taken = [],
+  kind,
+  onBack,
+}: {
+  /** Absent: a new blank dashboard, stored on Save. */
+  dashboard?: Dashboard
+  /** The person's dashboards, for the name offered for a new one. */
+  taken?: Dashboard[]
+  kind: DashboardKind
+  onBack: () => void
+}) {
+  const router = useRouter()
+  const { t } = useTranslation()
+  const isOrg = kind === 'organization'
+  const revalidate = useRevalidateAllDashboards()
+  const [start] = useState(() => ({
+    name:
+      dashboard?.name ??
+      uniqueDashboardName(
+        t('dashboards.manage.blankName', 'My dashboard'),
+        taken.map((d) => d.name)
+      ),
+    description: dashboard?.description ?? '',
+    columns: dashboard?.columns ?? 2,
+  }))
+  const [name, setName] = useState(start.name)
+  const [description, setDescription] = useState(start.description)
+  const [columns, setColumns] = useState(start.columns)
+  const [saving, setSaving] = useState(false)
+  const [conflict, setConflict] = useState<SaveConflict | null>(null)
+
+  const dirty =
+    name !== start.name || description !== start.description || columns !== start.columns
+  const { requestClose, prompt } = useDiscardPrompt(() => dirty, onBack)
+
+  const mine = () => ({
+    name: name.trim(),
+    description: description.trim(),
+    columns,
+    // Widths are stored on a 12-unit grid and map to any column count, so
+    // a new column count keeps every widget's share of the row.
+    layout: dashboard?.layout ?? [],
+  })
+  const openIt = (id: string, as: DashboardKind = 'personal') => {
+    rememberChoice(id, as)
+    router.push('/')
+  }
+
+  const submit = async (thenOpen: boolean) => {
+    if (!name.trim()) {
+      toast.error(t('dashboards.manage.nameRequired', 'Name is required'))
+      return
+    }
+    setSaving(true)
+    try {
+      let id = dashboard?.id
+      if (dashboard) {
+        const input = { ...mine(), expected_revision: dashboard.revision }
+        await (isOrg ? updateOrgDashboard : updateDashboard)(dashboard.id, input)
+      } else {
+        id = (await createDashboard(mine())).id
+      }
+      await revalidate()
+      if (thenOpen && id) openIt(id, kind)
+      else onBack()
+    } catch (e) {
+      const why = dashboard ? saveConflictOf(e) : null
+      if (why) setConflict(why)
+      else toast.error(getErrorMessage(e))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('dashboards.manage.editTitle', 'Edit dashboard')}
+          title={
+            dashboard
+              ? t('dashboards.manage.editTitle', 'Edit dashboard')
+              : t('dashboards.switcher.new', 'New dashboard')
+          }
           description={t(
             'dashboards.manage.editDescription',
             'Set the name, description and number of columns. Add and arrange widgets on the dashboard itself.'
           )}
         >
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={onBack}>
+            <Button variant="ghost" onClick={requestClose}>
               <ArrowLeft className="h-4 w-4" aria-hidden /> {t('dashboards.manage.back', 'Back')}
             </Button>
             <Button variant="outline" disabled={saving} onClick={() => submit(true)}>
@@ -597,6 +660,21 @@ function DashboardEditForm({
             </div>
           </section>
         </div>
+        {prompt}
+        <LeaveGuard dirty={dirty} />
+        <SaveConflictDialog
+          conflict={conflict}
+          onClose={() => setConflict(null)}
+          mine={mine}
+          onReload={async () => {
+            await revalidate()
+            openIt(dashboard!.id, kind)
+          }}
+          onCopied={async (copy) => {
+            await revalidate()
+            openIt(copy.id)
+          }}
+        />
       </PageStack>
     </Main>
   )

@@ -35,6 +35,9 @@ type Session struct {
 	// mfaEvidence: the identity provider proved a second factor for this
 	// sign-in (OIDC amr/acr, SAML AuthnContext). False when it did not say.
 	mfaEvidence bool
+	// ownFactorAt: when the person proved the account's own second factor for
+	// a session an organization's identity provider issued. Zero: not proven.
+	ownFactorAt time.Time
 	createdAt   time.Time
 	updatedAt   time.Time
 }
@@ -45,6 +48,29 @@ func (s *Session) MFAEvidence() bool { return s.mfaEvidence }
 
 // SetMFAEvidence records whether the identity provider proved a second factor.
 func (s *Session) SetMFAEvidence(v bool) { s.mfaEvidence = v }
+
+// OwnFactorAt returns when the account's own second factor was proven for this
+// federated session; zero when it was not. It is never the provider's proof
+// (MFAEvidence).
+func (s *Session) OwnFactorAt() time.Time { return s.ownFactorAt }
+
+// SetOwnFactorAt records it, before the session is persisted.
+func (s *Session) SetOwnFactorAt(at time.Time) { s.ownFactorAt = at }
+
+// ContinueFederation makes s the continuation of from, the same sign-in at the
+// same identity provider: method, issuing organization, the provider's session
+// for its logout, and its proof of a second factor. It is as old as from and
+// ends when from would.
+func (s *Session) ContinueFederation(from *Session) {
+	s.authMethod = from.authMethod
+	s.idpTenantID = from.idpTenantID
+	s.idpIssuer, s.idpSID, s.idpSub = from.idpIssuer, from.idpSID, from.idpSub
+	s.mfaEvidence = from.mfaEvidence
+	s.createdAt = from.createdAt
+	if from.expiresAt.Before(s.expiresAt) {
+		s.expiresAt = from.expiresAt
+	}
+}
 
 // New creates a new session.
 func New(

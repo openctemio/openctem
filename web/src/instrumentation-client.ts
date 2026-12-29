@@ -6,6 +6,7 @@
  */
 import { installCsrfFetch } from '@/lib/csrf-client'
 import { installPrimedFetch } from '@/lib/api/view-prime'
+import { installHistoryMoves } from '@/lib/history-moves'
 import { installPageOrganizationFetch } from '@/lib/page-organization'
 
 installCsrfFetch()
@@ -13,3 +14,5 @@ installCsrfFetch()
 installPageOrganizationFetch()
 // A page view's answers serve the page's own reads (src/lib/api/view-prime.ts).
 installPrimedFetch()
+// A page with unsaved changes hears Back before the router (src/lib/history-moves.ts).
+installHistoryMoves()

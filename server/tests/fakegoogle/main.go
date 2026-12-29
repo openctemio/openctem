@@ -43,6 +43,9 @@ type identity struct {
 	// Nonce is the authorization request's nonce, answered in the id_token as
 	// a provider does; organization single sign-on refuses a token without it.
 	Nonce string `json:"nonce,omitempty"`
+	// AMR is how the person proved who they are at the provider (RFC 8176);
+	// left out of the id_token when empty, as most providers do.
+	AMR []string `json:"amr,omitempty"`
 }
 
 const keyID = "fake-google-1"
@@ -108,6 +111,9 @@ func main() {
 		if id.Nonce != "" {
 			claims["nonce"] = id.Nonce
 			claims["auth_time"] = now.Unix()
+		}
+		if len(id.AMR) > 0 {
+			claims["amr"] = id.AMR
 		}
 		tok := jwtv5.NewWithClaims(jwtv5.SigningMethodRS256, claims)
 		tok.Header["kid"] = keyID

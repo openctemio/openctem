@@ -157,6 +157,7 @@
   "errors.auth.MFA_IDP_EVIDENCE_REQUIRED": "Tổ chức này yêu cầu nhà cung cấp danh tính xác nhận yếu tố thứ hai. Hãy đăng nhập lại qua nhà cung cấp danh tính với xác thực nhiều lớp.",
   "errors.auth.MFA_NOT_ENABLED": "Tài khoản này chưa bật xác thực hai lớp.",
   "errors.auth.MFA_NOT_SUPPORTED": "Xác thực hai lớp của tài khoản này do nhà cung cấp danh tính của bạn quản lý.",
+  "errors.auth.MFA_NO_OWN_SIGN_IN": "Tổ chức này yêu cầu xác thực hai lớp. Lần đăng nhập này chưa xác nhận bước đó và tài khoản của bạn không có mật khẩu để thiết lập. Quản trị viên của tổ chức có thể giúp bạn.",
   "errors.auth.MFA_NO_PENDING_SETUP": "Hãy bắt đầu thiết lập xác thực hai lớp trước.",
   "errors.auth.MFA_UNAVAILABLE": "Máy chủ này không hỗ trợ xác thực hai lớp.",
   "errors.auth.OAUTH_ACCOUNT_EXISTS": "Đã có tài khoản với email này. Hãy đăng nhập bằng mật khẩu hoặc cách bạn đã dùng trước đây, sau đó chúng tôi sẽ hỏi bạn xác nhận liên kết nhà cung cấp này.",

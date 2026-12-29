@@ -26,6 +26,7 @@ import {
   type PlatformUserState,
   adminHas,
 } from '@console/features/admin-console/types'
+import { SignInAnswer } from '@console/features/admin-console/components/sign-in-answer'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
@@ -67,6 +68,12 @@ export default function AdminUsersPage() {
     list.perPage
   )
   const total = data?.total ?? 0
+  // The rows of the search before stay while the next one loads or when it
+  // fails; the answer does not, it would name the wrong address.
+  const signIn = q && !isLoading && !error ? data?.sign_in : undefined
+  const answer = signIn && <SignInAnswer answer={signIn} linkToAccount />
+  // No account: the answer stands in place of the empty table.
+  const answerIsAll = !!signIn && signIn.cause === 'no_account' && total === 0
   const narrowed = q !== '' || state !== 'all'
 
   const columns = useMemo<ColumnDef<PlatformUserListItem>[]>(
@@ -241,6 +248,7 @@ export default function AdminUsersPage() {
                   </p>
                 ) : undefined
               }
+              beforeRows={answerIsAll ? undefined : answer}
               showSelectionCount={false}
               mobileCards
               onRowClick={(u) => router.push(platformUserHref(u.id))}
@@ -250,11 +258,14 @@ export default function AdminUsersPage() {
                 nothingYet: (
                   <EmptyState icon={UserRound} title={t('admin.users.empty', 'No accounts yet')} />
                 ),
-                noMatch: {
-                  title: q
-                    ? t('admin.users.noMatch', 'No account matches this search')
-                    : t('admin.users.noneInState', 'No account in this state'),
-                },
+                noMatch: answerIsAll
+                  ? answer
+                  : {
+                      title:
+                        q && !signIn?.account_id
+                          ? t('admin.users.noMatch', 'No account matches this search')
+                          : t('admin.users.noneInState', 'No account in this state'),
+                    },
               }}
               manualPagination
               pageCount={data?.total_pages ?? 1}
