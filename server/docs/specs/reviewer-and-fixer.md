@@ -64,6 +64,8 @@ exactly that.
 - **R12.** The list, its filter language, the API and `list_findings` of the MCP server filter by reviewer (me, nobody, a person)
   and
   by turn. Every row and `get_finding` say both. No list changes its default filter, its order or its columns by itself.
+  An answer of the MCP server names nobody: of the reviewer and of who triaged it says `me`, `somebody else` or `nobody`,
+  never a name or an id. The person sees the names on the finding's page.
 - **R13.** One act takes, gives or frees the place of up to 10,000 findings: up to 1,000 chosen ones in one request, or all that match a
   filter, which runs in the background above 1,000. Chosen ones count like an assignment: more than 500 in one request need
   `operator_approved: true`, and they use the organization's hourly limit of changes to many findings. Findings that do

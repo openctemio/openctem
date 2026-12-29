@@ -94,15 +94,16 @@ type mcpFindingDTO struct {
 	// Turn is who the finding waits for (check, fix, approver, platform, none).
 	Turn string `json:"turn,omitempty"`
 	// Reviewer checks it, ReviewerAI is the person whose AI works on it now,
-	// TriagedBy made the last triage decision.
-	Reviewer       *FindingPersonResponse `json:"reviewer,omitempty"`
-	ReviewerAI     *FindingPersonResponse `json:"reviewer_ai,omitempty"`
-	TriagedBy      *FindingPersonResponse `json:"triaged_by,omitempty"`
-	TriagedAt      *time.Time             `json:"triaged_at,omitempty"`
-	TriageDecision string                 `json:"triage_decision,omitempty"`
-	CVE            string                 `json:"cve,omitempty"`
-	AssetID        string                 `json:"asset_id,omitempty"`
-	Source         string                 `json:"source,omitempty"`
+	// TriagedBy made the last triage decision. An application is told no
+	// names of people: see mcpWho.
+	Reviewer       string     `json:"reviewer,omitempty"`
+	ReviewerAI     string     `json:"reviewer_ai,omitempty"`
+	TriagedBy      string     `json:"triaged_by,omitempty"`
+	TriagedAt      *time.Time `json:"triaged_at,omitempty"`
+	TriageDecision string     `json:"triage_decision,omitempty"`
+	CVE            string     `json:"cve,omitempty"`
+	AssetID        string     `json:"asset_id,omitempty"`
+	Source         string     `json:"source,omitempty"`
 	// Priority, KEV, EPSS and SLA as the findings list shows them.
 	PriorityClass   string     `json:"priority_class,omitempty"`
 	KEV             bool       `json:"kev"`
@@ -117,12 +118,35 @@ type mcpFindingDTO struct {
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
 }
 
-func (d *mcpFindingDTO) setPeople(p vulnerability.FindingPeople) {
-	r := toFindingPeople(p)
-	if r.Reviewer != nil {
-		d.Reviewer = &FindingPersonResponse{ID: r.Reviewer.ID, Name: r.Reviewer.Name}
+// What an application is told of a person a finding names: never an id and
+// never a name. The person sees the names on the finding's page.
+const (
+	mcpMe           = "me"
+	mcpSomebodyElse = "somebody else"
+	mcpNobody       = "nobody"
+)
+
+// mcpWho says whether id is me, the person the application acts for.
+func mcpWho(id, me string) string {
+	if me != "" && id == me {
+		return mcpMe
 	}
-	d.ReviewerAI, d.TriagedBy, d.TriagedAt, d.TriageDecision = r.ReviewerAI, r.TriagedBy, r.TriagedAt, r.TriageDecision
+	return mcpSomebodyElse
+}
+
+func (d *mcpFindingDTO) setPeople(p vulnerability.FindingPeople, me string) {
+	r := toFindingPeople(p)
+	d.Reviewer, d.TriagedBy = mcpNobody, mcpNobody
+	if r.Reviewer != nil {
+		d.Reviewer = mcpWho(r.Reviewer.ID, me)
+	}
+	if r.ReviewerAI != nil {
+		d.ReviewerAI = mcpWho(r.ReviewerAI.ID, me)
+	}
+	if r.TriagedBy != nil {
+		d.TriagedBy = mcpWho(r.TriagedBy.ID, me)
+	}
+	d.TriagedAt, d.TriageDecision = r.TriagedAt, r.TriageDecision
 }
 
 // toFindingDTO is one finding of a list. whole: see wholeAddresses.
@@ -557,7 +581,7 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	for _, f := range res.Data {
 		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names), h.wholeAddresses(ctx, f))
 		dto.Turn = string(turns[f.ID()])
-		dto.setPeople(people[f.ID()])
+		dto.setPeople(people[f.ID()], actingUser(ctx))
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		out = append(out, dto)
 	}

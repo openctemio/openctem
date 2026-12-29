@@ -226,7 +226,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
 		facts.Turn = string(turns[id])
-		facts.setPeople(people[id])
+		facts.setPeople(people[id], actingUser(ctx))
 		var size int
 		if s.Finding, d, size, err = fitFinding(facts, d, limit); err != nil {
 			return nil, nil, err
