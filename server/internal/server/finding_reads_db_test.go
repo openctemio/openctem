@@ -88,6 +88,7 @@ func (r *findingReadRig) read(token, route, finding string) (int, string) {
 }
 
 func TestFindingReads_AskOneRule_DB(t *testing.T) {
+	t.Setenv("RATE_LIMIT_ENABLED", "false") // one person asks every read
 	r := &findingReadRig{newMCPPermRig(t)}
 	draft := r.uid()
 	r.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, description, severity, status, fingerprint, pentest_campaign_id)
@@ -102,7 +103,8 @@ func TestFindingReads_AskOneRule_DB(t *testing.T) {
 	outsider, outsiderToken := r.person()
 	r.sees(outsider, r.assetIn)
 	key, err := r.services.APIKey.Create(t.Context(), apikey.CreateInput{TenantID: r.tenantA.String(), UserID: outsider.String(),
-		Name: "reads-" + xoShort(outsider.String()), Scopes: []string{"findings:read"}, ExpiresInDays: 7, CreatedBy: outsider.String()})
+		Name: "reads-" + xoShort(outsider.String()), Scopes: []string{"findings:read"}, ExpiresInDays: 7, CreatedBy: outsider.String(),
+		RateLimit: 5000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +122,7 @@ func TestFindingReads_AskOneRule_DB(t *testing.T) {
 				}
 			}
 			asked := routes
-			if who == "API key" { // its request limit is lower than the number of reads
+			if who == "API key" { // a key may not send this many requests in a row
 				asked = []string{"/api/v1/findings/@finding/evidence-items", "/api/v1/findings/@finding/transitions",
 					"/api/v1/findings/@finding/sightings", "/api/v1/findings/@finding"}
 			}
