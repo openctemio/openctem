@@ -30,8 +30,10 @@ It depends on where the application calls from. The browser you sign in with doe
   not there, name its file before you start Claude Code: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. Never turn
   certificate checking off.
 - **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.
-- **The server has no way to the internet?** Claude Code, Claude and Visual Studio Code can still sign in: the server then uses
-  a copy of the page on which the publisher describes the application, and the sign-in page says so.
+- **The server has no way to the internet?** The server then uses a copy of the page on which the publisher
+  describes the application, and the sign-in page says so. The release has copies for Claude Code, Claude and Visual Studio
+  Code. We tried it to the end with Claude Code 2.1.358. For Visual Studio Code we only saw that the server accepts its
+  identity. Where the network drops the traffic without an answer, the first sign-in takes about 2 seconds longer.
 
 What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
