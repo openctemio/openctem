@@ -143,6 +143,24 @@ describe('component detail states', () => {
     expect(screen.getByText('Not used on any asset you can see')).toBeInTheDocument()
   })
 
+  it.each([
+    ['direct', 'runtime', /^Declared directly by the project/, 'Runtime'],
+    ['transitive', 'development', /^Brought in by another package/, 'Development'],
+    ['unknown', undefined, /^Unknown: the report does not say/, 'Unknown'],
+  ])(
+    'says how a %s package without a recorded path got here',
+    async (relationship, scope, text, scopeText) => {
+      window.history.replaceState(null, '', '/components/p1?tab=assets')
+      s.usages = { data: { data: [{ ...usage, relationship, scope }], total: 1 } }
+      s.paths = { paths: [] }
+      render(<ComponentDetailView id="p1" />)
+      expect(screen.getAllByRole('cell', { name: scopeText }).length).toBeGreaterThan(0)
+      await userEvent.click(screen.getByRole('button', { name: /how this package is brought in/i }))
+      expect(screen.getByText(text)).toBeInTheDocument()
+      if (relationship !== 'direct') expect(screen.queryByText(/Declared directly/)).toBeNull()
+    }
+  )
+
   it('shows an error in the dependency graph dialog instead of loading forever', async () => {
     window.history.replaceState(null, '', '/components/p1?tab=assets')
     s.usages = { data: { data: [usage], total: 1 } }

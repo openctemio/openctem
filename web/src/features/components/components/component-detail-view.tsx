@@ -712,10 +712,20 @@ function UsagePaths({ usage }: { usage: ComponentUsage }) {
   if (!paths.length || paths.every((p) => p.length <= 1)) {
     return (
       <p className="text-sm text-muted-foreground">
-        {t(
-          'components.usages.noPaths',
-          'Declared directly by the project (no parent package recorded).'
-        )}
+        {usage.relationship === 'direct'
+          ? t(
+              'components.usages.noPaths',
+              'Declared directly by the project (no parent package recorded).'
+            )
+          : usage.relationship === 'transitive'
+            ? t(
+                'components.usages.noPathsTransitive',
+                'Brought in by another package. The report does not say which one.'
+              )
+            : t(
+                'components.usages.noPathsUnknown',
+                'Unknown: the report does not say how the packages depend on each other.'
+              )}
       </p>
     )
   }

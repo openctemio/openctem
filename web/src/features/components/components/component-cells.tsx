@@ -260,15 +260,17 @@ export function useRelationshipLabel() {
 
 export function useScopeLabel() {
   const { t } = useTranslation()
+  // Not every report says when a package is used; a missing scope is not "runtime".
   return (s: DependencyScope | string | undefined) =>
     ({
+      unknown: t('components.scope.unknown', 'Unknown'),
       runtime: t('components.scope.runtime', 'Runtime'),
       development: t('components.scope.development', 'Development'),
       test: t('components.scope.test', 'Test'),
       optional: t('components.scope.optional', 'Optional'),
       build: t('components.scope.build', 'Build'),
       provided: t('components.scope.provided', 'Provided'),
-    })[s ?? 'runtime'] ?? s
+    })[s || 'unknown'] ?? s
 }
 
 export function RelationshipPill({ relationship }: { relationship: Relationship }) {
