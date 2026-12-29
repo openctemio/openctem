@@ -66,30 +66,40 @@ func (r *AssetLastScanRepository) LastScans(ctx context.Context, tenantID shared
 // covers that were never scanned. ids limits it to those groups, empty is all
 // of the tenant's. A group without an asset in the scope is not in the map.
 func (r *AssetLastScanRepository) NeverScannedInGroups(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID) (map[shared.ID]int, error) {
-	return r.neverScanned(ctx, tenantID, scope, ids, "asset_group_members m JOIN asset_groups p ON p.id = m.asset_group_id", "m.asset_group_id")
+	args, only := neverScannedParents(tenantID, ids, "m.asset_group_id")
+	cond, args := dataScopeCond("a.id", scope, args)
+	return r.neverScanned(ctx, "asset_group_members m JOIN asset_groups p ON p.id = m.asset_group_id", "m.asset_group_id", only+" AND "+cond, args)
 }
 
-// NeverScannedInUnits is NeverScannedInGroups for business units.
+// NeverScannedInUnits is NeverScannedInGroups for business units: their
+// members are the assets added to them and those of their asset groups. The
+// scope is applied to the members, and only there: asked twice, the planner
+// expects next to no rows and reads the members once per asset.
 func (r *AssetLastScanRepository) NeverScannedInUnits(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID) (map[shared.ID]int, error) {
-	return r.neverScanned(ctx, tenantID, scope, ids, "business_unit_assets m JOIN business_units p ON p.id = m.business_unit_id", "m.business_unit_id")
+	args, only := neverScannedParents(tenantID, ids, "m.business_unit_id")
+	inScope, scopeArgs := scopedMemberSQL(scope, len(args)+1)
+	return r.neverScanned(ctx, unitMembersSQL(inScope)+" m JOIN business_units p ON p.id = m.business_unit_id", "m.business_unit_id", only, append(args, scopeArgs...))
 }
 
-// neverScanned counts per parent. members and parent are constants of this
-// file. The assets never scanned are counted apart from the visible ones: as a
+// neverScannedParents starts the arguments of neverScanned: the tenant, and
+// the groups or units it is limited to, if any.
+func neverScannedParents(tenantID shared.ID, ids []shared.ID, parent string) ([]any, string) {
+	if len(ids) == 0 {
+		return []any{tenantID.String()}, ""
+	}
+	return []any{tenantID.String(), pq.Array(sharedIDStrings(ids))}, " AND " + parent + " = ANY($2::uuid[])"
+}
+
+// neverScanned counts per parent the members that match cond, which holds the
+// caller's data scope unless members does. All three are SQL of this file.
+// The assets never scanned are counted apart from the visible ones: as a
 // plain WHERE the traces are anti joins, four times faster than one look per
 // asset on a group of 200,000.
-func (r *AssetLastScanRepository) neverScanned(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID, members, parent string) (map[shared.ID]int, error) {
+func (r *AssetLastScanRepository) neverScanned(ctx context.Context, members, parent, cond string, args []any) (map[shared.ID]int, error) {
 	out := map[shared.ID]int{}
-	args := []any{tenantID.String()}
-	only := ""
-	if len(ids) > 0 {
-		args = append(args, pq.Array(sharedIDStrings(ids)))
-		only = " AND " + parent + " = ANY($2::uuid[])"
-	}
-	cond, args := dataScopeCond("a.id", scope, args)
 	count := `SELECT ` + parent + ` AS parent, COUNT(*) AS n FROM ` + members + `
 		JOIN assets a ON a.id = m.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL
-		WHERE p.tenant_id = $1` + only + ` AND ` + cond
+		WHERE p.tenant_id = $1` + cond
 	//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
 	q := `SELECT v.parent::text, COALESCE(n.n, 0)
 		FROM (` + count + ` GROUP BY 1) v

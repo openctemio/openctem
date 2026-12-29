@@ -12,7 +12,7 @@ import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from '@/context/i18n-provider'
-import { useBusinessUnits } from '@/features/business-units/api/use-business-units'
+import { useBusinessUnitNames } from '@/features/business-units/api/use-business-units'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 
@@ -35,7 +35,7 @@ export function BusinessUnitField({
 }: BusinessUnitFieldProps) {
   const { t } = useTranslation()
   const canChange = useHasPermission(Permission.PriorityRulesWrite)
-  const { data, isLoading, error } = useBusinessUnits()
+  const { data, isLoading, error } = useBusinessUnitNames()
   const units = (data?.data ?? []).map((u) => u.name)
   const shown = units.slice(0, max)
   const isUnit = units.includes(value)

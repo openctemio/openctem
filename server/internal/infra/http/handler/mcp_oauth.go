@@ -287,6 +287,12 @@ type consentRequestResponse struct {
 	RedirectHost string `json:"redirect_host"`
 	RedirectURI  string `json:"redirect_uri"`
 	LoopbackOnly bool   `json:"loopback_only"`
+	// Document is where the description of the application came from. With
+	// stored or shipped its publisher could not be read. Absent for a
+	// registered application.
+	Document string `json:"document,omitempty" enums:"published,stored,shipped"`
+	// DocumentDate is the day the description was read or compared.
+	DocumentDate string `json:"document_date,omitempty" example:"2026-12-29"`
 	Verified     bool   `json:"verified"`
 	// Blocked is why the organization policy refuses the application
 	// (mcp_disabled, client_not_allowed), or empty.
@@ -327,6 +333,13 @@ type consentRequestResponse struct {
 	RequestedAt        *time.Time `json:"requested_at,omitempty"`
 	YourIP             string     `json:"your_ip,omitempty"`
 	SameAddress        bool       `json:"same_address"`
+}
+
+func (c *consentRequestResponse) setDocument(view *mcpoauthapp.ConsentView) {
+	c.Document = string(view.Document)
+	if !view.DocumentDate.IsZero() {
+		c.DocumentDate = view.DocumentDate.UTC().Format(time.DateOnly)
+	}
 }
 
 // consentWorkResponse is the part of the consent page about work.
@@ -437,6 +450,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 	if out.Flow == "" {
 		out.Flow = string(mcpoauth.FlowCode)
 	}
+	out.setDocument(view)
 	if view.Flow == mcpoauth.FlowDevice {
 		at := view.RequestedAt
 		out.RequesterIP, out.RequesterUserAgent, out.RequestedAt = view.RequesterIP, view.RequesterUserAgent, &at

@@ -11,7 +11,7 @@
 import { useMemo } from 'react'
 
 import { useAssetGroupsApi } from '@/features/asset-groups/api/use-asset-groups-api'
-import { useBusinessUnits } from '@/features/business-units/api/use-business-units'
+import { useBusinessUnitNames } from '@/features/business-units/api/use-business-units'
 import { usePrograms } from '@/features/programs/api/use-programs'
 import { useScopeTargetsApi } from '@/features/scope/api/use-scope-api'
 import type { MultiSelectOption } from '@/features/shared/components/multi-select'
@@ -47,7 +47,7 @@ export function useSelectorOptions(enabled = true): SelectorOptions {
     { per_page: 100, sort_by: 'name' },
     { revalidateOnFocus: false, isPaused: () => !canRead.asset_group_ids }
   )
-  const units = useBusinessUnits(undefined, canRead.business_unit_ids)
+  const units = useBusinessUnitNames(canRead.business_unit_ids)
   const zones = useScanZones(canRead.scan_zone_ids)
   const scope = useScopeTargetsApi(
     { per_page: 100, sort_by: 'pattern', sort_order: 'asc' },

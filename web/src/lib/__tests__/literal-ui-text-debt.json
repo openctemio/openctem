@@ -1,6 +1,5 @@
 {
   "app/(dashboard)/(discovery)/assets/[id]/page.tsx": 9,
-  "app/(dashboard)/(discovery)/exposures/page.tsx": 1,
   "app/(dashboard)/(discovery)/scans/workflows/page.tsx": 2,
   "app/(dashboard)/findings/[id]/page.tsx": 8,
   "app/(dashboard)/findings/page.tsx": 5,
@@ -45,7 +44,6 @@
   "features/assets/lib/asset-type-icon.ts": 1,
   "features/assets/lib/attribute-sources.ts": 4,
   "features/assets/lib/duplicate-asset.ts": 1,
-  "features/assets/lib/inventory-export.ts": 1,
   "features/assets/types/asset.types.ts": 48,
   "features/assets/types/relationship.types.ts": 44,
   "features/attack-surface/components/easm-review-queue.tsx": 2,
@@ -136,7 +134,6 @@
   "features/web-surface/components/web-surface-view.tsx": 4,
   "features/workflows/components/automation-canvas.tsx": 2,
   "features/workflows/components/automation-inspector.tsx": 1,
-  "hooks/use-csv-export.ts": 2,
   "lib/api/client.ts": 1,
   "lib/api/ip-not-allowed.ts": 2,
   "lib/api/secret-store-types.ts": 5,

@@ -62,6 +62,8 @@ func (taskAsserter) AssertFinding(context.Context, shared.ID, shared.ID) error {
 	return shared.ErrNotFound
 }
 
+func (taskAsserter) AssertFindingCampaign(context.Context, shared.ID, shared.ID) error { return nil }
+
 func (a taskAsserter) AssertFindingForFixWork(_ context.Context, _, id shared.ID) (bool, error) {
 	if a.owned[id] {
 		return true, nil

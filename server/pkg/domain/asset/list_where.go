@@ -27,20 +27,30 @@ var ErrQueryTimeout = fmt.Errorf("%w: the assets query took too long", shared.Er
 // ErrBadCursor is a cursor that does not decode.
 var ErrBadCursor = errors.New("invalid cursor")
 
-// Cursor is a keyset position in the order last_seen desc, id desc: the
-// next page starts after this row. It carries no tenant and no scope; a
-// tampered cursor only moves the start inside the caller's own results.
+// Cursor is a keyset position in the order last_seen desc, id desc, or, with
+// a zero LastSeen, in the order id desc: the next page starts after this row.
+// It carries no tenant and no scope; a tampered cursor only moves the start
+// inside the caller's own results.
 type Cursor struct {
 	LastSeen time.Time `json:"t"`
 	ID       shared.ID `json:"id"`
 }
 
+// ByID reports a position in the order id desc.
+func (c Cursor) ByID() bool { return c.LastSeen.IsZero() }
+
+type cursorText struct {
+	T string `json:"t,omitempty"`
+	I string `json:"id"`
+}
+
 // Encode is the cursor as an opaque URL-safe string.
 func (c Cursor) Encode() string {
-	b, _ := json.Marshal(struct {
-		T string `json:"t"`
-		I string `json:"id"`
-	}{c.LastSeen.UTC().Format(time.RFC3339Nano), c.ID.String()})
+	v := cursorText{I: c.ID.String()}
+	if !c.ByID() {
+		v.T = c.LastSeen.UTC().Format(time.RFC3339Nano)
+	}
+	b, _ := json.Marshal(v)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
@@ -53,19 +63,19 @@ func DecodeCursor(s string) (Cursor, error) {
 	if err != nil {
 		return Cursor{}, ErrBadCursor
 	}
-	var v struct {
-		T string `json:"t"`
-		I string `json:"id"`
-	}
+	var v cursorText
 	if json.Unmarshal(raw, &v) != nil {
-		return Cursor{}, ErrBadCursor
-	}
-	t, err := time.Parse(time.RFC3339Nano, v.T)
-	if err != nil {
 		return Cursor{}, ErrBadCursor
 	}
 	id, err := shared.IDFromString(v.I)
 	if err != nil {
+		return Cursor{}, ErrBadCursor
+	}
+	if v.T == "" {
+		return Cursor{ID: id}, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, v.T)
+	if err != nil || t.IsZero() {
 		return Cursor{}, ErrBadCursor
 	}
 	return Cursor{LastSeen: t, ID: id}, nil
@@ -82,7 +92,10 @@ type WhereQuery struct {
 	// Keyset pages in the order last_seen desc, id desc, without OFFSET;
 	// After is the position to start after (nil: the first page).
 	Keyset bool
-	After  *Cursor
+	// KeysetByID pages in the order id desc instead. An asset keeps its place
+	// however often it is seen, so such a walk holds each asset exactly once.
+	KeysetByID bool
+	After      *Cursor
 }
 
 // WhereResult is one page and its capped total.

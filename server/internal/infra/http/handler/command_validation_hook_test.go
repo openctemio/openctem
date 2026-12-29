@@ -110,7 +110,7 @@ func TestTriggerValidationEvidence_MapsResultToIngestWithCommandTenant(t *testin
 	findingID := shared.NewID()
 	cmd := validateCommand(t, tenantID, findingID, "not_detected")
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 
 	waitFor(t, func() bool {
 		calls, _, _, _ := ing.snapshot()
@@ -141,7 +141,7 @@ func TestTriggerValidationEvidence_ReadsOutcomeFromMetadata(t *testing.T) {
 	findingID := shared.NewID()
 	cmd := validateCommandMetadataResult(t, tenantID, findingID, "detected")
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 
 	waitFor(t, func() bool {
 		calls, _, _, _ := ing.snapshot()
@@ -166,7 +166,7 @@ func TestTriggerValidationEvidence_IgnoresNonValidateCommand(t *testing.T) {
 	cmd, _ := commanddom.NewCommand(shared.NewID(), commanddom.CommandTypeScan, commanddom.CommandPriorityNormal, payload)
 	cmd.Complete(nil)
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 
 	// Give any (erroneous) goroutine a chance to run.
 	time.Sleep(50 * time.Millisecond)
@@ -185,7 +185,7 @@ func TestTriggerValidationEvidence_SkipsWhenNoOutcome(t *testing.T) {
 	findingID := shared.NewID()
 	cmd := validateCommand(t, tenantID, findingID, "")
 
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 
 	time.Sleep(50 * time.Millisecond)
 	if calls, _, _, _ := ing.snapshot(); calls != 0 {

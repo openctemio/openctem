@@ -475,7 +475,8 @@ export function isNothingYet(model: Pick<WidgetModel, 'state'>): boolean {
 /**
  * The frame state and figures of one widget. `stale` is the dashboard's
  * freshness (the snapshot is older than twice its schedule, or its last
- * refresh failed): the last good figures stay, marked stale.
+ * refresh failed): the last good figures stay, marked stale. So does a widget
+ * that kept an older figure of its own (`figures_at`).
  */
 export function widgetModel(
   v: WidgetValue | undefined,
@@ -505,7 +506,7 @@ export function widgetModel(
       if (!result) return { state: 'error', reasonKey: reasonKeyOf('failed') }
       if (isEmpty(result))
         return { state: 'no_data_yet', reasonKey: 'dashboards.reason.empty', viz, drill }
-      return { state: stale ? 'stale' : 'ready', result, viz, drill }
+      return { state: stale || v.figures_at ? 'stale' : 'ready', result, viz, drill }
     }
     default:
       return { state: 'error', reasonKey: reasonKeyOf(v.reason) }

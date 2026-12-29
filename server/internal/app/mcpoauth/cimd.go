@@ -1,6 +1,7 @@
 package mcpoauth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,16 @@ const (
 // ErrInvalidClientMetadata is a client metadata document that cannot be
 // used. The reason is logged, never shown to the client.
 var ErrInvalidClientMetadata = fmt.Errorf("%w: client metadata document is not usable", shared.ErrValidation)
+
+// Why a document was not read. Both are ErrInvalidClientMetadata; every other
+// refusal is the publisher's final answer, and no copy replaces it.
+var (
+	// errDocumentUnreachable: no answer of the publisher came through.
+	errDocumentUnreachable = fmt.Errorf("%w: publisher not reached", ErrInvalidClientMetadata)
+	// errDocumentAddress: the name leads to a private or special address and
+	// was not connected to.
+	errDocumentAddress = fmt.Errorf("%w: address refused", ErrInvalidClientMetadata)
+)
 
 // IsMetadataDocumentClientID reports whether a client_id is a URL, i.e. a
 // Client ID Metadata Document rather than a registered identifier.
@@ -70,7 +81,8 @@ type MetadataFetcher interface {
 
 // HTTPMetadataFetcher fetches documents through the platform's SSRF-guarded
 // client: public addresses only (checked when the connection is made, so a
-// DNS answer cannot be swapped between check and use), no redirects, a
+// DNS answer cannot be swapped between check and use, and before a proxy is
+// asked), no redirects, a
 // 5 KB body and a 5 second budget.
 type HTTPMetadataFetcher struct {
 	client *http.Client
@@ -107,15 +119,12 @@ type clientMetadataDocument struct {
 
 // Fetch implements MetadataFetcher.
 func (f *HTTPMetadataFetcher) Fetch(ctx context.Context, clientID string) (*mcpoauth.Client, error) {
-	u, err := ValidateMetadataDocumentURL(clientID)
-	if err != nil {
+	if _, err := ValidateMetadataDocumentURL(clientID); err != nil {
 		return nil, err
 	}
-	// Refuse a special-use address before any lookup leaves the process; the
-	// guarded dialer checks again at connection time.
-	if err := httpsec.ValidateHost(ctx, u.Hostname()); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidClientMetadata, err)
-	}
+	// No look-up here: the guarded client refuses special names and private
+	// answers before it connects or asks a proxy, and only it knows whether a
+	// name this server cannot look up may go to the proxy.
 	return f.fetchURL(ctx, clientID)
 }
 
@@ -129,16 +138,22 @@ func (f *HTTPMetadataFetcher) fetchURL(ctx context.Context, clientID string) (*m
 	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := f.client.Do(req)
+	if errors.Is(err, httpsec.ErrBlockedDestination) {
+		return nil, fmt.Errorf("%w: %v", errDocumentAddress, err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: fetch: %v", ErrInvalidClientMetadata, err)
+		return nil, fmt.Errorf("%w: fetch: %v", errDocumentUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: status %d", ErrInvalidClientMetadata, resp.StatusCode)
+		return nil, fmt.Errorf("%w: status %d", statusRefusal(resp.StatusCode), resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, cimdMaxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: read: %v", ErrInvalidClientMetadata, err)
+		return nil, fmt.Errorf("%w: read: %v", errDocumentUnreachable, err)
+	}
+	if !isJSONObject(body) {
+		return nil, fmt.Errorf("%w: the answer is not a JSON object", errDocumentUnreachable)
 	}
 	if len(body) > cimdMaxBytes {
 		return nil, fmt.Errorf("%w: larger than %d bytes", ErrInvalidClientMetadata, cimdMaxBytes)
@@ -151,6 +166,27 @@ func (f *HTTPMetadataFetcher) fetchURL(ctx context.Context, clientID string) (*m
 	expires := now.Add(cacheLifetime(resp.Header.Get("Cache-Control")))
 	c.FetchedAt, c.ExpiresAt = &now, &expires
 	return c, nil
+}
+
+// statusRefusal tells an answer from something between this server and the
+// publisher, or a passing fault, from the publisher's own no.
+func statusRefusal(status int) error {
+	switch {
+	case status >= 300 && status < 400, status >= 500,
+		status == http.StatusUnauthorized, status == http.StatusForbidden, status == http.StatusProxyAuthRequired,
+		status == http.StatusRequestTimeout, status == http.StatusTooManyRequests:
+		return errDocumentUnreachable
+	}
+	return ErrInvalidClientMetadata
+}
+
+// isJSONObject tells a document from the page of a blocking proxy. A body cut
+// at the size limit counts by how it starts.
+func isJSONObject(body []byte) bool {
+	if !bytes.HasPrefix(bytes.TrimLeft(body, " \t\r\n"), []byte("{")) {
+		return false
+	}
+	return len(body) > cimdMaxBytes || json.Valid(body)
 }
 
 // parseClientMetadataDocument validates a document fetched from clientID.
@@ -250,52 +286,52 @@ func contains(list []string, v string) bool {
 }
 
 // resolveClient returns the client for clientID: a metadata document is
-// served from the stored copy while it is fresh and fetched again when it is
-// not; a registered client is read from the store. Unknown, unusable or
+// served from the stored copy while it is fresh and read again when it is not
+// (documentOf); a registered client is read from the store. Unknown, unusable or
 // blocked clients are errors.
 //
 // A fetched document is never stored here: the authorization endpoint is
 // unauthenticated, so storing would let anyone fill the client registry the
-// administrators see. pending is true for a document that travels with the
-// authorization request and is stored when a signed-in person approves it.
-func (s *Service) resolveClient(ctx context.Context, clientID string) (client *mcpoauth.Client, pending bool, err error) {
+// administrators see. It is pending: it travels with the authorization request
+// and is stored when a signed-in person approves it.
+func (s *Service) resolveClient(ctx context.Context, clientID string) (*resolvedClient, error) {
 	if clientID == "" || len(clientID) > maxClientIDLen {
-		return nil, false, ErrInvalidClientMetadata
+		return nil, ErrInvalidClientMetadata
 	}
 	stored, err := s.repo.GetClientByClientID(ctx, clientID)
 	if err != nil && !errors.Is(err, mcpoauth.ErrNotFound) {
-		return nil, false, err
+		return nil, err
 	}
 	now := s.now()
 	if stored != nil && stored.BlockedAt != nil {
-		return nil, false, errClientBlocked
+		return nil, errClientBlocked
 	}
 	if !IsMetadataDocumentClientID(clientID) {
 		if stored == nil {
-			return nil, false, mcpoauth.ErrNotFound
+			return nil, mcpoauth.ErrNotFound
 		}
-		return stored, false, nil
+		return &resolvedClient{client: stored}, nil
 	}
 	if stored != nil && stored.ExpiresAt != nil && now.Before(*stored.ExpiresAt) {
-		return stored, false, nil
+		return &resolvedClient{client: stored, document: mcpoauth.DocumentPublished}, nil
 	}
 	if s.fetcher == nil {
-		return nil, false, ErrInvalidClientMetadata
+		return nil, ErrInvalidClientMetadata
 	}
-	fetched, err := s.fetcher.Fetch(ctx, clientID)
+	doc, source, err := s.documentOf(ctx, clientID, stored)
 	if err != nil {
 		// The client_id is caller input: line breaks are removed before it
 		// reaches the log.
 		s.log.Info("mcp oauth: client metadata document refused",
 			"client_id", oneLine(clientID), "reason", oneLine(err.Error()))
-		return nil, false, errDocumentUnread
+		return nil, errDocumentUnread
 	}
 	if stored != nil {
 		// Keep the link to the stored row so a later block still applies.
-		fetched.ID = stored.ID
-		fetched.BlockedAt = stored.BlockedAt
+		doc.ID = stored.ID
+		doc.BlockedAt = stored.BlockedAt
 	}
-	return fetched, true, nil
+	return &resolvedClient{client: doc, pending: true, document: source}, nil
 }
 
 var (

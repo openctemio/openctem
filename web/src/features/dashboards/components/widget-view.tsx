@@ -276,7 +276,7 @@ export function WidgetView({
     <WidgetFrame
       title={title}
       definition={metric ? t(metricDefinitionKey(metric), '') || undefined : undefined}
-      asOf={model.state === 'loading' ? null : asOf}
+      asOf={model.state === 'loading' ? null : (value?.figures_at ?? asOf)}
       pageAsOf={pageAsOf}
       state={model.state}
       skeleton={skeletonFor(value?.shape)}
