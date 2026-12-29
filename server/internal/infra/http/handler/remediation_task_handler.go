@@ -233,7 +233,7 @@ func parseOptID(field, s string) (*shared.ID, error) {
 // @Param        assignee     query  string  false  "me (assigned to the caller or one of their groups) or a user ID"
 // @Param        group_id     query  string  false  "Assigned group ID"
 // @Param        action_id    query  string  false  "Remediation action ID"
-// @Param        action_kind  query  string  false  "Action kind (upgrade, rotate, sol, manual)"
+// @Param        action_kind  query  string  false  "Action kind (upgrade, rotate, sol, control, manual)"
 // @Param        campaign_id  query  string  false  "Campaign ID"
 // @Param        finding_id   query  string  false  "Tasks this finding is a member of"
 // @Param        no_campaign  query  bool    false  "Only tasks in no campaign"

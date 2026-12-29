@@ -102,7 +102,7 @@ import {
   type FilterGroupDialog,
 } from '@/features/asset-groups/components/filter-group-actions'
 import type { Asset } from '../../types/asset.types'
-import { useBusinessUnits } from '@/features/business-units/api/use-business-units'
+import { useBusinessUnitNames } from '@/features/business-units/api/use-business-units'
 import {
   buildFacetGroups,
   deactivatePreset,
@@ -395,8 +395,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   // Business unit names label the Business unit facet and chip: asked for only
   // once something shows them (a chip, the filter sheet or the filter picker).
   const [facetsWanted, setFacetsWanted] = useState(false)
-  const { data: buData } = useBusinessUnits(
-    undefined,
+  const { data: buData } = useBusinessUnitNames(
     facetsWanted || filterSheetOpen || Boolean(filters.businessUnitIds?.length)
   )
 

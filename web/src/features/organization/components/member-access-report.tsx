@@ -150,7 +150,7 @@ export function MemberAccessReportView({
             <p className="mb-2 text-xs text-muted-foreground">
               {t(
                 'org.lifecycle.serviceAccountKeysNote',
-                'Keys this member minted for service accounts. They are revoked when the member is offboarded or loses the administrator role.'
+                'Keys this member minted for service accounts. They are revoked when the member is removed or loses the administrator role.'
               )}
             </p>
             <DetailChipList

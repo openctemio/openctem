@@ -36,7 +36,7 @@ describe('MemberAccessReportView', () => {
     )
     expect(screen.getAllByText('Service account keys').length).toBeGreaterThan(0)
     expect(screen.getByText('siem-export')).toBeInTheDocument()
-    expect(screen.getByText(/revoked when the member is offboarded/i)).toBeInTheDocument()
+    expect(screen.getByText(/revoked when the member is removed/i)).toBeInTheDocument()
   })
 
   it('says All for a person who sees every asset, never 0', () => {

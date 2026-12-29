@@ -1,13 +1,54 @@
 package routes
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
+
+// requireForTeamContents gates POST /groups when the body carries the team's
+// access or members: access asks what PUT /groups/{id}/access asks (the
+// permission to hand out roles, then step-up), members what adding them asks.
+// The body is read, then restored for the handler, and decoded as the handler
+// decodes it. A body that cannot be decoded passes: the handler rejects it.
+func requireForTeamContents() Middleware {
+	assign := middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite)
+	stepUp := requireStepUpSensitive()
+	manage := middleware.Require(permission.GroupsMembers)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+			if err != nil {
+				apierror.BadRequest("Invalid request body").WriteJSON(w)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			var req struct {
+				Access  *accesscontrol.NewTeamAccess  `json:"access"`
+				Members []accesscontrol.NewTeamMember `json:"members"`
+			}
+			h := next
+			if json.NewDecoder(bytes.NewReader(body)).Decode(&req) == nil {
+				if req.Access.Grants() {
+					h = assign(stepUp(h))
+				}
+				if len(req.Members) > 0 {
+					h = manage(h)
+				}
+			}
+			h.ServeHTTP(w, r)
+		})
+	}
+}
 
 // registerGroupRoutes registers access control group endpoints.
 // Groups organize users and carry data scope (which assets members see);
@@ -26,7 +67,7 @@ func registerGroupRoutes(
 	router.Group("/api/v1/groups", func(r Router) {
 		// List and create groups
 		r.GET("/", h.ListGroups, middleware.Require(permission.GroupsRead))
-		r.POST("/", h.CreateGroup, middleware.Require(permission.GroupsWrite))
+		r.POST("/", h.CreateGroup, middleware.Require(permission.GroupsWrite), requireForTeamContents())
 
 		// Manual group sync trigger (rate limited: 5 req/min per user)
 		syncRL := middleware.NewRateLimiter(&config.RateLimitConfig{

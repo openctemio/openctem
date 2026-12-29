@@ -48,7 +48,7 @@ import type { GroupType } from '@/features/access-control/types/group.types'
 import { GroupDetailSheet } from '@/features/access-control/components/group-detail-sheet'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Can, useCanMutate, usePermissions } from '@/lib/permissions'
-import { setTeamAccess, useTeamPresetTemplates } from '../api/use-team-access'
+import { useTeamPresetTemplates } from '../api/use-team-access'
 import { EMPTY_TEAM_ACCESS, TeamAccessFields, type TeamAccessValue } from './team-access-fields'
 import { confirmName } from '@/lib/confirm-name'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -234,39 +234,24 @@ export function TeamsSection({ frame }: SectionProps) {
       return
     }
 
+    // The team and its access go in one request: the confirmation is asked
+    // before anything is created, and the form stays until the team exists.
+    const grants = createAccess.presets.length > 0 || createAccess.scopeMode !== 'specific'
     try {
-      const created = await createGroup({
+      await createGroup({
         slug: generateSlug(createForm.name),
         name: createForm.name,
         description: createForm.description || undefined,
         group_type: 'team', // Default type for data scoping groups
+        access: grants
+          ? { presets: createAccess.presets, scope_mode: createAccess.scopeMode }
+          : undefined,
       })
       toast.success(t('org.teams.created', 'Team "{name}" created', { name: createForm.name }))
       setCreateDialogOpen(false)
       setCreateForm({ name: '', description: '' })
-      refreshData()
-      // The team exists even if its access cannot be set: say so and leave the
-      // rest to the team's Access tab.
-      const createdId = (created as unknown as { id?: string } | undefined)?.id
-      if (createdId && (createAccess.presets.length > 0 || createAccess.scopeMode !== 'specific')) {
-        try {
-          await setTeamAccess(createdId, {
-            presets: createAccess.presets,
-            scope_mode: createAccess.scopeMode,
-          })
-        } catch (accessError) {
-          toast.error(
-            getErrorMessage(
-              accessError,
-              t(
-                'org.teams.accessFailed',
-                'The team was created but its access was not saved. Set it on the team.'
-              )
-            )
-          )
-        }
-      }
       setCreateAccess(EMPTY_TEAM_ACCESS)
+      refreshData()
     } catch (err) {
       toast.error(getErrorMessage(err, t('org.teams.createFailed', 'Could not create team')))
     }

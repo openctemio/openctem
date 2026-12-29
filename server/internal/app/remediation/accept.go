@@ -198,7 +198,7 @@ func (s *SuggestionService) buildAcceptPlan(ctx context.Context, sg *remediation
 	switch sg.Kind {
 	case remediationdom.SuggestionNewGroup:
 		if !remediationdom.ActionKindStorable(sg.KeyKind) {
-			return remediationdom.AcceptPlan{}, errUnacceptableKind(sg.KeyKind)
+			return remediationdom.AcceptPlan{}, errUnacceptableKind()
 		}
 		plan.NewAction = &remediationdom.Action{Key: sg.Key, Kind: sg.KeyKind, Title: title, FixSpec: sg.FixSpec}
 		for i, p := range sg.Partitions {
@@ -231,10 +231,7 @@ func (s *SuggestionService) buildAcceptPlan(ctx context.Context, sg *remediation
 
 // errUnacceptableKind is the reason a suggestion whose fix kind cannot be
 // stored as a remediation action is refused.
-func errUnacceptableKind(kind string) error {
-	if kind == remediationdom.KindControl {
-		return fmt.Errorf("%w: a group of benchmark control findings cannot become a task yet; create the task from these findings by hand", shared.ErrValidation)
-	}
+func errUnacceptableKind() error {
 	return fmt.Errorf("%w: this suggestion's kind of fix cannot become a task; create the task from these findings by hand", shared.ErrValidation)
 }
 
