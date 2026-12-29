@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -17,6 +18,26 @@ var hiddenNames = map[string]string{
 	"line break":             "Acme\nCorp",
 	"line separator":         "Acme\u2028Corp",
 	"not text":               "Acme\xff",
+
+	"soft hyphen":                   "Ac\u00adme",
+	"grapheme joiner":               "Acme\u034f",
+	"Hangul fillers":                "Acme\u3164",
+	"Hangul filler, half width":     "Acme\uffa0",
+	"Hangul filler, jamo":           "Acme\u115f",
+	"Khmer vowel nobody sees":       "Acme\u17b4",
+	"variation selector":            "Acme\ufe00",
+	"deprecated format character":   "Acme\u206a",
+	"braille blank":                 "Acme\u2800Corp",
+	"joiner in Latin letters":       "Ac\u200dme",
+	"non-joiner in Latin letters":   "Ac\u200cme",
+	"joiner at the end":             "شرکت\u200c",
+	"joiner between two scripts":    "شرکت\u200cAcme",
+	"two joiners":                   "نمونه\u200c\u200cها",
+	"joiner in an emoji":            "Lab \U0001f469\u200d\U0001f52c",
+	"Mongolian selector on another": "Acme\u180b",
+	"only a filler":                 "\u3164",
+	"only joiners":                  "\u200d\u200c",
+	"only spaces":                   " \u00a0\u3000",
 }
 
 func TestOrganizationName_RefusesCharactersNobodySees(t *testing.T) {
@@ -29,8 +50,9 @@ func TestOrganizationName_RefusesCharactersNobodySees(t *testing.T) {
 			t.Errorf("renamed, %s: %v, now %q", what, err, org.Name())
 		}
 	}
-	// Scripts and emoji that need a joiner, and right-to-left names, are fine.
-	for _, name := range []string{"Công ty Nguyễn", "شرکت نمونه\u200cها", "חברה", "Lab \U0001f469\u200d\U0001f52c"} {
+	// Letters that need a joiner, accents typed apart, emoji and right-to-left names are fine.
+	for _, name := range []string{"Công ty Nguyễn", "Nguye\u0302\u0303n", "שׁלום", "חברה", "Lab \U0001f52c", "Acme  Corp",
+		"شرکت نمونه\u200cها", "نمونهٔ\u200cها", "श्री क्\u200dष", "ශ්\u200dරී", "ᠮᠣᠩᠭᠣᠯ\u180b"} {
 		if _, err := NewTenant(name, "acme", "someone"); err != nil {
 			t.Errorf("%q: %v", name, err)
 		}
@@ -55,7 +77,12 @@ func TestPersonalOrgName_HasNoHiddenCharacters(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if got := PersonalOrgName("\u202e", "person@example.com", "en"); got != "person's organization" {
+	// Cut in the middle of letters that a joiner stands between.
+	long := strings.Repeat("ن", maxOrgNameRunes-1) + "\u200cن"
+	if _, err := NewTenant(PersonalOrgName(long, "person@example.com", "en"), "acme", "someone"); err != nil {
+		t.Errorf("cut behind a joiner: %v", err)
+	}
+	if got := PersonalOrgName("\u202e\u3164", "person@example.com", "en"); got != "person's organization" {
 		t.Errorf("only hidden characters: %q", got)
 	}
 }
