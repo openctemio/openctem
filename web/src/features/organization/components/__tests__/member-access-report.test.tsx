@@ -38,4 +38,18 @@ describe('MemberAccessReportView', () => {
     expect(screen.getByText('siem-export')).toBeInTheDocument()
     expect(screen.getByText(/revoked when the member is offboarded/i)).toBeInTheDocument()
   })
+
+  it('says All for a person who sees every asset, never 0', () => {
+    render(<MemberAccessReportView report={{ ...base, full_data: true, visible_assets: 0 }} />)
+    const stat = screen.getByText('Visible assets').closest('[data-slot="detail-stat"]')
+    expect(stat).toHaveTextContent('All')
+    expect(stat).not.toHaveTextContent('0')
+  })
+
+  it('counts the assets of everyone else', () => {
+    render(<MemberAccessReportView report={{ ...base, full_data: false, visible_assets: 4 }} />)
+    const stat = screen.getByText('Visible assets').closest('[data-slot="detail-stat"]')
+    expect(stat).toHaveTextContent('4')
+    expect(stat).not.toHaveTextContent('All')
+  })
 })

@@ -251,6 +251,8 @@ export interface MemberAccessReport {
   campaigns: LifecycleRef[]
   direct_grants: number
   visible_assets: number
+  /** The member sees every asset (a role with full data access, their own or a team's); visible_assets is then not their reach. */
+  full_data?: boolean
   owned_scans: LifecycleRef[]
   owned_report_schedules: LifecycleRef[]
   owned_workflows: LifecycleRef[]

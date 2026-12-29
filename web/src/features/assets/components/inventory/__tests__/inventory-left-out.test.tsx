@@ -8,11 +8,17 @@ import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { I18nProvider } from '@/context/i18n-provider'
+import type { DataReach } from '@/features/shared/hooks/use-scoped-empty'
 import { AllAssetsInventory } from '../all-assets-inventory'
 
 const getMock = vi.fn()
 const replaceMock = vi.fn()
 const address = vi.hoisted(() => ({ query: '' }))
+const person = vi.hoisted((): { reach: DataReach } => ({ reach: 'full' }))
+vi.mock('@/features/shared/hooks/use-scoped-empty', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/shared/hooks/use-scoped-empty')>()),
+  useDataReach: () => person.reach,
+}))
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
   get: (...a: unknown[]) => getMock(...a),
@@ -108,6 +114,7 @@ describe('what the assets list leaves out', () => {
     getMock.mockReset()
     replaceMock.mockReset()
     address.query = ''
+    person.reach = 'full'
   })
 
   it.each([
@@ -167,6 +174,19 @@ describe('what the assets list leaves out', () => {
     const url = String(replaceMock.mock.calls.at(-1)![0])
     expect(url).not.toMatch(/criticalities|statuses|attribution/)
     expect(screen.getByTestId('inventory-hidden-chip')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['no name waits', 0, 'You cannot see any assets yet'],
+    ['names wait', 3, 'No confirmed assets yet'],
+  ])('tells a person with a narrower view the true reason when %s', async (_, hidden, says) => {
+    person.reach = 'team'
+    organization({ stats: 0, approved: { total: 0 }, hidden: { total: hidden } })
+    renderList()
+    expect((await screen.findAllByText(says)).length).toBeGreaterThan(0)
+    const other = hidden ? 'You cannot see any assets yet' : 'No confirmed assets yet'
+    expect(screen.queryByText(other)).toBeNull()
+    expect(screen.queryByText('No assets in this organization yet')).toBeNull()
   })
 
   it('says an organization has no assets when nothing waits either', async () => {
