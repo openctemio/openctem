@@ -71,17 +71,17 @@ func (r *IngestReportRepository) DueToRunAgain(ctx context.Context, now time.Tim
 // job of it still runs nothing changes: that job may be about to die, and
 // would leave the report queued with nothing to run. When every segment is
 // stored, the commit runs again to finish it.
-func (r *IngestReportRepository) RunAgain(ctx context.Context, id shared.ID, a ingestreport.Attempt) (bool, error) {
+func (r *IngestReportRepository) RunAgain(ctx context.Context, rep ingestreport.FailedReport, a ingestreport.Attempt) (bool, error) {
 	due := `($5::boolean IS FALSE OR (` + runAgainDueSQL + `))`
-	ok, err := r.changeAndCount(ctx, id, -1, func(tx *sql.Tx) error { return requeueReportJobs(ctx, tx, id) }, `
+	ok, err := r.changeAndCount(ctx, rep.ID, -1, func(tx *sql.Tx) error { return requeueReportJobs(ctx, tx, rep) }, `
 		UPDATE ingest_reports ir
 		SET state = CASE WHEN committed_at IS NULL THEN 'receiving' ELSE 'queued' END,
 			expires_at = GREATEST(expires_at, $4), updated_at = NOW(),
 			failed_at = COALESCE(failed_at, updated_at),
 			redrive_count = redrive_count + CASE WHEN redrive_at <= $2 THEN 1 ELSE 0 END, redrive_at = NULL,
 			tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END
-		WHERE ir.id = $1 AND ir.state = 'failed' AND NOT `+reportJobSQL(`j.status = 'processing'`)+` AND `+due,
-		id.String(), a.Now, a.Version, a.ExpiresAt, a.Automatic)
+		WHERE ir.id = $1 AND ir.tenant_id = $6 AND ir.state = 'failed' AND NOT `+reportJobSQL(`j.status = 'processing'`)+` AND `+due,
+		rep.ID.String(), a.Now, a.Version, a.ExpiresAt, a.Automatic, rep.TenantID.String())
 	if err != nil {
 		return false, fmt.Errorf("run ingest report again: %w", err)
 	}
@@ -90,15 +90,15 @@ func (r *IngestReportRepository) RunAgain(ctx context.Context, id shared.ID, a i
 
 // requeueReportJobs makes a report's dead jobs pending, or its commit when no
 // other job is left to run.
-func requeueReportJobs(ctx context.Context, tx *sql.Tx, id shared.ID) error {
+func requeueReportJobs(ctx context.Context, tx *sql.Tx, rep ingestreport.FailedReport) error {
 	const requeue = `
 		UPDATE ingest_jobs
 		SET status = 'pending', attempts = 0, error = NULL, public_error = NULL, available_at = NOW(),
 			locked_by = NULL, locked_at = NULL, updated_at = NOW()
-		WHERE ingest_report_id = $1 AND `
+		WHERE ingest_report_id = $1 AND tenant_id = $2 AND `
 	n := int64(0)
 	for _, dead := range []string{`segment_seq IS NULL AND status = 'dead'`, `segment_seq IS NOT NULL AND status = 'dead'`} {
-		res, err := tx.ExecContext(ctx, requeue+dead, id.String())
+		res, err := tx.ExecContext(ctx, requeue+dead, rep.ID.String(), rep.TenantID.String())
 		if err != nil {
 			return fmt.Errorf("requeue the report's jobs: %w", err)
 		}
@@ -112,7 +112,7 @@ func requeueReportJobs(ctx context.Context, tx *sql.Tx, id shared.ID) error {
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx, requeue+`segment_seq IS NULL AND status = 'completed'
-		AND NOT EXISTS (SELECT 1 FROM ingest_jobs o WHERE o.ingest_report_id = $1 AND o.segment_seq IS NOT NULL AND o.status = 'pending')`, id.String()); err != nil {
+		AND NOT EXISTS (SELECT 1 FROM ingest_jobs o WHERE o.ingest_report_id = $1 AND o.segment_seq IS NOT NULL AND o.status = 'pending')`, rep.ID.String(), rep.TenantID.String()); err != nil {
 		return fmt.Errorf("requeue the report's commit: %w", err)
 	}
 	return nil

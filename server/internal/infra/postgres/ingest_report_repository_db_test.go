@@ -245,7 +245,7 @@ func TestIngestReportRepository_ExpireAndReopen(t *testing.T) {
 	if err := repo.MarkFailed(ctx, failed.ID, notSaved); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := repo.RunAgain(ctx, failed.ID, ingestreport.Attempt{Now: now, ExpiresAt: now.Add(time.Hour)}); err != nil || !ok {
+	if ok, err := repo.RunAgain(ctx, ingestreport.FailedReport{ID: failed.ID, TenantID: tenantID}, ingestreport.Attempt{Now: now, ExpiresAt: now.Add(time.Hour)}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	if got, _ := repo.GetByID(ctx, failed.ID); got.State != protov2.StateReceiving {

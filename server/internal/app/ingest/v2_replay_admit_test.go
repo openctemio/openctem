@@ -22,7 +22,7 @@ type replayReports struct {
 	rep     *ingestreport.Report
 }
 
-func (r *replayReports) RunAgain(_ context.Context, _ shared.ID, a ingestreport.Attempt) (bool, error) {
+func (r *replayReports) RunAgain(_ context.Context, _ ingestreport.FailedReport, a ingestreport.Attempt) (bool, error) {
 	r.again = append(r.again, a)
 	return !r.refuses, nil
 }

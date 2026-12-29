@@ -441,7 +441,7 @@ func (v *V2Receiver) replay(ctx context.Context, rep *ingestreport.Report, exist
 		if err := v.admit(ctx, rep.TenantID, true, 0, now); err != nil {
 			return nil, err
 		}
-		queued, err := v.reports.RunAgain(ctx, rep.ID, ingestreport.Attempt{Now: now, ExpiresAt: now.Add(v.uncommittedTTL())})
+		queued, err := v.reports.RunAgain(ctx, ingestreport.FailedReport{ID: rep.ID, TenantID: rep.TenantID}, ingestreport.Attempt{Now: now, ExpiresAt: now.Add(v.uncommittedTTL())})
 		if err != nil {
 			return nil, err
 		}

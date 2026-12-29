@@ -65,9 +65,13 @@ func (r *runAgainRig) due(at time.Time, version string, skip ...shared.ID) []sha
 	return mine
 }
 
+func (r *runAgainRig) failed(id shared.ID) ingestreport.FailedReport {
+	return ingestreport.FailedReport{ID: id, TenantID: r.h.tenant}
+}
+
 func (r *runAgainRig) runAgain(id shared.ID, at time.Time, version string) bool {
 	r.t.Helper()
-	ok, err := r.reports.RunAgain(context.Background(), id, ingestreport.Attempt{Now: at, ExpiresAt: at.Add(time.Hour), Version: version, Automatic: true})
+	ok, err := r.reports.RunAgain(context.Background(), r.failed(id), ingestreport.Attempt{Now: at, ExpiresAt: at.Add(time.Hour), Version: version, Automatic: true})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -155,7 +159,7 @@ func TestFailedReportRunsAgain_WhoIsDue_DB(t *testing.T) {
 		t.Fatalf("a skipped organization is due: %v", got)
 	}
 	// The sensor may still send a refused report again: the worker checks it.
-	if ok, err := r.reports.RunAgain(context.Background(), refused, ingestreport.Attempt{Now: later, ExpiresAt: later}); err != nil || !ok {
+	if ok, err := r.reports.RunAgain(context.Background(), r.failed(refused), ingestreport.Attempt{Now: later, ExpiresAt: later}); err != nil || !ok {
 		t.Errorf("a new delivery of a refused report: %v %v", ok, err)
 	}
 }
@@ -184,6 +188,13 @@ func TestFailedReportRunsAgain_InOneStep_DB(t *testing.T) {
 		t.Fatal("ran again while a job of it runs")
 	}
 	hopExec(t, r.db, `UPDATE ingest_jobs SET status = 'dead' WHERE ingest_report_id = $1 AND segment_seq IS NOT NULL`, id)
+	// Another organization cannot run it, by a new delivery either.
+	for _, automatic := range []bool{true, false} {
+		ok, err := r.reports.RunAgain(ctx, ingestreport.FailedReport{ID: id, TenantID: shared.NewID()}, ingestreport.Attempt{Now: at, ExpiresAt: at, Version: "v1", Automatic: automatic})
+		if segment, _ := r.jobs(id); err != nil || ok || segment != "dead" || lost() != 1 {
+			t.Fatalf("another organization ran the report: %v %v, its job is %s", ok, err, segment)
+		}
+	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	ran := 0
@@ -191,7 +202,7 @@ func TestFailedReportRunsAgain_InOneStep_DB(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ok, err := r.reports.RunAgain(ctx, id, ingestreport.Attempt{Now: at, ExpiresAt: at, Version: "v1", Automatic: true})
+			ok, err := r.reports.RunAgain(ctx, r.failed(id), ingestreport.Attempt{Now: at, ExpiresAt: at, Version: "v1", Automatic: true})
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -250,7 +261,7 @@ func TestFailedReportRunsAgain_Kept_DB(t *testing.T) {
 		r.fail(young, ingestreport.FailNotSaved, "v1")
 		r.fail(old, ingestreport.FailNotSaved, "v1")
 		hopExec(t, r.db, `UPDATE ingest_reports SET failed_at = $2 WHERE id = $1`, old, cutoff.Add(-time.Minute))
-		if ok, err := r.reports.RunAgain(ctx, old, ingestreport.Attempt{Now: time.Now(), ExpiresAt: time.Now()}); err != nil || !ok {
+		if ok, err := r.reports.RunAgain(ctx, r.failed(old), ingestreport.Attempt{Now: time.Now(), ExpiresAt: time.Now()}); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 		if err := purge(); err != nil {

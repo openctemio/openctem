@@ -65,7 +65,7 @@ func (p *V2JobProcessor) runFailedAgain(ctx context.Context) {
 			err := p.runAgainAdmit(ctx, f.TenantID)
 			queued := false
 			if err == nil {
-				queued, err = p.reports.RunAgain(ctx, f.ID, ingestreport.Attempt{
+				queued, err = p.reports.RunAgain(ctx, f, ingestreport.Attempt{
 					Now: now, ExpiresAt: now.Add(runAgainWindow), Version: p.version, Automatic: true,
 				})
 			}

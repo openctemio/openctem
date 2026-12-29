@@ -18,7 +18,6 @@ ingest_report_repository.go:IngestReportRepository.GetByID:ingest_reports  D-11 
 ingest_report_repository.go:IngestReportRepository.MarkFailed:ingest_reports  D-11 baseline: add the tenant predicate
 ingest_report_repository.go:IngestReportRepository.RecordSegmentOutcome:ingest_reports  D-11 baseline: add the tenant predicate
 ingest_report_repository.go:IngestReportRepository.ReleaseSegment:ingest_reports  D-11 baseline: add the tenant predicate
-ingest_report_repository.go:IngestReportRepository.Reopen:ingest_reports  D-11 baseline: add the tenant predicate
 ingest_report_repository.go:IngestReportRepository.ReserveSegment:ingest_reports  D-11 baseline: add the tenant predicate
 integration_repository.go:IntegrationRepository.GetByID:integrations  D-11 baseline: add the tenant predicate
 outbox_event_repository.go:OutboxEventRepository.Delete:notification_events  D-11 baseline: add the tenant predicate

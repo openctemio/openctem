@@ -33,14 +33,14 @@ func (r *dueReports) DueToRunAgain(_ context.Context, _ time.Time, _ string, ski
 	return out, nil
 }
 
-func (r *dueReports) RunAgain(_ context.Context, id shared.ID, a ingestreport.Attempt) (bool, error) {
+func (r *dueReports) RunAgain(_ context.Context, f ingestreport.FailedReport, a ingestreport.Attempt) (bool, error) {
 	if !a.Automatic || a.Version != "v2" {
 		return false, errors.New("not the server's own attempt")
 	}
-	if id == r.stuck {
+	if f.ID == r.stuck {
 		return false, errors.New("step locked")
 	}
-	r.ran = append(r.ran, id)
+	r.ran = append(r.ran, f.ID)
 	return true, nil
 }
 

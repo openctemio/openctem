@@ -233,7 +233,7 @@ type Repository interface {
 	// RunAgain puts a failed report and its unfinished jobs back on the queue
 	// in one step. False when it is not failed (any more), a job of it still
 	// runs, or, for the server's own attempt, it is not due.
-	RunAgain(ctx context.Context, id shared.ID, a Attempt) (bool, error)
+	RunAgain(ctx context.Context, rep FailedReport, a Attempt) (bool, error)
 
 	// DueToRunAgain lists at most limit failed reports the server runs again
 	// at now with this version, without those of the skipped organizations.

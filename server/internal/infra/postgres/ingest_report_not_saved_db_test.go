@@ -62,7 +62,7 @@ func TestStepReportsNotSaved_DB(t *testing.T) {
 	want("nothing new failed", a, 2)
 	want("another organization", b, 0)
 
-	if ok, err := reports.RunAgain(ctx, first, ingestreport.Attempt{Now: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil || !ok {
+	if ok, err := reports.RunAgain(ctx, ingestreport.FailedReport{ID: first, TenantID: a.tenant}, ingestreport.Attempt{Now: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	want("one sent again", a, 1)
