@@ -17,11 +17,15 @@ import (
 // still reads only with its own scopes and the assets of the account.
 func TestAIAccess_ServiceAccountKey_DB(t *testing.T) {
 	h := newXOStack(t)
-	tid, account := h.tenantA.String(), h.uid()
+	tid, account, admin := h.tenantA.String(), h.uid(), h.uid()
 	h.exec(`INSERT INTO users (id, email, name, kind, service_tenant_id, service_owner_id)
 		VALUES ($1::uuid, 'svc-' || $1::text || '@service-accounts.invalid', 'export', 'service', $2, $3)`, account, tid, h.userA.String())
 	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, account) })
 	h.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'viewer')`, account, tid)
+	// Another administrator made the key: a key ends with who made it, whatever the list says.
+	h.exec(`INSERT INTO users (id, email, name) VALUES ($1::uuid, $1::text || '@example.com', 'admin')`, admin)
+	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, admin) })
+	h.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, admin, tid)
 	in, out := h.seedAsset(h.tenantA), h.seedAsset(h.tenantA)
 	seen, hidden := h.seedFinding(h.tenantA, in), h.seedFinding(h.tenantA, out)
 	// The owner is given both assets, the account one of them.
@@ -31,7 +35,7 @@ func TestAIAccess_ServiceAccountKey_DB(t *testing.T) {
 		}
 	}
 	made, err := h.services.APIKey.Create(t.Context(), apikey.CreateInput{TenantID: tid, UserID: account, Name: "k-" + account[24:],
-		Scopes: []string{"findings:read"}, ExpiresInDays: 7, CreatedBy: h.userA.String()})
+		Scopes: []string{"findings:read"}, ExpiresInDays: 7, CreatedBy: admin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +75,7 @@ func TestAIAccess_ServiceAccountKey_DB(t *testing.T) {
 	if got := tool("search_assets", map[string]any{"query": "a"}); !strings.Contains(got, "permission_denied") {
 		t.Errorf("a scope the key does not have: %.400s", got)
 	}
-	if got := tool("add_finding_comment", map[string]any{"finding_id": seen, "comment": "x"}); !strings.Contains(got, "permission_denied") {
+	if got := tool("add_finding_comment", map[string]any{"finding_id": seen, "comment": "x"}); !strings.Contains(got, "unknown tool") {
 		t.Errorf("a key wrote: %.400s", got)
 	}
 	h.useAI(h.tenantA, h.userA, aiaccessdom.None, h.userA)
