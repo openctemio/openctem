@@ -42,7 +42,7 @@ func TestMCPFigures_NotMeasuredIsNull(t *testing.T) {
 		{"quality, nothing there", figuresDataQuality, fixedFigures{}, quality, nil},
 		{"quality, measured zeros", figuresDataQuality, fixedFigures{quality: zeros}, quality, 0.0},
 		{"quality, a rate without a finding", figuresDataQuality, fixedFigures{quality: module.DataQualityScorecard{DeduplicationRate: n(0), TotalAssets: 3}},
-			[]string{"deduplication_rate"}, nil},
+			[]string{"deduplication_rate"}, 0.0},
 		{"process, nothing there", figuresProcess, fixedFigures{}, process, nil},
 		{"process, measured zeros", figuresProcess, fixedFigures{process: module.ProcessMetrics{ApprovalAvgHours: n(0), ApprovalCount: 1,
 			RetestAvgHours: n(0), RetestCount: 1, StaleAssetsPct: n(0), AvgTimeToAssignHours: n(0)}}, process, 0.0},

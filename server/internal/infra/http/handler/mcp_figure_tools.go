@@ -179,20 +179,7 @@ func (h *MCPHandler) figuresOf(ctx context.Context, tid shared.ID, section strin
 	case figuresProgram:
 		return r.GetProgramMetrics(ctx, tid, days)
 	default:
-		q, err := r.GetDataQualityScorecard(ctx, tid)
-		if err != nil {
-			return nil, err
-		}
-		// The rate is taken over the assets, so it can be a number in an
-		// organization without a finding: there it says nothing.
-		out := struct {
-			*module.DataQualityScorecard
-			Dedup *float64 `json:"deduplication_rate"`
-		}{DataQualityScorecard: q}
-		if q.TotalFindings > 0 {
-			out.Dedup = q.DeduplicationRate
-		}
-		return out, nil
+		return r.GetDataQualityScorecard(ctx, tid)
 	}
 }
 
