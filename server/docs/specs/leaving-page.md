@@ -44,9 +44,8 @@ before the first visit.
   organization or a rename, may not hold characters nobody sees (direction controls,
   zero-width characters, line breaks, soft hyphens, fillers, variation selectors), nor only
   such characters and spaces. Joiners are allowed between two letters of a script that needs
-  them, a Mongolian variation selector behind a Mongolian letter. An emoji that is written with
-  one of these characters is refused, with a hint.
-  Existing names stay as they are.
+  them and between two emoji, a variation selector directly behind an emoji or a Mongolian
+  letter. Existing names stay as they are, and never stop another change to the organization.
 - **R12.** Without a server secret nothing is kept, so the page is shown every time.
 
 ## Acceptance scenarios
@@ -132,5 +131,5 @@ None.
 | R5, R8, R10 | `internal/infra/http/handler`: `TestSAMLLeavingPage_*`; `internal/app/auth`: `TestAuthorize_LeavingPageStartsNothing` |
 | R8 | `internal/app/auth`: `TestLeavingPage_FirstVisitNeverShowsTheDisplayName`; `internal/infra/http/handler`: `TestSAMLLeavingPage_FirstVisitNamesNobody` |
 | R1, R8, R10, R11 | `web`: `leaving-page.test.tsx` |
-| R11 | `pkg/domain/tenant`: `TestOrganizationName_RefusesCharactersNobodySees`, `TestOrganizationName_ExistingNameStays`, `TestPersonalOrgName_HasNoHiddenCharacters` |
+| R11 | `pkg/domain/tenant`: `TestOrganizationName_RefusesCharactersNobodySees`, `TestOrganizationName_ExistingNameStays`, `TestPersonalOrgName_HasNoHiddenCharacters`; `tests/unit`: `TestTenantSvc_UpdateTenant_OldNameDoesNotStopOtherChanges` |
 | R12 | `internal/app/auth`: `TestLeavingKey_NoneWithoutASecret`, `TestLeavingPage_CookieIsBoundAndBounded` |

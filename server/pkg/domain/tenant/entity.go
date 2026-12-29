@@ -183,7 +183,7 @@ func checkName(name string) error {
 		return fmt.Errorf("%w: name is required", shared.ErrValidation)
 	}
 	if visible != name || strings.ContainsAny(name, "\t\n\u2028\u2029") {
-		return fmt.Errorf("%w: the name has hidden characters; type it again without them (some emoji contain one)", shared.ErrValidation)
+		return fmt.Errorf("%w: the name has hidden characters; type it again without them", shared.ErrValidation)
 	}
 	return nil
 }

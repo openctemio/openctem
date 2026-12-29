@@ -118,8 +118,8 @@ Consequences:
 - A name saved for a new organization or a rename may not hold characters nobody
   sees: direction controls, zero-width characters, line breaks, soft hyphens,
   fillers, variation selectors. Joiners are allowed between letters of a script
-  that needs them. Emoji written with such a character are refused. Existing names
-  stay (`checkName` in `pkg/domain/tenant`).
+  that needs them and between emoji, variation selectors directly behind an emoji.
+  Existing names stay and never stop another change (`checkName` in `pkg/domain/tenant`).
 
 ## Optimistic concurrency for clients: ETag / If-Match
 
