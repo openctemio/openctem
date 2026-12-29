@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -24,14 +25,45 @@ import (
 // SSOChangeHandler serves the pending-change list to the admin console and
 // the list/approve/reject endpoints to the organization's owners.
 type SSOChangeHandler struct {
-	svc    *auth.SSOChangeService
-	audit  *auditsvc.AuditService
-	logger *logger.Logger
+	svc   *auth.SSOChangeService
+	audit *auditsvc.AuditService
+	// platform is the administrators' audit log (optional).
+	platform admin.AuditLogRepository
+	logger   *logger.Logger
 }
 
 // NewSSOChangeHandler creates the handler.
 func NewSSOChangeHandler(svc *auth.SSOChangeService, auditSvc *auditsvc.AuditService, log *logger.Logger) *SSOChangeHandler {
 	return &SSOChangeHandler{svc: svc, audit: auditSvc, logger: log.With("handler", "sso_change")}
+}
+
+// SetPlatformLog also records an owner's decision in the administrators' audit
+// log: the change was theirs.
+func (h *SSOChangeHandler) SetPlatformLog(repo admin.AuditLogRepository) { h.platform = repo }
+
+// logPlatform records the decision; the change is already decided, so a failure
+// is logged, not returned.
+func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, approve bool) {
+	if h.platform == nil {
+		return
+	}
+	action := "organization.sso_change_rejected"
+	if approve {
+		action = "organization.sso_change_approved"
+	}
+	body := map[string]any{"change_id": c.ID.String(), "kind": string(c.Kind), "requested_by": c.RequestedByEmail}
+	if u := middleware.GetLocalUser(r.Context()); u != nil {
+		body["decided_by_owner"] = u.ID().String()
+	}
+	entry := admin.NewAuditLogBuilder(nil, action).
+		Resource("tenant", &c.TenantID, "").
+		Request(r.Method, r.URL.Path, body).
+		Context(middleware.ClientIP(r), r.UserAgent()).
+		High().Build()
+	entry.AdminEmail = "organization-owner"
+	if err := h.platform.Create(r.Context(), entry); err != nil {
+		h.logger.Error("failed to write sso change to the platform audit log", "error", err)
+	}
 }
 
 // SSOChangeResponse is a pending (or decided) SSO change. It never carries a
@@ -234,6 +266,7 @@ func (h *SSOChangeHandler) decide(w http.ResponseWriter, r *http.Request, approv
 			h.logger.Error("failed to write sso change audit event", "error", aerr)
 		}
 	}
+	h.logPlatform(r, c, approve)
 	writeJSON(w, http.StatusOK, toSSOChangeResponse(c))
 }
 

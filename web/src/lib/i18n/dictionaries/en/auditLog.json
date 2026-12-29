@@ -764,6 +764,7 @@
   "auditLog.action.sso.identity_provider_created": "SSO identity provider created",
   "auditLog.action.sso.identity_provider_deleted": "SSO identity provider deleted",
   "auditLog.action.sso.identity_provider_updated": "SSO identity provider updated",
+  "auditLog.action.sso.owner_setup_changed": "Owners setting up sign-in changed",
   "auditLog.action.sso.saml_config_deleted": "SSO SAML config deleted",
   "auditLog.action.sso.saml_config_updated": "SSO SAML config updated",
   "auditLog.action.sso.trust_accepted": "SSO trust accepted",

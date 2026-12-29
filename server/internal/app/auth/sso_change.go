@@ -57,6 +57,7 @@ type SSOChangeInAppNotifier interface {
 // SSOChangeMailer emails an owner about a change that waits for them.
 type SSOChangeMailer interface {
 	NotifySSOChangePending(ctx context.Context, ownerEmail, ownerName, orgName, summary string)
+	NotifySSOConnectionChanged(ctx context.Context, ownerEmail, ownerName, orgName string, c ConnectionChange)
 }
 
 // SSOChangeRequester is the platform administrator submitting a change.
@@ -518,8 +519,13 @@ func (s *SSOChangeService) Approve(ctx context.Context, tenantID, changeID, appr
 	if err != nil {
 		return nil, err
 	}
+	change, tell := s.connectionChangeOf(ctx, tenantID, write)
 	if err := s.repo.Approve(ctx, tenantID, changeID, approverID, write); err != nil {
 		return nil, err
+	}
+	if tell {
+		change.ActorID = approverID
+		s.ConnectionChanged(ctx, change)
 	}
 	return s.repo.Get(ctx, tenantID, changeID)
 }

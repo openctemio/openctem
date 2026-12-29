@@ -403,6 +403,10 @@ func (h *SAMLHandler) SetConfig(w http.ResponseWriter, r *http.Request) {
 		Enabled:        body.Enabled,
 	}
 
+	// Read it first so the owners are told whether it was added, or turned on
+	// or off. An error other than "none yet" is not a new connection.
+	before, berr := h.svc.GetConfig(r.Context(), tenantID)
+
 	// From the platform admin console the change waits for an owner of the
 	// organization, unless it has no owner yet (then SubmitSAML applies it).
 	var p *samldom.SAMLProvider
@@ -438,6 +442,14 @@ func (h *SAMLHandler) SetConfig(w http.ResponseWriter, r *http.Request) {
 		WithMetadata("default_role", p.DefaultRole()).
 		WithMetadata("auto_provision", p.AutoProvision()).
 		WithMetadata("enabled", p.Enabled()))
+	action := auth.ConnectionChanged
+	switch {
+	case berr == nil && before != nil:
+		action = auth.ActionOfUpdate(before.Enabled(), p.Enabled())
+	case errors.Is(berr, samldom.ErrNotFound):
+		action = auth.ConnectionAdded
+	}
+	tellOwners(r, h.changes, auth.ConnectionChange{Action: action, Provider: auth.ConnectionProviderSAML})
 	writeJSON(w, http.StatusOK, toSAMLConfigView(p))
 }
 
@@ -474,6 +486,7 @@ func (h *SAMLHandler) DeleteConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	logOrgSSOEvent(r.Context(), h.audit, h.logger, r, auditsvc.NewSuccessEvent(audit.ActionSSOSAMLConfigDeleted, audit.ResourceTypeSAMLConfig, tenantID.String()).
 		WithMessage("SAML single sign-on configuration deleted"))
+	tellOwners(r, h.changes, auth.ConnectionChange{Action: auth.ConnectionRemoved, Provider: auth.ConnectionProviderSAML})
 	w.WriteHeader(http.StatusNoContent)
 }
 

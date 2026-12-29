@@ -218,6 +218,24 @@ an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,
 `internal/infra/http/handler/sso_change_handler.go`.
 
+Every change that takes effect (a connection added, changed, turned on or off, or
+removed, directly or by an approval) tells every active owner in the app
+(`sso_connection_changed`) and by mail, whoever made it. An owner's decision on a
+proposed change is in the organization's audit log and in the platform's
+(`organization.sso_change_approved`, `organization.sso_change_rejected`).
+Code: `internal/app/auth/sso_connection_notice.go`.
+
+### Who may set up an organization's sign-in
+
+The platform setting `auth.organization_setup` says whether organization owners may
+set up sign-in themselves (`internal/app/organizationsetup`). A new installation
+starts with it on. An upgraded installation that has an organization keeps it off
+until a platform administrator allows it or keeps it as it is
+(`/api/v1/admin/settings/organization-setup`, permission
+`platform.settings.signup.write`). An unreadable value counts as no. The owners'
+own settings are planned; until they ship, the setting has no effect.
+Spec: [organization-sign-in-setup](../specs/organization-sign-in-setup.md).
+
 ## Test sign-in
 
 A platform administrator proves that an identity provider's values work before

@@ -403,6 +403,7 @@ func (h *SSOHandler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 func (h *SSOHandler) writeProviderCreated(w http.ResponseWriter, r *http.Request, ip *identityprovider.IdentityProvider) {
 	logOrgSSOEvent(r.Context(), h.audit, h.logger, r, providerAuditEvent(audit.ActionSSOIdentityProviderCreated, ip,
 		"Identity provider '"+ip.DisplayName()+"' created"))
+	tellOwners(r, h.changes, auth.ConnectionChange{Action: auth.ConnectionAdded, Provider: string(ip.Provider()), Name: ip.DisplayName()})
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -535,6 +536,9 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 		IsActive:              req.IsActive,
 	}
 
+	// Read it first so the owners are told whether it was turned on or off.
+	before, _ := h.ssoService.GetProvider(r.Context(), tenantID, id)
+
 	var ip *identityprovider.IdentityProvider
 	if by := ssoChangeRequester(r); by != nil {
 		if h.changes == nil {
@@ -561,6 +565,11 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 	logOrgSSOEvent(r.Context(), h.audit, h.logger, r, providerAuditEvent(audit.ActionSSOIdentityProviderUpdated, ip,
 		"Identity provider '"+ip.DisplayName()+"' updated").
 		WithMetadata("client_secret_changed", req.ClientSecret != nil && *req.ClientSecret != ""))
+	action := auth.ConnectionChanged
+	if before != nil {
+		action = auth.ActionOfUpdate(before.IsActive(), ip.IsActive())
+	}
+	tellOwners(r, h.changes, auth.ConnectionChange{Action: action, Provider: string(ip.Provider()), Name: ip.DisplayName()})
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(h.toProviderResponse(ip))
@@ -585,19 +594,22 @@ func (h *SSOHandler) DeleteProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read it first so the audit entry can name what was removed.
+	// Read it first so the audit entry and the notice can name what was removed.
 	existing, _ := h.ssoService.GetProvider(r.Context(), tenantID, id)
 	if err := h.ssoService.DeleteProvider(r.Context(), tenantID, id); err != nil {
 		h.handleAdminError(w, err)
 		return
 	}
+	removed := auth.ConnectionChange{Action: auth.ConnectionRemoved}
 	if existing != nil {
+		removed.Provider, removed.Name = string(existing.Provider()), existing.DisplayName()
 		logOrgSSOEvent(r.Context(), h.audit, h.logger, r, providerAuditEvent(audit.ActionSSOIdentityProviderDeleted, existing,
 			"Identity provider '"+existing.DisplayName()+"' deleted"))
 	} else {
 		logOrgSSOEvent(r.Context(), h.audit, h.logger, r, auditsvc.NewSuccessEvent(audit.ActionSSOIdentityProviderDeleted, audit.ResourceTypeIdentityProvider, id).
 			WithMessage("Identity provider deleted"))
 	}
+	tellOwners(r, h.changes, removed)
 
 	w.WriteHeader(http.StatusNoContent)
 }
