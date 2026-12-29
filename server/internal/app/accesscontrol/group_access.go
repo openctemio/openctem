@@ -323,6 +323,18 @@ type accessChange struct {
 	remove []*roledom.Role
 }
 
+// requireOffered refuses a change that adds a template which is no longer
+// offered. Such a template stays on a team that carries it and is new to no
+// other, a team being created included.
+func (ch accessChange) requireOffered() error {
+	for _, spec := range ch.add {
+		if err := requireOffered(spec.templateID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // diffAccess compares the wanted managed roles with the team's current roles.
 // It also returns how many roles were bound by hand.
 func diffAccess(want map[string]managedRoleSpec, current []*roledom.Role) (accessChange, int) {
@@ -466,12 +478,8 @@ func (s *GroupService) SetTeamAccess(ctx context.Context, in SetTeamAccessInput,
 		return nil, err
 	}
 	ch, handBound := diffAccess(want, current)
-	// A template that is no longer offered stays on a team that carries it and
-	// is new to no other.
-	for _, spec := range ch.add {
-		if err := requireOffered(spec.templateID); err != nil {
-			return nil, err
-		}
+	if err := ch.requireOffered(); err != nil {
+		return nil, err
 	}
 	if handBound+len(want) > groupdom.MaxRoleBindingsPerGroup {
 		return nil, groupdom.ErrTooManyBindings

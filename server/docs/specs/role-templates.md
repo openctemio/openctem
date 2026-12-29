@@ -86,6 +86,8 @@ The work ships in three parts. A pull request says which part it delivers.
   "Already carries" means what is stored when the request arrives: removing such a
   template in the form and adding it back before saving changes nothing and is
   accepted. Once a save without it is stored, it is new to the team again.
+  Creating a team with its access in one request is refused in the same way: no
+  template is carried yet, so every one is new.
 - **R11.** Creating a role with the `template_id` of a template that is not offered is
   refused in the same way.
 - **R12.** A role or team made from a template that is not offered reports
@@ -265,6 +267,7 @@ Each test is written first and fails without the change, for the reason given.
 | R8 | `pkg/domain/permission` `TestRoleTemplates_SensorOperatorPromisesNoRestart` | the description promises a restart |
 | R9 | `tests/unit` `TestRoleTemplate_NewVersionIsOfferedNotGiven` | there is no new version |
 | R10, R12 | `internal/infra/http/routes` `TestTeamAccess_RetiredPresetStaysAndIsNotNew` | the preset is accepted as new |
+| R10 | `internal/infra/http/routes` `TestCreateTeamWithAccess_RetiredTemplateIsRefused` | the team is created with it |
 | R11, R12 | `tests/unit` `TestRoleTemplate_RetiredTemplateStartsNoRole` | the role is created |
 | R10, R11 | `internal/infra/http/handler` `TestTemplateNotOffered_NamesTheReplacement` | there is no such answer |
 | R13, R14 | web `role-templates.test.tsx`, `team-access-panel.test.tsx`, `authz-reference.test.ts` | all 19 are listed, in English |

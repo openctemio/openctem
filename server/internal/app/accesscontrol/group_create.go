@@ -122,6 +122,9 @@ func (s *GroupService) newTeamRoles(ctx context.Context, g *groupdom.Group, a gr
 	if len(ch.add) == 0 {
 		return nil, false, nil
 	}
+	if err := ch.requireOffered(); err != nil {
+		return nil, false, err
+	}
 	privileged, err := s.authorizeAccessChange(ctx, g, a, ch)
 	if err != nil {
 		return nil, false, err
