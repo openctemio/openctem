@@ -5,4 +5,4 @@
 - To stop applications from reading one kind of data, untick the wide right first, then that kind.
 - Shorter connections are saved without the question about more access. An unset number of days counts as 90, in the comparison and in the question; it was taken as 0. Emptying the field, which means 90 days, now asks when connections lasted less.
 - The right to take work a person gives is translated.
-- Docs: `server/docs/architecture/mcp-authorization.md`
+- Docs: server/docs/architecture/mcp-authorization.md
