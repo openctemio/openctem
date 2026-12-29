@@ -92,6 +92,10 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 			        CASE WHEN g % 4 = 0 THEN '{"fixed_versions":["9.9"]}'::jsonb ELSE '{}'::jsonb END,
 			        CASE WHEN g % 6 = 3 THEN 'fixed' END, CASE WHEN g % 6 = 3 THEN 'covered_scan' END
 			 FROM generate_series(1, ` + strconv.Itoa(cveListBudgetFindings) + `) g`,
+			// A member who sees one asset in ten.
+			`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
+			 SELECT md5($1::text || 'member')::uuid, $1::uuid, md5($1::text || 'a' || g)::uuid, 'secondary'
+			 FROM generate_series(1, ` + strconv.Itoa(cveListBudgetAssets/10) + `) g`,
 			`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin)
 			 SELECT md5($1::text || 'ra' || g)::uuid, $1::uuid, 'manual:vl' || g, 'manual', 'vl', 'manual' FROM generate_series(1, 300) g`,
 			`INSERT INTO remediation_tasks (id, tenant_id, action_id, title, member_count, open_count)
@@ -152,7 +156,7 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if _, err := admin.ExecContext(ctx, `ANALYZE findings; ANALYZE assets; ANALYZE vulnerabilities; ANALYZE remediation_task_members`); err != nil {
+	if _, err := admin.ExecContext(ctx, `ANALYZE findings; ANALYZE assets; ANALYZE vulnerabilities; ANALYZE remediation_task_members; ANALYZE user_accessible_assets`); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
 	t.Logf("seeded %d findings in %v", cveListBudgetFindings, time.Since(start).Round(time.Millisecond))
@@ -228,13 +232,12 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 
 	// The catalog list of a member who sees one asset in ten: the check that
 	// the caller has a finding of a CVE must not run once per CVE.
-	member := shared.NewID()
-	if _, err := app.ExecContext(ctx, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
-		SELECT $2::uuid, $1::uuid, md5($1::text || 'a' || g)::uuid, 'secondary' FROM generate_series(1, $3::int) g`,
-		tenant.String(), member.String(), cveListBudgetAssets/10); err != nil {
+	var memberID string
+	if err := app.QueryRowContext(ctx, `SELECT md5($1::text || 'member')::uuid::text`, tenant.String()).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admin.ExecContext(ctx, `ANALYZE user_accessible_assets`); err != nil {
+	member, err := shared.IDFromString(memberID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	f := vulnerability.NewVulnerabilityFilter()
