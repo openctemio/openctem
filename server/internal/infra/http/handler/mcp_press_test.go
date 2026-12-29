@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
@@ -643,6 +645,46 @@ func TestPress_AnswerThatCannotBeKept(t *testing.T) {
 			}
 			if m := got.(map[string]any); m["outcome"] != c.status || m[argStatus] != "used" || m["result"] == nil {
 				t.Errorf("get_status: %v", m)
+			}
+		})
+	}
+}
+
+// The same without a confirmation: the application hears that the change was
+// made, so that it does not make it again. A tool that failed says so.
+func TestAtOnce_AnswerThatCannotBeGiven(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer any
+		err    error
+	}{
+		"not JSON":              {json.RawMessage("<html>"), nil},
+		"over the answer limit": {map[string]any{"text": strings.Repeat("x", mcpMaxResultBytes+1)}, nil},
+		"failed":                {nil, shared.ErrConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newAssignBench(t, "1")
+			b.h.policies = fakeAIPolicy{acts: map[string]string{string(aiact.GroupAssign): string(aiact.WayRun)}}
+			repo := &fakeAuditRepo{}
+			b.h.SetAuditService(auditapp.NewAuditService(repo, logger.NewNop()))
+			tool := b.h.toolNamed("assign_bench")
+			tool.carry = nil
+			ran := 0
+			tool.call = func(context.Context, string, json.RawMessage) (any, error) { ran++; return c.answer, c.err }
+			out, isErr := b.call(t, true, `{"to":"An"}`)
+			if ran != 1 || len(repo.logs) != 1 {
+				t.Fatalf("ran %d times, %d audit entries", ran, len(repo.logs))
+			}
+			if c.err != nil {
+				if !isErr || repo.logs[0].Result() != auditdom.ResultFailure {
+					t.Errorf("a failed one: %v, audited as %s", out, repo.logs[0].Result())
+				}
+				return
+			}
+			if next, _ := out[answerNext].(string); isErr || out[argStatus] != outcomeDone || !strings.Contains(next, "do not repeat") || out[fieldError] != nil {
+				t.Errorf("the application gets %v (error %v)", out, isErr)
+			}
+			if repo.logs[0].Result() != auditdom.ResultSuccess {
+				t.Errorf("audited as %s", repo.logs[0].Result())
 			}
 		})
 	}
