@@ -49,9 +49,8 @@ function draftOf(p: McpPolicy): PolicyDraft {
   }
 }
 
-/** How long connections last when no number of days is stored (0): the longest allowed. */
+/** The longest a connection may last, and how long it lasts when no number is set (0). */
 const MAX_DAYS = 90
-const effectiveDays = (stored: number) => stored || MAX_DAYS
 
 /** An empty scope list on the server means every scope, write scopes included. */
 export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'>): string[] {
@@ -139,8 +138,8 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
         'Members can sign a terminal in with a code typed into their browser.'
       )
     )
-  const days = effectiveDays(draft.refresh_days)
-  const wasDays = effectiveDays(was.refresh_days)
+  const days = draft.refresh_days || MAX_DAYS
+  const wasDays = policy.effective_refresh_days
   if (days > wasDays)
     widened.push(
       t('confirm.mcpPolicy.refresh', 'Connections last {days} days instead of {was}.', {
