@@ -209,8 +209,8 @@ internal/infra/postgres/finding_issue_link_repository.go:FindingIssueLinkReposit
 internal/infra/postgres/finding_issue_link_repository.go:FindingIssueLinkRepository.Unlink	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:carryAliasSightingSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:confirmVersionMatches	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_issue_link_repository.go:linkKeyHoldersSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:linkableSelect	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_issue_link_repository.go:loadHolders	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:makeIssueLink	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_kept_open.go:FindingRepository.KeptOpen	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_kept_open.go:closedDespiteKeptOpenSQL	a check of past closings: asset scope does not change what a rule closed
