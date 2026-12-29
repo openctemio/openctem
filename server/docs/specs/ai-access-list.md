@@ -35,7 +35,7 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 - **R6.** Service accounts and accounts of AI agents never hold one. Work of an API key or of an automatic job counts by its responsible person:
   the owner of the key, for the key of a service account the person accountable for it, the person behind the connected application, the owner of the automation (or who started it by hand), and for automatic triage who turned it on.
   Turning automatic triage on or widening it needs AI. Whoever can use AI and saves it takes it over, with everything it holds. Whoever cannot may only narrow it or turn it off, and it goes on counting by the person before.
-- **R6a.** The key of a service account works while the person accountable for it (who created the account) is an active member of the organization and holds an AI role there,
+- **R6a.** The key of a service account works only while the person accountable for it (who created the account) is an active member of the organization and holds an AI role there,
   read on every request. Without one it is refused with `AI_ACCESS_REQUIRED`, and the answer names the person responsible, not "you". Their role opens the door only: the key
   keeps its own scopes and sees the assets of the account. Another service account or a member of another organization never counts. The list never shows a service account.
 

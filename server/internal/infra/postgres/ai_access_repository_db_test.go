@@ -262,11 +262,11 @@ func TestAIAccess_ServiceAccountCountsByItsOwner_DB(t *testing.T) {
 
 	binh := f.person(f.tenant, "Binh")
 	f.set(aiaccess.Work, aiaccess.Person(binh))
-	agent := account(f.tenant, binh.String())
-	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, agent.String()) // an AI agent starts without a role
-	f.want(agent, aiaccess.Work, "the level is the owner's")
-	f.exec(`INSERT INTO ai_agents (user_id, tenant_id, attest_due_at) VALUES ($1, $2, now() + interval '1 day')`, agent.String(), f.tenant.String())
-	f.want(agent, aiaccess.None, "the account of an AI agent")
+	aiAgent := account(f.tenant, binh.String())
+	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, aiAgent.String()) // an AI agent starts without a role
+	f.want(aiAgent, aiaccess.Work, "the level is the owner's")
+	f.exec(`INSERT INTO ai_agents (user_id, tenant_id, attest_due_at) VALUES ($1, $2, now() + interval '1 day')`, aiAgent.String(), f.tenant.String())
+	f.want(aiAgent, aiaccess.None, "the account of an AI agent")
 }
 
 // All or none, and never across organizations.
