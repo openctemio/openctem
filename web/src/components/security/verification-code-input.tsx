@@ -146,6 +146,10 @@ export function VerificationCodeInput({
   // an IME may not end the composition before Enter or blur.
   const [composing, setComposing] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
+  // The complete code taken while an IME was still composing. The IME sends it
+  // again when it ends; by then the parent may have cleared a refused code,
+  // which must neither come back nor be sent twice.
+  const taken = useRef<string | null>(null)
 
   useEffect(() => {
     lastValue.current = value
@@ -158,6 +162,8 @@ export function VerificationCodeInput({
 
   const commit = (raw: string) => {
     const next = normalizeVerificationCode(raw, mode, length)
+    if (next === taken.current) return
+    taken.current = null
     const wasComplete = lastValue.current.length === length
     lastValue.current = next
     onChange(next)
@@ -192,18 +198,32 @@ export function VerificationCodeInput({
       value={shown}
       placeholder={mode === 'alphanumeric' ? placeholder : undefined}
       onChange={(e) => {
-        if (composing !== null) {
-          setComposing(e.target.value)
-          const full = normalizeVerificationCode(e.target.value, mode, length).length === length
-          if (mode === 'numeric' && full) commit(e.target.value)
+        const raw = e.target.value
+        if (composing === null) {
+          commit(raw)
           return
         }
-        commit(e.target.value)
+        const code = normalizeVerificationCode(raw, mode, length)
+        if (mode !== 'numeric' || code.length !== length) {
+          setComposing(raw)
+          return
+        }
+        // Complete: an IME may not end the composition before Enter or blur, so
+        // take it now and let the field follow `value` again.
+        setComposing(null)
+        commit(raw)
+        taken.current = code
       }}
-      onCompositionStart={(e) => setComposing(e.currentTarget.value)}
+      onCompositionStart={(e) => {
+        taken.current = null
+        setComposing(e.currentTarget.value)
+      }}
       onCompositionEnd={(e) => {
         setComposing(null)
         commit(e.currentTarget.value)
+      }}
+      onPaste={() => {
+        taken.current = null
       }}
       onFocus={() => {
         setFocused(true)

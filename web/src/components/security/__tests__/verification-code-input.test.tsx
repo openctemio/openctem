@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -167,6 +167,58 @@ describe('VerificationCodeInput', () => {
     fireEvent.compositionEnd(input, { target: { value: '123456' } })
     expect(onComplete).toHaveBeenCalledTimes(1)
     expect(onCode).toHaveBeenLastCalledWith('123456')
+  })
+
+  // A refused code is cleared by the parent while the composition is still
+  // open: the old digits must neither stay in the boxes nor be sent again.
+  it('drops a refused code an input method was still composing', () => {
+    const onComplete = vi.fn()
+    let refuse = () => {}
+    function Refusing() {
+      const [value, setValue] = useState('')
+      refuse = () => setValue('')
+      return (
+        <VerificationCodeInput
+          label="Code"
+          value={value}
+          onChange={setValue}
+          onComplete={onComplete}
+        />
+      )
+    }
+    const { container } = render(<Refusing />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    const cells = () =>
+      [...container.querySelectorAll('[data-slot=verification-code-cell]')]
+        .map((c) => c.textContent)
+        .join('')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '123456' } })
+    act(() => refuse())
+    expect(cells()).toBe('')
+    expect(input.value).toBe('')
+    // The input method finishes, or re-inserts what it held.
+    fireEvent.compositionEnd(input, { target: { value: '123456' } })
+    fireEvent.change(input, { target: { value: '123456' } })
+    expect(onComplete).toHaveBeenCalledTimes(1)
+    expect(cells()).toBe('')
+    // The next code goes through.
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '654321' } })
+    fireEvent.compositionEnd(input, { target: { value: '654321' } })
+    expect(onComplete.mock.calls).toEqual([['123456'], ['654321']])
+  })
+
+  it('sends a code corrected during composition once per complete value', () => {
+    const onComplete = vi.fn()
+    render(<Harness onComplete={onComplete} />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '123456' } })
+    fireEvent.change(input, { target: { value: '12345' } })
+    fireEvent.change(input, { target: { value: '123457' } })
+    fireEvent.compositionEnd(input, { target: { value: '123457' } })
+    expect(onComplete.mock.calls).toEqual([['123456'], ['123457']])
   })
 
   it('shows an error in a live region, marks the field invalid and focuses it', () => {
