@@ -6,6 +6,7 @@
  */
 import { toast } from 'sonner'
 import { exportToCsv, type ExportFieldConfig } from '@/hooks/use-csv-export'
+import { ASSET_CRITICALITY_LEVELS } from '@/lib/criticality'
 import { propertyLabel } from '@/features/asset-types/lib/property-schema'
 import type { TypeView } from '@/features/asset-types/lib/type-view'
 import { fetchAllAssets, type AssetSearchFilters } from '../hooks/use-assets'
@@ -39,7 +40,8 @@ export function inventoryExportFields(view: TypeView | null): ExportFieldConfig<
   return [...core, ...attributes]
 }
 
-const CRITICALITY_ORDER: string[] = ['low', 'medium', 'high', 'critical']
+/** Lowest first, as the API orders them; not rated stands before low. */
+const CRITICALITY_ORDER: string[] = [...ASSET_CRITICALITY_LEVELS].reverse()
 const EXPOSURE_ORDER: string[] = ['isolated', 'private', 'restricted', 'public']
 
 /** A time as a number, or undefined when it is not set. */
