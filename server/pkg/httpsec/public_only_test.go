@@ -80,6 +80,26 @@ func TestCheckPublicURL(t *testing.T) {
 		"https://[fd12:3456::1]/":            false,
 		"https://[::ffff:169.254.169.254]/":  false,
 		"https://idp.example.com/%zz":        false,
+
+		// Other spellings of an address, which a browser reads as one.
+		"https://127.1/":                false,
+		"https://127.1./":               false,
+		"https://2130706433/":           false,
+		"https://0x7f000001/":           false,
+		"https://0X7F.0.0.1/":           false,
+		"https://127.0.0.0x1/":          false,
+		"https://0177.0.0.1/":           false,
+		"https://10.1.2.3./":            false,
+		"https://\uff11\uff12\uff17.1/": false,
+		"https://[fe80::1%25eth0]/":     false,
+		"https://[2001:db8::1%25eth0]/": false,
+
+		// Digits elsewhere in a name are ordinary.
+		"https://login.365.example.com/":      true,
+		"https://10.1.2.3.example.com/":       true,
+		"https://0x7f.example.com/":           true,
+		"https://xn--bcher-kva.example.com./": true,
+		"https://[2606:4700::1111]/":          true,
 	} {
 		if err := CheckPublicURL(raw); (err == nil) != ok {
 			t.Errorf("CheckPublicURL(%q) = %v, want ok=%v", raw, err, ok)
@@ -177,4 +197,52 @@ func TestPublicOnlyClient_ProxyMayBePrivate(t *testing.T) {
 		t.Fatalf("tunnel through the private proxy refused: %v", err)
 	}
 	_ = c.Close()
+}
+
+// An address an organization entered counts apart: its failures are not the
+// platform's sign-in providers failing. It still takes the route of the
+// sign-in providers.
+func TestPublicOnlyClient_CountsApart(t *testing.T) {
+	identity := func() ClassStatus {
+		for _, s := range EgressStatus() {
+			if s.Class == ClassIdentity {
+				return s
+			}
+		}
+		t.Fatal("no figures for the sign-in providers")
+		return ClassStatus{}
+	}
+	withRoutes(t, nil)
+	before := identity()
+	c := newPublicOnlyClient(time.Second, guardedDialer{resolver: &tableResolver{}, dial: refuseDial(t)})
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://10.1.2.3/", nil)
+	if resp, err := c.Do(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a private address answered")
+	}
+	if after := identity(); after != before {
+		t.Errorf("the platform's figures moved: %+v, before %+v", after, before)
+	}
+	statusMu.Lock()
+	own := statusMap[ClassOrganizationIdentity]
+	statusMu.Unlock()
+	if own == nil || own.lastFail.IsZero() {
+		t.Error("the failure is not counted in a class of its own")
+	}
+}
+
+func TestOrganizationIdentity_TakesTheRouteOfSignInProviders(t *testing.T) {
+	r := mainProxy(t, "http://10.1.2.3:3128", func(s *RouteSettings) {
+		s.Default = RouteDirect
+		s.Routes = map[Class]string{ClassIdentity: "main"}
+	})
+	if got, want := r.routeFor(ClassOrganizationIdentity), r.routeFor(ClassIdentity); got == nil || got != want {
+		t.Errorf("route %v, want the one of the sign-in providers %v", got, want)
+	}
+	if !r.mayLookup(ClassOrganizationIdentity, "acme.okta.com") {
+		t.Error("a built-in sign-in service must stay one")
+	}
+	if ClassOrganizationIdentity.Valid() {
+		t.Error("it has no route setting of its own")
+	}
 }
