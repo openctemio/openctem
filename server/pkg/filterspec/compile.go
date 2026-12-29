@@ -233,6 +233,10 @@ func ScopeSQL(assetExpr string, scope *shared.DataScope, first int) (string, []a
 // from them. Being the assignee grants view of the assigned row, not of its
 // asset or the asset's other rows (docs/architecture/authorization-matrix.md,
 // "Data scope"). An empty assigneeExpr is ScopeSQL.
+//
+// AssigneeScopeSetSQL is a second copy of this rule, allowed only because
+// TestVulnerabilityCatalog_SameRowsAsTheVisibilityRule_DB compares the two:
+// change both together until they are one function again.
 func AssigneeScopeSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, first int) (string, []any) {
 	cond, args := ScopeSQL(assetExpr, scope, first)
 	if scope.Unrestricted || assigneeExpr == "" {
@@ -253,6 +257,10 @@ func AssigneeScopeSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, f
 // array is searched from its start for every finding, which takes seconds for
 // a person who sees thousands of assets. A read of few findings by an index
 // uses AssigneeScopeSQL.
+//
+// A second copy of one rule, allowed only because
+// TestVulnerabilityCatalog_SameRowsAsTheVisibilityRule_DB compares the two;
+// they are to become one function again.
 func AssigneeScopeSetSQL(assetExpr, assigneeExpr string, scope *shared.DataScope, first int) (string, []any) {
 	cond, args := ScopeSQL(assetExpr, scope, first)
 	if scope.Unrestricted || assigneeExpr == "" {
