@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -43,6 +44,12 @@ const OwnerRecoveryAfterBlock = 7 * 24 * time.Hour
 // within OwnerRecoveryAfterBlock of the platform blocking an owner, without a
 // second platform owner's approval of exactly this recovery.
 var ErrOwnerBlockedRecently = fmt.Errorf("%w: an owner of this organization was blocked less than 7 days ago", shared.ErrConflict)
+
+// OwnerRecoveryApproval checks a second platform owner's approval of creating
+// the owner with this address after the block at blockedAt, and holds it: until
+// release is called neither the approval nor whoever approved can change. ok is
+// false when it does not count; release is nil then, and with an error.
+type OwnerRecoveryApproval func(ctx context.Context, email string, blockedAt time.Time) (ok bool, release func(), err error)
 
 // AllSuspended is true when the organization has owners and none is active.
 func (p OwnerPresence) AllSuspended() bool { return p.Any && !p.Active }

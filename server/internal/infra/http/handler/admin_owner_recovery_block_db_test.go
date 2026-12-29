@@ -44,7 +44,14 @@ func TestAdminOwnerRecovery_AfterBlock_DB(t *testing.T) {
 	tenantRepo, userRepo, adminRepo := postgres.NewTenantRepository(pg), postgres.NewUserRepository(pg), postgres.NewAdminRepository(pg)
 	dir := postgres.NewPlatformUserDirectory(pg)
 	approvals := adminapproval.NewService(postgres.NewAdminApprovalRepository(pg), adminRepo, postgres.NewAuditLogRepository(pg), log)
-	approvals.SetOwnerSince(postgres.NewAdminApprovalRepository(pg).PlatformOwnerSinceBefore)
+	approvalRepo := postgres.NewAdminApprovalRepository(pg)
+	approvals.SetOwnerSince(approvalRepo.PlatformOwnerSinceBefore)
+	// insert is the last step of an approved recovery, on its own.
+	insert := func(m *tenantdom.Membership, approval shared.ID) error {
+		return tenantRepo.CreateApprovedOwnerMembership(ctx, m, func(ctx context.Context, email string, blockedAt time.Time) (bool, func(), error) {
+			return approvalRepo.HoldOwnerRecovery(ctx, approval, m.TenantID(), email, blockedAt)
+		})
+	}
 
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -105,6 +112,7 @@ func TestAdminOwnerRecovery_AfterBlock_DB(t *testing.T) {
 	recoverOwner := func(by *admin.AdminUser, org, email string, mail bool) answer {
 		t.Helper()
 		prov := tenant.NewUserProvisioningService(tenantRepo, userRepo, nil, firstOwnerTestMailer{deliverable: mail}, nil, log)
+		prov.SetOwnerRecoveryApprovals(approvalRepo.HoldOwnerRecovery)
 		h := NewAdminOrganizationHandler(postgres.NewAdminOrganizationRepository(pg), tenant.NewTenantService(tenantRepo, log), userRepo, validator.New(), log).
 			WithUserProvisioning(prov).WithStepUp(recoveryStepUp{}).WithApprovals(approvals)
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/admin/tenants/"+org+"/users",
@@ -218,7 +226,7 @@ func TestAdminOwnerRecovery_AfterBlock_DB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := tenantRepo.CreateApprovedOwnerMembership(ctx, m, id); !errors.Is(err, tenantdom.ErrOwnerBlockedRecently) {
+			if err := insert(m, id); !errors.Is(err, tenantdom.ErrOwnerBlockedRecently) {
 				t.Errorf("%s: insert with that approval: %v, want ErrOwnerBlockedRecently", when, err)
 			}
 			exec(`DELETE FROM users WHERE id = $1`, uid)
@@ -338,7 +346,7 @@ func TestAdminOwnerRecovery_AfterBlock_DB(t *testing.T) {
 		}
 		refused := func(when string, approval string) {
 			t.Helper()
-			if err := tenantRepo.CreateApprovedOwnerMembership(ctx, m, shared.MustIDFromString(approval)); !errors.Is(err, tenantdom.ErrOwnerBlockedRecently) {
+			if err := insert(m, shared.MustIDFromString(approval)); !errors.Is(err, tenantdom.ErrOwnerBlockedRecently) {
 				t.Errorf("%s: err = %v, want ErrOwnerBlockedRecently", when, err)
 			}
 		}
@@ -355,7 +363,7 @@ func TestAdminOwnerRecovery_AfterBlock_DB(t *testing.T) {
 		block(owner, true)
 		refused("blocked again after the approval was spent", id)
 		exec(`UPDATE users SET blocked_at = ($2::jsonb->>'blocked_at')::timestamptz WHERE id = $1`, owner.String(), target)
-		if err := tenantRepo.CreateApprovedOwnerMembership(ctx, m, shared.MustIDFromString(id)); err != nil {
+		if err := insert(m, shared.MustIDFromString(id)); err != nil {
 			t.Errorf("the right approval: %v", err)
 		}
 	})

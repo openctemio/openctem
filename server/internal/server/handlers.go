@@ -310,6 +310,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
 	adminApprovals.SetOwnerSince(adminApprovalRepo.PlatformOwnerSinceBefore)
+	if svc.UserProvisioning != nil {
+		svc.UserProvisioning.SetOwnerRecoveryApprovals(adminApprovalRepo.HoldOwnerRecovery)
+	}
 	if svc.PrivateDestinations != nil {
 		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
 	}

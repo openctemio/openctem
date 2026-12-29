@@ -80,35 +80,35 @@ func (r *TenantRepository) CreateFirstOwnerMembership(ctx context.Context, m *te
 
 // CreateApprovedOwnerMembership is CreateFirstOwnerMembership for a recovery a
 // second platform owner approved: a recent block of an owner does not refuse it
-// when approvalID, read under the same lock, is the spent approval of exactly
-// this organization, this new owner's address and this block.
-func (r *TenantRepository) CreateApprovedOwnerMembership(ctx context.Context, m *tenant.Membership, approvalID shared.ID) error {
-	return r.createOwnerMembership(ctx, m, true, &approvalID)
+// when approval, asked under the same lock, holds for this new owner's address
+// and this block. The approval stays held until the insert is committed or
+// rolled back. The app role may not read the console's approvals, so approval
+// runs on the console pool (AdminApprovalRepository.HoldOwnerRecovery).
+func (r *TenantRepository) CreateApprovedOwnerMembership(ctx context.Context, m *tenant.Membership, approval tenant.OwnerRecoveryApproval) error {
+	return r.createOwnerMembership(ctx, m, true, approval)
 }
 
-// ownerRecoveryApproved reads the approval in the insert's transaction. The
-// person who approved is another one than who asked, and is a platform owner since before the block.
-func ownerRecoveryApproved(ctx context.Context, tx *sql.Tx, m *tenant.Membership, blockedAt time.Time, approvalID shared.ID) (bool, error) {
+// holdOwnerRecovery asks approval about the new owner of m. It returns
+// tenant.ErrOwnerBlockedRecently when there is none, or it does not count.
+func holdOwnerRecovery(ctx context.Context, tx *sql.Tx, m *tenant.Membership, blockedAt time.Time, approval tenant.OwnerRecoveryApproval) (release func(), err error) {
+	if approval == nil {
+		return nil, tenant.ErrOwnerBlockedRecently
+	}
 	var email string
 	if err := tx.QueryRowContext(ctx, `SELECT email FROM users WHERE id = $1`, m.UserID().String()).Scan(&email); err != nil {
-		return false, fmt.Errorf("read new owner: %w", err)
+		return nil, fmt.Errorf("read new owner: %w", err)
 	}
-	var ok bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
-		SELECT 1 FROM admin_approvals ap
-		  JOIN admin_users dec ON dec.id = ap.decided_by
-		 WHERE ap.id = $1 AND ap.action = $2 AND ap.target = $3
-		   AND ap.decision = 'approved' AND ap.consumed_at IS NOT NULL AND ap.expires_at > now()
-		   AND ap.decided_by <> ap.requested_by
-		   AND `+platformOwnerSinceBefore("dec", "$4::timestamptz")+`)`,
-		approvalID.String(), string(admin.ApprovalOwnerRecovery),
-		admin.OwnerRecoveryTarget(m.TenantID(), email, blockedAt), blockedAt).Scan(&ok); err != nil {
-		return false, fmt.Errorf("check owner recovery approval: %w", err)
+	ok, release, err := approval(ctx, email, blockedAt)
+	if err != nil {
+		return nil, fmt.Errorf("check owner recovery approval: %w", err)
 	}
-	return ok, nil
+	if !ok {
+		return nil, tenant.ErrOwnerBlockedRecently
+	}
+	return release, nil
 }
 
-func (r *TenantRepository) createOwnerMembership(ctx context.Context, m *tenant.Membership, recovery bool, approvalID *shared.ID) (err error) {
+func (r *TenantRepository) createOwnerMembership(ctx context.Context, m *tenant.Membership, recovery bool, approval tenant.OwnerRecoveryApproval) (err error) {
 	if !m.IsOwner() {
 		return fmt.Errorf("%w: first-owner membership must have the owner role", shared.ErrValidation)
 	}
@@ -132,14 +132,10 @@ func (r *TenantRepository) createOwnerMembership(ctx context.Context, m *tenant.
 		return err
 	}
 	refusal := presence.Refusal(recovery)
-	if approvalID != nil && errors.Is(refusal, tenant.ErrOwnerBlockedRecently) {
-		approved, aerr := ownerRecoveryApproved(ctx, tx, m, *presence.BlockedAt, *approvalID)
-		if aerr != nil {
-			err = aerr
-			return err
-		}
-		if approved {
-			refusal = nil
+	if errors.Is(refusal, tenant.ErrOwnerBlockedRecently) {
+		var release func()
+		if release, refusal = holdOwnerRecovery(ctx, tx, m, *presence.BlockedAt, approval); release != nil {
+			defer release() // after the commit, or before the rollback
 		}
 	}
 	if refusal != nil {

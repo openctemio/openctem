@@ -62,8 +62,9 @@ type FirstOwnerStore interface {
 	// recovery: when an active owner exists).
 	CreateFirstOwnerMembership(ctx context.Context, m *tenantdom.Membership, recovery bool) error
 	// CreateApprovedOwnerMembership is CreateFirstOwnerMembership for a recovery
-	// that a second platform owner approved; the approval is read under the lock.
-	CreateApprovedOwnerMembership(ctx context.Context, m *tenantdom.Membership, approvalID shared.ID) error
+	// that a second platform owner approved; the approval is asked under the lock
+	// and held until the insert is committed.
+	CreateApprovedOwnerMembership(ctx context.Context, m *tenantdom.Membership, approval tenantdom.OwnerRecoveryApproval) error
 	// AnotherMemberUsedAccount reports whether anybody but userID ever used
 	// their account as a member of the organization.
 	AnotherMemberUsedAccount(ctx context.Context, tenantID, userID shared.ID) (bool, error)
@@ -133,6 +134,27 @@ func (s *UserProvisioningService) RecoverOwnerApproved(ctx context.Context, tena
 	return s.createOwner(ctx, tenantIDStr, email, name, actx, true, &approvalID)
 }
 
+// HoldOwnerRecoveryFunc checks and holds the approval of an owner recovery
+// (tenantdom.OwnerRecoveryApproval) by its id.
+type HoldOwnerRecoveryFunc func(ctx context.Context, approvalID, tenantID shared.ID, email string, blockedAt time.Time) (ok bool, release func(), err error)
+
+// SetOwnerRecoveryApprovals wires the console's approvals. Without it no
+// approval counts and RecoverOwnerApproved is refused.
+func (s *UserProvisioningService) SetOwnerRecoveryApprovals(f HoldOwnerRecoveryFunc) {
+	s.holdRecovery = f
+}
+
+// recoveryApproval is approval id for a recovery of tenantID, or nil, which
+// counts as none.
+func (s *UserProvisioningService) recoveryApproval(id, tenantID shared.ID) tenantdom.OwnerRecoveryApproval {
+	if s.holdRecovery == nil {
+		return nil
+	}
+	return func(ctx context.Context, email string, blockedAt time.Time) (bool, func(), error) {
+		return s.holdRecovery(ctx, id, tenantID, email, blockedAt)
+	}
+}
+
 // OwnerRecoveryApprovalFor returns when the platform blocked an owner of the
 // organization, when that makes an owner recovery now need a second platform
 // owner; nil when it needs none.
@@ -194,7 +216,7 @@ func (s *UserProvisioningService) createOwner(ctx context.Context, tenantIDStr, 
 	membership, err := tenantdom.NewOwnerMembership(u.ID(), tenantID)
 	if err == nil {
 		if approvalID != nil {
-			err = store.CreateApprovedOwnerMembership(ctx, membership, *approvalID)
+			err = store.CreateApprovedOwnerMembership(ctx, membership, s.recoveryApproval(*approvalID, tenantID))
 		} else {
 			err = store.CreateFirstOwnerMembership(ctx, membership, recovery)
 		}
