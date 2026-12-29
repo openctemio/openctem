@@ -52,9 +52,9 @@ func connectionStates() map[string]func(*refusalFixture) {
 	}
 }
 
-func (f *refusalFixture) start() *httptest.ResponseRecorder {
+func (f *refusalFixture) start(t *testing.T) *httptest.ResponseRecorder {
 	q := url.Values{"org": {"acme"}, "redirect_uri": {refusalRedirect}}
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/entra_id/authorize?"+q.Encode(), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/auth/sso/entra_id/authorize?"+q.Encode(), nil)
 	req.SetPathValue("provider", "entra_id")
 	rec := httptest.NewRecorder()
 	f.h.Authorize(rec, req)
@@ -85,11 +85,11 @@ func TestSSOConnectionRefusal_SameAnswerAtTheStart(t *testing.T) {
 	var first *httptest.ResponseRecorder
 	for name, state := range connectionStates() {
 		f := newRefusalFixture()
-		if rec := f.start(); rec.Code != http.StatusOK {
+		if rec := f.start(t); rec.Code != http.StatusOK {
 			t.Fatalf("a connection that is on answered %d %s", rec.Code, rec.Body)
 		}
 		state(f)
-		assertNotConfigured(t, name, f.start(), &first)
+		assertNotConfigured(t, name, f.start(t), &first)
 	}
 }
 
@@ -97,7 +97,7 @@ func TestSSOConnectionRefusal_SameAnswerAtTheStart(t *testing.T) {
 func TestSSOProviderList_SaysTheSecretCannotBeRead(t *testing.T) {
 	f := newRefusalFixture()
 	unreadable := func() any {
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, f.org.ID().String()))
 		rec := httptest.NewRecorder()
 		f.h.ListProviders(rec, req)
@@ -134,14 +134,14 @@ func TestSSOConnectionRefusal_SameAnswerAtTheCallback(t *testing.T) {
 			State          string `json:"state"`
 			BrowserBinding string `json:"browser_binding"`
 		}
-		if err := json.Unmarshal(f.start().Body.Bytes(), &started); err != nil || started.State == "" {
+		if err := json.Unmarshal(f.start(t).Body.Bytes(), &started); err != nil || started.State == "" {
 			t.Fatalf("start: %v %+v", err, started)
 		}
 		state(f)
 		in, _ := json.Marshal(map[string]string{
 			"code": "c", "state": started.State, "redirect_uri": refusalRedirect, "browser_binding": started.BrowserBinding,
 		})
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/sso/entra_id/callback", strings.NewReader(string(in)))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/sso/entra_id/callback", strings.NewReader(string(in)))
 		req.SetPathValue("provider", "entra_id")
 		rec := httptest.NewRecorder()
 		f.h.Callback(rec, req)
