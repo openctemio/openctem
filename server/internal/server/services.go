@@ -1960,7 +1960,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// the underlying chains are cached per tenant by the surface service.
 	var reachOracle *reachabilityOracle
 	if s.AttackSurface != nil {
-		reachOracle = newReachabilityOracle(s.AttackSurface, time.Minute)
+		reachOracle = newReachabilityOracle(s.AttackSurface, time.Minute, log)
 		s.PriorityClassification.SetReachabilityOracle(reachOracle)
 	}
 

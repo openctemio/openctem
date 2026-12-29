@@ -1666,10 +1666,23 @@ const openIDsByAssetAfterSQL = `
 // row that changes class or closes moves no other row between its pages.
 // Security: Requires tenantID to prevent cross-tenant data access.
 func (r *FindingRepository) ListOpenByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, limit int) ([]*vulnerability.Finding, error) {
-	ids := fmt.Sprintf(openIDsByAssetAfterSQL, vulnerability.OpenStatusSQL("status"))
+	return r.listByAssetAfter(ctx, vulnerability.OpenStatusSQL("status"), tenantID.String(), assetID.String(), after.String(), limit)
+}
+
+// ListUnrankedByAssetAfter is ListOpenByAssetAfter without the findings whose
+// priority version is model or newer.
+// Security: Requires tenantID to prevent cross-tenant data access.
+func (r *FindingRepository) ListUnrankedByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, model int64, limit int) ([]*vulnerability.Finding, error) {
+	return r.listByAssetAfter(ctx, vulnerability.OpenStatusSQL("status")+` AND (priority_version IS NULL OR priority_version < $5)`,
+		tenantID.String(), assetID.String(), after.String(), limit, model)
+}
+
+// listByAssetAfter reads one page of an asset's findings that match cond.
+// args: tenant, asset, after, limit, then what cond uses.
+func (r *FindingRepository) listByAssetAfter(ctx context.Context, cond string, args ...any) ([]*vulnerability.Finding, error) {
+	ids := fmt.Sprintf(openIDsByAssetAfterSQL, cond)
 	rows, err := r.db.QueryContext(ctx,
-		r.selectQuery()+` WHERE findings.tenant_id = $1 AND findings.id IN (`+ids+`) ORDER BY findings.id`,
-		tenantID.String(), assetID.String(), after.String(), limit)
+		r.selectQuery()+` WHERE findings.tenant_id = $1 AND findings.id IN (`+ids+`) ORDER BY findings.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list open findings of an asset: %w", err)
 	}
