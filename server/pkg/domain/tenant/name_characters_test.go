@@ -33,7 +33,13 @@ var hiddenNames = map[string]string{
 	"joiner at the end":             "شرکت\u200c",
 	"joiner between two scripts":    "شرکت\u200cAcme",
 	"two joiners":                   "نمونه\u200c\u200cها",
-	"joiner in an emoji":            "Lab \U0001f469\u200d\U0001f52c",
+	"joiner beside one emoji":       "Lab \U0001f52c\u200dAcme",
+	"joiner behind an emoji":        "Lab \U0001f52c\u200d",
+	"non-joiner between emoji":      "\U0001f469\u200c\U0001f52c",
+	"two selectors on an emoji":     "Lab \u2764\ufe0f\ufe0f",
+	"selector on a letter":          "Acme\ufe0f",
+	"selector on a digit":           "Acme 1\ufe0f",
+	"other selector on an emoji":    "Lab \u2764\ufe00",
 	"Mongolian selector on another": "Acme\u180b",
 	"two Mongolian selectors":       "ᠯ\u180b\u180b",
 	"only a filler":                 "\u3164",
@@ -53,7 +59,9 @@ func TestOrganizationName_RefusesCharactersNobodySees(t *testing.T) {
 	}
 	// Letters that need a joiner, accents typed apart, emoji and right-to-left names are fine.
 	for _, name := range []string{"Công ty Nguyễn", "Nguye\u0302\u0303n", "שׁלום", "חברה", "Lab \U0001f52c", "Acme  Corp",
-		"شرکت نمونه\u200cها", "نمونهٔ\u200cها", "श्री क्\u200dष", "ශ්\u200dරී", "ᠮᠣᠩᠭᠣᠯ\u180b"} {
+		"شرکت نمونه\u200cها", "نمونهٔ\u200cها", "श्री क्\u200dष", "ශ්\u200dරී", "ᠮᠣᠩᠭᠣᠯ\u180b",
+		"Lab \U0001f469\u200d\U0001f52c", "Lab \U0001f469\U0001f3fd\u200d\U0001f52c", "\u2764\ufe0f Acme", "\u2764\ufe0e Acme",
+		"\u2764\ufe0f\u200d\U0001f525", "Acme 1\ufe0f\u20e3"} {
 		if _, err := NewTenant(name, "acme", "someone"); err != nil {
 			t.Errorf("%q: %v", name, err)
 		}
