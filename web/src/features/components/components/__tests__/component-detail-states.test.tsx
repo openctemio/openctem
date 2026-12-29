@@ -10,6 +10,7 @@ globalThis.ResizeObserver ??= class {
 
 type R = Record<string, unknown>
 const s: {
+  detail: R
   versions: R
   usages: R
   vulns: R
@@ -17,7 +18,16 @@ const s: {
   graph: R
   usageCalls: R[]
   vulnCalls: R[]
-} = { versions: {}, usages: {}, vulns: {}, paths: {}, graph: {}, usageCalls: [], vulnCalls: [] }
+} = {
+  detail: {},
+  versions: {},
+  usages: {},
+  vulns: {},
+  paths: {},
+  graph: {},
+  usageCalls: [],
+  vulnCalls: [],
+}
 const mutate = vi.fn()
 
 const pkg = {
@@ -65,7 +75,7 @@ const vuln = (over: R) => ({
 })
 
 vi.mock('../../api/hooks', () => ({
-  useComponent: () => ({ data: pkg, error: undefined, isLoading: false }),
+  useComponent: () => ({ data: pkg, error: undefined, isLoading: false, mutate, ...s.detail }),
   useComponentVersions: () => ({
     versions: [],
     error: undefined,
@@ -101,6 +111,7 @@ vi.mock('../dependency-graph', () => ({ DependencyGraphView: () => <div>graph</d
 import { ComponentDetailView } from '../component-detail-view'
 
 beforeEach(() => {
+  s.detail = {}
   s.versions = {}
   s.usages = {}
   s.vulns = {}
@@ -113,6 +124,18 @@ beforeEach(() => {
 })
 
 describe('component detail states', () => {
+  it('offers a retry and the way back when the package cannot be read', async () => {
+    s.detail = { data: undefined, error: new Error('boom') }
+    render(<ComponentDetailView id="p1" />)
+    expect(screen.getByText(/couldn't load the component/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All components' })).toHaveAttribute(
+      'href',
+      '/components'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(mutate).toHaveBeenCalled()
+  })
+
   // UX-068: the breadcrumb ends with the package's name, not "Details".
   it('names the package in the breadcrumb', () => {
     render(<ComponentDetailView id="p1" />)

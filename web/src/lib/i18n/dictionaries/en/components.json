@@ -49,7 +49,7 @@
   "components.detail.copy": "Copy the package URL",
   "components.detail.copyFailed": "Could not copy",
   "components.detail.latest": "Latest version",
-  "components.detail.loadError": "Could not load the component",
+  "components.detail.loadError": "the component",
   "components.detail.notFound": "Component not found",
   "components.detail.notFoundHint": "No asset you can see uses this package.",
   "components.detail.private": "In your inventory",

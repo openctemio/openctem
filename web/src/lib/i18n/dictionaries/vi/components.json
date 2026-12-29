@@ -49,7 +49,7 @@
   "components.detail.copy": "Sao chép địa chỉ gói (purl)",
   "components.detail.copyFailed": "Không sao chép được",
   "components.detail.latest": "Phiên bản mới nhất",
-  "components.detail.loadError": "Không tải được thành phần",
+  "components.detail.loadError": "gói này",
   "components.detail.notFound": "Không tìm thấy thành phần",
   "components.detail.notFoundHint": "Không tài sản nào bạn xem được dùng gói này.",
   "components.detail.private": "Có trong kho của bạn",

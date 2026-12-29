@@ -97,7 +97,7 @@ type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
 export function ComponentDetailView({ id }: { id: string }) {
   const { t } = useTranslation()
-  const { data: pkg, error, isLoading } = useComponent(id)
+  const { data: pkg, error, isLoading, mutate } = useComponent(id)
   // The trail ends with the package's name, not "Details".
   useBreadcrumbTitle(pkg?.name)
   const [tabParam, setTabParam] = useUrlFilter('tab', 'versions')
@@ -140,10 +140,19 @@ export function ComponentDetailView({ id }: { id: string }) {
             }
           />
         ) : (
-          <ErrorState
-            title={t('components.detail.loadError', 'Could not load the component')}
-            error={error}
-          />
+          <div className="space-y-4">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/components">
+                <ArrowLeft aria-hidden />
+                {t('components.detail.back', 'All components')}
+              </Link>
+            </Button>
+            <ErrorState
+              title={t('components.detail.loadError', 'the component')}
+              error={error}
+              onRetry={() => void mutate()}
+            />
+          </div>
         )}
       </Main>
     )
