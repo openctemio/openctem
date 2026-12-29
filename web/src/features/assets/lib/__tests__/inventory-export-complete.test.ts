@@ -3,6 +3,8 @@
  * numbers and totals stop at 10,000, so a walk by page number ended there
  * without a word.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getMock = vi.hoisted(() => vi.fn())
@@ -18,7 +20,8 @@ vi.mock('sonner', () => ({
   },
 }))
 
-import { exportInventory, sortLikeList } from '../inventory-export'
+import { exportInventory, SORT_VALUE, sortLikeList } from '../inventory-export'
+import { SORT_FIELDS } from '../inventory-url'
 import { exportFailedText } from '@/features/shared/lib/export-result'
 import type { Asset } from '../../types'
 
@@ -116,16 +119,62 @@ describe('exportInventory', () => {
   })
 })
 
+/** The sortable fields of the list, as the API declares them. */
+function apiSortFields(): string[] {
+  const src = readFileSync(
+    resolve(__dirname, '../../../../../../server/pkg/domain/assetlist/fields.go'),
+    'utf8'
+  )
+  const constant = (v: string) =>
+    v.startsWith('"')
+      ? v.slice(1, -1)
+      : (src.match(new RegExp(`\\b${v}\\s*= "([a-z_]+)"`))?.[1] ?? v)
+  const found: string[] = []
+  // `case "a", "b":` ... `nf.Sortable = true`
+  for (const [, names, body] of src.matchAll(/^\t\tcase (.+):\n((?:\t{3}.*\n|\n)+)/gm))
+    if (body.includes('nf.Sortable = true')) found.push(...names.split(', ').map(constant))
+  // `filterspec.Field{Name: "a", ... Sortable: true`
+  for (const field of src.split('filterspec.Field{Name: ').slice(1))
+    if (/\bSortable: true/.test(field)) found.push(constant(field.slice(0, field.indexOf(','))))
+  return found.sort()
+}
+
 describe('sortLikeList', () => {
   const row = (name: string, riskScore: number, criticality: string) =>
-    ({ name, riskScore, criticality }) as Asset
+    ({ id: name, name, riskScore, criticality }) as Asset
   const rows = [row('b', 5, 'low'), row('c', 9, 'critical'), row('a', 5, 'high')]
-  const names = (sort?: string) => sortLikeList(rows, sort).map((r) => r.name)
+  const names = (sort?: string, of = rows) => sortLikeList(of, sort).map((r) => r.name)
 
   it('orders the file as the list on screen', () => {
     expect(names('-risk_score,name')).toEqual(['c', 'a', 'b'])
     expect(names('-criticality')).toEqual(['c', 'a', 'b'])
     expect(names('name')).toEqual(['a', 'b', 'c'])
-    expect(names()).toEqual(['b', 'c', 'a'])
+  })
+
+  it('knows every field the API sorts assets by, and every column that sorts', () => {
+    const fields = apiSortFields()
+    expect(fields).toEqual(expect.arrayContaining(['id', 'name', 'finding_count', 'provider']))
+    expect(Object.keys(SORT_VALUE).sort()).toEqual(fields)
+    expect(fields).toEqual(expect.arrayContaining(Object.values(SORT_FIELDS)))
+  })
+
+  it('puts upper case and accented names where a language does, not after z', () => {
+    const of = ['z', 'đèn', 'Web', 'e', 'an', 'ấn', 'app'].map((n) => row(n, 0, 'low'))
+    expect(names('name', of)).toEqual(['an', 'ấn', 'app', 'đèn', 'e', 'Web', 'z'])
+  })
+
+  it('orders equal rows by id, as the list does, whatever the direction', () => {
+    const of = [row('3', 5, 'low'), row('1', 5, 'low'), row('2', 5, 'low')]
+    expect(names('risk_score', of)).toEqual(['1', '2', '3'])
+    expect(names('-risk_score', of)).toEqual(['1', '2', '3'])
+  })
+
+  it('puts a row without a value where the list does', () => {
+    const at = (name: string, provider?: string, lastSyncedAt?: string) =>
+      ({ id: name, name, provider, lastSyncedAt }) as Asset
+    const of = [at('none'), at('one', 'aws', '2026-01-01T00:00:00Z')]
+    expect(names('provider', of)).toEqual(['one', 'none'])
+    expect(names('-provider', of)).toEqual(['none', 'one'])
+    expect(names('-last_synced', of)).toEqual(['one', 'none'])
   })
 })

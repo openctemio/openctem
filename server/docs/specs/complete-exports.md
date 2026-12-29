@@ -16,7 +16,10 @@ file ended there, and nothing said so.
   (`assets-first-50000-...csv`). A list of exactly that length claims nothing.
 - **R4.** When a page cannot be read, no file is saved. The message says at which row of how
   many it stopped; a total that stopped counting reads "10,000+".
-- **R5.** The rows keep the order of the list on screen.
+- **R5.** The rows are sorted by the same fields and directions as the list on screen, equal rows
+  by id. The browser sorts them, because they are read by id (R2). Text follows the rules of a
+  language, as the database does, but its exact rules depend on how the database was set up: names
+  with upper case, accents or punctuation may stand a little differently from the list.
 
 ## Out of scope
 

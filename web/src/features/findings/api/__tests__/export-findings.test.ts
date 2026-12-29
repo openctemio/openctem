@@ -5,6 +5,16 @@ import { ApiClientError } from '@/lib/api/error-handler'
 
 const fetchMock = vi.fn()
 
+// jsdom's Blob has no text(), which every browser has.
+Blob.prototype.text ??= function (this: Blob) {
+  return new Promise((done, failed) => {
+    const reader = new FileReader()
+    reader.onload = () => done(String(reader.result))
+    reader.onerror = () => failed(reader.error)
+    reader.readAsText(this)
+  })
+}
+
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   URL.createObjectURL = vi.fn(() => 'blob:x')
