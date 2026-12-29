@@ -636,6 +636,13 @@ identity was verified. An organization runs its own identity provider, so any
 difference would tell it which addresses have an account here. The reason is in
 the server log.
 
+**Admission in one step** (`internal/app/auth/federated_admission.go`). Whether a
+person gets in is decided before anything is stored. The account, the link and the
+membership are then stored in one transaction
+(`postgres.TenantRepository.Admit`), after the seat check. A person who is refused
+is not linked, and no free seat leaves no account behind. When another sign-in of
+the same person was first, the decision is made once more on what is stored.
+
 The person links the organization's sign-in from their own account instead
 (`internal/app/auth/sso_link.go`, Account > Security, "Organization sign-in").
 This is how an organization's first owner, created by local sign-up, gets

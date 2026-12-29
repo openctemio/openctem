@@ -333,14 +333,13 @@ func (r *TenantRepository) CreateMembership(ctx context.Context, m *tenant.Membe
 	return insertMembership(ctx, r.db, m)
 }
 
-// membershipExecer runs the membership inserts on the pool or in a
-// transaction.
-type membershipExecer interface {
+// rowExecer runs an insert on the pool or in a transaction.
+type rowExecer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // insertMembership inserts the membership row and its system role.
-func insertMembership(ctx context.Context, db membershipExecer, m *tenant.Membership) error {
+func insertMembership(ctx context.Context, db rowExecer, m *tenant.Membership) error {
 	// Insert into tenant_members with role. The offboarded tombstone of a
 	// person who left is reused for a re-join (member lifecycle): it is
 	// re-activated with the new id, role and inviter, and starts from zero

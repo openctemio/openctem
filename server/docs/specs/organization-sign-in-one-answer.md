@@ -36,6 +36,11 @@ Solved when every such refusal is one answer that tells the person how to go on.
   account, a domain the provider's settings exclude, an address the provider did
   not verify, a response that is not valid. "Known limits" says where the first
   three tell an account from no account.
+- **R7.** The organization's own rules are read before anything is stored. A person
+  it does not let in is not linked, whatever kind of account they have.
+- **R8.** The account, the link and the membership of an admitted person are stored
+  together or not at all. No free seat leaves no account behind, and the same person
+  gets in once a seat is free.
 
 ## Acceptance scenarios
 
@@ -48,6 +53,14 @@ Solved when every such refusal is one answer that tells the person how to go on.
 4. **Other failures** (R6): waiting for approval, an invalid token and a database
    failure keep their own answer.
 5. **The linked person** signs in as before.
+6. **Refused, nothing stored** (R7): given an invited person of another
+   organization and automatic admission off, when they are refused, then no link
+   exists.
+7. **No free seat** (R8): given a full organization, when an unknown person signs
+   in, then no account, link or membership exists; after a seat is free the same
+   sign-in works.
+8. **Twice at once** (R8): given an unknown person, when they sign in twice at the
+   same moment, then both work and there is one account, one link, one membership.
 
 ## Known limits
 
@@ -86,8 +99,10 @@ organization. "Refused" is the one answer of R1.
   time would hide nothing between them. Within one of them, a new account and an
   invited one take different reads. That can show an unused invitation, again only
   for an address on a proved domain.
-- **No free seat** leaves the account that was just made for an unknown address,
-  without a membership, as before this change.
+- **Accounts from before.** An account that an earlier version left without a
+  membership, because there was no free seat, stays. With OpenID Connect the person
+  is admitted at the next sign-in with a free seat. With SAML an administrator adds
+  or invites them.
 
 ## Permissions and isolation
 
@@ -126,3 +141,4 @@ Texts in R2. No new page and no setting.
 | R4, R6 | `internal/app/auth` `TestFederatedRefusal_KeepsOtherFailures` |
 | Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |
+| R7, R8 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_DB` |
