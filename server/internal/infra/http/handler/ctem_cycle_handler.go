@@ -785,13 +785,13 @@ func (h *CTEMCycleHandler) ListProfiles(w http.ResponseWriter, r *http.Request) 
 
 	items := make([]AttackerProfileResponse, 0)
 	for rows.Next() {
-		p, err := scanAttackerProfile(rows)
+		rec, err := postgres.ScanAttackerProfile(rows)
 		if err != nil {
 			h.logger.Error("ctem cycle profile scan", "error", err)
 			apierror.InternalServerError("internal error").WriteJSON(w)
 			return
 		}
-		items = append(items, p)
+		items = append(items, attackerProfileResponse(rec))
 	}
 	if err := rows.Err(); err != nil {
 		h.logger.Error("ctem cycle profile rows", "error", err)

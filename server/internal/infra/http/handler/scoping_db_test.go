@@ -244,7 +244,7 @@ func TestCTEMCycleHandler_ListAndUnlinkProfiles(t *testing.T) {
 	foreign := mustID(ctx, t, db, `INSERT INTO attacker_profiles (tenant_id, name, profile_type) VALUES ($1,'Foreign','custom') RETURNING id`, otherTenant)
 
 	h := NewCTEMCycleHandler(db, nil, logger.NewNop())
-	ap := NewAttackerProfileHandler(db, logger.NewNop())
+	ap := NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(&postgres.DB{DB: db}), logger.NewNop())
 
 	// Link through the existing endpoint: the foreign profile is ignored.
 	{
