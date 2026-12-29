@@ -131,7 +131,8 @@ export function SettingsSidebarNav() {
           label: chunk.label,
           items: chunk.items.map((item) => ({
             key: item.id,
-            title: item.label,
+            // Under its group's name a page needs only the short one.
+            title: folds ? item.menuLabel : item.label,
             url: item.url,
             icon: item.icon,
             badge: item.badge ? t('settings.badge.soon', 'Soon') : undefined,

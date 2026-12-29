@@ -32,6 +32,7 @@ vi.mock('@/hooks/use-settings-nav', async () => {
             .map((i) => ({
               ...i,
               label: i.title,
+              menuLabel: i.menuTitle ?? i.title,
               desc: i.description,
               groupLabel: g.title,
               groupTitle: g.title,
@@ -88,7 +89,7 @@ describe('the settings menu', () => {
     at('/settings/mcp')
     render(tree())
     expect(openGroups()).toEqual(['AI'])
-    expect(screen.getByRole('link', { name: 'Outside AI apps (MCP)' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Outside apps (MCP)' })).toHaveAttribute(
       'aria-current',
       'page'
     )
@@ -111,7 +112,7 @@ describe('the settings menu', () => {
     await user.click(group('Integrations'))
     at('/settings/members')
     rerender(tree())
-    expect(openGroups()).toEqual(['People and access'])
+    expect(openGroups()).toEqual(['People'])
   })
 
   it('works from the keyboard: Enter and Space open a group, its pages come next', async () => {
@@ -121,7 +122,7 @@ describe('the settings menu', () => {
     await user.keyboard('{Enter}')
     expect(openGroups()).toEqual(['Scanning'])
     await user.tab()
-    expect(screen.getByRole('link', { name: 'Scope policy' })).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'Scope' })).toHaveFocus()
     group('Integrations').focus()
     await user.keyboard(' ')
     expect(openGroups()).toEqual(['Integrations'])
@@ -159,7 +160,7 @@ describe('the settings menu', () => {
     render(tree())
     expect(screen.queryAllByRole('button', { expanded: false })).toEqual([])
     expect(screen.getByRole('link', { name: 'Membership' })).toBeVisible()
-    expect(screen.getByText('You in this organization')).toBeVisible()
+    expect(screen.getByText('You')).toBeVisible()
   })
 
   it('search finds a page in a closed group and says what it is for', async () => {
@@ -201,7 +202,7 @@ describe('the look of the folding menu', () => {
   it('indents the pages of the open group under a guide line, without icons', () => {
     at('/settings/mcp')
     render(tree())
-    const link = screen.getByRole('link', { name: 'Outside AI apps (MCP)' })
+    const link = screen.getByRole('link', { name: 'Outside apps (MCP)' })
     expect(link).toHaveAttribute('data-slot', 'sidebar-menu-sub-button')
     expect(link.closest('[data-slot="sidebar-menu-sub"]')).not.toBeNull()
     expect(link.querySelector('svg')).toBeNull()
@@ -269,6 +270,35 @@ describe('the look of the folding menu', () => {
     const short = render(tree())
     expect(screen.getByRole('link', { name: 'Membership' }).querySelector('svg')).not.toBeNull()
     plain(short.container)
+  })
+})
+
+describe('short names', () => {
+  it('names a page without the noun its open group gives, in a list named by the group', () => {
+    at('/settings/ai')
+    render(tree())
+    const list = screen.getByRole('list', { name: 'AI' })
+    expect(within(list).getByRole('link', { name: 'General' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(within(list).getByRole('link', { name: 'Who can use' })).toBeVisible()
+    expect(within(list).queryByRole('link', { name: 'Who can use AI' })).toBeNull()
+  })
+
+  it('keeps the full name in search, in a short menu and on the icon rail', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(tree())
+    await user.type(screen.getByRole('searchbox'), 'who can use')
+    expect(screen.getByRole('link', { name: /^Who can use AI/ })).toBeVisible()
+    unmount()
+    const rail = render(tree(false))
+    expect(screen.getByRole('link', { name: 'Who can use AI' })).toBeInTheDocument()
+    rail.unmount()
+    access.permissions = []
+    at('/settings/me')
+    render(tree())
+    expect(screen.getByRole('link', { name: 'My connected AI apps' })).toBeVisible()
   })
 })
 

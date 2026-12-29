@@ -165,6 +165,7 @@ export function GroupedNav({ sections, activeUrl }: GroupedNavProps) {
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton
+                      id={`${id}-${i}-name`}
                       type="button"
                       aria-expanded={fold.open}
                       aria-controls={`${id}-${i}`}
@@ -181,7 +182,11 @@ export function GroupedNav({ sections, activeUrl }: GroupedNavProps) {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
-                <SidebarMenuSub id={`${id}-${i}`} hidden={!fold.open}>
+                <SidebarMenuSub
+                  id={`${id}-${i}`}
+                  aria-labelledby={`${id}-${i}-name`}
+                  hidden={!fold.open}
+                >
                   {section.items.map(subRow)}
                   {section.more?.map((list) => (
                     <Fragment key={list.key}>

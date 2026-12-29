@@ -166,7 +166,7 @@ for (const vp of [
       await expect(groups).toHaveCount(9)
       // The group of the current page is the open one.
       const open = nav.locator('button[aria-expanded="true"]')
-      await expect(open).toHaveText(/^People and access/)
+      await expect(open).toHaveText(/^People/)
       await expect(nav.getByRole('link', { name: 'Members', exact: true })).toBeVisible()
       for (const [label, subs, rows] of [
         ['Findings and assets', ['Risk and threats', 'Assets'], ['SLA policies', 'Risk scoring']],
@@ -305,7 +305,7 @@ base(
 
     await loginAs(page, { ...cfg.config, userEmail: email!, userPassword: password! })
 
-    // The person's pages in this organization are "You in this organization" in its settings.
+    // The person's pages in this organization are "You" in its settings.
     await page.goto('/settings/me/notifications')
     await expect(page).toHaveURL(/\/settings\/me\/notifications/)
     await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible()
