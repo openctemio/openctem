@@ -930,7 +930,9 @@ reference.
   - one muted subtitle (up to two lines, then a clamp with its whole text as
     its title): the first other column the page marked `asset`,
     `owner`, `id` or `text` (an unmarked column is never the subtitle); kept
-    empty at its height on a row where it says nothing or repeats the title;
+    empty at its height on a row where it says nothing or repeats the title.
+    An `owner` or `text` subtitle carries its column label before the value
+    ("Owner Ana"); an `asset` or `id` says what it is and stands bare;
   - one line of at most two label/value fields: the first other columns that
     say something. A value that draws nothing or only a dash, or repeats the
     title, is left out (never a label over an empty value), so a later column
@@ -950,6 +952,10 @@ reference.
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title
     (`data-cut-tooltip`).
+    A column the desktop row must never lose on a phone is a fact
+    (`cardFact: true`): it is always kept, labelled, when it says something,
+    even past the two places (the fields grow a line); facts take the places
+    first and the other columns fill what is left.
     One column may ask for a line of its own under the two fields
     (`cardLine: true`), when its value changes how the others read: the asset
     groups card keeps "1 not scanned yet" beside "Findings 0".
