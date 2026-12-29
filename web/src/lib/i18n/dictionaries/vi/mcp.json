@@ -367,6 +367,7 @@
   "mcp.guide.step2": "Soạn từng phần bằng các prompt exec_summary, finding_writeup, remediation_guidance và attack_narrative.",
   "mcp.guide.step3": "Xem lại bản nháp rồi dán vào trình soạn thảo phát hiện hoặc chiến dịch. Ứng dụng không ghi gì cả.",
   "mcp.guide.title": "Viết báo cáo pentest với AI",
+  "mcp.internet.certificate": "Cần chứng chỉ mà trình duyệt ở mọi nơi đều tin cậy.",
   "mcp.internet.internal": "Không tới được địa chỉ nội bộ này.",
   "mcp.internet.internalFix": "Nó gọi từ internet, nên chỉ dùng được với địa chỉ mà internet tới được. Hãy chọn một ứng dụng chạy trên máy của bạn.",
   "mcp.internet.port": "Chỉ dùng được với cổng 443.",

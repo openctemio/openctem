@@ -24,20 +24,25 @@ export function ApplicationList<Id extends string>({
   applications,
   value,
   onChange,
-  unreachable,
+  limit,
 }: {
   applications: ListedApplication<Id>[]
   value: Id
   onChange: (id: Id) => void
-  unreachable: Installation['unreachable']
+  /** What an application that calls from the internet lacks here. */
+  limit?: Installation['unreachable'] | 'certificate'
 }) {
   const { t } = useTranslation()
   const id = useId()
   const [all, setAll] = useState(false)
-  const why = unreachable && {
+  const why = limit && {
     internal: t('mcp.internet.internal', 'Cannot reach this internal address.'),
     port: t('mcp.internet.port', 'Works only on port 443.'),
-  }[unreachable]
+    certificate: t(
+      'mcp.internet.certificate',
+      'Needs a certificate that browsers trust everywhere.'
+    ),
+  }[limit]
 
   const option = (a: ListedApplication<Id>) => (
     <label

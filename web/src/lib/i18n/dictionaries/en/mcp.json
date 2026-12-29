@@ -367,6 +367,7 @@
   "mcp.guide.step2": "Draft each section with the prompts exec_summary, finding_writeup, remediation_guidance and attack_narrative.",
   "mcp.guide.step3": "Review the draft and paste it into the finding or campaign editor. The application writes nothing.",
   "mcp.guide.title": "Write pentest reports with AI",
+  "mcp.internet.certificate": "Needs a certificate that browsers trust everywhere.",
   "mcp.internet.internal": "Cannot reach this internal address.",
   "mcp.internet.internalFix": "It calls from the internet, so it works only with an address the internet can reach. Choose an application that runs on your computer.",
   "mcp.internet.port": "Works only on port 443.",

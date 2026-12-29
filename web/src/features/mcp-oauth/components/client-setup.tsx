@@ -119,7 +119,10 @@ export function ClientSetup({
             }))}
             value={id}
             onChange={setId}
-            unreachable={installation.unreachable}
+            limit={
+              installation.unreachable ??
+              (installation.privateCA.length > 0 ? 'certificate' : undefined)
+            }
           />
         </CardContent>
       </Card>

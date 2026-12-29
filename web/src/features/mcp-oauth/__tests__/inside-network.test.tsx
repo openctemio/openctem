@@ -118,6 +118,20 @@ describe('an application that calls from the internet', () => {
     expect(screen.getByRole('button', { name: /Trust this installation/ })).toBeVisible()
   })
 
+  it('needs a certificate that is trusted everywhere, said only where it is the reason', async () => {
+    const line = 'Needs a certificate that browsers trust everywhere.'
+    const { unmount } = show({ address: 'https://ctem.example.com', private_ca: [PIN] })
+    expect(screen.getByText(line)).toBeVisible()
+    await pick(internetApp)
+    expect(screen.queryByText(/This application cannot reach/)).toBeNull()
+    unmount()
+    const inside = show({ address: 'https://10.0.0.5', address_internal: true, private_ca: [PIN] })
+    expect(screen.queryByText(line)).toBeNull()
+    inside.unmount()
+    show({ address: 'https://ctem.example.com', private_ca: null })
+    expect(screen.queryByText(line)).toBeNull()
+  })
+
   it('gets the usual steps at an address that may be reachable', async () => {
     show({ address: 'https://ctem.example.com', address_internal: false })
     expect(screen.queryByText('Works only on port 443.')).toBeNull()

@@ -67,7 +67,8 @@ anybody tries.
 - **R10.** Each application says where it calls from: "Runs on your computer" or "Calls from the internet". For the second
   kind, one line under the group says "Cannot reach this internal address." when the address is plainly internal, or "Works
   only on port 443." when only its port differs. Chosen, it says: "This application cannot reach {address}", why, and to
-  choose an application that runs on your computer. The steps stay, folded. The custom connectors of claude.ai, Claude Desktop, Cowork and
+  choose an application that runs on your computer. The steps stay, folded. An address that may be reachable, but with an own
+  certificate authority, gets only the line "Needs a certificate that browsers trust everywhere." The custom connectors of claude.ai, Claude Desktop, Cowork and
   the Claude mobile apps are of this kind; Claude Code on a computer is of the first.
 - **R11.** Plainly internal means: a private, link-local or loopback address, a name without a dot, or a name that ends in
   `.local`, `.internal`, `.lan`, `.home.arpa` or `.localdomain`. No lookup is made. In all other cases the general
