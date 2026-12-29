@@ -35,14 +35,16 @@ export function ApplicationList<Id extends string>({
   const { t } = useTranslation()
   const id = useId()
   const [all, setAll] = useState(false)
-  const why = limit && {
-    internal: t('mcp.internet.internal', 'Cannot reach this internal address.'),
-    port: t('mcp.internet.port', 'Works only on port 443.'),
-    certificate: t(
-      'mcp.internet.certificate',
-      'Needs a certificate that browsers trust everywhere.'
-    ),
-  }[limit]
+  const why =
+    limit &&
+    {
+      internal: t('mcp.internet.internal', 'Cannot reach this internal address.'),
+      port: t('mcp.internet.port', 'Works only on port 443.'),
+      certificate: t(
+        'mcp.internet.certificate',
+        'Needs a certificate that browsers trust everywhere.'
+      ),
+    }[limit]
 
   const option = (a: ListedApplication<Id>) => (
     <label

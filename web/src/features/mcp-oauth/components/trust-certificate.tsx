@@ -57,7 +57,9 @@ export function TrustCertificate({
       {variable ? (
         <>
           <SnippetBlock
-            label={t('mcp.trust.command', 'Let {application} trust it', { application: name ?? '' })}
+            label={t('mcp.trust.command', 'Let {application} trust it', {
+              application: name ?? '',
+            })}
             code={`export ${variable}=~/Downloads/${CERTIFICATE_FILE}`}
           />
           <Text>

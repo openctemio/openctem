@@ -18,9 +18,16 @@ const tenant = {
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
 let own: { role: string; can_change: boolean; ask?: string[] } | undefined
+let ownError: Error | undefined
+const readOwn = vi.fn()
 const changeAccess = vi.fn()
 vi.mock('@/features/ai-access/api/use-ai-access', () => ({
-  useOwnAccess: () => ({ data: own, isLoading: own === undefined }),
+  useOwnAccess: () => ({
+    data: own,
+    error: ownError,
+    isLoading: own === undefined && !ownError,
+    mutate: readOwn,
+  }),
   useChangeAccess: () => changeAccess,
 }))
 vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
@@ -89,6 +96,7 @@ describe('ConsentView', () => {
     })
     assign.mockReset()
     own = { role: 'use', can_change: false }
+    ownError = undefined
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -165,6 +173,21 @@ describe('ConsentView', () => {
     own = undefined
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
+  })
+
+  it('shows a failed read with a retry, and no Allow until it answers', async () => {
+    own = undefined
+    ownError = new TypeError('Failed to fetch')
+    const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText("Couldn't load your AI access")).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(readOwn).toHaveBeenCalled()
+    own = { role: 'use', can_change: false }
+    ownError = undefined
+    rerender(<ConsentView requestId={REQUEST_ID} />)
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled()
   })
 
   it('posts the approval with the CSRF header and follows the returned address', async () => {

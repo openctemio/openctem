@@ -18,21 +18,29 @@ type Installation struct {
 }
 
 // DescribeInstallation reads the public URL without any look-up. A URL that is
-// refused for sign-in is still shown, reduced to its origin: a path, a query
-// or user info never leaves the server.
+// refused for sign-in is still shown, reduced to its origin: a path, a query,
+// user info or an IPv6 zone never leaves the server.
 func DescribeInstallation(publicURL string) Installation {
-	if e, err := NewEndpoints(publicURL); err == nil {
-		u, _ := url.Parse(e.Issuer) //nolint:errcheck // built from a parsed URL
-		return Installation{Address: e.Issuer, Internal: PlainlyInternal(u.Hostname()), SignIn: true}
-	}
 	u, err := url.Parse(strings.TrimSpace(publicURL))
 	if err != nil || u.Host == "" || (u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS) {
 		return Installation{}
 	}
-	return Installation{
-		Address:  u.Scheme + "://" + strings.ToLower(u.Host),
-		Internal: PlainlyInternal(u.Hostname()),
+	internal := PlainlyInternal(u.Hostname())
+	if e, err := NewEndpoints(publicURL); err == nil {
+		return Installation{Address: e.Issuer, Internal: internal, SignIn: true}
 	}
+	return Installation{Address: u.Scheme + "://" + withoutZone(strings.ToLower(u.Host)), Internal: internal}
+}
+
+// withoutZone takes an IPv6 zone, the name of a network interface, out of a
+// host and port.
+func withoutZone(host string) string {
+	zone := strings.Index(host, "%")
+	end := strings.LastIndex(host, "]")
+	if zone < 0 || end < zone {
+		return host
+	}
+	return host[:zone] + host[end:]
 }
 
 // internalSuffixes end names that are never registered on the internet.

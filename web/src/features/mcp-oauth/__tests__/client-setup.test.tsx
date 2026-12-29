@@ -49,7 +49,12 @@ function show() {
   render(
     <ClientSetup
       installation={describeInstallation(undefined, 'https://ctem.example')}
-      access={{ orgName: 'Example', canReadClients: false, canRegister: false, onRegister: vi.fn() }}
+      access={{
+        orgName: 'Example',
+        canReadClients: false,
+        canRegister: false,
+        onRegister: vi.fn(),
+      }}
     />
   )
 }

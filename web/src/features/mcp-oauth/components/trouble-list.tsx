@@ -14,7 +14,16 @@ import { Text } from './setup-parts'
 import { ValueRows } from './snippet-block'
 
 export type TroubleId =
-  'address' | 'certificate' | 'internet' | 'client' | 'document' | 'grant' | 'expired' | 'credentials' | 'empty' | 'tools'
+  | 'address'
+  | 'certificate'
+  | 'internet'
+  | 'client'
+  | 'document'
+  | 'grant'
+  | 'expired'
+  | 'credentials'
+  | 'empty'
+  | 'tools'
 
 interface TroubleListProps {
   endpoint: string
