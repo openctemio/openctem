@@ -20,6 +20,7 @@ const ACTION_FALLBACK: Record<string, string> = {
   'signup.open': 'Open sign-up',
   'audit_chain.rebaseline': "Re-sign an organization's audit chain",
   'organization.purge': 'Delete an organization now',
+  'organization.recover_owner': 'Restore an owner within 7 days of blocking one',
   'user.reset_mfa': "Reset a user's two-factor authentication",
   'private_networks.open': 'Open private network ranges to every organization',
   'platform_role.assign': 'Give an administrator a platform role',
