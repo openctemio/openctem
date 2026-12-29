@@ -163,11 +163,16 @@ func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, ten
 // otherwise compare every proposal with every open finding.
 const proposalFindingSQL = `f.id = p.finding_id AND (f.tenant_id = p.tenant_id) IS TRUE`
 
+// proposalFromSQL looks the finding of each proposal up in its own subquery,
+// where the id is the only condition: PostgreSQL 16, with statistics that say
+// the table is empty, rates reading a whole index and testing the id there the
+// same as looking the id up. OFFSET 0 keeps the subquery from being folded
+// into the join.
 const proposalFromSQL = `
 	FROM finding_closure_proposals p
-	JOIN findings f ON ` + proposalFindingSQL + `
+	CROSS JOIN LATERAL (SELECT * FROM findings WHERE id = p.finding_id OFFSET 0) f
 	LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
-	WHERE p.tenant_id = $1 AND `
+	WHERE p.tenant_id = $1 AND (f.tenant_id = p.tenant_id) IS TRUE AND `
 
 // ListClosureProposals lists the pending, eligible proposals in the caller's
 // scope: critical first, then the oldest proposal.
