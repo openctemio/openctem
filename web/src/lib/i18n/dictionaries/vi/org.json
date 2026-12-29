@@ -1120,7 +1120,7 @@
   "org.teamAddMember.roles.lead": "Trưởng nhóm",
   "org.teamAddMember.roles.member": "Thành viên",
   "org.teamAddMember.roles.owner": "Chủ nhóm",
-  "org.teamAddMember.search": "Tìm theo tên hoặc e-mail…",
+  "org.teamAddMember.search": "Tìm theo tên hoặc email…",
   "org.teamAddMember.submit": "Thêm",
   "org.teamAddMember.submitCount": "Thêm {count} người",
   "org.teamAddMember.title": "Thêm thành viên",

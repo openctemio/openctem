@@ -53,7 +53,7 @@ describe('adding people to a team', () => {
   it('starts in the search, and searches the whole organization', async () => {
     show()
     expect(screen.getByRole('searchbox', { name: /Search people/ })).toHaveFocus()
-    expect(screen.getByText(/The first 4 of 3000/)).toBeInTheDocument()
+    expect(screen.getByText(/The first 4 of 3,000/)).toBeInTheDocument()
     await userEvent.type(screen.getByRole('searchbox'), 'bo')
     await waitFor(() => expect(asked.at(-1)?.search).toBe('bo'))
     await waitFor(() => expect(screen.queryByText('Ana Le')).toBeNull())
