@@ -496,6 +496,8 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, tenantID, provider)
 	if err == nil {
 		if !ip.IsActive() {
+			// The answer is the one of an organization without it; the log says more.
+			s.logger.Info("SSO refused: the provider is turned off", "provider_id", ip.ID(), "tenant_id", tenantID)
 			return nil, ErrSSOProviderInactive
 		}
 		if ip.Provider() == identityproviderdom.ProviderEntraID && !isEntraDirectoryID(ip.TenantIdentifier()) {

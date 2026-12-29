@@ -212,7 +212,6 @@
   "errors.auth.SSO_NOT_A_MEMBER": "You do not have access to this organization. Contact your administrator.",
   "errors.auth.SSO_NOT_CONFIGURED": "Single sign-on is not set up for this organization.",
   "errors.auth.SSO_NO_EMAIL": "Your identity provider did not share an email address. Ask your administrator to include it.",
-  "errors.auth.SSO_PROVIDER_INACTIVE": "This single sign-on provider is turned off.",
   "errors.auth.SSO_REGISTRATION_DISABLED": "New accounts cannot be created right now. Ask your administrator to invite you.",
   "errors.auth.SSO_REQUIRED": "Your organization requires single sign-on. Sign in through your identity provider.",
   "errors.auth.SSO_SIGN_IN_NOT_FRESH": "Your identity provider did not confirm a new sign-in. Sign out there, then try again. If it happens again, ask your administrator.",

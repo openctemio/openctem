@@ -70,7 +70,6 @@ const (
 	codeSessionNotFound         apierror.Code = "SESSION_NOT_FOUND"
 	codeTokenFamilyMismatch     apierror.Code = "TOKEN_FAMILY_MISMATCH"
 	codeSSONotConfigured        apierror.Code = "SSO_NOT_CONFIGURED"
-	codeSSOProviderInactive     apierror.Code = "SSO_PROVIDER_INACTIVE"
 	codeSSOInvalidState         apierror.Code = "SSO_INVALID_STATE"
 	codeSSOInvalidRedirect      apierror.Code = "SSO_INVALID_REDIRECT"
 	codeSSOExchangeFailed       apierror.Code = "SSO_EXCHANGE_FAILED"
@@ -188,10 +187,9 @@ var authErrorTable = []authErrorEntry{
 	{e(session.ErrSessionNotFound), http.StatusNotFound, codeSessionNotFound, "Session not found.", ""},
 	{e(session.ErrTokenFamilyMismatch), http.StatusUnauthorized, codeTokenFamilyMismatch, "Invalid token.", ""},
 
-	// Organization SSO. An unknown organization answers exactly like one
-	// without that provider.
-	{e(auth.ErrSSOTenantNotFound, auth.ErrSSONoActiveProviders, auth.ErrSSOProviderNotFound, auth.ErrSSOProviderMisconfigured), http.StatusNotFound, codeSSONotConfigured, "SSO provider not configured.", ""},
-	{e(auth.ErrSSOProviderInactive), http.StatusBadRequest, codeSSOProviderInactive, "SSO provider is not active.", ""},
+	// Organization SSO. An unknown organization, one without that provider and
+	// one whose provider is off or not complete answer the same.
+	{e(auth.ErrSSOTenantNotFound, auth.ErrSSONoActiveProviders, auth.ErrSSOProviderNotFound, auth.ErrSSOProviderInactive, auth.ErrSSOProviderMisconfigured), http.StatusNotFound, codeSSONotConfigured, "SSO provider not configured.", ""},
 	{e(auth.ErrSSOInvalidState), http.StatusBadRequest, codeSSOInvalidState, "Invalid or expired state token.", ""},
 	{e(auth.ErrSSOInvalidRedirectURI), http.StatusBadRequest, codeSSOInvalidRedirect, "Invalid redirect URI.", ""},
 	{e(auth.ErrSSOExchangeFailed), http.StatusBadRequest, codeSSOExchangeFailed, "Failed to complete SSO authentication.", ""},

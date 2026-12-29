@@ -212,7 +212,6 @@
   "errors.auth.SSO_NOT_A_MEMBER": "Bạn không có quyền truy cập tổ chức này. Hãy liên hệ quản trị viên.",
   "errors.auth.SSO_NOT_CONFIGURED": "Tổ chức này chưa thiết lập đăng nhập một lần (SSO).",
   "errors.auth.SSO_NO_EMAIL": "Nhà cung cấp danh tính không chia sẻ địa chỉ email. Hãy nhờ quản trị viên bổ sung.",
-  "errors.auth.SSO_PROVIDER_INACTIVE": "Nhà cung cấp SSO này đang tắt.",
   "errors.auth.SSO_REGISTRATION_DISABLED": "Hiện chưa thể tạo tài khoản mới. Hãy nhờ quản trị viên mời bạn.",
   "errors.auth.SSO_REQUIRED": "Tổ chức của bạn yêu cầu đăng nhập một lần (SSO). Hãy đăng nhập qua nhà cung cấp danh tính của tổ chức.",
   "errors.auth.SSO_SIGN_IN_NOT_FRESH": "Nhà cung cấp danh tính không xác nhận lần đăng nhập mới. Hãy đăng xuất ở đó rồi thử lại. Nếu vẫn gặp lỗi này, hãy hỏi quản trị viên.",
