@@ -26,6 +26,8 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 **The list**
 
 - **R1.** A person uses AI only with an AI role: *Use AI* (ask, large work, chat, own AI application) or *Take work by itself* (also: the AI takes what is assigned to the person). The second contains the first.
+  The web offers *Use AI* only while nothing takes work by itself: a role that changes nothing must not be offered. Who was given the second keeps it stored,
+  can use AI as before and is shown like everybody on the list. The API still answers and accepts both.
 - **R2.** The list decides for everybody, owners and administrators too. The general rule that they hold every permission does not reach it.
 - **R3.** An AI role gives no right on a finding, an asset or a task. Both are asked: the list and the person's own rights, when work is given and when it runs.
   An AI role is also no membership: whoever holds nothing else may still do nothing.
@@ -33,8 +35,11 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 - **R5.** Nobody holds an AI role until somebody gives it: a new installation, a new organization and an upgrade alike.
   This blocks by default on purpose: AI costs money and reads data, so somebody decides first.
 - **R6.** Service accounts and accounts of AI agents never hold one. Work of an API key or of an automatic job counts by its responsible person:
-  the owner of the key, the person behind the connected application, the owner of the automation (or who started it by hand), and for automatic triage who turned it on.
+  the owner of the key, for the key of a service account the person accountable for it, the person behind the connected application, the owner of the automation (or who started it by hand), and for automatic triage who turned it on.
   Turning automatic triage on or widening it needs AI. Whoever can use AI and saves it takes it over, with everything it holds. Whoever cannot may only narrow it or turn it off, and it goes on counting by the person before.
+- **R6a.** The key of a service account works only while the person accountable for it (who created the account) is an active member of the organization and holds an AI role there,
+  read on every request. Without one it is refused with `AI_ACCESS_REQUIRED`, and the answer names the person responsible, not "you". Their role opens the door only: the key
+  keeps its own scopes and sees the assets of the account. Another service account or a member of another organization never counts. The list never shows a service account.
 
 **Who changes it**
 
@@ -97,4 +102,4 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 ## Data
 
 - `roles` gets one nullable column that marks the two AI roles of an organization. They are held as today, by `user_roles` and `group_role_bindings`.
-- No row of an existing role or member changes. `ai_triage:trigger` gives nothing any more; roles that carry it keep it.
+- No row of an existing role or member changes. `ai_triage:trigger` alone lets nobody use AI any more. It is still asked, next to the list, wherever findings are given to AI; roles that carry it keep it.

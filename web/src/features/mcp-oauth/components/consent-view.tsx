@@ -43,7 +43,7 @@ import {
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
-import { formatDateTime } from '@/lib/app-locale'
+import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
 import { NotOnAIList } from './not-on-ai-list'
@@ -268,6 +268,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           </>
         )}
       </div>
+      {(request.document === 'stored' || request.document === 'shipped') && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'mcp.consent.documentCopy',
+            "This server could not read the publisher's page. It used the description from {date}.",
+            { date: formatDate(request.document_date, { dateStyle: 'medium', timeZone: 'UTC' }) }
+          )}
+        </p>
+      )}
 
       <div className="flex flex-col gap-3.5">
         <section aria-labelledby="consent-org" className="space-y-2">
@@ -376,7 +385,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   )}{' '}
                   {t(
                     'mcp.details.warning',
-                    'Login data is removed first, but not everything can be recognized. Host names stay readable, and what was sent cannot be taken back.'
+                    'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
                   )}
                 </p>
               </div>

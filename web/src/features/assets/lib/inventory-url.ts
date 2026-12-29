@@ -513,6 +513,9 @@ export const DISCOVERED_BY_VALUES = [
 /** What the inventory asks the API for when no attribution is selected. */
 export const DEFAULT_ATTRIBUTION = ['approved']
 
+/** The names that wait for a review decision, which that default leaves out. */
+export const WAITING_ATTRIBUTION = ['unconfirmed']
+
 /** The attribution query for the current filters. */
 export function attributionQuery(f: InventoryFilters): string[] {
   if (f.attribution?.length) return f.attribution

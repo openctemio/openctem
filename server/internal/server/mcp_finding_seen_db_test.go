@@ -86,6 +86,28 @@ func TestMCP_EvidenceOfAFindingForAConnectedApplication(t *testing.T) {
 	none("turned off again", "off")
 }
 
+// A password written in words leaves in no text (R13).
+func TestMCP_PasswordsInWordsOfAFinding(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
+	const secret = "Zx9-made-up-Value-77"
+	r.exec(`UPDATE findings SET source = 'dast', description = $2, remediation = jsonb_build_object('recommendation', $3::text) WHERE id = $1`, r.findingIn,
+		"Sign in works. Password is "+secret, "Change it, a password is required. Mật khẩu: "+secret)
+	r.exec(`INSERT INTO finding_comments (tenant_id, finding_id, author_id, content) VALUES ($1, $2, $3, $4)`,
+		r.tenantA.String(), r.findingIn, p.id.String(), "mật khẩu là "+secret+" and mk: "+secret)
+	r.allowDetails(r.tenantA, p)
+	_, body := r.appCall(p, "get_finding", map[string]any{"finding_id": r.findingIn, "include": []string{"description", "comments"}})
+	out := toolText(t, body)
+	for _, want := range []string{"Sign in works", "a password is required", `"comments":[`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("get_finding lacks %s: %.2500s", want, out)
+		}
+	}
+	if strings.Contains(out, secret) {
+		t.Errorf("get_finding sends the password: %.2500s", out)
+	}
+}
+
 // The read of a set and of one finding agree for everyone.
 func TestFindingsWithScope_ASetSeesWhatOneReadSees(t *testing.T) {
 	r := newMCPPermRig(t)

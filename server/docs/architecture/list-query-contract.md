@@ -83,7 +83,11 @@ findings in 16 ms and pages them in 52 ms; one host's domain 0.1 ms;
 
 `GET /findings/quick-views` (`findings:read`, heavy-read limiter) returns the
 list's built-in views in display order, each with the caller's count and the
-`GET /findings` query string that lists it:
+`GET /findings` query string that lists it. `views=` (comma separated) counts
+the named views only; unknown keys are ignored. When counting runs past its
+5 s limit the answer is still 200 with every view and its `params`, without
+`count` and `informational_hidden` (absent means unknown, never zero) and with
+`Cache-Control: no-store`, so the lists can still be read.
 
 | Key | `params` |
 |---|---|
@@ -272,9 +276,14 @@ that reads another table pins the caller's tenant.
   `min_risk_score`, `tags` with `tags_mode=all`, ...) are aliases until
   2026-12-20 (`Deprecation`, `Sunset`, `Warning`).
 - Counts stop at 10,000: `total` is exact up to it, and above it
-  `total_capped` is true. Offsets stop at 10,000 too; `cursor` (empty for the
+  `total_capped` is true. Offsets and `total_pages` stop at 10,000 too, so
+  they never prove that a list was read to its end. `cursor` (empty for the
   first page) pages in `last_seen desc, id desc` order with `next_cursor` and
-  no depth limit. A cursor carries a position only, never a tenant or scope.
+  no depth limit; the last page carries no `next_cursor`. An asset seen again
+  during the walk moves in that order. With `sort=-id` the cursor pages by id,
+  which never changes: a walk then holds every asset once, whatever is added,
+  deleted or seen meanwhile. `POST /assets/search` takes the same position as
+  `page.cursor`. A cursor carries a position only, never a tenant or scope.
 - `network` (the /24 of IPv4, the /64 of IPv6, `asset_ip_network`, index
   `idx_assets_ip_network`), `port` and `service` (open ports,
   [asset-ports.md](asset-ports.md)) filter the IP addresses tab. Every

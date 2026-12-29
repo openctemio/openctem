@@ -177,7 +177,8 @@ func (h *ScopeRuleHandler) UpdateScopeRule(w http.ResponseWriter, r *http.Reques
 		before = mapScopeRule(prev)
 	}
 	rule, err := h.svc.UpdateRule(r.Context(), tenantID, ruleID, input)
-	if err != nil {
+	unfinished := err // the rule was saved, so it is audited all the same
+	if err != nil && !errors.Is(err, scope.ErrRulesUnfinished) {
 		h.handleServiceError(w, err)
 		return
 	}
@@ -185,6 +186,10 @@ func (h *ScopeRuleHandler) UpdateScopeRule(w http.ResponseWriter, r *http.Reques
 	h.recordChange(r, h.logger, auditdom.ActionScopeRuleUpdated, auditdom.ResourceTypeScopeRule, rule.ID().String(), rule.Name(),
 		before, updated, auditdom.SeverityHigh, "Scope rule updated")
 
+	if unfinished != nil {
+		h.handleServiceError(w, unfinished)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(mapScopeRule(rule))
 }
@@ -278,6 +283,10 @@ func (h *ScopeRuleHandler) ReconcileGroup(w http.ResponseWriter, r *http.Request
 
 // handleServiceError maps service errors to HTTP responses.
 func (h *ScopeRuleHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if errors.Is(err, scope.ErrRulesUnfinished) { // logged by the service with what failed
+		apierror.FromCode(apierror.CodeTeamRulesUnfinished).WriteJSON(w)
+		return
+	}
 	if writeUniqueConflict(w, err) {
 		return
 	}

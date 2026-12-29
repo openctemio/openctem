@@ -133,8 +133,9 @@ func (m *AuditMiddleware) AuditLog(action, resourceType, resourceIDParam string)
 			// a goroutine forever — under a brute-force login burst the
 			// old code spawned one unbounded goroutine per attempt and
 			// eventually OOM'd the API process.
+			reqCtx := context.WithoutCancel(r.Context())
 			safego.Go(m.logger, "admin-audit:write", func() {
-				ctx, cancel := context.WithTimeout(context.Background(), auditWriteTimeout)
+				ctx, cancel := context.WithTimeout(reqCtx, auditWriteTimeout)
 				defer cancel()
 				if err := m.auditRepo.Create(ctx, auditLog); err != nil {
 					m.logger.Error("failed to create audit log",
@@ -170,8 +171,9 @@ func (m *AuditMiddleware) LogAuthFailure(r *http.Request, reason string) {
 		Error(reason).
 		Build()
 
+	reqCtx := context.WithoutCancel(r.Context())
 	safego.Go(m.logger, "admin-audit:auth-failure", func() {
-		ctx, cancel := context.WithTimeout(context.Background(), auditWriteTimeout)
+		ctx, cancel := context.WithTimeout(reqCtx, auditWriteTimeout)
 		defer cancel()
 		if err := m.auditRepo.Create(ctx, auditLog); err != nil {
 			m.logger.Error("failed to log auth failure", "error", err)
@@ -187,8 +189,9 @@ func (m *AuditMiddleware) LogAuthSuccess(r *http.Request, adminUser *admin.Admin
 		Response(http.StatusOK).
 		Build()
 
+	reqCtx := context.WithoutCancel(r.Context())
 	safego.Go(m.logger, "admin-audit:auth-success", func() {
-		ctx, cancel := context.WithTimeout(context.Background(), auditWriteTimeout)
+		ctx, cancel := context.WithTimeout(reqCtx, auditWriteTimeout)
 		defer cancel()
 		if err := m.auditRepo.Create(ctx, auditLog); err != nil {
 			m.logger.Error("failed to log auth success", "error", err)

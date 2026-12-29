@@ -7,7 +7,7 @@
  * renders as text.
  */
 
-import { Bug, Clock, Flame, Globe } from 'lucide-react'
+import { Bug, Clock, Flame, Globe, LockKeyhole } from 'lucide-react'
 import { knownCvss } from '@/lib/scores'
 import Link from '@/components/link'
 import { KevBadge } from '@/components/ui/kev-badge'
@@ -31,10 +31,19 @@ import { ChipList, type ChipListItem } from '@/features/assets/components/servic
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
+function kevPastDue(item: VulnListItem): boolean {
+  const days = kevDueDays(item.kev_due_date)
+  return days !== undefined && days < 0
+}
+
 /** The words of a row's exploitation signals, strongest first. */
 export function signalWords(item: VulnListItem, t: Translate): string[] {
   const words: string[] = []
-  if (item.kev) words.push(t('vulnPage.list.chip.kev', 'Known exploited'))
+  if (item.kev) {
+    words.push(t('vulnPage.list.chip.kev', 'Known exploited'))
+    if (kevPastDue(item)) words.push(t('findings.list.kevPastDue', 'Past due'))
+    if (item.kev_ransomware) words.push(t('findings.list.kevRansomware', 'Ransomware'))
+  }
   if (item.emerging) words.push(t('vulnPage.list.signal.emerging', 'Emerging threat'))
   if (item.exploit) words.push(exploitWord(item, t))
   if (item.past_sla > 0) {
@@ -92,14 +101,14 @@ export function VulnTitleCell({ item }: { item: VulnListItem }) {
 }
 
 /**
- * KEV (with due state), emerging threat, public exploit, past SLA: text
- * chips on one line, as many whole chips as the column holds (the shared
- * ChipList), the rest behind "+N" with their words. A chip is never cut.
+ * KEV, past due, ransomware use, emerging threat, public exploit, past SLA:
+ * text chips on one line, as many whole chips as the column holds (the shared
+ * ChipList), the rest behind "+N" with their words. A chip is never cut. KEV
+ * is a chip of its own, first and short, so it fits the narrowest column: its
+ * due state and ransomware use must never fold it away with them.
  */
 export function SignalsCell({ item }: { item: VulnListItem }) {
   const { t } = useTranslation()
-  const days = kevDueDays(item.kev_due_date)
-  const pastDue = days !== undefined && days < 0
   const words = signalWords(item, t)
   if (words.length === 0) {
     return (
@@ -114,14 +123,43 @@ export function SignalsCell({ item }: { item: VulnListItem }) {
     items.push({
       key: 'kev',
       text: words[w++],
-      node: (
-        <KevBadge
-          className="whitespace-nowrap"
-          ransomware={!!item.kev_ransomware}
-          pastDue={pastDue}
-        />
-      ),
+      node: <KevBadge className="whitespace-nowrap" />,
     })
+    if (kevPastDue(item)) {
+      const text = words[w++]
+      items.push({
+        key: 'kev-due',
+        text,
+        node: (
+          <SignalChip
+            slot="kev-past-due"
+            icon={Clock}
+            tone="alert"
+            alertText
+            className="whitespace-nowrap"
+          >
+            {text}
+          </SignalChip>
+        ),
+      })
+    }
+    if (item.kev_ransomware) {
+      const text = words[w++]
+      items.push({
+        key: 'ransomware',
+        text,
+        node: (
+          <SignalChip
+            slot="ransomware-chip"
+            icon={LockKeyhole}
+            tone="alert"
+            className="whitespace-nowrap"
+          >
+            {text}
+          </SignalChip>
+        ),
+      })
+    }
   }
   if (item.emerging) {
     items.push({
