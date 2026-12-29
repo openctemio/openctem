@@ -107,10 +107,16 @@ func (s *SSOService) newIdentity(u *userdom.User, key useridentity.Key) (*userid
 }
 
 // stepAdmissions writes the parts one after another, for a membership store
-// that cannot store an admission (test doubles).
+// that cannot store an admission (test doubles). The membership comes first: it
+// is refused without a free seat, and then nothing else may be left.
 type stepAdmissions struct{ s *SSOService }
 
 func (a stepAdmissions) Admit(ctx context.Context, adm admission.Admission) error {
+	if adm.Membership != nil {
+		if err := a.s.tenantMemberRepo.CreateMembership(ctx, adm.Membership); err != nil {
+			return err
+		}
+	}
 	if adm.NewUser != nil {
 		if err := a.s.userRepo.Create(ctx, adm.NewUser); err != nil {
 			return fmt.Errorf("create user: %w", err)
@@ -120,9 +126,6 @@ func (a stepAdmissions) Admit(ctx context.Context, adm admission.Admission) erro
 		if err := a.s.identities.Create(ctx, adm.Identity); err != nil {
 			return fmt.Errorf("bind federated identity: %w", err)
 		}
-	}
-	if adm.Membership != nil {
-		return a.s.tenantMemberRepo.CreateMembership(ctx, adm.Membership)
 	}
 	return nil
 }
