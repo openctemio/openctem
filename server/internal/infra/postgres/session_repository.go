@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -79,11 +80,18 @@ func insertSession(ctx context.Context, exec executor, s *session.Session) error
 	return nil
 }
 
-// GetByID retrieves a session by its ID.
+// sessionCheckedColumns is sessionColumns with the status that counts: a session of
+// an organization's sign-on is over while the organization is locked, unless it
+// names a connection that is on. Turning a connection off ends its sessions itself;
+// this stops one that an API instance of an older version opened or revived.
+var sessionCheckedColumns = strings.Replace(sessionColumns, "status,",
+	"CASE WHEN status = 'active' AND "+outlivedConnectionSQL+" THEN 'revoked' ELSE status END,", 1)
+
+// GetByID retrieves a session by its ID. Every renewal of access reads it here.
 //
 //getbyid:unsafe - Sessions carry their own user binding; tenant scope resolved via the session's claims.
 func (r *SessionRepository) GetByID(ctx context.Context, id shared.ID) (*session.Session, error) {
-	query := `SELECT ` + sessionColumns + ` FROM sessions WHERE id = $1`
+	query := `SELECT ` + sessionCheckedColumns + ` FROM sessions WHERE id = $1`
 
 	row := r.db.QueryRowContext(ctx, query, id.String())
 	return r.scanSession(row)

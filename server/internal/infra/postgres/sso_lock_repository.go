@@ -33,6 +33,15 @@ const signInGateSQL = `hashtextextended('sso-connection:' || $1::text, 0)`
 const endsWithConnectionSQL = `idp_tenant_id = $1 AND status = 'active'
 	AND (idp_connection_id = $2 OR idp_connection_id IS NULL)`
 
+// outlivedConnectionSQL is true for a row of sessions that an organization's
+// sign-on started, when that organization is locked and the session does not name
+// one of its connections that is on.
+const outlivedConnectionSQL = `EXISTS (SELECT 1 FROM tenant_sso_locks l WHERE l.tenant_id = sessions.idp_tenant_id)
+	AND NOT EXISTS (SELECT 1 FROM tenant_identity_providers p
+	                 WHERE p.tenant_id = sessions.idp_tenant_id AND p.id = sessions.idp_connection_id AND p.is_active)
+	AND NOT EXISTS (SELECT 1 FROM saml_providers p
+	                 WHERE p.tenant_id = sessions.idp_tenant_id AND p.id = sessions.idp_connection_id AND p.enabled)`
+
 // Connection returns one connection of the organization;
 // identityprovider.ErrNotFound when it has none with that id.
 func (r *SSOLockRepository) Connection(ctx context.Context, tenantID shared.ID, connectionID string) (ssolock.Connection, error) {
@@ -160,17 +169,31 @@ func endSessionsOf(ctx context.Context, tx *sql.Tx, tenantID, connectionID share
 	return ended, rows.Err()
 }
 
-// Unlock removes the lock; false when there was none. It turns nothing on.
+// Unlock removes the lock; false when there was none. It turns nothing on. The
+// sessions that did not work because of the lock end with it, or they would work
+// again.
 func (r *SSOLockRepository) Unlock(ctx context.Context, tenantID shared.ID) (bool, error) {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM tenant_sso_locks WHERE tenant_id = $1`, tenantID.String())
-	if err != nil {
-		return false, fmt.Errorf("unlock sign-in connections: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("unlock sign-in connections: %w", err)
-	}
-	return n > 0, nil
+	var had bool
+	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+			WITH ended AS (
+				UPDATE sessions SET status = 'revoked', updated_at = NOW()
+				 WHERE idp_tenant_id = $1 AND status = 'active' AND `+outlivedConnectionSQL+`
+				RETURNING id
+			)
+			UPDATE refresh_tokens t SET revoked_at = NOW()
+			  FROM ended e WHERE t.session_id = e.id AND t.revoked_at IS NULL`, tenantID.String()); err != nil {
+			return fmt.Errorf("end sessions that outlived their connection: %w", err)
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM tenant_sso_locks WHERE tenant_id = $1`, tenantID.String())
+		if err != nil {
+			return fmt.Errorf("unlock sign-in connections: %w", err)
+		}
+		n, err := res.RowsAffected()
+		had = n > 0
+		return err
+	})
+	return had, err
 }
 
 // Get returns the organization's lock, nil when it is not locked.

@@ -786,7 +786,10 @@ a session of the organization's sign-on without one ends as well. A sign-in in
 progress opens no session: writing a session checks, under a lock shared with turning
 off, that its connection is on. While an organization is locked, adding, changing
 or turning on a connection, approving such a change, and turning the requirement on
-answer 409 `SSO_LOCKED` for everybody, until `POST .../sso/unlock`. Removing a
+answer 409 `SSO_LOCKED` for everybody, until `POST .../sso/unlock`. A session of the
+organization's sign-on then works only when it names a connection that is on
+(`SessionRepository.GetByID`), so one that an API instance of an older version opened
+during an update ends at its next renewal. Removing a
 connection and turning the requirement off still work. API keys and connected AI
 applications are not affected. Every active owner is told, with the reason. Spec:
 [organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md).
