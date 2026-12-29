@@ -114,14 +114,16 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
   const [assetSearch, setAssetSearch] = useState('')
   const [assetPopoverOpen, setAssetPopoverOpen] = useState(false)
   const [source, setSource] = useState<FindingSource>('manual')
-  const [severity, setSeverity] = useState<Severity>('medium')
+  const [severity, setSeverity] = useState<Severity | ''>('')
   const [title, setTitle] = useState('')
   const [errors, setErrors] = useState<{
     asset: string | null
+    severity: string | null
     title: string | null
     description: string | null
-  }>({ asset: null, title: null, description: null })
+  }>({ asset: null, severity: null, title: null, description: null })
   const assetField = fieldErrorProps('asset', errors.asset)
+  const severityField = fieldErrorProps('severity', errors.severity)
   const titleField = fieldErrorProps('title', errors.title)
   const descriptionField = fieldErrorProps('description', errors.description)
   const [description, setDescription] = useState('')
@@ -198,7 +200,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
     setAssetId('')
     setAssetSearch('')
     setSource('manual')
-    setSeverity('medium')
+    setSeverity('')
     setTitle('')
     setDescription('')
     setToolName('Manual Entry')
@@ -221,6 +223,9 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
     // The button stays enabled: say what is missing under each field, focus the first.
     const next = {
       asset: assetId ? null : t('findings.createFinding.assetRequired', 'Please select an asset'),
+      severity: severity
+        ? null
+        : t('findings.createFinding.severityRequired', 'Please choose a severity'),
       title: title.trim()
         ? null
         : t('findings.createFinding.titleRequired', 'Please enter a title'),
@@ -229,7 +234,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
         : t('findings.createFinding.descriptionRequired', 'Please enter a description'),
     }
     setErrors(next)
-    if (next.asset || next.title || next.description) {
+    if (!severity || next.asset || next.title || next.description) {
       focusFirstInvalid(e.currentTarget as HTMLElement)
       return
     }
@@ -411,9 +416,17 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
                 <Label htmlFor="severity">
                   {t('findings.createFinding.severity', 'Severity')} *
                 </Label>
-                <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
+                <Select
+                  value={severity}
+                  onValueChange={(v) => {
+                    setSeverity(v as Severity)
+                    setErrors((x) => ({ ...x, severity: null }))
+                  }}
+                >
+                  <SelectTrigger id="severity" {...severityField.control} className="w-full">
+                    <SelectValue
+                      placeholder={t('findings.createFinding.selectSeverity', 'Choose a severity')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {SEVERITY_OPTIONS.map((opt) => (
@@ -428,6 +441,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldError {...severityField.message} />
               </div>
             </div>
 
