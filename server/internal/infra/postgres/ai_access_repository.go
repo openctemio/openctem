@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/lib/pq"
 
@@ -25,25 +26,42 @@ func NewAIAccessRepository(db *DB) *AIAccessRepository { return &AIAccessReposit
 
 var _ aiaccess.Repository = (*AIAccessRepository)(nil)
 
-// LevelOf implements aiaccess.Repository.
-func (r *AIAccessRepository) LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error) {
-	var l string
-	err := r.db.QueryRowContext(ctx, `
+// aiAccessLevelSQL is the level of $2 in the tenant $1, and whether $2 is a
+// service account. SECURITY: such an account counts by its owner, who must be a
+// person who may act in this tenant now: leaving it does not clear
+// service_owner_id.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiAccessLevelSQL = `
+	SELECT COALESCE((
 		SELECT ro.ai_level
 		FROM v_user_role_grants v
 		JOIN roles ro ON ro.id = v.role_id AND ro.tenant_id = v.tenant_id
-		WHERE v.tenant_id = $1 AND v.user_id = $2 AND ro.ai_level IS NOT NULL
-		  AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.kind <> 'service')
-		  AND `+personMayActSQL+`
+		WHERE v.tenant_id = $1 AND v.user_id = who.id AND ro.ai_level IS NOT NULL
+		  AND EXISTS (SELECT 1 FROM users p WHERE p.id = who.id AND p.kind <> 'service')
+		  AND ` + strings.ReplaceAll(personMayActSQL, "$2", "who.id") + `
 		ORDER BY (ro.ai_level = 'work') DESC
-		LIMIT 1`, tenant.String(), person.String()).Scan(&l)
+		LIMIT 1), ''), who.service
+	FROM (
+		SELECT a.kind = 'service' AS service,
+		       CASE WHEN a.kind <> 'service' THEN a.id
+		            WHEN a.service_tenant_id = $1 AND principal_is_active($1, a.id)
+		                 AND NOT EXISTS (SELECT 1 FROM ai_agents g WHERE g.user_id = a.id) THEN a.service_owner_id
+		       END AS id
+		FROM users a WHERE a.id = $2
+	) who`
+
+// LevelOf implements aiaccess.Repository.
+func (r *AIAccessRepository) LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Held, error) {
+	var h aiaccess.Held
+	err := r.db.QueryRowContext(ctx, aiAccessLevelSQL, tenant.String(), person.String()).Scan(&h.Level, &h.ByOwner)
 	if errors.Is(err, sql.ErrNoRows) {
-		return aiaccess.None, nil
+		return aiaccess.Held{}, nil
 	}
 	if err != nil {
-		return aiaccess.None, fmt.Errorf("read who can use AI: %w", err)
+		return aiaccess.Held{}, fmt.Errorf("read who can use AI: %w", err)
 	}
-	return aiaccess.Level(l), nil
+	return h, nil
 }
 
 // Givers implements aiaccess.Repository.
