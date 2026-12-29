@@ -24,6 +24,7 @@ const (
 // fakeFindings returns fixed counts and records what it was asked.
 type fakeFindings struct {
 	quickErr    error
+	rowsWithErr bool
 	keys        []string
 	caller      finding.FilterCaller
 	approvalIn  *finding.ApprovalQueueInput
@@ -34,7 +35,7 @@ type fakeFindings struct {
 func (f *fakeFindings) IncludeInformational(context.Context, string, *bool) bool { return false }
 
 func (f *fakeFindings) CountQuickViewsOf(_ context.Context, c finding.FilterCaller, _ bool, keys []string) ([]finding.QuickViewCount, error) {
-	if f.quickErr != nil {
+	if f.quickErr != nil && !f.rowsWithErr {
 		return nil, f.quickErr
 	}
 	f.keys, f.caller = keys, c
@@ -49,7 +50,7 @@ func (f *fakeFindings) CountQuickViewsOf(_ context.Context, c finding.FilterCall
 	for _, k := range keys {
 		out = append(out, finding.QuickViewCount{Key: k, Count: n[k]})
 	}
-	return out, nil
+	return out, f.quickErr
 }
 
 func (f *fakeFindings) CountApprovalQueues(_ context.Context, in finding.ApprovalQueueInput) (map[vulnerability.ApprovalQueue]int64, error) {
@@ -233,5 +234,20 @@ func TestSummary_FindingCountsNotInTime(t *testing.T) {
 	}
 	if sum.Total != nil {
 		t.Errorf("total = %d, want none: a sum with parts missing is too small", *sum.Total)
+	}
+}
+
+// Views that come beside a timeout hold no counts: they must not be read.
+func TestSummary_FindingCountsNotInTime_IgnoresViewsGivenWithTheError(t *testing.T) {
+	f := &fakeFindings{quickErr: vulnerability.ErrFindingCountTimeout, rowsWithErr: true}
+	sum, err := NewService(f, nil, nil).Summary(context.Background(), Caller{
+		TenantID: testTenant, UserID: testUser, Has: perms(permission.FindingsRead),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := sum.Queues
+	if q.Assigned != nil || q.Team != nil || q.DueSoon != nil || q.Expiring != nil || sum.Total != nil {
+		t.Errorf("figures from an uncounted answer: %v %v %v %v", val(q.Assigned), val(q.Team), val(q.DueSoon), val(q.Expiring))
 	}
 }

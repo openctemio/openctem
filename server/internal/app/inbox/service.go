@@ -183,6 +183,8 @@ func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(str
 	case errors.Is(err, vulnerability.ErrFindingCountTimeout):
 		// The other queues are counted on their own; the lists still open.
 		notCounted = []string{"assigned", "team", "due_soon", "expiring"}
+		// Anything returned beside the error holds no counts.
+		views = nil
 	case err != nil:
 		return nil, fmt.Errorf("count finding queues: %w", err)
 	}
