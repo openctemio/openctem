@@ -13,6 +13,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -487,7 +488,8 @@ func TestAIAccess_UpgradeNoticeOverMCP_DB(t *testing.T) {
 	}
 	f.key(wrote, f.person(wrote, "Only REST"), false)
 
-	tx, err := f.db.BeginTx(ctx, nil)
+	// As the schema owner, like an upgrade.
+	tx, err := testdb.OpenMigrator(t).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +507,10 @@ func TestAIAccess_UpgradeNoticeOverMCP_DB(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, string(text)); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		_, _ = tx.ExecContext(ctx, `DROP TABLE IF EXISTS ai_used_over_mcp`) // each migration is its own transaction
+		// The migration drops it at its commit; here all runs share one transaction.
+		if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS ai_used_over_mcp`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	told := func(when string, want map[shared.ID]string) {
 		t.Helper()
