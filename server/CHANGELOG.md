@@ -64,7 +64,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Fixed: benchmark control suggestions can be accepted; a suggestion run ends only its own (`remediation-suggestion-runs.md`)
 - Security: clearer limits on restoring an owner and on password links from the console (`restore-owner-conditions.md`)
 - Fixed: changing roles, adding people to a team and creating a role (`roles-and-team-members.md`)
-- Fixed: an upgrade that is stopped right after a step began can simply be run again (`stopped-migration-leaves-clean.md`)
+- Fixed: an upgrade that is stopped right after a step began can in most cases be run again (`stopped-migration-leaves-clean.md`)
 - Fixed: an administrator can create a team with access (`team-created-with-access.md`)
 - Fixed: a team keeps its assets when one of its rules cannot be read (`team-keeps-assets-on-read-error.md`)
 - Fixed: a business unit counts the assets of its asset groups (`unit-figures-through-groups.md`)
@@ -291,7 +291,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
   missing. A role that only gives full data access is still possible.
 - Docs: web/docs/ui/shared-kit.md
 
-### Fixed: an upgrade that is stopped right after a step began can simply be run again
+### Fixed: an upgrade that is stopped right after a step began can in most cases be run again
 
 - Stopping the migrations (Ctrl-C, `docker compose stop`) in the first second of a migration file marked the database as "dirty", although PostgreSQL had undone the file. The next upgrade and the server then refused to start until someone ran `openctem-migrate force`. The mark now goes when PostgreSQL answers that it canceled the file and the file is one transaction. Files that commit in steps and index builds behave as before.
 - Docs: none (the recovery steps in `server/docs/deployment/safe-deploy-and-migrations.md` stay the same)
