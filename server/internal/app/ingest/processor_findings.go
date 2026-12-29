@@ -1055,7 +1055,7 @@ func (p *FindingProcessor) processBatch(
 
 	// What follows keeps the latest sighting's details. A report that failed
 	// and ran again later leaves them alone where a newer scan saw the finding.
-	latest, err := p.latestSightings(ctx, tenantID, validFindings)
+	latest, err := latestSightingsOf(ctx, p, tenantID, validFindings, func(fm findingMeta) string { return fm.fingerprint })
 	if err != nil && noteRetryable(output, err) {
 		return fmt.Errorf("read what newer scans saw: %w", err)
 	}
