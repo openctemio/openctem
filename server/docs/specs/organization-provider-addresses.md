@@ -25,7 +25,9 @@ built on it without a decision about addresses.
   connection: when the address is saved, tested and used to sign in.
 - **R3.** Only `https`. An address with a user name or a password in it is refused.
   So is a host that is not written in ASCII, one with an IPv6 zone, and one that
-  only some programs read as an address, such as `127.1` or `0x7f000001`.
+  only some programs read as an address, such as `127.1` or `0x7f000001`. The answer for a
+  host in other letters says to enter its punycode form (`xn--...`). It is about how the
+  address is written, so the form where a person types one shows it; R6 covers what follows.
 - **R4.** A redirect is refused, also to a public address.
 - **R5.** When outbound requests go through a proxy, the operator's list of names
   that the proxy may look up does not count. The built-in public sign-in services do.
@@ -99,7 +101,7 @@ None.
 | Requirement | Test |
 |---|---|
 | R1, R2 | `pkg/httpsec`: `TestPublicOnlyDialer_IgnoresOpenedRanges`, `TestPublicOnlyDialer_PinsTheCheckedAddress` |
-| R3, R4 | `pkg/httpsec`: `TestCheckPublicURL`, `TestPublicOnlyClient_RefusesPlainHTTP`, `TestPublicOnlyClient_RefusesRedirects` |
+| R3, R4 | `pkg/httpsec`: `TestCheckPublicURL`, `TestCheckPublicURL_SaysHowToWriteAName`, `TestPublicOnlyClient_RefusesPlainHTTP`, `TestPublicOnlyClient_RefusesRedirects` |
 | R5 | `pkg/httpsec`: `TestPublicOnlyClient_ProxyLookupListDoesNotCount` |
 | R6, R7 | `internal/app/auth`: `TestOwnerProvider_PrivateAddressRefused`, `TestOwnerProvider_OneAnswerWhateverFailed`, `TestOwnerProvider_ReadsAGoodDocument` |
 | R8 | the existing tests of `pkg/httpsec` and `internal/app/auth`, unchanged |

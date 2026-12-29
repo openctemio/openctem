@@ -64,7 +64,7 @@ func CheckPublicURL(raw string) error {
 		return fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
 	}
 	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) {
-		return errors.New("must write the host in ASCII")
+		return errors.New("must write the host in its punycode form (xn--...)")
 	}
 	ip := net.ParseIP(host)
 	if (ip != nil && isIPBlockedStrict(ip)) || (ip == nil && looksLikeAddress(host)) {
