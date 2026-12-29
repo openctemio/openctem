@@ -30,7 +30,7 @@ import { useSearchQuery } from '@/hooks/use-search-query'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { ASSET_TYPE_TILE, ASSET_TYPE_LABELS, useAssets } from '@/features/assets'
 import type { Asset, AssetType } from '@/features/assets'
-import { fetchAllAssets } from '@/features/assets/hooks/use-assets'
+import { fetchFirstAssets } from '@/features/assets/hooks/use-assets'
 import { CRITICALITY_LABELS, type CriticalityLevel } from '@/lib/criticality'
 import { MAX_DIRECT_TARGETS } from '../../lib/scan-form'
 import { formatNumber } from '@/lib/app-locale'
@@ -107,17 +107,16 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
   const selectAllMatching = async () => {
     setSelectingAll(true)
     try {
-      const all = await fetchAllAssets(filters)
-      const capped = all.slice(0, MAX_DIRECT_TARGETS)
+      const { assets: first, total: matching } = await fetchFirstAssets(filters, MAX_DIRECT_TARGETS)
       onChange(
-        capped.map((a) => ({ id: a.id, name: a.name })),
+        first.map((a) => ({ id: a.id, name: a.name })),
         true
       )
-      if (all.length > capped.length) {
+      if (matching > first.length) {
         toast.warning(
           t('scans.assets.selectedFirst', undefined, {
             max: formatNumber(MAX_DIRECT_TARGETS),
-            total: formatNumber(all.length),
+            total: formatNumber(matching),
           })
         )
       }

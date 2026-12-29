@@ -45,6 +45,7 @@ const asset = {
 const assets = vi.hoisted(() => ({
   createAsset: vi.fn(),
   updateAsset: vi.fn(),
+  fetchAllAssets: vi.fn(),
   exposures: { total: 3, error: undefined as unknown },
 }))
 vi.mock('@/features/assets', () => ({
@@ -59,7 +60,7 @@ vi.mock('@/features/assets', () => ({
   }),
 }))
 vi.mock('@/features/assets/hooks/use-assets', () => ({
-  fetchAllAssets: vi.fn(),
+  fetchAllAssets: assets.fetchAllAssets,
   updateAsset: assets.updateAsset,
 }))
 vi.mock('@/features/assets/components/service-cells', () => ({
@@ -81,6 +82,8 @@ vi.mock('@/context/tenant-provider', () => ({
 vi.mock('@/context/risk-scoring-provider', () => ({
   useRiskThresholds: () => ({ critical_min: 80, high_min: 60, medium_min: 40, low_min: 10 }),
 }))
+const saved = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-csv-export', () => ({ exportToCsv: saved }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const { default: Page } = await import('@/app/(dashboard)/(scoping)/attack-surface/external/page')
@@ -207,5 +210,17 @@ describe('external attack surface', () => {
       description: 'notes EU',
       expected: { description: 'moved' },
     })
+  })
+
+  it('the CSV keeps the order of the list: highest risk first', async () => {
+    const row = (id: string, riskScore: number) => ({ ...asset, id, riskScore })
+    assets.fetchAllAssets.mockResolvedValue({
+      assets: [row('c', 10), row('b', 90), row('a', 10)],
+      limited: false,
+    })
+    render(<Page />)
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    await waitFor(() => expect(saved).toHaveBeenCalled())
+    expect(saved.mock.calls[0][0].map((a: { id: string }) => a.id)).toEqual(['b', 'a', 'c'])
   })
 })

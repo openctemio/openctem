@@ -184,14 +184,17 @@ type openSuggestion struct {
 	snoozedUntil *time.Time
 }
 
-// ApplyRun stores one generator run for a tenant in one transaction, under a
-// per-tenant lock so two runs never interleave: an open suggestion with the
+// ApplyRun stores one run of the generator named algorithm for a tenant in one
+// transaction, under a per-tenant lock so two runs never interleave. A run
+// reads and ends only the suggestions of its own algorithm: it cannot know
+// whether another generator would still make its own. An open suggestion with the
 // same identity is updated in place (a snoozed one past its date is proposed
 // again); a new identity is inserted unless a person dismissed it and it has
-// not changed materially; an open suggestion the run no longer produces is
+// not changed materially, or another generator has the same proposal open; an
+// open suggestion of this algorithm the run no longer produces is
 // expired; then up to the daily cap of held-back proposals are surfaced, by
 // rank.
-func (r *RemediationSuggestionRepository) ApplyRun(ctx context.Context, tenantID shared.ID, ss []remediation.Suggestion, now time.Time) (remediation.RunStats, error) {
+func (r *RemediationSuggestionRepository) ApplyRun(ctx context.Context, tenantID shared.ID, algorithm string, ss []remediation.Suggestion, now time.Time) (remediation.RunStats, error) {
 	var st remediation.RunStats
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -201,7 +204,7 @@ func (r *RemediationSuggestionRepository) ApplyRun(ctx context.Context, tenantID
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('remediation_suggestions:' || $1, 0))`, tenantID.String()); err != nil {
 		return st, fmt.Errorf("lock suggestion run: %w", err)
 	}
-	open, err := r.openSuggestionsInTx(ctx, tx, tenantID)
+	open, err := r.openSuggestionsInTx(ctx, tx, tenantID, algorithm)
 	if err != nil {
 		return st, err
 	}
@@ -228,10 +231,15 @@ func (r *RemediationSuggestionRepository) ApplyRun(ctx context.Context, tenantID
 			st.Held++
 			continue
 		}
-		if err := insertSuggestionInTx(ctx, tx, tenantID, s); err != nil {
+		created, err := insertSuggestionInTx(ctx, tx, tenantID, algorithm, s)
+		if err != nil {
 			return st, err
 		}
-		st.Created++
+		if created {
+			st.Created++
+		} else {
+			st.Held++
+		}
 	}
 	for identity, cur := range open {
 		if seen[identity] {
@@ -261,9 +269,9 @@ func (r *RemediationSuggestionRepository) ApplyRun(ctx context.Context, tenantID
 	return st, nil
 }
 
-func (r *RemediationSuggestionRepository) openSuggestionsInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID) (map[string]openSuggestion, error) {
+func (r *RemediationSuggestionRepository) openSuggestionsInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, algorithm string) (map[string]openSuggestion, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, identity, state, snoozed_until FROM remediation_suggestions
-		WHERE tenant_id = $1 AND state IN ('proposed', 'snoozed') FOR UPDATE`, tenantID.String())
+		WHERE tenant_id = $1 AND algorithm = $2 AND state IN ('proposed', 'snoozed') FOR UPDATE`, tenantID.String(), algorithm)
 	if err != nil {
 		return nil, fmt.Errorf("read open suggestions: %w", err)
 	}
@@ -312,23 +320,31 @@ func suggestionJSON(s *remediation.Suggestion) (parts, risk, spec []byte, err er
 	return parts, risk, spec, nil
 }
 
-func insertSuggestionInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, s *remediation.Suggestion) error {
+// insertSuggestionInTx stores a new suggestion and reports false when another
+// generator already has the same proposal open: one open suggestion is stored
+// per identity, and the one that is there stays.
+func insertSuggestionInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, algorithm string, s *remediation.Suggestion) (bool, error) {
 	parts, risk, spec, err := suggestionJSON(s)
 	if err != nil {
-		return fmt.Errorf("encode suggestion: %w", err)
+		return false, fmt.Errorf("encode suggestion: %w", err)
 	}
-	_, err = tx.ExecContext(ctx, `
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO remediation_suggestions (tenant_id, kind, algorithm, algorithm_version, action_key, key_kind, title, identity,
 			target_action_id, target_task_id, partitions, finding_ids, member_count, omitted_count, risk_points, risk_parts,
 			has_urgent, earliest_deadline, confidence, fix_spec)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::uuid[], $13, $14, $15, $16, $17, $18, $19, $20)`,
-		tenantID.String(), string(s.Kind), s.Algorithm, s.AlgorithmVersion, s.Key, s.KeyKind, clipTitle(s.Title), s.Identity,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::uuid[], $13, $14, $15, $16, $17, $18, $19, $20)
+		ON CONFLICT (tenant_id, identity) WHERE state IN ('proposed', 'snoozed') DO NOTHING`,
+		tenantID.String(), string(s.Kind), algorithm, s.AlgorithmVersion, s.Key, s.KeyKind, clipTitle(s.Title), s.Identity,
 		idArg(s.TargetActionID), idArg(s.TargetTaskID), parts, pq.Array(rtIDStrings(s.FindingIDs)), s.MemberCount, s.Truncated,
 		s.RiskPoints, risk, s.HasUrgent, timeArg(s.EarliestDeadline), s.Confidence, spec)
 	if err != nil {
-		return fmt.Errorf("insert suggestion: %w", err)
+		return false, fmt.Errorf("insert suggestion: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("insert suggestion: %w", err)
+	}
+	return n > 0, nil
 }
 
 func updateSuggestionInTx(ctx context.Context, tx *sql.Tx, tenantID, id shared.ID, s *remediation.Suggestion, wake bool) error {
