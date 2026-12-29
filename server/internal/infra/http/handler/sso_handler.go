@@ -83,7 +83,9 @@ func NewSSOHandler(ssoService *auth.SSOService, log *logger.Logger) *SSOHandler 
 
 // === Public endpoints (no auth required) ===
 
-// ListTenantProviders returns active SSO providers for a tenant.
+// ListTenantProviders returns active SSO providers for a tenant. Anyone can ask,
+// so each provider carries its maker's name, never the one an administrator
+// typed: that one can hold the organization's name.
 // GET /api/v1/auth/sso/providers?org={slug}
 func (h *SSOHandler) ListTenantProviders(w http.ResponseWriter, r *http.Request) {
 	orgSlug := r.URL.Query().Get("org")
@@ -99,6 +101,10 @@ func (h *SSOHandler) ListTenantProviders(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		h.handlePublicError(w, err)
 		return
+	}
+
+	for i := range providers {
+		providers[i].DisplayName = identityprovider.Provider(providers[i].Provider).SignInName()
 	}
 
 	w.Header().Set("Content-Type", "application/json")
