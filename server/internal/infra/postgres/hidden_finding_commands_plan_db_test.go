@@ -1,6 +1,9 @@
 package postgres
 
 import (
+	"context"
+	"database/sql"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,17 +22,17 @@ func TestVisibleFindingCommand_HashesTheHiddenOnes_DB(t *testing.T) {
 	}{
 		{`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'engagement')`, []any{campaign, f.tenant.String()}},
 		{`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'pentested.example.net', 'subdomain')`, []any{asset, f.tenant.String()}},
-		{`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, pentest_campaign_id)
-			SELECT md5($1::text || g)::uuid, $1::uuid, $2, 'pentest', 't', 'm', 'high', md5($1::text || g), 'in_review', $3 FROM generate_series(1, 20000) g`,
-			[]any{f.tenant.String(), asset, campaign}},
-		{`INSERT INTO commands (id, tenant_id, type, status, payload)
-			SELECT gen_random_uuid(), $1::uuid, 'validate', 'completed', jsonb_build_object('finding_id', md5($1::text || g)::uuid) FROM generate_series(1, 20000) g`,
-			[]any{f.tenant.String()}},
 	} {
 		if _, err := f.db.ExecContext(f.ctx, x.q, x.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
+	execInParts(f.ctx, t, f.db, 20000, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, pentest_campaign_id)
+		SELECT md5($1::text || g)::uuid, $1::uuid, $2, 'pentest', 't', 'm', 'high', md5($1::text || g), 'in_review', $3 FROM generate_series($4::int, $5::int) g`,
+		f.tenant.String(), asset, campaign)
+	execInParts(f.ctx, t, f.db, 20000, `INSERT INTO commands (id, tenant_id, type, status, payload)
+		SELECT gen_random_uuid(), $1::uuid, 'validate', 'completed', jsonb_build_object('finding_id', md5($1::text || g)::uuid) FROM generate_series($2::int, $3::int) g`,
+		f.tenant.String())
 	// Only the owner of the tables gets statistics; for another role it is a warning.
 	if _, err := testdb.OpenMigrator(t).ExecContext(f.ctx, `ANALYZE findings; ANALYZE commands`); err != nil {
 		t.Fatal(err)
@@ -57,5 +60,18 @@ func TestVisibleFindingCommand_HashesTheHiddenOnes_DB(t *testing.T) {
 	}
 	if !strings.Contains(plan.String(), "hashed SubPlan") {
 		t.Errorf("the hidden commands are read again for every command:\n%s", plan.String())
+	}
+}
+
+// execInParts runs an insert over generate_series(1, rows) in statements of
+// 1,000 rows: one statement for all of them can pass the statement timeout on a
+// loaded machine. The last two parameters of query are the first and last row.
+func execInParts(ctx context.Context, t *testing.T, db *sql.DB, rows int, query string, args ...any) {
+	t.Helper()
+	const part = 1000
+	for first := 1; first <= rows; first += part {
+		if _, err := db.ExecContext(ctx, query, append(slices.Clone(args), first, min(first+part-1, rows))...); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
