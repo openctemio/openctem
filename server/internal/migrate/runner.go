@@ -39,8 +39,11 @@ const (
 
 	// DefaultBusyTableWait is how long such a file is tried again in all. The
 	// old server is often stopped by then, so giving up means that nothing
-	// serves: it outlasts an open report or a backup of a few minutes.
-	DefaultBusyTableWait = 4 * time.Minute
+	// serves. The statement it was running goes on in PostgreSQL, so the wait
+	// outlasts the longest time limit of the server's own statements (15
+	// minutes): a migration that locks a table against readers, too, waits
+	// behind such a leftover read.
+	DefaultBusyTableWait = 16 * time.Minute
 
 	// maxLockRetryWait bounds the pause between two tries. It is as long as a
 	// try: a server that still runs gets its turn on the table in between.

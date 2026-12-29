@@ -33,8 +33,11 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 - **R5.** Nobody holds an AI role until somebody gives it: a new installation, a new organization and an upgrade alike.
   This blocks by default on purpose: AI costs money and reads data, so somebody decides first.
 - **R6.** Service accounts and accounts of AI agents never hold one. Work of an API key or of an automatic job counts by its responsible person:
-  the owner of the key, the person behind the connected application, the owner of the automation (or who started it by hand), and for automatic triage who turned it on.
+  the owner of the key, for the key of a service account the person accountable for it, the person behind the connected application, the owner of the automation (or who started it by hand), and for automatic triage who turned it on.
   Turning automatic triage on or widening it needs AI. Whoever can use AI and saves it takes it over, with everything it holds. Whoever cannot may only narrow it or turn it off, and it goes on counting by the person before.
+- **R6a.** The key of a service account works only while the person accountable for it (who created the account) is an active member of the organization and holds an AI role there,
+  read on every request. Without one it is refused with `AI_ACCESS_REQUIRED`, and the answer names the person responsible, not "you". Their role opens the door only: the key
+  keeps its own scopes and sees the assets of the account. Another service account or a member of another organization never counts. The list never shows a service account.
 
 **Who changes it**
 
@@ -53,6 +56,7 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 **Upgrade**
 
 - **R14.** The upgrade itself says in its output how many people in how many organizations used AI in the last 30 days, and that nobody can use AI until an administrator chooses who. It names nobody.
+  Used AI also means over MCP: a connected AI application (its last use, or the day it was connected when never used), and an API key with a call over MCP in the audit log.
 - **R15.** After: owners and administrators get one notice and see the same on the page, with "Choose from these people". The dialog lists them, none ticked, who used it last first.
 - **R16.** Work given before the upgrade is held with `no_ai_access`, not dropped, also past the time after which waiting work ends. It goes on by itself once its person gets a role on this page, and within an hour when they get it through a group, once and not twice. Automations and automatic triage: the same, by their responsible person.
   Somebody who can use AI and asks for the same finding frees a held run at once.

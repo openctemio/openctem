@@ -142,8 +142,8 @@ func TestProcessQueue_StartsOneAssetEvenOutOfTime(t *testing.T) {
 }
 
 // An asset cut off between two pages is unfinished: it is queued again with
-// its scoring change, none of its findings is stamped, and over both passes
-// every finding counts once in the change's summary.
+// its scoring change, the page it stored is stamped, and over both passes every
+// finding counts once in the change's summary.
 func TestProcessQueue_HalfDoneAssetIsUnfinishedAndCountedOnce(t *testing.T) {
 	fx := newUnfinishedFixture(t)
 	tenant, change := shared.NewID(), int64(42)
@@ -161,8 +161,8 @@ func TestProcessQueue_HalfDoneAssetIsUnfinishedAndCountedOnce(t *testing.T) {
 	if _, err := fx.r.ProcessQueue(ctx, 10, 10, time.Time{}); err == nil {
 		t.Fatal("want the error of the asset that was cut off")
 	}
-	if fx.stamped(done) != 1 || fx.stamped(half) != 0 {
-		t.Fatalf("stamped done=%d half=%d, want 1 and 0", fx.stamped(done), fx.stamped(half))
+	if fx.stamped(done) != 1 || fx.stamped(half) != 2 {
+		t.Fatalf("stamped done=%d half=%d, want 1 and 2", fx.stamped(done), fx.stamped(half))
 	}
 	if len(fx.q.requeued) != 2 || !slices.Contains(fx.q.requeued, half) || !slices.Contains(fx.q.requeued, never) {
 		t.Fatalf("requeued %v, want the half done and the not started asset only", fx.q.requeued)
@@ -222,5 +222,19 @@ func TestProcessQueue_TenantsTakeTurns(t *testing.T) {
 	}
 	if want := []shared.ID{b1, s1, b2}; !slices.Equal(fx.repo.reads[:3], want) {
 		t.Fatalf("order %v, want %v", fx.repo.reads[:3], want)
+	}
+}
+
+// An asset that another server recomputes now is not touched: it is queued
+// again, at the back, and is not a failure.
+func TestProcessQueue_AssetOfAnotherServerWaits(t *testing.T) {
+	fx := newUnfinishedFixture(t)
+	busy, free := fx.queue(t, shared.NewID(), nil, 1), fx.queue(t, shared.NewID(), nil, 1)
+	fx.q.busy = map[shared.ID]bool{busy: true}
+	if _, err := fx.r.ProcessQueue(t.Context(), 10, 10, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if fx.stamped(busy) != 0 || fx.stamped(free) != 1 || !slices.Equal(fx.q.requeued, []shared.ID{busy}) || !fx.q.returned[0].EnqueuedAt.IsZero() {
+		t.Fatalf("stamped busy=%d free=%d, returned %+v", fx.stamped(busy), fx.stamped(free), fx.q.returned)
 	}
 }
