@@ -130,7 +130,7 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 		return UseCaseView{}, err
 	}
 	actx.TenantID = tenantID
-	if err := s.limits.Check(actx, may, ailimitapp.SettingUseCases, before, next); err != nil {
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingUseCases, before, next); err != nil {
 		return UseCaseView{}, err
 	}
 	loosened := aidom.UseCaseLoosened(before, next)

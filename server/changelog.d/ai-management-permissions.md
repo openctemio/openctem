@@ -4,8 +4,8 @@
   - `ai_settings:read` (See AI settings): how AI is set up, its limits and queue, and the rules for outside AI applications. Never the key of the provider.
   - `ai_settings:limit` (Pause AI and lower its limits): pause AI in one press, turn parts of it off, lower limits, take back what was allowed. Turning on or raising stays with owners and administrators; anybody else gets 403 `AI_LOOSENING_ADMIN`, and the audit log says who tried and how often.
   - `ai_access:manage` (Choose who can use AI).
-  - `ai_connections:manage` (See and end people's AI connections).
-- Owners and administrators have them. No custom role changes, also none that was copied from the administrator: add them on the role's page. An AI application, an AI agent, an API key and a service account never have one.
+  - `ai_connections:manage` (See and end people's AI connections). From which address others last used one stays with owners and administrators.
+- Owners and administrators have them at once after the upgrade, without signing in again. No custom role changes, also none that was copied from the administrator: add them on the role's page. An AI application, an AI agent, an API key and a service account never have one.
 - `GET /organization/settings/ai/queue` says whether the caller can continue paused work and, if not, whom to ask.
 - Docs: server/docs/specs/ai-rights.md, server/docs/architecture/authorization-matrix.md
 

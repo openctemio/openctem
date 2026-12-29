@@ -150,7 +150,7 @@ func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant
 		return AutoTriageView{}, err
 	}
 	actx.TenantID = tenantID
-	if err := s.limits.Check(actx, may, ailimitapp.SettingAutoTriage, before, next); err != nil {
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingAutoTriage, before, next); err != nil {
 		return AutoTriageView{}, err
 	}
 	loosened := tenant.AutoTriageLoosened(before, next)

@@ -106,7 +106,7 @@ func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in Autonomy
 		return AutonomyView{}, err
 	}
 	actx.TenantID = tenantID
-	if err := s.limits.Check(actx, may, ailimitapp.SettingAutonomy, before, next); err != nil {
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingAutonomy, before, next); err != nil {
 		return AutonomyView{}, err
 	}
 	loosened := aidom.AutonomyLoosened(before, next)

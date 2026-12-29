@@ -108,6 +108,8 @@ func TestAIManagement_WhoPassesEveryRoute(t *testing.T) {
 	permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware = nil, nil, nil
 	withStepUpChecker(t, steppedUpAt(time.Now()))
 
+	// An administrator passes by the role, also with a set of permissions from
+	// before the upgrade that brought these four.
 	const administrator = "administrator"
 	auth := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -117,6 +119,7 @@ func TestAIManagement_WhoPassesEveryRoute(t *testing.T) {
 			ctx = context.WithValue(ctx, middleware.SessionIDKey, "s1")
 			ctx = context.WithValue(ctx, middleware.TenantIDKey, shared.NewID().String())
 			ctx = context.WithValue(ctx, middleware.PermissionsKey, strings.Fields(who))
+			ctx = context.WithValue(ctx, middleware.FetchedPermissionsKey, strings.Fields(who))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
