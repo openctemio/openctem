@@ -174,6 +174,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75-layout-matrix-chip-overflow.spec.ts` | Detector self-test: a chip list that shows only "+4" though there is room |
 | `75-layout-matrix-controls.spec.ts` | Detector self-test: shapes of controls (dead space, floating actions) |
 | `75-layout-matrix-detector.spec.ts` | Detector self-test: the layout matrix detectors flag their defect and stay quiet otherwise |
+| `75-layout-matrix-header-gap.spec.ts` | Detector self-test: neighbouring table header targets that overlap or sit under 2 px apart |
 | `75-layout-matrix-hollow-card.spec.ts` | Detector self-test: a card with a large empty area at its bottom |
 | `75-layout-matrix-placeholder-phone-table.spec.ts` | Detector self-test: unfilled `{name}` placeholders and tables on a phone |
 | `75-layout-matrix-repeated-rows.spec.ts` | Detector self-test: a list that repeats the same line |
