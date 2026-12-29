@@ -42,7 +42,7 @@ what it does to people, and nobody in the organization can undo it while it is l
 - **R9.** Only a platform administrator unlocks, with a reason and a fresh code. Unlocking
   turns nothing on. Turning off a second connection without a lock does not unlock. The request
   names the lock it saw (`locked_at`): when the organization was locked again meanwhile, it is
-  refused with 409 and the lock stays.
+  refused with 409 and the lock stays. The dialog names the lock that was there when it opened.
 - **R10.** Both are in both audit logs. Every active owner is told, with the reason. The
   settings page of the owners shows when and why, not who. The organization's audit log has
   the administrator's address.
@@ -62,11 +62,13 @@ what it does to people, and nobody in the organization can undo it while it is l
   provisioning standard, so a healthy directory tries again after unlocking. The same when the
   lock cannot be read. Other organizations are not affected. The page where the organization
   manages its provisioning tokens says that it is paused and since when. Administrators read it
-  too, so it has no reason. Tokens and group roles can still be changed.
+  too, so it has no reason. It and the notice on the owners' page say that people who leave are
+  not removed automatically meanwhile. Tokens and group roles can still be changed.
 - **R15.** Saving a connection, or approving a change, turns it on or off only when that is part
   of the change. A save that was read, or a change that was proposed, before the connection was
   turned off and is written after it leaves it off. The summary an owner reads before approving
-  says so: it never reads as if the connection were turned on.
+  says so: it never reads as if the connection were turned on. The console says that a connection
+  is to be on or off only when the person changed that.
 - **R17.** Turning a connection off closes its changes that wait for an owner, in the same act: one
   of them could turn it on again. Removing a connection closes them too. The owners' page of
   waiting changes and the console show such a change for 7 days with the reason, unless a newer
@@ -168,6 +170,8 @@ what it does to people, and nobody in the organization can undo it while it is l
 - `GET /api/v1/admin/tenants/{id}/sso/lock`: whether it is locked, when, why and by whom, and
   `turned_on_since` (R16). The
   owners' list of waiting changes has `lock` with when and why, never who, and `closed` (R17).
+- `PUT /api/v1/admin/tenants/{id}/sso/saml` takes `enabled_unchanged`: true keeps the connection
+  on or off as it is, whatever `enabled` says (R15). An older server ignores it.
 - `GET /api/v1/scim-tokens` has `paused_since` while it is locked (R14).
 - Console: "Turn off now" on each connection that is on, the numbers and the choice in the
   dialog, "Locked" with "Unlock" above the connections. "Lock sign-in setup" in the same place
@@ -212,4 +216,4 @@ None.
 | R10 | `internal/app/auth`: `TestConnectionChanged_SaysWhyAndHowToGetIn` |
 | R6 | `internal/infra/http/handler`: `TestLocked_AnswersConflict` |
 | R1, R5, R6, R9 | `internal/infra/http/routes`: `TestEmergencyOff_CountsAndDefaultsToLocked` |
-| Console and web | `turn-off-connection.test.tsx`, `sso-change-approvals.test.tsx`, `scim-tokens-page.test.tsx` |
+| Console and web | `sso-pending-approval.test.tsx`, `sso-guided-setup.test.tsx`, `turn-off-connection.test.tsx`, `sso-change-approvals.test.tsx`, `scim-tokens-page.test.tsx` |

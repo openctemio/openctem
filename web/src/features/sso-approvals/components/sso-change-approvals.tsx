@@ -41,11 +41,44 @@ function LockedNotice({ lock }: { lock: SSOChangeLock }) {
       <AlertDescription className="break-words">
         {t(
           'settings.ssoApprovals.lockedWhat',
-          'Since {at}. Nobody can add, change or turn on a sign-in connection until it is unlocked. Reason: {reason}',
+          'Since {at}. Nobody can add, change or turn on a sign-in connection until it is unlocked. People who leave are not removed automatically while sign-in is locked. Reason: {reason}',
           { at: formatDateTime(new Date(lock.at)), reason: lock.reason }
         )}
       </AlertDescription>
     </Alert>
+  )
+}
+
+/** A change that was closed with its connection: what it was, when and why. */
+function ClosedChange({ change }: { change: SSOChange }) {
+  const { t } = useTranslation()
+  const at = change.decided_at ? formatDateTime(new Date(change.decided_at)) : ''
+  return (
+    <Card data-testid="sso-change-closed">
+      <CardHeader>
+        <CardTitle>
+          {kindLabel[change.kind]
+            ? t(kindLabel[change.kind].key, kindLabel[change.kind].fallback)
+            : change.kind}
+        </CardTitle>
+        <CardDescription>
+          {change.closed_reason === 'connection_removed'
+            ? t(
+                'settings.ssoApprovals.closedRemoved',
+                'Closed on {at} because the connection was removed. You can no longer approve it.',
+                { at }
+              )
+            : t(
+                'settings.ssoApprovals.closedTurnedOff',
+                'Closed on {at} because the connection was turned off. You can no longer approve it. If you still need it, ask your platform administrator to propose it again.',
+                { at }
+              )}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-sm break-words">{change.summary}</p>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -205,8 +238,9 @@ export function SSOChangeApprovals({ canDecide }: { canDecide: boolean }) {
     )
   }
   const changes = data?.changes ?? []
+  const closed = data?.closed ?? []
   const lock = data?.lock
-  if (changes.length === 0 && !lock) {
+  if (changes.length === 0 && closed.length === 0 && !lock) {
     return (
       <EmptyState
         icon={ShieldCheck}
@@ -229,6 +263,9 @@ export function SSOChangeApprovals({ canDecide }: { canDecide: boolean }) {
           locked={!!lock && c.kind !== 'domain_jit'}
           onDecided={() => void mutate()}
         />
+      ))}
+      {closed.map((c) => (
+        <ClosedChange key={c.id} change={c} />
       ))}
     </PageStack>
   )

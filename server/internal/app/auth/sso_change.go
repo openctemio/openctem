@@ -186,7 +186,7 @@ func (s *SSOChangeService) SubmitSAML(ctx context.Context, tenantID shared.ID, i
 		}
 		return &SSOChangeResult{Applied: true}, nil
 	}
-	in.EnabledUnchanged = built.EnabledUnchanged()
+	in.Enabled, in.EnabledUnchanged = built.Enabled(), built.EnabledUnchanged()
 	payload := SAMLChangePayload(in)
 	return s.store(ctx, tenantID, ssochange.KindSAMLConfig, "", payload, "", by)
 }

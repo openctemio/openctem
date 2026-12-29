@@ -18,6 +18,15 @@ export interface SamlConfig {
   legacy_email_match?: boolean
 }
 
+/** What a save sends. */
+export interface SamlConfigSave extends SamlConfig {
+  /**
+   * The person did not turn it on or off: the server ignores `enabled` and keeps what
+   * is stored, which may have changed since this page read it.
+   */
+  enabled_unchanged: boolean
+}
+
 /** A blank config for the "not configured yet" form state. */
 export const emptySamlConfig: SamlConfig = {
   idp_entity_id: '',

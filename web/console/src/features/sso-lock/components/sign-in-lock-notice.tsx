@@ -30,7 +30,9 @@ export function SignInLockNotice({
   onChanged: () => void
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  // The lock the dialog was opened for. It may be read again meanwhile, and then be
+  // another one than the person read.
+  const [unlocking, setUnlocking] = useState<{ at?: string } | null>(null)
   const { data: lock, error, mutate } = useSignInLock(tenantId)
 
   if (error && !lock)
@@ -88,15 +90,20 @@ export function SignInLockNotice({
             : t('admin.ssoLock.lockedAt', '{at}: {reason}', { at, reason: lock.reason ?? '' })}
         </p>
         {canManage && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setUnlocking({ at: lock.at })}
+          >
             {t('admin.ssoLock.unlock', 'Unlock')}
           </Button>
         )}
       </AlertDescription>
-      {open && (
+      {unlocking && (
         <AdminConfirmDialog
           open
-          onOpenChange={setOpen}
+          onOpenChange={(o) => !o && setUnlocking(null)}
           title={t('admin.ssoLock.unlockTitle', 'Unlock sign-in of {name}?', {
             name: organization,
           })}
@@ -115,7 +122,7 @@ export function SignInLockNotice({
             </p>
           }
           onConfirm={async ({ reason, totp_code }) => {
-            await unlockSignIn(tenantId, { reason, lockedAt: lock.at, totpCode: totp_code })
+            await unlockSignIn(tenantId, { reason, lockedAt: unlocking.at, totpCode: totp_code })
             toast.success(t('admin.ssoLock.unlocked', 'Unlocked.'))
             void mutate()
             onChanged()

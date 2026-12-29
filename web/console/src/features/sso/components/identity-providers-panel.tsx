@@ -96,6 +96,8 @@ export function IdentityProvidersPanel({
         auto_provision: boolean
         default_role: string
         is_active: boolean
+        /** What is_active was when the form was filled: only a change of it is sent. */
+        was_active: boolean
       }
     >
   >({})
@@ -121,6 +123,7 @@ export function IdentityProvidersPanel({
         auto_provision: existing.auto_provision,
         default_role: existing.default_role,
         is_active: existing.is_active,
+        was_active: existing.is_active,
       }
     }
     const info = SSO_PROVIDERS.find((p) => p.value === type)
@@ -134,6 +137,7 @@ export function IdentityProvidersPanel({
       auto_provision: true,
       default_role: 'viewer',
       is_active: true,
+      was_active: true,
     }
   }
 
@@ -175,7 +179,7 @@ export function IdentityProvidersPanel({
           allowed_domains: allowedDomains,
           auto_provision: form.auto_provision,
           default_role: form.default_role,
-          is_active: form.is_active,
+          is_active: form.is_active !== form.was_active ? form.is_active : undefined,
         })
         if (isPendingSSOChange(res)) {
           toast.info(t('admin.identityProvidersPanel.pendingChange', PENDING_SSO_MESSAGE))

@@ -569,7 +569,7 @@ export default function ScimTokensPage() {
                 <AlertDescription>
                   {tr(
                     'settings.scim.pausedWhat',
-                    'Since {at}. Your platform administrator has locked sign-in, so no change from your identity provider arrives until it is unlocked. Tokens and group roles can still be changed.',
+                    'Since {at}. Your platform administrator has locked sign-in, so no change from your identity provider arrives until it is unlocked. People who leave are not removed automatically meanwhile. Tokens and group roles can still be changed.',
                     { at: formatDateTime(new Date(data.paused_since)) }
                   )}
                 </AlertDescription>

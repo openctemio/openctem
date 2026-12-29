@@ -28,6 +28,8 @@ export interface SSOChange {
   expires_at: string
   decided_at?: string
   decided_by?: string
+  /** Why it was closed without a decision. */
+  closed_reason?: 'connection_turned_off' | 'connection_removed'
 }
 
 /** Set while a platform administrator keeps the sign-in connections locked. */
@@ -38,6 +40,8 @@ export interface SSOChangeLock {
 
 export interface SSOChangeList {
   changes: SSOChange[]
+  /** Closed in the last 7 days because their connection was turned off or removed. */
+  closed?: SSOChange[]
   lock?: SSOChangeLock
 }
 

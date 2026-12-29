@@ -52,7 +52,11 @@ import {
 import { samlDraftKey, useSamlSignInTest } from '@console/features/saml/lib/use-saml-test'
 import { SamlTestResultView } from '@console/features/saml/components/saml-test-result'
 import { AdminApiError } from '@console/lib/admin-api/client'
-import { emptySamlConfig, type SamlConfig } from '@console/features/saml/types/saml.types'
+import {
+  emptySamlConfig,
+  type SamlConfig,
+  type SamlConfigSave,
+} from '@console/features/saml/types/saml.types'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import {
   samlIdPComplete,
@@ -211,11 +215,13 @@ export function SamlConfigForm({
     setForm((f) => ({ ...f, [key]: value }))
 
   // Saves the form (an owner approves it when the organization has one).
-  // `enabled` overrides the stored switch: Turn on and Turn off are saves.
+  // Turn on and Turn off are saves with `enabled`. Without it the server keeps
+  // the connection on or off as it is, which this page may not know.
   const handleSave = async (enabled?: boolean) => {
-    const payload: SamlConfig = {
+    const payload: SamlConfigSave = {
       ...form,
       enabled: enabled ?? form.enabled,
+      enabled_unchanged: enabled === undefined,
       allowed_domains: domainsText
         .split(',')
         .map((d) => d.trim().toLowerCase())
