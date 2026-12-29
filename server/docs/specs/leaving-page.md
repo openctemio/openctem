@@ -1,0 +1,109 @@
+# A page before the browser goes to an address an organization entered
+
+- Status: Building
+- Design: [sso-authentication.md](../architecture/sso-authentication.md)
+
+## Problem
+
+The sign-in page sends the browser on to the organization's provider at once.
+While a platform administrator checks every address, that is fine. When an
+organization enters the address itself, a link on the installation's own address
+could lead people to any page that looks like a sign-in page.
+
+This part adds the page and the decision. No connection is marked as entered by an
+organization yet, so nobody sees the page and nothing changes for the connections
+in use. Solved when a person sees who chose the sign-in page, and where it is,
+before the first visit.
+
+## Requirements
+
+- **R1.** Before a browser goes to an address an organization entered, OpenCTEM shows
+  the organization, the host and a Continue button.
+- **R2.** Connections a platform administrator set up go on at once, as today.
+- **R3.** `https://login.microsoftonline.com` and `https://accounts.google.com` go on at once.
+  The host must be equal; an address that only contains or ends with it does not count.
+- **R4.** When the server cannot tell who entered the address, it shows the page.
+- **R5.** No link can skip the page. Continue is a request of our own page; a request
+  from another site is refused.
+- **R6.** The page is skipped in a browser that signed in successfully through the
+  same connection at the same address after the page was shown there. This is kept for 90 days in a signed
+  cookie that scripts cannot read.
+- **R7.** Showing the page, or starting and not finishing, does not count. A changed
+  address, client, entity or certificate shows the page again, also when the change happens during a sign-in.
+- **R8.** The page names the organization only when the page is needed. An unknown or
+  switched-off connection answers as it does today.
+- **R9.** An address whose host is not plain ASCII starts no sign-in.
+- **R10.** Signing in again to confirm an action, and returning from an invitation, keep
+  working through the page.
+
+## Acceptance scenarios
+
+1. **First visit** (R1)
+   - Given a connection the organization entered at `login.example.com`
+   - When a person presses its button
+   - Then the page names the organization and `login.example.com`, and the browser has not contacted that host
+2. **Second visit** (R6)
+   - Given the person continued and signed in
+   - When they sign in again within 90 days
+   - Then the browser goes on at once
+3. **A copied link** (R5)
+   - Given a link to the start of the sign-in with any query
+   - When a person who has not been there opens it
+   - Then they see the page
+4. **The address changes** (R7)
+   - Given a browser that skips the page
+   - When the organization changes the address
+   - Then the page is shown again
+5. **Changed during the sign-in** (R7)
+   - Given a person who continued to address A
+   - When the connection moves to address B before they return
+   - Then nothing is kept for B
+
+## Permissions and isolation
+
+- Who may do it: anyone who starts a sign-in. No session is needed.
+- Another organization: the cookie is bound to the organization, the connection and
+  the address; it skips nothing else.
+- What could be abused, and what stops it:
+  - A link that leads to a copied sign-in page: R1, R3, R5.
+  - Planting the cookie: it is signed, bound to one address, and set only in the answer to a completed sign-in.
+  - Reading organization names: a stranger who holds a connection's address learns
+    the name of the organization that entered it, because the page must say who chose the
+    sign-in page. Today's connections name nobody.
+- Audit: none; the sign-in itself is recorded as today.
+
+## Data
+
+No migration. Two cookies: `sso_leaving` (10 minutes, one attempt) and `sso_left`
+(90 days, at most 8 addresses). An older server ignores them.
+
+## Interface
+
+- `GET /auth/sso/{provider}/authorize` takes `confirmed=true` and the header
+  `X-Sso-Left`. It answers `{"leave":{"organization","host"}}` instead of an address
+  when the page is needed, and starts nothing.
+- `POST /auth/saml/{connection}/login` with `{"confirmed":bool}` answers the same `leave`, or
+  `{"url"}`. The existing `GET` sends the browser to `/leave` when the page is needed.
+- Page `/leave`: "You are leaving OpenCTEM", "{organization} chose this sign-in page.
+  OpenCTEM does not run it.", the address, "Enter your password there only if this is
+  where you normally sign in for work.", "Continue to {host}".
+
+## Out of scope
+
+- Marking a connection as entered by an organization, and its settings.
+- Linking a provider under Account > Security. It starts with a typed proof on our own page, not
+  from a link; the settings that let an organization enter an address add the host there.
+
+## Open questions
+
+None.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R2, R4, R9 | `internal/app/auth`: `TestOwnerProvider_LeavingPage` |
+| R3 | `internal/app/auth`: `TestLeavingPage_OnlyTwoHostsAreExempt` |
+| R6, R7 | `internal/app/auth`: `TestLeavingPage_SkippedOnlyAfterSuccessAtSameHost`, `TestLeavingPage_CookieIsBoundAndBounded` |
+| R5, R8, R10 | `internal/infra/http/handler`: `TestSAMLLeavingPage_*`; `internal/app/auth`: `TestAuthorize_LeavingPageStartsNothing` |
+| R1, R10 | `web`: `leaving-page.test.tsx` |

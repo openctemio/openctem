@@ -1,0 +1,122 @@
+/**
+ * Before the browser goes to a sign-in page an organization entered, the person
+ * sees who chose it and where it is.
+ */
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { en, vi as vi_ } from '@/lib/i18n/dictionaries'
+import { PUBLIC_ROUTES } from '@/lib/middleware/config'
+import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
+import { useAuthProviders } from '../api/use-auth-providers'
+import { LoginForm } from './login-form'
+import { SamlLeavingPage } from './saml-leaving-page'
+
+const initiateSSOLogin = vi.hoisted(() => vi.fn())
+const post = vi.hoisted(() => vi.fn())
+vi.mock('@/features/sso/actions/sso-auth-actions', () => ({ initiateSSOLogin }))
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  post,
+}))
+vi.mock('../api/use-auth-providers')
+vi.mock('@/features/sso/api/use-sso-api')
+vi.mock('./turnstile-widget', () => ({ TurnstileWidget: () => null }))
+
+const LEAVE = { organization: 'Example Corp', host: 'login.example.com' }
+const assign = vi.fn()
+const replace = vi.fn()
+const realLocation = window.location
+
+beforeEach(() => {
+  for (const f of [assign, replace, initiateSSOLogin, post]) f.mockReset()
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { ...realLocation, assign, replace },
+  })
+  vi.mocked(useAuthProviders).mockReturnValue({
+    data: { social: {} },
+  } as ReturnType<typeof useAuthProviders>)
+  vi.mocked(useTenantSSOProviders).mockReturnValue({
+    data: [{ id: 'p1', provider: 'okta', display_name: '' }],
+  } as ReturnType<typeof useTenantSSOProviders>)
+})
+afterEach(() => {
+  Object.defineProperty(window, 'location', { configurable: true, value: realLocation })
+})
+
+const expectPage = async () => {
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'You are leaving OpenCTEM' })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('Example Corp chose this sign-in page. OpenCTEM does not run it.')
+  ).toBeInTheDocument()
+  expect(screen.getByText('login.example.com')).toBeInTheDocument()
+  expect(assign).not.toHaveBeenCalled()
+  expect(replace).not.toHaveBeenCalled()
+}
+
+describe('leaving for a sign-in page an organization entered', () => {
+  it('has English and Vietnamese text and opens without a session', () => {
+    for (const key of ['title', 'body', 'address', 'warning', 'continue']) {
+      expect((en as Record<string, string>)[`auth.leave.${key}`], key).toBeTruthy()
+      expect((vi_ as Record<string, string>)[`auth.leave.${key}`], key).toBeTruthy()
+    }
+    expect(PUBLIC_ROUTES).toContain('/leave')
+  })
+
+  it('stops the sign-in form at the page, then goes on', async () => {
+    initiateSSOLogin
+      .mockResolvedValueOnce({ ok: true, leave: LEAVE })
+      .mockResolvedValueOnce({ ok: true, url: 'https://login.example.com/authorize' })
+    const user = userEvent.setup({ delay: null })
+    render(<LoginForm orgSlug="acme" />)
+    await user.click(screen.getByRole('button', { name: /okta/i }))
+    await expectPage()
+    expect(initiateSSOLogin).toHaveBeenLastCalledWith('okta', 'acme', '/', false, false)
+
+    await user.click(screen.getByRole('button', { name: 'Continue to login.example.com' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://login.example.com/authorize'))
+    expect(initiateSSOLogin).toHaveBeenLastCalledWith('okta', 'acme', '/', false, true)
+  })
+
+  it('goes back to the sign-in form', async () => {
+    initiateSSOLogin.mockResolvedValueOnce({ ok: true, leave: LEAVE })
+    const user = userEvent.setup({ delay: null })
+    render(<LoginForm orgSlug="acme" />)
+    await user.click(screen.getByRole('button', { name: /okta/i }))
+    await expectPage()
+    await user.click(screen.getByRole('button', { name: 'Back to sign in' }))
+    expect(screen.getByRole('button', { name: /okta/i })).toBeEnabled()
+  })
+
+  it('shows the page for SAML and keeps the way back', async () => {
+    post
+      .mockResolvedValueOnce({ leave: LEAVE })
+      .mockResolvedValueOnce({ url: 'https://login.example.com/sso' })
+    const user = userEvent.setup({ delay: null })
+    render(<SamlLeavingPage connection="a/b" reauth invitation />)
+    await expectPage()
+    const address = '/api/v1/auth/saml/a%2Fb/login?reauth=1&return=invitation'
+    expect(post).toHaveBeenLastCalledWith(address, { confirmed: false })
+    await user.click(screen.getByRole('button', { name: 'Continue to login.example.com' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('https://login.example.com/sso'))
+    expect(post).toHaveBeenLastCalledWith(address, { confirmed: true })
+  })
+
+  it('goes to the sign-in page when SAML cannot start, or answers no https address', async () => {
+    for (const answer of [
+      () => Promise.reject(new Error('refused')),
+      () => Promise.resolve({ url: 'javascript:alert(1)' }),
+    ]) {
+      replace.mockReset()
+      post.mockReset()
+      post.mockImplementationOnce(answer)
+      const { unmount } = render(<SamlLeavingPage connection="c1" />)
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?error=saml_failed'))
+      unmount()
+    }
+  })
+})

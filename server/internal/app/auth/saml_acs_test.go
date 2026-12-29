@@ -136,12 +136,12 @@ func newSAMLACSFixture(t *testing.T) *samlACSFixture {
 func (f *samlACSFixture) respond(t *testing.T, forceAuthn bool, authnAt time.Time,
 	mutate func(*saml.IdpAuthnRequest)) (*saml.IdpAuthnRequest, string) {
 	t.Helper()
-	redirect, requestID, err := f.svc.Login(context.Background(), f.key, samlACSBase, forceAuthn)
+	login, err := f.svc.Login(context.Background(), f.key, samlACSBase, forceAuthn, LeavingInput{})
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	f.requestID, f.forced = requestID, forceAuthn
-	authnHTTP, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, redirect, nil)
+	f.requestID, f.forced = login.RequestID, forceAuthn
+	authnHTTP, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, login.RedirectURL, nil)
 	authn, err := saml.NewIdpAuthnRequest(f.idp, authnHTTP)
 	if err != nil {
 		t.Fatal(err)
