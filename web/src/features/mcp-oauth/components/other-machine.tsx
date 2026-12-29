@@ -185,7 +185,7 @@ export function PasteSignIn({
         <Folded title={t('mcp.machine.moreWays', 'Other ways')}>
           <section className="space-y-3">
             <h4 className="text-sm font-medium">
-              {t('mcp.machine.forwardTitle', 'Forward the port over SSH, nothing to paste')}
+              {t('mcp.machine.forwardTitle', 'Forward the port over SSH')}
             </h4>
             <SnippetBlock
               label={t('mcp.machine.forwardFrom', 'On the computer you sit at')}
@@ -359,7 +359,7 @@ export function NotTriedElsewhere({
             )}
           </p>
           <Button type="button" size="sm" variant="outline" onClick={onUseTried}>
-            {t('mcp.machine.useClaude', 'Use Claude Code')}
+            {t('mcp.machine.useClaude', 'Switch to Claude Code')}
           </Button>
         </AlertDescription>
       </Alert>

@@ -95,7 +95,7 @@ It depends on where the application calls from. The browser you sign in with doe
   The tab **Connect** has this as its first step, with the download and the SHA-256 to compare with your administrator.
 - **You opened the page at another address?** The commands hold the public address of the installation. Use that one.
 - **An address without https?** Signing in is off, and the tab says so. Only a job with a key works then. Put https in front of the installation
-  and change its public address. Switching off the protection of the AI application does not help.
+  and change its public address. Do not switch off the protection of the AI application: it does not help.
 - **An application that is refused** and is not one of the three below needs a client id: see "The sign-in is refused" in its
   steps.
 - **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.

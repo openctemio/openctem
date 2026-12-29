@@ -205,7 +205,7 @@ describe('an application we did not try on another machine', () => {
       expect(screen.getByText(`We have not tried ${app} on another machine.`)).toBeVisible()
       expect(screen.queryByRole('button', { name: 'Check that machine' })).toBeNull()
       expect(screen.queryAllByRole('listitem')).toHaveLength(0)
-      await press('Use Claude Code')
+      await press('Switch to Claude Code')
       expect(screen.getByRole('button', { name: 'Check that machine' })).toBeVisible()
     }
   )
@@ -231,10 +231,10 @@ describe('the address itself', () => {
     expect(screen.queryByText(/exists only on the machine/)).toBeNull()
   })
 
-  it('http elsewhere: https in front, never the protection of the application', () => {
+  it('http elsewhere: https in front', () => {
     show({ address: 'http://ctem.example.internal', sign_in: 'no_https_address' }, { admin: true })
     expect(screen.getByTestId('mcp-sign-in-off')).toHaveTextContent(
-      /must put https in front.*Do not switch off the protection of the AI application/
+      'must put https in front of OpenCTEM and change the address.'
     )
   })
 })

@@ -261,7 +261,7 @@ function ApplicationSteps({
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
-      'First ask an administrator to register OpenCode under Settings, Outside AI apps (MCP), Applications, with the return address below, and to give you the client id. Add the configuration to ~/.config/opencode/opencode.jsonc with that id in place of CLIENT_ID. Then run the command in a terminal; it opens the sign-in page. OpenCode can only read.'
+      'Ask an administrator to register OpenCode with the return address below and give you the client id. Put it in the configuration in place of CLIENT_ID, then run the command. OpenCode can only read.'
     ),
     kiro: t(
       'mcp.setup.kiro.connect',

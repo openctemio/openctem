@@ -113,7 +113,7 @@ export function ConnectPanel({
     offReason = installation.address.startsWith('http://')
       ? t(
           'mcp.signInOff.http',
-          'The public address of this installation is {address}. AI applications sign in only over https. The platform administrator must put https in front of {product} and change the public address to https. Do not switch off the protection of the AI application, it does not help.',
+          'The public address is {address}. AI applications sign in only over https. The platform administrator must put https in front of {product} and change the address.',
           { address: installation.address }
         )
       : t(
