@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ScopeCheckBadge, useScopeCheck } from '@/features/scope'
 import { ScopeTriageBadge } from './scope-triage-badge'
+import { InventoryNothingYet } from './inventory-nothing-yet'
 import { MonitoringStateControl } from './monitoring-state-control'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -719,18 +720,10 @@ export function InventoryTable({
   // has no asset: how to get some), and no match (the filters left no row:
   // clear them).
   const emptyStates: DataTableEmptyStates = {
-    nothingYet: (
-      <EmptyState
-        icon={Boxes}
-        title={emptyMessage ?? t('assets.inv.emptyNoneTitle', 'No assets in this organization yet')}
-        description={
-          emptyDescription ??
-          t(
-            'assets.inv.emptyNoneHint',
-            'Add an asset, or set up discovery to find the names, addresses and services your organization exposes.'
-          )
-        }
-      />
+    nothingYet: emptyMessage ? (
+      <EmptyState icon={Boxes} title={emptyMessage} description={emptyDescription} />
+    ) : (
+      <InventoryNothingYet canWrite={canWriteAssets} />
     ),
     // The table keeps its icon, layout and Clear filters action.
     noMatch: {

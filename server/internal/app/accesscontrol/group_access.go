@@ -248,6 +248,19 @@ func presetSpec(templateID string) (managedRoleSpec, error) {
 
 // createManagedRole creates the managed role of team g from spec.
 func (s *RoleService) createManagedRole(ctx context.Context, g *groupdom.Group, spec managedRoleSpec, createdBy roledom.ID) (*roledom.Role, error) {
+	r, err := s.newManagedRole(ctx, g, spec, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.roleRepo.Create(ctx, r); err != nil {
+		return nil, fmt.Errorf("create managed role: %w", err)
+	}
+	return r, nil
+}
+
+// newManagedRole builds and validates a managed role of team g without
+// writing it.
+func (s *RoleService) newManagedRole(ctx context.Context, g *groupdom.Group, spec managedRoleSpec, createdBy roledom.ID) (*roledom.Role, error) {
 	if err := rejectAdminOnlyPermissions(spec.permissions); err != nil {
 		return nil, err
 	}
@@ -266,9 +279,6 @@ func (s *RoleService) createManagedRole(ctx context.Context, g *groupdom.Group, 
 	r.SetTemplate(&roledom.TemplateOrigin{ID: spec.templateID, Version: spec.version, Permissions: spec.permissions})
 	gid := asRoleID(g.ID())
 	r.SetManagedGroup(&gid)
-	if err := s.roleRepo.Create(ctx, r); err != nil {
-		return nil, fmt.Errorf("create managed role: %w", err)
-	}
 	return r, nil
 }
 

@@ -38,7 +38,7 @@ var systemRoles = []SystemRole{
 	},
 	{
 		ID: "00000000-0000-0000-0000-000000000003", Slug: "member", Name: "Member",
-		Description: "Works with assets, findings, scans and remediation inside their data scope; no deletes, no administration.",
+		Description: "Works with assets, findings, scans and remediation inside their data scope; no deletes, no administration, no change of the business unit of an asset group.",
 		Permissions: RolePermissions[tenant.RoleMember],
 	},
 	{

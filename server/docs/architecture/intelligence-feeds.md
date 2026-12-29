@@ -39,7 +39,7 @@ sequenceDiagram
   participant EV as vulnevent.Emitter
   participant FQ as finding_priority_queue
   SRC->>SW: Run(feed, changed, synced)
-  Note over SW: sweep when changed, or the last sweep is 24 h old
+  Note over SW: sweep when changed, when the last one failed, or when it is 24 h old
   SW->>SR: EnqueueIntelChanges
   SR->>FQ: assets of open findings whose EPSS crossed 0.01, 0.1, 0.5 or a threshold of the same tenant's active rules, or whose is_in_kev differs from kev_catalog
   alt feed epss and the enqueue succeeded
@@ -58,10 +58,15 @@ sequenceDiagram
   ([priority-explainability.md](priority-explainability.md)). Severity is never rewritten.
 - `EnqueueIntelChanges` and `RefreshFindingEPSS` join `findings` and `assets` on `tenant_id`; the rule
   thresholds are matched `th.tenant_id IS NULL OR th.tenant_id = f.tenant_id`, so one tenant's rules
-  never queue another tenant's findings. `EscalateKEVFindings` is a platform-wide `UPDATE findings`
-  keyed on `cve_id` (a public fact, every tenant's matching findings change the same way).
-- A failed enqueue keeps the stored EPSS values (the next run still sees the crossings) and does not
-  move `lastSweep`.
+  never queue another tenant's findings. `EscalateKEVFindings` covers
+  every tenant, keyed on `cve_id` (a public fact, every tenant's matching findings change the same way).
+- `EscalateKEVFindings` works tenant by tenant in transactions of at most 500 findings and one minute.
+  Each locks its findings in the shared order ([deduplication.md](deduplication.md), "Concurrent
+  uploads"), waits for a busy one, and runs again after a write conflict. A tenant that fails does not
+  stop the others. The run ends with one log line: findings flagged and unflagged, and
+  `findings_left_unmarked`.
+- A failed enqueue keeps the stored EPSS values (the next run still sees the crossings). After any
+  failed part the next run sweeps again, also when the feed did not change.
 
 ## What the server computes
 

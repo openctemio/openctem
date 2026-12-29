@@ -140,7 +140,8 @@ Fired in parallel with the list. Same filters, same scope. Top 10 per facet; cou
 
 ## 5. Saved views and quick views
 
-`GET /api/v1/findings/quick-views` (shipped): built-in views with counts in the caller's scope.
+`GET /api/v1/findings/quick-views` (shipped): built-in views with counts in the caller's scope. `views=` names
+the views to count. A view comes without `count` when counting ran out of time: show no number, not zero.
 
 ```json
 { "views": [ { "key": "kev_exposed", "count": 7, "params": "is_in_kev=true&state=open" },
