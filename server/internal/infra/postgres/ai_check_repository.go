@@ -86,6 +86,9 @@ func (r *AIChecks) Create(ctx context.Context, c aicheck.New, findings []shared.
 	if c.Prepare {
 		level = "prepare"
 	}
+	// Without the organization's queue lock: a check that is being made holds no
+	// finding yet, each is judged again when it would be asked, and a press must
+	// not wait while 20,000 findings are written.
 	err = r.q.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO ai_checks (id, tenant_id, started_by, level, again, limit_tokens, hours_from, hours_to, hours_zone, without_proof)
@@ -95,9 +98,9 @@ func (r *AIChecks) Create(ctx context.Context, c aicheck.New, findings []shared.
 		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO ai_check_findings (check_id, finding_id, tenant_id, left_out)
-			SELECT $1, f.id, f.tenant_id, CASE WHEN f.asset_out_of_scope THEN $4 WHEN f.status = ANY($5) THEN $6 END
+			SELECT $1, f.id, f.tenant_id, CASE WHEN f.asset_out_of_scope THEN $4 WHEN f.status = ANY($5) THEN $6 WHEN `+aiCheckElsewhere+` THEN $7 END
 			FROM findings f WHERE f.tenant_id = $2 AND f.id = ANY($3::uuid[])`,
-			c.ID.String(), c.Tenant.String(), checkIDs(findings), aicheck.LeftOutHidden, closedForAICheck(), aicheck.LeftOutClosed)
+			c.ID.String(), c.Tenant.String(), checkIDs(findings), aicheck.LeftOutHidden, closedForAICheck(), aicheck.LeftOutClosed, aicheck.LeftOutWithAI)
 		if err != nil {
 			return err
 		}
@@ -107,6 +110,10 @@ func (r *AIChecks) Create(ctx context.Context, c aicheck.New, findings []shared.
 	})
 	return known, err
 }
+
+// aiCheckElsewhere: another work has the finding f. The work being made or
+// prepared is not one that has it yet.
+const aiCheckElsewhere = `EXISTS (SELECT 1` + aiWorkHas + ` AND hc.tenant_id = f.tenant_id AND hc.finding_id = f.id)`
 
 // Unprepared implements aicheck.Store.
 func (r *AIChecks) Unprepared(ctx context.Context, tenant, check shared.ID, n int) ([]shared.ID, error) {
@@ -193,10 +200,10 @@ func prepareAICheckAnew(ctx context.Context, tx *sql.Tx, tenant, check shared.ID
 	if _, err := tx.ExecContext(ctx, `
 			UPDATE ai_check_findings c SET question_id = NULL, no_ground = NULL, in_trial = false, this_only = false, run_id = NULL, verdict = NULL,
 			       why = NULL, reason_key = NULL, answered_at = NULL,
-			       left_out = CASE WHEN f.asset_out_of_scope THEN $3 WHEN f.status = ANY($4) THEN $5 END
+			       left_out = CASE WHEN f.asset_out_of_scope THEN $3 WHEN f.status = ANY($4) THEN $5 WHEN `+aiCheckElsewhere+` THEN $6 END
 			FROM findings f WHERE c.tenant_id = $1 AND c.check_id = $2 AND f.tenant_id = c.tenant_id AND f.id = c.finding_id
 			  AND (c.question_id IS NOT NULL OR c.left_out IS NOT NULL)`,
-		tenant.String(), check.String(), aicheck.LeftOutHidden, closedForAICheck(), aicheck.LeftOutClosed); err != nil {
+		tenant.String(), check.String(), aicheck.LeftOutHidden, closedForAICheck(), aicheck.LeftOutClosed, aicheck.LeftOutWithAI); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM ai_check_questions WHERE tenant_id = $1 AND check_id = $2`, tenant.String(), check.String()); err != nil {
@@ -746,11 +753,21 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 			if question == "" {
 				return nil
 			}
+			if finding == "" && members > 0 { // connected agents took the rest just now
+				return nil
+			}
 			if finding == "" { // nobody is left who needs the answer
 				if _, err := tx.ExecContext(ctx, `UPDATE ai_check_questions SET state = 'answered', outcome = NULL WHERE tenant_id = $1 AND id = $2`, tenant.String(), question); err != nil {
 					return err
 				}
 				continue
+			}
+			aiAgents, err := openAIAgentChecks(ctx, tx, tenant, []string{finding})
+			if err != nil {
+				return err
+			}
+			if aiAgents[finding] { // the next round looks again
+				return nil
 			}
 			if err := askAIQuestion(ctx, tx, s, question, finding, connection); err != nil {
 				return err
@@ -764,11 +781,21 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 }
 
 // nextAIQuestion finds the next question and one of its findings, after leaving
-// out those that were closed or hidden meanwhile.
+// out those that were closed or hidden meanwhile. One agent at a time checks a
+// finding: it does not choose one a connected agent checks, and passes over a
+// question that has no other.
 func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (question, finding string, members int, err error) {
 	err = tx.QueryRowContext(ctx, `
+		WITH taken AS (
+			SELECT c.question_id FROM ai_runs r`+aiAgentWorkOf+`
+			JOIN ai_check_findings c ON c.tenant_id = r.tenant_id AND c.finding_id = r.subject_id AND c.left_out IS NULL AND c.verdict IS NULL
+			JOIN ai_check_questions o ON o.tenant_id = c.tenant_id AND o.id = c.question_id AND o.check_id = $2
+			WHERE r.tenant_id = $1 AND `+aiAgentChecks+`
+			GROUP BY c.question_id
+			HAVING count(*) = (SELECT count(*) FROM ai_check_findings a WHERE a.tenant_id = $1 AND a.question_id = c.question_id AND a.left_out IS NULL AND a.verdict IS NULL))
 		SELECT q.id::text FROM ai_check_questions q
 		WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.state = 'waiting' AND (q.in_trial OR NOT $3) AND (q.ask_from IS NULL OR q.ask_from <= now())
+		  AND q.id NOT IN (SELECT question_id FROM taken WHERE question_id IS NOT NULL)
 		ORDER BY q.in_trial DESC, q.place, q.id LIMIT 1`, s.Tenant.String(), s.ID.String(), s.State == aicheck.StateTrial).Scan(&question)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", 0, nil
@@ -776,16 +803,30 @@ func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (questio
 	if err != nil {
 		return "", "", 0, err
 	}
+	// Each finding is judged at the moment it would be asked: nothing is paid
+	// for one that another work has by now, or that got an answer since.
+	const elsewhere = `EXISTS (SELECT 1` + aiWorkHas + ` AND hc.tenant_id = f.tenant_id AND hc.finding_id = f.id AND hc.check_id <> $6)`
+	const answered = `(EXISTS (SELECT 1 FROM ai_triage_results a WHERE a.tenant_id = f.tenant_id AND a.finding_id = f.id AND a.status = 'completed'
+			AND a.lane IS DISTINCT FROM ` + aiQueueOfChecks + ` AND a.completed_at > k.created_at)
+		OR EXISTS (SELECT 1 FROM ai_check_findings o WHERE o.tenant_id = f.tenant_id AND o.finding_id = f.id AND o.check_id <> $6
+			AND o.verdict IS NOT NULL AND o.answered_at > k.created_at))`
+	// A mark made while the work had a finding has its answer: it would be paid
+	// for once more.
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE ai_check_findings c SET left_out = CASE WHEN f.asset_out_of_scope THEN $3 ELSE $4 END
-		FROM findings f WHERE c.tenant_id = $1 AND c.question_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL
-		  AND f.tenant_id = $1 AND f.id = c.finding_id AND (f.asset_out_of_scope OR f.status = ANY($5))`,
-		s.Tenant.String(), question, aicheck.LeftOutHidden, aicheck.LeftOutClosed, closedForAICheck()); err != nil {
+		WITH left_now AS (UPDATE ai_check_findings c SET left_out = CASE WHEN f.asset_out_of_scope THEN $3 WHEN f.status = ANY($5) THEN $4
+			WHEN `+elsewhere+` THEN $7 ELSE $8 END
+		FROM findings f, ai_checks k WHERE c.tenant_id = $1 AND c.question_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL
+		  AND f.tenant_id = $1 AND f.id = c.finding_id AND k.tenant_id = $1 AND k.id = $6
+		  AND (f.asset_out_of_scope OR f.status = ANY($5) OR `+elsewhere+` OR `+answered+`)
+		RETURNING c.finding_id, c.left_out)
+		DELETE FROM ai_triage_marks WHERE tenant_id = $1 AND finding_id IN (SELECT finding_id FROM left_now WHERE left_out = $8)`,
+		s.Tenant.String(), question, aicheck.LeftOutHidden, aicheck.LeftOutClosed, closedForAICheck(), s.ID.String(), aicheck.LeftOutWithAI, aicheck.LeftOutAnswered); err != nil {
 		return "", "", 0, err
 	}
 	var first sql.NullString
 	err = tx.QueryRowContext(ctx, `
-		SELECT count(*), min(c.finding_id::text) FROM ai_check_findings c
+		SELECT count(*), min(c.finding_id::text) FILTER (WHERE NOT EXISTS (
+			SELECT 1 FROM ai_runs r`+aiAgentWorkOf+` WHERE r.tenant_id = c.tenant_id AND r.subject_id = c.finding_id AND `+aiAgentChecks+`)) FROM ai_check_findings c
 		WHERE c.tenant_id = $1 AND c.question_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL`, s.Tenant.String(), question).Scan(&members, &first)
 	return question, first.String, members, err
 }
@@ -919,6 +960,11 @@ func (r *AIChecks) Settle(ctx context.Context, tenant, check shared.ID, s aichec
 		}
 		if s.Outcome != aicheck.Answered {
 			return nil
+		}
+		// What waited to be asked again after this work is answered now.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ai_triage_marks WHERE tenant_id = $1 AND finding_id = ANY($2::uuid[])`,
+			tenant.String(), checkIDs(s.Answered)); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE ai_check_findings SET run_id = $4, verdict = $5, why = NULLIF($6, ''), reason_key = NULLIF($7, ''), answered_at = now()

@@ -956,6 +956,28 @@ func (s *AssetService) GetAsset(ctx context.Context, tenantID, assetID string) (
 	return s.repo.GetByID(ctx, parsedTenantID, parsedID)
 }
 
+// GetAssets is GetAsset for a set. An asset that does not exist in the tenant,
+// or is deleted, is not in the answer.
+func (s *AssetService) GetAssets(ctx context.Context, tenantID string, ids []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+	}
+	reader, ok := s.repo.(AssetBatchReader)
+	if !ok {
+		return nil, fmt.Errorf("%w: reading several assets", shared.ErrNotFound)
+	}
+	found, err := reader.GetByIDs(s.findingViewer(ctx), tid, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]*assetdom.Asset, len(found))
+	for _, a := range found {
+		out[a.ID()] = a
+	}
+	return out, nil
+}
+
 // GetAssetInCallerScope is GetAsset for a read on behalf of the request's
 // caller: it answers shared.ErrNotFound (never ErrForbidden, so existence is
 // not confirmed) unless the data-scope enforcer admits the asset for that

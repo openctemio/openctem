@@ -101,7 +101,16 @@ func clipNote(s string) string {
 // data scope; this enforces the invariants: both tasks of the tenant, at the
 // caller's versions, neither closed; the findings active primary members of
 // the source (others are skipped and reported).
-func (r *RemediationTaskRepository) MoveMembers(ctx context.Context, m remediation.MoveRequest) (*remediation.MoveResult, error) {
+func (r *RemediationTaskRepository) MoveMembers(ctx context.Context, m remediation.MoveRequest) (res *remediation.MoveResult, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		res, err = r.moveMembersOnce(ctx, m)
+		return err
+	})
+	return res, err
+}
+
+// moveMembersOnce is one run of MoveMembers.
+func (r *RemediationTaskRepository) moveMembersOnce(ctx context.Context, m remediation.MoveRequest) (*remediation.MoveResult, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin move: %w", err)
@@ -245,7 +254,16 @@ func joinSourceFor(reason remediation.LeftReason) remediation.JoinSource {
 // SplitTask creates a task of the same fix (campaign, manual deadline, the
 // given owner) and moves some of a task's findings to it, in one
 // transaction. Returns the new task's id.
-func (r *RemediationTaskRepository) SplitTask(ctx context.Context, sp remediation.SplitRequest) (shared.ID, *remediation.MoveResult, error) {
+func (r *RemediationTaskRepository) SplitTask(ctx context.Context, sp remediation.SplitRequest) (child shared.ID, res *remediation.MoveResult, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		child, res, err = r.splitTaskOnce(ctx, sp)
+		return err
+	})
+	return child, res, err
+}
+
+// splitTaskOnce is one run of SplitTask.
+func (r *RemediationTaskRepository) splitTaskOnce(ctx context.Context, sp remediation.SplitRequest) (shared.ID, *remediation.MoveResult, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return shared.ID{}, nil, fmt.Errorf("begin split: %w", err)
@@ -286,7 +304,16 @@ func (r *RemediationTaskRepository) SplitTask(ctx context.Context, sp remediatio
 // one transaction; the emptied sources are archived with a note. All tasks
 // must be of the same action (the caller checked; this checks again). It
 // returns how many findings came from each source.
-func (r *RemediationTaskRepository) MergeTasks(ctx context.Context, mg remediation.MergeRequest) (map[shared.ID]int, error) {
+func (r *RemediationTaskRepository) MergeTasks(ctx context.Context, mg remediation.MergeRequest) (moved map[shared.ID]int, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		moved, err = r.mergeTasksOnce(ctx, mg)
+		return err
+	})
+	return moved, err
+}
+
+// mergeTasksOnce is one run of MergeTasks.
+func (r *RemediationTaskRepository) mergeTasksOnce(ctx context.Context, mg remediation.MergeRequest) (map[shared.ID]int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin merge: %w", err)
@@ -298,6 +325,21 @@ func (r *RemediationTaskRepository) MergeTasks(ctx context.Context, mg remediati
 	}
 	tasks, err := lockTasksInOrder(ctx, tx, mg.TenantID, versions)
 	if err != nil {
+		return nil, err
+	}
+	// The findings of every source are locked in one pass: a pass per source
+	// would take them out of the global lock order.
+	sources := make([]shared.ID, 0, len(mg.Sources))
+	for id := range mg.Sources {
+		sources = append(sources, id)
+	}
+	all, err := queryIDsInTx(ctx, tx, `SELECT finding_id FROM remediation_task_members
+		WHERE tenant_id = $1 AND task_id = ANY($2::uuid[]) AND left_at IS NULL AND role = 'primary'`,
+		mg.TenantID.String(), pq.Array(rtIDStrings(sources)))
+	if err != nil {
+		return nil, fmt.Errorf("read merge members: %w", err)
+	}
+	if err := lockFindingsInTx(ctx, tx, mg.TenantID, all); err != nil {
 		return nil, err
 	}
 	target := tasks[mg.TargetID]

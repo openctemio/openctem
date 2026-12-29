@@ -92,7 +92,7 @@ var roleTemplates = []RoleTemplate{
 	},
 	{
 		ID:      "security-analyst",
-		Version: 6,
+		Version: 7,
 		Name:    "Security analyst",
 		Description: "Triages findings and exposures in their scope: severity, status, duplicates, assignment, " +
 			"comments and evidence; verifies fixes and requests retests. May request risk acceptance but " +
@@ -104,7 +104,7 @@ var roleTemplates = []RoleTemplate{
 			ExposuresWrite, ExposuresTriage, SuppressionsRead, SuppressionsWrite,
 			CredentialsRead, AutomationsRead,
 			ScansRead, ScanProfilesRead,
-			ThreatIntelRead, AITriageRead, AITriageTrigger,
+			ThreatIntelRead, AITriageRead, AITriageTrigger, AIWorkTake,
 			CTEMCyclesRead, BusinessServicesRead, CompensatingControlsRead, VerificationChecklistsRead,
 			VerificationChecklistsWrite, SLARead, ScopeRead, AttackPathsRead, CIRunsRead, ReportsRead,
 		}),
@@ -166,7 +166,7 @@ var roleTemplates = []RoleTemplate{
 	},
 	{
 		ID:      "appsec-engineer",
-		Version: 3,
+		Version: 4,
 		Name:    "AppSec engineer",
 		Description: "Runs code and dependency scanning for their repositories, triages application " +
 			"findings, and runs the CI gate: gate policies, expected scans and break-glass.",
@@ -180,7 +180,7 @@ var roleTemplates = []RoleTemplate{
 			// Code host connections are listed under integrations: reading
 			// them needs integrations:read as well.
 			IntegrationsRead, SCMConnectionsRead, SLARead, ReportsRead, ScopeRead,
-			AITriageRead, AITriageTrigger,
+			AITriageRead, AITriageTrigger, AIWorkTake,
 			// Runs the CI gate: gate policies and coverage expectations
 			// (policy), and break-glass for one commit (override, with
 			// step-up). Trust and code host connections issue upload

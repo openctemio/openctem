@@ -40,6 +40,20 @@ func (p Provider) Label() string {
 	return ""
 }
 
+// SignInName is the short name of the provider on the public sign-in page:
+// the company people know. "" for an unknown provider and for SAML.
+func (p Provider) SignInName() string {
+	switch p {
+	case ProviderEntraID:
+		return "Microsoft"
+	case ProviderOkta:
+		return "Okta"
+	case ProviderGoogleWorkspace:
+		return "Google"
+	}
+	return ""
+}
+
 // AuthEndpoints returns the authorization and token URLs for the provider.
 func (p Provider) AuthEndpoints(tenantIdentifier string) (authURL, tokenURL, userInfoURL string) {
 	switch p {

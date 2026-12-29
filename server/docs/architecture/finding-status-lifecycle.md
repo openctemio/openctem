@@ -147,6 +147,25 @@ validate population) are allow-listed there with their reason, and
 status. The API refuses an unknown status with a 400, in a status change and in
 a list filter; it never maps one to another.
 
+## Whose turn it is
+
+`turn` on the rows of a list, on a single finding and in the MCP tools says who a finding waits for. It is computed when it is
+read (`Finding.Turn`, `pkg/domain/vulnerability/finding_turn.go`); nothing stores or sets it. The first row that matches counts:
+
+| The finding | `turn` |
+|---|---|
+| is closed, a draft, or its asset is out of scope | `none` |
+| has a status request waiting for a decision | `approver` |
+| is `new` or `in_review` | `check` |
+| is `confirmed` or `in_progress` | `fix` |
+| is `fix_applied` and a retest waits or runs within its time | `platform` |
+| is `fix_applied` | `check` |
+
+A comment, a question to an AI, a severity request, a held finding, a closure proposal and "Keep open" do not change it; an asset
+that only must not be scanned is in scope here. The filter `turn=check,fix,approver,platform` selects the same findings, in the
+list, its filter language, the exports and `list_findings`. No list filters by it on its own.
+Spec: [reviewer-and-fixer.md](../specs/reviewer-and-fixer.md).
+
 ## Flow
 
 Checked against the code of v0.19.1 and develop on 2026-11-05. Person moves
@@ -417,7 +436,11 @@ not an audit row. A batch of more than one finding
 adds one `finding.bulk_updated` summary row. Closing or dispositioning a
 critical-tier finding is audited at high severity, other moves at medium.
 Assignments write `finding.assigned` / `finding.unassigned` with the previous
-and new assignee (single and bulk). The end of a risk acceptance writes its
+and new assignee (single and bulk). A change of tags writes `finding.tags_changed`
+with the old and new tags, and a `metadata_updated` timeline entry (`field: tags`,
+`added`, `removed`) that names the person, or the automation
+(`source_metadata.workflow_id`); a write that leaves the tags as they were writes
+neither (`internal/app/finding/tags_history.go`). The end of a risk acceptance writes its
 audit row in the same transaction as the reopen. Audit rows carry the
 finding's tenant. Writes are best effort (a failed audit never undoes a move)
 except the acceptance end, which is transactional.

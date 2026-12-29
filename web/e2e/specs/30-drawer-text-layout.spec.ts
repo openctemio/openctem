@@ -2,6 +2,8 @@ import { test, expect } from '../fixtures/authenticated-page'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { openFirstAssetSheet } from '../helpers/assets'
 import { seriousAxe } from '../helpers/layout'
+import { isScansList } from '../helpers/scans-list'
+import { needsSeeded } from '../helpers/seed'
 import { firstDataRow } from '../helpers/table'
 
 /**
@@ -175,7 +177,7 @@ for (const size of SIZES) {
 
       test('asset drawer, every tab', async ({ page }, info) => {
         const sheet = await openFirstAssetSheet(page)
-        test.skip(!sheet, 'No assets in tenant')
+        needsSeeded(!!sheet, 'an asset')
         await atSize(page)
         const tabs = sheet!.getByRole('tab')
         const count = await tabs.count()
@@ -192,7 +194,7 @@ for (const size of SIZES) {
       test('finding drawer', async ({ page }, info) => {
         await page.goto('/findings')
         const row = await firstDataRow(page)
-        test.skip(!row, 'No findings in tenant')
+        needsSeeded(!!row, 'a finding')
         await row!.click()
         const sheet = page.getByRole('dialog')
         await expect(sheet).toBeVisible({ timeout: 15_000 })
@@ -213,22 +215,21 @@ for (const size of SIZES) {
 
       test('scan run view', async ({ page }, info) => {
         test.setTimeout(120_000)
-        const list = page.waitForResponse(
-          (r) => new URL(r.url()).pathname === '/api/v1/scans' && r.ok(),
-          { timeout: 60_000 }
-        )
+        const list = page.waitForResponse((r) => isScansList(r.url()) && r.ok(), {
+          timeout: 60_000,
+        })
         await page.goto('/scans')
         const body = (await (await list).json()) as {
           data?: Array<{ id: string }>
           items?: Array<{ id: string }>
         }
         const scans = body.data ?? body.items ?? []
-        test.skip(scans.length === 0, 'No scans in tenant')
+        needsSeeded(scans.length > 0, 'a scan')
         await page.goto(`/scans/${scans[0].id}`)
         const runs = page.getByRole('tab', { name: /runs/i })
         if (await runs.isVisible().catch(() => false)) await runs.click()
         const row = await firstDataRow(page)
-        test.skip(!row, 'The first scan has no runs')
+        needsSeeded(!!row, 'a run of the first scan')
         await row!.click()
         const sheet = page.getByRole('dialog')
         await expect(sheet).toBeVisible({ timeout: 15_000 })
@@ -245,7 +246,7 @@ for (const size of SIZES) {
           .waitFor({ timeout: 30_000 })
           .then(() => true)
           .catch(() => false)
-        test.skip(!found, 'No sensor in the organization')
+        needsSeeded(found, 'a sensor')
         await first.click()
         const sheet = page.locator('[data-slot="detail-sheet"]')
         await expect(sheet).toBeVisible()

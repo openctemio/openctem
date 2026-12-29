@@ -73,7 +73,8 @@ describe('Evidence tab sources', () => {
   })
 
   it('shows the empty state when every source is empty, still with the validation and compliance blocks', () => {
-    renderTab()
+    // The other sources show their editor in its place.
+    renderTab(finding({ source: 'pentest' }))
     expect(screen.getByText('No evidence')).toBeInTheDocument()
     expect(screen.getByTestId('validation-panel')).toBeInTheDocument()
     expect(screen.getByTestId('compliance-card')).toBeInTheDocument()

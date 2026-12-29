@@ -107,7 +107,7 @@ func TestDeviceFlowEndToEnd(t *testing.T) {
 		t.Fatalf("token response %+v", tok)
 	}
 	p, err := h.principal(tok.AccessToken)
-	if err != nil || p.TenantID != h.tenant || p.UserID != user.String() || p.ClientID != mcpoauthdom.DeviceClientID || p.FullData {
+	if err != nil || p.TenantID != h.tenant || p.UserID != user.String() || p.ClientID != mcpoauthdom.DeviceClientID || p.FullData || p.Flow != mcpoauthdom.FlowDevice {
 		t.Fatalf("principal %+v %v", p, err)
 	}
 	var flow string

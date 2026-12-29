@@ -67,7 +67,8 @@ export function ToneChip({
       )}
     >
       {Icon && <Icon className="size-3 shrink-0" aria-hidden />}
-      <span className="min-w-0 truncate">{label}</span>
+      {/* The padding keeps descenders and Vietnamese marks clear of the clip. */}
+      <span className="-my-0.5 min-w-0 truncate py-0.5">{label}</span>
     </span>
   )
 }

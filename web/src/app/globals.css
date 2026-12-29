@@ -72,6 +72,72 @@
   :is(.prose, .wmde-markdown) a:is(:hover, :focus-visible) {
     text-decoration-color: currentColor;
   }
+  /* Rendered markdown stands on the page it is in. The renderer's stylesheet
+     paints a page of its own (a white or near-black box, its own greys and
+     blue) and is in no layer, so only `!important` gets past it. Its colours
+     go through its variables, set here to ours for every text. Its size is
+     the one of the place it stands in. */
+  .wmde-markdown {
+    --color-fg-default: var(--foreground) !important;
+    --color-fg-muted: var(--muted-foreground) !important;
+    --color-canvas-default: var(--background) !important;
+    --color-canvas-subtle: var(--muted) !important;
+    --color-neutral-muted: color-mix(in srgb, var(--foreground) 10%, transparent) !important;
+    --color-border-default: var(--border) !important;
+    --color-border-muted: var(--border) !important;
+    --color-accent-fg: var(--signal-text) !important;
+    --color-prettylights-syntax-comment: var(--muted-foreground) !important;
+    background-color: transparent !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
+  }
+  /* Its empty boxes around a text push a list number above the first line. */
+  .wmde-markdown::before {
+    display: none !important;
+  }
+  .wmde-markdown tr {
+    background-color: transparent !important;
+  }
+  .wmde-markdown th {
+    text-align: start;
+  }
+  .wmde-markdown hr {
+    height: 0 !important;
+  }
+  /* A ticked list is read, not filled in, so its boxes are disabled; the
+     browser's own look for that is a faint grey. */
+  .wmde-markdown input[type='checkbox'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 1em;
+    height: 1em;
+    margin-inline-start: -1.4em !important;
+    border: 1px solid var(--input);
+    border-radius: 0.25em;
+  }
+  .wmde-markdown input[type='checkbox']:checked {
+    border-color: var(--primary);
+    background-color: var(--primary);
+  }
+  .wmde-markdown input[type='checkbox']:checked::before {
+    content: '';
+    width: 0.625em;
+    height: 0.625em;
+    background-color: var(--primary-foreground);
+    clip-path: polygon(14% 44%, 0 58%, 42% 100%, 100% 18%, 86% 4%, 42% 70%);
+  }
+  .wmde-markdown :is(h1, h2) {
+    border-bottom: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  .wmde-markdown a[href]:not(.anchor) {
+    text-decoration-line: underline !important;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent) !important;
+  }
+  .wmde-markdown a[href]:not(.anchor):is(:hover, :focus-visible) {
+    text-decoration-color: currentColor !important;
+  }
   /* A one-line text that ends in an ellipsis keeps its line: Chrome breaks at
      a <wbr> (BreakText) even under white-space: nowrap, which turned a table's
      one-line name into two or more lines. A phone card's title wraps (at most
@@ -805,16 +871,11 @@
        page's. In this layer so it wins over the rows' own border and padding
        utilities. */
     /* Not a section whose rows are a table (`rows="table"`: it needs the
-       whole width), a section inside another section's rows, nor a group of
-       an index page (IndexGroups lays its groups side by side on its own). */
+       whole width), or a section inside another section's rows. */
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):has(
         > [data-slot='settings-section-head'] + [data-slot='settings-section-body']
-      ):not(
-        [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
-      ) {
+      ):not([data-rows='table'], [data-slot='settings-section-body'] *) {
       display: grid;
       grid-template-columns: minmax(var(--page-form-aside), 1fr) minmax(0, var(--page-form-rows));
       column-gap: var(--sp-8);
@@ -825,8 +886,7 @@
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
         [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
+        [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-head'] {
       padding-bottom: 0;
@@ -836,8 +896,7 @@
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
         [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
+        [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-body']
       > :first-child {

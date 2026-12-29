@@ -423,6 +423,25 @@ export interface PlatformUserListItem {
 /** A page of the Users list with the count of each state under the search. */
 export interface PlatformUserList extends Paged<PlatformUserListItem> {
   counts: Partial<Record<PlatformUserState, number>>
+  /** Set when the search is one whole email address. */
+  sign_in?: SignInAnswerData
+}
+
+/** Why one address cannot sign in (server/docs/specs/refused-sign-ins-stay-visible.md). */
+export interface SignInAnswerData {
+  cause: string
+  /** There may be an account this administrator may not see. */
+  may_be_hidden: boolean
+  account_id?: string
+  auth_provider?: string
+  locked_until?: string
+  last_failure_at?: string
+  email_delivery: boolean
+  /** Tries that left nothing on an account, latest first. */
+  refused: { reason: string; tries: number; first_at?: string; last_at?: string }[]
+  records_available: boolean
+  records_complete: boolean
+  kept_days: number
 }
 
 export interface AdminAuditEntry {
@@ -531,6 +550,8 @@ export interface AdminOverview {
     scan_runs_past_deadline: number
     outbox_failed: number
     outbox_dead: number
+    /** Live automations whose AI step is refused because of their owner; null: not known. */
+    ai_automations_owner_refused?: number | null
   }
   generated_at: string
 }
@@ -567,6 +588,7 @@ export interface PlatformUser {
 export interface PlatformUserDetail extends PlatformUser {
   /** The server can send email. False: copy a reset link, mark email verified. */
   email_delivery?: boolean
+  sign_in?: SignInAnswerData
   membership_list: {
     tenant_id: string
     tenant_name: string
@@ -1074,6 +1096,21 @@ export interface LeakedSecretStorageSettings extends SettingChange {
   version: number
 }
 
+/** Old leaked accounts with extra fields in clear text, over all organizations. */
+export interface LeakedClearFields {
+  accounts: number
+  organizations: number
+  /** false while the server has no encryption key */
+  can_encrypt: boolean
+}
+
+/** What one run of the encryption did; `left` > 0: run it again. */
+export interface LeakedClearFieldsResult {
+  encrypted: number
+  skipped: number
+  left: number
+}
+
 /** One opened private range. */
 export interface PrivateRange {
   cidr: string
@@ -1229,6 +1266,33 @@ export interface FeedFreshnessLimits extends SettingChange {
   min_hours: number
   max_hours: number
   version: number
+}
+
+/** The outcome of one alert message; `code` is a fixed word, never the receiver's text. */
+export interface AlertResult {
+  at: string
+  code: string
+  status?: number
+}
+
+/** One place that receives the alerts for administrators. */
+export interface AlertDestination {
+  id: 'email' | 'webhook'
+  state: 'off' | 'not_confirmed' | 'working' | 'broken'
+  set: boolean
+  host?: string
+  recipients?: number
+  last_message?: AlertResult
+  last_test?: AlertResult
+  broken_since?: string
+  /** The last test was accepted and nobody answered yet whether it was seen. */
+  ask_seen: boolean
+}
+
+export interface AlertDestinations {
+  /** False: no destination works, alerts reach nobody. */
+  reached: boolean
+  destinations: AlertDestination[]
 }
 
 /** Settings > Alerts: the alert webhook; address and secret never returned. */

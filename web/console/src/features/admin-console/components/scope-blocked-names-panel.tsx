@@ -833,6 +833,7 @@ function ExceptionsList({
               <ListCount
                 total={items.length}
                 loading={isLoading}
+                failed={!!error && 'said-below'}
                 label={t('admin.blockedNames.exceptionsCount', undefined, { count: items.length })}
               />
             }
@@ -854,7 +855,6 @@ function ExceptionsList({
         isLoading={isLoading}
         showSearch={false}
         showSelectionCount={false}
-        showPagination={items.length > 20}
         paginationNoun={t('admin.blockedNames.exceptionsNoun', 'exceptions')}
         // A phone card with fixed slots, not the automatic label/value card.
         mobileRow={(e) => <ExceptionMobileCard item={e} actions={rowMenu(e)} />}

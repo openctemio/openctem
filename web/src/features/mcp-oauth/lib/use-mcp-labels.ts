@@ -29,14 +29,32 @@ export function normalizePublisherHost(input: string): string | null {
   return h
 }
 
-/** The comment-adding scope: a write scope, confirmed per call by the person. */
+/** The comment-adding scope: each comment asks its person first, unless runsCommentsAtOnce. */
 export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
 export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 
+/** Reads whatever its person may read; covers every narrower read scope. */
+export const MCP_READ_SCOPE = 'mcp:read'
+/** Comments, fixes and requests, without asking each time. */
+export const MCP_WORK_SCOPE = 'mcp:work'
+
+/** Works for the person: whatever they may change. */
+export const MCP_WRITE_SCOPE = 'mcp:write'
+
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
+
+/** Comments ask first until the person allows one of the two scopes that work without asking. */
+export const runsCommentsAtOnce = (allowed: string[]) =>
+  allowed.includes(MCP_WORK_SCOPE) || allowed.includes(MCP_WRITE_SCOPE)
+
+/** Requests and drafts never ask their person: somebody else decides them. */
+export const runsChangesAtOnce = (allowed: string[]) =>
+  runsCommentsAtOnce(allowed) ||
+  allowed.includes(MCP_PROPOSE_SCOPE) ||
+  allowed.includes(MCP_PENTEST_DRAFT_SCOPE)
 
 /**
  * Words for MCP scopes, application identities and policy refusals, in the
@@ -63,10 +81,18 @@ export function useMcpLabels() {
           return t('mcp.scope.pentest.short', 'Pentest')
         case 'mcp:scope.read':
           return t('mcp.scope.scopeCheck.short', 'Scope check')
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.short', 'Tasks')
+        case MCP_READ_SCOPE:
+          return t('mcp.scope.read.short', 'Read for you')
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.short', 'Comments')
         case MCP_PROPOSE_SCOPE:
           return t('mcp.scope.propose.short', 'Proposals')
+        case MCP_WORK_SCOPE:
+          return t('mcp.scope.work.short', 'Everyday work')
+        case MCP_WRITE_SCOPE:
+          return t('mcp.scope.write.short', 'Work for you')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
@@ -74,6 +100,31 @@ export function useMcpLabels() {
       }
     },
     [t, permissionLabel]
+  )
+
+  /** What a read scope covers, as words inside a sentence. */
+  const scopePart = useCallback(
+    (scope: string): string => {
+      switch (scope) {
+        case 'mcp:assets.read':
+          return t('mcp.scope.assets.part', 'assets')
+        case 'mcp:compliance.read':
+          return t('mcp.scope.compliance.part', 'compliance')
+        case 'mcp:findings.read':
+          return t('mcp.scope.findings.part', 'findings')
+        case 'mcp:paths.read':
+          return t('mcp.scope.paths.part', 'attack paths')
+        case 'mcp:pentest.read':
+          return t('mcp.scope.pentest.part', 'pentest campaigns')
+        case 'mcp:scope.read':
+          return t('mcp.scope.scopeCheck.part', 'scope')
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.part', 'remediation tasks')
+        default:
+          return scopeShort(scope)
+      }
+    },
+    [t, scopeShort]
   )
 
   /** What the scope lets an application do, in a sentence. */
@@ -101,16 +152,21 @@ export function useMcpLabels() {
             'mcp.scope.scopeCheck.title',
             'Check whether a target is inside your authorized testing scope, read only'
           )
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.title', 'Read remediation tasks')
+        case MCP_READ_SCOPE:
+          return t('mcp.scope.read.title', 'Read what you may read yourself')
         case MCP_COMMENT_SCOPE:
-          return t(
-            'mcp.scope.comment.title',
-            'Add comments to findings, each one confirmed by you in {product}'
-          )
+          return t('mcp.scope.comment.title', 'Add comments to findings')
         case MCP_PROPOSE_SCOPE:
           return t(
             'mcp.scope.propose.title',
             'Propose false positives and accepted risks, each decided by another person'
           )
+        case MCP_WORK_SCOPE:
+          return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
+        case MCP_WRITE_SCOPE:
+          return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -118,6 +174,32 @@ export function useMcpLabels() {
           )
         default:
           return fallback || scope
+      }
+    },
+    [t]
+  )
+
+  /** What a scope also allows, what it leaves out and what still asks first, a sentence each. */
+  const scopeLimits = useCallback(
+    (scope: string): string[] => {
+      switch (scope) {
+        case MCP_READ_SCOPE:
+          return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
+        case MCP_WORK_SCOPE:
+          return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
+        case MCP_WRITE_SCOPE:
+          return [
+            t(
+              'mcp.scope.write.limitDesc',
+              "Not included: administration, approvals, secrets and starting your organization's AI."
+            ),
+            t(
+              'mcp.scope.write.waitDesc',
+              'Deleting, scanning, sending data out and changing many at once always ask first.'
+            ),
+          ]
+        default:
+          return []
       }
     },
     [t]
@@ -167,5 +249,25 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopeTitle, clientKind, blockedMessage }
+  /** What a scope allows on a connection that is allowed these scopes. */
+  const scopeTitleAmong = useCallback(
+    (scope: string, allowed: string[], fallback?: string): string =>
+      scope === MCP_COMMENT_SCOPE && !runsCommentsAtOnce(allowed)
+        ? t(
+            'mcp.scope.comment.eachConfirmed',
+            'Add comments to findings, each one confirmed by you in {product}'
+          )
+        : scopeTitle(scope, fallback),
+    [t, scopeTitle]
+  )
+
+  return {
+    scopeShort,
+    scopePart,
+    scopeTitle,
+    scopeTitleAmong,
+    scopeLimits,
+    clientKind,
+    blockedMessage,
+  }
 }

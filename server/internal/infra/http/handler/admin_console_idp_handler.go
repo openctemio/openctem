@@ -180,7 +180,7 @@ func (h *AdminConsoleHandler) IdPCallback(w http.ResponseWriter, r *http.Request
 	// The state is single use whatever the outcome.
 	h.clearCookie(w, AdminIdPCookie, adminAuthPath, true)
 
-	res, err := h.svc.CompleteIdPLogin(r.Context(), cookieState, req.State, req.Code, clientInfo(r))
+	res, err := h.svc.CompleteIdPLogin(r.Context(), cookieState, req.State, req.Code, h.signInClientInfo(r))
 	if err != nil {
 		if !errors.Is(err, admin.ErrIdPSignInFailed) {
 			h.logger.Error("admin idp callback", "error", sanitizeLogField(err.Error()))
@@ -203,7 +203,7 @@ func (h *AdminConsoleHandler) IdPCallback(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, AdminIdPCallbackResponse{Status: string(res.Status), Admin: who})
 		return
 	}
-	h.setCookie(w, middleware.AdminMFACookie, res.Second.PendingToken, adminAuthPath, int(admin.PendingMFATTL.Seconds()), true)
+	h.setPendingCookies(w, res.Second)
 	writeJSON(w, http.StatusOK, AdminIdPCallbackResponse{
 		Status: string(res.Status), OTPAuthURI: res.Second.OTPAuthURI, Secret: res.Second.Secret,
 		Methods: res.Second.Methods, AccountCodeRequired: res.Second.AccountCodeRequired,

@@ -37,14 +37,15 @@ func (r *AssetRiskQueueRepository) ClaimForPlatform(ctx context.Context, limit i
 		return nil, nil
 	}
 	const q = `
-		DELETE FROM asset_risk_queue q
-		USING (
+		WITH due AS MATERIALIZED (
 			SELECT asset_id FROM asset_risk_queue
 			WHERE enqueued_at <= now()
 			ORDER BY enqueued_at
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
-		) due
+		)
+		DELETE FROM asset_risk_queue q
+		USING due
 		WHERE q.asset_id = due.asset_id
 		RETURNING q.tenant_id, q.asset_id`
 	rows, err := r.db.QueryContext(ctx, q, limit)

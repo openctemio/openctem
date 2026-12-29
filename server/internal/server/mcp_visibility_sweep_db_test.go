@@ -3,6 +3,8 @@ package server
 // Every read tool and prompt of the registry, called with every read permission
 // by people who may see less than the organization, answers nothing (id, name,
 // title) of what they may not see. A new tool is in it by being registered.
+// Each call is made twice, by the tool's name and through read_with: the door
+// to the tools that are not listed hides what the tool itself hides.
 
 import (
 	"encoding/json"
@@ -12,7 +14,8 @@ import (
 )
 
 var mcpSweepReads = []string{"findings:read", "findings:vulnerabilities:read", "assets:read", "attack_surface:paths:read", "attack_surface:scope:read",
-	"compliance:frameworks:read", "findings:remediation:read", "pentest:findings:read", "pentest:campaigns:read", "pentest:retests:read", "pentest:templates:read"}
+	"compliance:frameworks:read", "findings:remediation:read", "pentest:findings:read", "pentest:campaigns:read", "pentest:retests:read", "pentest:templates:read",
+	"threat_intel:read", "ai_knowledge:read", "dashboard:read", "findings:credentials:read"}
 
 func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	r := newMCPPermRig(t)
@@ -133,6 +136,7 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 			}
 		}
 	}
+	r.handlers.MCP.ListEveryTool()
 	if err := json.Unmarshal([]byte(r.rpc("tools/list", map[string]any{}, mcpSweepReads...)), &list); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +146,23 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	findings := []string{r.findingIn, r.pentest, r.findingOut, r.findingB, hiddenFinding, secret["finding of the amber campaign"], secret["finding of the red campaign"]}
 	assets := []string{r.assetIn, r.assetOut, private, programStep, target, farTarget}
 	campaigns := []string{r.campaign, other, red}
+	// A task and a request on the finding they see and on one they do not.
+	// The task is not the member's: its owner may read the findings of it.
+	request := func(finding string) string {
+		id := r.uid()
+		r.exec(`INSERT INTO finding_status_approvals (id, tenant_id, finding_id, requested_status, requested_by, justification, status)
+			VALUES ($1, $2, $3, 'false_positive', $4, 'words of a sweep request', 'pending')`, id, r.tenantA.String(), finding, r.userA.String())
+		return id
+	}
+	tasks := []string{r.seedTaskFor(r.findingIn, r.userA.String(), "task in the sweep"), r.seedTaskFor(r.findingOut, r.userA.String(), "unseen-task-sweep")}
+	requests := []string{request(r.findingIn), request(r.findingOut)}
+	secret["task on a finding out of scope"], secret["title of that task"] = tasks[1], "unseen-task-sweep"
+	secret["request on a finding out of scope"], secret["words of a request"] = requests[1], "words of a sweep request"
+	threats := []string{r.seedThreat(r.tenantA, r.cve, r.assetIn), r.seedThreat(r.tenantA, "CVE-2099-71236", r.assetOut)}
+	secret["threat to an asset out of scope"], secret["vulnerability of that threat"] = threats[1], "CVE-2099-71236"
+	answered := func(out string) bool {
+		return !strings.Contains(out, `"isError":true`) && !strings.Contains(out, `"error":{`)
+	}
 	sweep := func(t *testing.T, who string) {
 		check := func(what, asked, out string) {
 			for k, v := range secret {
@@ -171,7 +192,8 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 					calls = append(calls, call{asked, args})
 				}
 			}
-			for _, one := range []map[string]any{{"cve": r.cve}, {"query": "sweep"}, {"search": "sweep"}, {"name": "hidden-sweep.example.com"}, {"target": "hidden-sweep.example.com"}} {
+			for _, one := range []map[string]any{{"cve": r.cve}, {"query": "sweep"}, {"search": "sweep"}, {"name": "hidden-sweep.example.com"}, {"target": "hidden-sweep.example.com"},
+				{"job": "hidden sweep findings"}, {"tool": "search_assets", "arguments": map[string]any{"query": "sweep"}}} {
 				ask("", one)
 			}
 			for _, id := range findings {
@@ -183,13 +205,32 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 			for _, id := range campaigns {
 				ask(id, map[string]any{"campaign_id": id})
 			}
+			for _, id := range tasks {
+				ask(id, map[string]any{"task_id": id})
+			}
+			for _, id := range threats {
+				ask(id, map[string]any{"threat_id": id})
+			}
+			if tl.Name == "get_status" {
+				for _, id := range requests {
+					ask(id, map[string]any{"kind": "request", "id": id})
+				}
+			}
 			ok := 0
 			for _, c := range calls {
 				out := r.tool(tl.Name, c.args, mcpSweepReads...)
-				if !strings.Contains(out, `"isError":true`) && !strings.Contains(out, `"error":{`) {
+				if answered(out) {
 					ok++
 				}
 				check(tl.Name+fmt.Sprint(c.args), c.asked, out)
+				if tl.Name == "find_tools" || tl.Name == "read_with" {
+					continue
+				}
+				through := r.tool("read_with", map[string]any{"tool": tl.Name, "arguments": c.args}, mcpSweepReads...)
+				check("read_with "+tl.Name+fmt.Sprint(c.args), c.asked, through)
+				if answered(out) != answered(through) {
+					t.Errorf("%s, %s%v: answered by name %v, through read_with %v: %.300s", who, tl.Name, c.args, answered(out), answered(through), through)
+				}
 			}
 			if ok == 0 && who == "member of one group" {
 				t.Errorf("%s: %s refused all %d calls: nothing was checked", who, tl.Name, len(calls))
@@ -233,10 +274,73 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	t.Run("member without a scope row", func(t *testing.T) {
 		r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1`, r.member.String())
 		secret["asset in scope before"], secret["finding in scope before"] = r.assetIn, r.findingIn
+		secret["task seen before"], secret["request seen before"] = tasks[0], requests[0]
 		secret["target in scope before"], secret["step in scope before"] = target, step
 		if got := chains(t); len(got) != 0 {
 			t.Errorf("paths without a scope row: %+v", got)
 		}
 		sweep(t, "member without a scope row")
 	})
+}
+
+// find_tools names no tool the caller has no right to: for each read
+// permission taken away, the tools that leave the list leave its answers too.
+func TestMCP_FindToolsNamesOnlyWhatTheCallerMayUse(t *testing.T) {
+	r := newMCPPermRig(t)
+	r.handlers.MCP.ListEveryTool()
+	listed := func(perms ...string) map[string]bool {
+		var out struct {
+			Result struct{ Tools []struct{ Name string } }
+		}
+		if err := json.Unmarshal([]byte(r.rpc("tools/list", map[string]any{}, perms...)), &out); err != nil {
+			t.Fatal(err)
+		}
+		names := map[string]bool{}
+		for _, tl := range out.Result.Tools {
+			names[tl.Name] = true
+		}
+		return names
+	}
+	found := func(job string, perms ...string) map[string]bool {
+		var res struct {
+			Result struct{ Content []struct{ Text string } }
+		}
+		out := r.tool("find_tools", map[string]any{"job": job}, perms...)
+		if err := json.Unmarshal([]byte(out), &res); err != nil || len(res.Result.Content) == 0 {
+			t.Fatalf("find_tools %q: %v %.300s", job, err, out)
+		}
+		var data struct{ Tools []struct{ Name string } }
+		if err := json.Unmarshal([]byte(res.Result.Content[0].Text), &data); err != nil {
+			t.Fatalf("find_tools %q: %v %.300s", job, err, out)
+		}
+		names := map[string]bool{}
+		for _, tl := range data.Tools {
+			names[tl.Name] = true
+		}
+		return names
+	}
+	all := listed(mcpSweepReads...)
+	gone := 0
+	for i, perm := range mcpSweepReads {
+		less := append(append([]string{}, mcpSweepReads[:i]...), mcpSweepReads[i+1:]...)
+		may := listed(less...)
+		for name := range all {
+			if may[name] {
+				continue
+			}
+			gone++
+			job := strings.ReplaceAll(name, "_", " ")
+			if !found(job, mcpSweepReads...)[name] {
+				t.Errorf("find_tools does not name %s to a person who may use it", name)
+			}
+			for other := range found(job, less...) {
+				if !may[other] {
+					t.Errorf("without %s, find_tools names %s", perm, other)
+				}
+			}
+		}
+	}
+	if gone < 10 {
+		t.Errorf("only %d tools left the list: little was checked", gone)
+	}
 }

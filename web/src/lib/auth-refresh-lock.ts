@@ -57,7 +57,7 @@ export const AUTH_REFRESH_AT_KEY = 'openctem:auth-refresh-at'
 /** A refresh another tab finished this recently is reused, not repeated. */
 export const RECENT_REFRESH_MS = 10_000
 
-/** BroadcastChannel on which a tab announces the session it refreshed. */
+/** BroadcastChannel on which a tab announces the session it renewed or switched. */
 export const AUTH_REFRESH_CHANNEL = 'openctem:auth-refresh'
 
 let inFlight: Promise<BrowserRefreshOutcome> | null = null
@@ -88,7 +88,8 @@ function channel(): BroadcastChannel | null {
   }
 }
 
-function announceRefresh(session: SessionSnapshot): void {
+/** Tells the other tabs the session they share now (claims and expiry, never a token). */
+export function announceSession(session: SessionSnapshot): void {
   const ch = channel()
   if (!ch) return
   try {
@@ -99,7 +100,7 @@ function announceRefresh(session: SessionSnapshot): void {
 }
 
 /**
- * Calls cb with the session another tab of this origin refreshed (user
+ * Calls cb with the session another tab of this origin renewed or switched (user
  * claims and expiry, never a token), so every tab's store follows one
  * refresh. Returns false where BroadcastChannel is unavailable.
  */
@@ -164,7 +165,7 @@ export function refreshSessionShared(
     if (response.ok && body.success) {
       writeRefreshedAt(Date.now())
       const session = snapshotFromSummary(body.data?.session) ?? undefined
-      if (session) announceRefresh(session)
+      if (session) announceSession(session)
       return { ok: true, status: response.status, session }
     }
     const outcome: BrowserRefreshOutcome = {

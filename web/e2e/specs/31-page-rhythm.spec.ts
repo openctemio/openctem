@@ -1,6 +1,6 @@
-import fs from 'fs'
-import path from 'path'
 import { checkAt as checkAnatomy, open } from '../helpers/page-anatomy'
+import { staticRoutes } from '../helpers/routes'
+import { needsSeeded } from '../helpers/seed'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
@@ -41,29 +41,6 @@ import { test, expect } from '../fixtures/authenticated-page'
  * A page that cannot follow a rule is listed in EXCEPTIONS with the reason.
  */
 
-const APP = path.resolve(__dirname, '../../src/app/(dashboard)')
-/** The account area (its own shell): its pages are settings pages too. */
-const ACCOUNT = path.resolve(__dirname, '../../src/app/(account)')
-
-/** Static routes of the dashboard shell and the account area, from their page files. */
-function staticRoutes(): string[] {
-  const out: string[] = []
-  const walk = (dir: string, segs: string[]) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!e.isDirectory()) {
-        if (e.name === 'page.tsx') out.push('/' + segs.filter(Boolean).join('/'))
-        continue
-      }
-      if (e.name.startsWith('_') || e.name === '__tests__' || e.name.startsWith('@')) continue
-      const seg = /^\(.*\)$/.test(e.name) ? '' : e.name
-      walk(path.join(dir, e.name), [...segs, seg])
-    }
-  }
-  walk(APP, [])
-  walk(ACCOUNT, [])
-  return [...new Set(out)].filter((r) => !r.includes('[')).sort()
-}
-
 /**
  * Detail pages, opened on the first row the seeded organization has. The id
  * comes from the list endpoint through the console's own proxy.
@@ -87,6 +64,7 @@ const DETAIL_ROUTES: { route: string; list: string; key?: string }[] = [
 /** Pages that are not a page of blocks, with the reason. */
 const EXCEPTIONS: Record<string, string> = {
   // Not pages: they only redirect or finish a flow.
+  '/settings': 'opens the first settings page the person may open',
   '/settings/tenant/create': 'creates an organization, then leaves',
   '/ci-cd/github-app/callback': 'finishes the GitHub App install, then leaves',
 }
@@ -125,7 +103,7 @@ for (const { route, list, key } of DETAIL_ROUTES) {
       },
       { url: list, field: key ?? 'id' }
     )
-    test.skip(!id, `no row to open for ${route}`)
+    needsSeeded(!!id, `a row to open for ${route}`)
     const url = route.replace('{id}', encodeURIComponent(id!))
     await open(page, url)
     await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })

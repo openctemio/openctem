@@ -607,6 +607,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		repos.DashboardFacts, log.With("controller", "dashboard-facts")))
 	w.ControllerManager.Register(controller.NewDashboardFactReconcileController(
 		repos.DashboardFacts, log.With("controller", "dashboard-facts-reconcile")))
+	// The open findings of the day, stored for true past figures.
+	w.ControllerManager.Register(controller.NewDashboardDaySnapshotController(
+		repos.DashboardFacts, log.With("controller", "dashboard-day-snapshot")))
 	// Dashboard snapshots: scheduled refreshes, every minute.
 	w.ControllerManager.Register(controller.NewDashboardSnapshotsController(
 		svc.DashboardWidgets, log.With("controller", "dashboard-snapshots")))
@@ -655,6 +658,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.SignupEvents != nil {
 		w.ControllerManager.Register(controller.NewSignupEventRetentionController(
 			svc.SignupEvents, log.With("controller", "signup-event-retention")))
+	}
+
+	// Refused sign-ins are kept 30 days.
+	if svc.RefusedSignIns != nil {
+		w.ControllerManager.Register(controller.NewRefusedSignInRetentionController(
+			svc.RefusedSignIns, log.With("controller", "refused-sign-in-retention")))
 	}
 
 	// Domain re-verify sweep (SSO P1): periodically re-checks verified domains;
@@ -735,6 +744,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// job ended without a result: none waits forever.
 		w.ControllerManager.Register(controller.NewAIWorkerRunSweepController(svc.AIAnalysis, time.Minute,
 			log.With("controller", "ai-worker-run-sweep")))
+	}
+	// Work given to connected AI agents ends when nobody can do it any more.
+	if svc.AIAgentWork != nil {
+		w.ControllerManager.Register(controller.NewAIAgentWorkSweepController(svc.AIAgentWork, time.Minute,
+			log.With("controller", "agent-work-sweep")))
 	}
 	// AI use cases whose automatic results people keep overriding fall back
 	// from auto-apply to suggest.
@@ -863,7 +877,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		registerRelayFeeds(cfg, svc, feeds.importer)
 		// Relay offline, stale feed, failed verification: the
 		// administrators' channel (e-mail and the alert webhook).
-		svc.FeedRelay.SetNotifier(newAdminNotifier(cfg, repos, svc, log))
+		svc.FeedRelay.SetNotifier(adminNotifier(svc))
 		w.ControllerManager.Register(controller.NewFeedRelayController(svc.FeedRelay))
 	}
 
@@ -871,7 +885,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// the newest record's age and the daily CVE count alert the
 	// administrators and raise the banner every user sees.
 	if svc.FeedWatch != nil {
-		svc.FeedWatch.SetNotifier(newAdminNotifier(cfg, repos, svc, log))
+		svc.FeedWatch.SetNotifier(adminNotifier(svc))
 		w.ControllerManager.Register(svc.FeedWatch)
 	}
 
@@ -921,7 +935,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
 		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, newAdminDeliverer(cfg, repos, svc, log), settingsRepo(repos),
+		w.ControllerManager.Register(systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
 			cfg.System.WatchInterval, log))
 	}
 
@@ -1481,7 +1495,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			Interval: time.Hour,
 			// PerTenantLimit unset: walk every chain in full. A cap here
 			// left everything past the first 10,000 entries unverified.
-			Notifier:   newAdminDeliverer(cfg, repos, svc, log),
+			Notifier:   adminDeliverer(svc),
 			Settings:   settingsRepo(repos),
 			AdminChain: adminChain(repos),
 			// Logger: the controller adds its own "controller" attribute.
@@ -1524,7 +1538,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			// Platform-side failures (the check did not run) are the
 			// operator's signal: a metric and the platform administrators'
 			// alert channel, never the organization's "keeps failing" alert.
-			svc.AssetCoverage.EnableOperatorAlerts(repos.AssetCoverage, newAdminNotifier(cfg, repos, svc, log))
+			svc.AssetCoverage.EnableOperatorAlerts(repos.AssetCoverage, adminNotifier(svc))
 		}
 		w.ControllerManager.Register(controller.NewAssetCoverageController(svc.AssetCoverage, cfg.Worker.AssetCoverageInterval))
 

@@ -15,7 +15,7 @@ import type { ApiFindingListResponse } from './finding-api.types'
 export { AdvancedFilterError }
 
 /** Params of the list URL that are not part of the filter. */
-const PAGE_PARAMS = new Set(['page', 'per_page', 'sort', 'fq', 'include'])
+const PAGE_PARAMS = new Set(['page', 'per_page', 'sort', 'fq', 'include', 'count'])
 
 const SPEC: AdvancedSearchSpec = {
   entity: 'findings',
@@ -25,7 +25,11 @@ const SPEC: AdvancedSearchSpec = {
 
 /** The list for a URL that carries fq. */
 export function fetchAdvancedFindings(url: string): Promise<ApiFindingListResponse> {
-  return fetchAdvanced<ApiFindingListResponse>(url, SPEC)
+  const capped = new URL(url, 'http://local').searchParams.get('count') === 'capped'
+  return fetchAdvanced<ApiFindingListResponse>(
+    url,
+    capped ? { ...SPEC, searchPath: `${SPEC.searchPath}?count=capped` } : SPEC
+  )
 }
 
 /**

@@ -174,9 +174,10 @@ func (r *ThreatAlertRepository) Enqueue(ctx context.Context, items []threatalert
 // every organization's queue.
 func (r *ThreatAlertRepository) Dequeue(ctx context.Context, limit int) ([]threatalert.QueueItem, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		DELETE FROM threat_alert_queue q USING (
+		WITH x AS MATERIALIZED (
 			SELECT tenant_id, vuln_id FROM threat_alert_queue ORDER BY queued_at LIMIT $1 FOR UPDATE SKIP LOCKED
-		) x WHERE q.tenant_id = x.tenant_id AND q.vuln_id = x.vuln_id
+		)
+		DELETE FROM threat_alert_queue q USING x WHERE q.tenant_id = x.tenant_id AND q.vuln_id = x.vuln_id
 		RETURNING q.tenant_id, q.vuln_id`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("dequeue alerts: %w", err)

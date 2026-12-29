@@ -276,6 +276,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
                 <ListCount
                   total={fleet.data?.sensors?.length ?? 0}
                   loading={!fleet.data && !fleet.error}
+                  failed={!!fleet.error && 'said-below'}
                   label={t('admin.sharedFleet.total', undefined, {
                     count: fleet.data?.sensors?.length ?? 0,
                   })}
@@ -313,7 +314,6 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           isLoading={fleet.isLoading && !fleet.data}
           showSearch={false}
           showSelectionCount={false}
-          showPagination={false}
           // A phone card with fixed slots, not the automatic label/value card.
           mobileRow={(s) => <SharedFleetMobileCard sensor={s} actions={fleetMenu(s)} />}
           emptyState={{

@@ -185,8 +185,9 @@ export function CapabilitiesSection() {
   const canDeleteCapability = useCanMutate('DELETE /api/v1/capabilities/{id}')
 
   // Stats
-  const platformCount = capabilitiesData?.items?.filter((c) => c.is_builtin).length || 0
-  const customCount = capabilitiesData?.items?.filter((c) => !c.is_builtin).length || 0
+  // Not known until the read answers: null draws no number, 0 would be a claim.
+  const platformCount = capabilitiesData?.items?.filter((c) => c.is_builtin).length ?? null
+  const customCount = capabilitiesData?.items?.filter((c) => !c.is_builtin).length ?? null
 
   // Check if selected capability has usage
   const selectedHasUsage =
@@ -325,10 +326,10 @@ export function CapabilitiesSection() {
   return (
     <PageStack>
       <PageHeader
-        title={t('scans.capabilities.title', 'Capabilities')}
+        title={t('scans.capabilities.title', 'Tool capabilities')}
         description={t(
           'scans.capabilities.description',
-          'What tools can do. Add custom capabilities for your own tools.'
+          'What each tool can be used for, plus the custom ones you add for your own tools.'
         )}
       >
         <Can route="POST /api/v1/capabilities">

@@ -243,7 +243,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const readModels = async (): Promise<AIModelsAnswer> => {
     try {
       const res = await testPlatformAI({ ...connection(), model: '', models_only: true })
-      return { models: res.models ?? [] }
+      return { models: res.models ?? [], denied: res.list_denied }
     } catch (e) {
       return { problem: problemText(t, e) }
     }

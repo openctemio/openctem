@@ -57,7 +57,12 @@ export default function ThreatModelPage() {
     error: modelsError,
     mutate: mutateModels,
   } = useThreatModels()
-  const { crownJewels, isLoading: crownJewelsLoading } = useCrownJewels()
+  const {
+    crownJewels,
+    isLoading: crownJewelsLoading,
+    error: crownJewelsError,
+    mutate: mutateCrownJewels,
+  } = useCrownJewels()
   const {
     model,
     isLoading: modelLoading,
@@ -220,6 +225,8 @@ export default function ThreatModelPage() {
           <ScopePicker
             crownJewels={crownJewels}
             isLoading={crownJewelsLoading}
+            error={crownJewelsError}
+            onRetry={() => void mutateCrownJewels()}
             isGenerating={isGenerating}
             onGenerate={handleGenerate}
           />

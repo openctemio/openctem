@@ -36,6 +36,8 @@ export function verdictLabel(t: T, verdict: Verdict): string {
 /** Why a finding is not in the work. */
 const LEFT_OUT: Record<string, string> = {
   asset_out_of_scope: 'on an asset out of scope',
+  already_with_ai: 'already with AI',
+  answered_since: 'answered after this work was prepared',
   no_access: 'you may not open them',
   closed: 'closed',
   kind_not_chosen: 'not chosen after the trial',
@@ -103,6 +105,7 @@ const SENT: Record<string, { key: string; text: string }> = {
   'finding.package': { key: 'package', text: 'the package' },
   'finding.snippet': { key: 'code', text: 'the code' },
   'finding.context_snippet': { key: 'codeAround', text: 'the code around the line' },
+  'finding.data_flow': { key: 'dataFlow', text: 'the steps of the data flow' },
   'finding.http_request': { key: 'request', text: 'the request' },
   'finding.http_response': { key: 'response', text: 'the response' },
   'finding.scanner_output': { key: 'output', text: 'the output of the tool' },

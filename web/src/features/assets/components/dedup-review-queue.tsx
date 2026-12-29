@@ -269,6 +269,7 @@ export function DedupReviewQueue() {
       <DecisionQueueHeader
         // No count while loading or after a failed read: 0 would be a claim.
         count={isLoading || error ? undefined : (data?.total ?? reviews.length)}
+        failed={!!error}
       />
 
       {noAccess ? (

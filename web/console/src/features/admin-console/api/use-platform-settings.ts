@@ -4,11 +4,15 @@ import useSWR from 'swr'
 import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
 import type { AITestFindings } from '@/lib/ai-connection'
 import type {
+  AlertDestination,
+  AlertDestinations,
   AlertWebhookSettings,
   CaptchaSettings,
   EmailRelayMode,
   EmailRelaySettings,
   FeedFreshnessLimits,
+  LeakedClearFields,
+  LeakedClearFieldsResult,
   LeakedSecretStorageSettings,
   OutboundConnectionsInput,
   OutboundConnectionsSettings,
@@ -39,6 +43,7 @@ const CAPTCHA = '/settings/captcha'
 const REGION = '/settings/region'
 const QUOTA = '/settings/storage-quota'
 const ALERTS = '/settings/alerts'
+const ALERT_DESTINATIONS = '/alert-destinations'
 const AI = '/settings/ai'
 const SOCIAL = '/settings/social-login-providers'
 const MFA_FLOOR = '/settings/auth-mfa'
@@ -55,12 +60,17 @@ export const useCaptchaSettings = () => useSWR<CaptchaSettings>(CAPTCHA, adminFe
 export const useRegionSettings = () => useSWR<RegionSettings>(REGION, adminFetcher)
 export const useStorageQuota = () => useSWR<StorageQuotaSettings>(QUOTA, adminFetcher)
 export const useAlertWebhook = () => useSWR<AlertWebhookSettings>(ALERTS, adminFetcher)
+/** Shared by the Alerts page, its notice, the header mark and Overview. */
+export const useAlertDestinations = () =>
+  useSWR<AlertDestinations>(ALERT_DESTINATIONS, adminFetcher, { shouldRetryOnError: false })
 export const useSocialLoginSettings = () => useSWR<SocialLoginSettings>(SOCIAL, adminFetcher)
 export const usePlatformAI = () => useSWR<PlatformAISettings>(AI, adminFetcher)
 export const useMFAFloor = () => useSWR<MFAFloorSettings>(MFA_FLOOR, adminFetcher)
 export const useEmailRelay = () => useSWR<EmailRelaySettings>(EMAIL_RELAY, adminFetcher)
 export const useLeakedSecretStorage = () =>
   useSWR<LeakedSecretStorageSettings>(LEAKED_SECRETS, adminFetcher)
+export const useLeakedClearFields = () =>
+  useSWR<LeakedClearFields>(`${LEAKED_SECRETS}/clear-fields`, adminFetcher)
 /** Any administrator may read it; pass false to skip the request. */
 export const useSecondApproval = (enabled = true) =>
   useSWR<SecondApprovalSettings>(enabled ? SECOND_APPROVAL : null, adminFetcher)
@@ -110,6 +120,14 @@ export function saveLeakedSecretStorage(input: {
   version: number
 }) {
   return adminFetch<LeakedSecretStorageSettings>(LEAKED_SECRETS, { method: 'PUT', body: input })
+}
+
+/** Super admin, fresh step-up, a confirmed backup and a reason. Safe to repeat. */
+export function encryptLeakedClearFields(input: { backup_made: boolean; reason: string }) {
+  return adminFetch<LeakedClearFieldsResult>(`${LEAKED_SECRETS}/encrypt`, {
+    method: 'POST',
+    body: input,
+  })
 }
 
 /**
@@ -227,8 +245,21 @@ export function saveAlertWebhook(input: {
   return adminFetch<AlertWebhookSettings>(ALERTS, { method: 'PUT', body: input })
 }
 
-export function sendTestAlert() {
-  return adminFetch<void>(`${ALERTS}/test`, { method: 'POST' })
+/** Sends a test message; a test that was refused is the returned `last_test`. */
+export function testAlertDestination(id: AlertDestination['id']) {
+  return adminFetch<AlertDestination>(`${ALERT_DESTINATIONS}/${id}/test`, { method: 'POST' })
+}
+
+/** Answers "Did you see the test message?" for the test sent at `testedAt`. */
+export function answerAlertDestination(
+  id: AlertDestination['id'],
+  seen: boolean,
+  testedAt: string
+) {
+  return adminFetch<AlertDestination>(`${ALERT_DESTINATIONS}/${id}/seen`, {
+    method: 'POST',
+    body: { seen, tested_at: testedAt },
+  })
 }
 
 /** Omit `api_key` to keep the stored key; "" removes it. */

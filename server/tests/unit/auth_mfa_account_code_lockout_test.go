@@ -29,7 +29,7 @@ func TestMFA_AccountRouteWrongCodesCountTowardLockout(t *testing.T) {
 			return err
 		}},
 		{"move to a new authenticator", func(h *mfaHarness, uid shared.ID, code string) error {
-			_, err := h.svc.BeginMFAReplacement(ctx, uid.String(), mfaTestPassword, code)
+			_, err := h.svc.BeginMFAReplacement(ctx, uid.String(), mfaTestPassword, code, "")
 			return err
 		}},
 	}

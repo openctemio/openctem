@@ -31,7 +31,13 @@ it starts and ends there: a field, a table. Room on a wide screen is used by col
 (the heading beside its fields, two fields in halves), never by an empty strip at the
 end, a yard-long field, larger text or extra cards.
 
-_Ask: what can go one step away without anybody missing it? Do all fields end at one edge?_
+The width is there to be used. A figure stands next to its label, and figures that
+belong together stand side by side, never one per row with the number at the far
+edge. A list takes the whole width of its section. Choices that need a line of
+explanation stand in a grid.
+
+_Ask: what can go one step away without anybody missing it? Is one side of the
+section empty while the other is squeezed? Do all fields end at one edge?_
 
 ### 3. What stays the same stays still
 

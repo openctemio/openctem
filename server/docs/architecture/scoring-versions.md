@@ -37,6 +37,7 @@ Model history:
 |---|---|---|
 | finding priority | 1 | P0 to P3 classification |
 | finding priority | 2 | Exploitation floor: a KEV or validated (reproduced) finding is at least P1 after controls and tenant rules; an AI triage verdict never changes the class; KEV no longer rewrites severity ([priority explainability](priority-explainability.md#platform-floors-priority-model-v2)) |
+| finding priority | 3 | An asset that was reached from the internet counts as reachable, whatever its exposure says: the rule lists, filters and pages use ([spec](../specs/priority-reached-from-internet.md)) |
 
 Bumping a constant needs no migration: the start-up registration records the
 new platform row and every open finding is recomputed once, in the
@@ -88,7 +89,7 @@ Rows are written by:
   change of a finding's CVE, catalog link, CVSS score, internet or network
   accessibility, exposure vector, data exposure risk or compliance impact (an
   open finding only; a write that leaves the value as it was queues nothing),
-  an asset's criticality, exposure, crown-jewel flag (or restore) or CIA impact
+  an asset's criticality, exposure, internet flag, crown-jewel flag (or restore) or CIA impact
   ratings, an owner added to, removed from or moved between assets (any owner
   row; the worker re-reads owner presence, so the ownership floor follows at
   once), business unit and business service membership and criticality, and
@@ -111,11 +112,43 @@ them, recomputes the SLA deadline, writes the findings that changed and stamps
 every computed finding with the version.
 
 A run starts assets for 7.5 seconds, tenants taking turns, and always starts at
-least one; the asset it started last may take up to the run limit of one minute.
-Assets it did not start go back with the reason, the change and the place they
-had. An asset that failed or was cut off goes back as a whole, behind the others,
-and a finished asset is not computed again. What a cut-off asset already changed
-is added to the change summary once: the next run finds those findings unchanged.
+least one. Assets it did not start go back with the reason, the change and the
+place they had. An asset that failed or was cut off goes back behind the others,
+and a finished asset is not computed again.
+
+Each page of 500 findings is stamped as soon as it is stored, with the version
+read before the pass computed anything. A finding that could not be stored is not
+stamped.
+
+**A pass of a new platform model** goes on over several runs. It reads only the
+findings the model has not ranked yet, and it stops after the page on which the
+7.5 seconds end. The asset then goes to the back of the queue as unfinished work
+(reason `model_rest`), not as an error, and the next run continues with what is
+left, so an asset of any size finishes and holds up the other organizations for
+no longer than small assets do. When the last page is ranked and an earlier run
+had ranked some of the findings, the asset is queued once more for an ordinary
+pass: an event between two runs also concerns the findings that were ranked
+before it, and the asset has only one row in the queue. If the organization
+changed its settings meanwhile, that pass belongs to the settings change.
+
+**An ordinary pass** (an event, a settings change, the daily reconcile) reads
+every open finding and starts again from the first when it is cut off. The asset
+started last therefore has the run limit of ten minutes. While it runs, the
+other recalculations on this server wait; the next run starts with the asset
+that has waited longest. Ten minutes are the limit of what an ordinary pass can
+finish: an asset that needs longer starts again on every run. A settings change
+is the slowest case, because it stamps every finding again.
+
+One server at a time recomputes an asset (a session advisory lock). An event
+during a pass queues the asset again, and without the lock a second server could
+compute the new inputs while the first still writes results of the old ones. A
+server that finds the asset locked puts it back.
+
+The summary of a new model counts a finding as checked when it is stamped, page
+by page, so the counts are the same over one run or many, also when the process
+stops between two pages. What a cut-off asset already changed is counted once:
+the next run finds those findings unchanged. The summary waits until every
+finding from before the model is ranked.
 
 The open findings of an asset are read 500 at a time in id order, each page
 starting behind the last finding read. The run itself changes classes, and
@@ -155,6 +188,7 @@ automatic recomputes only tighten:
 | Change | Deadline |
 |---|---|
 | priority rises (rule, model, KEV, EPSS, asset context) | `min(old, now + SLA(new class))`: the new SLA counts from the change, never a deadline already in the past |
+| a new priority model, the finding is older than it and has no deadline | `now + SLA(class)`, the known exploited cap from now too: the model never hands out a deadline that has passed |
 | priority drops | kept; an overdue finding stays overdue |
 | SLA policy shortened | `min(old, now + new days)` |
 | SLA policy lengthened | kept; new findings use the new policy |
@@ -282,6 +316,34 @@ too (`assets_queued`) instead of rescoring in the request.
 
 Priority rules keep their own dry run (`POST /priority-rules/dry-run`).
 
+## Counted before the upgrade
+
+`openctem-migrate up` says what a new priority model will do before it changes
+anything: how many open findings move from which class to which, in how many
+organizations, how many deadlines move earlier and how many findings get their
+first one. The count reads only, on the schema of the release before, names
+nobody and stops after 30 seconds; when it cannot count it says so and the
+upgrade goes on. It is silent on a new installation and once the model runs.
+Findings whose class comes from an organization's rule are reported apart. The
+query is `cmd/openctem-migrate/priority_model_3.sql`; the next model replaces
+or removes it (a test refuses to forget it).
+
+After the upgrade, Settings, Risk scoring shows an administrator what the model
+did (`GET /organization/settings/risk-scoring/last-model-change`,
+`settings:read`): the counts of `scoring_change_impacts` and the assets behind
+it, most urgent first, then most findings: the first five, and a link to the
+asset list with the same condition for all of them.
+It is the last section of the page; the summary of a new model says so. The
+number of new P0 links to the list of these findings. The counts are the
+organization's; assets outside the reader's data scope are neither named nor
+counted, and `limited` tells the page to say that to such a reader.
+
+The findings list shows a new class at once. A dashboard shows its stored
+snapshot until its next scheduled refresh (an hour by default; dashboards.md,
+"Snapshots and refresh"), so it can show the old classes until then. The end of
+the ranking does not ask for a refresh: "Refresh now" does, per dashboard and
+within its budget, and a manual or paused dashboard needs it.
+
 ## History
 
 Snapshots, trends, MTTR and SLA compliance of past periods are history: they
@@ -306,16 +368,21 @@ A recompute caused by a scoring change (a queue row with a
 whose version is stale, such as after a new platform model) does not send one
 `finding_priority_escalated` notification per finding. The classification
 and its audit entry are unchanged; only the per-finding event is held back.
-A move **into P0** is the exception: it still sends its own event, so the
-ticket and the workflow a P0 needs start at once (the priority flood guard
-still bounds them); the summary counts it too. A P1 move has no separate
+After a change of the organization's own settings a move **into P0** is the
+exception: it still sends its own event (the priority flood guard bounds
+them); the summary counts it too. A new platform model has no exception: 200
+new P0 are one critical summary per organization. A P1 move has no separate
 escalation setting today, so it is in the summary only.
 The worker adds the pass's counts to `scoring_change_impacts` (per tenant and
 change: findings checked, changed, raised, raised to P0, lowered, deadlines
 moved earlier) and, once no asset of that change is left in the tenant's
 queue, sends **one** `scoring_change_applied` notification: "Scoring changed
-(<what>): N findings changed priority", with the counts in the body and the
-metadata. Its severity follows the most urgent movement (critical when a
+(<what>): N findings changed priority", or "N findings became P0" when there
+are any, with the counts in the body and the metadata. The findings that became
+P0 are stored with the counts (`scoring_change_p0_findings`), and the message
+links to exactly them (list filter `p0_by_scoring_change`, inside the reader's
+organization and data scope, whatever their state is by then; a finding merge
+moves an entry to the finding that survives). Its severity follows the most urgent movement (critical when a
 finding became P0, high when one rose or a deadline moved earlier), so the
 channel's severity filter still applies; the event is on by default and
 migration `scoring_change_impacts` turns it on for every channel that already
@@ -324,6 +391,20 @@ The summary's outbox row is written in the same transaction that marks the
 summary notified (`ClaimDrainedSummaries`, one savepoint per summary, rows
 locked with `FOR UPDATE SKIP LOCKED`): an enqueue that fails leaves it
 pending and the next pass sends it, so a failure never loses a summary.
+
+For a new priority model the summary waits for every finding, not only for the
+queue: an asset that waited for another reason, or that another worker holds,
+belongs to the change as long as it has an open finding from before the model
+that the model has not ranked (`Claim` marks it). When a finding cannot be
+ranked, the summary goes out an hour after the last count. A later pass opens
+it again only when it moved something.
+
+A change sends an organization at most two summaries (`MaxSummaries`): the
+first, and one with the new totals when more moved after it. The second closes
+the change: `Claim` takes it off the assets that are still queued for it, so a
+finding that becomes P0 from then on sends its own message, within the flood
+guard. A finding that is never ranked therefore cannot hold messages back. Due
+dates of a new model keep counting from the day of the change.
 
 Recomputes for other reasons (new findings, intel, asset context, controls)
 keep their per-finding events and the priority flood guard.

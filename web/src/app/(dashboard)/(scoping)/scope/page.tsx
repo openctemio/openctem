@@ -169,6 +169,8 @@ export default function ScopePage() {
     : undefined
   const pending = (entryCounts?.pending ?? 0) + (counts.exclusions?.pending ?? 0)
   const pendingUnknown = inUnknown || counts.exclusionsUnknown
+  // Both counts were read: until then the tile is blank, not 0.
+  const pendingRead = !!entryCounts && !!counts.exclusions
   // Without approvals in force and nothing waiting there is nothing to decide.
   const showApprovals = entriesNeedApproval || pending > 0
   const view: ScopeView = requested === 'waiting' && !showApprovals ? 'in' : requested
@@ -228,7 +230,7 @@ export default function ScopePage() {
           {
             key: 'waiting',
             label: t('scope.view.waiting', 'Waiting'),
-            value: pendingUnknown ? notMeasured : pending,
+            value: pendingRead ? pending : pendingUnknown ? notMeasured : '',
             tone: pending > 0 ? 'warning' : 'default',
             description: t('scope.view.waitingHint', 'Changes that need another person.'),
             onClick: () => selectView('waiting'),

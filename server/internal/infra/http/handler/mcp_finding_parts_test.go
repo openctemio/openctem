@@ -60,8 +60,9 @@ func TestGetFindingReadsNoPartOfAHiddenFinding(t *testing.T) {
 func TestGetFindingNamesWhatItLeavesOut(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{finding: partsFinding(t)})
 	h.SetWorkReaders(MCPWorkReaders{Retests: &fakeRetests{}}, "https://openctem.example")
-	text, isErr := callTool(t, h, "user-1", allReadScopes, "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
-	if isErr || !strings.Contains(text, `"left_out":["evidence","comments"]`) || !strings.Contains(text, `"details_available":false`) {
+	out, isErr := callAs(t, h, "key", "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
+	text, _ := out["text"].(string)
+	if isErr || !strings.Contains(text, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"api_key"}]`) || !strings.Contains(text, `"details_available":false`) {
 		t.Fatalf("answer: %s", text)
 	}
 	if !strings.Contains(text, `"retests":{"items":[],"total":0}`) {
@@ -93,8 +94,8 @@ func TestGetFindingKeepsTheRestWhenAPartFails(t *testing.T) {
 	}
 }
 
-// Why a person set a priority by hand is their text: it stays out.
-func TestPriorityPartHasNoWordsOfAPerson(t *testing.T) {
+// The priority part has the computed reason only.
+func TestPriorityPartHasTheComputedReason(t *testing.T) {
 	e := findingapp.PriorityExplanation{Source: "manual", Reason: "see jane's note", StoredReason: "see jane's note",
 		ComputedReason: "known exploited", Override: &findingapp.PriorityOverride{}}
 	if got := platformPriority(e); got.Reason != "" || got.StoredReason != "" || got.ComputedReason != "known exploited" || got.Override == nil {
@@ -103,6 +104,26 @@ func TestPriorityPartHasNoWordsOfAPerson(t *testing.T) {
 	e = findingapp.PriorityExplanation{Source: "auto", Reason: "known exploited"}
 	if got := platformPriority(e); got.Reason != "known exploited" {
 		t.Errorf("computed: %+v", got)
+	}
+}
+
+// An outside application or key gets the computed reason only; the built-in
+// assistant, which acts in the person's session, gets the whole explanation.
+func TestExplainPriorityForAnOutsideApplication(t *testing.T) {
+	const words = "see jane's note"
+	e := findingapp.PriorityExplanation{Source: "manual", Reason: words, StoredReason: words,
+		ComputedReason: "known exploited", Override: &findingapp.PriorityOverride{}}
+	as := func(provider string) findingapp.PriorityExplanation {
+		return priorityFor(context.WithValue(context.Background(), middleware.AuthProviderKey, provider), e)
+	}
+	for _, outside := range []string{middleware.AuthProviderMCPOAuth, middleware.AuthProviderAPIKey} {
+		got := as(outside)
+		if got.Reason != "" || got.StoredReason != "" || got.ComputedReason != "known exploited" || got.Source != "manual" || got.Override == nil {
+			t.Errorf("%s: %+v", outside, got)
+		}
+	}
+	if got := as(middleware.AuthProviderLocal); got.Reason != words || got.StoredReason != words {
+		t.Errorf("the assistant: %+v", got)
 	}
 }
 
@@ -141,6 +162,10 @@ func TestListFindingsHasThePageDefaultsForAConnectedApplication(t *testing.T) {
 				t.Errorf("%s: %s named = %v, want %v: %.600s", name, left, got, c.defaults, text)
 			}
 		}
+	}
+	// What stopped counting is named, so no count of the rest reads as exact.
+	if text := listAs(t, newTestMCP(&fakeFindingReader{listTotal: 10000, listCapped: true}), true, `{}`); !strings.Contains(text, `left_out_capped`) {
+		t.Errorf("capped left_out is not named: %.900s", text)
 	}
 	// A state the caller names is kept, and closed ones are then not "left out".
 	if text := listAs(t, newTestMCP(&fakeFindingReader{listTotal: 7}), true, `{"state":"all"}`); strings.Contains(text, `\"closed\":7`) {

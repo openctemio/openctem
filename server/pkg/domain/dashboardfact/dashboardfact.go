@@ -56,6 +56,17 @@ type DirtyBatch struct {
 	// OldestMarkedAt is when the oldest claimed row was marked (zero when
 	// nothing was claimed): the fact lag of this batch.
 	OldestMarkedAt time.Time
+	// More: the claim ended at its time limit, claimed rows are left.
+	More bool
+}
+
+// DirtyClaim says which queue rows a claim takes. The assets of a tenant are
+// divided over Lanes by their id, so claims of different lanes never
+// recompute the same asset. The zero value is the only lane.
+type DirtyClaim struct {
+	Limit int
+	Lane  int
+	Lanes int
 }
 
 // PendingRun is a tenant whose facts need a full run, and why.

@@ -84,6 +84,9 @@ type Role struct {
 	// presets): created, upgraded and deleted only through the team's access
 	// settings. Nil for a role managed by hand.
 	managedGroupID *ID
+	// aiAccess marks a role that puts its holders on the list of who can use
+	// AI, changed only through that list.
+	aiAccess bool
 }
 
 // TemplateOrigin records which version of a role template a custom role was
@@ -119,6 +122,12 @@ func (r *Role) ManagedGroupID() *ID {
 
 // IsManaged reports whether the role is owned by a team's access settings.
 func (r *Role) IsManaged() bool { return r.managedGroupID != nil }
+
+// IsAIAccess reports whether the role belongs to the list of who can use AI.
+func (r *Role) IsAIAccess() bool { return r.aiAccess }
+
+// MarkAIAccess marks the role as one of that list (load from persistence).
+func (r *Role) MarkAIAccess() { r.aiAccess = true }
 
 // SetManagedGroup marks the role as owned by team g (nil clears it).
 func (r *Role) SetManagedGroup(g *ID) {

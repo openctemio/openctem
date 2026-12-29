@@ -59,6 +59,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/app/findingimport"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/jira"
@@ -532,9 +533,6 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.SLA != nil && repos.FindingSLARestart != nil {
 		vulnHandler.SetSLABasis(svc.SLA, repos.FindingSLARestart)
 	}
-	if svc.BulkGuard != nil {
-		vulnHandler.SetBulkGuard(svc.BulkGuard)
-	}
 	if svc.Retest != nil {
 		// Retest of the open findings of selected vulnerabilities.
 		vulnHandler.SetBulkRetester(svc.Retest)
@@ -664,8 +662,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
+		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
+	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
+	aiTriageHandler.SetModuleGate(moduleGate)
+	aiTriageHandler.SetAccess(svc.AIAccess)
 	// The organization MCP policy applies to oct_ keys on the MCP endpoint
 	// (access tokens are checked by the authorization server).
 	var mcpPolicies middleware.MCPPolicyReader
@@ -673,6 +675,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var aiSettings *handler.AISettingsHandler
 	if svc.TenantAI != nil {
 		aiSettings = handler.NewAISettingsHandler(svc.TenantAI, v, log)
+		if svc.MoveFollowers != nil {
+			aiSettings.SetConfirmFollowers(svc.MoveFollowers.ConfirmIsFollowed)
+		}
 	}
 	var assistantH *handler.AssistantHandler
 	if svc.AssistantConversations != nil {
@@ -695,6 +700,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			// Pentest campaigns above the organization's TLP limit for AI
 			// applications never reach an AI client.
 			mcpHandler.SetAIPolicy(mcpPolicies)
+			mcpSettings.SetActGroups(mcpHandler.ActGroups)
 		}
 	}
 	if mcpHandler != nil && svc.Scope != nil {
@@ -711,7 +717,14 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			webBase = mcpDiscovery.Endpoints.Issuer
 		}
 		mcpHandler.SetAssetContext(svc.Asset, webBase)
-		mcpHandler.SetWorkReaders(newMCPWorkReaders(svc), webBase)
+		mcpHandler.SetAssetFacts(handler.MCPAssetFacts{Technologies: repos.AssetTechnology, Owners: repos.AccessControl})
+		work := newMCPWorkReaders(svc)
+		work.Changes = repos.FindingActivity
+		mcpHandler.SetWorkReaders(work, webBase)
+		if svc.SavedView != nil {
+			mcpHandler.SetSavedViews(svc.SavedView)
+		}
+		mcpHandler.SetReads(newMCPReads(svc, repos))
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that
@@ -719,10 +732,18 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var mcpOAuthHandler *handler.MCPOAuthHandler
 	var mcpConnections *handler.MCPConnectionsHandler
 	var mcpClients *handler.MCPClientsHandler
+	var aiAgentWork *handler.AIAgentWorkHandler
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
+		if work := newAIAgentWorkService(mcpOAuth, deps, log); work != nil {
+			svc.AIAgentWork = work // the sweep runs with the workers
+			mcpOAuth.SetWork(work)
+			aiAgentWork = handler.NewAIAgentWorkHandler(work, svc.DataScope, log)
+			mcpSettings.SetWork(work)
+			mcpHandler.SetAIAgentWork(work)
+		}
 		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
 			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
@@ -732,6 +753,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Proposal tools file requests another person decides; they need
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
+		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+		}
+		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
+		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
 		}
@@ -758,6 +784,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPConnections:        mcpConnections,
 		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
+		AIAgentWork:           aiAgentWork,
 		APIKeyAuth:            apiKeyAuth,
 		// Health
 		Health: handler.NewHealthHandler(
@@ -964,7 +991,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		PentestChecklist:       handler.NewPentestChecklistHandler(svc.PentestChecklists, svc.Audit, log),
 
 		// File Attachments (shared across pentest/retest/campaign)
-		Attachment: newAttachmentHandlerWithAccessCheck(svc.Attachment, svc.Pentest, deps.DB.DB, svc.Encryptor, svc.Audit, log),
+		Attachment: newAttachmentHandlerWithAccessCheck(svc.Attachment, svc.Pentest, svc.Vulnerability, deps.DB.DB, svc.Encryptor, svc.Audit, log),
 
 		// Compliance Framework Management
 		Compliance: handler.NewComplianceHandler(svc.Compliance, log),
@@ -999,7 +1026,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
-		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
+		AIAccess:    handler.NewAIAccessHandler(svc.AIAccess, log),
+		AITriage:    aiTriageHandler,
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
 		AIKnowledge: handler.NewAIKnowledgeHandler(svc.AIKnowledge, log),
@@ -1047,11 +1075,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 				return postgres.ReadOpsSnapshot(ctx, deps.DB.DB)
 			},
 			repos.Admin, shippedSchemaVersion(log), log).
-			WithApprovals(adminApprovalRepo.Waiting),
+			WithApprovals(adminApprovalRepo.Waiting).
+			WithAIAutomationsRefused(func(ctx context.Context) (int, error) {
+				return postgres.CountAIAutomationsRefused(ctx, deps.DB.DB)
+			}),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
 			postgres.NewPlatformUserDirectory(deps.DB).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),
 			log).WithAudit(repos.AdminAuditLog).WithApprovals(adminApprovals).
+			WithRefusedSignIns(svc.RefusedSignIns).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithLinkBase(cfg.SMTP.BaseURL),
 		AdminOperations:         newAdminOperationsHandler(deps, cfg, log),
@@ -1118,6 +1150,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AuthRateLimitBackend: middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log),
 	}
 
+	handlers.AITriage.SetWorks(handlers.AICheck)
+
 	// SSO handler (always initialized - uses DB-stored provider configs)
 	// Scan profile changes go to the tenant's audit log.
 	handlers.ScanProfile.SetAuditService(svc.Audit)
@@ -1126,6 +1160,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Scope.SetAuditService(svc.Audit)
 	handlers.Scope.SetSettingsStore(svc.Tenant)
 	handlers.Scope.SetEffectReader(svc.ScopeEffects)
+	if svc.ScopeReach != nil {
+		handlers.Scope.SetReach(svc.ScopeReach)
+	}
 	// People on scope responses are named from this tenant's members only.
 	scopeActors := postgres.NewScopeActorRepository(deps.DB)
 	handlers.Scope.SetActorNamer(scopeActors)
@@ -1822,9 +1859,10 @@ func ciRunnerVersionPolicy(cfg *config.Config, log *logger.Logger) func() cirun.
 
 // newAttachmentHandlerWithAccessCheck creates an AttachmentHandler with campaign
 // membership verification for finding-scoped attachments.
-func newAttachmentHandlerWithAccessCheck(attachSvc *integration.AttachmentService, pentestSvc *compliance.PentestService, db *sql.DB, enc crypto.Encryptor, auditSvc *auditsvc.AuditService, log *logger.Logger) *handler.AttachmentHandler {
+func newAttachmentHandlerWithAccessCheck(attachSvc *integration.AttachmentService, pentestSvc *compliance.PentestService, findings handler.FindingFilesAccess, db *sql.DB, enc crypto.Encryptor, auditSvc *auditsvc.AuditService, log *logger.Logger) *handler.AttachmentHandler {
 	h := handler.NewAttachmentHandler(attachSvc, log)
 	h.SetAccessChecker(pentestSvc)
+	h.SetFindingFiles(findings)
 	h.SetStorageResolver(authapp.NewSettingsStorageResolver(db, enc, log))
 	h.SetAuditService(auditSvc)
 	return h
@@ -2503,9 +2541,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		boot.SupportAccess = h.SupportAccess.ActiveResponse
 	}
 	if svc.AITriage != nil {
-		triage := svc.AITriage
+		triage := h.AITriage
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
-			return triage.GetAIConfig(ctx, tenantID.String())
+			return triage.ConfigOf(ctx, tenantID)
 		}
 	}
 	if h.Assistant.Answering() {

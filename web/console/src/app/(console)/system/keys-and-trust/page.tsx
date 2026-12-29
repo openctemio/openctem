@@ -162,6 +162,7 @@ export default function KeysAndTrustPage() {
                 <ListCount
                   total={items.length}
                   loading={!data}
+                  failed={!!error && 'said-below'}
                   label={t(
                     'admin.trust.total',
                     '{count, plural, one {# entry} other {# entries}}',

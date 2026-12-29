@@ -54,7 +54,10 @@ func TestAutoTriagePolicy_LooseningNeedsStepUp(t *testing.T) {
 	svc.SetAutoTriageDefaults(func() tenant.AISettings {
 		return tenant.AISettings{AutoTriageSeverities: []string{"critical", "high"}, AutoTriageDelaySeconds: 60}
 	})
-	actx := auditapp.AuditContext{ActorID: shared.NewID().String()}
+	person := shared.NewID()
+	actx := auditapp.AuditContext{ActorID: person.String()}
+	users := map[shared.ID]bool{}
+	svc.SetAIUsers(func(_ context.Context, _, p shared.ID) (bool, error) { return users[p], nil })
 
 	// Old sign-in: turning it on is refused and nothing is stored.
 	on := tenant.AutoTriagePolicy{Enabled: true, Severities: []string{"critical"}, DelaySeconds: 30}
@@ -72,8 +75,17 @@ func TestAutoTriagePolicy_LooseningNeedsStepUp(t *testing.T) {
 		t.Fatalf("loosening without an actor: err = %v, want validation", err)
 	}
 
-	// Fresh sign-in: stored, loosened, owners and administrators told.
+	// It would count by somebody who cannot use AI: refused, nothing stored.
 	gate.err = nil
+	if _, err := svc.SaveAutoTriage(ctx, a.String(), on, actx); !errors.Is(err, tenantai.ErrNeedsAI) {
+		t.Fatalf("turning on without AI: err = %v, want ErrNeedsAI", err)
+	}
+	if got, _ := svc.GetAutoTriage(ctx, a.String()); got.Enabled || len(notices.titles) != 0 {
+		t.Fatalf("refused loosening was stored or told: %+v %v", got, notices.titles)
+	}
+	users[person] = true
+
+	// Fresh sign-in: stored, loosened, owners and administrators told.
 	v, err := svc.SaveAutoTriage(ctx, a.String(), on, actx)
 	if err != nil || !v.Loosened {
 		t.Fatalf("turning on with a fresh sign-in: %+v %v", v, err)
@@ -82,7 +94,7 @@ func TestAutoTriagePolicy_LooseningNeedsStepUp(t *testing.T) {
 		t.Fatalf("notices = %v, want one", notices.titles)
 	}
 	got, err := svc.GetAutoTriage(ctx, a.String())
-	if err != nil || !got.Enabled || len(got.Severities) != 1 || got.Severities[0] != "critical" || got.DelaySeconds != 30 {
+	if err != nil || !got.Enabled || len(got.Severities) != 1 || got.Severities[0] != "critical" || got.DelaySeconds != 30 || got.By != person.String() {
 		t.Fatalf("stored policy = %+v %v", got, err)
 	}
 	// The row carries no consent: AI triage itself stays off.
@@ -103,6 +115,16 @@ func TestAutoTriagePolicy_LooseningNeedsStepUp(t *testing.T) {
 	// Tightening and the delay need no sign-in and tell nobody.
 	if v, err := svc.SaveAutoTriage(ctx, a.String(), tenant.AutoTriagePolicy{Enabled: true, Severities: []string{"critical"}, DelaySeconds: 0}, actx); err != nil || v.Loosened {
 		t.Fatalf("shorter delay: %+v %v", v, err)
+	}
+	// Somebody without AI may tighten it: it goes on counting by the first person.
+	// Somebody with AI who saves it takes it over.
+	other := shared.NewID()
+	for _, want := range []shared.ID{person, other} {
+		if v, err := svc.SaveAutoTriage(ctx, a.String(), tenant.AutoTriagePolicy{Enabled: true, Severities: []string{"critical"}, DelaySeconds: 0},
+			auditapp.AuditContext{ActorID: other.String()}); err != nil || v.By != want.String() {
+			t.Fatalf("saved by another administrator (uses AI: %v): %+v %v", users[other], v, err)
+		}
+		users[other] = true
 	}
 	if _, err := svc.SaveAutoTriage(ctx, a.String(), tenant.AutoTriagePolicy{Enabled: false, Severities: []string{"critical", "high", "medium"}}, actx); err != nil {
 		t.Fatalf("turning off: %v", err)

@@ -29,16 +29,55 @@ func (r *FindingCommentRepository) Create(ctx context.Context, comment *vulnerab
 	if err := aianalysis.RefuseAssist(ctx); err != nil {
 		return err
 	}
+	return insertFindingComment(ctx, r.db, comment)
+}
+
+// CreateOnce implements vulnerability.FindingCommentRepository.
+func (r *FindingCommentRepository) CreateOnce(ctx context.Context, c *vulnerability.FindingComment, within time.Duration) (*vulnerability.FindingComment, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('finding_comment:' || $1 || $2, 0))`,
+		c.FindingID().String(), c.AuthorID().String()); err != nil {
+		return nil, fmt.Errorf("lock the comments of a finding: %w", err)
+	}
+	// The transaction carries the label of the agent it runs for.
+	first, err := r.scanComment(tx.QueryRowContext(ctx, r.selectQuery()+`
+		WHERE fc.tenant_id = $1 AND fc.finding_id = $2 AND fc.author_id = $3 AND fc.content = $4 AND fc.visibility = $5
+		  AND fc.is_internal = $6 AND NOT fc.is_status_change AND fc.created_at > $7
+		  AND fc.via_id IS NOT DISTINCT FROM NULLIF(current_setting('openctem.via_label', true), '')::uuid
+		ORDER BY fc.created_at LIMIT 1`,
+		c.TenantID().String(), c.FindingID().String(), c.AuthorID().String(), c.Content(), string(c.Visibility()), c.IsInternal(), c.CreatedAt().Add(-within)))
+	if err == nil {
+		return first, nil
+	}
+	if !errors.Is(err, shared.ErrNotFound) {
+		return nil, err
+	}
+	if err := insertFindingComment(ctx, tx, c); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return nil, nil //nolint:nilnil // nothing was there before
+}
+
+func insertFindingComment(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, comment *vulnerability.FindingComment) error {
 	query := `
 		INSERT INTO finding_comments (
 			id, tenant_id, finding_id, author_id, content,
 			is_status_change, old_status, new_status,
-			created_at, updated_at, is_internal, visibility
+			created_at, updated_at, is_internal, visibility, mcp_grant_id
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := db.ExecContext(ctx, query,
 		comment.ID().String(),
 		comment.TenantID().String(),
 		comment.FindingID().String(),
@@ -51,6 +90,7 @@ func (r *FindingCommentRepository) Create(ctx context.Context, comment *vulnerab
 		comment.UpdatedAt(),
 		comment.IsInternal(),
 		string(comment.Visibility()),
+		connectionArg(comment.ConnectionID()),
 	)
 
 	if err != nil {
@@ -75,11 +115,12 @@ func (r *FindingCommentRepository) GetByTenantAndID(ctx context.Context, tenantI
 
 // Update updates an existing comment. The WHERE clause requires the
 // row's tenant to match the caller's so a stale or cross-tenant
-// commentID cannot slip through a bypassed service check.
+// commentID cannot slip through a bypassed service check. The new text is not
+// what an AI application wrote any more, so its connection is forgotten.
 func (r *FindingCommentRepository) Update(ctx context.Context, comment *vulnerability.FindingComment) error {
 	query := `
 		UPDATE finding_comments SET
-			content = $2, updated_at = $3
+			content = $2, updated_at = $3, mcp_grant_id = NULL
 		WHERE id = $1 AND tenant_id = $4
 	`
 

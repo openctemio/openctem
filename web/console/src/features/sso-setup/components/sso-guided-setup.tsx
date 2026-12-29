@@ -126,7 +126,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
           )}
         </p>
       )}
-      <PendingSSOChangesNotice tenantId={org.id} />
+      <PendingSSOChangesNotice tenantId={org.id} appUrl={appUrl || sp?.base_url} />
       <Card>
         <CardHeader>
           <CardTitle id={pickerId}>

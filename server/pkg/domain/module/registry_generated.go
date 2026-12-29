@@ -60,7 +60,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "dashboard:read",
-		Jobs:       []string{"DashboardFactsController", "DashboardFactReconcileController", "DashboardSnapshotsController"},
+		Jobs:       []string{"DashboardFactsController", "DashboardFactReconcileController", "DashboardDaySnapshotController", "DashboardSnapshotsController"},
 	},
 	{
 		ID: ModuleAssets, Slug: "assets", Name: "Assets",
@@ -81,7 +81,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "findings:read",
-		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work"},
+		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work", "get_status", "report_fix", "withdraw_request"},
 		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController"},
 	},
 	{
@@ -302,7 +302,8 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "triage operates on findings"},
 			{ModuleID: ModuleThreatIntel, Type: DependencySoft, Reason: "triage uses KEV/EPSS context when scoring"},
 		},
-		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/ai-checks", "/api/v1/findings/{}/ai-check", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai"},
+		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/ai-checks", "/api/v1/findings/{}/ai-check", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai", "/api/v1/agent-work"},
+		MCP:    []string{"describe_agent"},
 		Jobs:   []string{"AIAgentSweepController", "AICheckEmailController"},
 	},
 	{
@@ -397,6 +398,7 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "remediation closes findings"},
 		},
 		Routes: []string{"/api/v1/remediation/campaigns", "/api/v1/remediation/tasks", "/api/v1/remediation/suggestions", "/api/v1/remediation/actions", "/api/v1/remediation/moves"},
+		MCP:    []string{"list_tasks", "get_task"},
 		Jobs:   []string{"RemediationProgressController", "RemediationTaskController", "RemediationTaskQueryController", "TaskTicketController", "RemediationSuggestionController", "ThreatAlertResponseController"},
 	},
 	{
@@ -471,7 +473,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "team:read",
-		Jobs:       []string{"MemberAccessExpiryController", "TeamMembershipExpiryController", "ServiceKeyCreatorController", "AccessRequestRetentionController", "SignupEventRetentionController", "SAMLCertExpiryController", "SSOSecretExpiryController", "RoleSyncController", "IdleWorkspaceController"},
+		Jobs:       []string{"MemberAccessExpiryController", "TeamMembershipExpiryController", "ServiceKeyCreatorController", "AccessRequestRetentionController", "SignupEventRetentionController", "RefusedSignInRetentionController", "SAMLCertExpiryController", "SSOSecretExpiryController", "RoleSyncController", "IdleWorkspaceController"},
 	},
 	{
 		ID: ModuleGroups, Slug: "groups", Name: "Groups",
@@ -499,8 +501,8 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
-		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
-		Jobs:       []string{"AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
+		MCP:        []string{"get_guide", "about_connection", "find_tools", "read_with", "change_with", "openctem-check-cve", "openctem-my-work-today"},
+		Jobs:       []string{"AIAgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{
 		ID: ModuleAPIKeys, Slug: "api_keys", Name: "API Keys",

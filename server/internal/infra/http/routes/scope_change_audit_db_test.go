@@ -93,7 +93,7 @@ func newChangeAuditHarness(t *testing.T, configure ...func(*scopeapp.Service, *h
 	tools.SetAuditService(auditSvc)
 
 	router := infrahttp.NewChiRouter()
-	hs := Handlers{Scope: scope, ScannerTemplate: templates, Tool: tools, StepUp: alwaysSteppedUp{}}
+	hs := Handlers{Scope: scope, ScannerTemplate: templates, Tool: tools, StepUp: alwaysSteppedUp{}, AIAccess: everybodyUsesAI()}
 	if changeAuditExtraHandlers != nil {
 		changeAuditExtraHandlers(&hs, db)
 	}

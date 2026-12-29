@@ -28,12 +28,23 @@ type Store interface {
 	Renew(ctx context.Context, l Lease, ttl time.Duration) (bool, error)
 	// Release gives the lease up at once, if l still holds it.
 	Release(ctx context.Context, l Lease) error
+	// Holder returns who took name last, for a log line; "" when nobody did.
+	Holder(ctx context.Context, name string) (string, error)
 }
 
 // MinTTL and MaxTTL bound a lease's time to live.
 const (
 	MinTTL = 10 * time.Second
 	MaxTTL = 24 * time.Hour
+)
+
+// The lease of a background controller is named ControllerPrefix plus the
+// controller's name. It lives ControllerTTL at most and is renewed while the
+// controller runs, so a killed server blocks its jobs for minutes only,
+// however long a run may take.
+const (
+	ControllerPrefix = "controller:"
+	ControllerTTL    = 5 * time.Minute
 )
 
 // ClampTTL returns ttl inside [MinTTL, MaxTTL].

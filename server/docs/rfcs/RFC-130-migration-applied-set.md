@@ -66,7 +66,28 @@ half-applied migration.
 4. For each pending migration, lowest version first: mark it dirty, run the
    file as one simple-protocol batch (one implicit transaction unless the file
    manages its own, exactly as before), then in one transaction record it and
-   put the fence back.
+   put the fence back. The runner splits the file into statements the way
+   PostgreSQL does to know which of the two it is. When PostgreSQL answers one
+   transaction with an error, nothing of the file is left: the fence goes back at
+   once, or after 16 minutes of tries (`-busy-table-wait`; longer than the 15
+   minutes a stopped server's statement may still run) when the error was a lock timeout. While the
+   file runs, a second session reads its transaction id and what it waits for.
+   When the run is stopped or loses its connection, `pg_xact_status` of that id
+   decides: `aborted` puts the fence back, anything else keeps the mark. A file
+   that commits on its own always keeps it. The error names the commands that end
+   the dirty state.
+5. A file whose only statement is `CREATE INDEX CONCURRENTLY` can leave nothing
+   behind but an unfinished (invalid) index. The runner drops an unfinished
+   index of that name before it runs the file, records the file only when the
+   index is valid, and leaves the database clean when the build fails. When the
+   run was cut off and the database is dirty at such a file, `up` settles it
+   without `force`: PostgreSQL finishes a build whose client was killed, so a
+   valid index with the definition the file would build is kept and the file is
+   recorded as applied; an unfinished one is dropped and built again. PostgreSQL
+   compares the definitions, on an empty copy of the table in a transaction that
+   is rolled back. It never drops a valid index, one of another table, one that
+   backs a constraint, or any while another session builds an index on the table. After the last
+   migration it warns about the unfinished indexes that are left.
 
 `down N` rolls back the N most recently applied migrations (by when they were
 applied, then by version). `force V` clears the dirty flag and records V

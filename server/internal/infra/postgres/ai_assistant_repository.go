@@ -185,10 +185,10 @@ func (r *AIAssistantRepository) AppendMessage(ctx context.Context, m *assistant.
 		return assistant.ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO ai_assistant_messages (id, conversation_id, tenant_id, user_id, role, content, citations, steps,
+		INSERT INTO ai_assistant_messages (id, conversation_id, tenant_id, user_id, role, content, page, citations, steps,
 			status, unchecked_numbers, provider, model, prompt_tokens, completion_tokens, sent_prompt, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-		m.ID.String(), m.ConversationID.String(), m.TenantID.String(), m.UserID.String(), string(m.Role), m.Content,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+		m.ID.String(), m.ConversationID.String(), m.TenantID.String(), m.UserID.String(), string(m.Role), m.Content, m.Page,
 		citations, steps, string(m.Status), m.UncheckedNumbers, m.Provider, m.Model, m.PromptTokens, m.CompletionTokens,
 		m.SentPrompt, m.CreatedAt); err != nil {
 		return fmt.Errorf("insert assistant message: %w", err)
@@ -220,10 +220,10 @@ func (r *AIAssistantRepository) ListMessages(ctx context.Context, tenantID, user
 		limit = 500
 	}
 	const q = `
-		SELECT id, conversation_id, tenant_id, user_id, role, content, citations, steps, status, unchecked_numbers,
+		SELECT id, conversation_id, tenant_id, user_id, role, content, page, citations, steps, status, unchecked_numbers,
 		       provider, model, prompt_tokens, completion_tokens, sent_prompt, created_at
 		FROM (
-			SELECT id, conversation_id, tenant_id, user_id, role, content, citations, steps, status, unchecked_numbers,
+			SELECT id, conversation_id, tenant_id, user_id, role, content, page, citations, steps, status, unchecked_numbers,
 			       provider, model, prompt_tokens, completion_tokens, sent_prompt, created_at
 			FROM ai_assistant_messages
 			WHERE tenant_id = $1 AND user_id = $2 AND conversation_id = $3
@@ -241,7 +241,7 @@ func (r *AIAssistantRepository) ListMessages(ctx context.Context, tenantID, user
 		var id, cid, tid, uid, role, status string
 		var citations, steps []byte
 		var sent sql.NullString
-		if err := rows.Scan(&id, &cid, &tid, &uid, &role, &m.Content, &citations, &steps, &status, &m.UncheckedNumbers,
+		if err := rows.Scan(&id, &cid, &tid, &uid, &role, &m.Content, &m.Page, &citations, &steps, &status, &m.UncheckedNumbers,
 			&m.Provider, &m.Model, &m.PromptTokens, &m.CompletionTokens, &sent, &m.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan assistant message: %w", err)
 		}

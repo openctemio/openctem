@@ -318,6 +318,7 @@ const GROUP_OF: Record<string, FieldGroup> = {
   assigned_to: 'work',
   related_to: 'work',
   pending_approval: 'work',
+  turn: 'work',
   decided_alone: 'work',
   via: 'work',
 }
@@ -340,6 +341,8 @@ const NOT_PICKABLE: ReadonlySet<string> = new Set([
   'seen_in_run_id',
   // The findings of one grouped notification: reached from its link.
   'notification_group_id',
+  // The findings a scoring change made P0: reached from its summary.
+  'p0_by_scoring_change',
 ])
 
 /**
