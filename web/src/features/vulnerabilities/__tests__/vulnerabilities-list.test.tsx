@@ -220,6 +220,11 @@ describe('VulnerabilitiesList', () => {
     )
     renderList()
     expect(await screen.findByText('No vulnerability data yet')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'None reported on the assets you can see, which does not mean there are none.'
+      )
+    ).toBeInTheDocument()
     expect(screen.queryByText('No open vulnerabilities on the assets you can see')).toBeNull()
     expect(screen.getByRole('link', { name: 'Set up a scan' })).toHaveAttribute('href', '/scans')
   })
