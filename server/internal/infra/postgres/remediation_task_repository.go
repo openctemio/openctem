@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -420,6 +421,21 @@ func rtIDStrings(ids []shared.ID) []string {
 // create with a FindingsInOtherTaskError unless rec.Conflicts resolves it
 // (claimFindingsInTx).
 func (r *RemediationTaskRepository) CreateTask(ctx context.Context, rec *remediation.NewTaskRecord) error {
+	return retryWriteConflict(ctx, func() error {
+		// A run fills in the record (the action's id, the members kept), so
+		// each run gets its own copy of what the caller asked for.
+		run := *rec
+		run.EventData = maps.Clone(rec.EventData)
+		if err := r.createTaskOnce(ctx, &run); err != nil {
+			return err
+		}
+		*rec = run
+		return nil
+	})
+}
+
+// createTaskOnce is one run of CreateTask.
+func (r *RemediationTaskRepository) createTaskOnce(ctx context.Context, rec *remediation.NewTaskRecord) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin create task: %w", err)
@@ -533,13 +549,15 @@ func (r *RemediationTaskRepository) ActiveTaskByActionKey(ctx context.Context, t
 	return t, nil
 }
 
-// lockFindingsInTx locks the findings' rows in id order, so two operations on
-// overlapping findings serialize instead of deadlocking.
+// lockFindingsInTx locks the findings' rows in the global lock order of
+// findings (finding_lock_order.go), so operations on overlapping findings, the
+// ingest and the priority pass serialize instead of deadlocking. A transaction
+// that needs several findings locks them all in one call.
 func lockFindingsInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []shared.ID) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `SELECT 1 FROM findings WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+	_, err := tx.ExecContext(ctx, `SELECT 1 FROM findings WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY `+findingLockOrderSQL+` FOR UPDATE`,
 		tenantID.String(), pq.Array(rtIDStrings(ids)))
 	if err != nil {
 		return fmt.Errorf("lock findings: %w", err)
@@ -683,18 +701,31 @@ func lockTaskInTx(ctx context.Context, tx *sql.Tx, tenantID, taskID shared.ID, e
 // the caller's version of the task. Primary members are claimed: findings of
 // another active task are refused, skipped or moved as the request says.
 func (r *RemediationTaskRepository) AddMembers(ctx context.Context, req remediation.AddMembersRequest) (*remediation.Task, *remediation.ClaimReport, error) {
+	var report *remediation.ClaimReport
+	if err := retryWriteConflict(ctx, func() (err error) {
+		report, err = r.addMembersOnce(ctx, req)
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	got, err := r.GetTask(ctx, req.TenantID, req.TaskID)
+	return got, report, err
+}
+
+// addMembersOnce is one run of AddMembers.
+func (r *RemediationTaskRepository) addMembersOnce(ctx context.Context, req remediation.AddMembersRequest) (*remediation.ClaimReport, error) {
 	tenantID, taskID := req.TenantID, req.TaskID
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("begin add members: %w", err)
+		return nil, fmt.Errorf("begin add members: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	t, err := lockTaskInTx(ctx, tx, tenantID, taskID, req.ExpectedVersion)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if t.State.IsTerminal() {
-		return nil, nil, remediation.ErrTaskTerminal
+		return nil, remediation.ErrTaskTerminal
 	}
 	ids := req.FindingIDs
 	report := &remediation.ClaimReport{}
@@ -702,38 +733,37 @@ func (r *RemediationTaskRepository) AddMembers(ctx context.Context, req remediat
 		claim, err := r.claimFindingsInTx(ctx, tx, claimInput{tenantID: tenantID, ids: ids, except: &taskID, res: req.Conflicts,
 			into: func(shared.ID) claimTarget { return claimTarget{id: t.ID, title: t.Title} }, actor: req.ActorID})
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if ids = claim.keep(ids); len(ids) == 0 {
-			return nil, nil, remediation.ErrNoFindingLeft
+			return nil, remediation.ErrNoFindingLeft
 		}
 		*report = claim.report
 		report.Skipped = claim.skippedIDs()
 	} else if err := lockFindingsInTx(ctx, tx, tenantID, ids); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := insertMembersInTx(ctx, tx, t, ids, req.Role, req.Source, req.ActorID); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE remediation_tasks SET version = version + 1, updated_at = now()
 		WHERE tenant_id = $1 AND id = $2`, tenantID.String(), taskID.String()); err != nil {
-		return nil, nil, fmt.Errorf("bump task version: %w", err)
+		return nil, fmt.Errorf("bump task version: %w", err)
 	}
 	if err := insertTaskEventInTx(ctx, tx, tenantID, taskID, remediation.TaskEventMembersAdded, req.ActorID,
 		map[string]any{"count": len(ids), "role": string(req.Role), "source": string(req.Source)}); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := recordClaimMovesInTx(ctx, tx, tenantID, *report, req.ActorID); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := r.recomputeInTx(ctx, tx, tenantID, []shared.ID{taskID}, req.ActorID); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, nil, fmt.Errorf("commit add members: %w", err)
+		return nil, fmt.Errorf("commit add members: %w", err)
 	}
-	got, err := r.GetTask(ctx, tenantID, taskID)
-	return got, report, err
+	return report, nil
 }
 
 // UpdateTask applies changes to a task at the caller's version, records one

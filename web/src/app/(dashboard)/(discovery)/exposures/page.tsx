@@ -672,6 +672,7 @@ export default function ExposuresPage() {
         <ListCount
           total={total}
           loading={exposuresLoading && exposures.length === 0}
+          failed={!!exposuresError && 'said-below'}
           label={t(
             'exposures.list.total',
             '{count, plural, one {# exposure} other {# exposures}}',

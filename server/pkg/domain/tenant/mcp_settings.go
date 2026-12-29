@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -73,6 +74,16 @@ type MCPSettings struct {
 	// differently. Empty is the default.
 	ActsMode string            `json:"acts_mode,omitempty"`
 	Acts     map[string]string `json:"acts,omitempty"`
+	// FindingDetails lets verified applications read the description, place
+	// and evidence of findings, on connections approved after it was turned
+	// on. It has its own switch: UpdateMCPSettings never changes it.
+	FindingDetails *MCPFindingDetails `json:"finding_details,omitempty"`
+}
+
+// MCPFindingDetails says that the details switch is on, since when and by whom.
+type MCPFindingDetails struct {
+	At time.Time `json:"at"`
+	By string    `json:"by"`
 }
 
 // AIActs is when AI has to ask in this organization.
@@ -153,6 +164,14 @@ func (t *Tenant) UpdateMCPSettings(s MCPSettings) error {
 		return err
 	}
 	settings := t.TypedSettings()
+	s.FindingDetails = settings.MCP.FindingDetails
 	settings.MCP = s
+	return t.UpdateSettings(settings)
+}
+
+// SetMCPFindingDetails turns the details switch on (at, by) or, with nil, off.
+func (t *Tenant) SetMCPFindingDetails(d *MCPFindingDetails) error {
+	settings := t.TypedSettings()
+	settings.MCP.FindingDetails = d
 	return t.UpdateSettings(settings)
 }

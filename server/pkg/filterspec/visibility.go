@@ -46,9 +46,12 @@ func AssetGroupVisibleSQL(groupExpr string, scope *shared.DataScope, first int) 
 
 // BusinessUnitVisibleSQL is "the business unit unitExpr is visible to the
 // reader": the unit, or a unit below it in the hierarchy, holds a live asset
-// in their scope. The ancestors of a visible unit are visible, so the tree
+// in their scope, added to it or through an asset group linked to it
+// (the members of business_unit_members). The ancestors of a visible unit are visible, so the tree
 // a reader sees is always connected. UNION (not UNION ALL) ends the walk on
-// a cycle.
+// a cycle. The two kinds of membership are read apart, not through the view:
+// the planner then starts from the reader's assets instead of building every
+// membership of the organization first.
 func BusinessUnitVisibleSQL(unitExpr string, scope *shared.DataScope, first int) (string, []any) {
 	inScope, args := ScopeSQL("vis_ua.asset_id", scope, first)
 	return fmt.Sprintf(`%[1]s IN (
@@ -57,6 +60,13 @@ func BusinessUnitVisibleSQL(unitExpr string, scope *shared.DataScope, first int)
 			FROM business_unit_assets vis_ua
 			JOIN assets vis_a ON vis_a.id = vis_ua.asset_id AND vis_a.tenant_id = $%[2]d AND vis_a.deleted_at IS NULL
 			WHERE vis_ua.tenant_id = $%[2]d AND %[3]s
+			UNION
+			SELECT vis_ug.business_unit_id
+			FROM asset_group_members vis_ua
+			JOIN asset_groups vis_ug ON vis_ug.id = vis_ua.asset_group_id AND vis_ug.tenant_id = $%[2]d
+				AND vis_ug.business_unit_id IS NOT NULL
+			JOIN assets vis_a ON vis_a.id = vis_ua.asset_id AND vis_a.tenant_id = $%[2]d AND vis_a.deleted_at IS NULL
+			WHERE %[3]s
 			UNION
 			SELECT vis_p.parent_id
 			FROM business_units vis_p

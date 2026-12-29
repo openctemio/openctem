@@ -26,6 +26,10 @@ type AttentionCount struct {
 // NotSeenLatelyID keys the "Not seen lately" figure in AttentionAssetCounts.
 const NotSeenLatelyID = "not_seen_lately"
 
+// AllAssetsID keys the caller's whole inventory in AttentionAssetCounts: with
+// none, an empty reason means "nothing to check yet", not "all done".
+const AllAssetsID = "assets"
+
 // AttentionAssetCounts counts each asset reason (assetlist.AttentionReasons)
 // for the caller, keyed by reason id, in one read transaction.
 func (s *AssetService) AttentionAssetCounts(ctx context.Context, c ListCaller, scanned bool) (map[string]AttentionCount, error) {
@@ -34,9 +38,10 @@ func (s *AssetService) AttentionAssetCounts(ctx context.Context, c ListCaller, s
 		return nil, ErrListUnavailable
 	}
 	// The reasons, then the "Not seen lately" health figure (counted the
-	// same way, as the inventory filter it opens).
+	// same way, as the inventory filter it opens) and the inventory itself.
 	reasons := append(slices.Clone(assetlist.AttentionReasons),
-		assetlist.AttentionReason{ID: NotSeenLatelyID, Params: assetlist.NotSeenLatelyParams})
+		assetlist.AttentionReason{ID: NotSeenLatelyID, Params: assetlist.NotSeenLatelyParams},
+		assetlist.AttentionReason{ID: AllAssetsID})
 	wheres := make([]*filterspec.Where, len(reasons))
 	for i, r := range reasons {
 		q, err := url.ParseQuery(r.Params)

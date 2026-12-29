@@ -80,10 +80,11 @@ var _ scanrun.TaskPager = (*CommandRepository)(nil)
 // ListRunTasksAfter returns up to limit tasks of runID after the cursor, in
 // dispatch order (created_at, id); from the first task when after is nil.
 // Only commands of tenantID are read, and sensors are named as in
-// ListRunTasks.
+// ListRunTasks. One task more than the largest page may be asked for: it says
+// whether another page follows.
 func (r *CommandRepository) ListRunTasksAfter(ctx context.Context, tenantID, runID shared.ID, after *scanrun.TaskCursor, limit int) ([]scanrun.Task, error) {
-	if limit <= 0 || limit > scanrun.MaxRunTasks {
-		limit = scanrun.MaxRunTasks
+	if limit <= 0 || limit > scanrun.MaxRunTasks+1 {
+		limit = scanrun.MaxRunTasks + 1
 	}
 	where := `commands.tenant_id = $1 AND (commands.payload->>'scan_run_id') = $2::text`
 	args := []any{tenantID.String(), runID.String()}

@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { env } from '@/lib/env'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { markSwitchTeamCompleted } from '@/lib/api/switch-cooldown'
+import { sessionSummaryFromToken } from '@/lib/auth/session-claims'
 import { devLog } from '@/lib/logger'
 import { csrfRejection, rotatedRefreshToken } from '@/lib/server-auth-cookies'
 import { noteRefreshTokenSpent } from '@/lib/server-refresh'
@@ -118,6 +119,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         tenant_slug: data.tenant_slug,
         role: data.role,
         expires_in: data.expires_in,
+        // Who is signed in, with the role in this organization. Never the token.
+        session: sessionSummaryFromToken(data.access_token),
       },
     })
 
@@ -163,9 +166,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // NOTE: Permissions are no longer stored in cookies
     // PermissionProvider fetches from /api/v1/me/permissions/sync
 
-    // Mark cooldown to prevent proxy from using stale refresh tokens
-    // during concurrent requests that might arrive before new cookies propagate
-    markSwitchTeamCompleted()
+    // Requests sent before the new cookies arrived still carry the old token:
+    // the proxy does not renew with it.
+    markSwitchTeamCompleted(refreshToken)
 
     devLog.log('[SwitchTeam] Successfully switched to tenant:', data.tenant_slug)
     return clientResponse

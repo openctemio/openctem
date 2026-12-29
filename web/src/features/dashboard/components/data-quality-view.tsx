@@ -65,6 +65,8 @@ interface QualityMetric {
   status: MetricStatus
   /** Optional 0–100 fill for the meter bar (omit for value-only metrics). */
   bar?: number | null
+  /** Why there is no value, when it is not measured. */
+  reason?: string
 }
 
 const STATUS_META: Record<MetricStatus, { labelKey: string; fallback: string; icon: LucideIcon }> =
@@ -148,6 +150,9 @@ function MetricCard({ metric }: { metric: QualityMetric }) {
             />
           </div>
         )}
+        {metric.status === 'pending' && metric.reason && (
+          <p className="mt-2 text-xs text-muted-foreground">{metric.reason}</p>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">
           {t('insights.target', 'Target:')}{' '}
           <span className="font-medium text-foreground">{metric.target}</span>
@@ -195,6 +200,8 @@ export function DataQualityView() {
     const evidence = q?.finding_evidence_pct
     const freshHours = q?.median_last_seen_age_hours
     const stale = q?.stale_asset_pct
+    const noAssets = t('insights.notMeasured.noAssets', 'No assets you can see yet')
+    const noFindings = t('insights.notMeasured.noFindings', 'No findings you can see yet')
 
     return [
       {
@@ -208,6 +215,7 @@ export function DataQualityView() {
         target: t('insights.ownerCoverage.target', '≥ {pct}%', { pct: OWNER_COVERAGE_TARGET_PCT }),
         status: ownershipState(owner),
         bar: owner ?? null,
+        reason: noAssets,
       },
       {
         id: 'evidence-coverage',
@@ -220,6 +228,7 @@ export function DataQualityView() {
         target: '≥ 90%',
         status: evidenceState(evidence),
         bar: evidence ?? null,
+        reason: noFindings,
       },
       {
         id: 'freshness',
@@ -231,6 +240,9 @@ export function DataQualityView() {
         display: fmtAge(freshHours),
         target: '< 48h',
         status: freshnessState(freshHours),
+        reason: q?.total_assets
+          ? t('insights.notMeasured.neverSeen', 'No asset has a last seen date yet')
+          : noAssets,
       },
       {
         id: 'stale-assets',
@@ -243,6 +255,7 @@ export function DataQualityView() {
         target: t('insights.programHealth.trendingDown', 'Falling over time'),
         status: staleState(stale),
         bar: stale ?? null,
+        reason: noAssets,
       },
     ]
   }, [q, t, locale])

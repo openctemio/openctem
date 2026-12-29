@@ -6,6 +6,7 @@ package handler
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -193,17 +194,20 @@ func TestMCPNoArguments(t *testing.T) {
 	}
 }
 
+// mcpToolArgs is the struct a tool reads its arguments into.
+var mcpToolArgs = map[string]any{
+	"list_findings": findingListArgs{}, "list_active_cves": activeCVEArgs{}, "list_assets": assetListArgs{},
+	"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
+	"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
+	"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
+	"report_fix": reportFixArgs{},
+}
+
 // A schema names every argument its tool reads: a missing one would be
 // refused.
 func TestMCPSchemasNameEveryArgument(t *testing.T) {
 	h := newFullMCP()
-	args := map[string]any{
-		"list_findings": findingListArgs{}, "list_active_cves": activeCVEArgs{}, "list_assets": assetListArgs{},
-		"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
-		"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
-		"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
-		"report_fix": reportFixArgs{},
-	}
+	args := maps.Clone(mcpToolArgs)
 	for _, tool := range h.tools {
 		a, ok := args[tool.Name]
 		if !ok {

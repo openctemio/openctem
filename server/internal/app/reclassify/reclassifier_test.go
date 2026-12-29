@@ -352,6 +352,66 @@ func TestProcessQueue_ScoringChangeSendsOneSummary(t *testing.T) {
 	}
 }
 
+// ctxClassifier records which passes ran as part of a model change.
+type ctxClassifier struct {
+	fakeClassifier
+	model []bool
+}
+
+func (c *ctxClassifier) EnrichAndClassifyBatch(ctx context.Context, tid shared.ID, fs []*vulnerability.Finding, as map[shared.ID]*asset.Asset) error {
+	_, ok := scoring.ModelChangeFrom(ctx)
+	c.model = append(c.model, ok)
+	return c.fakeClassifier.EnrichAndClassifyBatch(ctx, tid, fs, as)
+}
+
+// An asset that waited for another reason when the model changed is part of the change.
+func TestProcessQueue_ModelChangeWinsOverTheReason(t *testing.T) {
+	tid, a1, a2 := shared.NewID(), shared.NewID(), shared.NewID()
+	f1, f2 := newFinding(t, a1), newFinding(t, a2)
+	f1.SetPriorityClassification(vulnerability.PriorityP3, "before")
+	f2.SetPriorityClassification(vulnerability.PriorityP3, "before")
+	q := &fakeQueue{items: []scoring.QueueItem{
+		{TenantID: tid, AssetID: a1, Reason: scoring.ReasonAssetChange, Model: &scoring.ModelChange{ID: 7, At: time.Now()}},
+		{TenantID: tid, AssetID: a2, Reason: scoring.ReasonAssetChange},
+	}}
+	cls, sum := &ctxClassifier{}, &captureSummaries{}
+	r := NewReclassifier(&perAssetRepo{byAsset: map[shared.ID][]*vulnerability.Finding{a1: {f1}, a2: {f2}}}, &fakeAssetRepo{a: newAsset(t)}, cls, logger.NewNop())
+	r.SetQueue(q, fakeVersions{v: 9})
+	r.SetSummaryPublisher(sum)
+	if _, err := r.ProcessQueue(t.Context(), 10, 10, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cls.model) != 2 || !cls.model[0] || cls.model[1] {
+		t.Errorf("passes of the model change: %v, want the first only", cls.model)
+	}
+	if len(sum.got) != 1 || sum.got[0].ChangeID != 7 || sum.got[0].Changed != 1 {
+		t.Errorf("summaries %+v, want one of change 7", sum.got)
+	}
+}
+
+type brokenSLA struct{}
+
+func (brokenSLA) ApplyBatch(context.Context, shared.ID, []*vulnerability.Finding) error {
+	return errors.New("policy not read")
+}
+
+// Without its due dates a pass of the new model is not finished: counted later
+// as an ordinary pass, a first due date would start at the detection.
+func TestProcessQueue_ModelChangeWaitsForDueDates(t *testing.T) {
+	tid, aid := shared.NewID(), shared.NewID()
+	f := newFinding(t, aid)
+	for _, model := range []*scoring.ModelChange{{ID: 7, At: time.Now()}, nil} {
+		q := &fakeQueue{items: []scoring.QueueItem{{TenantID: tid, AssetID: aid, Reason: scoring.ReasonAssetChange, Model: model}}}
+		r := NewReclassifier(&perAssetRepo{byAsset: map[shared.ID][]*vulnerability.Finding{aid: {f}}}, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
+		r.SetQueue(q, fakeVersions{v: 9})
+		r.SetSLARecomputer(brokenSLA{})
+		_, err := r.ProcessQueue(t.Context(), 10, 10, time.Time{})
+		if waits := model != nil; (err != nil) != waits || (len(q.requeued) == 1) != waits || (len(q.stamped) == 0) != waits {
+			t.Errorf("model change %v: error %v, queued again %d, stamped %d", waits, err, len(q.requeued), len(q.stamped))
+		}
+	}
+}
+
 // perAssetRepo serves each asset its own findings.
 type perAssetRepo struct {
 	fakeFindingRepo

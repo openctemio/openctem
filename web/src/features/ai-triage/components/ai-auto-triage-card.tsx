@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
+import { ErrorState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -119,8 +120,12 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
       <CardContent className="space-y-4">
         {isLoading || (!draft && !error) ? (
           <Skeleton className="h-6 w-1/2" />
-        ) : error || !draft ? (
-          <p className="text-sm text-destructive">{getErrorMessage(error)}</p>
+        ) : !draft ? (
+          <ErrorState
+            title={t('settings.ai.autoTriage.title', 'Automatic triage')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         ) : (
           <>
             <div className="flex items-start gap-3">

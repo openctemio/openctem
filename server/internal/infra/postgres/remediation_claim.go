@@ -7,8 +7,9 @@ package postgres
 // inside its own transaction:
 //
 //  1. the tasks findings are to be moved out of are locked in id order;
-//  2. the findings are locked in id order (with any other rows the caller
-//     names), so two claims of one finding serialize;
+//  2. the findings are locked in the global lock order of findings
+//     (finding_lock_order.go), with any other rows the caller names, so two
+//     claims of one finding serialize;
 //  3. each finding is classified: closed or gone (the caller drops it),
 //     taken by another active task (refused, skipped or moved as the request
 //     says), or free;
@@ -48,7 +49,7 @@ type claimInput struct {
 	// ids are the findings to claim.
 	ids []shared.ID
 	// alsoLock are other findings of the request (related links) locked in
-	// the same id-ordered pass.
+	// the same ordered pass.
 	alsoLock []shared.ID
 	// except is the target task when it already exists: being its member
 	// already is not a conflict.

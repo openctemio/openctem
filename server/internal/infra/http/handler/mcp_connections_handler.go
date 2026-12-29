@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -49,6 +50,9 @@ type MCPConnection struct {
 	// FullData: the connection may read all organization data while its
 	// person keeps a full-data role.
 	FullData bool `json:"full_data"`
+	// FindingDetails: the connection reads descriptions, places and evidence
+	// of findings now.
+	FindingDetails bool `json:"finding_details"`
 	// Flow is "code" (the application connected through the browser) or
 	// "device" (a terminal signed in with a code).
 	Flow string `json:"flow"`
@@ -75,7 +79,7 @@ func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConne
 			ID: c.ID, ClientName: c.ClientName, ClientID: c.ClientID, ClientKind: string(c.ClientKind),
 			ClientHost: c.ClientHost, UserID: c.UserID, Scopes: scopes, CreatedAt: c.CreatedAt,
 			LastUsedAt: c.LastUsedAt, LastUsedIP: c.LastUsedIP, ExpiresAt: c.ExpiresAt,
-			FullData: c.FullData, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
+			FullData: c.FullData, FindingDetails: c.FindingDetails, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
 		}
 		if withUser {
 			m.UserName, m.UserEmail = c.UserName, c.UserEmail
@@ -200,6 +204,13 @@ func (h *MCPConnectionsHandler) RevokeMine(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *MCPConnectionsHandler) scope(w http.ResponseWriter, r *http.Request, asAdmin bool) {
+	h.narrow(w, r, asAdmin, h.svc.ScopeConnection)
+}
+
+type narrowConnection func(ctx context.Context, tenantID, grantID, actorID shared.ID, asAdmin bool, actor mcpoauthapp.Actor) error
+
+// narrow lets a connection read less.
+func (h *MCPConnectionsHandler) narrow(w http.ResponseWriter, r *http.Request, asAdmin bool, do narrowConnection) {
 	tenantID, userID, ok := h.caller(r)
 	if !ok {
 		apierror.Unauthorized("Invalid credentials").WriteJSON(w)
@@ -210,14 +221,14 @@ func (h *MCPConnectionsHandler) scope(w http.ResponseWriter, r *http.Request, as
 		apierror.NotFound("Connection").WriteJSON(w)
 		return
 	}
-	err = h.svc.ScopeConnection(r.Context(), tenantID, grantID, userID, asAdmin, oauthActor(r))
+	err = do(r.Context(), tenantID, grantID, userID, asAdmin, oauthActor(r))
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, mcpoauth.ErrNotFound):
 		apierror.NotFound("Connection").WriteJSON(w)
 	default:
-		h.log.Error("scope mcp connection", "error", logger.SanitizeError(err))
+		h.log.Error("narrow mcp connection", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("failed to change the connection").WriteJSON(w)
 	}
 }
@@ -233,6 +244,32 @@ func (h *MCPConnectionsHandler) scope(w http.ResponseWriter, r *http.Request, as
 // @Router       /mcp-access/my-connections/{id}/scoped [post]
 func (h *MCPConnectionsHandler) ScopeMine(w http.ResponseWriter, r *http.Request) {
 	h.scope(w, r, false)
+}
+
+// StopMyDetails serves POST /api/v1/mcp-access/my-connections/{id}/without-details.
+// @Summary      Stop one of my AI applications from reading details of findings
+// @Description  The connection stays and no longer reads descriptions, places and evidence of findings. Someone else's connection is not found. Audited.
+// @Tags         MCP
+// @Security     BearerAuth
+// @Param        id   path  string  true  "Connection id"
+// @Success      204
+// @Failure      404  {object}  apierror.Error
+// @Router       /mcp-access/my-connections/{id}/without-details [post]
+func (h *MCPConnectionsHandler) StopMyDetails(w http.ResponseWriter, r *http.Request) {
+	h.narrow(w, r, false, h.svc.StopDetails)
+}
+
+// StopAnyDetails serves POST /api/v1/mcp-access/connections/{id}/without-details.
+// @Summary      Stop an AI application in the organization from reading details of findings
+// @Description  The connection stays and no longer reads descriptions, places and evidence of findings. Owners and administrators. Audited.
+// @Tags         MCP
+// @Security     BearerAuth
+// @Param        id   path  string  true  "Connection id"
+// @Success      204
+// @Failure      404  {object}  apierror.Error
+// @Router       /mcp-access/connections/{id}/without-details [post]
+func (h *MCPConnectionsHandler) StopAnyDetails(w http.ResponseWriter, r *http.Request) {
+	h.narrow(w, r, true, h.svc.StopDetails)
 }
 
 func (h *MCPConnectionsHandler) setAskFirst(w http.ResponseWriter, r *http.Request, ask bool) {

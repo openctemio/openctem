@@ -43,7 +43,7 @@ func TestFalsePositivePossible_AnotherPage(t *testing.T) {
 				Request:  &evidencedom.HTTPRequest{Method: "GET", URL: tc.asked, HTTPVersion: "HTTP/1.1"},
 				Response: &evidencedom.HTTPResponse{HTTPVersion: "HTTP/1.1", Status: 200, Body: "ok", Headers: []evidencedom.Header{{Name: "Content-Type", Value: "text/plain"}}}}}
 			e := compose(f, evidencedom.ForAI{Exchanges: 1, Items: []*evidencedom.Record{{Kind: item.Kind, Item: item, Role: evidencedom.RoleProof}}},
-				aipolicy.ClassRestricted, nil)
+				aipolicy.ClassRestricted, nil, false)
 			possible, _ := e.FalsePositivePossible(f, false)
 			said := strings.Contains(strings.Join(e.Notes(aipolicy.ClassRestricted), "\n"), "another page")
 			if possible != tc.possible || said == tc.possible {

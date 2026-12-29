@@ -277,7 +277,7 @@ func TestUpWarnsAboutUnfinishedIndexes(t *testing.T) {
 	}
 }
 
-func TestIndexBuilt(t *testing.T) {
+func TestParseIndexBuild(t *testing.T) {
 	for code, want := range map[string]string{
 		"CREATE INDEX CONCURRENTLY a_b ON t (x);":                                   "a_b",
 		"\ncreate unique index concurrently if not exists A_b\n on t (x) where y\n": "a_b",
@@ -287,8 +287,8 @@ func TestIndexBuilt(t *testing.T) {
 		"DROP INDEX CONCURRENTLY a;":                                                "",
 		"CREATE INDEX CONCURRENTLY a ON t (x); SELECT 1;":                           "",
 	} {
-		if got := indexBuilt(code); got != want {
-			t.Errorf("indexBuilt(%q) = %q, want %q", code, got, want)
+		if got := parseIndexBuild(code).name; got != want {
+			t.Errorf("parseIndexBuild(%q) = %q, want %q", code, got, want)
 		}
 	}
 }
@@ -311,7 +311,7 @@ func TestShippedIndexBuildsAreRecognised(t *testing.T) {
 			continue
 		}
 		n++
-		if indexBuilt(code) == "" {
+		if parseIndexBuild(code).name == "" {
 			t.Errorf("%s builds an index concurrently but not as its only statement", m.Stem())
 		}
 	}

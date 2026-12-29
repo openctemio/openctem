@@ -60,7 +60,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "dashboard:read",
-		Jobs:       []string{"DashboardFactsController", "DashboardFactReconcileController", "DashboardSnapshotsController"},
+		Jobs:       []string{"DashboardFactsController", "DashboardFactReconcileController", "DashboardDaySnapshotController", "DashboardSnapshotsController"},
 	},
 	{
 		ID: ModuleAssets, Slug: "assets", Name: "Assets",
@@ -473,7 +473,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "team:read",
-		Jobs:       []string{"MemberAccessExpiryController", "TeamMembershipExpiryController", "ServiceKeyCreatorController", "AccessRequestRetentionController", "SignupEventRetentionController", "SAMLCertExpiryController", "SSOSecretExpiryController", "RoleSyncController", "IdleWorkspaceController"},
+		Jobs:       []string{"MemberAccessExpiryController", "TeamMembershipExpiryController", "ServiceKeyCreatorController", "AccessRequestRetentionController", "SignupEventRetentionController", "RefusedSignInRetentionController", "SAMLCertExpiryController", "SSOSecretExpiryController", "RoleSyncController", "IdleWorkspaceController"},
 	},
 	{
 		ID: ModuleGroups, Slug: "groups", Name: "Groups",
@@ -501,7 +501,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
-		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
+		MCP:        []string{"get_guide", "about_connection", "find_tools", "read_with", "change_with", "openctem-check-cve", "openctem-my-work-today"},
 		Jobs:       []string{"AIAgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{

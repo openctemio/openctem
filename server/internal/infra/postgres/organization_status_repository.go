@@ -194,17 +194,20 @@ func (r *OrganizationStatusRepository) Cancel(ctx context.Context, tenantID shar
 // status purging and returns them, oldest due first. A row already purging
 // is claimed again once its claim (updated_at) is older than staleBefore, so
 // a purge that died is retried. FOR UPDATE SKIP LOCKED keeps two workers
-// from claiming the same row.
+// from claiming the same row. MATERIALIZED finds the rows once: joined
+// directly, the planner may run the subquery again per row and claim more than
+// limit (claim_limit_db_test.go).
 func (r *OrganizationStatusRepository) ClaimDue(ctx context.Context, now, staleBefore time.Time, limit int) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		UPDATE tenants SET status = 'purging', updated_at = $1
-		WHERE id IN (
+		WITH due AS MATERIALIZED (
 			SELECT id FROM tenants
 			WHERE deletion_due_at <= $1
 			  AND (status = 'pending_deletion' OR (status = 'purging' AND updated_at < $2))
 			ORDER BY deletion_due_at
 			LIMIT $3
 			FOR UPDATE SKIP LOCKED)
+		UPDATE tenants SET status = 'purging', updated_at = $1
+		WHERE id IN (SELECT id FROM due)
 		RETURNING id`, now, staleBefore, limit)
 	if err != nil {
 		return nil, fmt.Errorf("claim due organization deletions: %w", err)

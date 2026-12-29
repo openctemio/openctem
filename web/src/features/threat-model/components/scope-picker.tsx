@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/features/shared'
+import { EmptyState, ErrorState } from '@/features/shared'
 import {
   Select,
   SelectContent,
@@ -19,6 +19,9 @@ import type { CrownJewelAsset } from '../hooks/use-threat-model-refs'
 interface ScopePickerProps {
   crownJewels: CrownJewelAsset[]
   isLoading: boolean
+  /** The crown jewels could not be read: said here, never "none in scope". */
+  error?: unknown
+  onRetry?: () => void
   isGenerating: boolean
   onGenerate: (assetId: string) => void
 }
@@ -31,11 +34,23 @@ interface ScopePickerProps {
 export function ScopePicker({
   crownJewels,
   isLoading,
+  error,
+  onRetry,
   isGenerating,
   onGenerate,
 }: ScopePickerProps) {
   const { t } = useTranslation()
   const [selected, setSelected] = useState<string>('')
+
+  if (error && crownJewels.length === 0) {
+    return (
+      <ErrorState
+        title={t('threatModel.picker.errorTitle', 'the crown jewels')}
+        error={error}
+        onRetry={onRetry}
+      />
+    )
+  }
 
   if (!isLoading && crownJewels.length === 0) {
     return (

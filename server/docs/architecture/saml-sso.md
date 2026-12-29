@@ -17,7 +17,7 @@
 - **Sign-in page (shipped)** — an enabled, complete connection (IdP entity id,
   SSO URL and certificate set) is listed by `GET /api/v1/auth/sso/providers?org=`
   as `{"id": "<connection key>", "provider": "saml"}`, after the organization's
-  OIDC providers. The sign-in page shows a "Continue with single sign-on"
+  OIDC providers. The sign-in page shows a "Continue with your organization"
   button that visits `/api/v1/auth/saml/<key>/login` (with `?reauth=1` in
   step-up mode). The key is the connection id (or a frozen legacy key), the
   same value the IdP already holds in the SP metadata; listing grants nothing,

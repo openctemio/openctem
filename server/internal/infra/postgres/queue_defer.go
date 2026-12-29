@@ -18,15 +18,17 @@ import (
 // never caller text.
 var deferQueueHeadSQL = map[string]string{
 	assetPortQueue: `
+		WITH h AS MATERIALIZED (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now()
+		      ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 		UPDATE asset_port_queue q SET enqueued_at = now() + make_interval(secs => $1)
-		FROM (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now()
-		      ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED) h
+		FROM h
 		WHERE q.asset_id = h.asset_id
 		RETURNING q.tenant_id::text, q.asset_id::text`,
 	assetDomainQueue: `
+		WITH h AS MATERIALIZED (SELECT asset_id FROM asset_domain_queue WHERE enqueued_at <= now()
+		      ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 		UPDATE asset_domain_queue q SET enqueued_at = now() + make_interval(secs => $1)
-		FROM (SELECT asset_id FROM asset_domain_queue WHERE enqueued_at <= now()
-		      ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED) h
+		FROM h
 		WHERE q.asset_id = h.asset_id
 		RETURNING q.tenant_id::text, q.asset_id::text`,
 }

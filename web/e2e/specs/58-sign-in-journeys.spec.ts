@@ -185,6 +185,51 @@ test.describe('sign-in journeys', { tag: ['@auth'] }, () => {
     return { person, start: '/login' }
   }
 
+  test('setting up an authenticator: a reload keeps the QR code, another browser gets another one', async ({
+    browser,
+    context,
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    setRules(env, {})
+    const tok = await owner.call('POST', '/api/v1/auth/token', { tenant_id: orgId })
+    if (tok.status === 200) owner.bearer = String(tok.body.access_token)
+    const email = newEmail('setup')
+    const invitation = await invite(env, owner, email)
+    const person = await register(env, email, invitation)
+    await person.p.ok('POST', '/api/v1/invitations/accept-with-refresh', { token: invitation })
+    setRules(env, { mfaRequired: true })
+    await context.setExtraHTTPHeaders({ 'X-Forwarded-For': person.p.ip })
+
+    // Another browser first: whoever starts last holds the pending secret.
+    const elsewhere = await browser.newContext()
+    await elsewhere.setExtraHTTPHeaders({ 'X-Forwarded-For': person.p.ip })
+    const foreign = await signInToSetup(await elsewhere.newPage(), person)
+
+    const scanned = await signInToSetup(page, person)
+    expect(scanned, 'the password alone must not show the secret of another browser').not.toBe(
+      foreign
+    )
+    await page.reload()
+    await settle(page)
+    expect(await signInToSetup(page, person), 'a reload changed the QR code').toBe(scanned)
+    for (const c of await context.cookies()) {
+      if (c.name.endsWith('mfa_setup')) expect(c).toMatchObject({ httpOnly: true, path: '/' })
+    }
+
+    await page.getByLabel('Authentication code').fill(await totp(scanned))
+    await expect(page.getByRole('checkbox', { name: /saved my backup codes/i })).toBeVisible()
+
+    // The other browser's code belongs to a secret nobody confirmed, and it is
+    // now asked for the code of the authenticator that is on.
+    const other = elsewhere.pages()[0]
+    await other.reload()
+    await passwordSignIn(other, person)
+    await expect(other.getByRole('button', { name: /^verify$/i })).toBeVisible()
+    await expect(setupKey(other)).toHaveCount(0)
+    await elsewhere.close()
+  })
+
   for (const j of journeys()) {
     test(j.title, async ({ page, context }) => {
       test.fail(KNOWN.has(j.title), 'listed in e2e/sign-in-journeys.known-failures.txt')
@@ -323,13 +368,25 @@ async function visible(page: Page, loc: ReturnType<Page['locator']>): Promise<bo
     .catch(() => false)
 }
 
+const setupKey = (page: Page) => page.locator('code').filter({ hasText: /^[A-Z2-7 ]{8,}$/ })
+
+async function passwordSignIn(page: Page, person: Person): Promise<void> {
+  await page.goto('/login')
+  await page.getByLabel(/^email/i).fill(person.email)
+  await page.locator('input[type=password]').fill(person.password)
+  await page.keyboard.press('Enter')
+}
+
+/** Signs in unless the setup is already on screen, and returns its key. */
+async function signInToSetup(page: Page, person: Person): Promise<string> {
+  if (!(await visible(page, setupKey(page)))) await passwordSignIn(page, person)
+  await expect(setupKey(page).first()).toBeVisible({ timeout: 20_000 })
+  return ((await setupKey(page).first().textContent()) ?? '').replace(/\s/g, '')
+}
+
 /** Sets up an authenticator on whatever second-step form is showing. */
 async function enrollOnPage(page: Page, person: Person): Promise<void> {
-  const key = page
-    .locator('code')
-    .filter({ hasText: /^[A-Z2-7 ]{8,}$/ })
-    .first()
-  const secret = ((await key.textContent()) ?? '').replace(/\s/g, '')
+  const secret = ((await setupKey(page).first().textContent()) ?? '').replace(/\s/g, '')
   person.secret = secret
   // The code field submits itself once complete; the button is a fallback.
   await page
