@@ -40,6 +40,8 @@ func TestComponentVersions_RowsRead(t *testing.T) {
 			SELECT gen_random_uuid(), a.tenant_id, a.id, $2::uuid, 'sca', 'trivy', 'm', 't', 'high', a.id::text || $2::text || g, 'new', 'vulnerability', 'CVE-2031-' || (10000 + g)
 			FROM assets a, generate_series(1, $3::int) g WHERE a.tenant_id = $1::uuid`, tenant.String(), p.version, p.findings)
 	}
+	// The guard does not see an index on the organization alone in the join of
+	// links and assets (linkAssetJoin): only a timed run on 20,000 assets did.
 	// Not user_accessible_assets: the shared scope rule (filterspec.ScopeSQL)
 	// decides how those are read.
 	tables := []string{"asset_software", "assets", "findings"}
