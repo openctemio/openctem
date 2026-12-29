@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -173,17 +173,20 @@ describe('VerificationCodeInput', () => {
   // open: the old digits must neither stay in the boxes nor be sent again.
   it('drops a refused code an input method was still composing', () => {
     const onComplete = vi.fn()
-    let refuse = () => {}
     function Refusing() {
       const [value, setValue] = useState('')
-      refuse = () => setValue('')
       return (
-        <VerificationCodeInput
-          label="Code"
-          value={value}
-          onChange={setValue}
-          onComplete={onComplete}
-        />
+        <>
+          <VerificationCodeInput
+            label="Code"
+            value={value}
+            onChange={setValue}
+            onComplete={onComplete}
+          />
+          <button type="button" onClick={() => setValue('')}>
+            refuse
+          </button>
+        </>
       )
     }
     const { container } = render(<Refusing />)
@@ -194,7 +197,7 @@ describe('VerificationCodeInput', () => {
         .join('')
     fireEvent.compositionStart(input)
     fireEvent.change(input, { target: { value: '123456' } })
-    act(() => refuse())
+    fireEvent.click(screen.getByRole('button', { name: 'refuse' }))
     expect(cells()).toBe('')
     expect(input.value).toBe('')
     // The input method finishes, or re-inserts what it held.
