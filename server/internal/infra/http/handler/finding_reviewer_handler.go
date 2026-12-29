@@ -148,7 +148,7 @@ func (h *VulnerabilityHandler) setReviewer(w http.ResponseWriter, r *http.Reques
 // SetFindingReviewer handles PUT /api/v1/findings/{id}/reviewer
 // @Summary      Give a finding to somebody to check
 // @Description  Taking a free place needs findings:verify; giving it to somebody else, or taking it from somebody (with
-// @Description  replace), needs findings:assign as well. The person must be able to check the finding (400 otherwise, without
+// @Description  replace) while they can still check the finding, needs findings:assign as well. The person must be able to check the finding (400 otherwise, without
 // @Description  saying why). Somebody has it: 409 REVIEWER_TAKEN. Being the reviewer gives no access.
 // @Tags         Findings
 // @Accept       json
@@ -179,7 +179,8 @@ func (h *VulnerabilityHandler) SetFindingReviewer(w http.ResponseWriter, r *http
 
 // ClearFindingReviewer handles DELETE /api/v1/findings/{id}/reviewer
 // @Summary      Let go of checking a finding
-// @Description  Anybody lets go of their own place; freeing somebody else's needs findings:verify and findings:assign.
+// @Description  Anybody lets go of their own place. Freeing somebody else's needs findings:verify, and findings:assign as
+// @Description  well while that person can still check the finding.
 // @Tags         Findings
 // @Produce      json
 // @Security     BearerAuth

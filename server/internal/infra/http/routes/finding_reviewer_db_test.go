@@ -747,4 +747,20 @@ func TestReviewer_AReaderFreesOnlyTheirOwnPlace_DB(t *testing.T) {
 		t.Errorf("a reader frees their own place = %d, want 200", code)
 	}
 	h.wantReviewer("after letting go", f, shared.ID{})
+
+	// findings:verify alone frees another's place only when its person cannot
+	// check any more.
+	bob := h.member("Bob", rvVerify)
+	if code, raw := h.give(ann, f, ann, false); code != http.StatusOK {
+		t.Fatalf("take again = %d %s", code, raw)
+	}
+	if code := h.free(bob, f); code != http.StatusForbidden {
+		t.Errorf("verify only frees a place whose person can check = %d, want 403", code)
+	}
+	h.wantReviewer("after Bob tried", f, ann)
+	h.losesA(ann)
+	if code := h.free(bob, f); code != http.StatusOK {
+		t.Errorf("verify only frees a place whose person cannot check = %d, want 200", code)
+	}
+	h.wantReviewer("freed", f, shared.ID{})
 }
