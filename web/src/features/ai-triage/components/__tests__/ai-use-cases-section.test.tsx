@@ -88,6 +88,9 @@ describe('AIUseCasesSection', () => {
     expect(within(row('triage')).getByRole('status')).toHaveTextContent(
       'Restricted is off: it has not been chosen for this AI connection.'
     )
+    // It stands with the choice it is about.
+    const field = within(row('triage')).getByRole('combobox', { name: 'Most sensitive data sent' })
+    expect(field.parentElement).toContainElement(within(row('triage')).getByRole('status'))
     expect(within(row('triage')).queryByText(/needs your own AI provider/)).toBeNull()
     expect(within(row('summary')).getByText(/needs your own AI provider/)).toBeInTheDocument()
     expect(within(row('summary')).queryByRole('status')).toBeNull()

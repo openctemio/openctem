@@ -284,6 +284,17 @@ export function AIUseCasesSection({
                             )}
                           </p>
                         )}
+                        {it.restricted_ended && (
+                          <Alert role="status">
+                            <AlertDescription>
+                              {t(
+                                'settings.ai.useCases.restrictedEnded',
+                                '{level} is off: it has not been chosen for this AI connection.',
+                                { level: ceilingName(t, 'restricted') }
+                              )}
+                            </AlertDescription>
+                          </Alert>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">
@@ -326,18 +337,6 @@ export function AIUseCasesSection({
                         </p>
                       </div>
                     </div>
-
-                    {it.restricted_ended && (
-                      <Alert role="status">
-                        <AlertDescription>
-                          {t(
-                            'settings.ai.useCases.restrictedEnded',
-                            '{level} is off: it has not been chosen for this AI connection.',
-                            { level: ceilingName(t, 'restricted') }
-                          )}
-                        </AlertDescription>
-                      </Alert>
-                    )}
 
                     {it.downgrade && it.mode !== 'auto_apply' && (
                       <Alert role="status">
