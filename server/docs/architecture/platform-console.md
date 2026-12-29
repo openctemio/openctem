@@ -448,8 +448,8 @@ timeline, security overview, e-mails and notifications. The actor is
 `platform-admin`; there is no id, address, browser or second-step detail, and the
 person's e-mail address is taken out of the text and the values. Searching for
 that address, or filtering by the person's id, finds nothing. The stored rows and
-the hash chain do not change. The support access page still shows whom an owner
-gave access to.
+the hash chain do not change. Entries of support access keep the
+administrator's name, and only the name, because an owner chose that person.
 
 - The entry is written first. When it cannot be written, nothing changes and the
   answer is 503.

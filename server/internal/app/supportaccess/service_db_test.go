@@ -371,6 +371,11 @@ func TestSupportAccessSessions_DB(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action LIKE 'support.%'`, f.other.String()); n != 0 {
 		t.Fatalf("other tenant audit rows: %d", n)
 	}
+	// Every entry holds the name the organization reads.
+	if n := f.count(t, `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND resource_type = 'support_grant' AND metadata->>'support_admin_name' IS DISTINCT FROM $2`,
+		f.tenant.String(), f.support.Name()); n != 0 {
+		t.Fatalf("entries without the administrator's name: %d", n)
+	}
 	// Owners were emailed: grant, session start, revoke, grant 2, session 2 start.
 	f.mailer.nobodyNamed(t, f.support.Email())
 	if f.mailer.count() < 5 {

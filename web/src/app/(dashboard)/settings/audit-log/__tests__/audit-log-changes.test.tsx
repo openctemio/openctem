@@ -96,4 +96,24 @@ describe('audit log: a change by the platform', () => {
     expect(screen.getAllByText('Platform administrator').length).toBeGreaterThan(0)
     expect(screen.queryByText('platform-admin')).not.toBeInTheDocument()
   })
+
+  it('names the person of a support session', () => {
+    window.history.replaceState(null, '', '/settings/audit-log')
+    mockUseAuditLogs.mockReturnValue({
+      logs: [
+        {
+          ...LOG,
+          action: 'support.session_started',
+          actor_email: 'platform-admin',
+          actor_name: 'Ann Lee',
+        },
+      ],
+      total: 1,
+      isLoading: false,
+      isError: false,
+      mutate: vi.fn(),
+    })
+    render(<AuditLogPage />)
+    expect(screen.getAllByText('Ann Lee (platform administrator)').length).toBeGreaterThan(0)
+  })
 })

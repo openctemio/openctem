@@ -246,7 +246,7 @@ each for a stated reason.
   belongs to the caller and to this console session, and its grant is not
   revoked and inside its window (server clock). Then the scope is checked.
 - **Both audit logs before any data**: the organization's log gets
-  `support.accessed` (actor `support:<email>`, route, resource id, session id)
+  `support.accessed` (stored actor `support:<email>`, read by the organization as the name only; route, resource id, session id)
   and the admin log gets `support.accessed` for the organization. If either
   write fails the read is refused (503): no audit, no access. Session start
   and end, grant creation and revocation are in the organization's log;

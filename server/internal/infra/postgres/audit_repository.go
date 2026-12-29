@@ -424,8 +424,18 @@ func (r *AuditRepository) CountByAction(ctx context.Context, tenantID *shared.ID
 
 // The SQL side of audit.AuditLog.ForOrganization, for filters.
 const (
-	// actorIsAdminSQL: the actor's id is a platform administrator's.
-	actorIsAdminSQL = `EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)`
+	// actorIsAdminSQL: the actor is a platform administrator stored without a
+	// prefix, by id or, for the idle policy up to v0.38, by plain address.
+	actorIsAdminSQL = `(EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)
+		OR (audit_logs.action = '` + string(audit.ActionTenantIdlePolicyChanged) + `'
+			AND COALESCE(audit_logs.actor_email, '') NOT IN ('', '` + audit.PlatformActor + `', '` + audit.ControlPlaneActor + `')))`
+
+	// supportNameSQL is the name of the administrator a support entry is about,
+	// for entries without it from the access the owner gave.
+	supportNameSQL = `CASE WHEN audit_logs.resource_type = '` + string(audit.ResourceTypeSupportGrant) + `' THEN
+			COALESCE(NULLIF(audit_logs.metadata->>'` + audit.SupportNameKey + `', ''),
+				(SELECT g.admin_name FROM support_grants g WHERE g.tenant_id = audit_logs.tenant_id AND g.id::text = audit_logs.resource_id))
+		END`
 
 	platformActorPattern = `'^(platform-admin|console|support):'`
 
@@ -452,7 +462,7 @@ func (r *AuditRepository) selectQuery() string {
 			action, resource_type, resource_id, resource_name,
 			changes, result, severity, message, metadata,
 			request_id, session_id, logged_at,
-			` + actorIsAdminSQL + `
+			` + actorIsAdminSQL + `, ` + supportNameSQL + `
 		FROM audit_logs
 	`
 }
@@ -496,13 +506,14 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		sessionID      sql.NullString
 		logged_at      time.Time
 		actorIsAdmin   bool
+		supportName    sql.NullString
 	)
 
 	err := scan(
 		&idStr, &tenantIDStr, &actorIDStr, &actorEmail, &actorIP, &actorUserAgent,
 		&actionStr, &resourceType, &resourceID, &resourceName,
 		&changesJSON, &resultStr, &severityStr, &message, &metadataJSON,
-		&requestID, &sessionID, &logged_at, &actorIsAdmin,
+		&requestID, &sessionID, &logged_at, &actorIsAdmin, &supportName,
 	)
 	if err != nil {
 		return nil, err
@@ -569,6 +580,7 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 	if actorIsAdmin {
 		log.MarkPlatformActor()
 	}
+	log.WithSupportName(nullStringValue(supportName))
 	return log, nil
 }
 

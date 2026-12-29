@@ -474,6 +474,7 @@ func (s *Service) tenantEvent(ctx context.Context, tenantID shared.ID, actorID, 
 	ev := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSupportGrant, g.ID.String()).
 		WithResourceName(g.AdminEmail).WithMessage(message).
 		WithMetadata("support_admin", g.AdminEmail).
+		WithMetadata(auditdom.SupportNameKey, g.AdminName).
 		WithMetadata("scopes", strings.Join(g.Scopes, ",")).
 		WithMetadata("expires_at", g.ExpiresAt.UTC().Format(time.RFC3339))
 	if g.CaseRef != "" {

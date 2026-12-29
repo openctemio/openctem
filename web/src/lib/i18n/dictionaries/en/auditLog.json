@@ -1110,6 +1110,7 @@
   "auditLog.search.label": "Search audit log",
   "auditLog.search.placeholder": "Search by actor, action, resource…",
   "auditLog.severity.unknown": "Unknown",
+  "auditLog.supportAdministrator": "{name} (platform administrator)",
   "auditLog.system": "System",
   "auditLog.time.daysAgo": "{n}d ago",
   "auditLog.time.hoursAgo": "{n}h ago",

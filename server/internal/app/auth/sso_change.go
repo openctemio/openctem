@@ -307,7 +307,7 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 	}
 	summary := DescribeSSOChange(c)
 	// The owners are not told which administrator; the platform's log is.
-	msg := notificationdom.Msg("sso.change_pending", "requester", notificationdom.Msg("sso.platform_admin"), "org", orgName,
+	msg := notificationdom.Msg("sso.change_pending", "org", orgName,
 		"summary", describeSSOChangeMessage(c), "expires_at", c.ExpiresAt.UTC().Format(time.RFC3339))
 	body := fmt.Sprintf("A platform administrator proposed this SSO change for %s: %s. "+
 		"It does not take effect until an owner approves it, and expires on %s.",

@@ -9,6 +9,7 @@ Entries about sign-in, the first owner, the audit chain, console pages and suppo
 sessions show an organization the e-mail address and the network address of the
 platform administrator. The organization needs to know that the platform acted,
 what it did and when. Who it was belongs in the platform's own log.
+Support access is the exception: an owner gives it to a named person.
 
 ## Requirements
 
@@ -17,9 +18,8 @@ what it did and when. Who it was belongs in the platform's own log.
   id, network address, browser, session or second-step detail of the person. This
   covers list, detail, history of a resource, activity of a person, export (CSV
   and JSON lines), API keys, the timeline of a sensor and the security overview.
-- **R2.** An entry of a member that names the administrator (support access given
-  or taken back, an SSO change decided) keeps the member and leaves out the
-  administrator.
+- **R2.** An entry of a member that names the administrator of an SSO change they
+  decided keeps the member and leaves out the administrator.
 - **R3.** Search and filters do not confirm a guess: the address, a part of it or
   the id of an administrator finds none of these entries, and the total is 0.
 - **R4.** Entries stored by earlier versions read the same way.
@@ -27,7 +27,14 @@ what it did and when. Who it was belongs in the platform's own log.
   still names the person.
 - **R6.** E-mails and notifications to the organization about these events do not
   name the person.
-- **R7.** Entries of members are the same as before.
+- **R7.** A changed idle policy was stored with the plain address of the
+  administrator and a reason written for administrators. It reads as in R1,
+  without that reason. The control plane, a program, is still named.
+- **R8.** Entries of support access (given, taken back, session started and ended,
+  each read) keep the administrator's name, because an owner chose that person.
+  Everything else in R1 is left out of them too. Without a name, or when the name
+  holds an e-mail address, they read as in R1.
+- **R9.** Entries of members are the same as before.
 
 ## Acceptance scenarios
 
@@ -39,9 +46,11 @@ what it did and when. Who it was belongs in the platform's own log.
 2. **A guess** (R3)
    - When an owner searches for `ann@example.com`, or filters by her id
    - Then there are no entries, in the list and in the export
-3. **Support access** (R2)
-   - When an owner reads the entry of the access they gave
-   - Then it shows the owner, and "platform administrator" for whom it was given to
+3. **Support access** (R8)
+   - Given an owner gave support access to Ann Lee
+   - When the owner reads the entries of that access and its sessions
+   - Then they say "Ann Lee", without e-mail address, id or network address
+   - And an entry of a sign-in change by Ann Lee says "Platform administrator"
 
 ## Permissions and isolation
 
@@ -55,23 +64,28 @@ what it did and when. Who it was belongs in the platform's own log.
 ## Data
 
 - Migration: none.
-- Existing data: unchanged.
+- Existing data: unchanged. New support entries also store the name
+  (`support_admin_name`), so it stays when the account is deleted. For older ones
+  it is read from the support access.
 - Size: the search checks its matches once more, without the address, and only
   for entries that hold one.
 
 ## Interface
 
-- API: `actor_email` is `platform-admin`; `actor_id` and `actor_ip` are absent
+- API: `actor_name` is new and holds the name in support entries; in the CSV it is
+  the last column. `actor_email` is `platform-admin`; `actor_id` and `actor_ip` are absent
   (empty in the CSV). `requested_by` of an SSO change is empty.
 - A program that collects the log through the API or the export no longer
   receives, for entries of platform administrators: their e-mail address, id and
   network address, the `platform_admin`, `support_admin` and `requested_by` values
-  (now `platform-admin`), and the `step_up` and `actor_id` metadata. Rules in such
+  (now `platform-admin`, or the name in support entries), and the `step_up` and `actor_id` metadata. Rules in such
   a program that match `platform-admin:`, `console:` or `support:` have to match
   `platform-admin` and the action.
 
 ## Out of scope
 
+- Finding support entries by the name: the search reads the stored text, which
+  holds the address. The filter by action finds them.
 - The support access page: an owner gives access to a person by e-mail address and
   has to see to whom.
 - Notifications and e-mails sent before the upgrade.
@@ -87,7 +101,10 @@ what it did and when. Who it was belongs in the platform's own log.
 
 | Requirement | Test |
 |---|---|
-| R1 to R5, R7 | `internal/infra/http/routes` `TestOrganizationLog_NamesNoAdministrator_DB`; `pkg/domain/audit` `TestForOrganization_*` |
+| R1 to R5, R8, R9 | `internal/infra/http/routes` `TestOrganizationLog_NamesNoAdministrator_DB`; `pkg/domain/audit` `TestForOrganization_*` |
+| R7 | `pkg/domain/audit` `TestForOrganization_IdlePolicy`, `TestOrganizationLog_NamesNoAdministrator_DB` |
+| R8 | `TestForOrganization_SupportSessionKeepsTheName`; `internal/app/supportaccess` `TestSupportAccessSessions_DB` |
+| A new reader of the log | `internal/infra/postgres` `TestOrganizationLog_EveryReaderIsKnown` |
 | R1, sensor timeline | `internal/infra/postgres` `TestSensorActivity_NamesNoAdministrator_DB` |
 | R1, security overview | `TestSecurityOverviewLastChanges_LatestAndTenantScoped` |
 | R6 | `internal/app/supportaccess` `TestConsoleTenantAccessNotice_DB`, the grant and session test; `internal/app/auth` the SSO change message test |

@@ -43,8 +43,8 @@ func TestSSOChangeNotice_MessageCode(t *testing.T) {
 	if m.Code != "sso.change_pending" || m.Params["expires_at"] != "2026-12-01T09:30:00Z" {
 		t.Fatalf("message = %+v", m)
 	}
-	if r, ok := m.Params["requester"].(*notificationdom.Message); !ok || r.Code != "sso.platform_admin" {
-		t.Errorf("requester = %v", m.Params["requester"])
+	if r, ok := m.Params["requester"]; ok {
+		t.Errorf("requester = %v", r)
 	}
 	sum, ok := m.Params["summary"].(*notificationdom.Message)
 	if !ok || sum.Code != "sso.change.domain_jit_on" || sum.Params["domain"] != "example.com" || sum.Params["role"] != "member" {

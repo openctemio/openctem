@@ -29,7 +29,9 @@ type AuditLog struct {
 	requestID      string         // Request tracing ID
 	sessionID      string         // Session ID if applicable
 	timestamp      time.Time
-	platformActor  bool // the actor's id is a platform administrator's
+	platformActor  bool   // the actor's id is a platform administrator's
+	supportName    string // who an owner gave support access to
+	actorName      string // set by ForOrganization
 }
 
 // NewAuditLog creates a new audit log entry.
