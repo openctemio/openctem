@@ -1693,10 +1693,11 @@ campaign, a client the ones published to them, anyone else gets 404; admins pass
 
 The same rule is enforced in `middleware.DataScopeGuard` for **every** route
 under `/findings/{id}/**`, not only the ones above. In the server the guard's
-finding check is the finding service's `AssertFindingAccess` (pentest
-findings by campaign, others by data scope); a guard built on the bare
-enforcer applies the same rule through `Enforcer.AssertFindingCampaign`. The
-routes covered: AI triage (latest, history,
+first question is `Enforcer.AssertFindingCampaign`, part of the interface it is
+built from, and its finding check is then the finding service's
+`AssertFindingAccess` (pentest findings by campaign, others by data scope), or
+the task-owner relation on a route of the fix workflow, which never holds a
+pentest finding. The routes covered: AI triage (latest, history,
 a result by id, and sending the finding to the model), approvals, ticket
 links and holds, the priority explanation and any route added later. A
 non-member, a client on a finding never published to them, or a non-admin on a pentest
