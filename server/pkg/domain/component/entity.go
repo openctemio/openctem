@@ -73,14 +73,35 @@ type Version struct {
 	LastSeenAt      time.Time      `json:"last_seen_at"`
 }
 
-// UpgradeAdvice is the nearest version that fixes the open findings of a
-// version.
+// UpgradeAdvice says which version fixes the open vulnerabilities of a
+// package version, and what it does not fix
+// (vulnerability.AdvisePackageFix). Fixes, OtherVersion, NoKnownFix,
+// NotComparable and OnlyOlder add up to Open.
 type UpgradeAdvice struct {
+	// Version to upgrade to; empty when no known fix can be advised.
 	Version string `json:"version"`
 	// Breaking: the upgrade changes the major version.
 	Breaking bool `json:"breaking"`
-	// Complete: the version fixes every open finding (otherwise only some).
+	// Complete: the version fixes every open vulnerability.
 	Complete bool `json:"complete"`
+	// Open is the number of open vulnerabilities of this version (each counted
+	// once, on however many assets), Fixes those Version fixes.
+	Open  int `json:"open"`
+	Fixes int `json:"fixes"`
+	// OtherVersion have a fix, but not on the advised version's line.
+	OtherVersion int `json:"other_version"`
+	// NoKnownFix: no source names a fixed version.
+	NoKnownFix int `json:"no_known_fix"`
+	// NotComparable: a fix is published, but its version or the installed one
+	// cannot be put in order.
+	NotComparable int `json:"not_comparable"`
+	// OnlyOlder: every published fix is the installed version or older.
+	OnlyOlder int `json:"only_older"`
+	// CompleteVersion is a higher version that fixes more than Version;
+	// CompleteFixes is how many it fixes.
+	CompleteVersion  string `json:"complete_version,omitempty"`
+	CompleteBreaking bool   `json:"complete_breaking,omitempty"`
+	CompleteFixes    int    `json:"complete_fixes,omitempty"`
 }
 
 // Usage is one place a package version is used: an asset and location.

@@ -312,6 +312,7 @@ var findingReadsReviewed = map[string]string{
 	"ComponentRepository.ListVersions":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ComponentRepository.ListVulnerabilities":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ComponentRepository.listUsages":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"ComponentRepository.openFixesByVersion":                   "rule: packageVulnCond (findingViewerCond), and the caller's asset scope on the package links",
 	"ComponentRepository.loadGraphNodes":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DashboardRepository.GetFindingStats":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DashboardRepository.GetRepositoryStats":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

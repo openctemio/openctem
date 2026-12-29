@@ -47,10 +47,24 @@ export interface ComponentDetail extends ComponentPackage {
   health: ComponentHealth | null
 }
 
+/** Which version fixes what is open in a package version. fixes,
+ * other_version, no_known_fix, not_comparable and only_older add up to open. */
 export interface UpgradeAdvice {
+  /** Empty when no known fix can be advised. */
   version: string
   breaking: boolean
+  /** The version fixes every open vulnerability. */
   complete: boolean
+  open: number
+  fixes: number
+  other_version: number
+  no_known_fix: number
+  not_comparable: number
+  only_older: number
+  /** A higher version that fixes more. */
+  complete_version?: string
+  complete_breaking?: boolean
+  complete_fixes?: number
 }
 
 export interface ComponentVersion {

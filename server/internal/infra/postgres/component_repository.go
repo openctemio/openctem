@@ -534,10 +534,32 @@ func (r *ComponentRepository) ListVersions(ctx context.Context, tenantID, produc
 		}
 		v.FixedVersions = component.SortVersions([]string(fixed))
 		v.Licenses = nonNilStrings([]string(lic))
-		v.Upgrade = component.AdviseUpgrade(v.Version, v.FixedVersions, v.Vulnerabilities.Total() > 0)
 		out = append(out, v)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list package versions: %w", err)
+	}
+	open, err := r.openFixesByVersion(ctx, tenantID, productID, scope)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Upgrade = upgradeAdvice(out[i].Version, open[out[i].ID])
+	}
+	return out, nil
+}
+
+// upgradeAdvice is the advice for one version, nil when nothing is open.
+func upgradeAdvice(installed string, open []vulnerability.PackageFixSibling) *component.UpgradeAdvice {
+	a := vulnerability.AdvisePackageFix(installed, open)
+	if a.Open == 0 {
+		return nil
+	}
+	return &component.UpgradeAdvice{
+		Version: a.Version, Breaking: a.Breaking, Complete: a.Complete(), Open: a.Open, Fixes: a.Fixes,
+		OtherVersion: a.OtherVersion, NoKnownFix: a.NoKnownFix, NotComparable: a.NotComparable, OnlyOlder: a.OnlyOlder,
+		CompleteVersion: a.CompleteVersion, CompleteBreaking: a.CompleteBreaking, CompleteFixes: a.CompleteFixes,
+	}
 }
 
 const usageSelect = `

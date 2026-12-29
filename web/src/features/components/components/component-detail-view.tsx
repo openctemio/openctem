@@ -9,7 +9,6 @@
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
-  AlertTriangle,
   ArrowLeft,
   Boxes,
   ChevronRight,
@@ -89,9 +88,9 @@ import {
   SeverityCountsCell,
   useScopeLabel,
 } from './component-cells'
+import { UpgradeAdvice } from './upgrade-advice'
 import { DependencyGraphView } from './dependency-graph'
 import { VexStatementsPanel } from './vex-statements-panel'
-import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
@@ -360,25 +359,7 @@ function VersionsTable({
         meta: { kind: 'text' },
         header: t('components.col.upgrade', 'Upgrade to'),
         enableSorting: false,
-        cell: ({ row }) => {
-          const up = row.original.upgrade
-          if (!up) return <EmptyCell />
-          return (
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              <code className="font-mono text-sm">{up.version}</code>
-              {up.breaking && (
-                <SignalChip icon={AlertTriangle}>
-                  {t('components.upgrade.breaking', 'Major version')}
-                </SignalChip>
-              )}
-              {!up.complete && (
-                <span className="text-xs text-muted-foreground">
-                  {t('components.upgrade.partial', 'fixes some findings')}
-                </span>
-              )}
-            </span>
-          )
-        },
+        cell: ({ row }) => <UpgradeAdvice advice={row.original.upgrade} />,
       },
       {
         id: 'license',
@@ -467,7 +448,7 @@ function VersionsTable({
                 {
                   key: 'upgrade',
                   label: t('components.col.upgrade', 'Upgrade to'),
-                  value: <code className="font-mono">{v.upgrade.version}</code>,
+                  value: <UpgradeAdvice advice={v.upgrade} />,
                 },
               ]
             : []),

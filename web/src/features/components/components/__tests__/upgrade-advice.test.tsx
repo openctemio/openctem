@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+
+vi.mock('@/context/i18n-provider', () => ({
+  useTranslation: () => ({
+    t: (_key: string, text: string, vars: Record<string, unknown> = {}) =>
+      text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k])),
+  }),
+}))
+
+import type { UpgradeAdvice as Advice } from '../../api/types'
+import { UpgradeAdvice } from '../upgrade-advice'
+
+const advice = (over: Partial<Advice>): Advice => ({
+  version: '2.17.1',
+  breaking: false,
+  complete: false,
+  open: 3,
+  fixes: 1,
+  other_version: 0,
+  no_known_fix: 0,
+  not_comparable: 0,
+  only_older: 0,
+  ...over,
+})
+
+describe('UpgradeAdvice', () => {
+  it('says how much a version fixes and what stays open', () => {
+    render(
+      <UpgradeAdvice
+        advice={advice({
+          other_version: 1,
+          no_known_fix: 1,
+          complete_version: '3.0.0',
+          complete_breaking: true,
+          complete_fixes: 2,
+        })}
+      />
+    )
+    expect(screen.getByText('fixes 1 of 3 open vulnerabilities')).toBeInTheDocument()
+    expect(screen.getByText('3.0.0 fixes 2 of 3')).toBeInTheDocument()
+    expect(screen.getByText('1 has no known fix')).toBeInTheDocument()
+    expect(screen.queryByText(/fixes all/)).toBeNull()
+  })
+
+  it('says "all" only when the server says complete', () => {
+    render(<UpgradeAdvice advice={advice({ complete: true, fixes: 3 })} />)
+    expect(screen.getByText('fixes all 3 open vulnerabilities')).toBeInTheDocument()
+  })
+
+  it('says why when no version can be advised', () => {
+    render(<UpgradeAdvice advice={advice({ version: '', fixes: 0, not_comparable: 1, only_older: 2 })} />)
+    expect(screen.getByText('Fix published, version cannot be compared: 1')).toBeInTheDocument()
+    expect(
+      screen.getByText('Known fixes are all older than the installed version: 2')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/open vulnerabilities/)).toBeNull()
+  })
+})

@@ -251,7 +251,9 @@ Module: `components`.
   says how to get data. Phones show a card per package with fixed slots. No
   selection: the list has no bulk action.
 - `/components/{id}`: header with the package URL, licenses, KEV and risk;
-  tabs Versions (upgrade advice, major-version hint), Where used (asset,
+  tabs Versions (upgrade advice: the version that fixes what is open in the
+  package, how many vulnerabilities it fixes and what stays open, see the
+  [spec](../specs/component-upgrade-advice.md)), Where used (asset,
   version, direct or transitive, scope, manifest, open findings; the paths
   that bring the package in; the asset's dependency graph) and
   Vulnerabilities (links to the findings of each CVE).
