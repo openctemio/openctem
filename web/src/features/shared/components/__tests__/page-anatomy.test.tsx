@@ -53,7 +53,7 @@ describe('PageStack', () => {
     const header = stack.firstElementChild as HTMLElement
     const tabs = screen
       .getByRole('navigation', { name: 'Scans sections' })
-      .closest('[data-slot=page-tabs]')
+      .closest('[data-slot=tab-strip-frame]')?.parentElement
     expect(header).toHaveAttribute('data-slot', 'page-header')
     expect(tabs).toHaveAttribute('data-slot', 'page-tabs')
     expect(header.nextElementSibling).toBe(tabs)

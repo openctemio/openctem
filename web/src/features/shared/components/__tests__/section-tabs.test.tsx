@@ -25,6 +25,8 @@ describe('SectionTabs', () => {
     // never wrap and never fold into a More menu.
     expect(nav).toHaveClass('overflow-x-auto')
     expect(nav).toHaveAttribute('data-tab-strip')
+    // The layout checks find route tabs by this: nav[data-slot="page-tabs"].
+    expect(nav).toHaveAttribute('data-slot', 'page-tabs')
     expect(screen.queryByText('More')).toBeNull()
     // The same frame as in-page tabs: scroll buttons at a cut edge on a mouse.
     const frame = nav.closest('[data-slot="tab-strip-frame"]')

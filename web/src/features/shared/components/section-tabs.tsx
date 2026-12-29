@@ -229,12 +229,15 @@ export function SectionTabs({
   }
 
   return (
-    // data-slot: a `PageStack` places the strip (16px under the page header,
-    // 20px above the next block); the strip has no margin of its own.
+    // data-slot, twice: a `PageStack` places its child named page-tabs (16px
+    // under the page header, 20px above the next block; the strip has no
+    // margin of its own), and the layout checks find the strip itself by
+    // nav[data-slot="page-tabs"].
     <div data-slot="page-tabs" className={cn('min-w-0', className)}>
       <TabStripFrame>
         <nav
           ref={navRef}
+          data-slot="page-tabs"
           aria-label={label}
           data-icons={icons ? 'true' : 'false'}
           className={cn(TAB_STRIP_CLASS, 'relative')}
