@@ -1268,6 +1268,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
         <FilterGroupActions
           params={filterParams}
           total={total}
+          totalCapped={totalCapped}
           dialog={groupReason ? null : groupDialog}
           onDialogChange={setGroupDialog}
         />

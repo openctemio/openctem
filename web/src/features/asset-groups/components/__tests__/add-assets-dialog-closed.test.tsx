@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-const reads = vi.hoisted(() => ({ list: [] as string[], loading: false }))
+const reads = vi.hoisted(() => ({ list: [] as string[], loading: false, capped: false }))
 
 vi.mock('@/features/assets/hooks/use-assets', () => ({
   useAssets: (filters?: { skip?: boolean }) => {
@@ -10,7 +10,14 @@ vi.mock('@/features/assets/hooks/use-assets', () => ({
     reads.list.push('assets')
     return reads.loading
       ? { assets: [], total: 0, totalPages: 1, isLoading: true, hasLoaded: false }
-      : { assets: ALPHA, total: 1, totalPages: 1, isLoading: false, hasLoaded: true }
+      : {
+          assets: ALPHA,
+          total: reads.capped ? 10_000 : 1,
+          totalCapped: reads.capped,
+          totalPages: 1,
+          isLoading: false,
+          hasLoaded: true,
+        }
   },
 }))
 vi.mock('@/features/asset-types/api/use-asset-type-api', () => ({
@@ -43,6 +50,7 @@ const dialog = (open: boolean, onOpenChange = vi.fn()) => (
 beforeEach(() => {
   reads.list = []
   reads.loading = false
+  reads.capped = false
 })
 
 describe('AddAssetsDialog', () => {
@@ -64,6 +72,12 @@ describe('AddAssetsDialog', () => {
     reads.loading = false
     rerender(dialog(true))
     expect(screen.getByText('"Core" - 0 in group, 1 total')).toBeInTheDocument()
+  })
+
+  it('says "10,000+" when the count of all assets stopped', () => {
+    reads.capped = true
+    render(dialog(true))
+    expect(screen.getByText('"Core" - 0 in group, 10,000+ total')).toBeInTheDocument()
   })
 
   it('starts clean when it is opened again', async () => {

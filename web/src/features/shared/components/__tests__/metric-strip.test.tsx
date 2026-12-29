@@ -44,6 +44,19 @@ describe('MetricStrip', () => {
     expect(screen.getByText('98%')).toBeInTheDocument()
   })
 
+  it('shows a count that stopped as "10,000+", in the colour of its tone', () => {
+    render(
+      <MetricStrip
+        items={[
+          { key: 'a', label: 'Critical risk', value: 10_000, capped: true, tone: 'danger' },
+          { key: 'b', label: 'With open findings', value: 10_000, capped: false },
+        ]}
+      />
+    )
+    expect(screen.getByText('10,000+')).toHaveClass('text-destructive')
+    expect(screen.getByText('10,000')).toBeInTheDocument()
+  })
+
   it('colours a danger metric only while it is positive — a zero stays neutral', () => {
     render(
       <MetricStrip

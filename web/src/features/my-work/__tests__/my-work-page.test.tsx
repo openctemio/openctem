@@ -5,6 +5,7 @@
  * finding_approval_queue_db_test.go and findings_quick_views_db_test.go.
  */
 
+import type { OwnedAssetCount } from '../components/owned-assets-link'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -132,7 +133,8 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
   ApprovalFindingSummary: ({ findingTitle }: { findingTitle?: string }) => <p>{findingTitle}</p>,
 }))
 
-const ownedCount = vi.fn((_enabled: boolean) => 3 as number | undefined)
+const THREE: OwnedAssetCount = { total: 3, capped: false }
+const ownedCount = vi.fn((_enabled: boolean): OwnedAssetCount | undefined => THREE)
 vi.mock('../components/owned-assets-link', async (orig) => ({
   ...(await orig<object>()),
   useOwnedAssetCount: (enabled: boolean) => ownedCount(enabled),
@@ -170,7 +172,7 @@ describe('My Work page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     findingQueue.mockImplementation(emptyQueue)
-    ownedCount.mockImplementation(() => 3)
+    ownedCount.mockImplementation(() => THREE)
     search.value = ''
     locale = 'en'
     approvalRows = []
@@ -211,7 +213,7 @@ describe('My Work page', () => {
       isLoading: false,
       mutate: vi.fn(),
     }))
-    ownedCount.mockImplementation(() => 3)
+    ownedCount.mockImplementation(() => THREE)
     rerender(
       <TooltipProvider>
         <MyWorkPage />

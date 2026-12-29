@@ -76,6 +76,14 @@ describe('FilterGroupActions', () => {
     await waitFor(() => expect(m.push).toHaveBeenCalledWith('/assets/groups/new-group'))
   })
 
+  it('says "10,000+" where the count of the matches stopped', () => {
+    render(<FilterGroupActions params={{ type: 'domain' }} total={10_000} totalCapped />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add all 10,000+ matching to group' }))
+    expect(
+      screen.getByRole('dialog', { name: 'Add all 10,000+ matching to a group' })
+    ).toBeVisible()
+  })
+
   it('names the filters a rule cannot hold', () => {
     render(
       <FilterGroupActions params={{ type: 'domain', last_seen_gte: '2026-10-01' }} total={9} />
