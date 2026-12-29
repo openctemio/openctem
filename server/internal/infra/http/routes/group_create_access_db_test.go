@@ -48,7 +48,7 @@ func (h *grbHarness) createTeam(actor shared.ID, slug, extra string) (string, er
 func (h *grbHarness) count(q string, args ...any) int {
 	h.t.Helper()
 	var n int
-	if err := h.db.QueryRow(q, args...).Scan(&n); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), q, args...).Scan(&n); err != nil {
 		h.t.Fatal(err)
 	}
 	return n
