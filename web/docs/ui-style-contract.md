@@ -1138,6 +1138,12 @@ reference.
   the text beside it ends in its ellipsis first. Only when the frame has no
   room left after the drops does the status label end in its own ellipsis,
   its whole text in the cell's title; it is never cut bare.
+- **Chips after a name wrap under it**: a row's name followed by chips or a
+  hint (a list of cards, a widget, a queue card, a name cell) is the shared
+  `NameAndChips`: the chips share the name's line while the whole name fits
+  beside them and move under it otherwise, so a name is never cut to a few
+  letters for a chip. `name-chip-row-ratchet.test.ts` counts the rows still
+  built by hand as one unwrapped line (a cut name, then a whole chip).
 - **A cell with several chips is the shared `ChipList`** (signals, roles,
   scopes, licenses, technologies, names; `LabelChips` for labels): one line,
   as many whole chips as the cell holds (measured), then a "+N" that opens

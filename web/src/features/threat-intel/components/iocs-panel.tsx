@@ -181,11 +181,11 @@ export function IOCsPanel() {
         meta: { kind: 'status', label: t('threatIntel.iocs.col.status', 'Status') },
         header: t('threatIntel.iocs.col.status', 'Status'),
         cell: ({ row }) => (
-          <Badge variant={row.original.active ? 'default' : 'outline'}>
-            {row.original.active
-              ? t('threatIntel.iocs.active', 'Active')
-              : t('threatIntel.iocs.inactive', 'Inactive')}
-          </Badge>
+          <ActivePill
+            active={row.original.active}
+            activeLabel={t('threatIntel.iocs.active', 'Active')}
+            inactiveLabel={t('threatIntel.iocs.inactive', 'Inactive')}
+          />
         ),
       },
       {

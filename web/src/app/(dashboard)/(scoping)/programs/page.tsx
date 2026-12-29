@@ -26,6 +26,7 @@ import {
   EmptyState,
   ErrorState,
   GatedSectionTabs,
+  NameAndChips,
   NoAccessState,
   PageHeader,
   PageStack,
@@ -51,27 +52,35 @@ export default function ProgramsPage() {
         header: t('programs.col.name', 'Program'),
         cell: ({ row }) => {
           const p = row.original
+          // The hint follows the name while the whole name fits beside it,
+          // and moves under it otherwise: the name is never cut for it.
           return (
-            <span className="flex min-w-0 items-center gap-1.5">
-              {p.visibility === 'private' && (
-                <Lock
-                  className="text-muted-foreground h-3.5 w-3.5 shrink-0"
-                  aria-label={t('programs.visibility.private', 'Private')}
-                />
-              )}
-              <Link
-                href={`/programs/${p.id}`}
-                className="truncate font-medium hover:underline"
-                title={p.name}
-              >
-                {p.name}
-              </Link>
-              {p.locked && (
-                <span className="text-muted-foreground shrink-0 text-xs">
-                  {t('programs.locked.badge', 'accept the terms to open')}
+            <NameAndChips
+              name={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {p.visibility === 'private' && (
+                    <Lock
+                      className="text-muted-foreground h-3.5 w-3.5 shrink-0"
+                      aria-label={t('programs.visibility.private', 'Private')}
+                    />
+                  )}
+                  <Link
+                    href={`/programs/${p.id}`}
+                    className="truncate font-medium hover:underline"
+                    title={p.name}
+                  >
+                    {p.name}
+                  </Link>
                 </span>
-              )}
-            </span>
+              }
+              chips={
+                p.locked && (
+                  <span className="text-muted-foreground text-xs">
+                    {t('programs.locked.badge', 'accept the terms to open')}
+                  </span>
+                )
+              }
+            />
           )
         },
       },
