@@ -102,7 +102,10 @@ growing and keep it isolated while it is moved out:
 Move one handler per pull request: the SQL goes into a repository in
 `internal/infra/postgres` behind a domain interface, every method takes the
 caller's tenant, and the handler maps `shared.ErrNotFound` to 404.
-`attacker_profile_repository.go` is the worked example.
+`attacker_profile_repository.go` is the worked example. A child table with
+no `tenant_id` of its own reaches its rows only through its parent's tenant,
+in the same statement (a join, `USING` or `EXISTS` on the parent), as in
+`ctem_cycle_repository.go`.
 
 ## The table list
 

@@ -10,6 +10,4 @@
 admin_operations_handler.go 0  pings the pool and reads its statistics for the operations page; runs no statement
 business_service_handler.go 13  baseline: move into a business service repository
 compensating_control_handler.go 12  baseline: move into a compensating control repository
-ctem_cycle_handler.go 18  baseline: move into the cycle repository
-ctem_cycle_metrics_handler.go 1  baseline: the cycle status read belongs to the cycle repository
 priority_rule_handler.go 8  baseline: move into a priority rule repository

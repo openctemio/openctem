@@ -63,7 +63,7 @@ func TestCTEMCycleHandler_CharterlessCycleTakesNotesAndKeepsDescription(t *testi
 	db := openCycleDB(t)
 	ctx := context.Background()
 	tenantID := seedHandlerTenant(ctx, t, db)
-	h := NewCTEMCycleHandler(db, nil, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), nil, logger.NewNop())
 
 	w := httptest.NewRecorder()
 	h.Create(w, cycleBodyRequest(http.MethodPost, "/api/v1/ctem-cycles", tenantID, "",
@@ -160,7 +160,7 @@ func TestCTEMCycleHandler_ActivateFailsWhenSnapshotFails(t *testing.T) {
 		_, _ = db.ExecContext(context.Background(), `DROP FUNCTION IF EXISTS `+fn+`()`)
 	})
 
-	h := NewCTEMCycleHandler(db, nil, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), nil, logger.NewNop())
 	w := httptest.NewRecorder()
 	h.Activate(w, cycleRequest(http.MethodPost, "/api/v1/ctem-cycles/"+cycleID+"/activate", tenantID, cycleID))
 	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "not activated") {
@@ -218,7 +218,7 @@ func TestCTEMCycleHandler_CloseRefusedWhenCoverageCheckFails(t *testing.T) {
 	failing := func(context.Context, string, string, string) (validation.ValidationCoverage, error) {
 		return validation.ValidationCoverage{}, errors.New("db down")
 	}
-	h := NewCTEMCycleHandler(db, repo, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), repo, logger.NewNop())
 	h.coverageQuery = failing
 	status := func() string {
 		var s string
@@ -273,7 +273,7 @@ func TestCTEMCycleHandler_CloseRefusedWhenCoverageCheckFails(t *testing.T) {
 	// An enforced SLO breach is not lifted by an override.
 	strict := seedHandlerTenant(ctx, t, db)
 	strictCycle := seedReviewCycleBelowSLO(ctx, t, db, strict)
-	h2 := NewCTEMCycleHandler(db, repo, logger.NewNop()).
+	h2 := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), repo, logger.NewNop()).
 		WithCyclePolicy(&stubCyclePolicy{enforce: map[string]bool{strict: true}}).WithAudit(&recordingAudit{})
 	w := httptest.NewRecorder()
 	h2.Close(w, cycleBodyRequest(http.MethodPost, "/api/v1/ctem-cycles/"+strictCycle+"/close", strict, strictCycle,
@@ -289,7 +289,7 @@ func TestCTEMCycleHandler_RefinementNotesOnNullCharter(t *testing.T) {
 	db := openCycleDB(t)
 	ctx := context.Background()
 	tenantID := seedHandlerTenant(ctx, t, db)
-	h := NewCTEMCycleHandler(db, nil, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), nil, logger.NewNop())
 	for _, charter := range []string{"NULL", "'null'::jsonb"} {
 		var id string
 		if err := db.QueryRowContext(ctx, `INSERT INTO ctem_cycles (tenant_id, name, status, created_by, charter)

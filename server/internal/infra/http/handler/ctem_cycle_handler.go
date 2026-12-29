@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,28 +16,36 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/ctemcycle"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
+// CTEMCycleStore is where the cycle handler reads and writes cycles
+// (*postgres.CTEMCycleRepository): the cycle repository plus the validation
+// coverage query of the close gate. Every method takes the caller's tenant.
+type CTEMCycleStore interface {
+	ctemcycle.Repository
+	ValidationCoverage(ctx context.Context, tenantID shared.ID, startDate, endDate string) (validation.ValidationCoverage, error)
+}
+
 // CTEMCycleHandler handles CTEM cycle CRUD and state transition endpoints.
-// Uses direct SQL queries for pragmatic speed (no DDD repo layer yet).
+// The SQL lives in the repository; the handler validates, maps errors and
+// audits.
 type CTEMCycleHandler struct {
-	db          *sql.DB
+	repo        CTEMCycleStore
 	metrics     ctemcycle.MetricsRepository
 	dataScope   *datascope.Enforcer
 	cyclePolicy CyclePolicyReader
 	audit       cycleAuditWriter
 	// coverageQuery replaces the validation coverage query (tests); nil
-	// uses postgres.ValidationCoverageByPriority.
+	// uses the repository's ValidationCoverage.
 	coverageQuery func(ctx context.Context, tenantID, startDate, endDate string) (validation.ValidationCoverage, error)
 	logger        *logger.Logger
 }
@@ -76,61 +83,30 @@ func (h *CTEMCycleHandler) WithDataScope(e *datascope.Enforcer) *CTEMCycleHandle
 
 // NewCTEMCycleHandler creates a new handler. metrics may be nil (metric
 // computation/serving is then disabled but the cycle lifecycle still
-// works); internal/server wires the postgres implementation.
-func NewCTEMCycleHandler(db *sql.DB, metrics ctemcycle.MetricsRepository, log *logger.Logger) *CTEMCycleHandler {
-	return &CTEMCycleHandler{db: db, metrics: metrics, logger: log}
+// works); internal/server wires the postgres implementations.
+func NewCTEMCycleHandler(repo CTEMCycleStore, metrics ctemcycle.MetricsRepository, log *logger.Logger) *CTEMCycleHandler {
+	return &CTEMCycleHandler{repo: repo, metrics: metrics, logger: log}
 }
 
 // List lists CTEM cycles for the tenant.
 func (h *CTEMCycleHandler) List(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-
+	tid, ok := h.tenant(w, r)
+	if !ok {
+		return
+	}
 	page, ok := listPage(w, r, 20)
 	if !ok {
 		return
 	}
-
-	var total int64
-	err := h.db.QueryRowContext(r.Context(),
-		"SELECT COUNT(*) FROM ctem_cycles WHERE tenant_id = $1", tenantID,
-	).Scan(&total)
+	records, total, err := h.repo.List(r.Context(), tid, page.Limit(), page.Offset())
 	if err != nil {
-		h.logger.Error("ctem cycle list count", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
-
-	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT `+ctemCycleColumns+`
-		   FROM ctem_cycles
-		  WHERE tenant_id = $1
-		  ORDER BY created_at DESC
-		  LIMIT $2 OFFSET $3`,
-		tenantID, page.Limit(), page.Offset(),
-	)
-	if err != nil {
-		h.logger.Error("ctem cycle list", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
+	items := make([]CTEMCycleResponse, 0, min(len(records), pagination.MaxPerPage))
+	for _, rec := range records {
+		items = append(items, h.withVisibleEvaluation(r.Context(), tid.String(), h.cycleResponse(rec)))
 	}
-	defer rows.Close() //nolint:errcheck
-
-	items := make([]CTEMCycleResponse, 0, pagination.MaxPerPage)
-	for rows.Next() {
-		c, err := h.scanCycle(rows)
-		if err != nil {
-			h.logger.Error("ctem cycle scan", "error", err)
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
-		items = append(items, h.withVisibleEvaluation(r.Context(), tenantID, c))
-	}
-	if err := rows.Err(); err != nil {
-		h.logger.Error("ctem cycle rows", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-
 	writeJSON(w, http.StatusOK, pagination.NewResult(items, total, page))
 }
 
@@ -146,38 +122,20 @@ func (h *CTEMCycleHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Failure      500  {object}  map[string]string
 // @Router       /ctem-cycles/{id} [get]
 func (h *CTEMCycleHandler) Get(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-	if _, err := uuid.Parse(id); err != nil {
-		apierror.NotFound("cycle not found").WriteJSON(w)
+	tid, id, ok := h.tenantAndCycle(w, r, cycleNotFound)
+	if !ok {
 		return
 	}
-
-	row := h.db.QueryRowContext(r.Context(),
-		`SELECT `+ctemCycleColumns+`
-		   FROM ctem_cycles
-		  WHERE tenant_id = $1 AND id = $2`,
-		tenantID, id,
-	)
-	c, err := h.scanCycle(row)
+	rec, err := h.repo.Get(r.Context(), tid, id)
 	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.NotFound("cycle not found").WriteJSON(w)
-			return
-		}
-		h.logger.Error("ctem cycle get", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
-
-	writeJSON(w, http.StatusOK, h.withVisibleEvaluation(r.Context(), tenantID, c))
+	writeJSON(w, http.StatusOK, h.withVisibleEvaluation(r.Context(), tid.String(), h.cycleResponse(rec)))
 }
 
 // Create creates a new CTEM cycle.
 func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	userID := middleware.GetUserID(r.Context())
-
 	var req CreateCTEMCycleRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -191,35 +149,34 @@ func (h *CTEMCycleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-
 	charterJSON, err := charterObject(req.Charter)
 	if err != nil {
 		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
 		return
 	}
-
-	row := h.db.QueryRowContext(r.Context(),
-		`INSERT INTO ctem_cycles
-		        (tenant_id, name, start_date, end_date, charter, created_by, description)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
-		 RETURNING `+ctemCycleColumns,
-		tenantID, req.Name, nilString(req.StartDate), nilString(req.EndDate),
-		charterJSON, userID, description,
-	)
-	c, err := h.scanCycle(row)
+	tid, ok := h.tenant(w, r)
+	if !ok {
+		return
+	}
+	// created_by is required: a request without a user cannot create one.
+	createdBy, err := shared.IDFromString(middleware.GetUserID(r.Context()))
 	if err != nil {
-		h.logger.Error("ctem cycle create", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return
 	}
-	writeJSON(w, http.StatusCreated, c)
+
+	rec, err := h.repo.Create(r.Context(), tid, createdBy, ctemcycle.Input{
+		Name: req.Name, Description: description, StartDate: req.StartDate, EndDate: req.EndDate, Charter: charterJSON,
+	})
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
+	}
+	writeJSON(w, http.StatusCreated, h.cycleResponse(rec))
 }
 
 // Update updates a CTEM cycle (only allowed in planning status).
 func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
 	var req CreateCTEMCycleRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -228,13 +185,13 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	// An omitted description keeps the stored one (the charter editor
 	// does not send it).
-	var description any
+	var description *string
 	if req.Description != nil {
 		d, ok := cycleDescription(w, req.Description)
 		if !ok {
 			return
 		}
-		description = d
+		description = &d
 	}
 
 	charterJSON, err := charterObject(req.Charter)
@@ -242,26 +199,20 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("invalid charter JSON").WriteJSON(w)
 		return
 	}
-
-	row := h.db.QueryRowContext(r.Context(),
-		`UPDATE ctem_cycles
-		    SET name = $3, start_date = $4, end_date = $5, charter = $6,
-		        description = COALESCE($7, description), updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2 AND status = 'planning'
-		 RETURNING `+ctemCycleColumns,
-		tenantID, id, req.Name, nilString(req.StartDate), nilString(req.EndDate), charterJSON, description,
-	)
-	c, err := h.scanCycle(row)
-	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.BadRequest("cycle not found or not in planning status").WriteJSON(w)
-			return
-		}
-		h.logger.Error("ctem cycle update", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	const notPlanning = "cycle not found or not in planning status"
+	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notPlanning))
+	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, c)
+
+	rec, err := h.repo.Update(r.Context(), tid, id, ctemcycle.UpdateInput{
+		Name: req.Name, Description: description, StartDate: req.StartDate, EndDate: req.EndDate, Charter: charterJSON,
+	})
+	if err != nil {
+		h.writeStatusErr(w, err, notPlanning)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
 // Activate transitions a cycle from planning to active.
@@ -280,101 +231,58 @@ func (h *CTEMCycleHandler) Update(w http.ResponseWriter, r *http.Request) {
 //
 // Fallback: when `in_scope_services` is empty, or none of its entries is a
 // UUID, every tenant asset is snapshotted and scope_target_id is NULL.
+//
+// The transition, the activation stamp and the scope snapshot are one
+// transaction in the repository: a cycle is never active without its
+// snapshot, and a failed snapshot leaves it in planning with a visible error.
 func (h *CTEMCycleHandler) Activate(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
-	// The transition, the activation stamp and the scope snapshot are one
-	// transaction: a cycle is never active without its snapshot, and a
-	// failed snapshot leaves it in planning with a visible error.
-	tx, err := h.db.BeginTx(r.Context(), nil)
-	if err != nil {
-		h.logger.Error("ctem cycle activate: begin", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	const notPlanning = "cycle not found or not in planning status"
+	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notPlanning))
+	if !ok {
 		return
 	}
-	defer func() { _ = tx.Rollback() }()
+	cycleID := id.String()
 
-	// activated_at is stamped on the first activation only, so per-cycle
-	// metrics have a true window start [activated_at, closed_at].
-	c, err := h.scanCycle(tx.QueryRowContext(r.Context(),
-		`UPDATE ctem_cycles
-		    SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2 AND status = 'planning'
-		 RETURNING `+ctemCycleColumns,
-		tenantID, id,
-	))
-	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.BadRequest("cycle not found or not in planning status").WriteJSON(w)
-			return
+	var inScopeServices []string
+	rec, scopedRows, err := h.repo.Activate(r.Context(), tid, id, func(charter map[string]any) []string {
+		charterRaw, err := json.Marshal(charter)
+		if err != nil {
+			return nil
 		}
-		h.logger.Error("ctem cycle activate", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-
-	charterRaw, err := json.Marshal(c.Charter)
-	if err != nil {
-		h.logger.Error("ctem cycle activate: charter", "cycle_id", sanitizeLogField(id), "error", logger.SanitizeError(err))
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-	inScopeServices, droppedServices := partitionServiceIDs(extractInScopeServices(charterRaw))
-	if len(droppedServices) > 0 {
-		// Charters written before the service picker stored names, not IDs.
-		// One non-UUID entry used to fail the whole ::uuid[] cast, so the
-		// cycle activated with an empty snapshot. Snapshot from the valid
-		// IDs and say what was skipped.
-		h.logger.Warn("cycle charter in_scope_services has non-UUID entries; skipping them",
-			"cycle_id", sanitizeLogField(id),
-			"skipped_count", len(droppedServices),
-			"skipped", sanitizeLogField(strings.Join(capStrings(droppedServices, maxLoggedServiceIDs), ", ")),
-			"valid_count", len(inScopeServices),
-		)
-	}
-
-	var result sql.Result
-	if len(inScopeServices) > 0 {
-		// Targeted scope: only assets linked to the named business services.
-		// scope_target_id = the business_service_id that selected the asset.
-		result, err = tx.ExecContext(r.Context(), `
-			INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id, scope_target_id)
-			SELECT $1, bsa.asset_id, bsa.service_id
-			  FROM business_service_assets bsa
-			  JOIN business_services bs ON bs.id = bsa.service_id AND bs.tenant_id = $2
-			  JOIN assets a ON a.id = bsa.asset_id AND a.tenant_id = $2
-			 WHERE bsa.service_id = ANY($3::uuid[])
-			ON CONFLICT DO NOTHING`,
-			id, tenantID, pq.Array(inScopeServices))
-	} else {
-		// No scope filter declared: freeze every asset.
-		result, err = tx.ExecContext(r.Context(), `
-			INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id)
-			SELECT $1, id FROM assets WHERE deleted_at IS NULL AND tenant_id = $2
-			ON CONFLICT DO NOTHING`,
-			id, tenantID)
-	}
-	if err != nil {
+		valid, dropped := partitionServiceIDs(extractInScopeServices(charterRaw))
+		if len(dropped) > 0 {
+			// Charters written before the service picker stored names, not IDs.
+			// One non-UUID entry used to fail the whole ::uuid[] cast, so the
+			// cycle activated with an empty snapshot. Snapshot from the valid
+			// IDs and say what was skipped.
+			h.logger.Warn("cycle charter in_scope_services has non-UUID entries; skipping them",
+				"cycle_id", cycleID,
+				"skipped_count", len(dropped),
+				"skipped", sanitizeLogField(strings.Join(capStrings(dropped, maxLoggedServiceIDs), ", ")),
+				"valid_count", len(valid),
+			)
+		}
+		inScopeServices = valid
+		return valid
+	})
+	switch {
+	case errors.Is(err, ctemcycle.ErrScopeSnapshot):
 		h.logger.Error("cycle scope snapshot failed; the cycle stays in planning",
-			"cycle_id", sanitizeLogField(id), "error", logger.SanitizeError(err))
+			"cycle_id", cycleID, "error", logger.SanitizeError(err))
 		apierror.InternalServerError("The scope snapshot could not be taken, so the cycle was not activated. Try again.").WriteJSON(w)
 		return
-	}
-	if err := tx.Commit(); err != nil {
-		h.logger.Error("ctem cycle activate: commit", "cycle_id", sanitizeLogField(id), "error", logger.SanitizeError(err))
-		apierror.InternalServerError("The scope snapshot could not be taken, so the cycle was not activated. Try again.").WriteJSON(w)
+	case err != nil:
+		h.writeStatusErr(w, err, notPlanning)
 		return
 	}
-	scopedRows, _ := result.RowsAffected()
 	h.logger.Info("cycle activated with scope snapshot",
-		"cycle_id", sanitizeLogField(id),
+		"cycle_id", cycleID,
 		"assets_snapshotted", scopedRows,
 		"scope_mode", scopeModeLabel(inScopeServices),
 		"services_in_scope", len(inScopeServices),
 	)
 
-	writeJSON(w, http.StatusOK, c)
+	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
 // extractInScopeServices reads Charter.in_scope_services from raw JSONB.
@@ -438,14 +346,17 @@ func scopeModeLabel(inScope []string) string {
 
 // StartReview transitions a cycle from active to review.
 func (h *CTEMCycleHandler) StartReview(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
-	c, err := h.transitionStatus(r, w, tenantID, id, "active", "review")
-	if err != nil {
-		return // error already written
+	const notActive = "cycle not found or not in active status"
+	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notActive))
+	if !ok {
+		return
 	}
-	writeJSON(w, http.StatusOK, c)
+	rec, err := h.repo.Transition(r.Context(), tid, id, "active", "review")
+	if err != nil {
+		h.writeStatusErr(w, err, notActive)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.cycleResponse(rec))
 }
 
 // Close transitions a cycle from review to closed.
@@ -475,10 +386,6 @@ func (h *CTEMCycleHandler) StartReview(w http.ResponseWriter, r *http.Request) {
 // @Failure      500  {object}  map[string]string
 // @Router       /ctem-cycles/{id}/close [post]
 func (h *CTEMCycleHandler) Close(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	userID := middleware.GetUserID(r.Context())
-	id := chi.URLParam(r, "id")
-
 	// The body is optional (no body = no override).
 	var req CloseCTEMCycleRequest
 	if r.Body != nil {
@@ -492,30 +399,27 @@ func (h *CTEMCycleHandler) Close(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest(fmt.Sprintf("an override needs a reason of %d to %d characters", minOverrideReason, maxOverrideReason)).WriteJSON(w)
 		return
 	}
+	const notReview = "cycle not found or not in review status"
+	tid, cid, ok := h.tenantAndCycle(w, r, notInStatus(notReview))
+	if !ok {
+		return
+	}
+	tenantID, id := tid.String(), cid.String()
 
 	// Load cycle window first — need start_date/end_date for coverage query.
-	var cycleStart, cycleEnd sql.NullString
-	if err := h.db.QueryRowContext(r.Context(),
-		`SELECT start_date, end_date FROM ctem_cycles
-		  WHERE tenant_id = $1 AND id = $2 AND status = 'review'`,
-		tenantID, id,
-	).Scan(&cycleStart, &cycleEnd); err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.BadRequest("cycle not found or not in review status").WriteJSON(w)
-			return
-		}
-		h.logger.Error("ctem cycle close: load window", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	cycleStart, cycleEnd, err := h.repo.ReviewWindow(r.Context(), tid, cid)
+	if err != nil {
+		h.writeStatusErr(w, err, notReview)
 		return
 	}
 
 	// Compute coverage and apply SLO.
-	coverage, covErr := h.computeValidationCoverage(r.Context(), tenantID, cycleStart.String, cycleEnd.String)
+	coverage, covErr := h.computeValidationCoverage(r.Context(), tenantID, cycleStart, cycleEnd)
 	if covErr != nil {
 		// The check could not run: refuse, unless a person overrides it
 		// with a reason, and the override is audited before the close.
 		h.logger.Error("ctem cycle close: validation coverage query failed",
-			"cycle_id", logger.SanitizeValue(id), "error", logger.SanitizeError(covErr))
+			"cycle_id", id, "error", logger.SanitizeError(covErr))
 		if !req.OverrideCoverageCheck {
 			apierror.New(http.StatusConflict, CodeCoverageCheckFailed,
 				"The validation coverage check could not run, so the cycle was not closed. Try again, or close it with an override and a reason.").WriteJSON(w)
@@ -545,26 +449,19 @@ func (h *CTEMCycleHandler) Close(w http.ResponseWriter, r *http.Request) {
 		}
 		// Advisory mode: log so operators can see the gap without being blocked.
 		h.logger.Warn("cycle close: coverage SLO below threshold (advisory, not enforced)",
-			"cycle_id", logger.SanitizeValue(id), "tenant_id", tenantID, "breach", sloErr.Error())
+			"cycle_id", id, "tenant_id", tenantID, "breach", sloErr.Error())
 	}
 
-	row := h.db.QueryRowContext(r.Context(),
-		`UPDATE ctem_cycles
-		    SET status = 'closed', closed_by = $3, closed_at = NOW(), updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2 AND status = 'review'
-		 RETURNING `+ctemCycleColumns,
-		tenantID, id, userID,
-	)
-	c, err := h.scanCycle(row)
+	var closedBy *shared.ID
+	if uid, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
+		closedBy = &uid
+	}
+	rec, err := h.repo.Close(r.Context(), tid, cid, closedBy)
 	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.BadRequest("cycle not found or not in review status").WriteJSON(w)
-			return
-		}
-		h.logger.Error("ctem cycle close", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		h.writeStatusErr(w, err, notReview)
 		return
 	}
+	c := h.cycleResponse(rec)
 	// Best-effort: compute & persist the cycle metrics now that the
 	// window [activated_at, closed_at] is final, and judge each charter
 	// success criterion against them. Never block the close on a metrics
@@ -586,36 +483,22 @@ func (h *CTEMCycleHandler) Close(w http.ResponseWriter, r *http.Request) {
 // `scope_refinement_notes` key, set via jsonb_set so the rest of the charter is
 // untouched.
 func (h *CTEMCycleHandler) UpdateScopeRefinement(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
 	var req UpdateScopeRefinementRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
-
-	row := h.db.QueryRowContext(r.Context(),
-		`UPDATE ctem_cycles
-		    SET charter = jsonb_set(CASE WHEN jsonb_typeof(charter) = 'object' THEN charter ELSE '{}'::jsonb END,
-		                            '{scope_refinement_notes}', to_jsonb($3::text), true),
-		        updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2 AND status IN ('review', 'closed')
-		 RETURNING `+ctemCycleColumns,
-		tenantID, id, req.ScopeRefinementNotes,
-	)
-	c, err := h.scanCycle(row)
-	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.BadRequest("cycle not found or not in review/closed status").WriteJSON(w)
-			return
-		}
-		h.logger.Error("ctem cycle scope refinement", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	const notReviewOrClosed = "cycle not found or not in review/closed status"
+	tid, id, ok := h.tenantAndCycle(w, r, notInStatus(notReviewOrClosed))
+	if !ok {
 		return
 	}
-
-	writeJSON(w, http.StatusOK, h.withVisibleEvaluation(r.Context(), tenantID, c))
+	rec, err := h.repo.SetScopeRefinementNotes(r.Context(), tid, id, req.ScopeRefinementNotes)
+	if err != nil {
+		h.writeStatusErr(w, err, notReviewOrClosed)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.withVisibleEvaluation(r.Context(), tid.String(), h.cycleResponse(rec)))
 }
 
 // computeValidationCoverage is the cycle window's validation coverage: the
@@ -630,7 +513,11 @@ func (h *CTEMCycleHandler) computeValidationCoverage(
 	if h.coverageQuery != nil {
 		return h.coverageQuery(ctx, tenantID, startDate, endDate)
 	}
-	return postgres.ValidationCoverageByPriority(ctx, h.db, tenantID, startDate, endDate, nil)
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return validation.ValidationCoverage{}, err
+	}
+	return h.repo.ValidationCoverage(ctx, tid, startDate, endDate)
 }
 
 // GetScope retrieves the scope snapshot for a cycle, with each asset's name,
@@ -645,52 +532,23 @@ func (h *CTEMCycleHandler) computeValidationCoverage(
 // @Failure      500  {object}  apierror.Error
 // @Router       /ctem-cycles/{id}/scope [get]
 func (h *CTEMCycleHandler) GetScope(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
-	if !h.cycleBelongsToTenant(r.Context(), w, tenantID, id) {
+	tid, id, ok := h.tenantAndOwnCycle(w, r)
+	if !ok {
 		return
 	}
-
-	// The cycle join repeats the tenant check in the query itself. Assets are
-	// LEFT JOINed: a snapshot row outlives a deleted asset (no FK), and then
-	// the name, type and criticality come back empty.
-	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT s.id, s.asset_id, s.scope_target_id, s.included_at,
-		        COALESCE(a.name, ''), COALESCE(a.asset_type, ''), COALESCE(a.criticality, '')
-		   FROM ctem_cycle_scope_snapshots s
-		   JOIN ctem_cycles c ON c.id = s.cycle_id AND c.tenant_id = $2
-		   LEFT JOIN assets a ON a.id = s.asset_id AND a.tenant_id = $2
-		  WHERE s.cycle_id = $1
-		  ORDER BY s.included_at, s.id`,
-		id, tenantID,
-	)
+	entries, err := h.repo.ListScope(r.Context(), tid, id)
 	if err != nil {
-		h.logger.Error("ctem cycle get scope", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
-	defer rows.Close() //nolint:errcheck
-
-	items := make([]CTEMScopeSnapshotResponse, 0)
-	for rows.Next() {
-		var s CTEMScopeSnapshotResponse
-		var scopeTargetID sql.NullString
-		if err := rows.Scan(&s.ID, &s.AssetID, &scopeTargetID, &s.IncludedAt,
-			&s.AssetName, &s.AssetType, &s.AssetCriticality); err != nil {
-			h.logger.Error("ctem cycle scope scan", "error", err)
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
-		s.ScopeTargetID = scopeTargetID.String
-		items = append(items, s)
+	items := make([]CTEMScopeSnapshotResponse, 0, len(entries))
+	for _, s := range entries {
+		items = append(items, CTEMScopeSnapshotResponse{
+			ID: s.ID, AssetID: s.AssetID, ScopeTargetID: s.ScopeTargetID, IncludedAt: s.IncludedAt,
+			AssetName: s.AssetName, AssetType: s.AssetType, AssetCriticality: s.AssetCriticality,
+		})
 	}
-	if err := rows.Err(); err != nil {
-		h.logger.Error("ctem cycle scope rows", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-	items, err = filterLinksInScope(r, h.dataScope, tenantID, items, func(s CTEMScopeSnapshotResponse) string { return s.AssetID })
+	items, err = filterLinksInScope(r, h.dataScope, tid.String(), items, func(s CTEMScopeSnapshotResponse) string { return s.AssetID })
 	if err != nil {
 		h.logger.Error("ctem cycle scope data scope", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
@@ -702,9 +560,6 @@ func (h *CTEMCycleHandler) GetScope(w http.ResponseWriter, r *http.Request) {
 
 // LinkProfile links an attacker profile to a cycle.
 func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
 	var req struct {
 		ProfileIDs []string `json:"profile_ids"`
 	}
@@ -715,33 +570,23 @@ func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
 	if !requestIDs(w, "profile_ids", &req.ProfileIDs, maxSettingRequestIDs) {
 		return
 	}
-
-	if !h.cycleBelongsToTenant(r.Context(), w, tenantID, id) {
+	tid, id, ok := h.tenantAndOwnCycle(w, r)
+	if !ok {
 		return
 	}
 
 	// Link only profiles that belong to the same tenant. A malformed id is
 	// skipped like a foreign one instead of failing the uuid cast with a 500.
 	// All ids go in one statement: either every link is written or none is.
-	profileIDs := make([]string, 0, len(req.ProfileIDs))
+	profileIDs := make([]shared.ID, 0, len(req.ProfileIDs))
 	for _, profileID := range req.ProfileIDs {
-		if _, err := uuid.Parse(profileID); err == nil {
-			profileIDs = append(profileIDs, profileID)
+		if pid, err := shared.IDFromString(profileID); err == nil {
+			profileIDs = append(profileIDs, pid)
 		}
 	}
-	if len(profileIDs) > 0 {
-		if _, err := h.db.ExecContext(r.Context(),
-			`INSERT INTO ctem_cycle_attacker_profiles (cycle_id, profile_id)
-			 SELECT $1, p.id FROM attacker_profiles p
-			 WHERE p.id = ANY($2::uuid[]) AND p.tenant_id = $3
-			   AND EXISTS (SELECT 1 FROM ctem_cycles c WHERE c.id = $1 AND c.tenant_id = $3)
-			 ON CONFLICT DO NOTHING`,
-			id, pq.Array(profileIDs), tenantID,
-		); err != nil {
-			h.logger.Error("ctem cycle link profiles", "error", logger.SanitizeError(err))
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
+	if err := h.repo.LinkProfiles(r.Context(), tid, id, profileIDs); err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
@@ -761,44 +606,19 @@ func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
 // @Failure      500  {object}  apierror.Error
 // @Router       /ctem-cycles/{id}/profiles [get]
 func (h *CTEMCycleHandler) ListProfiles(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-	if !h.cycleBelongsToTenant(r.Context(), w, tenantID, id) {
+	tid, id, ok := h.tenantAndOwnCycle(w, r)
+	if !ok {
 		return
 	}
-
-	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT ap.id, ap.name, ap.profile_type, ap.description, ap.capabilities, ap.assumptions,
-		        ap.is_default, ap.created_by, ap.created_at, ap.updated_at
-		   FROM ctem_cycle_attacker_profiles cap
-		   JOIN attacker_profiles ap ON ap.id = cap.profile_id AND ap.tenant_id = $2
-		  WHERE cap.cycle_id = $1
-		  ORDER BY ap.is_default DESC, ap.name`,
-		id, tenantID,
-	)
+	records, err := h.repo.ListProfiles(r.Context(), tid, id)
 	if err != nil {
-		h.logger.Error("ctem cycle list profiles", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
-	defer rows.Close() //nolint:errcheck
-
-	items := make([]AttackerProfileResponse, 0)
-	for rows.Next() {
-		rec, err := postgres.ScanAttackerProfile(rows)
-		if err != nil {
-			h.logger.Error("ctem cycle profile scan", "error", err)
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
+	items := make([]AttackerProfileResponse, 0, len(records))
+	for _, rec := range records {
 		items = append(items, attackerProfileResponse(rec))
 	}
-	if err := rows.Err(); err != nil {
-		h.logger.Error("ctem cycle profile rows", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-
 	writeJSON(w, http.StatusOK, CTEMCycleProfilesResponse{Data: items})
 }
 
@@ -814,51 +634,23 @@ func (h *CTEMCycleHandler) ListProfiles(w http.ResponseWriter, r *http.Request) 
 // @Failure      500  {object}  apierror.Error
 // @Router       /ctem-cycles/{id}/profiles/{profileId} [delete]
 func (h *CTEMCycleHandler) UnlinkProfile(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-	profileID := chi.URLParam(r, "profileId")
-	if !h.cycleBelongsToTenant(r.Context(), w, tenantID, id) {
+	tid, id, ok := h.tenantAndOwnCycle(w, r)
+	if !ok {
 		return
 	}
-	if _, err := uuid.Parse(profileID); err != nil {
+	profileID, err := shared.IDFromString(chi.URLParam(r, "profileId"))
+	if err != nil {
 		apierror.NotFound("attacker profile not found").WriteJSON(w)
 		return
 	}
-
-	if _, err := h.db.ExecContext(r.Context(),
-		`DELETE FROM ctem_cycle_attacker_profiles
-		  WHERE cycle_id = $1 AND profile_id = $2`,
-		id, profileID,
-	); err != nil {
-		h.logger.Error("ctem cycle unlink profile", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	// The repository's delete reaches the link only through a cycle of
+	// this tenant, whatever the check above said.
+	if err := h.repo.UnlinkProfile(r.Context(), tid, id, profileID); err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// cycleBelongsToTenant writes 404 and returns false unless the cycle exists
-// in the tenant. A malformed id is a 404, not a database error.
-func (h *CTEMCycleHandler) cycleBelongsToTenant(ctx context.Context, w http.ResponseWriter, tenantID, id string) bool {
-	if _, err := uuid.Parse(id); err != nil {
-		apierror.NotFound("cycle not found").WriteJSON(w)
-		return false
-	}
-	var exists bool
-	if err := h.db.QueryRowContext(ctx,
-		"SELECT EXISTS(SELECT 1 FROM ctem_cycles WHERE tenant_id = $1 AND id = $2)",
-		tenantID, id,
-	).Scan(&exists); err != nil {
-		h.logger.Error("ctem cycle lookup", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return false
-	}
-	if !exists {
-		apierror.NotFound("cycle not found").WriteJSON(w)
-		return false
-	}
-	return true
 }
 
 // CTEMCycleProfilesResponse is the body of GET /ctem-cycles/{id}/profiles.
@@ -868,82 +660,89 @@ type CTEMCycleProfilesResponse struct {
 
 // ─── Internal Helpers ───
 
-// transitionStatus performs a state transition on a cycle.
-func (h *CTEMCycleHandler) transitionStatus(
-	r *http.Request,
-	w http.ResponseWriter,
-	tenantID, id, fromStatus, toStatus string,
-) (CTEMCycleResponse, error) {
-	row := h.db.QueryRowContext(r.Context(),
-		`UPDATE ctem_cycles
-		    SET status = $4, updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2 AND status = $3
-		 RETURNING `+ctemCycleColumns,
-		tenantID, id, fromStatus, toStatus,
-	)
+// cycleResource names a cycle in a 404 ("cycle not found").
+const cycleResource = "cycle"
 
-	c, err := h.scanCycle(row)
+// cycleNotFound writes the 404 for a cycle id that is malformed or unknown.
+func cycleNotFound(w http.ResponseWriter) {
+	apierror.NotFound(cycleResource).WriteJSON(w)
+}
+
+// notInStatus writes the 400 a state change answers for a cycle that is
+// missing or not in the status it needs; a malformed id gets the same.
+func notInStatus(msg string) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) { apierror.BadRequest(msg).WriteJSON(w) }
+}
+
+// writeStatusErr answers a state change: a missing cycle (or one not in
+// the needed status) is the 400 msg, anything else goes through the shared
+// error mapping.
+func (h *CTEMCycleHandler) writeStatusErr(w http.ResponseWriter, err error, msg string) {
+	if errors.Is(err, shared.ErrNotFound) {
+		apierror.BadRequest(msg).WriteJSON(w)
+		return
+	}
+	apierror.WriteServiceError(w, h.logger, err, cycleResource)
+}
+
+// tenant parses the authenticated tenant. A malformed one is unexpected at
+// this layer and answers 500.
+func (h *CTEMCycleHandler) tenant(w http.ResponseWriter, r *http.Request) (shared.ID, bool) {
+	tid, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
 	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.BadRequest("cycle not found or not in " + fromStatus + " status").WriteJSON(w)
-			return c, err
-		}
-		h.logger.Error("ctem cycle transition", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
-		return c, err
+		return shared.ID{}, false
 	}
-
-	return c, nil
+	return tid, true
 }
 
-// ctemCycleColumns is the column list every cycle read/RETURNING uses; it
-// must stay in step with the Scan order in scanCycle.
-const ctemCycleColumns = `id, name, status, start_date, end_date, charter,
-	closed_by, closed_at, created_by, created_at, updated_at, charter_evaluation, description`
-
-// rowScanner abstracts *sql.Row and *sql.Rows for shared scan logic.
-type ctemRowScanner interface {
-	Scan(dest ...any) error
-}
-
-// scanCycle scans a cycle row into a response struct.
-func (h *CTEMCycleHandler) scanCycle(scanner ctemRowScanner) (CTEMCycleResponse, error) {
-	var c CTEMCycleResponse
-	var startDate, endDate sql.NullString
-	var closedBy sql.NullString
-	var closedAt sql.NullTime
-	var charter, evaluation []byte
-
-	err := scanner.Scan(
-		&c.ID, &c.Name, &c.Status, &startDate, &endDate, &charter,
-		&closedBy, &closedAt, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt,
-		&evaluation, &c.Description,
-	)
+// tenantAndCycle parses the tenant and the cycle id in the path; a
+// malformed cycle id is answered by bad, like an unknown one.
+func (h *CTEMCycleHandler) tenantAndCycle(w http.ResponseWriter, r *http.Request, bad func(http.ResponseWriter)) (shared.ID, shared.ID, bool) {
+	tid, ok := h.tenant(w, r)
+	if !ok {
+		return shared.ID{}, shared.ID{}, false
+	}
+	id, err := shared.IDFromString(chi.URLParam(r, "id"))
 	if err != nil {
-		return c, err
+		bad(w)
+		return shared.ID{}, shared.ID{}, false
 	}
-	if len(evaluation) > 0 {
-		var ev ctemcycle.CharterEvaluation
-		if jerr := json.Unmarshal(evaluation, &ev); jerr == nil {
-			c.CharterEvaluation = &ev
-		} else {
-			h.logger.Warn("ctem cycle: undecodable charter_evaluation", "cycle_id", sanitizeLogField(c.ID), "error", jerr)
-		}
-	}
-	c.StartDate = startDate.String
-	c.EndDate = endDate.String
-	c.ClosedBy = closedBy.String
-	if closedAt.Valid {
-		c.ClosedAt = &closedAt.Time
-	}
-	if charter != nil {
-		_ = json.Unmarshal(charter, &c.Charter)
-	}
-	if c.Charter == nil {
-		c.Charter = map[string]any{}
-	}
+	return tid, id, true
+}
 
-	return c, nil
+// tenantAndOwnCycle is tenantAndCycle for the child resources of a cycle:
+// it also writes 404 and returns false unless the cycle exists in the
+// tenant. The repository's child statements carry the tenant themselves;
+// this check gives an unknown cycle its 404.
+func (h *CTEMCycleHandler) tenantAndOwnCycle(w http.ResponseWriter, r *http.Request) (shared.ID, shared.ID, bool) {
+	tid, id, ok := h.tenantAndCycle(w, r, cycleNotFound)
+	if !ok {
+		return tid, id, false
+	}
+	exists, err := h.repo.Exists(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
+		return tid, id, false
+	}
+	if !exists {
+		cycleNotFound(w)
+		return tid, id, false
+	}
+	return tid, id, true
+}
+
+// cycleResponse is the API shape of a stored cycle.
+func (h *CTEMCycleHandler) cycleResponse(rec ctemcycle.Record) CTEMCycleResponse {
+	if rec.EvaluationUndecodable {
+		h.logger.Warn("ctem cycle: undecodable charter_evaluation", "cycle_id", sanitizeLogField(rec.ID))
+	}
+	return CTEMCycleResponse{
+		ID: rec.ID, Name: rec.Name, Description: rec.Description, Status: rec.Status,
+		StartDate: rec.StartDate, EndDate: rec.EndDate, Charter: rec.Charter,
+		ClosedBy: rec.ClosedBy, ClosedAt: rec.ClosedAt, CreatedBy: rec.CreatedBy,
+		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt, CharterEvaluation: rec.CharterEvaluation,
+	}
 }
 
 // CodeCoverageCheckFailed: a close was refused because the validation
