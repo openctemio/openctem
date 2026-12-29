@@ -43,8 +43,10 @@ These steps follow what the server does. They have not been tried with a particu
 
 ## In a job without a person
 
-1. **Make a key** under this answer. The dialog says how many assets the key will see. For a job that must outlive your membership,
-   make the key for a service account.
+1. **Make a key** under this answer. The dialog says how many assets the key will see. The key of a service account
+   works only while the person responsible for the account, who created it, may use AI. When they have left, somebody who may use
+   AI makes a new service account and key. The key also stops when the person who made the key leaves or may no longer manage
+   service accounts; make a new key then.
 2. **Keep the key in the secret store** of the job, as `OPENCTEM_KEY`. Never write it into source code or a prompt.
 3. **Try it:**
 

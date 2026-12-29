@@ -112,8 +112,8 @@ func (w *world) seedPlatformAdmin(t *testing.T) {
 
 // TestAuthz runs the passes in an order that keeps the seeded world usable:
 // reads, then the scenario tests (which change roles and memberships of
-// their own throw-away accounts), then writes with fresh ids, then writes
-// with the other organization's ids.
+// their own throw-away accounts), then the routes that need AI while nobody
+// may use it, then, with everybody on that list, the writes.
 func TestAuthz(t *testing.T) {
 	w := getWorld(t)
 	routes := loadRoutes(t)
@@ -146,6 +146,13 @@ func TestAuthz(t *testing.T) {
 		failOnMismatches(t, m.results)
 	})
 	t.Run("scenarios", func(t *testing.T) { w.scenarios(t) })
+	t.Run("ai-gate", func(t *testing.T) {
+		m := newRun()
+		w.proveAIGate(t, routes, m)
+		writeReport(t, "ai-gate", m.results)
+		failOnMismatches(t, m.results)
+	})
+	t.Run("ai-list", w.useAI)
 	t.Run("writes", func(t *testing.T) {
 		m := newRun()
 		m.run(t, routes, append([]*principal(nil), w.order...), true)
