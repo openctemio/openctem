@@ -1,6 +1,6 @@
 # Connecting an AI application to an installation inside a network
 
-- Status: Agreed; the first pull request (R1 to R8, R17, R20, R21) is built
+- Status: Agreed; the first pull request (R1 to R8, R17, R20 to R22) is built
 - Design: [mcp-authorization.md](../architecture/mcp-authorization.md), [RFC-062](../rfcs/RFC-062-mcp-authorization.md) §5
 
 Read against v0.38.0.
@@ -81,6 +81,10 @@ anybody tries.
 - **R15.** **Test connection** also compares the published address with the one in use, and opens the matching entry of
   "It does not connect?". That list gains: the certificate is not trusted, the application calls from the internet, the
   description could not be read.
+
+- **R22.** The command for Claude Code names what it asks for: `mcp:read` and `mcp:work`. Claude Code otherwise asks for the
+  advertised scopes, which only read, and a tool whose scope is missing is not listed, so nothing would ever ask for more.
+  `mcp:write` is not asked for. The person decides on the consent page, and the organization's policy still limits it.
 
 **Keeping the copies true**
 
@@ -208,6 +212,7 @@ anybody tries.
 | R7 | `web/src/features/mcp-oauth/__tests__/consent-view.test.tsx` |
 | R20, scenarios 17 and 18 | `internal/app/mcpoauth/cimd_proxy_test.go`; that the proxy is then asked by name, `pkg/httpsec/egress_test.go` |
 | R9 to R15, scenarios 13 to 16 | web tests of the Connect tab (planned with pull request 2), `mcp_settings_device_test.go` |
+| R22 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`; by hand with Claude Code 2.1.358: both given, and reading only where the organization allows no more |
 | R16 | a script test (planned with pull request 3) |
 | Scenario 1 by hand | Done on 29 December 2026 with Claude Code 2.1.358, `https` and an own certificate authority. Outbound traffic refused: the consent page after 0.5 s. No answer to the look-up or to the connection: 2.5 s at the first sign-in, 0.6 s at the second, with a stored and with a shipped copy. An unknown application is refused after 5 s |
 
@@ -215,7 +220,7 @@ anybody tries.
 
 | # | Content | Size | Needs |
 |---|---|---|---|
-| 1 | Shipped copies, order of sources, time limits, audit field (R1 to R8, R17, R20, R21) | M, about 450 lines with tests | none |
+| 1 | Shipped copies, order of sources, time limits, audit field (R1 to R8, R17, R20 to R22) | M, about 450 lines with tests | none |
 | 2 | Status fields, address, certificate, where an application calls from, test and list (R9 to R15) | M, about 500 | picture agreed |
 | 3 | Weekly comparison (R16) | S, about 100 | 1 |
 | 4 | User guide and operator guide (R18, R19), after the trial by hand | S | 1, 2 |
