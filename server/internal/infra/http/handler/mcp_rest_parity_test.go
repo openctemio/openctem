@@ -147,7 +147,7 @@ func newFullMCP() *MCPHandler {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
 	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)

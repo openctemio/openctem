@@ -202,7 +202,7 @@ func checkSkillFormat(s skillSource) []string {
 // skillToolServer is a server with every tool of the registry.
 func skillToolServer() *MCPHandler {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")

@@ -146,7 +146,7 @@ func TestMCPToolsListStatic(t *testing.T) {
 	list := func(tenant string, fr *fakeFindingReader) string {
 		h := newTestMCPWithPentest(fr, &fakePentestReader{})
 		h.ListEveryTool()
-		h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+		h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 		out := wtRequest(t, h, true, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		b, _ := json.Marshal(out["result"])
 		_ = tenant
