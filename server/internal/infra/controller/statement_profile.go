@@ -69,6 +69,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"AccessRequestRetentionController":    SQLBatched,
 	"AssistantRetentionController":        SQLBatched,
 	"SignupEventRetentionController":      SQLBatched,
+	"RefusedSignInRetentionController":    SQLBatched,
 	"DataExpirationController":            SQLBatched,
 	"PurgeController":                     SQLBatched,
 	"AssetPurgeController":                SQLBatched,
