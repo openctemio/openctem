@@ -300,7 +300,7 @@ export default function AdminApprovalsPage() {
                     <ListCount
                       total={data?.data?.length ?? 0}
                       loading={!data}
-                      failed={!!error && 'said-below'}
+                      failed={false}
                       label={t(
                         'admin.approvals.total',
                         '{count, plural, one {# request} other {# requests}}',

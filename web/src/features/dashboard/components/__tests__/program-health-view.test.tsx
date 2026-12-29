@@ -8,6 +8,7 @@ let rest: Hook
 let mttrHook: Hook | undefined
 let qualityHook: Hook | undefined
 let trendHook: Hook | undefined
+let validationHook: Hook | undefined
 const executiveSpy = vi.fn()
 
 vi.mock('../../hooks/use-ctem-dashboard', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../hooks/use-ctem-dashboard', () => ({
   useMttrAnalytics: () => mttrHook ?? rest,
   useDataQuality: () => qualityHook ?? rest,
   useRiskTrend: () => trendHook ?? rest,
-  useValidationCoverage: () => rest,
+  useValidationCoverage: () => validationHook ?? rest,
 }))
 vi.mock('../program-metrics-section', () => ({ ProgramMetricsSection: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -38,6 +39,7 @@ describe('ProgramHealthView', () => {
     mttrHook = undefined
     qualityHook = undefined
     trendHook = undefined
+    validationHook = undefined
   })
 
   it('sends the selected period (default 90 days) to the executive summary', () => {
@@ -52,6 +54,39 @@ describe('ProgramHealthView', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
     expect(screen.queryByText(/no program data yet/i)).toBeNull()
+  })
+
+  it('nothing validated yet is not measured, with the reason, and never 0%', () => {
+    summary = { ...idle, data }
+    validationHook = { ...idle, data: { downgrade_validated: 0, downgrade_pct: 0 } }
+    render(<ProgramHealthView />)
+    const reason = screen.getByText('No finding was validated yet')
+    const tile = reason.closest('[data-state="not-measured"]')
+    expect(tile).toHaveTextContent('Not measured')
+    expect(tile).not.toHaveTextContent('0%')
+  })
+
+  it('an organization without findings has no trend and no re-open rate', () => {
+    summary = {
+      ...idle,
+      data: {
+        p0_open: 0,
+        p0_resolved_period: 0,
+        findings_total: 0,
+        findings_resolved_period: 0,
+        findings_new_period: 0,
+        open_change: 0,
+        sla_compliance_pct: null,
+        regression_count: 0,
+        regression_rate_pct: null,
+      },
+    }
+    qualityHook = { ...idle, data: { asset_ownership_pct: null, total_assets: 0 } }
+    render(<ProgramHealthView />)
+    expect(screen.queryByText('No change in open findings')).toBeNull()
+    expect(screen.queryByText('0%')).toBeNull()
+    expect(screen.queryByText('Off track')).toBeNull()
+    expect(screen.getAllByText('Not measured').length).toBeGreaterThan(1)
   })
 
   it('does not print the internal provenance lines', () => {
