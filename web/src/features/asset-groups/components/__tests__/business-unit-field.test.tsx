@@ -9,7 +9,11 @@ vi.mock('@/lib/permissions', async (original) => ({
   useHasPermission: (permission: string) => allowed && permission === 'ctem:priority_rules:write',
 }))
 vi.mock('@/features/business-units/api/use-business-units', () => ({
-  useBusinessUnits: () => ({ data: { data: [{ name: 'Retail' }] }, isLoading: false, error: null }),
+  useBusinessUnitNames: () => ({
+    data: { data: [{ name: 'Retail' }] },
+    isLoading: false,
+    error: null,
+  }),
 }))
 
 describe('the business unit of a group', () => {
