@@ -89,7 +89,9 @@ func (r *IdentityProviderRepository) GetByTenantAndProvider(ctx context.Context,
 	return r.scanIP(row)
 }
 
-// Update saves ip. It refuses with ErrLastConnection to stop the last working
+// Update saves ip. A connection that the change does not turn on or off
+// (ActiveChanged) stays as it is stored, and ip then says so: it may have been
+// turned off since ip was read. It refuses with ErrLastConnection to stop the last working
 // connection while the organization requires single sign-on.
 func (r *IdentityProviderRepository) Update(ctx context.Context, ip *identityprovider.IdentityProvider) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
@@ -110,32 +112,31 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 		UPDATE tenant_identity_providers SET
 			display_name = $2, client_id = $3, client_secret_encrypted = $4,
 			issuer_url = $5, tenant_identifier = $6, scopes = $7, allowed_domains = $8,
-			auto_provision = $9, default_role = $10, is_active = $11, metadata = $12,
+			auto_provision = $9, default_role = $10,
+			is_active = CASE WHEN $15::boolean THEN $11 ELSE is_active END, metadata = $12,
 			client_secret_expires_on = $14,
 			client_secret_notice_days = CASE
 				WHEN client_secret_encrypted IS DISTINCT FROM $4 OR client_secret_expires_on IS DISTINCT FROM $14::date THEN NULL
 				ELSE client_secret_notice_days END
 		WHERE id = $1 AND tenant_id = $13
+		RETURNING COALESCE(is_active, false)
 	`
 
-	result, err := exec.ExecContext(ctx, query,
+	var active bool
+	err = exec.QueryRowContext(ctx, query,
 		ip.ID(), ip.DisplayName(), ip.ClientID(), ip.ClientSecretEncrypted(),
 		nullString(ip.IssuerURL()), nullString(ip.TenantIdentifier()),
 		pq.Array(ip.Scopes()), pq.Array(ip.AllowedDomains()),
 		ip.AutoProvision(), ip.DefaultRole(), ip.IsActive(),
-		metadataJSON, ip.TenantID(), ip.ClientSecretExpiresOn(),
-	)
+		metadataJSON, ip.TenantID(), ip.ClientSecretExpiresOn(), ip.ActiveChanged(),
+	).Scan(&active)
+	if errors.Is(err, sql.ErrNoRows) {
+		return identityprovider.ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("update identity provider: %w", err)
 	}
-
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("get rows affected: %w", err)
-	}
-	if rows == 0 {
-		return identityprovider.ErrNotFound
-	}
+	ip.RestoreActive(active)
 	return nil
 }
 

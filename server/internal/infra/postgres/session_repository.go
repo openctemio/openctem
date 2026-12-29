@@ -30,14 +30,22 @@ func NewSessionRepository(db *sql.DB) *SessionRepository {
 // Create creates a new session. A session that names the sign-in connection it
 // came through is written only while that connection is on, or refused with
 // session.ErrConnectionOff: turning the connection off at the same moment
-// either ends the session or prevents it.
+// either ends the session or prevents it. A session that continues another ends that
+// one (endContinued).
 func (r *SessionRepository) Create(ctx context.Context, s *session.Session) error {
-	if s.IDPConnectionID().IsZero() {
+	if s.IDPConnectionID().IsZero() && s.Continues().IsZero() {
 		return insertSession(ctx, r.db, s)
 	}
 	return (&DB{DB: r.db}).Transaction(ctx, func(tx *sql.Tx) error {
-		if err := holdConnectionOn(ctx, tx, s); err != nil {
-			return err
+		if !s.Continues().IsZero() {
+			if err := endContinued(ctx, tx, s); err != nil {
+				return err
+			}
+		}
+		if !s.IDPConnectionID().IsZero() {
+			if err := holdConnectionOn(ctx, tx, s); err != nil {
+				return err
+			}
 		}
 		return insertSession(ctx, tx, s)
 	})
@@ -105,9 +113,11 @@ func (r *SessionRepository) GetByAccessTokenHash(ctx context.Context, hash strin
 	return r.scanSession(row)
 }
 
-// GetActiveByUserID retrieves all active sessions for a user.
+// GetActiveByUserID retrieves all active sessions for a user, and those that only
+// the lock of an organization ended (sessionCheckedColumns): they may still have an
+// access token to cut off, and say themselves that they are over.
 func (r *SessionRepository) GetActiveByUserID(ctx context.Context, userID shared.ID) ([]*session.Session, error) {
-	query := `SELECT ` + sessionColumns + ` FROM sessions
+	query := `SELECT ` + sessionCheckedColumns + ` FROM sessions
 		WHERE user_id = $1 AND status = 'active' AND expires_at > NOW()
 		ORDER BY last_activity_at DESC`
 
@@ -430,12 +440,13 @@ type sessionScanFields struct {
 
 // MarkStepUp records that userID re-authenticated at `at` inside sessionID
 // (step-up, docs/architecture/step-up-reauth.md). Only an active, unexpired
-// session that belongs to userID is marked; false means there was none.
+// session that belongs to userID is marked; false means there was none. One that is
+// over because its organization is locked is none, here and below.
 // Sessions are not tenant-scoped: the session id and its owner are the key.
 func (r *SessionRepository) MarkStepUp(ctx context.Context, sessionID, userID shared.ID, at time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE sessions SET step_up_at = $3, updated_at = NOW()
-		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW()`,
+		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW() AND NOT (`+outlivedConnectionSQL+`)`,
 		sessionID.String(), userID.String(), at)
 	if err != nil {
 		return false, err
@@ -464,7 +475,7 @@ const recentAuthExpr = `CASE
 func (r *SessionRepository) SpendRecentAuth(ctx context.Context, sessionID, userID shared.ID, notBefore time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE sessions SET step_up_spent_at = `+recentAuthExpr+`
-		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW()
+		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW() AND NOT (`+outlivedConnectionSQL+`)
 			AND `+recentAuthExpr+` >= $3
 			AND (step_up_spent_at IS NULL OR step_up_spent_at < `+recentAuthExpr+`)`,
 		sessionID.String(), userID.String(), notBefore)
@@ -491,7 +502,7 @@ func (r *SessionRepository) RecentAuthAt(ctx context.Context, sessionID, userID 
 	err := r.db.QueryRowContext(ctx, `
 		SELECT `+recentAuthExpr+`
 		FROM sessions
-		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW()`,
+		WHERE id = $1 AND user_id = $2 AND status = 'active' AND expires_at > NOW() AND NOT (`+outlivedConnectionSQL+`)`,
 		sessionID.String(), userID.String()).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, session.ErrSessionNotFound

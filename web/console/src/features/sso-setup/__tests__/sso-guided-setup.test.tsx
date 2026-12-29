@@ -34,6 +34,7 @@ vi.mock('@console/features/sso-lock/api/use-sign-in-lock', () => ({
   useTurnOffPreview: () => ({ data: undefined }),
   turnOffConnection: vi.fn(),
   unlockSignIn: vi.fn(),
+  lockSignIn: vi.fn(),
 }))
 vi.mock('@console/features/saml/api/use-saml-config', () => ({
   useSamlConfig: () => ({ data: state.saml, error: undefined, isLoading: false, mutate: vi.fn() }),

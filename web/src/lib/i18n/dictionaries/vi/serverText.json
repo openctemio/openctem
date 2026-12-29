@@ -717,6 +717,7 @@
   "serverText.sso.change_pending.title": "Một thay đổi SSO đang chờ bạn phê duyệt",
   "serverText.sso.connection.added": "đã thêm {target}",
   "serverText.sso.connection.changed": "đã thay đổi {target}",
+  "serverText.sso.connection.locked": "đã khóa các kết nối đăng nhập. Lý do: {reason}",
   "serverText.sso.connection.member": "một thành viên của tổ chức",
   "serverText.sso.connection.removed": "đã gỡ {target}",
   "serverText.sso.connection.saml": "kết nối SAML",

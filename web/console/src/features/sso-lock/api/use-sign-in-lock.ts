@@ -34,15 +34,24 @@ export interface SignInLock {
   at?: string
   reason?: string
   by?: string
+  /** Connections that are on although they were off when it was locked. */
+  turned_on_since?: { provider: string; name?: string }[]
 }
 
 const turnOffPath = (tenantId: string, connectionId: string) =>
   `/tenants/${encodeURIComponent(tenantId)}/sso/connections/${encodeURIComponent(connectionId)}/turn-off`
 
-/** What turning the connection off would do now; `stopRequiring` counts passwords as a way in. */
-export function useTurnOffPreview(tenantId: string, connectionId: string, stopRequiring: boolean) {
+/**
+ * What turning the connection off would do now, with the choices of the dialog:
+ * `stopRequiring` counts passwords as a way in, `locked` ends more sessions.
+ */
+export function useTurnOffPreview(
+  tenantId: string,
+  connectionId: string,
+  { stopRequiring, locked }: { stopRequiring: boolean; locked: boolean }
+) {
   return useSWR<TurnOffResult>(
-    `${turnOffPath(tenantId, connectionId)}${stopRequiring ? '?stop_requiring=true' : ''}`,
+    `${turnOffPath(tenantId, connectionId)}?stop_requiring=${stopRequiring}&locked=${locked}`,
     adminFetcher,
     { keepPreviousData: true, revalidateOnFocus: false }
   )
@@ -68,9 +77,21 @@ export function turnOffConnection(
   })
 }
 
-export function unlockSignIn(tenantId: string, reason: string, totpCode?: string) {
+/** Locks an organization that has no connection that is on. */
+export function lockSignIn(tenantId: string, input: { reason: string; totpCode?: string }) {
+  return adminFetch<{ signed_out: number }>(`/tenants/${encodeURIComponent(tenantId)}/sso/lock`, {
+    method: 'POST',
+    body: { reason: input.reason, totp_code: input.totpCode },
+  })
+}
+
+/** `lockedAt` is the `at` of the lock the person read; a later one stays. */
+export function unlockSignIn(
+  tenantId: string,
+  input: { reason: string; lockedAt?: string; totpCode?: string }
+) {
   return adminFetch<SignInLock>(`/tenants/${encodeURIComponent(tenantId)}/sso/unlock`, {
     method: 'POST',
-    body: { reason, totp_code: totpCode },
+    body: { reason: input.reason, locked_at: input.lockedAt, totp_code: input.totpCode },
   })
 }

@@ -255,6 +255,7 @@
 /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id} GET none: platform
 /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id} PUT none: platform
 /api/v1/admin/tenants/{tenantId}/sso/lock GET none: platform
+/api/v1/admin/tenants/{tenantId}/sso/lock POST none: platform
 /api/v1/admin/tenants/{tenantId}/sso/saml DELETE none: platform
 /api/v1/admin/tenants/{tenantId}/sso/saml GET none: platform
 /api/v1/admin/tenants/{tenantId}/sso/saml PUT none: platform

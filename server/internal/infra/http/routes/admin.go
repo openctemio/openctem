@@ -698,6 +698,7 @@ func registerAdminRoutes(
 			// both audit logs.
 			if h.AdminSignInLock != nil {
 				r.GET("/{tenantId}/sso/lock", h.AdminSignInLock.GetLock, read...)
+				r.POST("/{tenantId}/sso/lock", h.AdminSignInLock.LockSetup, freshStepUp("organization.sso_lock"), scope)
 				r.POST("/{tenantId}/sso/unlock", h.AdminSignInLock.Unlock, freshStepUp("organization.sso_unlock"), scope)
 				r.GET("/{tenantId}/sso/connections/{connection_id}/turn-off", h.AdminSignInLock.PreviewTurnOff, read...)
 				r.POST("/{tenantId}/sso/connections/{connection_id}/turn-off", h.AdminSignInLock.TurnOff, freshStepUp("organization.sso_turn_off"), scope)

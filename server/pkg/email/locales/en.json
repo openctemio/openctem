@@ -163,7 +163,8 @@
   "aiCheck.button": "Open the check",
   "notice.ssoConnection.stopped": "The sign-in connection {0} was turned off.",
   "notice.ssoConnection.stopped_locked": "The sign-in connection {0} was turned off. Nobody in the organization can add or turn on a connection until the platform administrator unlocks it.",
-  "notice.ssoConnection.unlocked": "Owners can change the sign-in connections again. Every connection that was turned off stays off until an owner turns it on.",
+  "notice.ssoConnection.locked": "The sign-in connections were locked. Nobody in the organization can add or turn on a connection until the platform administrator unlocks them.",
+  "notice.ssoConnection.unlocked": "The sign-in connections can be changed again. Every connection that was turned off stays off until it is proposed again and an owner approves.",
   "notice.ssoConnection.reason": "Reason: {0}.",
   "notice.ssoConnection.password": "You can still sign in with your email and password."
 }

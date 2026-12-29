@@ -59,7 +59,10 @@ function TurnOffDialog({
   const id = useId()
   const [locked, setLocked] = useState(true)
   const [stopRequiring, setStopRequiring] = useState(false)
-  const { data, error } = useTurnOffPreview(tenantId, connectionId, stopRequiring)
+  const { data, error } = useTurnOffPreview(tenantId, connectionId, {
+    stopRequiring,
+    locked,
+  })
   const { mutate: refreshLock } = useSignInLock(tenantId)
   const numbers = data?.numbers
   const names = { provider: label, name: organization }
@@ -77,7 +80,7 @@ function TurnOffDialog({
         <p>
           {t(
             'admin.ssoLock.what',
-            'Sessions started with this connection end now. Other sessions, API keys and AI connections keep working. Owners are told and see the reason.'
+            'Sessions started with this connection end now, and so do sessions that do not record which connection started them. With the lock, sessions of connections that are off end too. Other sessions, API keys and AI connections keep working. Owners are told and see the reason.'
           )}
         </p>
       }
@@ -142,6 +145,15 @@ function TurnOffDialog({
               'No owner can get in. After this nobody can manage {name} until you send an owner a link to set a password.',
               names
             )}
+            {data?.required && !stopRequiring && (
+              <>
+                {' '}
+                {t(
+                  'admin.ssoLock.noOwnerRequired',
+                  'Single sign-on stays required, so that owner also needs to set up two-factor first. Or choose "Stop requiring single sign-on" below.'
+                )}
+              </>
+            )}
           </AlertDescription>
         </Alert>
       )}
@@ -176,14 +188,17 @@ function TurnOffDialog({
             label={t('admin.ssoLock.keepLocked', 'Keep it locked')}
             hint={t(
               'admin.ssoLock.keepLockedHint',
-              'No owner can turn on or add a connection until you unlock it. Choose this when the directory or an owner may be taken over.'
+              'Nobody can turn on or add a connection until you unlock it. Directory provisioning pauses while locked. Choose this when the directory or an owner may be taken over.'
             )}
           />
           <Choice
             id={`${id}-open`}
             value="open"
-            label={t('admin.ssoLock.ownerMay', 'An owner may turn it on again')}
-            hint={t('admin.ssoLock.ownerMayHint', 'For a fault or a short stop.')}
+            label={t('admin.ssoLock.ownerMay', 'Do not lock')}
+            hint={t(
+              'admin.ssoLock.ownerMayHint',
+              'For a fault or a short stop. It stays off until it is proposed again and an owner approves.'
+            )}
           />
         </RadioGroup>
         {!locked && data?.locked && (

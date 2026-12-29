@@ -107,7 +107,9 @@ func (r *SAMLProviderRepository) ReserveConnectionID(ctx context.Context, tenant
 	return shared.IDFromString(idStr)
 }
 
-// Upsert inserts or replaces the tenant's SAML config (one per tenant). It
+// Upsert inserts or replaces the tenant's SAML config (one per tenant). A change that
+// leaves the connection on or off (EnabledUnchanged) keeps what is stored, and p then
+// says so: it may have been turned off since it was read. It
 // refuses with identityprovider.ErrLastConnection to stop the last working
 // connection while the organization requires single sign-on, and with
 // ssolock.ErrLocked while its sign-in is locked.
@@ -136,11 +138,12 @@ func upsertSAMLProvider(ctx context.Context, exec executor, p *samlprovider.SAML
 		    allowed_domains = EXCLUDED.allowed_domains,
 		    default_role    = EXCLUDED.default_role,
 		    auto_provision  = EXCLUDED.auto_provision,
-		    enabled         = EXCLUDED.enabled,
+		    enabled         = CASE WHEN $10::boolean THEN saml_providers.enabled ELSE EXCLUDED.enabled END,
 		    -- Any saved change ends the email rule of an older configuration:
 		    -- from then on every assertion needs a stable subject.
 		    legacy_email_match = false,
 		    updated_at      = NOW()
+		RETURNING enabled
 	`
 	// allowed_domains is NOT NULL DEFAULT '{}'; coerce a nil slice to an empty
 	// array so a config with no domain restriction saves cleanly.
@@ -148,13 +151,15 @@ func upsertSAMLProvider(ctx context.Context, exec executor, p *samlprovider.SAML
 	if domains == nil {
 		domains = []string{}
 	}
-	_, err := exec.ExecContext(ctx, q,
+	var enabled bool
+	err := exec.QueryRowContext(ctx, q,
 		p.ID().String(), p.TenantID().String(), p.IDPEntityID(), p.IDPSSOURL(), p.IDPCertificate(),
-		pq.Array(domains), p.DefaultRole(), p.AutoProvision(), p.Enabled(),
-	)
+		pq.Array(domains), p.DefaultRole(), p.AutoProvision(), p.Enabled(), p.EnabledUnchanged(),
+	).Scan(&enabled)
 	if err != nil {
 		return fmt.Errorf("upsert saml provider: %w", err)
 	}
+	p.SetEnabled(enabled)
 	return nil
 }
 

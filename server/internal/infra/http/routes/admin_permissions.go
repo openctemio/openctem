@@ -294,6 +294,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 
 	// Turning a sign-in connection off at once.
 	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 platformauthz.TenantsSSOWrite,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               platformauthz.TenantsSSOWrite,
 	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  platformauthz.TenantsRead,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": platformauthz.TenantsSSOWrite,

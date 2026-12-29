@@ -36,6 +36,9 @@ type Session struct {
 	// session: turning it off ends the session. Zero when none did, or when the
 	// session was created before it was recorded.
 	idpConnectionID shared.ID
+	// continues is the session this one replaces: storing it ends that one.
+	// Only on a new session, never stored.
+	continues shared.ID
 	// mfaEvidence: the identity provider proved a second factor for this
 	// sign-in (OIDC amr/acr, SAML AuthnContext). False when it did not say.
 	mfaEvidence bool
@@ -64,8 +67,10 @@ func (s *Session) SetOwnFactorAt(at time.Time) { s.ownFactorAt = at }
 // ContinueFederation makes s the continuation of from, the same sign-in at the
 // same identity provider: method, issuing organization and connection, the provider's session
 // for its logout, and its proof of a second factor. It is as old as from and
-// ends when from would.
+// ends when from would. Storing s ends from, and is refused with
+// ErrSessionRevoked when from ended meanwhile.
 func (s *Session) ContinueFederation(from *Session) {
+	s.continues = from.id
 	s.authMethod = from.authMethod
 	s.idpTenantID = from.idpTenantID
 	s.idpConnectionID = from.idpConnectionID
@@ -76,6 +81,9 @@ func (s *Session) ContinueFederation(from *Session) {
 		s.expiresAt = from.expiresAt
 	}
 }
+
+// Continues is the session s replaces; zero when none.
+func (s *Session) Continues() shared.ID { return s.continues }
 
 // New creates a new session.
 func New(

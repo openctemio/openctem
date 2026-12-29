@@ -89,6 +89,7 @@ Azure AD member-op styles.
 | Symptom | Cause / fix |
 |---------|-------------|
 | IdP gets 401 | Token revoked, expired or wrong — check its status in the tokens table; rotate it, or generate a new one if lost (one-time reveal). |
+| IdP gets `503` with `Retry-After` | A platform administrator locked the sign-in of the organization; provisioning pauses until it is unlocked. The IdP tries again by itself. Nothing is lost if it does; otherwise start a full sync after unlocking. |
 | New users all land as `viewer` | Expected unless a group→role mapping applies (Group roles, above). |
 | Can't set someone as owner via IdP | By design — `owner` is never SCIM-assignable. |
 | Admin group members are not promoted | The admin mapping was not saved by the owner (or predates migration `000911`). Have the owner `PUT` the mappings again. |

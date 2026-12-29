@@ -940,8 +940,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			return h
 		}(),
 		// SCIM requests also need SCIM to be available for the organization (a loss
-		// keeps it during the read-only grace).
-		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, svc.Entitlement),
+		// keeps it during the read-only grace), and stop while its sign-in is locked.
+		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, scimLocks(deps.DB), svc.Entitlement),
 
 		// Scanning & ScanRuns
 		ScanProfile:         handler.NewScanProfileHandler(svc.ScanProfile, v, log),

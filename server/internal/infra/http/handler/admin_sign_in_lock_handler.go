@@ -76,6 +76,27 @@ type ConnectionTurnOffRequest struct {
 type SignInUnlockRequest struct {
 	// Reason is shown to the organization's owners.
 	Reason string `json:"reason"`
+	// LockedAt is the at of the lock to remove. One set later stays: 409.
+	LockedAt string `json:"locked_at"`
+}
+
+// SignInLockRequest locks an organization's sign-in connections.
+type SignInLockRequest struct {
+	// Reason is shown to the organization's owners.
+	Reason string `json:"reason"`
+}
+
+// SignInLockedResponse is what locking did.
+type SignInLockedResponse struct {
+	// SignedOut: people whose open sessions ended.
+	SignedOut int `json:"signed_out"`
+}
+
+// SignInLockConnection names a connection.
+type SignInLockConnection struct {
+	// Provider: identity provider type, or saml.
+	Provider string `json:"provider"`
+	Name     string `json:"name,omitempty"`
 }
 
 // SignInLockResponse is whether an organization's sign-in connections are locked.
@@ -85,6 +106,9 @@ type SignInLockResponse struct {
 	Reason string `json:"reason,omitempty"`
 	// By is the administrator's address, when the account still exists.
 	By string `json:"by,omitempty"`
+	// TurnedOnSince: connections that are on and were not when it was locked.
+	// Turn them off again.
+	TurnedOnSince []SignInLockConnection `json:"turned_on_since,omitempty"`
 }
 
 func toConnectionTurnOffResponse(r signinlock.Result) ConnectionTurnOffResponse {
@@ -104,6 +128,12 @@ func (h *AdminSignInLockHandler) writeError(w http.ResponseWriter, err error, wh
 		apierror.BadRequest("A reason of 1 to 500 characters is required").WriteJSON(w)
 	case errors.Is(err, signinlock.ErrNotLocked):
 		apierror.Conflict("The sign-in connections of this organization are not locked").WriteJSON(w)
+	case errors.Is(err, ssolock.ErrLockChanged):
+		apierror.Conflict("The organization was locked again meanwhile. Reload and read the reason first.").WriteJSON(w)
+	case errors.Is(err, ssolock.ErrConnectionOn):
+		apierror.Conflict("A sign-in connection of this organization is on. Turn it off instead.").WriteJSON(w)
+	case errors.Is(err, ssolock.ErrLocked):
+		apierror.Conflict("The sign-in connections of this organization are locked already").WriteJSON(w)
 	default:
 		h.logger.Error(what, "error", logger.SanitizeError(err))
 		apierror.InternalServerError("The request failed. Try again.").WriteJSON(w)
@@ -119,6 +149,7 @@ func (h *AdminSignInLockHandler) writeError(w http.ResponseWriter, err error, wh
 // @Param        tenantId        path   string  true   "Organization ID"
 // @Param        connection_id   path   string  true   "Identity provider or SAML connection ID"
 // @Param        stop_requiring  query  bool    false  "Count as if single sign-on were no longer required"
+// @Param        locked          query  bool    false  "false: count without the lock. Missing means true"
 // @Success      200  {object}  ConnectionTurnOffResponse
 // @Failure      404  {object}  apierror.Error
 // @Security     BearerAuth
@@ -129,7 +160,9 @@ func (h *AdminSignInLockHandler) PreviewTurnOff(w http.ResponseWriter, r *http.R
 		apierror.BadRequest("invalid organization id").WriteJSON(w)
 		return
 	}
-	res, err := h.svc.Preview(r.Context(), tenantID, r.PathValue("connection_id"), r.URL.Query().Get("stop_requiring") == "true")
+	q := r.URL.Query()
+	res, err := h.svc.Preview(r.Context(), signinlock.Request{TenantID: tenantID, ConnectionID: r.PathValue("connection_id"),
+		Lock: q.Get("locked") != "false", StopRequiring: q.Get("stop_requiring") == "true"})
 	if err != nil {
 		h.writeError(w, err, "preview turning a sign-in connection off")
 		return
@@ -177,18 +210,55 @@ func (h *AdminSignInLockHandler) TurnOff(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, toConnectionTurnOffResponse(res))
 }
 
+// LockSetup handles POST /api/v1/admin/tenants/{tenantId}/sso/lock.
+//
+// @Summary      Lock an organization's sign-in connections
+// @Description  For an organization with no connection that is on. Nobody can add or turn on a connection until it is unlocked, and directory provisioning pauses. Ends the open sessions of its single sign-on. Needs a reason and a fresh confirmation; recorded in both audit logs, and every owner is told.
+// @Tags         Admin Organization SSO
+// @Accept       json
+// @Produce      json
+// @Param        tenantId  path  string             true  "Organization ID"
+// @Param        request   body  SignInLockRequest  true  "Reason"
+// @Success      200  {object}  SignInLockedResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error "A connection is on, or it is locked already"
+// @Security     BearerAuth
+// @Router       /admin/tenants/{tenantId}/sso/lock [post]
+func (h *AdminSignInLockHandler) LockSetup(w http.ResponseWriter, r *http.Request) {
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	tenantID, ok := orgIDParam(r)
+	if !ok {
+		apierror.BadRequest("invalid organization id").WriteJSON(w)
+		return
+	}
+	var req SignInLockRequest
+	if !decodeSetting(w, r, &req) {
+		return
+	}
+	people, err := h.svc.LockNow(r.Context(), actor, tenantID, req.Reason, adminAuditContext(r, tenantID.String()))
+	if err != nil {
+		h.writeError(w, err, "lock sign-in connections")
+		return
+	}
+	writeJSON(w, http.StatusOK, SignInLockedResponse{SignedOut: people})
+}
+
 // Unlock handles POST /api/v1/admin/tenants/{tenantId}/sso/unlock.
 //
 // @Summary      Unlock an organization's sign-in connections
-// @Description  Owners can change connections again. Turns nothing on. Needs a reason and a fresh confirmation; recorded in both audit logs, and every owner is told.
+// @Description  Connections can be changed again, and directory provisioning continues. Turns nothing on. Needs a reason and a fresh confirmation; recorded in both audit logs, and every owner is told.
 // @Tags         Admin Organization SSO
 // @Accept       json
 // @Produce      json
 // @Param        tenantId  path  string               true  "Organization ID"
-// @Param        request   body  SignInUnlockRequest  true  "Reason"
+// @Param        request   body  SignInUnlockRequest  true  "Reason, and the lock it saw"
 // @Success      200  {object}  SignInLockResponse
 // @Failure      400  {object}  apierror.Error
-// @Failure      409  {object}  apierror.Error "Not locked"
+// @Failure      409  {object}  apierror.Error "Not locked, or locked again meanwhile"
 // @Security     BearerAuth
 // @Router       /admin/tenants/{tenantId}/sso/unlock [post]
 func (h *AdminSignInLockHandler) Unlock(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +275,12 @@ func (h *AdminSignInLockHandler) Unlock(w http.ResponseWriter, r *http.Request) 
 	if !decodeSetting(w, r, &req) {
 		return
 	}
-	if err := h.svc.Unlock(r.Context(), actor, tenantID, req.Reason, adminAuditContext(r, tenantID.String())); err != nil {
+	seen, err := time.Parse(time.RFC3339Nano, req.LockedAt)
+	if err != nil {
+		apierror.BadRequest("locked_at must be the time of the lock to remove").WriteJSON(w)
+		return
+	}
+	if err := h.svc.Unlock(r.Context(), actor, tenantID, seen, req.Reason, adminAuditContext(r, tenantID.String())); err != nil {
 		h.writeError(w, err, "unlock sign-in connections")
 		return
 	}
@@ -215,7 +290,7 @@ func (h *AdminSignInLockHandler) Unlock(w http.ResponseWriter, r *http.Request) 
 // GetLock handles GET /api/v1/admin/tenants/{tenantId}/sso/lock.
 //
 // @Summary      Get the lock of an organization's sign-in connections
-// @Description  Whether they are locked, since when, why and by whom.
+// @Description  Whether they are locked, since when, why and by whom, and which connections were turned on since.
 // @Tags         Admin Organization SSO
 // @Produce      json
 // @Param        tenantId  path  string  true  "Organization ID"
@@ -240,7 +315,10 @@ func (h *AdminSignInLockHandler) lockResponse(ctx context.Context, l *ssolock.Lo
 	if l == nil {
 		return SignInLockResponse{}
 	}
-	out := SignInLockResponse{Locked: true, At: l.LockedAt.UTC().Format(time.RFC3339), Reason: l.Reason}
+	out := SignInLockResponse{Locked: true, At: l.LockedAt.UTC().Format(time.RFC3339Nano), Reason: l.Reason}
+	for _, c := range l.TurnedOnSince {
+		out.TurnedOnSince = append(out.TurnedOnSince, SignInLockConnection{Provider: c.Provider, Name: c.Name})
+	}
 	if h.admins != nil {
 		if a, err := h.admins.GetByID(ctx, l.LockedBy); err == nil && a != nil {
 			out.By = a.Email()

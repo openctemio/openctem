@@ -22,6 +22,9 @@ The organization owner mints a SCIM token (shown once); the IdP presents it as
 - `middleware.SCIMAuth` validates the token and puts the **resolved tenant id**
   in context. One token = one tenant, so every SCIM handler is tenant-isolated
   by construction — the tenant is never read from the request body.
+- While the organization's sign-in is locked, or when the lock cannot be read,
+  `middleware.SCIMLockGate` answers every request 503 with `Retry-After`
+  ([organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md)).
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|

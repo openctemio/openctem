@@ -685,6 +685,9 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		return nil, err
 	}
 	t, rp, userInfo, claims := got.tenant, got.rp, got.info, got.claims
+	if err := s.requireStillOn(ctx, t, rp); err != nil {
+		return nil, err
+	}
 
 	// Find or create user and provision into tenant. The tenant is passed so the
 	// proof-before-link guard can require a DNS-verified tenant domain before a
@@ -743,6 +746,21 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		TenantID:     t.ID().String(),
 		TenantSlug:   t.Slug(),
 	}, nil
+}
+
+// requireStillOn reads the connection again right before anything is written for
+// the person who came through it: it may have been turned off or replaced while they
+// were at the provider.
+func (s *SSOService) requireStillOn(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider) error {
+	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, t.ID().String(), rp.provider)
+	if errors.Is(err, identityproviderdom.ErrNotFound) || (err == nil && (ip.ID() != rp.id || !ip.IsActive())) {
+		s.logger.Warn("SSO sign-in refused: the connection was turned off meanwhile", "provider_id", rp.id, "tenant_id", t.ID().String())
+		return ErrSSOProviderInactive
+	}
+	if err != nil {
+		return fmt.Errorf("read sign-in connection again: %w", err)
+	}
+	return nil
 }
 
 // redeemedIdentity is a verified identity from an OIDC callback: the

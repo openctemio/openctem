@@ -983,7 +983,7 @@ export function SamlConfigForm({
           title={t('confirm.saml.removeTitle', 'Remove the SAML configuration?')}
           desc={t(
             'confirm.saml.removeDesc',
-            'People can no longer sign in through the identity provider. Make sure they have another way to sign in first. The stored certificate and settings are deleted; you can configure SAML again from scratch.'
+            'People can no longer sign in through the identity provider. Make sure they have another way to sign in first. The stored certificate and settings are deleted; you can configure SAML again from scratch. Sessions that are already open continue; "Turn off now" ends them.'
           )}
           confirmText={t('confirm.saml.removeButton', 'Remove SAML')}
           typeToConfirm={tenantSlug || undefined}

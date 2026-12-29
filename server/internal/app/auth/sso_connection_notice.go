@@ -29,8 +29,10 @@ const (
 	ConnectionTurnedOff ConnectionAction = "turned_off"
 	ConnectionRemoved   ConnectionAction = "removed"
 	// ConnectionStopped: the platform administrator turned it off at once.
-	// ConnectionUnlocked: it lets the owners change connections again.
+	// ConnectionsLocked: it locked them without turning one off.
+	// ConnectionUnlocked: it lets connections be changed again.
 	ConnectionStopped  ConnectionAction = "stopped"
+	ConnectionsLocked  ConnectionAction = "locked"
 	ConnectionUnlocked ConnectionAction = "unlocked"
 )
 
@@ -50,7 +52,7 @@ type ConnectionChange struct {
 	ActorID    shared.ID
 	ActorEmail string
 	ByPlatform bool
-	// Reason is what the platform administrator gave (stopped, unlocked). Locked:
+	// Reason is what the platform administrator gave (stopped, locked, unlocked). Locked:
 	// owners cannot change connections until it is unlocked.
 	Reason string
 	Locked bool
@@ -101,6 +103,8 @@ func (c ConnectionChange) textKey() string {
 // what is the change in English.
 func (c ConnectionChange) what(target string) string {
 	switch {
+	case c.Action == ConnectionsLocked:
+		return "the sign-in connections were locked. Reason: " + c.Reason
 	case c.Action == ConnectionUnlocked:
 		return "the sign-in connections were unlocked. Reason: " + c.Reason
 	case c.Action == ConnectionStopped && c.Locked:

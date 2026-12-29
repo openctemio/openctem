@@ -70,28 +70,16 @@ func (s *AuthService) continuedSession(ctx context.Context, c *mfa.Challenge) (*
 // the sign-in, its end and the provider's own proof stay as they were, and an
 // action that asks for a step-up still does.
 func (s *AuthService) continueWithOwnFactor(ctx context.Context, u *userdom.User, from *sessiondom.Session, method, ip, ua string) (*LoginResult, error) {
-	if err := from.Revoke(); err != nil {
-		return nil, ErrMFAChallengeInvalid
-	}
-	if err := s.sessionRepo.Update(ctx, from); err != nil {
-		return nil, fmt.Errorf("end the session before the second step: %w", err)
-	}
-	if err := s.refreshTokenRepo.RevokeBySessionID(ctx, from.ID()); err != nil {
-		return nil, fmt.Errorf("end the refresh tokens before the second step: %w", err)
-	}
-	markSessionRevoked(ctx, s.revocations, s.revocationTTL(), from.ID().String(), s.logger.Error)
-
-	res, err := s.completeLogin(ctx, u, ip, ua, func(next *sessiondom.Session) {
-		next.ContinueFederation(from)
-		next.SetOwnFactorAt(time.Now().UTC())
-	})
-	if errors.Is(err, sessiondom.ErrConnectionOff) {
-		// Turned off meanwhile: the person signs in again.
+	res, err := s.completeLogin(ctx, u, ip, ua, from)
+	if errors.Is(err, sessiondom.ErrConnectionOff) || errors.Is(err, sessiondom.ErrSessionRevoked) {
+		// Turned off, or from ended, meanwhile: the person signs in again.
 		return nil, ErrMFAChallengeInvalid
 	}
 	if err != nil {
 		return nil, err
 	}
+	// Storing the new session ended from with its refresh tokens.
+	markSessionRevoked(ctx, s.revocations, s.revocationTTL(), from.ID().String(), s.logger.Error)
 	s.audit(ctx, auditapp.AuditContext{
 		TenantID: from.IDPTenantID().String(), ActorID: u.ID().String(), ActorEmail: u.Email(),
 		ActorIP: ip, UserAgent: ua, SessionID: res.SessionID,

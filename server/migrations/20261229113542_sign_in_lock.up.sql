@@ -5,6 +5,8 @@
 -- locked by a platform administrator. While the row exists nobody can add,
 -- change or turn on a connection. locked_by is a platform administrator, kept
 -- without a foreign key so removing the administrator keeps the lock.
+-- connections_on names the connections that stayed on when it was locked, so
+-- one that is turned on later (only an older API instance does that) is told apart.
 --
 -- sessions.idp_connection_id: the connection (tenant_identity_providers or
 -- saml_providers) that started a session, so stopping one connection ends its
@@ -19,6 +21,7 @@ CREATE TABLE tenant_sso_locks (
     reason    text        NOT NULL,
     locked_by uuid        NOT NULL,
     locked_at timestamptz NOT NULL DEFAULT now(),
+    connections_on uuid[] NOT NULL DEFAULT '{}',
     CONSTRAINT pk_tenant_sso_locks PRIMARY KEY (tenant_id),
     CONSTRAINT fk_tenant_sso_locks_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE,
     CONSTRAINT chk_tenant_sso_locks_reason CHECK (char_length(reason) BETWEEN 1 AND 500)

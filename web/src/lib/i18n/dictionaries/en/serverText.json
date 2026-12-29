@@ -717,6 +717,7 @@
   "serverText.sso.change_pending.title": "An SSO change is waiting for your approval",
   "serverText.sso.connection.added": "{target} was added",
   "serverText.sso.connection.changed": "{target} was changed",
+  "serverText.sso.connection.locked": "the sign-in connections were locked. Reason: {reason}",
   "serverText.sso.connection.member": "a member of the organization",
   "serverText.sso.connection.removed": "{target} was removed",
   "serverText.sso.connection.saml": "the SAML connection",

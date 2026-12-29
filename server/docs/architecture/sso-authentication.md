@@ -782,14 +782,21 @@ a reason and a code entered for this act. In one transaction the connection goes
 off, the sessions it started end with their refresh tokens, and the organization is
 locked (`tenant_sso_locks`) unless the request says otherwise. It works for the last
 connection too. `sessions.idp_connection_id` says which connection started a session;
-a session of the organization's sign-on without one ends as well. A sign-in in
-progress opens no session: writing a session checks, under a lock shared with turning
-off, that its connection is on. While an organization is locked, adding, changing
+a session of the organization's sign-on without one, or whose connection was removed,
+ends as well, and with the lock those of connections that are off. A sign-in in
+progress opens no session: the connection is read again before anything is written for
+the person, and writing a session checks, under a lock shared with turning off, that its
+connection is on. Saving a connection, or approving a waiting change, turns it on only
+when that is part of the change. With no connection that is on, `POST .../sso/lock` locks
+the organization by itself. While an organization is locked, adding, changing
 or turning on a connection, approving such a change, and turning the requirement on
-answer 409 `SSO_LOCKED` for everybody, until `POST .../sso/unlock`. A session of the
+answer 409 `SSO_LOCKED` for everybody, until `POST .../sso/unlock`, which names the lock it removes. Directory provisioning is
+answered 503 with `Retry-After` meanwhile (`middleware.SCIMLockGate`). A session of the
 organization's sign-on then works only when it names a connection that is on
 (`SessionRepository.GetByID`), so one that an API instance of an older version opened
-during an update ends at its next renewal. Removing a
+during an update ends at its next renewal. It confirms no sensitive action. A connection
+that such an instance turned on is named in `turned_on_since` of `GET .../sso/lock`, and
+the console warns. Removing a
 connection and turning the requirement off still work. API keys and connected AI
 applications are not affected. Every active owner is told, with the reason. Spec:
 [organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md).

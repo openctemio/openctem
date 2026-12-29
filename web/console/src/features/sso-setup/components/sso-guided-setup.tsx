@@ -81,6 +81,11 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
 
   const samlInUse = saml && saml.idp_entity_id.trim() ? samlVendorOf(saml.idp_entity_id) : ''
   const oidcInUse = (providers ?? []).length > 0
+  // Unknown until both are read: locking by itself is offered only when none is on.
+  const connectionOn =
+    saml === undefined || providers === undefined
+      ? undefined
+      : !!saml?.enabled || providers.some((p) => p.is_active)
   const inUseTag = <Badge variant="secondary">{t('admin.ssoSetup.inUse', 'In use')}</Badge>
   // Picking a SAML provider reserves the sign-in address when there is none:
   // one audited write, on the click only (never when the page is viewed).
@@ -131,6 +136,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
         tenantId={org.id}
         organization={org.name}
         canManage={canManage}
+        connectionOn={connectionOn}
         onChanged={onChanged}
       />
       <PendingSSOChangesNotice tenantId={org.id} appUrl={appUrl || sp?.base_url} />

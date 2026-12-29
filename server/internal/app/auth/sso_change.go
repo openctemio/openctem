@@ -113,6 +113,9 @@ type SAMLChangePayload struct {
 	DefaultRole    string   `json:"default_role"`
 	AutoProvision  bool     `json:"auto_provision"`
 	Enabled        bool     `json:"enabled"`
+	// EnabledUnchanged: the change leaves the connection on or off as it is when
+	// it is approved. The connection may be turned off while the change waits.
+	EnabledUnchanged bool `json:"enabled_unchanged,omitempty"`
 }
 
 // IdPCreatePayload is a proposed new OIDC identity provider.
@@ -169,7 +172,8 @@ func (s *SSOChangeService) needsApproval(ctx context.Context, tenantID shared.ID
 func (s *SSOChangeService) SubmitSAML(ctx context.Context, tenantID shared.ID, in SAMLConfigInput, by SSOChangeRequester) (*SSOChangeResult, error) {
 	// Validate now, so the administrator learns about a bad certificate
 	// instead of the owner at approval time.
-	if _, err := s.saml.BuildConfig(ctx, tenantID, in); err != nil {
+	built, err := s.saml.BuildConfig(ctx, tenantID, in)
+	if err != nil {
 		return nil, err
 	}
 	pending, err := s.needsApproval(ctx, tenantID)
@@ -182,6 +186,7 @@ func (s *SSOChangeService) SubmitSAML(ctx context.Context, tenantID shared.ID, i
 		}
 		return &SSOChangeResult{Applied: true}, nil
 	}
+	in.EnabledUnchanged = built.EnabledUnchanged()
 	payload := SAMLChangePayload(in)
 	return s.store(ctx, tenantID, ssochange.KindSAMLConfig, "", payload, "", by)
 }
@@ -252,6 +257,11 @@ func (s *SSOChangeService) SubmitUpdateProvider(ctx context.Context, in UpdatePr
 		if secret, err = s.sso.encryptor.EncryptString(*in.ClientSecret); err != nil {
 			return nil, fmt.Errorf("encrypt client secret: %w", err)
 		}
+	}
+	// A form sends every field. One that leaves the connection on must not turn
+	// it on again when it was turned off while the change waited.
+	if !target.ActiveChanged() {
+		in.IsActive = nil
 	}
 	payload := IdPUpdatePayload{
 		DisplayName: in.DisplayName, ClientID: in.ClientID, ClientSecretChanged: secret != "",

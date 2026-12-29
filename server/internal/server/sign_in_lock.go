@@ -7,11 +7,20 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/signinlock"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
+
+// scimLocks reads the sign-in lock for directory provisioning; nil without a database.
+func scimLocks(db *postgres.DB) middleware.SCIMLocks {
+	if db == nil {
+		return nil
+	}
+	return postgres.NewSSOLockRepository(db)
+}
 
 // wireSignInLock serves turning a sign-in connection off at once and unlocking
 // (docs/specs/organization-sign-in-emergency-off.md), and shows the lock to the

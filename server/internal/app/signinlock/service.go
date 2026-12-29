@@ -24,6 +24,7 @@ import (
 // Admin audit actions.
 const (
 	ActionTurnedOff = "organization.sso_connection_turned_off"
+	ActionLocked    = "organization.sso_locked"
 	ActionUnlocked  = "organization.sso_unlocked"
 )
 
@@ -34,16 +35,18 @@ const countTimeout = 5 * time.Second
 var (
 	// ErrNotLocked refuses to unlock an organization that is not locked.
 	ErrNotLocked = fmt.Errorf("%w: the sign-in of this organization is not locked", shared.ErrConflict)
-	errNoActor   = errors.New("stopping or unlocking sign-in needs an administrator")
+	errNoActor   = errors.New("stopping, locking or unlocking sign-in needs an administrator")
 )
 
 // Store stops connections and keeps the lock.
 type Store interface {
 	Connection(ctx context.Context, tenantID shared.ID, connectionID string) (ssolock.Connection, error)
-	SignedInThrough(ctx context.Context, tenantID shared.ID, connectionID string) (int, error)
+	SignedInThrough(ctx context.Context, tenantID shared.ID, connectionID string, lock bool) (int, error)
 	TurnOff(ctx context.Context, in ssolock.TurnOff) (ssolock.TurnedOff, error)
-	Unlock(ctx context.Context, tenantID shared.ID) (bool, error)
+	Lock(ctx context.Context, in ssolock.LockRequest) ([]ssolock.Session, error)
+	Unlock(ctx context.Context, tenantID shared.ID, seen time.Time) (bool, error)
 	Get(ctx context.Context, tenantID shared.ID) (*ssolock.Lock, error)
+	TurnedOnSince(ctx context.Context, tenantID shared.ID) ([]ssolock.Connection, error)
 }
 
 // Sessions makes the access tokens of ended sessions stop at once.
@@ -131,21 +134,22 @@ type Request struct {
 	Reason        string
 }
 
-// Preview says what turning the connection off would do now. It changes nothing.
-func (s *Service) Preview(ctx context.Context, tenantID shared.ID, connectionID string, stopRequiring bool) (Result, error) {
-	c, err := s.Store.Connection(ctx, tenantID, connectionID)
+// Preview says what TurnOff would do now with in, whose reason is not needed. It
+// changes nothing.
+func (s *Service) Preview(ctx context.Context, in Request) (Result, error) {
+	c, err := s.Store.Connection(ctx, in.TenantID, in.ConnectionID)
 	if err != nil {
 		return Result{}, err
 	}
-	lock, err := s.Store.Get(ctx, tenantID)
+	lock, err := s.Store.Get(ctx, in.TenantID)
 	if err != nil {
 		return Result{}, err
 	}
-	out, err := s.Store.SignedInThrough(ctx, tenantID, connectionID)
+	out, err := s.Store.SignedInThrough(ctx, in.TenantID, in.ConnectionID, in.Lock || lock != nil)
 	if err != nil {
 		return Result{}, err
 	}
-	u, err := s.usage(ctx, tenantID, connectionID, stopRequiring)
+	u, err := s.usage(ctx, in.TenantID, in.ConnectionID, in.StopRequiring)
 	if err != nil {
 		return Result{}, err
 	}
@@ -182,16 +186,7 @@ func (s *Service) TurnOff(ctx context.Context, actor *admin.AdminUser, in Reques
 		return Result{}, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	if s.Sessions != nil {
-		ids := make([]string, 0, len(off.Sessions))
-		for _, x := range off.Sessions {
-			ids = append(ids, x.ID)
-		}
-		s.Sessions.SessionsRevoked(ctx, ids)
-	}
-	if s.Sockets != nil {
-		s.Sockets.RevokeOrganization(ctx, in.TenantID.String())
-	}
+	s.cut(ctx, in.TenantID, off.Sessions)
 
 	out := Result{Connection: off.Connection, Locked: off.Locked}
 	countCtx, cancel := context.WithTimeout(ctx, countTimeout)
@@ -220,6 +215,45 @@ func (s *Service) TurnOff(ctx context.Context, actor *admin.AdminUser, in Reques
 	return out, nil
 }
 
+// cut stops the access tokens and live connections of ended sessions.
+func (s *Service) cut(ctx context.Context, tenantID shared.ID, ended []ssolock.Session) {
+	if s.Sessions != nil {
+		ids := make([]string, 0, len(ended))
+		for _, x := range ended {
+			ids = append(ids, x.ID)
+		}
+		s.Sessions.SessionsRevoked(ctx, ids)
+	}
+	if s.Sockets != nil {
+		s.Sockets.RevokeOrganization(ctx, tenantID.String())
+	}
+}
+
+// LockNow locks an organization that has no connection that is on, for when the
+// dangerous one was removed already, and returns how many people it signed out. The
+// caller checked what it checks for TurnOff.
+func (s *Service) LockNow(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, reason string, actx auditapp.AuditContext) (int, error) {
+	if actor == nil {
+		return 0, errNoActor
+	}
+	reason, err := consolesetting.CheckReason(reason)
+	if err != nil {
+		return 0, err
+	}
+	ended, err := s.Store.Lock(ctx, ssolock.LockRequest{TenantID: tenantID, Reason: reason, By: actor.ID(), At: time.Now().UTC()})
+	if err != nil {
+		return 0, err
+	}
+	ctx = context.WithoutCancel(ctx)
+	s.cut(ctx, tenantID, ended)
+	people := ssolock.People(ended)
+	s.record(ctx, actor, tenantID, ActionLocked, auditdom.ActionSSOLocked, auditdom.SeverityCritical,
+		"The platform administrator locked the sign-in connections",
+		map[string]any{"reason": reason, "sessions_ended": len(ended), "people_signed_out": people}, actx)
+	s.tell(ctx, auth.ConnectionChange{TenantID: tenantID, Action: auth.ConnectionsLocked, ByPlatform: true, Reason: reason, Locked: true})
+	return people, nil
+}
+
 func (s *Service) stopRequiring(ctx context.Context, tenantID shared.ID, actx auditapp.AuditContext) bool {
 	if s.StopRequiring == nil {
 		return false
@@ -231,8 +265,9 @@ func (s *Service) stopRequiring(ctx context.Context, tenantID shared.ID, actx au
 	return true
 }
 
-// Unlock lets the owners change connections again. It turns nothing on.
-func (s *Service) Unlock(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, reason string, actx auditapp.AuditContext) error {
+// Unlock lets connections be changed again. It turns nothing on. seen is when the
+// organization was locked, as the administrator saw it: a later lock stays.
+func (s *Service) Unlock(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, seen time.Time, reason string, actx auditapp.AuditContext) error {
 	if actor == nil {
 		return errNoActor
 	}
@@ -240,7 +275,7 @@ func (s *Service) Unlock(ctx context.Context, actor *admin.AdminUser, tenantID s
 	if err != nil {
 		return err
 	}
-	had, err := s.Store.Unlock(ctx, tenantID)
+	had, err := s.Store.Unlock(ctx, tenantID, seen)
 	if err != nil {
 		return err
 	}
@@ -254,9 +289,17 @@ func (s *Service) Unlock(ctx context.Context, actor *admin.AdminUser, tenantID s
 	return nil
 }
 
-// Lock returns the organization's lock, nil when it is not locked.
+// Lock returns the organization's lock with what was turned on since, nil when it is
+// not locked.
 func (s *Service) Lock(ctx context.Context, tenantID shared.ID) (*ssolock.Lock, error) {
-	return s.Store.Get(ctx, tenantID)
+	lock, err := s.Store.Get(ctx, tenantID)
+	if err != nil || lock == nil {
+		return nil, err
+	}
+	if lock.TurnedOnSince, err = s.Store.TurnedOnSince(ctx, tenantID); err != nil {
+		return nil, err
+	}
+	return lock, nil
 }
 
 func (s *Service) tell(ctx context.Context, c auth.ConnectionChange) {

@@ -633,7 +633,7 @@ export function IdentityProvidersPanel({
         })}
         desc={t(
           'confirm.idp.removeDesc',
-          'People can no longer sign in to this organization with it. Make sure they have another way to sign in first. Its stored settings are deleted; you can configure it again from scratch.'
+          'People can no longer sign in to this organization with it. Make sure they have another way to sign in first. Its stored settings are deleted; you can configure it again from scratch. Sessions that are already open continue; "Turn off now" ends them.'
         )}
         confirmText={t('confirm.idp.removeButton', 'Remove identity provider')}
         typeToConfirm={ssoDeleteTarget ? getProviderLabel(ssoDeleteTarget.provider) : undefined}
