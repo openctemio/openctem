@@ -76,25 +76,10 @@ func TestLoadHoldersAnswersTheSameForEveryKind(t *testing.T) {
 
 	for i, tenant := range []shared.ID{mine, other} {
 		// The reference reads by tenant and key, with no kind.
-		var want []string
-		rows, err := db.QueryContext(ctx, `
+		want := stringRows(ctx, t, db, `
 			SELECT k.key || '/' || k.kind || '/' || k.finding_id FROM finding_link_keys k
 			JOIN findings f ON f.id = k.finding_id AND f.tenant_id = k.tenant_id
 			WHERE k.tenant_id = $1 AND k.key = ANY($2) AND k.key <> $3`, tenant.String(), pq.Array(keys), crowdedKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var s string
-			if err := rows.Scan(&s); err != nil {
-				t.Fatal(err)
-			}
-			want = append(want, s)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		_ = rows.Close()
 
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
@@ -139,29 +124,38 @@ func TestLoadHoldersReadsUseKindInTheIndex(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 			t.Fatal(err)
 		}
-		rows, err := tx.QueryContext(ctx, "EXPLAIN "+q, tenant.String(), pq.Array([]string{strings.Repeat("a", 64)}),
-			issuelink.MaxHolders, pq.Array(issuelink.KeyKinds()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var plan strings.Builder
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				t.Fatal(err)
-			}
-			plan.WriteString(line + "\n")
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		_ = rows.Close()
+		plan := strings.Join(stringRows(ctx, t, tx, "EXPLAIN "+q, tenant.String(), pq.Array([]string{strings.Repeat("a", 64)}),
+			issuelink.MaxHolders, pq.Array(issuelink.KeyKinds())), "\n")
 		_ = tx.Rollback()
-		if !regexp.MustCompile(`Index Cond: .*\bkind\b.{0,8} = ANY`).MatchString(plan.String()) {
-			t.Errorf("%s does not enter the index with the kind:\n%s", name, plan.String())
+		if !regexp.MustCompile(`Index Cond: .*\bkind\b.{0,8} = ANY`).MatchString(plan) {
+			t.Errorf("%s does not enter the index with the kind:\n%s", name, plan)
 		}
-		if strings.Contains(plan.String(), "Seq Scan on finding_link_keys") {
-			t.Errorf("%s reads the key table whole:\n%s", name, plan.String())
+		if strings.Contains(plan, "Seq Scan on finding_link_keys") {
+			t.Errorf("%s reads the key table whole:\n%s", name, plan)
 		}
 	}
+}
+
+// stringRows reads a one-column text result.
+func stringRows(ctx context.Context, t *testing.T, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, query string, args ...any) []string {
+	t.Helper()
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
