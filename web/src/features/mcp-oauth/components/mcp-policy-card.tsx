@@ -27,7 +27,7 @@ import { CAMPAIGN_TLPS, type CampaignTLP } from '@/features/pentest/types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { type McpPolicy, type McpPolicyUpdate, patchMcpPolicy } from '../api/connections'
-import { useMcpLabels } from '../lib/use-mcp-labels'
+import { coveringScope, useMcpLabels } from '../lib/use-mcp-labels'
 
 interface McpPolicyCardProps {
   policy: McpPolicy
@@ -76,6 +76,23 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   const readScopes = policy.available_scopes.filter((s) => !s.write)
   const writeScopes = policy.available_scopes.filter((s) => s.write)
   const selected = new Set(draft.scopes)
+  // A box under a ticked wide right shows ticked and locked. Only what is shown:
+  // the draft keeps the box's own state, so saving never adds a scope to the list.
+  const coveredBy = (s: McpPolicy['available_scopes'][number]) => coveringScope(s, selected)
+  const coveredHint = (scopes: McpPolicy['available_scopes'], id: string) => {
+    const wide = scopes.map(coveredBy).find(Boolean)
+    return (
+      wide && (
+        <p id={id} className="text-muted-foreground text-xs">
+          {t(
+            'mcp.policy.coveredHint',
+            '“{scope}” already includes the locked choices; untick it to choose them one by one.',
+            { scope: scopeTitle(wide) }
+          )}
+        </p>
+      )
+    )
+  }
   const readCount = readScopes.filter((s) => selected.has(s.scope)).length
   const set = (patch: Partial<PolicyDraft>) => setDraft((d) => ({ ...d, ...patch }))
   const toggleScope = (scope: string, on: boolean) => {
@@ -221,13 +238,15 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
               <legend className="text-muted-foreground mb-1 text-xs font-medium">
                 {t('mcp.policy.read', 'Read')}
               </legend>
+              {coveredHint(readScopes, 'mcp-read-covered')}
               {readScopes.map((s) => (
                 <label key={s.scope} className="flex items-start gap-2 text-sm">
                   <Checkbox
                     className="mt-0.5"
-                    checked={selected.has(s.scope)}
+                    checked={selected.has(s.scope) || Boolean(coveredBy(s))}
                     onCheckedChange={(v) => toggleScope(s.scope, v === true)}
-                    disabled={disabled}
+                    disabled={disabled || Boolean(coveredBy(s))}
+                    aria-describedby={coveredBy(s) && 'mcp-read-covered'}
                   />
                   <span className="space-y-1">
                     <span className="block">{scopeTitle(s.scope, s.title)}</span>
@@ -245,13 +264,15 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                 <legend className="text-muted-foreground mb-1 text-xs font-medium">
                   {t('mcp.policy.change', 'Change')}
                 </legend>
+                {coveredHint(writeScopes, 'mcp-write-covered')}
                 {writeScopes.map((s) => (
                   <label key={s.scope} className="flex items-start gap-2 text-sm">
                     <Checkbox
                       className="mt-0.5"
-                      checked={selected.has(s.scope)}
+                      checked={selected.has(s.scope) || Boolean(coveredBy(s))}
                       onCheckedChange={(v) => toggleScope(s.scope, v === true)}
-                      disabled={disabled}
+                      disabled={disabled || Boolean(coveredBy(s))}
+                      aria-describedby={coveredBy(s) && 'mcp-write-covered'}
                     />
                     <span className="space-y-1">
                       <span className="flex flex-wrap items-center gap-2">

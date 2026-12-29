@@ -46,6 +46,24 @@ export const MCP_WRITE_SCOPE = 'mcp:write'
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
 
+/** The narrower write scopes each wide one also carries; taking work is in neither. */
+const WIDE_WRITES: [wide: string, narrow: string[]][] = [
+  [
+    MCP_WRITE_SCOPE,
+    [MCP_COMMENT_SCOPE, MCP_PROPOSE_SCOPE, MCP_PENTEST_DRAFT_SCOPE, MCP_WORK_SCOPE],
+  ],
+  [MCP_WORK_SCOPE, [MCP_COMMENT_SCOPE, MCP_PROPOSE_SCOPE]],
+]
+
+/** The ticked wide scope that already carries this one, whether it is ticked itself or not. */
+export function coveringScope(
+  { scope, write }: { scope: string; write: boolean },
+  ticked: ReadonlySet<string>
+): string | undefined {
+  if (!write) return scope !== MCP_READ_SCOPE && ticked.has(MCP_READ_SCOPE) ? MCP_READ_SCOPE : undefined
+  return WIDE_WRITES.find(([wide, narrow]) => ticked.has(wide) && narrow.includes(scope))?.[0]
+}
+
 /** Comments ask first until the person allows one of the two scopes that work without asking. */
 export const runsCommentsAtOnce = (allowed: string[]) =>
   allowed.includes(MCP_WORK_SCOPE) || allowed.includes(MCP_WRITE_SCOPE)

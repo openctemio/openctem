@@ -490,6 +490,7 @@
   "mcp.policy.capabilities": "Trợ lý được làm gì",
   "mcp.policy.capabilitiesHint": "Mức tối đa một thành viên có thể cho ứng dụng làm. Ứng dụng không bao giờ được nhiều hơn chính thành viên đó.",
   "mcp.policy.change": "Thay đổi",
+  "mcp.policy.coveredHint": "“{scope}” đã gồm các mục bị khóa; bỏ chọn mục này để chọn từng mục.",
   "mcp.policy.days": "Kết nối kéo dài (ngày)",
   "mcp.policy.daysHint": "Sau thời gian này, người dùng phải phê duyệt lại ứng dụng. Từ 1 đến 90.",
   "mcp.policy.description": "Những gì trợ lý AI được làm trong tổ chức này. Thay đổi áp dụng ngay cho các kết nối hiện có.",

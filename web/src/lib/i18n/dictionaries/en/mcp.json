@@ -490,6 +490,7 @@
   "mcp.policy.capabilities": "What assistants may do",
   "mcp.policy.capabilitiesHint": "The most a member can let an application do. It never gets more than the member can do themselves.",
   "mcp.policy.change": "Change",
+  "mcp.policy.coveredHint": "“{scope}” already includes the locked choices; untick it to choose them one by one.",
   "mcp.policy.days": "Connections last (days)",
   "mcp.policy.daysHint": "After this, the person approves the application again. 1 to 90.",
   "mcp.policy.description": "What AI assistants may do in this organization. Changes apply to existing connections at once.",
