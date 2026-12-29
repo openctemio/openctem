@@ -253,6 +253,9 @@ describe('My Work page', () => {
     renderPage()
     const link = within(checklistList()!).getByRole('link', { name: /Checklist, 12 items left/ })
     expect(link.textContent).toContain('Order system assessment, Web checks')
+    // The checklist name tells two rows of a campaign apart: it wraps on a
+    // phone and is never cut off.
+    expect(within(link).getByText(/Web checks/).className).not.toContain('truncate')
     expect(link.getAttribute('href')).toBe(
       '/campaigns/c1?view=checklist&checklist=l1&assignee=mine&result=untested'
     )

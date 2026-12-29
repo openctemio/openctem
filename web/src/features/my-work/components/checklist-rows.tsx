@@ -33,7 +33,7 @@ export function ChecklistRows({ rows }: { rows: AssignedChecklist[] }) {
                   count: row.items_left,
                 })}
               </span>
-              <span className="block truncate text-xs text-muted-foreground">
+              <span className="block text-xs wrap-break-word text-muted-foreground">
                 {row.campaign_name}, {row.checklist_name}
               </span>
             </span>
