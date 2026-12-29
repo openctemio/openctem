@@ -130,7 +130,7 @@ export function ConnectPanel({
     steps = (
       <EmptyState
         icon={Lock}
-        title={t('mcp.signInOff.title', 'Signing in from AI applications is off here')}
+        title={t('mcp.signInOff.title', 'AI applications cannot sign in here')}
         description={offReason}
         data-testid="mcp-sign-in-off"
       />

@@ -662,7 +662,7 @@
   "mcp.signInOff.address": "The platform administrator must set a public address with https and without a path.",
   "mcp.signInOff.ask": "Ask an administrator.",
   "mcp.signInOff.http": "The public address of this installation is {address}. The platform administrator must change it to https.",
-  "mcp.signInOff.title": "Signing in from AI applications is off here",
+  "mcp.signInOff.title": "AI applications cannot sign in here",
   "mcp.status.anyClient": "Unverified applications allowed",
   "mcp.status.canComment": "Read and comment",
   "mcp.status.days": "Connections last {days, plural, one {# day} other {# days}}",
