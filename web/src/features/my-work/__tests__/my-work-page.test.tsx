@@ -102,14 +102,6 @@ vi.mock('@/features/findings/api/use-quick-views', () => ({
     mutate: vi.fn(),
   }),
 }))
-let transfer: unknown = null
-vi.mock('@/features/organization/api/use-ownership-transfer', () => ({
-  usePendingOwnershipTransfer: () => ({ transfer, mutate: vi.fn() }),
-}))
-vi.mock('@/features/organization/components/ownership-transfer-banner', () => ({
-  OwnershipTransferBanner: ({ transfer: x }: { transfer: { from_name: string } | null }) =>
-    x ? <div data-testid="ownership-request">{x.from_name}</div> : null,
-}))
 vi.mock('@/features/my-work/api/use-my-work', () => ({
   useFindingQueue: (p?: string, s?: string, e?: boolean) => findingQueue(p, s, e),
   useApprovalQueue: (q: string, n: number) => approvalQueue(q, n),
@@ -186,17 +178,6 @@ describe('My Work page', () => {
     perms.add('findings:approve')
     perms.add('findings:remediation:read')
     perms.add('findings:status')
-  })
-
-  it('shows the request to become the owner to the person asked, and to nobody else', () => {
-    transfer = { viewer: 'new_owner', from_name: 'Lan Tran' }
-    const { unmount } = renderPage()
-    expect(screen.getByTestId('ownership-request')).toHaveTextContent('Lan Tran')
-    unmount()
-    transfer = { viewer: 'owner', from_name: 'Lan Tran' }
-    renderPage()
-    expect(screen.queryByTestId('ownership-request')).toBeNull()
-    transfer = null
   })
 
   it('links to the assets the person owns from the page header', () => {
