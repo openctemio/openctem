@@ -45,7 +45,7 @@ func TestFederatedAdmission_DB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	defer sqlDB.Close()
+	t.Cleanup(func() { _ = sqlDB.Close() }) // after the clean-up below
 	ctx := context.Background()
 	if err := sqlDB.PingContext(ctx); err != nil {
 		t.Skipf("cannot reach test DB: %v", err)
