@@ -97,7 +97,7 @@ func (h *AISettingsHandler) autonomy(w http.ResponseWriter, r *http.Request) (AI
 
 // GetAutonomy handles GET /api/v1/organization/settings/ai/autonomy
 // @Summary      Read the switch and limits on changes AI agents make without a person
-// @Description  Whether changes without a person are paused, and the limits per clock hour and per 24 hours (null: unlimited). The defaults are not paused, 100 an hour, 500 a day. Only changes that add risk information (confirming a finding) can ever happen without a person; lowering risk is always a request. Anyone with settings:read.
+// @Description  Whether changes without a person are paused, and the limits per clock hour and per 24 hours (null: unlimited). The defaults are not paused, 100 an hour, 500 a day. Only changes that add risk information (confirming a finding) can ever happen without a person; lowering risk is always a request. Needs settings:read, ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -118,7 +118,7 @@ func (h *AISettingsHandler) GetAutonomy(w http.ResponseWriter, r *http.Request) 
 
 // UpdateAutonomy handles PUT /api/v1/organization/settings/ai/autonomy
 // @Summary      Change the switch and limits on changes AI agents make without a person
-// @Description  Pausing or lowering a limit applies at once, also to runs in flight, and needs no recent sign-in. Resuming, raising a limit or making it unlimited (null) needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Both limits are required: 0 to 100000, or null. Owners and administrators with settings:write.
+// @Description  Pausing or lowering a limit applies at once, also to runs in flight, and needs no recent sign-in. Resuming, raising a limit or making it unlimited (null) needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Both limits are required: 0 to 100000, or null. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

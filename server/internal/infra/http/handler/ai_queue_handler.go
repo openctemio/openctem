@@ -144,7 +144,7 @@ func (h *AITriageHandler) CancelRequests(w http.ResponseWriter, r *http.Request)
 
 // GetQueue handles GET /api/v1/organization/settings/ai/queue
 // @Summary      Read the organization's AI work queue
-// @Description  How many analyses wait and run for each lane (1: one press, 2: several chosen, 3: automatic), since when the longest waits, how many findings of automatic triage wait for room, and whether the work is paused. Places are only told for the organization's own model. Owners and administrators with settings:read.
+// @Description  How many analyses wait and run for each lane (1: one press, 2: several chosen, 3: automatic), since when the longest waits, how many findings of automatic triage wait for room, and whether the work is paused. Places are only told for the organization's own model. Needs ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
