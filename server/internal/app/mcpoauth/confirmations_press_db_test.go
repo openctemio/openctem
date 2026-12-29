@@ -113,6 +113,12 @@ func TestConfirmation_ResultIsStoredOnce_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.wantNone("a result from another organization", b.svc.SaveConfirmationResult(ctx, b.other, v.ID, json.RawMessage(`{}`)))
+	// A result the table refuses leaves room for a smaller one.
+	for name, answer := range map[string]string{"too large": strings.Repeat("x", 1<<20), "a zero byte": `a\u0000b`} {
+		if err := b.svc.SaveConfirmationResult(ctx, b.tenant, v.ID, json.RawMessage(`{"outcome":"done","answer":"`+answer+`"}`)); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
 	if err := b.svc.SaveConfirmationResult(ctx, b.tenant, v.ID, json.RawMessage(`{"outcome":"done"}`)); err != nil {
 		t.Fatal(err)
 	}

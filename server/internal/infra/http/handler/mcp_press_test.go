@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -582,5 +583,67 @@ func TestToMCPConfirmation_KeepsTheAnswerOut(t *testing.T) {
 	v.ExpiresAt = time.Now().Add(-2 * pressTimeout)
 	if s := toMCPConfirmation(v).Status; s != statusUnknown {
 		t.Errorf("no result for long: %s", s)
+	}
+}
+
+// A change that ran keeps its outcome when its answer cannot be kept.
+func TestPress_AnswerThatCannotBeKept(t *testing.T) {
+	callTool := func(answer any) func(*assignBench) {
+		return func(b *assignBench) {
+			tool := b.h.toolNamed("assign_bench")
+			tool.carry = nil
+			tool.call = func(context.Context, string, json.RawMessage) (any, error) {
+				b.done = append(b.done, "1")
+				return answer, nil
+			}
+		}
+	}
+	for name, c := range map[string]struct {
+		set    func(*assignBench)
+		status string
+		counts map[string]int
+	}{
+		"not JSON":              {callTool(json.RawMessage("<html>")), outcomeDone, nil},
+		"over the answer limit": {callTool(map[string]any{"text": strings.Repeat("x", 2<<20)}), outcomeDone, nil},
+		"refused by the table": {func(b *assignBench) {
+			b.conf.maxResult = 60
+			callTool(map[string]any{"text": strings.Repeat("x", 100)})(b)
+		}, outcomeDone, nil},
+		"too many records": {func(b *assignBench) {
+			b.conf.maxResult = 120
+			b.answer = func([]string) ([]ChangeResult, error) {
+				return []ChangeResult{{ID: "1", Outcome: outcomeDone}, {ID: "2", Outcome: outcomeFailed, Code: "conflict"}}, nil
+			}
+		}, outcomePartly, map[string]int{outcomeDone: 1, outcomeFailed: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newAssignBench(t, "1", "2")
+			c.set(b)
+			b.ask(t)
+			v, err := b.conf.press(b.h)
+			if err != nil || len(b.done) == 0 {
+				t.Fatalf("press: %v, changed %v", err, b.done)
+			}
+			for who, row := range map[string]*mcpoauthapp.ConfirmationView{"the page": v, "the row": b.conf.shown()} {
+				if r := resultOf(t, row); r.Outcome != c.status || !maps.Equal(r.Counts, c.counts) || len(r.Answer) != 0 || len(r.Records) != 0 {
+					t.Errorf("%s: %+v", who, r)
+				}
+				if s := toMCPConfirmation(row).Status; s != "used" {
+					t.Errorf("%s says %s", who, s)
+				}
+			}
+			out, isErr := b.call(t, false, `{"to":"An","confirmation_id":"`+b.conf.last+`"}`)
+			if isErr || out["status"] != c.status || out["change_id"] != b.conf.last || out[answerNext] == nil {
+				t.Errorf("asking again: %v", out)
+			}
+			ctx := context.WithValue(t.Context(), middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser})
+			got, err := b.h.confirmationStatus(ctx, b.conf.last)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m := got.(map[string]any); m["outcome"] != c.status || m[argStatus] != "used" || m["result"] == nil {
+				t.Errorf("get_status: %v", m)
+			}
+		})
 	}
 }

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,6 +33,8 @@ type fakeConfirmer struct {
 	held []string
 	// ended: the connection is gone.
 	ended bool
+	// maxResult is what the table takes for a result, 0 for its real limit.
+	maxResult int
 	// beforeClaim runs just before a claim.
 	beforeClaim func()
 }
@@ -119,6 +122,13 @@ func (f *fakeConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.Co
 func (f *fakeConfirmer) SaveConfirmationResult(ctx context.Context, _, id shared.ID, result json.RawMessage) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	limit := f.maxResult
+	if limit == 0 {
+		limit = 1 << 20
+	}
+	if !json.Valid(result) || strings.Contains(string(result), `\u0000`) || len(result) > limit {
+		return errors.New("the table refuses this result")
 	}
 	f.rows[id.String()].Result = result
 	return nil
