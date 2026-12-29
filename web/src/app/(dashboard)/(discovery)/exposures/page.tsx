@@ -74,6 +74,11 @@ import { exposureHistoryItems } from '@/features/exposures/lib/history'
 import { useTenant } from '@/context/tenant-provider'
 import { exportToCsv, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { fetchAllPages } from '@/lib/api/fetch-all-pages'
+import {
+  exportFailedText,
+  exportFileName,
+  exportLimitedText,
+} from '@/features/shared/lib/export-result'
 import { exposureEndpoints } from '@/lib/api/endpoints'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { isContextId } from '@/lib/context-link'
@@ -305,22 +310,21 @@ export default function ExposuresPage() {
     if (isExporting) return
     setIsExporting(true)
     try {
+      let limited = false
       const all = await fetchAllPages<ExposureEvent>(
         (p, per_page) => exposureEndpoints.list({ ...apiFilters, page: p, per_page }),
         {
-          onTruncated: (loaded) =>
-            toast.warning(
-              t(
-                'exposures.export.truncated',
-                'Export limited to the first {count} exposures. Refine the filters to export the rest.',
-                { count: formatNumber(loaded) }
-              )
-            ),
+          onTruncated: (loaded) => {
+            limited = true
+            toast.warning(exportLimitedText(t, loaded))
+          },
         }
       )
-      exportToCsv(all, exposureExportFields(t), 'exposures')
-    } catch {
-      toast.error(t('exposures.export.failed', 'Could not export the exposures'))
+      exportToCsv(all, exposureExportFields(t), exportFileName('exposures', all.length, limited), t)
+    } catch (e) {
+      toast.error(
+        exportFailedText(t, e, t('exposures.export.failed', 'Could not export the exposures'))
+      )
     } finally {
       setIsExporting(false)
     }
@@ -1167,7 +1171,7 @@ function ExposureDetailSheet({
             error={historyError}
             onRetry={() => void retryHistory()}
             urlParam={false}
-            emptyTitle="No state changes recorded"
+            emptyTitle={t('exposures.detail.noHistory', 'No state changes recorded')}
           />
         </DetailSection>
       </DetailSections>

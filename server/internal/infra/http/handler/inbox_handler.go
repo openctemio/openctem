@@ -55,7 +55,11 @@ type InboxSummaryResponse struct {
 	Queues InboxQueuesResponse `json:"queues"`
 	// Total is assigned + review + requested + expiring + tasks +
 	// ready_to_close over the queues present (team and due_soon excluded).
-	Total int64 `json:"total"`
+	// Absent when a queue was not counted.
+	Total *int64 `json:"total,omitempty"`
+	// NotCounted names the queues whose count did not come in time; they have
+	// no figure.
+	NotCounted []string `json:"not_counted,omitempty"`
 }
 
 // Summary handles GET /api/v1/me/inbox/summary
@@ -111,6 +115,7 @@ func (h *InboxHandler) Summary(w http.ResponseWriter, r *http.Request) {
 			Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
 			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose,
 		},
-		Total: sum.Total,
+		Total:      sum.Total,
+		NotCounted: sum.NotCounted,
 	})
 }

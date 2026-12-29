@@ -662,6 +662,7 @@ export type AdminApprovalAction =
   | 'signup.open'
   | 'audit_chain.rebaseline'
   | 'organization.purge'
+  | 'organization.recover_owner'
   | 'user.reset_mfa'
   | 'admin.promote_super_admin'
   | 'private_networks.open'

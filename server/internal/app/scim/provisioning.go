@@ -17,6 +17,9 @@ import (
 type UserStore interface {
 	GetByEmail(ctx context.Context, email string) (*userdom.User, error)
 	GetByID(ctx context.Context, id shared.ID) (*userdom.User, error)
+	// GetByIDs reads the given users in one query; an id with no user is
+	// left out.
+	GetByIDs(ctx context.Context, ids []shared.ID) ([]*userdom.User, error)
 	Create(ctx context.Context, u *userdom.User) error
 	Update(ctx context.Context, u *userdom.User) error
 }
@@ -310,13 +313,28 @@ func (s *ProvisioningService) List(ctx context.Context, tenantID shared.ID, filt
 	lo := min(startIndex-1, total)
 	hi := min(lo+count, total)
 
-	out := make([]ScimUser, 0, hi-lo)
-	for _, m := range members[lo:hi] {
-		u, uerr := s.users.GetByID(ctx, m.UserID())
-		if uerr != nil || u == nil {
-			continue
+	// The page's users in one read (at most MaxPageSize ids, all members of
+	// this tenant).
+	page := members[lo:hi]
+	ids := make([]shared.ID, 0, len(page))
+	for _, m := range page {
+		ids = append(ids, m.UserID())
+	}
+	users, err := s.users.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list member users: %w", err)
+	}
+	byID := make(map[shared.ID]*userdom.User, len(users))
+	for _, u := range users {
+		if u != nil {
+			byID[u.ID()] = u
 		}
-		out = append(out, resourceFrom(u, m))
+	}
+	out := make([]ScimUser, 0, len(page))
+	for _, m := range page {
+		if u := byID[m.UserID()]; u != nil {
+			out = append(out, resourceFrom(u, m))
+		}
 	}
 	return out, total, nil
 }

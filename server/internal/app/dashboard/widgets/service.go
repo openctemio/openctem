@@ -169,6 +169,10 @@ type WidgetValue struct {
 	// day on which reopened and held findings were not yet recorded: the change
 	// is complete from this time on.
 	ChangeKnownSince *time.Time `json:"change_known_since,omitempty"`
+	// FiguresAt is when the figures were computed, set when the widget could
+	// not be computed since and they are older than the refresh schedule;
+	// absent when they are of the dashboard's computed_at.
+	FiguresAt *time.Time `json:"figures_at,omitempty"`
 	// changesFrom is the first day of the daily flow the figure was built from.
 	changesFrom time.Time
 

@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { useTranslation } from '@/context/i18n-provider'
 
 export interface ExportFieldConfig<T> {
   /** Column header in the CSV */
@@ -77,10 +78,11 @@ export function downloadCsv(csv: string, filename: string): void {
 export function exportToCsv<T>(
   data: T[],
   fields: ExportFieldConfig<T>[],
-  filename: string
+  filename: string,
+  t: ReturnType<typeof useTranslation>['t']
 ): boolean {
   if (!data?.length) {
-    toast.error('No data to export')
+    toast.error(t('common.nothingToExport', 'No data to export'))
     return false
   }
 
@@ -97,7 +99,11 @@ export function exportToCsv<T>(
     )
   )
   downloadCsv(csv, `${filename}-${new Date().toISOString().slice(0, 10)}.csv`)
-  toast.success(`Exported ${data.length} row${data.length === 1 ? '' : 's'}`)
+  toast.success(
+    t('common.rowsExported', 'Exported {count, plural, one {# row} other {# rows}}', {
+      count: data.length,
+    })
+  )
   return true
 }
 
@@ -108,9 +114,10 @@ export function exportToCsv<T>(
  * page.
  */
 export function useCsvExport<T>(data: T[], fields: ExportFieldConfig<T>[], filename: string) {
+  const { t } = useTranslation()
   const handleExport = useCallback(() => {
-    exportToCsv(data, fields, filename)
-  }, [data, fields, filename])
+    exportToCsv(data, fields, filename, t)
+  }, [data, fields, filename, t])
 
   return { handleExport }
 }
