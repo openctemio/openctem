@@ -39,10 +39,22 @@ type CompensatingControlHandler struct {
 	// restricted caller may only link, change or delete what they can see.
 	// Nil leaves the links tenant-wide.
 	dataScope *datascope.Enforcer
+	// findings tells which ids are findings of the organization. Nil refuses
+	// every finding link.
+	findings FindingLookup
 	// audit records every change, test and link: an effective control
 	// lowers the priority and SLA of the findings it covers.
 	audit *auditapp.AuditService
 }
+
+// FindingLookup reads the status of each finding of the organization among
+// ids; an id of another organization or of no finding is absent.
+type FindingLookup interface {
+	FindingStatuses(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]string, error)
+}
+
+// SetFindings wires the lookup that a link to findings needs.
+func (h *CompensatingControlHandler) SetFindings(f FindingLookup) { h.findings = f }
 
 // SetAuditService wires the audit log for control changes.
 func (h *CompensatingControlHandler) SetAuditService(a *auditapp.AuditService) { h.audit = a }
@@ -791,22 +803,25 @@ func (h *CompensatingControlHandler) LinkFindings(w http.ResponseWriter, r *http
 	}
 	// One id that is no finding of the organization refuses the whole request,
 	// in the same words as one the caller may not open.
-	var unknown bool
-	if err := h.db.QueryRowContext(r.Context(),
-		`SELECT EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS asked(id)
-		   WHERE NOT EXISTS (SELECT 1 FROM findings f WHERE f.id = asked.id AND f.tenant_id = $2))`,
-		pq.Array(idStrings(findingIDs)), tenantID,
-	).Scan(&unknown); err != nil {
+	tid, _ := shared.IDFromString(tenantID)
+	if h.findings == nil {
+		h.logger.Error("compensating control find findings", "error", "no finding lookup")
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
+	}
+	known, err := h.findings.FindingStatuses(r.Context(), tid, findingIDs)
+	if err != nil {
 		h.logger.Error("compensating control find findings", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return
 	}
-	if unknown {
-		apierror.NotFound("finding not found").WriteJSON(w)
-		return
+	for _, f := range findingIDs {
+		if _, ok := known[f]; !ok {
+			apierror.NotFound("finding not found").WriteJSON(w)
+			return
+		}
 	}
 	if h.dataScope != nil {
-		tid, _ := shared.IDFromString(tenantID)
 		scope, err := h.dataScope.Resolve(r.Context(), tid)
 		if err == nil {
 			var admit, opens func(shared.ID) bool

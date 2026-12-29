@@ -86,6 +86,7 @@ func TestLinkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
 	h := newDSHarness(t)
 	db := &postgres.DB{DB: h.db}
 	controls := handler.NewCompensatingControlHandler(h.db, logger.NewNop()).WithDataScope(h.enforcer)
+	controls.SetFindings(postgres.NewRemediationTaskRepository(db))
 	controls.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), logger.NewNop()))
 	registerCompensatingControlRoutes(h.router, controls, Middleware(h.dsAuth), nil, passthrough)
 	hidden, missing, campaign, control := h.dupFinding(h.assetA, "pentest", "confirmed"), shared.NewID(), shared.NewID(), shared.NewID()
@@ -179,6 +180,11 @@ func TestLinkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
 			}
 		}
 		h.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, hidden.String())
+		// Work of the system, without a person, is not narrowed.
+		if _, err := tasks.CreateTask(context.Background(), appremediation.CreateTaskInput{TenantID: h.tenant, Title: "task",
+			FindingIDs: []shared.ID{h.findingA}, RelatedIDs: []shared.ID{hidden}}, auditapp.AuditContext{}); err != nil {
+			t.Errorf("without a person, as related: %v", err)
+		}
 		if err := create(h.owner, true, appremediation.CreateTaskInput{FindingIDs: []shared.ID{hidden}}); !errors.Is(err, appremediation.ErrTaskFindingPentest) {
 			t.Errorf("an administrator: %v", err)
 		}

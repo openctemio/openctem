@@ -61,6 +61,7 @@ func TestLinkHandlers_AllOrNothing(t *testing.T) {
 	}
 
 	h := NewCompensatingControlHandler(raw, logger.NewNop())
+	h.SetFindings(postgres.NewRemediationTaskRepository(&postgres.DB{DB: raw}))
 
 	t.Run("compensating control assets", func(t *testing.T) {
 		testdb.InjectFault(t, ctx, "compensating_control_assets", "INSERT", "asset_id", assets[1])

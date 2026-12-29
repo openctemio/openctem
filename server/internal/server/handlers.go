@@ -101,8 +101,9 @@ import (
 // newCompensatingControlHandlerWithWiring constructs the handler and
 // attaches the B2 reclassify publisher when the services graph has
 // one wired. Kept as a helper so handlers.go stays declarative.
-func newCompensatingControlHandlerWithWiring(db *sql.DB, log *logger.Logger, svc *Services) *handler.CompensatingControlHandler {
+func newCompensatingControlHandlerWithWiring(db *sql.DB, log *logger.Logger, svc *Services, findings handler.FindingLookup) *handler.CompensatingControlHandler {
 	h := handler.NewCompensatingControlHandler(db, log)
+	h.SetFindings(findings)
 	if svc != nil {
 		h.WithDataScope(svc.DataScope)
 	}
@@ -1132,7 +1133,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminDedup: handler.NewAdminDedupHandler(repos.AssetDedup, log).SetDataScope(svc.DataScope),
 
 		// CTEM RFC-005: Compensating Controls, Attacker Profiles, CTEM Cycles
-		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc),
+		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc, repos.RemediationTask),
 		AttackerProfile:       handler.NewAttackerProfileHandler(deps.DB.DB, log),
 		CTEMCycle:             handler.NewCTEMCycleHandler(deps.DB.DB, postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
 		VerificationChecklist: newVerificationChecklistHandler(deps.DB.DB, log, svc),
