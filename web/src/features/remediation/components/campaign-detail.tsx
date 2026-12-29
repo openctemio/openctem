@@ -373,7 +373,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       <section className="space-y-3 rounded-lg border p-4" aria-labelledby="campaign-progress">
         <h2 className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm font-semibold">
           <span id="campaign-progress">{t('remediationCampaigns.detail.progress')}</span>
-          {s.tasks === 0 ? (
+          {s.tasks === 0 && s.archived_tasks === 0 ? (
             <span className="text-muted-foreground text-sm font-normal">
               {t('remediationCampaigns.detail.noProgress')}
             </span>
@@ -400,6 +400,12 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
                 <span className="text-destructive">
                   {', '}
                   {t('remediationCampaigns.tasks.overdue', undefined, { count: s.overdue_tasks })}
+                </span>
+              )}
+              {s.archived_tasks > 0 && (
+                <span className="text-muted-foreground" data-testid="campaign-archived-tasks">
+                  {', '}
+                  {t('remediationCampaigns.tasks.archived', undefined, { count: s.archived_tasks })}
                 </span>
               )}
             </span>

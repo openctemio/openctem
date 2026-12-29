@@ -163,7 +163,7 @@ export function CampaignTasksCell({
 }) {
   const { t } = useTranslation()
   const n = summary.tasks
-  if (n === 0 && summary.hidden_tasks === 0) {
+  if (n === 0 && summary.hidden_tasks === 0 && summary.archived_tasks === 0) {
     return <EmptyCell title={t('remediationCampaigns.tasks.noneYetTitle', 'No tasks yet')} />
   }
   const count = t(`remediationCampaigns.tasks.count.${n === 1 ? 'one' : 'other'}`, undefined, {
@@ -177,18 +177,23 @@ export function CampaignTasksCell({
     summary.hidden_tasks > 0
       ? t('remediationCampaigns.tasks.hidden', undefined, { count: summary.hidden_tasks })
       : null
+  const archived =
+    summary.archived_tasks > 0
+      ? t('remediationCampaigns.tasks.archived', undefined, { count: summary.archived_tasks })
+      : null
+  const quiet = [hidden, archived].filter(Boolean).join(', ')
   const extras = (
     <>
       {overdue && <span className="text-destructive">{overdue}</span>}
-      {overdue && hidden && ', '}
-      {hidden && <span className="text-muted-foreground">{hidden}</span>}
+      {overdue && quiet && ', '}
+      {quiet && <span className="text-muted-foreground">{quiet}</span>}
     </>
   )
   if (inline) {
     return (
       <span className="whitespace-nowrap text-sm">
         {count}
-        {(overdue || hidden) && ', '}
+        {(overdue || quiet) && ', '}
         {extras}
       </span>
     )
@@ -196,10 +201,10 @@ export function CampaignTasksCell({
   return (
     <span
       className="block min-w-0 text-sm"
-      title={[count, overdue, hidden].filter(Boolean).join(', ')}
+      title={[count, overdue, hidden, archived].filter(Boolean).join(', ')}
     >
       <span className="block truncate">{count}</span>
-      {(overdue || hidden) && <span className="block truncate text-xs">{extras}</span>}
+      {(overdue || quiet) && <span className="block truncate text-xs">{extras}</span>}
     </span>
   )
 }
