@@ -49,6 +49,8 @@ vi.mock('@/lib/permissions', () => ({
     ComponentsWrite: 'assets:components:write',
     ComponentsRead: 'assets:components:read',
     FindingsApprove: 'findings:approve',
+    SensorsRead: 'sensors:read',
+    CIRead: 'scans:ci:read',
   },
 }))
 vi.mock('next/navigation', () => ({
@@ -152,11 +154,27 @@ describe('components list', () => {
 
   it('explains how to get data when the inventory is empty', () => {
     listResponse = { data: [], total: 0, page: 1, per_page: 25, total_pages: 0, facets: {} }
+    granted.add('sensors:read')
+    granted.add('scans:ci:read')
     render(<ComponentsListView />)
     expect(screen.getByText('No components yet')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Set up a sensor' }).getAttribute('href')).toBe(
       '/sensors'
     )
+    expect(screen.getByRole('link', { name: 'Connect CI/CD' })).toHaveAttribute('href', '/ci-cd')
+    // The page's own button and the one next to the other two ways.
+    expect(screen.getAllByRole('button', { name: 'Import SBOM' })).toHaveLength(2)
+  })
+
+  it('offers only the ways to get data the reader may use', () => {
+    listResponse = { data: [], total: 0, page: 1, per_page: 25, total_pages: 0, facets: {} }
+    granted.clear()
+    granted.add('assets:components:read')
+    render(<ComponentsListView />)
+    expect(screen.getByText('No components yet')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Set up a sensor' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Connect CI/CD' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Import SBOM' })).toBeNull()
   })
 
   it('never calls a package without findings free of risk', () => {

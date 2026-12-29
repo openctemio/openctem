@@ -84,6 +84,25 @@ describe('SBOM import wizard', () => {
     expect(importSbom).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['{"packages":[]}', /not a CycloneDX or SPDX package list/],
+    ['null', /not a CycloneDX or SPDX package list/],
+    ['{"spdxVersion":"SPDX-3.0"}', /SPDX version is not supported/],
+  ])('says in the reader language why %s is refused', async (body, message) => {
+    render(<SbomImportDialog open onOpenChange={() => {}} />)
+    await userEvent.click(screen.getByRole('option', { name: /shop-repo/ }))
+    await userEvent.upload(screen.getByLabelText('SBOM file'), sbomFile(body))
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(importSbom).not.toHaveBeenCalled()
+  })
+
+  it('reads every format the API takes', async () => {
+    for (const body of ['{"bomFormat":"cyclonedx"}', '{"spdxVersion":"SPDX-2.3"}']) {
+      await expect(readSbomFile(sbomFile(body))).resolves.toBeTruthy()
+    }
+  })
+
   it('refuses a file over the size limit without reading it', async () => {
     const text = vi.fn()
     const big = { size: MAX_SBOM_BYTES + 1, text } as unknown as File

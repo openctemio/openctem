@@ -612,11 +612,25 @@ export function ComponentsListView() {
                     }
                     action={
                       scopedEmpty ? undefined : (
-                        <Button variant="outline" size="sm" asChild>
-                          <Link href="/sensors">
-                            {t('components.empty.sensors', 'Set up a sensor')}
-                          </Link>
-                        </Button>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          {can(Permission.SensorsRead) && (
+                            <Button variant="outline" size="sm" asChild>
+                              <Link href="/sensors">
+                                {t('components.empty.sensors', 'Set up a sensor')}
+                              </Link>
+                            </Button>
+                          )}
+                          {can(Permission.CIRead) && (
+                            <Button variant="outline" size="sm" asChild>
+                              <Link href="/ci-cd">{t('components.empty.ci', 'Connect CI/CD')}</Link>
+                            </Button>
+                          )}
+                          {canImport && (
+                            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                              {t('components.import', 'Import SBOM')}
+                            </Button>
+                          )}
+                        </div>
                       )
                     }
                   />

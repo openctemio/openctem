@@ -45,11 +45,18 @@ function fileText(file: File): Promise<string> {
 export async function readSbomFile(file: File): Promise<unknown> {
   if (file.size > MAX_SBOM_BYTES) throw new Error('too_large')
   const text = await fileText(file)
+  let doc: unknown
   try {
-    return JSON.parse(text)
+    doc = JSON.parse(text)
   } catch {
     throw new Error('not_json')
   }
+  // The API refuses the same files, but only in English.
+  const { bomFormat, spdxVersion } = (doc ?? {}) as Record<string, unknown>
+  if (typeof bomFormat === 'string' && bomFormat.toLowerCase() === 'cyclonedx') return doc
+  if (typeof spdxVersion !== 'string' || !spdxVersion) throw new Error('unknown_format')
+  if (!spdxVersion.startsWith('SPDX-2.')) throw new Error('spdx_version')
+  return doc
 }
 
 export function SbomImportDialog({
@@ -86,15 +93,29 @@ export function SbomImportDialog({
     }
   }, [open, initialAsset])
 
-  const fileError = (e: unknown) =>
-    e instanceof Error && e.message === 'too_large'
-      ? t('components.import.tooLarge', 'The file is larger than 50 MB.')
-      : e instanceof Error && e.message === 'not_json'
-        ? t(
-            'components.import.notJson',
-            'The file is not valid JSON (CycloneDX or SPDX JSON is expected).'
-          )
-        : getErrorMessage(e, t('components.import.failed', 'The SBOM could not be read.'))
+  const fileError = (e: unknown) => {
+    switch (e instanceof Error ? e.message : '') {
+      case 'too_large':
+        return t('components.import.tooLarge', 'The file is larger than 50 MB.')
+      case 'not_json':
+        return t(
+          'components.import.notJson',
+          'The file is not valid JSON (CycloneDX or SPDX JSON is expected).'
+        )
+      case 'unknown_format':
+        return t(
+          'components.import.unknownFormat',
+          'This file is not a CycloneDX or SPDX package list.'
+        )
+      case 'spdx_version':
+        return t(
+          'components.import.spdxVersion',
+          'This SPDX version is not supported. Use SPDX 2.2 or 2.3 in JSON, or CycloneDX.'
+        )
+      default:
+        return getErrorMessage(e, t('components.import.failed', 'The SBOM could not be read.'))
+    }
+  }
 
   const preview = async () => {
     setTried(true)
