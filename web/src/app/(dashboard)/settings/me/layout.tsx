@@ -25,9 +25,7 @@ export default function MembershipLayout({ children }: { children: React.ReactNo
   return (
     <SettingsPage
       title={
-        item
-          ? t(`settings.item.${item.id}`, item.title)
-          : t('settings.group.membership', 'You')
+        item ? t(`settings.item.${item.id}`, item.title) : t('settings.group.membership', 'You')
       }
       description={item ? t(`settings.desc.${item.id}`, item.description) : undefined}
     >
