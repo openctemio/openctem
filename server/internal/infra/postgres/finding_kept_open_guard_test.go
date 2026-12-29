@@ -48,6 +48,7 @@ var closesWithoutKeepOpenCheck = map[string]string{
 	"dismissProposalsSQL": "makes the choice: the branch counts the finding as open again",
 	"SetFindingSeverity":  "changes the severity only",
 	"interopUpdate":       "changes source data only (interopColumns)",
+	"applyKEVMark":        "sets or clears the known-exploited mark only (kevFlag, kevUnflag)",
 }
 
 var (

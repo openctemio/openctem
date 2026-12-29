@@ -66,6 +66,17 @@ members for finding priority and asset risk, and a unit's criticality or
 parent change queues group members too. Links that existed before the
 migration are picked up by the daily reconcile.
 
+A unit's figures (assets, open and critical findings, average risk, never
+scanned) and the asset list's `business_unit` filter and facet read the same
+members, each asset once. The rule of a smart
+asset group that names a unit matches the direct links only: through its own
+link a group would keep its assets for ever. Scan windows and CI gate policies
+of a unit, and the counters stored on `business_units`, use the direct links
+only too. No page or API answer shows those counters. Assets and risk are counted
+when they are asked for; findings come from the dashboard facts and are "Not
+counted yet" where neither the facts nor a cheap live count exist
+([spec](../specs/business-unit-figures.md)).
+
 ## Where it feeds
 
 - **Finding priority** — `internal/app/finding/priority_explanation.go` builds

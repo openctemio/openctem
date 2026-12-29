@@ -23,11 +23,11 @@ type onlyThisPerson struct {
 	person shared.ID
 }
 
-func (o onlyThisPerson) LevelOf(_ context.Context, _, p shared.ID) (aiaccess.Level, error) {
+func (o onlyThisPerson) LevelOf(_ context.Context, _, p shared.ID) (aiaccess.Held, error) {
 	if p == o.person {
-		return aiaccess.Use, nil
+		return aiaccess.Held{Level: aiaccess.Use}, nil
 	}
-	return aiaccess.None, nil
+	return aiaccess.Held{}, nil
 }
 
 // An AI application counts by the person its key or its connection belongs to: a

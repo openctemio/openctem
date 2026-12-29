@@ -11,6 +11,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -152,19 +153,8 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 		out.notIncluded = append(out.notIncluded, "findings", "requests")
 		return nil
 	}
-	if h.work.Inbox != nil {
-		sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
-			APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
-		if err != nil {
-			return err
-		}
-		q := sum.Queues
-		out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
-		out.meta["waiting_total"] = sum.Total
-		if u := h.consoleURL("/my-work", tenantID); u != "" {
-			out.meta["console_url"] = u
-		}
+	if err := h.workWaiting(ctx, tenantID, user, out); err != nil {
+		return err
 	}
 	list, err := h.listFindings(ctx, tenantID, findingListArgs{Assignee: "me", State: vulnerability.FindingLensOpen, Sort: "sla_deadline", Limit: myWorkRows})
 	if err != nil {
@@ -178,6 +168,33 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 		out.meta["scope_notice"] = note
 	}
 	return h.workRequests(ctx, tenantID, user, since, out)
+}
+
+// workWaiting adds the Inbox counts. Counts that did not come in time are
+// named, so the answer does not read as nothing waiting.
+func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out *myWorkAnswer) error {
+	if h.work.Inbox == nil {
+		return nil
+	}
+	sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
+		APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+	if err != nil {
+		return err
+	}
+	q := sum.Queues
+	out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
+		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
+	if sum.Total != nil {
+		out.meta["waiting_total"] = *sum.Total
+	}
+	if len(sum.NotCounted) > 0 {
+		out.meta["waiting_not_counted"] = strings.Join(sum.NotCounted, ", ") +
+			": not counted in time. It does not mean there is nothing; the findings listed are current."
+	}
+	if u := h.consoleURL("/my-work", tenantID); u != "" {
+		out.meta["console_url"] = u
+	}
+	return nil
 }
 
 func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {

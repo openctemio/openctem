@@ -142,6 +142,33 @@ describe('AssetSoftwareTab', () => {
     expect(screen.getByText(reasonLabel('edition_unverified'))).toBeInTheDocument()
   })
 
+  it('does not claim "No CVEs" for a known product without a version', async () => {
+    api.get.mockResolvedValue({
+      data: ['', '  ', undefined].map((version, i) => ({
+        id: `v${i}`,
+        product: `redis-${i}`,
+        version,
+        known: true,
+        source: 'service',
+        confidence: 35,
+        matches: [],
+      })),
+    })
+    wrap(<AssetSoftwareTab assetId="a1" />)
+
+    expect(await screen.findByText('redis-0')).toBeInTheDocument()
+    expect(screen.getAllByText('Not checked')).toHaveLength(3)
+    expect(screen.queryByText('No CVEs')).not.toBeInTheDocument()
+  })
+
+  it('says "No CVEs" for a known product with a version and no matches', async () => {
+    api.get.mockResolvedValue({ data: [{ ...nginx, matches: [] }] })
+    wrap(<AssetSoftwareTab assetId="a1" />)
+
+    expect(await screen.findByText('No CVEs')).toBeInTheDocument()
+    expect(screen.queryByText('Not checked')).not.toBeInTheDocument()
+  })
+
   it('explains where software comes from when there is none', async () => {
     api.get.mockResolvedValue({ data: [] })
     wrap(<AssetSoftwareTab assetId="a1" />)

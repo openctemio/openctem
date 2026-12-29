@@ -59,7 +59,9 @@ tenant-scoped `oct_` API key (below) — never the browser JWT chain.
 After that the person the key or the connection belongs to must be on the
 [list of who can use AI](authorization-matrix.md#who-can-use-ai): otherwise every
 call, `initialize` included, is `403 AI_ACCESS_REQUIRED`. The connection stays and
-works again once they are. A key without an owning user is always refused.
+works again once they are. The key of a service account counts by the person who created the
+account. The list applies with the module AI triage off too; the
+Connect tab and the consent page tell a person who is not on it. A key without an owning user is always refused.
 
 Mint a key with the existing JWT-gated CRUD: `POST /api/v1/api-keys` (returns the
 plaintext `oct_…` once). Pentest tools need a key with an owning user.

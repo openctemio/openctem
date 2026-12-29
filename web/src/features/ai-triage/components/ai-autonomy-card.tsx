@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { RelativeTime } from '@/features/shared'
+import { ErrorState, RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -87,11 +87,15 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
       </Card>
     )
   }
-  if (error || !data) {
+  if (!data) {
     return (
       <Card id="ai-autonomy">
         <CardContent className="py-6">
-          <p className="text-sm text-destructive">{getErrorMessage(error)}</p>
+          <ErrorState
+            title={t('settings.ai.autonomy.title', 'Changes without a person')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         </CardContent>
       </Card>
     )

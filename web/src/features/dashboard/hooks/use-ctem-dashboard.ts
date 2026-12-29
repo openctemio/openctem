@@ -72,8 +72,10 @@ export interface ExecTopRisk {
 }
 
 export interface ExecutiveSummary {
-  risk_score_current: number
-  risk_score_change: number
+  /** Null when no asset was scanned yet. */
+  risk_score_current: number | null
+  /** Null when there is no earlier score to compare with. */
+  risk_score_change: number | null
   p0_open: number
   p0_resolved_period: number
   p1_open: number
@@ -114,7 +116,8 @@ export interface ExecutiveSummary {
   // and let the consuming card fall back to "not yet measured" / 0.
   findings_new_period?: number
   regression_count?: number
-  regression_rate_pct?: number
+  /** Null when no finding was fixed yet. */
+  regression_rate_pct?: number | null
   /** Open findings on out-of-scope assets: in no other figure of the summary. */
   out_of_scope_open?: number
   out_of_scope_critical?: number
@@ -131,11 +134,12 @@ export interface MttrAnalytics {
   sample_size?: number
 }
 
+/** A share or a median is null when there is nothing to measure it on. */
 export interface DataQualityScorecard {
-  asset_ownership_pct: number
-  finding_evidence_pct: number
-  median_last_seen_days: number
-  deduplication_rate: number
+  asset_ownership_pct: number | null
+  finding_evidence_pct: number | null
+  median_last_seen_days: number | null
+  deduplication_rate: number | null
   total_assets: number
   total_findings: number
   // Freshness signals (CTEM Discovery data-quality). `median_last_seen_age_hours`
@@ -143,8 +147,8 @@ export interface DataQualityScorecard {
   // `stale_asset_pct` is the share not re-observed in 30 days — a coverage-decay
   // signal. Optional so the page degrades to "not measured" against an API build
   // that predates them (both are returned by current api).
-  median_last_seen_age_hours?: number
-  stale_asset_pct?: number
+  median_last_seen_age_hours?: number | null
+  stale_asset_pct?: number | null
 }
 
 export interface ThreatIntelStats {
@@ -312,12 +316,12 @@ export function useMttrAnalytics(tenantId: string | null, days = MTTR_WINDOW_DAY
 
 /** Data-quality scorecard (RFC-005 Gap 5) — owner coverage lives here. */
 export interface ProcessMetrics {
-  approval_avg_hours: number
+  approval_avg_hours: number | null
   approval_count: number
   stale_assets: number
-  stale_assets_pct: number
+  stale_assets_pct: number | null
   findings_without_owner: number
-  avg_time_to_assign_hours: number
+  avg_time_to_assign_hours: number | null
 }
 
 export function useProcessMetrics(tenantId: string | null, days = MTTR_WINDOW_DAYS) {

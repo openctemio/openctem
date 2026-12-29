@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
-import { useBusinessUnits } from '@/features/business-units/api/use-business-units'
+import { useBusinessUnitNames } from '@/features/business-units/api/use-business-units'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
 import type { MultiSelectOption } from '@/features/shared/components/multi-select'
 import {
@@ -28,7 +28,7 @@ const FACET_OF: Partial<Record<SelectionField, string>> = {
 export function useSelectionLabels(enabled = true) {
   const { t } = useTranslation()
   const { registry } = useAssetTypeRegistry()
-  const { data: units } = useBusinessUnits(undefined, enabled)
+  const { data: units } = useBusinessUnitNames(enabled)
   const owners = useOwnerNames(enabled)
 
   const options = useMemo(() => {

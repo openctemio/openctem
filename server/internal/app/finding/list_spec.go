@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -554,13 +553,9 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 	if err != nil {
 		return nil, err
 	}
-	views := vulnerability.FindingQuickViews(includeInformational)
-	if keys != nil {
-		views = append(views, vulnerability.FindingQuickViewsOnRequest(includeInformational)...)
-		views = slices.DeleteFunc(views, func(v vulnerability.FindingQuickView) bool { return !slices.Contains(keys, v.Key) })
-		if len(views) == 0 {
-			return []QuickViewCount{}, nil
-		}
+	views := vulnerability.FindingQuickViewsOf(includeInformational, keys)
+	if len(views) == 0 {
+		return []QuickViewCount{}, nil
 	}
 	parse := func(key, params string) (*filterspec.Spec, error) {
 		q, perr := url.ParseQuery(params)

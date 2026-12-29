@@ -330,10 +330,7 @@ func TestMCP_FiguresAreThoseOfThePages(t *testing.T) {
 		}
 		tool, _ := at(figures, section).(map[string]any)
 		for k, v := range tool {
-			if v == nil && (page[k] == nil || page[k] == 0.0) {
-				continue // Not measured: the page has 0 with the count beside it.
-			}
-			if strings.HasPrefix(k, "median_last_seen") {
+			if strings.HasPrefix(k, "median_last_seen") && (v == nil) == (page[k] == nil) {
 				continue // Counted from the moment of the call.
 			}
 			a, _ := json.Marshal(v)

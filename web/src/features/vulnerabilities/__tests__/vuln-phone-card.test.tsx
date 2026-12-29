@@ -104,6 +104,26 @@ describe('VulnPhoneCard row rhythm', () => {
   })
 })
 
+describe('VulnPhoneCard signals', () => {
+  it('draws KEV as a short chip of its own, before its due state and ransomware use', () => {
+    const { container } = card({
+      kev: true,
+      kev_due_date: '2000-01-01T00:00:00Z',
+      kev_ransomware: true,
+      exploit: true,
+    })
+    const chips = [...container.querySelectorAll('[data-fit-key]')]
+    expect(chips.map((c) => c.getAttribute('data-fit-key'))).toEqual([
+      'kev',
+      'kev-due',
+      'ransomware',
+      'ex',
+    ])
+    // A long KEV chip did not fit the column and folded into "+N".
+    expect(chips.slice(0, 3).map((c) => c.textContent)).toEqual(['KEV', 'Past due', 'Ransomware'])
+  })
+})
+
 describe('VulnPhoneCard fix', () => {
   it('names the version when one is known', () => {
     card({ fixed_versions: ['3.5.0'], has_fix: true })
