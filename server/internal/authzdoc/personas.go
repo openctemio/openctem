@@ -41,6 +41,8 @@ const (
 	testerTemplate  = "validation-engineer"
 	fixerRole       = "fixer"
 	fixLeadRole     = "fix_lead"
+	execTemplate    = "executive"
+	scanTemplate    = "scan-operator"
 )
 
 // TeamPatterns, in display order.
@@ -55,7 +57,7 @@ var TeamPatterns = []TeamPattern{
 		ID: "business-unit", Name: "Business unit: <name>", GroupType: "department",
 		Purpose: "Everyone who owns or fixes the systems of one business unit, and its leader.",
 		Assets:  "A scope rule on the business unit's tag (for example bu:payments) or its asset groups.",
-		Roles:   []string{fixerRole, "executive"},
+		Roles:   []string{fixerRole, execTemplate},
 	},
 	{
 		ID: "product-team", Name: "Product: <name>", GroupType: "team",
@@ -67,7 +69,7 @@ var TeamPatterns = []TeamPattern{
 		ID: "platform-infrastructure", Name: "Infrastructure: <domain>", GroupType: "team",
 		Purpose: "IT and infrastructure engineers for one domain (network, cloud account, endpoints).",
 		Assets:  "A scope rule on the domain's tag or asset group (for example env:cloud-prod).",
-		Roles:   []string{fixerRole, "scan-operator"},
+		Roles:   []string{fixerRole, scanTemplate},
 	},
 	{
 		ID: "validation", Name: "Validation and red team", GroupType: "security_team",
@@ -92,7 +94,7 @@ var TeamPatterns = []TeamPattern{
 		ID: "leadership", Name: "Leadership", GroupType: "department",
 		Purpose: "Executives who follow outcomes on dashboards and reports.",
 		Assets:  "A scope rule on the crown-jewel and in-scope asset groups, or per business unit.",
-		Roles:   []string{"executive"},
+		Roles:   []string{execTemplate},
 	},
 	{
 		ID: "audit", Name: "Audit <period>", GroupType: "external",
@@ -195,7 +197,7 @@ var Personas = []Persona{
 		ID: "cloud-security", Name: "Cloud security engineer", Group: "Security program",
 		Goal:      "Triages cloud exposures and runs scans of cloud accounts.",
 		Stages:    []string{StageDiscovery, StagePrioritization},
-		Roles:     []string{analystTemplate, "scan-operator"},
+		Roles:     []string{analystTemplate, scanTemplate},
 		Team:      "platform-infrastructure",
 		DataScope: "The cloud accounts and their resources.",
 		Access:    "Permanent.",
@@ -245,7 +247,7 @@ var Personas = []Persona{
 		ID: "scan-operator", Name: "Scanning operations engineer", Group: "Security program",
 		Goal:      "Schedules and runs scans and workflows on approved scope.",
 		Stages:    []string{StageDiscovery},
-		Roles:     []string{"scan-operator"},
+		Roles:     []string{scanTemplate},
 		Team:      "platform-infrastructure",
 		DataScope: "The assets they scan.",
 		Access:    "Permanent.",
@@ -325,7 +327,7 @@ var Personas = []Persona{
 	{
 		ID: "executive", Name: "Executive or board member", Group: "Governance and leadership",
 		Goal:      "Follows outcomes: exposure trend, SLA performance, cycle results.",
-		Roles:     []string{"executive"},
+		Roles:     []string{execTemplate},
 		Team:      "leadership",
 		DataScope: "The crown-jewel and in-scope assets, or one business unit.",
 		Access:    "Permanent.",
@@ -334,7 +336,7 @@ var Personas = []Persona{
 	{
 		ID: "third-party-risk", Name: "Procurement or third-party risk", Group: "Governance and leadership",
 		Goal:      "Follows exposures of vendor-managed systems and vendor credential dumps.",
-		Roles:     []string{"executive"},
+		Roles:     []string{execTemplate},
 		Team:      "business-unit",
 		DataScope: "Assets tagged as vendor-managed (a scope rule on a vendor tag).",
 		Access:    "Permanent.",

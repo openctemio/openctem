@@ -41,7 +41,7 @@ func (h *grbHarness) carryRetired(id string) shared.ID {
 func (h *grbHarness) rolePerms(id shared.ID) []string {
 	h.t.Helper()
 	var out []string
-	if err := h.db.QueryRow(`SELECT array_agg(permission_id ORDER BY permission_id) FROM role_permissions WHERE role_id = $1`, id.String()).Scan(pq.Array(&out)); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT array_agg(permission_id ORDER BY permission_id) FROM role_permissions WHERE role_id = $1`, id.String()).Scan(pq.Array(&out)); err != nil {
 		h.t.Fatal(err)
 	}
 	return out
