@@ -1,8 +1,9 @@
 /**
  * Changing roles: giving a member more access (a custom role added) asks first
- * and names what is added; the roles API is called only after confirming.
+ * and names what is added; the roles API is called only after confirming. Only
+ * what changed is sent, and a second step that fails says what was saved.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -10,6 +11,10 @@ import { I18nProvider } from '@/context/i18n-provider'
 import UsersPage from '../page'
 
 const setUserRoles = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const updateRole = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const reload = vi.hoisted(() => vi.fn())
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
 
 vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: ReactNode }) => <main>{children}</main>,
@@ -80,7 +85,7 @@ vi.mock('@/features/organization/components/member-access-dialog', () => ({
 }))
 vi.mock('@/features/organization', async (orig) => ({
   ...(await orig<typeof import('@/features/organization')>()),
-  useUpdateMemberRole: () => ({ updateRole: vi.fn(), isUpdating: false }),
+  useUpdateMemberRole: () => ({ updateRole, isUpdating: false }),
   useMembers: () => ({
     members: [
       {
@@ -96,7 +101,7 @@ vi.mock('@/features/organization', async (orig) => ({
     total: 1,
     isLoading: false,
     isError: false,
-    mutate: vi.fn(),
+    mutate: reload,
   }),
   useMemberStats: () => ({
     stats: { current: 1, active: 1, suspended: 0, offboarded: 0 },
@@ -115,6 +120,71 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 }
+
+globalThis.HTMLElement.prototype.scrollIntoView ??= () => {}
+globalThis.HTMLElement.prototype.hasPointerCapture ??= () => false
+globalThis.HTMLElement.prototype.releasePointerCapture ??= () => {}
+
+async function openRoles(user: ReturnType<typeof userEvent.setup>) {
+  render(
+    <I18nProvider locale="en">
+      <UsersPage />
+    </I18nProvider>
+  )
+  await user.click(screen.getByRole('button', { name: /Actions for Lan Tran/ }))
+  await user.click(await screen.findByRole('menuitem', { name: /Change roles/ }))
+  return screen.findByRole('dialog')
+}
+
+async function chooseOrgRole(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('combobox', { name: 'Role in the organization' }))
+  await user.click(await screen.findByRole('option', { name }))
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  setUserRoles.mockResolvedValue(undefined)
+  updateRole.mockResolvedValue(undefined)
+})
+
+describe('Members page saves only what changed', () => {
+  it('sends the role in the organization alone when only it changed', async () => {
+    const user = userEvent.setup({ delay: null })
+    const dialog = await openRoles(user)
+    await chooseOrgRole(user, 'Viewer')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(updateRole).toHaveBeenCalledWith({ role: 'viewer' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(setUserRoles).not.toHaveBeenCalled()
+  })
+
+  it('says what was saved when the second step fails, and reloads the list', async () => {
+    const user = userEvent.setup({ delay: null })
+    setUserRoles.mockRejectedValueOnce(new Error('No code was given'))
+    const dialog = await openRoles(user)
+    await chooseOrgRole(user, 'Viewer')
+    await user.click(await within(dialog).findByText('Auditor'))
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Give access' })
+    )
+    const alert = await screen.findByText(/Lan Tran is now Viewer\./)
+    expect(alert).toHaveTextContent('The other roles did not change')
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(reload).toHaveBeenCalled()
+
+    // Saving again sends only what is left.
+    updateRole.mockClear()
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Save changes' })
+    )
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Give access' })
+    )
+    await waitFor(() => expect(setUserRoles).toHaveBeenCalledTimes(2))
+    expect(updateRole).not.toHaveBeenCalled()
+  })
+})
 
 describe('Members page role grant confirmation', () => {
   it('asks before adding a role and saves only after confirming', async () => {

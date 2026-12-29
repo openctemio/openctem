@@ -30,6 +30,7 @@ import (
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/emaildomain"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Errors the handlers map.
@@ -183,7 +184,8 @@ func (s *Service) Submit(ctx context.Context, in SubmitInput) error {
 	note := strings.TrimSpace(in.Note)
 	domain := ardom.EmailDomain(email)
 	if company == "" || len([]rune(company)) > ardom.MaxCompanyLen || len([]rune(note)) > ardom.MaxNoteLen ||
-		domain == "" || len(email) > 254 || strings.Count(email, "@") != 1 || strings.ContainsAny(email, " \t\r\n<>") {
+		domain == "" || len(email) > 254 || strings.Count(email, "@") != 1 || strings.ContainsAny(email, " \t\r\n<>") ||
+		!safetext.IsOneLine(company) || !safetext.IsOneLine(email) || !safetext.IsPlainLines(note) {
 		return ardom.ErrInvalid
 	}
 	if s.captchaOn(ctx) {

@@ -48,7 +48,8 @@ The figures count what the page counts, campaigns kept from AI included: a total
   spread evenly between them.
 - A figure that was not measured is `null`. A section that the person's part of the organization does not have says so in `reason`.
 - `covers` is `organization` or `what_the_person_sees`.
-- `no_evidence` is not proof of being safe, and the answer says so.
+- The verdict is the one of the [vulnerability page](../vulnerability-page.md): `confirmed` also counts an accepted risk, `possible`
+  also counts a version not compared yet. `no_evidence` is not proof of being safe, and the answer says so.
 - An indicator list has no total, because the page has none: `has_more` says whether to go on.
 
 ## Leaked accounts

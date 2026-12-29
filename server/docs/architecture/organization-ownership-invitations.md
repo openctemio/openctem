@@ -175,6 +175,7 @@ the administrator hands things over instead of the mailbox.
   |---|---|
   | Only without email | With email it answers 409 `EMAIL_AVAILABLE`: the link is then only ever emailed. |
   | Only a new owner | The account must be an active owner of that organization (404 otherwise), never used and in no other organization (409). |
+  | Only an unused organization | 409 `ORGANIZATION_IN_USE` when anybody else has a password or signed in, whatever their membership is now. Block the account and use owner recovery instead. |
   | One live link | A new link revokes the old one. |
   | Audit | The admin audit log (`organization.owner_setup_link`: who, for which account, which organization in the request) and the organization's audit log record it, never the link. |
 
@@ -189,6 +190,7 @@ next to **New setup link** without email):
 | Rule | Detail |
 |---|---|
 | Only a pending owner | An active owner of that organization (404 otherwise) who has no password, never signed in, is a console-created account and is in no other organization (409 otherwise). A used account is never changed. |
+| Only an unused organization | As for New setup link: 409 `ORGANIZATION_IN_USE` when anybody else has used the organization. |
 | Only a free address | The new address must be valid, different, allowed by the organization's email domains, and have no account (409 otherwise). Nothing else is changed. |
 | Old links stop | The previous set-password link, the verification link and every unaccepted invitation to the old address in this organization stop working. Other members are never touched. |
 | One new link | A new one-time link for the new address: emailed when the organization can send email (never shown then), else returned once like New setup link. |

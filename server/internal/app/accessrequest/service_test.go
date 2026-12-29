@@ -210,6 +210,9 @@ func TestSubmit_Refusals(t *testing.T) {
 		"header injection": {Company: "Acme", Email: "a@acme.com\r\nBcc: x@evil.com"},
 		"company too long": {Company: strings.Repeat("x", 201), Email: "a@acme.com"},
 		"note too long":    {Company: "Acme", Email: "a@acme.com", Note: strings.Repeat("x", 1001)},
+		"NUL in company":   {Company: "Ac\x00me", Email: "a@acme.com"},
+		"NUL in email":     {Company: "Acme", Email: "a\x00@acme.com"},
+		"NUL in note":      {Company: "Acme", Email: "a@acme.com", Note: "a\x00b"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, repo, _ := newSvc(t, openPolicy, nil, nil)

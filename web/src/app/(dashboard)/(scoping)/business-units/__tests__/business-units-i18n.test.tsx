@@ -59,3 +59,37 @@ describe('business-units page header', () => {
     expect(screen.queryByText('Business units')).toBeNull()
   })
 })
+
+describe('a unit whose findings are not counted', () => {
+  it('is listed with its assets and claims no good news', async () => {
+    getMock.mockReset()
+    getMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('never-scanned')
+          ? { counts: {} }
+          : {
+              data: [
+                {
+                  id: 'b1',
+                  name: 'Logistics',
+                  criticality: 'high',
+                  risk_tolerance: 'medium',
+                  parent_id: null,
+                  tags: [],
+                  asset_count: 6400,
+                  avg_risk_score: 0,
+                  finding_count: null,
+                  critical_finding_count: null,
+                },
+              ],
+              total: 1,
+            }
+      )
+    )
+    renderPage('en')
+    expect(await screen.findByText('Logistics')).toBeTruthy()
+    expect(screen.getByText(/^6,?400$/)).toBeTruthy()
+    expect(screen.getByText('Not known yet')).toBeTruthy()
+    expect(screen.queryByText(/None found|None known|No open risk/)).toBeNull()
+  })
+})

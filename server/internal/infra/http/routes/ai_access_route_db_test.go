@@ -29,8 +29,8 @@ import (
 // what somebody who can use AI may do.
 type everybody struct{ aiaccess.Repository }
 
-func (everybody) LevelOf(context.Context, shared.ID, shared.ID) (aiaccess.Level, error) {
-	return aiaccess.Work, nil
+func (everybody) LevelOf(context.Context, shared.ID, shared.ID) (aiaccess.Held, error) {
+	return aiaccess.Held{Level: aiaccess.Work}, nil
 }
 
 func everybodyUsesAI() *handler.AIAccessHandler {

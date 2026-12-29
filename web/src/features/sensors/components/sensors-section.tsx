@@ -695,7 +695,8 @@ export function SensorsSection({
         { header: t('sensors.list.csv.scans'), accessor: (s) => s.total_scans },
         { header: t('sensors.list.csv.findings'), accessor: (s) => s.total_findings },
       ],
-      'sensors'
+      'sensors',
+      t
     )
   }, [filteredSensors, now, thresholds, channel, t])
 

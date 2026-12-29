@@ -25,9 +25,10 @@ const VERDICT_TEXT: Record<ExposureVerdict, string> = {
 }
 
 const VERDICT_WHY: Record<ExposureVerdict, string> = {
-  confirmed: 'Open findings of this vulnerability are on assets in your scope.',
+  confirmed:
+    'An open finding, an accepted risk or a vulnerable software version is on assets in your scope.',
   possible:
-    'Software this vulnerability affects runs on assets in your scope, in a version we cannot read. Check the version to confirm.',
+    'Software this vulnerability affects runs on assets in your scope, in a version we cannot read or have not compared yet. Check the version to confirm.',
   not_affected:
     'The affected software runs only in versions outside the vulnerable ranges, or every finding is closed.',
   no_evidence:
@@ -39,6 +40,7 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
   const { t } = useTranslation()
   const v = exposure.verdict
   const Icon = ICON[v]
+  const accepted = exposure.findings.by_status.accepted ?? 0
   const buckets: { key: string; label: string; count: number; note?: string; href?: string }[] = [
     {
       key: 'confirmed',
@@ -82,6 +84,18 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
             <p className="mt-1 text-sm text-muted-foreground">
               {t(`vulnPage.verdict.why.${v}`, VERDICT_WHY[v])}
             </p>
+            {/* No open finding: the accepted ones are why the answer is "Affected". */}
+            {v === 'confirmed' && exposure.findings.active === 0 && accepted > 0 && (
+              <Link
+                href={safeInternalHref(cveFindingsHref(cve, { status: 'accepted' })) ?? '/findings'}
+                className="mt-1 inline-block text-sm text-muted-foreground hover:text-foreground hover:underline"
+              >
+                {t('vulnPage.status.accepted', 'Accepted')}{' '}
+                <b className="font-semibold tabular-nums text-foreground">
+                  {formatNumber(accepted)}
+                </b>
+              </Link>
+            )}
           </div>
         </div>
         <ul
