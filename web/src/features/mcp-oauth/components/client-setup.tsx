@@ -16,6 +16,7 @@ import {
   APPLICATION_NAMES,
   buildSetup,
   FROM_INTERNET,
+  OPENCODE_RETURN_ADDRESS,
   SELF_DESCRIBED,
   SKILL_NAMES,
   TRIED_VERSIONS,
@@ -198,7 +199,7 @@ function ApplicationSteps({
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
-      'Run these in a terminal. The second command opens the sign-in page.'
+      'First ask an administrator to register OpenCode under Settings, Outside AI apps (MCP), Applications, with the return address below, and to give you the client id. Add the configuration to ~/.config/opencode/opencode.jsonc with that id in place of CLIENT_ID. Then run the command in a terminal; it opens the sign-in page. OpenCode can only read.'
     ),
     kiro: t(
       'mcp.setup.kiro.connect',
@@ -275,7 +276,13 @@ function ApplicationSteps({
     'mcp.setup.notTried',
     'These steps follow the documentation of the application. We have not tried them.'
   )
-  if (tried) {
+  if (id === 'opencode') {
+    triedText = t(
+      'mcp.setup.triedSignIn',
+      'We ran these steps with version {version}, with the sign-in.',
+      { version: TRIED_VERSIONS.opencode! }
+    )
+  } else if (tried) {
     triedText = t(
       'mcp.setup.tried',
       'We ran these commands with version {version}, without the sign-in.',
@@ -342,8 +349,14 @@ function ApplicationSteps({
           {...stepProps(first)}
         >
           <Text>{connectText[id]}</Text>
-          {code.connect && <SnippetBlock label={commands} code={code.connect} />}
+          {id === 'opencode' && (
+            <SnippetBlock
+              label={t('mcp.own.returnAddress', 'Return address')}
+              code={OPENCODE_RETURN_ADDRESS}
+            />
+          )}
           {code.config && <SnippetBlock label={config} code={code.config} />}
+          {code.connect && <SnippetBlock label={commands} code={code.connect} />}
           {!code.connect && !code.config && address}
           {!SELF_DESCRIBED.includes(id) && (
             <Folded title={t('mcp.setup.gemini.refused', 'The sign-in is refused')}>
