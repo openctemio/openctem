@@ -432,7 +432,7 @@
   "mcp.machine.ready": "Máy đó sẵn sàng. Bấm Tiếp.",
   "mcp.machine.reopen": "Mở lại cửa sổ dòng lệnh trên máy đó, rồi kiểm tra lần nữa.",
   "mcp.machine.secret": "Đừng gửi địa chỉ đó cho ai. Nó chứa mã đăng nhập của bạn.",
-  "mcp.machine.terminal": "Chạy trên máy đó. Cần một cửa sổ dòng lệnh gõ được, ví dụ mở bằng ssh -t hoặc docker exec -it.",
+  "mcp.machine.terminal": "Chạy trên máy đó. Cần cửa sổ dòng lệnh gõ được, ví dụ qua ssh -t hoặc docker exec -it.",
   "mcp.machine.title": "{name} chạy ở đâu?",
   "mcp.machine.trust": "Rồi chạy trên máy đó (bash)",
   "mcp.machine.untrusted": "Máy đó chưa tin cậy chứng chỉ của bản cài này. Tải chứng chỉ về máy bạn đang ngồi:",

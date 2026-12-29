@@ -10,7 +10,7 @@ import { useTranslation } from '@/context/i18n-provider'
 /** What the steps of every way to connect are made of. */
 
 export function Text({ children }: { children: ReactNode }) {
-  return <p className="text-muted-foreground text-sm">{children}</p>
+  return <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">{children}</p>
 }
 
 /** Goes on where the page cannot know that the step is done. */

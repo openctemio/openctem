@@ -74,7 +74,7 @@ func TestUnreceivedSignInIsRecentAndAllowed(t *testing.T) {
 	user := h.member(h.tenant, "member", "findings:read")
 	tenant := shared.MustIDFromString(h.tenant)
 
-	// Opened and cancelled, or only opened: the person allowed nothing.
+	// Opened and closed, or only opened: the person allowed nothing.
 	id, aerr := h.svc.StartAuthorization(ctx, authorizeQuery(nil))
 	if aerr != nil {
 		t.Fatal(aerr)
