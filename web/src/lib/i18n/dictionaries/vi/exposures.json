@@ -105,6 +105,7 @@
   "exposures.detail.firstSeen": "Phát hiện lần đầu",
   "exposures.detail.lastSeen": "Phát hiện lần cuối",
   "exposures.detail.meta": "{type} từ {source}",
+  "exposures.detail.noHistory": "Chưa có thay đổi trạng thái nào",
   "exposures.detail.resolved": "Đã xử lý",
   "exposures.detail.timeline": "Dòng thời gian",
   "exposures.details.additional": "Chi tiết bổ sung",
