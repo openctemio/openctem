@@ -84,6 +84,7 @@ import {
   FixPill,
   KevPill,
   LicenseList,
+  LicenseViolationChip,
   RelationshipPill,
   SeverityCountsCell,
   useScopeLabel,
@@ -148,12 +149,7 @@ export function ComponentDetailView({ id }: { id: string }) {
     )
   }
 
-  const total = pkg
-    ? pkg.vulnerabilities.critical +
-      pkg.vulnerabilities.high +
-      pkg.vulnerabilities.medium +
-      pkg.vulnerabilities.low
-    : 0
+  const total = pkg?.open_vulnerabilities ?? 0
   const metrics: MetricStripItem[] = [
     {
       key: 'versions',
@@ -178,6 +174,12 @@ export function ComponentDetailView({ id }: { id: string }) {
       value: total,
       tone: total ? 'warning' : 'default',
       detail: pkg ? <SeverityCountsCell counts={pkg.vulnerabilities} /> : undefined,
+    },
+    {
+      key: 'findings',
+      onClick: () => setTabParam('assets'),
+      label: t('components.col.findings', 'Open findings'),
+      value: pkg?.open_findings ?? 0,
     },
     {
       key: 'kev',
@@ -242,6 +244,7 @@ export function ComponentDetailView({ id }: { id: string }) {
                         +{pkg.licenses.length - 3}
                       </span>
                     )}
+                    <LicenseViolationChip count={pkg.license_violations} />
                     <KevPill count={pkg.kev} />
                     <FixPill available={pkg.fix_available} />
                   </div>
@@ -263,6 +266,15 @@ export function ComponentDetailView({ id }: { id: string }) {
 
         {/* metric-error-ok: every figure comes from the loaded package; a failed read returned the error state above */}
         <MetricStrip loading={isLoading && !pkg} items={metrics} />
+        {!!pkg?.not_in_use_findings && (
+          <Button
+            variant="link"
+            className="h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal text-muted-foreground"
+            onClick={() => setTabParam('vulnerabilities')}
+          >
+            <NotInUseText count={pkg.not_in_use_findings} />
+          </Button>
+        )}
 
         <Tabs value={tab} onValueChange={setTabParam}>
           <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
@@ -737,6 +749,16 @@ function AssetGraph({ usage }: { usage: ComponentUsage }) {
   return <DependencyGraphView graph={graph} focusVersionId={usage.version_id} />
 }
 
+/** Findings that are still open where the package is gone. */
+function NotInUseText({ count }: { count: number }) {
+  const { t } = useTranslation()
+  return t(
+    'components.notInUse.findings',
+    '{count, plural, one {# finding} other {# findings}} still open on assets that no longer use this package, re-check needed',
+    { count }
+  )
+}
+
 function VulnerabilitiesTable({ id }: { id: string }) {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
@@ -792,18 +814,18 @@ function VulnerabilitiesTable({ id }: { id: string }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(data?.data ?? []).map((v) => (
-                <TableRow key={v.vulnerability_id}>
+              {(data?.data ?? []).map((v, i) => (
+                <TableRow key={v.vulnerability_id || v.advisory_id || i}>
                   <TableCell>
                     {v.vulnerability_id ? (
                       <Link
                         href={`/findings?vulnerability_id=${encodeURIComponent(v.vulnerability_id)}`}
                         className="font-medium hover:underline"
                       >
-                        {v.cve_id || v.title}
+                        {v.cve_id || v.advisory_id || v.title}
                       </Link>
                     ) : (
-                      <span className="font-medium">{v.cve_id || v.title}</span>
+                      <span className="font-medium">{v.cve_id || v.advisory_id || v.title}</span>
                     )}
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {v.cvss_score != null && <span>CVSS {v.cvss_score.toFixed(1)}</span>}
@@ -823,7 +845,14 @@ function VulnerabilitiesTable({ id }: { id: string }) {
                     {v.fixed_versions.join(', ') || '—'}
                   </TableCell>
                   <TableCell className="tabular-nums">{v.affected_assets_count}</TableCell>
-                  <TableCell className="tabular-nums">{v.open_finding_count}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {v.open_finding_count}
+                    {v.not_in_use_findings > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        <NotInUseText count={v.not_in_use_findings} />
+                      </p>
+                    )}
+                  </TableCell>
                   <TableCell className="text-xs">{v.vex_status || '—'}</TableCell>
                 </TableRow>
               ))}

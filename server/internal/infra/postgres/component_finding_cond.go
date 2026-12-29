@@ -4,22 +4,45 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// packageVulnCond is the condition of an open package vulnerability for the
-// caller on ctx: a finding of type vulnerability in an open status, not held
-// for checking, not only on a side branch, and visible to the caller
-// (findingViewerCond). Asset scope, tenant and the asset_out_of_scope flag are
+// Every number of open vulnerabilities on the components pages, in the graph
+// and in the SBOM export uses packageVulnCond, so one caller reads the same
+// number everywhere (docs/specs/component-vulnerability-counts.md).
+
+// packageFindingFactsCond is a finding of these types that counts, in any status:
+// not on an out-of-scope asset, not held for checking and not only on a side
+// branch.
+func packageFindingFactsCond(alias string, types ...vulnerability.FindingType) string {
+	names := make([]string, len(types)) // code constants, never input
+	for i, t := range types {
+		names[i] = "'" + string(t) + "'"
+	}
+	return "(" + alias + ".finding_type IN (" + strings.Join(names, ", ") + ") AND NOT " +
+		alias + ".asset_out_of_scope AND NOT " + alias + ".branch_only AND " +
+		vulnerability.NotHeldSQL(alias+".verification_state") + ")"
+}
+
+// openPackageFindingCond is packageFindingFactsCond in an open status and
+// visible to the caller on ctx (findingViewerCond). Tenant and asset scope are
 // the statement's own.
-func packageVulnCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
-	return "(" + alias + ".finding_type = '" + string(vulnerability.FindingTypeVulnerability) + "' AND " +
-		vulnerability.OpenStatusSQL(alias+".status") + " AND NOT " + alias + ".branch_only AND " +
-		vulnerability.NotHeldSQL(alias+".verification_state") + " AND " +
+func openPackageFindingCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope, types ...vulnerability.FindingType) string {
+	return "(" + packageFindingFactsCond(alias, types...) + " AND " + vulnerability.OpenStatusSQL(alias+".status") + " AND " +
 		findingViewerCond(ctx, alias, tenantExpr, scope) + ")"
 }
+
+// packageVulnCond is an open package vulnerability for the caller on ctx.
+func packageVulnCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
+	return openPackageFindingCond(ctx, alias, tenantExpr, scope, vulnerability.FindingTypeVulnerability)
+}
+
+// packageSeverityRankSQL orders severities, the worst first; it is NULL for info and
+// none, which no package figure counts.
+const packageSeverityRankSQL = `array_position(ARRAY['critical','high','medium','low']::text[], f.severity::text)`
 
 // packageVulnKeySQL names the vulnerability of finding f (catalog row v, left
 // joined): its CVE id, else the scanner's advisory id, else the finding
@@ -48,6 +71,39 @@ func findingsOnLinksSQL(findings string) string {
 // links of one package.
 const linkVersionsCond = `f.component_id = ANY (ARRAY(SELECT DISTINCT version_id FROM links))`
 
+// packageVersionsCond keeps findings f of every version of a product, also one
+// that no asset uses any more.
+func packageVersionsCond(productExpr string) string {
+	return `f.component_id = ANY (ARRAY(SELECT id FROM software_versions WHERE product_id = ` + productExpr + `))`
+}
+
+// findingAssetJoin joins the assets a, not deleted, of findings f, in the form
+// of linkAssetJoin for the same reason.
+const findingAssetJoin = `JOIN assets a ON a.id = f.asset_id AND a.tenant_id IS NOT DISTINCT FROM f.tenant_id AND a.deleted_at IS NULL`
+
+// packageInUseSQL is true when the asset of finding f still has the version f
+// is about.
+const packageInUseSQL = `EXISTS (SELECT 1 FROM asset_software s
+		WHERE s.tenant_id = f.tenant_id AND s.asset_id = f.asset_id AND s.software_version_id = f.component_id
+		  AND s.source = 'package' AND s.superseded_at IS NULL)`
+
+// packageVulnFixesSQL aggregates the fixed versions that findings f and
+// catalog row v name, as two columns that fixedVersionLists reads.
+const packageVulnFixesSQL = `jsonb_agg(DISTINCT f.metadata->'fixed_versions') FILTER (WHERE jsonb_typeof(f.metadata->'fixed_versions') = 'array') AS reported_fixes,
+		       jsonb_agg(DISTINCT to_jsonb(v.fixed_versions)) FILTER (WHERE v.fixed_versions IS NOT NULL) AS catalog_fixes`
+
+func fixedVersionLists(columns ...[]byte) []string {
+	var out []string
+	for _, src := range columns {
+		var lists [][]string
+		_ = json.Unmarshal(src, &lists) // an entry that is no string is left out
+		for _, l := range lists {
+			out = append(out, l...)
+		}
+	}
+	return out
+}
+
 // openFixesByVersion returns, per version of the package, one entry for each
 // open vulnerability with the fixed versions its findings and the catalog
 // name.
@@ -66,10 +122,9 @@ func openFixesByVersion(ctx context.Context, q groupQuerier, tenantID, productID
 			  AND s.superseded_at IS NULL`+scoped+`
 		)
 		SELECT f.component_id::text, `+packageVulnKeySQL+` AS vuln,
-		       jsonb_agg(DISTINCT f.metadata->'fixed_versions') FILTER (WHERE jsonb_typeof(f.metadata->'fixed_versions') = 'array'),
-		       jsonb_agg(DISTINCT to_jsonb(v.fixed_versions)) FILTER (WHERE v.fixed_versions IS NOT NULL)
+		       `+packageVulnFixesSQL+`
 		FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+`
-			AND NOT f.asset_out_of_scope AND `+packageVulnCond(ctx, "f", tenant, scope))+`
+			AND `+packageVulnCond(ctx, "f", tenant, scope))+`
 		LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 		GROUP BY 1, 2
 		ORDER BY 1, 2`, args.vals...)
@@ -85,13 +140,7 @@ func openFixesByVersion(ctx context.Context, q groupQuerier, tenantID, productID
 		if err := rows.Scan(&version, &s.ID, &reported, &catalog); err != nil {
 			return nil, fmt.Errorf("scan open package fix: %w", err)
 		}
-		for _, src := range [][]byte{reported, catalog} {
-			var lists [][]string
-			_ = json.Unmarshal(src, &lists) // an entry that is no string is left out
-			for _, l := range lists {
-				s.Fixed = append(s.Fixed, l...)
-			}
-		}
+		s.Fixed = fixedVersionLists(reported, catalog)
 		out[version] = append(out[version], s)
 	}
 	if err := rows.Err(); err != nil {

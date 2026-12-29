@@ -70,7 +70,7 @@ vulnerability page) and keeps its own label.
 - Existing data: unchanged.
 - Size: one more statement per component page. It reads the package's findings and
   links once each, also right after a large import when the database has no
-  statistics (`TestComponentVersions_RowsRead`).
+  statistics (`TestComponentPages_RowsRead`).
 
 ## Interface
 

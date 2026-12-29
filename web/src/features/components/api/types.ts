@@ -25,7 +25,14 @@ export interface ComponentPackage {
   assets: number
   direct_links: number
   transitive_links: number
+  /** Each open vulnerability once, of any severity. */
+  open_vulnerabilities: number
+  /** The same by worst severity; info is in none of the four. */
   vulnerabilities: SeverityCounts
+  /** The findings behind them. */
+  open_findings: number
+  /** Open licence findings, in none of the other figures. */
+  license_violations: number
   kev: number
   fix_available: boolean
   licenses: string[]
@@ -45,6 +52,9 @@ export interface ComponentDetail extends ComponentPackage {
   description?: string
   homepage?: string
   health: ComponentHealth | null
+  /** Open findings on assets that no longer have the package; in none of the
+   * other figures, so check it before saying that nothing is open. */
+  not_in_use_findings: number
 }
 
 /** Which version fixes what is open in a package version. fixes,
@@ -105,8 +115,11 @@ export interface ComponentUsage {
 }
 
 export interface ComponentVulnerability {
+  /** Empty when the catalog does not know the vulnerability. */
   vulnerability_id: string
   cve_id: string
+  /** The scanner's id when there is no CVE id. */
+  advisory_id?: string
   title: string
   severity: string
   cvss_score?: number
@@ -116,6 +129,7 @@ export interface ComponentVulnerability {
   affected_versions: string[]
   affected_assets_count: number
   open_finding_count: number
+  not_in_use_findings: number
   total_finding_count: number
   vex_status?: string
   first_detected_at: string

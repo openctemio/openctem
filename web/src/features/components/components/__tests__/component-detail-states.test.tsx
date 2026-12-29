@@ -30,6 +30,10 @@ const pkg = {
   kev: 0,
   fix_available: false,
   risk_score: 10,
+  open_vulnerabilities: 1,
+  open_findings: 1,
+  license_violations: 0,
+  not_in_use_findings: 0,
   versions_in_use: 2,
   assets: 1,
   direct_links: 1,
@@ -184,6 +188,34 @@ describe('component detail states', () => {
     expect(s.vulnCalls.at(-1)).toMatchObject({ page: 2 })
     await userEvent.click(screen.getByRole('checkbox', { name: /include closed findings/i }))
     expect(s.vulnCalls.at(-1)).toMatchObject({ page: 1, include_resolved: true })
+  })
+
+  it('shows findings on assets that no longer use the package apart from the figures', () => {
+    window.history.replaceState(null, '', '/components/p1?tab=vulnerabilities')
+    pkg.not_in_use_findings = 2
+    pkg.license_violations = 1
+    s.vulns = {
+      data: {
+        data: [
+          vuln({
+            vulnerability_id: '',
+            cve_id: '',
+            advisory_id: 'GHSA-1',
+            open_finding_count: 0,
+            not_in_use_findings: 2,
+          }),
+        ],
+        total: 1,
+      },
+    }
+    render(<ComponentDetailView id="p1" />)
+    const said = /still open on assets that no longer use this package/
+    expect(screen.getByRole('button', { name: said })).toBeInTheDocument()
+    expect(screen.getAllByText(said)).toHaveLength(2)
+    expect(screen.getByText('GHSA-1')).toBeInTheDocument()
+    expect(screen.getByText('Against licence rules')).toBeInTheDocument()
+    pkg.not_in_use_findings = 0
+    pkg.license_violations = 0
   })
 
   it('hides the Latest version tile when there is no package health data', () => {

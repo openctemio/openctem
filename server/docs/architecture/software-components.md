@@ -119,9 +119,16 @@ rebuilds them (one global row per package URL).
 All reads start from the caller's accessible assets (data scope) and the
 tenant:
 
-- the package list groups the in-scope links by product, joins the open
-  findings on `component_id` for severity, KEV and fix counts, and returns
-  facets from the same filtered set. Its search `q` matches name and
+- every number of open vulnerabilities (list, header, versions, where used,
+  vulnerabilities tab, graph, SBOM export) uses one condition,
+  `packageVulnCond`: an open finding of type vulnerability, not held for
+  checking, not only on a side branch, not on an out-of-scope asset, visible to
+  the caller, on an asset that still has the version. Licence violations and
+  findings on assets that no longer have the package are shown as their own
+  figures ([spec](../specs/component-vulnerability-counts.md));
+- the package list groups the in-scope links by product, joins those findings
+  on `component_id` for severity (each vulnerability once), KEV and fix counts,
+  and returns facets from the same filtered set. Its search `q` matches name and
   namespace; a package URL (`pkg:type/namespace/name[@version]`, parsed and
   canonicalised like a capture) matches that package exactly, and a version
   in it keeps only the links of that version, so counts answer "which assets

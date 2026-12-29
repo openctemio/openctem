@@ -6,15 +6,17 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/component"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
-// The rows a package page reads grow with the findings and links of the
+// The rows the components pages read grow with the findings and links of the
 // package, never with their product, and not with the findings of the whole
 // organization for each link.
 //
 // DB-gated: needs DATABASE_URL pointing at a scratch database.
-func TestComponentVersions_RowsRead(t *testing.T) {
+func TestComponentPages_RowsRead(t *testing.T) {
 	// Large enough that the planner tells an index on all columns of a key from
 	// one on the first, also without statistics.
 	const assets, others = 2000, 4 // others: findings of another package on every asset
@@ -45,8 +47,10 @@ func TestComponentVersions_RowsRead(t *testing.T) {
 	// Not user_accessible_assets: the shared scope rule (filterspec.ScopeSQL)
 	// decides how those are read.
 	tables := []string{"asset_software", "assets", "findings"}
-	// Links times findings would be 20 million.
+	// Links times findings would be 20 million. The list reads twice, for the
+	// count and for the page.
 	const limit = 100 * assets
+	pid := shared.MustIDFromString(product)
 	admin := shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
 	member := shared.WithFindingViewer(ctx, shared.FindingViewer{UserID: user})
 	for _, c := range []struct {
@@ -55,13 +59,42 @@ func TestComponentVersions_RowsRead(t *testing.T) {
 		scope *shared.DataScope
 	}{{"administrator", admin, nil}, {"member", member, &shared.DataScope{TenantID: tenant, UserID: user}}} {
 		t.Run(c.name, func(t *testing.T) {
-			atMostRowsRead(ctx, t, db, limit, tables, func(tx *sql.Tx) error {
-				got, err := listVersions(c.ctx, tx, tenant, shared.MustIDFromString(product), c.scope)
-				if err == nil && (len(got) != 1 || got[0].Upgrade == nil || got[0].Assets != assets) {
-					t.Errorf("versions = %+v", got)
-				}
-				return err
-			})
+			for _, r := range []struct {
+				name  string
+				limit int
+				read  func(tx *sql.Tx) (ok bool, err error)
+			}{
+				{"versions", limit, func(tx *sql.Tx) (bool, error) {
+					got, err := listVersions(c.ctx, tx, tenant, pid, c.scope)
+					return len(got) == 1 && got[0].Upgrade != nil && got[0].Assets == assets && got[0].OpenFindings == assets, err
+				}},
+				{"vulnerabilities", limit, func(tx *sql.Tx) (bool, error) {
+					got, err := listPackageVulnerabilities(c.ctx, tx, tenant, pid, false, c.scope, pagination.New(1, 20))
+					return len(got.Data) == 1 && got.Data[0].OpenFindingCount == assets, err
+				}},
+				{"package", limit, func(tx *sql.Tx) (bool, error) {
+					got, err := getPackage(c.ctx, tx, tenant, pid, c.scope)
+					return got != nil && got.OpenFindings == assets && got.NotInUseFindings == 0, err
+				}},
+				{"list", 2 * limit, func(tx *sql.Tx) (bool, error) {
+					got, err := listPackages(c.ctx, tx, component.Filter{TenantID: tenant, Scope: c.scope}, pagination.New(1, 20))
+					return got.Total == 2, err
+				}},
+				{"SBOM export", limit, func(tx *sql.Tx) (bool, error) {
+					got, err := listSBOMEntries(c.ctx, tx, tenant, nil, c.scope, 10)
+					return len(got) == 2 && got[0].VulnerabilityCount+got[1].VulnerabilityCount == 1+others, err
+				}},
+			} {
+				t.Run(r.name, func(t *testing.T) {
+					atMostRowsRead(ctx, t, db, r.limit, tables, func(tx *sql.Tx) error {
+						ok, err := r.read(tx)
+						if err == nil && !ok {
+							t.Error("wrong answer")
+						}
+						return err
+					})
+				})
+			}
 		})
 	}
 }
