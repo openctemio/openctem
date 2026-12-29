@@ -5,4 +5,4 @@
 - Pin, Delete and Duplicate of a view can be reached and used with the keyboard, and a long view name wraps in the list of views instead of being cut.
 - A pinned "SLA breached" is red above zero, as in the list of views.
 - "Set by the view" in the Practice and State filters is no longer cut, and the filter chips start on the same edge as the table.
-- Docs: `web/docs/findings-list.md` and `web/docs/ui-style-contract.md` updated
+- Docs: web/docs/findings-list.md
