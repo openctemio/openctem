@@ -1098,6 +1098,16 @@ the missing permission by id, which built-in roles hold it
 (`lib/permissions/who-can.ts`, from the `RolePermissions` mirror) and who can
 grant it, translated. Never hand-roll an access-denied card or show the API's
 raw 403 message; pass the refusal's `details` (or a `permission`) instead.
+A 403 with `MFA_ENROLLMENT_REQUIRED` is not a missing right: `ErrorState` says
+that two-factor has to be set up first and links to Account, Security
+(`accessStateOf` answers `two_factor`). A refused page keeps the shell: the top
+bar stands outside `RouteGuard`.
+
+An empty list whose rows follow the person's reach asks `useDataReach` and
+`useScopedEmptyText` (`features/shared/hooks/use-scoped-empty.ts`) before it says
+that the organization has none. A reach that is every asset reads "All", never
+its scope-row count (`full_data` of a member, `access.scope_mode` or
+`carries_full_data` of a team).
 
 ### Can Component with Disable Mode
 

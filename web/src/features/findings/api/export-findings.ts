@@ -16,6 +16,8 @@ export interface FindingsExportResult {
   filename: string
   /** The cap the API applied, when it said (compare with the list total). */
   maxRows?: number
+  /** CSV only: the file holds as many findings as one export may, so more may match. */
+  full: boolean
 }
 
 /** The API's refusal as an ApiClientError (code, status, details, request id). */
@@ -144,6 +146,18 @@ function fileNameOf(res: Response, format: 'csv' | 'ndjson'): string {
   return match?.[1] ?? `findings-${new Date().toISOString().slice(0, 10)}.${format}`
 }
 
+/** The records of a CSV text without its header; a quoted cell may hold line breaks. */
+export function countCsvRows(text: string): number {
+  let rows = 0
+  let quoted = false
+  for (const c of text) {
+    if (c === '"') quoted = !quoted
+    else if (c === '\n' && !quoted) rows++
+  }
+  if (text !== '' && !text.endsWith('\n')) rows++
+  return Math.max(0, rows - 1)
+}
+
 /**
  * Downloads the export at `path` (from buildFindingsExportUrl). GET is not a
  * mutation, so no CSRF header is needed; `credentials: 'include'` carries the
@@ -169,7 +183,9 @@ export async function downloadFindingsExport(
     format === 'csv' && options.columnLabel
       ? await withReadableCsvHeader(raw, options.columnLabel)
       : raw
-  const filename = fileNameOf(res, format)
+  const full = format === 'csv' && rawMax > 0 && countCsvRows(await raw.text()) >= rawMax
+  const name = fileNameOf(res, format)
+  const filename = full ? name.replace(/(\.csv)?$/, `-first-${rawMax}.csv`) : name
   let objectUrl: string | null = null
   try {
     objectUrl = URL.createObjectURL(blob)
@@ -181,7 +197,7 @@ export async function downloadFindingsExport(
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl)
   }
-  return { filename, maxRows: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : undefined }
+  return { filename, maxRows: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : undefined, full }
 }
 
 /**

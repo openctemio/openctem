@@ -31,6 +31,14 @@ func (r *RoleRepository) Create(ctx context.Context, ro *role.Role) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := r.insertRole(ctx, tx, ro); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// insertRole writes a role and its permissions inside tx.
+func (r *RoleRepository) insertRole(ctx context.Context, tx *sql.Tx, ro *role.Role) error {
 	// Insert role
 	query := `
 		INSERT INTO roles (id, tenant_id, slug, name, description, is_system,
@@ -54,7 +62,7 @@ func (r *RoleRepository) Create(ctx context.Context, ro *role.Role) error {
 		createdBy = sql.NullString{String: ro.CreatedBy().String(), Valid: true}
 	}
 
-	_, err = tx.ExecContext(ctx, query,
+	_, err := tx.ExecContext(ctx, query,
 		ro.ID().String(),
 		tenantID,
 		ro.Slug(),
@@ -76,11 +84,7 @@ func (r *RoleRepository) Create(ctx context.Context, ro *role.Role) error {
 	}
 
 	// Insert role permissions using batch insert
-	if err := r.insertPermissionsBatch(ctx, tx, ro.ID().String(), ro.Permissions()); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return r.insertPermissionsBatch(ctx, tx, ro.ID().String(), ro.Permissions())
 }
 
 // GetByID retrieves a role visible to tenantID: a system role (tenant_id IS

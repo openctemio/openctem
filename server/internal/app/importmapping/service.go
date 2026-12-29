@@ -206,6 +206,11 @@ func (s *Service) AddVersion(ctx context.Context, in AddVersionInput) (*dom.Mapp
 		return nil, nil, &ValidationError{Problems: []string{fmt.Sprintf("source is %q for this mapping; create a new mapping for another input format", mp.Source)}}
 	}
 	latest, err := s.repo.GetVersion(ctx, in.TenantID, in.ID, mp.LatestVersion)
+	if errors.Is(err, shared.ErrNotFound) {
+		// The latest row is missing: nothing to compare with, so the new
+		// version counts as an identity change and continues the numbering.
+		latest, err = &dom.Version{}, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -219,7 +224,7 @@ func (s *Service) AddVersion(ctx context.Context, in AddVersionInput) (*dom.Mapp
 	if changed && !in.ConfirmIdentityChange {
 		return nil, nil, &IdentityChangeError{Previous: nonNil(latest.Identity), Next: nonNil(next.Identity())}
 	}
-	if next.Digest() == latest.Digest {
+	if latest.Digest != "" && next.Digest() == latest.Digest {
 		return nil, nil, fmt.Errorf("%w: the mapping is the same as version %d", shared.ErrValidation, latest.Version)
 	}
 	v := &dom.Version{
@@ -279,22 +284,39 @@ type Detail struct {
 	Mapping  *dom.Mapping   `json:"mapping"`
 	Version  *dom.Version   `json:"version"`
 	Versions []*dom.Version `json:"versions,omitempty"`
+	// LatestMissing: the row of the mapping's latest version is missing.
+	// Version is then the newest version that is still stored, or nil when
+	// none is, and saving a new version continues the numbering.
+	LatestMissing bool `json:"latest_missing,omitempty"`
 }
 
 // Get returns a mapping with one version (0: the latest) and, for the
-// latest, the history.
+// latest, the history. A missing latest row does not hide the mapping: the
+// newest stored version is returned instead and LatestMissing is set. A
+// missing version asked for by number stays not found.
 func (s *Service) Get(ctx context.Context, tenantID, id shared.ID, version int) (*Detail, error) {
 	mp, err := s.repo.Get(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
 	v, err := s.repo.GetVersion(ctx, tenantID, id, version)
-	if err != nil {
+	missing := version == 0 && errors.Is(err, shared.ErrNotFound)
+	if err != nil && !missing {
 		return nil, err
 	}
-	d := &Detail{Mapping: mp, Version: v}
-	if version == 0 {
-		if d.Versions, err = s.repo.ListVersions(ctx, tenantID, id); err != nil {
+	d := &Detail{Mapping: mp, Version: v, LatestMissing: missing}
+	if version != 0 {
+		return d, nil
+	}
+	if d.Versions, err = s.repo.ListVersions(ctx, tenantID, id); err != nil {
+		return nil, err
+	}
+	newest := 0
+	for _, sv := range d.Versions {
+		newest = max(newest, sv.Version)
+	}
+	if missing && newest > 0 {
+		if d.Version, err = s.repo.GetVersion(ctx, tenantID, id, newest); err != nil && !errors.Is(err, shared.ErrNotFound) {
 			return nil, err
 		}
 	}

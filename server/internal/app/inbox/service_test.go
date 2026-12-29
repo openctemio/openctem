@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -22,6 +23,8 @@ const (
 
 // fakeFindings returns fixed counts and records what it was asked.
 type fakeFindings struct {
+	quickErr    error
+	rowsWithErr bool
 	keys        []string
 	caller      finding.FilterCaller
 	approvalIn  *finding.ApprovalQueueInput
@@ -32,6 +35,9 @@ type fakeFindings struct {
 func (f *fakeFindings) IncludeInformational(context.Context, string, *bool) bool { return false }
 
 func (f *fakeFindings) CountQuickViewsOf(_ context.Context, c finding.FilterCaller, _ bool, keys []string) ([]finding.QuickViewCount, error) {
+	if f.quickErr != nil && !f.rowsWithErr {
+		return nil, f.quickErr
+	}
 	f.keys, f.caller = keys, c
 	if f.err != nil {
 		return nil, f.err
@@ -44,7 +50,7 @@ func (f *fakeFindings) CountQuickViewsOf(_ context.Context, c finding.FilterCall
 	for _, k := range keys {
 		out = append(out, finding.QuickViewCount{Key: k, Count: n[k]})
 	}
-	return out, nil
+	return out, f.quickErr
 }
 
 func (f *fakeFindings) CountApprovalQueues(_ context.Context, in finding.ApprovalQueueInput) (map[vulnerability.ApprovalQueue]int64, error) {
@@ -103,8 +109,8 @@ func TestSummary_EveryQueueAndTotal(t *testing.T) {
 		t.Errorf("queues = %v, want %v", got, want)
 	}
 	// 5 + 3 + 2 + 1 + 1 + 1: team and due_soon are not in the total.
-	if sum.Total != 13 {
-		t.Errorf("total = %d, want 13", sum.Total)
+	if val(sum.Total) != int64(13) {
+		t.Errorf("total = %v, want 13", val(sum.Total))
 	}
 	// Only the four finding queues are counted, as the caller.
 	if !slices.Equal(f.keys, findingQueueViews) || f.caller.UserID != testUser || f.caller.TenantID != testTenant {
@@ -177,7 +183,7 @@ func TestSummary_TasksNeedTheRemediationModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Queues.Tasks != nil || tasks.in != nil || sum.Total != 0 {
+	if sum.Queues.Tasks != nil || tasks.in != nil || val(sum.Total) != int64(0) {
 		t.Errorf("tasks counted with the module off: %+v", sum)
 	}
 }
@@ -202,5 +208,46 @@ func TestSummary_CountErrorFails(t *testing.T) {
 		Caller{TenantID: testTenant, UserID: testUser, Has: perms(permission.FindingsRead)})
 	if !errors.Is(err, boom) {
 		t.Errorf("err = %v, want the count error (never a partial summary)", err)
+	}
+}
+
+// Finding counts that do not come in time are absent and named, never zero,
+// the other queues are still counted and there is no total.
+func TestSummary_FindingCountsNotInTime(t *testing.T) {
+	f := &fakeFindings{quickErr: fmt.Errorf("count: %w", vulnerability.ErrFindingCountTimeout)}
+	sum, err := NewService(f, &fakeTasks{count: 1}, nil).Summary(context.Background(), Caller{
+		TenantID: testTenant, UserID: testUser,
+		Has: perms(permission.FindingsRead, permission.FindingsApprove, permission.RemediationRead),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := sum.Queues
+	if q.Assigned != nil || q.Team != nil || q.DueSoon != nil || q.Expiring != nil {
+		t.Errorf("finding queues = %v %v %v %v, want absent", val(q.Assigned), val(q.Team), val(q.DueSoon), val(q.Expiring))
+	}
+	if val(q.Requested) != int64(2) || val(q.Review) != int64(3) || val(q.Tasks) != int64(1) {
+		t.Errorf("requested %v review %v tasks %v, want 2 3 1", val(q.Requested), val(q.Review), val(q.Tasks))
+	}
+	if !slices.Equal(sum.NotCounted, []string{"assigned", "team", "due_soon", "expiring"}) {
+		t.Errorf("not counted = %v", sum.NotCounted)
+	}
+	if sum.Total != nil {
+		t.Errorf("total = %d, want none: a sum with parts missing is too small", *sum.Total)
+	}
+}
+
+// Views that come beside a timeout hold no counts: they must not be read.
+func TestSummary_FindingCountsNotInTime_IgnoresViewsGivenWithTheError(t *testing.T) {
+	f := &fakeFindings{quickErr: vulnerability.ErrFindingCountTimeout, rowsWithErr: true}
+	sum, err := NewService(f, nil, nil).Summary(context.Background(), Caller{
+		TenantID: testTenant, UserID: testUser, Has: perms(permission.FindingsRead),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := sum.Queues
+	if q.Assigned != nil || q.Team != nil || q.DueSoon != nil || q.Expiring != nil || sum.Total != nil {
+		t.Errorf("figures from an uncounted answer: %v %v %v %v", val(q.Assigned), val(q.Team), val(q.DueSoon), val(q.Expiring))
 	}
 }

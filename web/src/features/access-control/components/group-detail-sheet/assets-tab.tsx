@@ -27,6 +27,8 @@ interface AssetsTabProps {
   limit: number
   offset: number
   onPageChange: (offset: number) => void
+  /** The team sees every asset (full data access): the list below adds nothing to that. */
+  seesAll?: boolean
   /** The three callbacks are omitted when the caller may not change the
    *  team's assets; their controls are then hidden. */
   onAddAsset?: () => void
@@ -41,6 +43,7 @@ export function AssetsTab({
   limit,
   offset,
   onPageChange,
+  seesAll = false,
   onAddAsset,
   onBulkAddAssets,
   onRemoveAsset,
@@ -102,6 +105,15 @@ export function AssetsTab({
           )}
         </div>
       </div>
+
+      {seesAll && (
+        <p className="mb-4 text-body text-muted-foreground" data-testid="team-sees-all">
+          {t(
+            'org.teamAssets.seesAll',
+            'Members of this team see every asset. Assets assigned here are the ones the team is responsible for.'
+          )}
+        </p>
+      )}
 
       <ListSearch
         className="mb-4"
