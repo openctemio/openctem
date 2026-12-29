@@ -304,7 +304,7 @@
   "confirm.member.cancelInvite": "Cancel invitation",
   "confirm.member.cancelInviteDesc": "The invitation link stops working. You can invite this address again later.",
   "confirm.member.cancelInviteTitle": "Cancel the invitation to {email}?",
-  "confirm.member.disableDesc": "They lose access at once: sessions end, API keys are suspended, and the scans, report schedules and workflows they own are paused. Their access groups, grants and ownership are kept, so you can re-enable them later. To end access for good, remove them instead.",
+  "confirm.member.disableDesc": "They lose access at once and their schedules and workflows pause; you can enable them again later.",
   "confirm.member.disableTitle": "Disable {name}?",
   "confirm.member.erase": "Erase",
   "confirm.member.eraseDesc": "Their name and email are replaced with an anonymous label everywhere, and their credentials are cleared. Findings, comments and audit history stay, attributed to the anonymous label. You will be asked to verify it's you.",

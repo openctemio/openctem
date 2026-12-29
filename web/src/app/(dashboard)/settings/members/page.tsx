@@ -989,7 +989,7 @@ export default function UsersPage() {
               route: memberRoute,
             },
         {
-          label: t('org.membersPage.offboardEllipsis', 'Remove...'),
+          label: t('org.membersPage.offboardEllipsis', 'Remove…'),
           icon: UserMinus,
           onClick: () => setOffboardMember(member),
           destructive: true,
@@ -1815,7 +1815,7 @@ export default function UsersPage() {
                     ...(canOffboard
                       ? [
                           {
-                            label: t('org.membersPage.offboardEllipsis', 'Remove...'),
+                            label: t('org.membersPage.offboardEllipsis', 'Remove…'),
                             icon: UserMinus,
                             destructive: true,
                             separatorBefore: true,
@@ -1999,7 +1999,7 @@ export default function UsersPage() {
         })}
         desc={t(
           'confirm.member.disableDesc',
-          'They lose access at once: sessions end, API keys are suspended, and the scans, report schedules and workflows they own are paused. Their access groups, grants and ownership are kept, so you can re-enable them later. To end access for good, remove them instead.'
+          'They lose access at once and their schedules and workflows pause; you can enable them again later.'
         )}
         confirmText={
           isSuspending ? (

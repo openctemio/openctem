@@ -556,7 +556,7 @@
   "org.membersPage.noRolesAssigned": "No roles assigned",
   "org.membersPage.noun": "members",
   "org.membersPage.offboard": "Remove",
-  "org.membersPage.offboardEllipsis": "Remove...",
+  "org.membersPage.offboardEllipsis": "Remove…",
   "org.membersPage.peerAdminLock": "Only the organization owner can change, disable or remove an administrator.",
   "org.membersPage.permissionCount": "{count, plural, one {# permission} other {# permissions}}",
   "org.membersPage.reenable": "Re-enable",
