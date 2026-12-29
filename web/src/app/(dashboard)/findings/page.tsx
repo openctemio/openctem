@@ -2506,7 +2506,8 @@ function FindingsContent() {
   const needsTriageView = knownQuickViews(quickViewData?.views).find(
     (v) => v.key === 'needs_triage'
   )
-  const triageCount = needsTriageView?.count ?? 0
+  // A count the server left out is unknown, not "nothing to triage".
+  const triageCount = needsTriageView ? needsTriageView.count : 0
   const triageKnown = quickViewData != null
   const triageParams = needsTriageView?.params ?? 'status=new'
   const openTriage = () => {
@@ -3017,7 +3018,7 @@ function FindingsContent() {
         key: v.key,
         label: t(quickViewLabelKey(v.key), QUICK_VIEW_LABELS[v.key as QuickViewKey]),
         href: rawPractice ? `${href}&practice=${encodeURIComponent(rawPractice)}` : href,
-        count: pickerCounts?.views.find((c) => c.key === v.key)?.count ?? 0,
+        count: pickerCounts?.views.find((c) => c.key === v.key)?.count,
         danger: quickViewIsDanger(v.key),
         current: baseView.kind === 'quick' && baseView.view.key === v.key,
       }

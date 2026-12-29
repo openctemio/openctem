@@ -260,7 +260,7 @@ describe('Findings list with quick views', () => {
     expect(picked.views.filter((v) => v.danger).map((v) => v.key)).toEqual(['sla_breached'])
     // Its counts are the practice's, asked only when it opens.
     expect(quickViewsPractice.every((p) => p === undefined)).toBe(true)
-    expect(picked.views.map((v) => v.count)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(picked.views.map((v) => v.count)).toEqual(Array(6).fill(undefined))
     act(() => picked.open())
     expect(quickViewsPractice.at(-1)).toBe('external')
     expect(picked.views.map((v) => v.count)).toEqual([100, 200, 300, 400, 600, 700])

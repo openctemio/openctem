@@ -17,8 +17,8 @@ export interface PickerView {
   label: string
   /** The list with the view's own params. */
   href: string
-  /** Rows in the view; zero shows nothing. */
-  count: number
+  /** Rows in the view; zero, or not counted (absent), shows nothing. */
+  count?: number
   /** The count is a problem to act on: in the error colour. */
   danger?: boolean
   /** The list is this view, or was derived from it. */
@@ -260,7 +260,7 @@ export function ViewPickerRows({
                 >
                   {check(v.current)}
                   {text(v.label)}
-                  {v.count > 0 && (
+                  {v.count !== undefined && v.count > 0 && (
                     <span
                       data-slot="view-count"
                       className={cn(

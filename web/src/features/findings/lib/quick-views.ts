@@ -19,7 +19,8 @@ export type QuickViewKey = (typeof QUICK_VIEW_KEYS)[number]
 
 export interface QuickView {
   key: string
-  count: number
+  /** Absent when it was not counted in time: show no figure, never zero. */
+  count?: number
   params: string
   /** On a view that leaves informational findings out: how many it leaves out. */
   informational_hidden?: number
