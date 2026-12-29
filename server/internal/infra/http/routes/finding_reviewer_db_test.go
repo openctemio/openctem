@@ -572,7 +572,7 @@ func TestReviewer_FiltersAndLastDecision_DB(t *testing.T) {
 	if code != http.StatusOK || json.Unmarshal([]byte(raw), &n) != nil || n.Mine != 1 || n.TriagedByMe != 1 || n.Nobody != len(h.list(ann, "reviewer=nobody")) {
 		t.Errorf("counts = %d %s", code, raw)
 	}
-	code, raw = h.as(ann, http.MethodGet, "quick-views?practice=all&keys=to_review_free", nil)
+	code, raw = h.as(ann, http.MethodGet, "quick-views?practice=all&views=to_review_free", nil)
 	if code != http.StatusOK || !strings.Contains(raw, `"key":"to_review_free"`) || strings.Contains(raw, `"key":"active"`) {
 		t.Errorf("quick view = %d %s", code, raw)
 	}
