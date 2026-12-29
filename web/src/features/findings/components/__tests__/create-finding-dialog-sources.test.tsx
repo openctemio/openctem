@@ -46,7 +46,7 @@ describe('CreateFindingDialog severity', () => {
     expect(field.textContent).toContain('Choose a severity')
     expect(field.textContent).not.toContain('Medium')
     fireEvent.click(screen.getByRole('button', { name: 'Create finding' }))
-    expect(screen.getByText('Please choose a severity')).toBeTruthy()
+    expect(screen.getByText('The severity is missing')).toBeTruthy()
     expect(create).not.toHaveBeenCalled()
   })
 })
