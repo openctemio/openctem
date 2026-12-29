@@ -1252,7 +1252,7 @@ Without email, a new organization owner's set-password link
 `organization_id`) needs `platform.tenants.owner_bootstrap`, the permission
 that creates that owner and already returns its first link: it only replaces
 that link, for an owner account that was never used and belongs to that one
-organization. Fresh step-up, reason, support rate limit, audited.
+organization, while nobody else has used the organization. Fresh step-up, reason, support rate limit, audited.
 
 **Acting permissions.** With `ADMIN_ELEVATION=required` (default) a request
 acts with the baseline (read) permissions of the roles held unless the console
@@ -1513,7 +1513,7 @@ and certificates are never logged — an IdP update records
 | `GET /api/v1/admin/tenants` (+ `/{tenantId}`) | any admin (list filter `owner=none\|present`; other values 400; each row says whether limits apply). The list carries the owner count and, for **ops_admin+**, the owners' domains, never their addresses. The single organization view adds the owners' addresses for **ops_admin+** and is audited (`organization.view`). **Read-only** gets the owner count only, and no suspension reason (free text written by an administrator) |
 | `POST /api/v1/admin/tenants` | **ops_admin+** + **step-up** (audited; creates the owner's account when `owner_email` has none) |
 | `GET /api/v1/admin/tenants/{tenantId}/users` | any admin; audited `organization.users_view`; `readonly` gets counts by role only (`redacted: true`) |
-| `POST /api/v1/admin/tenants/{tenantId}/users` | **ops_admin+** + **step-up**, **bootstrap only**: creates the first owner of an organization with no owner, active or suspended, nothing else (409 otherwise). With `"recovery": true`: **super_admin** only (403 otherwise), a `reason` of 10 to 500 characters (400; kept in the admin audit row) (the route's step-up confirms it), for an organization whose owners are all suspended (409 while one is active), link emailed only (400 without email). Audited in `admin_audit_logs` (`organization.user_create` / `organization.owner_recovery`) and the organization's audit log |
+| `POST /api/v1/admin/tenants/{tenantId}/users` | **ops_admin+** + **step-up**, **bootstrap only**: creates the first owner of an organization with no owner, active or suspended, nothing else (409 otherwise). With `"recovery": true`: **super_admin** only (403 otherwise), a `reason` of 10 to 500 characters (400; kept in the admin audit row) (the route's step-up confirms it), for an organization whose owners are all suspended (409 while one is active, and for 7 days after the platform blocked one, unless a second platform owner from before the block approved), link emailed only (400 without email). Audited in `admin_audit_logs` (`organization.user_create` / `organization.owner_recovery`) and the organization's audit log |
 | `POST /api/v1/admin/tenants/{tenantId}/purge` | **super_admin** + **fresh step-up**, `reason` required (10-500); deletes the organization at once whatever its status; **critical** admin audit `organization.purge_requested` (written first; 503 and nothing deleted when it cannot be written) then `organization.purged`; 409 for the system organization. See `organization-deletion.md` |
 | `POST /api/v1/admin/tenants/{tenantId}/suspend`, `/unsuspend` | **ops_admin+** + **fresh step-up**, `reason` required (10-500); **critical** admin audit `organization.suspended` / `organization.unsuspended` plus an entry in the organization's own log without the reason; 409 when already in that state or for the system organization. A suspended organization is refused to every credential (see "Organization suspension" below) |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/{saml,identity-providers,verified-domains,enforcement}` | any admin |
@@ -1546,7 +1546,9 @@ log (`user.created`, `bootstrap_owner: true`, actor `platform-admin:<email>`).
 **Owner recovery** (RFC-022 revision 7). A suspended owner still owns the
 organization, so the bootstrap is refused. When every owner is suspended, a
 **super_admin** may send `"recovery": true` to create a new owner. Other
-console roles get 403, an active owner means 409, and an organization that
+console roles get 403, an active owner means 409, an owner the platform blocked
+less than 7 days ago means somebody else who was a platform owner before the block
+must approve (428; 409 `OWNER_BLOCKED_RECENTLY` when there is nobody), and an organization that
 cannot send email gets 400. The link is emailed only, never returned. It is
 audited as `organization.owner_recovery` (admin log, high, refusals included)
 and as `user.created` with `owner_recovery: true` at critical severity in the
