@@ -460,6 +460,29 @@ func loadLinkable(ctx context.Context, tx *sql.Tx, query string, args ...any) ([
 	return out, tools, rows.Err()
 }
 
+// The reads of loadHolders name the key kinds (issuelink.KeyKinds): without
+// them idx_finding_link_keys_lookup (tenant_id, kind, key) is entered by
+// tenant only, and every report walks all link keys of the organization.
+// Arguments: tenant, keys, issuelink.MaxHolders, kinds.
+const (
+	countCrowdedLinkKeysSQL = `
+		SELECT count(*) FROM (
+			SELECT k.key FROM finding_link_keys k
+			WHERE k.tenant_id = $1 AND k.kind = ANY($4) AND k.key = ANY($2)
+			GROUP BY k.key HAVING count(*) > $3) c`
+	linkKeyHoldersSQL = `
+		WITH ok AS (
+			SELECT k.key FROM finding_link_keys k
+			WHERE k.tenant_id = $1 AND k.kind = ANY($4) AND k.key = ANY($2)
+			GROUP BY k.key HAVING count(*) <= $3)
+		SELECT k.key, k.kind, k.finding_id, COALESCE(f.rule_id, ''), COALESCE(k.start_line, 0), COALESCE(k.end_line, 0), f.created_at,
+		       COALESCE(f.identity_key->>'kind', ''), COALESCE(k.locator, '')
+		FROM finding_link_keys k
+		JOIN ok ON ok.key = k.key
+		JOIN findings f ON f.id = k.finding_id AND f.tenant_id = k.tenant_id
+		WHERE k.tenant_id = $1 AND k.kind = ANY($4) AND f.status <> 'duplicate' AND NOT f.branch_only AND f.source <> 'pentest'`
+)
+
 // loadHolders fills in.Holders with every live finding holding one of keys,
 // skipping keys held by more than issuelink.MaxHolders findings (counted, not
 // read). It returns the number of such keys.
@@ -467,27 +490,12 @@ func loadHolders(ctx context.Context, tx *sql.Tx, tenant string, keys []string, 
 	if len(keys) == 0 {
 		return 0, nil
 	}
+	args := []any{tenant, pq.Array(keys), issuelink.MaxHolders, pq.Array(issuelink.KeyKinds())}
 	var crowded int
-	if err := tx.QueryRowContext(ctx, `
-		SELECT count(*) FROM (
-			SELECT k.key FROM finding_link_keys k
-			WHERE k.tenant_id = $1 AND k.key = ANY($2)
-			GROUP BY k.key HAVING count(*) > $3) c`,
-		tenant, pq.Array(keys), issuelink.MaxHolders).Scan(&crowded); err != nil {
+	if err := tx.QueryRowContext(ctx, countCrowdedLinkKeysSQL, args...).Scan(&crowded); err != nil {
 		return 0, fmt.Errorf("count crowded link keys: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `
-		WITH ok AS (
-			SELECT k.key FROM finding_link_keys k
-			WHERE k.tenant_id = $1 AND k.key = ANY($2)
-			GROUP BY k.key HAVING count(*) <= $3)
-		SELECT k.key, k.kind, k.finding_id, COALESCE(f.rule_id, ''), COALESCE(k.start_line, 0), COALESCE(k.end_line, 0), f.created_at,
-		       COALESCE(f.identity_key->>'kind', ''), COALESCE(k.locator, '')
-		FROM finding_link_keys k
-		JOIN ok ON ok.key = k.key
-		JOIN findings f ON f.id = k.finding_id AND f.tenant_id = k.tenant_id
-		WHERE k.tenant_id = $1 AND f.status <> 'duplicate' AND NOT f.branch_only AND f.source <> 'pentest'`,
-		tenant, pq.Array(keys), issuelink.MaxHolders)
+	rows, err := tx.QueryContext(ctx, linkKeyHoldersSQL, args...)
 	if err != nil {
 		return 0, fmt.Errorf("load link key holders: %w", err)
 	}

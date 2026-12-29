@@ -693,6 +693,10 @@ const epssRefreshBatch = 2000
 // the catalog to find threshold crossings. Closed findings keep the values
 // they had when closed. Returns how many findings were written.
 //
+// The catalog keeps more decimals than the finding column, so the score is
+// rounded to the column's scale before both the comparison and the write; a
+// raw comparison never settles and the batch loop would not end.
+//
 // Only the score is compared and written. The percentile is a rank that moves
 // for almost every CVE on every feed; copying it rewrote nearly every open
 // finding daily. A finding's stored percentile is the one in force when its
@@ -704,11 +708,11 @@ func (r *ScoringRepository) RefreshFindingEPSS(ctx context.Context) (int64, erro
 	}
 	q := `
 		WITH s AS MATERIALIZED (
-			SELECT f2.id, e.epss_score
+			SELECT f2.id, e.epss_score::numeric(6,5) AS epss_score
 			FROM findings f2
 			JOIN epss_scores e ON e.cve_id = f2.cve_id
 			WHERE f2.tenant_id = $1 AND ` + vulnerability.OpenStatusSQL("f2.status") + `
-			  AND f2.epss_score IS DISTINCT FROM e.epss_score
+			  AND f2.epss_score IS DISTINCT FROM e.epss_score::numeric(6,5)
 			ORDER BY f2.id
 			LIMIT $2
 			FOR UPDATE OF f2 SKIP LOCKED
