@@ -202,6 +202,7 @@ must choose.
 | EPSS and KEV sync | full-feed upsert (temp table, chunked KEV upserts), prune, catalog propagation | 15 min / 5 min |
 | Finding priority | EPSS/KEV intel enqueue, per-tenant reconcile enqueue, finding EPSS refresh batches | 15 min / 5 min |
 | Dashboard facts | dirty-queue processing, full run steps, day-partition upkeep | 5 min / 15 min |
+| Dashboard daily snapshot | one organization's open findings of the day | 2 min |
 | CVE feed import | corpus chunk apply, bundle finish | 15 min |
 | Software match | version vulnerability replace, invalidation after a feed delta | 5 min |
 | Vulnerability events | corpus baseline, KEV and EPSS state sync, retention delete | 15 min / 5 min |

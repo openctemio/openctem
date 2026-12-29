@@ -156,6 +156,6 @@ describe('OrganizationModulesPanel', () => {
   it('a read-only administrator sees no actions', () => {
     render(<OrganizationModulesPanel tenantId="t1" canManage={false} />)
     expect(screen.queryByRole('button', { name: 'Deny' })).not.toBeInTheDocument()
-    expect(screen.getByText(/needs an operations admin/i)).toBeInTheDocument()
+    expect(screen.getByText(/needs a role that includes/i)).toBeInTheDocument()
   })
 })

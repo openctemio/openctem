@@ -32,6 +32,14 @@ export function organizationMismatchMessage(): string {
   )
 }
 
+/** For a read: nothing was to be saved. */
+export function organizationMismatchReadMessage(): string {
+  return text(
+    'org.mismatch.readMessage',
+    'Another tab changed the organization, so this could not be loaded. Reload the page.'
+  )
+}
+
 /** Tells the person once that their change was not saved. */
 export function notifyOrganizationMismatch(): void {
   if (typeof window === 'undefined') return

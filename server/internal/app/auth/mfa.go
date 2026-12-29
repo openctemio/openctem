@@ -11,7 +11,7 @@ package auth
 // When an organization the user belongs to requires 2FA and the user has not
 // enrolled, the challenge is an enrollment challenge instead:
 //
-//	POST /auth/mfa/enroll/start    challenge → secret + otpauth URI
+//	POST /auth/mfa/enroll/start    challenge → secret + otpauth URI + setup token
 //	POST /auth/mfa/enroll/confirm  challenge + code → recovery codes + session
 //
 // A challenge is never a session: it is a random string (not a JWT), stored
@@ -21,6 +21,12 @@ package auth
 // counter is NOT reset by a correct password alone while a second step is
 // pending, so alternating "correct password, wrong code" cannot brute-force
 // the code.
+//
+// A start makes a new secret and forgets the pending one, unless the caller
+// brings the setup token of that pending secret (only a browser that was shown
+// it has one): then the same secret is shown again, so a reload does not make
+// the entry a person has just scanned useless
+// (docs/specs/authenticator-setup-keeps-its-code.md).
 //
 // Federated users (SSO/SAML/OAuth) never reach this code: Login refuses them
 // before the password check and their identity provider owns the second
@@ -33,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -117,6 +124,9 @@ var (
 	// identity provider cannot start our second-factor step: that provider
 	// owns the second factor.
 	ErrMFAFederatedSession = errors.New("this session was started through an organization's identity provider; sign in with your password to set up two-factor authentication")
+	// ErrMFANoOwnSignIn: as ErrMFAFederatedSession, for an account that has no
+	// password either. The person cannot set up a second factor alone.
+	ErrMFANoOwnSignIn = errors.New("this account signs in only through its organization's identity provider and has no second factor")
 	// ErrReauthRequired: an enrollment challenge was asked for with a session
 	// that was not signed in recently. Binding a first authenticator is
 	// account takeover if a stolen refresh token alone could do it, so the
@@ -192,10 +202,23 @@ type MFAStatus struct {
 	EnrollThroughSession bool `json:"enroll_through_session,omitempty"`
 }
 
-// MFASetup is a freshly generated secret awaiting confirmation.
+// MFASetupTokenTTL is how long after a pending secret was last shown the same
+// browser may be shown it again (and how long it keeps the setup token).
+const MFASetupTokenTTL = 15 * time.Minute
+
+// mfaFirstSetupWindow is how long after it was last shown the pending secret of
+// a first setup can be confirmed. Longer than MFASetupTokenTTL, so a page left
+// open does not refuse the code of the entry it shows.
+const mfaFirstSetupWindow = time.Hour
+
+// MFASetup is a secret awaiting confirmation.
 type MFASetup struct {
 	Secret     string `json:"secret"`
 	OTPAuthURI string `json:"otpauth_uri"`
+	// SetupToken proves that this browser was shown the secret; given back at
+	// the next start it shows the same one. Not part of the JSON form: the
+	// handlers put it where page scripts do not see it.
+	SetupToken string `json:"-"`
 }
 
 // VerifyMFAInput is the second login step.
@@ -275,30 +298,27 @@ func (s *AuthService) issueEnrollChallenge(ctx context.Context, userID shared.ID
 }
 
 func (s *AuthService) issueMFAChallenge(ctx context.Context, userID shared.ID, purpose mfa.Purpose, ip, ua string) (*MFAChallengeInfo, error) {
+	return s.issueChallenge(ctx, &mfa.Challenge{UserID: userID, Purpose: purpose, IPAddress: ip, UserAgent: ua})
+}
+
+// issueChallenge stores c under a new token and returns the token once.
+func (s *AuthService) issueChallenge(ctx context.Context, c *mfa.Challenge) (*MFAChallengeInfo, error) {
 	token, err := password.GenerateSecureToken(32)
 	if err != nil {
 		return nil, fmt.Errorf("generate mfa challenge: %w", err)
 	}
 	now := time.Now().UTC()
-	c := &mfa.Challenge{
-		ID:        shared.NewID(),
-		UserID:    userID,
-		TokenHash: crypto.HashToken(token),
-		Purpose:   purpose,
-		IPAddress: ip,
-		UserAgent: ua,
-		ExpiresAt: now.Add(mfa.ChallengeTTL),
-		CreatedAt: now,
-	}
+	c.ID, c.TokenHash = shared.NewID(), crypto.HashToken(token)
+	c.CreatedAt, c.ExpiresAt = now, now.Add(mfa.ChallengeTTL)
 	if err := s.mfaRepo.CreateChallenge(ctx, c); err != nil {
 		return nil, err
 	}
-	return &MFAChallengeInfo{Token: token, Purpose: purpose, ExpiresAt: c.ExpiresAt}, nil
+	return &MFAChallengeInfo{Token: token, Purpose: c.Purpose, ExpiresAt: c.ExpiresAt}, nil
 }
 
 // openChallenge loads a challenge for the given step, checks the account can
 // still sign in, and counts the attempt.
-func (s *AuthService) openChallenge(ctx context.Context, token string, purpose mfa.Purpose) (*mfa.Challenge, *userdom.User, error) {
+func (s *AuthService) openChallenge(ctx context.Context, token string, purposes ...mfa.Purpose) (*mfa.Challenge, *userdom.User, error) {
 	if !s.mfaEnabled() {
 		return nil, nil, ErrMFAUnavailable
 	}
@@ -312,7 +332,7 @@ func (s *AuthService) openChallenge(ctx context.Context, token string, purpose m
 		}
 		return nil, nil, err
 	}
-	if c.Purpose != purpose || !c.Usable(time.Now()) {
+	if !slices.Contains(purposes, c.Purpose) || !c.Usable(time.Now()) {
 		return nil, nil, ErrMFAChallengeInvalid
 	}
 	u, err := s.userRepo.GetByID(ctx, c.UserID)
@@ -371,7 +391,7 @@ func (s *AuthService) recordAccountCodeFailure(ctx context.Context, actx auditap
 // VerifyMFALogin completes a login that needed a second factor. On success it
 // returns the same result a password-only login would have.
 func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) (*LoginResult, error) {
-	c, u, err := s.openChallenge(ctx, input.Token, mfa.PurposeVerify)
+	c, u, err := s.openChallenge(ctx, input.Token, mfa.PurposeVerify, mfa.PurposeVerifySession)
 	if err != nil {
 		return nil, err
 	}
@@ -412,6 +432,12 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	if !consumed {
 		return nil, ErrMFAChallengeInvalid
 	}
+	var continued *sessiondom.Session
+	if c.Purpose == mfa.PurposeVerifySession {
+		if continued, err = s.continuedSession(ctx, c); err != nil {
+			return nil, err
+		}
+	}
 
 	actx := auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}
 	if method == "recovery_code" {
@@ -425,18 +451,31 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	}
 
 	s.recordLoginSuccess(ctx, u)
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent)
+	if continued != nil {
+		return s.continueWithOwnFactor(ctx, u, continued, method, input.IPAddress, input.UserAgent)
+	}
+	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 }
 
 // BeginMFAEnrollmentFromChallenge issues a secret to a user who was sent to
 // enrollment by their organization's policy. The challenge stays open until
-// CompleteMFAEnrollmentFromChallenge.
-func (s *AuthService) BeginMFAEnrollmentFromChallenge(ctx context.Context, token string) (*MFASetup, error) {
+// CompleteMFAEnrollmentFromChallenge. setupToken is the one of an earlier start
+// in the same browser, or empty (see beginSetup).
+func (s *AuthService) BeginMFAEnrollmentFromChallenge(ctx context.Context, token, setupToken string) (*MFASetup, error) {
 	_, u, err := s.openChallenge(ctx, token, mfa.PurposeEnroll)
 	if err != nil {
 		return nil, err
 	}
-	return s.newPendingSecret(ctx, u)
+	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
+	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
+		return nil, err
+	}
+	if f != nil && f.Enabled {
+		// 2FA was turned on after the challenge was issued: this sign-in
+		// starts over and is asked for a code.
+		return nil, ErrMFAChallengeInvalid
+	}
+	return s.beginSetup(ctx, u, f, setupToken)
 }
 
 // CompleteMFAEnrollmentFromChallenge confirms the enrollment with a code,
@@ -467,7 +506,7 @@ func (s *AuthService) CompleteMFAEnrollmentFromChallenge(ctx context.Context, in
 	s.secondFactorTurnedOn(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}, u, shared.ID{}, "organization_policy")
 
 	s.recordLoginSuccess(ctx, u)
-	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent)
+	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -532,7 +571,8 @@ func (s *AuthService) GetMFAStatus(ctx context.Context, userID string) (*MFAStat
 
 // BeginMFASetup generates a new secret for the signed-in user. It does not
 // change anything that authenticates until EnableMFA confirms a code.
-func (s *AuthService) BeginMFASetup(ctx context.Context, userID string) (*MFASetup, error) {
+// setupToken: see beginSetup.
+func (s *AuthService) BeginMFASetup(ctx context.Context, userID, setupToken string) (*MFASetup, error) {
 	u, err := s.mfaUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -550,7 +590,7 @@ func (s *AuthService) BeginMFASetup(ctx context.Context, userID string) (*MFASet
 	if f != nil && f.Enabled {
 		return nil, ErrMFAAlreadyEnabled
 	}
-	return s.newPendingSecret(ctx, u)
+	return s.beginSetup(ctx, u, f, setupToken)
 }
 
 // EnableMFA confirms the pending secret with a code and turns 2FA on. It needs
@@ -794,8 +834,8 @@ func (s *AuthService) tenantNeedsSecondFactor(ctx context.Context, t *tenantdom.
 // AcceptInvitationWithRefreshToken does; the token is not spent. A user without an enabled factor gets an enrollment challenge, a
 // user who has one gets a verify challenge. Enrollment needs a recent sign-in
 // (sessionEnrollFreshness, else ErrReauthRequired); a verify challenge does
-// not. A session issued by an organization's own identity provider is
-// refused (that provider owns the second factor); a social sign-in is not.
+// not. A session issued by an organization's own identity provider may only
+// verify (organizationSessionChallenge); a social sign-in may do both.
 func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip, ua string) (*MFAChallengeInfo, error) {
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
@@ -825,13 +865,6 @@ func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip,
 	if !sess.IsActive() {
 		return nil, sessiondom.ErrSessionExpired
 	}
-	// A session an organization's own identity provider issued leaves the
-	// second factor to that provider. A social sign-in (no issuing
-	// organization) is a first factor like a password: it may enroll and
-	// verify our second step, which opens a new session that went through it.
-	if sess.AuthMethod().IsFederated() && !sess.IDPTenantID().IsZero() {
-		return nil, ErrMFAFederatedSession
-	}
 	userID, err := shared.IDFromString(claims.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("invalid user id in token: %w", err)
@@ -846,6 +879,12 @@ func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip,
 	if !u.IsActive() {
 		return nil, ErrAccountSuspended
 	}
+	if sess.AuthMethod().IsFederated() && !sess.IDPTenantID().IsZero() {
+		return s.organizationSessionChallenge(ctx, sess, u, ip, ua)
+	}
+	// A social sign-in (no issuing organization) is a first factor like a
+	// password: it may enroll and verify our second step, which opens a new
+	// session that went through it.
 	// The in-place step is for social-provider sessions only, named by the
 	// account's provider kind rather than by the absence of an issuing
 	// organization: a federated session recorded without one (before the
@@ -1006,7 +1045,49 @@ func (s *AuthService) newPendingSecret(ctx context.Context, u *userdom.User) (*M
 	if err := s.mfaRepo.SavePendingSecret(ctx, u.ID(), enc); err != nil {
 		return nil, err
 	}
-	return &MFASetup{Secret: secret, OTPAuthURI: totp.URI(secret, s.mfaIssuer, u.Email())}, nil
+	return s.setupOf(secret, u)
+}
+
+func (s *AuthService) setupOf(secret string, u *userdom.User) (*MFASetup, error) {
+	token, err := totp.SetupToken(secret)
+	if err != nil {
+		return nil, err
+	}
+	return &MFASetup{Secret: secret, OTPAuthURI: totp.URI(secret, s.mfaIssuer, u.Email()), SetupToken: token}, nil
+}
+
+// beginSetup answers the secret to scan: the pending one when setupToken proves
+// that this browser was already shown it in the last MFASetupTokenTTL, a new one
+// otherwise. Never the pending one without that proof: somebody who only knows
+// the password could start a setup, read the secret, and wait for the person to
+// confirm it. The caller has already checked who is asking; f is their factor
+// (nil: none).
+func (s *AuthService) beginSetup(ctx context.Context, u *userdom.User, f *mfa.Factor, setupToken string) (*MFASetup, error) {
+	if secret, ok := s.pendingSecretShownTo(f, setupToken); ok {
+		// Compare-and-set on the stored value: a start or a confirmation that
+		// got in between wins, and its secret is not touched.
+		renewed, err := s.mfaRepo.RenewPendingSecret(ctx, u.ID(), f.PendingSecretEncrypted)
+		if err != nil {
+			return nil, err
+		}
+		if renewed {
+			return s.setupOf(secret, u)
+		}
+	}
+	return s.newPendingSecret(ctx, u)
+}
+
+// pendingSecretShownTo returns the pending secret of f when setupToken is its
+// token and it was shown recently enough.
+func (s *AuthService) pendingSecretShownTo(f *mfa.Factor, setupToken string) (string, bool) {
+	if f == nil || setupToken == "" || !f.PendingWithin(MFASetupTokenTTL, time.Now()) {
+		return "", false
+	}
+	secret, err := s.mfaEncryptor.DecryptString(f.PendingSecretEncrypted)
+	if err != nil {
+		return "", false // unreadable (another key): a new secret replaces it
+	}
+	return secret, totp.VerifySetupToken(secret, setupToken)
 }
 
 // activatePending verifies code against the pending secret and turns 2FA on.
@@ -1021,7 +1102,7 @@ func (s *AuthService) activatePending(ctx context.Context, u *userdom.User, code
 	if f.Enabled {
 		return nil, ErrMFAAlreadyEnabled
 	}
-	if f.PendingSecretEncrypted == "" {
+	if !f.PendingWithin(mfaFirstSetupWindow, time.Now()) {
 		return nil, ErrMFANoPendingSetup
 	}
 	secret, err := s.mfaEncryptor.DecryptString(f.PendingSecretEncrypted)

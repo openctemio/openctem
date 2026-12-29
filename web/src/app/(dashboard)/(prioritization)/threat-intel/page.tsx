@@ -69,7 +69,7 @@ export default function ThreatIntelPage() {
       <PageStack>
         <PageHeader title={t('threatIntel.title')} description={t('threatIntel.description')}>
           {/* Below 640 px the title keeps the row: the Sync tab shows the status. */}
-          <CompactSyncStatus statuses={syncStatuses} className="max-sm:hidden" />
+          {!statsError && <CompactSyncStatus statuses={syncStatuses} className="max-sm:hidden" />}
           <Button
             iconOnlyBelow="sm"
             variant="outline"

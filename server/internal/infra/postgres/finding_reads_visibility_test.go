@@ -232,6 +232,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingActivityRepository.ChangesSince":                   "ids and times only: its caller, my_work, reads each finding with the rights of the person (GetFindingsWithScope) and tells of no other",
 	"AIAgentWorkRepository.Facts":                              "by id, for the reasons a finding is not given; the service leaves out the ids the person may not open (FilterFindings) before it says any reason, and OfFinding is asked after the handler checked the finding",
 	"AIAgentWorkRepository.EndOverdue":                         "system: ends work on findings that were closed, deleted or taken out of scope; nothing is returned",
 	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
@@ -318,6 +319,7 @@ var findingReadsReviewed = map[string]string{
 	"DashboardRepository.mttrValidated":                        "rule: pentest rule in SQL; organization-wide view refused to a restricted viewer by the handler",
 	"DashboardRepository.mttv":                                 "rule: pentest rule in SQL; organization-wide view refused to a restricted viewer by the handler",
 	"DashboardRepository.ownerAcceptance":                      "rule: pentest rule in SQL; organization-wide view refused to a restricted viewer by the handler",
+	"daySnapshotSQL":                                           "system: the daily job stores counts of the whole organization, with the predicates of the live widgets (findingWhere); no viewer, nothing is returned to a user",
 	"DashboardWidgetRepository.AcceptanceExpiry":               "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.ClosedByTool":                   "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.ClosureQuality":                 "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",

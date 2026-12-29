@@ -87,7 +87,6 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"list_scans":               aipolicy.ClassInternal,
 	"list_sensors":             aipolicy.ClassInternal,
 	"scope_summary":            aipolicy.ClassInternal,
-	"get_vulnerability":        aipolicy.ClassPublic,
 	"get_guide":                aipolicy.ClassPublic,
 	"about_connection":         aipolicy.ClassInternal,
 }
@@ -155,7 +154,7 @@ func sessionCaller(ctx context.Context) bool {
 
 // sessionReadTool reports whether t belongs to the view.
 func sessionReadTool(t *mcpTool) bool {
-	return !t.Write && !t.Propose && sessionToolClasses[t.Name].Valid()
+	return !t.Write && !t.Propose && t.class().Valid()
 }
 
 // List returns the read tools the person can run now: those whose module is
@@ -174,7 +173,7 @@ func (s SessionTools) List(ctx context.Context) []SessionTool {
 	s.each(func(t *mcpTool) bool {
 		if sessionReadTool(t) && s.h.toolGate(ctx, tenantID, t) == nil {
 			out = append(out, SessionTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
-				Class: sessionToolClasses[t.Name]})
+				Class: t.class()})
 		}
 		return true
 	})
@@ -308,4 +307,13 @@ func (s SessionTools) audit(ctx context.Context, tenantID string, tool *mcpTool,
 		actx.UserAgent = s.r.UserAgent()
 	}
 	auditapp.RecordOrWarn(ctx, s.h.logger, s.h.audit, actx, event)
+}
+
+// class is the most sensitive data the tool returns; the table names the
+// tools from before the field.
+func (t *mcpTool) class() aipolicy.Class {
+	if t.Class != "" {
+		return t.Class
+	}
+	return sessionToolClasses[t.Name]
 }

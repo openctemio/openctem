@@ -90,9 +90,10 @@ func claimAssetPortQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string
 		return nil, nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
+		WITH due AS MATERIALIZED (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now() AND tenant_id = ANY($2::uuid[])
+		       ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED)
 		DELETE FROM asset_port_queue q
-		USING (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now() AND tenant_id = ANY($2::uuid[])
-		       ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
+		USING due
 		WHERE q.asset_id = due.asset_id
 		RETURNING q.tenant_id::text, q.asset_id::text`, limit, pq.Array(tenants))
 	if err != nil {

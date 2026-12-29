@@ -20,7 +20,11 @@ vi.mock('../actions/local-auth-actions', () => ({
 vi.mock('@/lib/session-navigation', () => ({ navigateAfterSessionChange: vi.fn() }))
 
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
-import { selectTenantAction, verifyMfaAction } from '../actions/local-auth-actions'
+import {
+  localLogoutAction,
+  selectTenantAction,
+  verifyMfaAction,
+} from '../actions/local-auth-actions'
 import { TwoFactorSetup } from './two-factor-setup'
 
 describe('TwoFactorSetup heading', () => {
@@ -66,6 +70,31 @@ describe('TwoFactorSetup heading', () => {
     start.mockResolvedValue({ success: false, error: 'No answer' })
     render(<TwoFactorSetup />)
     expect(await screen.findByRole('alert')).toHaveTextContent('No answer')
+    expect(screen.getByRole('link', { name: 'Back to your account' })).toBeInTheDocument()
+  })
+})
+
+// Signed in through the organization, and the account has no second factor:
+// trying again never works, so the page offers the one step that does.
+describe('TwoFactorSetup without a second factor after an organization sign-in', () => {
+  it('an account with a password signs in with it once', async () => {
+    start.mockResolvedValue({ success: false, code: 'MFA_FEDERATED_SESSION', error: 'x' })
+    render(<TwoFactorSetup next="/findings" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with email and password' }))
+    expect(localLogoutAction).toHaveBeenCalledWith(
+      '/login?reason=mfa_required&returnTo=%2Ffindings'
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('an account without a password learns who can help', async () => {
+    start.mockResolvedValue({ success: false, code: 'MFA_NO_OWN_SIGN_IN', error: 'x' })
+    render(<TwoFactorSetup />)
+    expect(
+      await screen.findByText(/An administrator of the organization can help you/)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByRole('link', { name: 'Back to your account' })).toBeInTheDocument()
   })
 })

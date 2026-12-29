@@ -100,7 +100,7 @@ to 34).
 ## Data
 
 - Migration: tables `ai_run_handoffs` and `mcp_connection_work`; column `ai_runs.independent` (constant default, no rewrite); the index for one run in flight is rebuilt concurrently in two halves, and the older one goes only when both are valid; permission `ai_work:take`. A trigger on `mcp_oauth_grants` runs only when a grant is revoked.
-- Going back: refused before anything is taken away while work is open.
+- Going back: undoing the migrations is refused while work is open, before anything of agent work is taken away; newer migrations are already undone by then. Starting the older version on the newer schema is not refused: the work stays open, and the older version's own AI check of those findings is refused.
 - Existing data: unchanged. No connection has agreed to anything, so nothing can be given until a person ticks a kind.
 - Size: at most 1,000 open pieces of work for each connection.
 

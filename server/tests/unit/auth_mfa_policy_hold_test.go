@@ -51,7 +51,7 @@ func TestMFAOff_RefusedWhileOrganizationRequiresIt(t *testing.T) {
 	h.tenants.userMemberships = []tenant.UserMembership{{TenantID: tn.ID().String(), TenantSlug: tn.Slug(), TenantName: "Acme", Role: "member"}}
 	uid := h.seedUser(t, "held@example.com")
 	// Enroll directly (the organization requires it: sign-in would enroll too).
-	setup, err := h.svc.BeginMFASetup(context.Background(), uid.String())
+	setup, err := h.svc.BeginMFASetup(context.Background(), uid.String(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestMFAOff_RefusedWhilePlatformFloorCoversThem(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFloorFixture(t, "admin", 400*24*time.Hour, tenant.MFAFloorAdmins, c.effectiveFrom)
-			setup, err := f.h.svc.BeginMFASetup(context.Background(), f.uid.String())
+			setup, err := f.h.svc.BeginMFASetup(context.Background(), f.uid.String(), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -126,7 +126,7 @@ func TestMFAOff_RefusedWhilePlatformFloorCoversThem(t *testing.T) {
 	}
 	t.Run("a member under an administrators floor may turn it off", func(t *testing.T) {
 		f := newFloorFixture(t, "member", 400*24*time.Hour, tenant.MFAFloorAdmins, time.Now().Add(-30*24*time.Hour))
-		setup, _ := f.h.svc.BeginMFASetup(context.Background(), f.uid.String())
+		setup, _ := f.h.svc.BeginMFASetup(context.Background(), f.uid.String(), "")
 		if _, err := f.h.svc.EnableMFA(context.Background(), auditsvc.AuditContext{}, f.uid.String(), mfaTestPassword, currentCode(t, setup.Secret)); err != nil {
 			t.Fatal(err)
 		}
@@ -203,10 +203,10 @@ func TestMFAReplace(t *testing.T) {
 
 	t.Run("needs the password and a current code", func(t *testing.T) {
 		h, uid, secret, _ := setup(t)
-		if _, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), "wrong", currentCode(t, secret)); !errors.Is(err, auth.ErrPasswordMismatch) {
+		if _, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), "wrong", currentCode(t, secret), ""); !errors.Is(err, auth.ErrPasswordMismatch) {
 			t.Fatalf("wrong password: %v", err)
 		}
-		if _, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, wrongCode(currentCode(t, secret))); !errors.Is(err, auth.ErrMFACodeInvalid) {
+		if _, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, wrongCode(currentCode(t, secret)), ""); !errors.Is(err, auth.ErrMFACodeInvalid) {
 			t.Fatalf("wrong code: %v", err)
 		}
 		if f, _ := h.mfa.GetFactor(context.Background(), uid); f.PendingSecretEncrypted != "" {
@@ -227,7 +227,7 @@ func TestMFAReplace(t *testing.T) {
 		other := h.signInWithCode(t, uid, "swap@example.com", oldSecret)
 
 		// A lost phone: the recovery code is the proof.
-		ns, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, oldCodes[0])
+		ns, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, oldCodes[0], "")
 		if err != nil {
 			t.Fatalf("BeginMFAReplacement: %v", err)
 		}
@@ -269,7 +269,7 @@ func TestMFAReplace(t *testing.T) {
 
 	t.Run("a start older than the window cannot be confirmed", func(t *testing.T) {
 		h, uid, secret, _ := setup(t)
-		ns, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, currentCode(t, secret))
+		ns, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, currentCode(t, secret), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,7 +285,7 @@ func TestMFAReplace(t *testing.T) {
 	t.Run("without two-factor on there is nothing to replace", func(t *testing.T) {
 		h := newMFAHarness(t)
 		uid := h.seedUser(t, "none@example.com")
-		if _, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, "123456"); !errors.Is(err, auth.ErrMFANotEnabled) {
+		if _, err := h.svc.BeginMFAReplacement(context.Background(), uid.String(), mfaTestPassword, "123456", ""); !errors.Is(err, auth.ErrMFANotEnabled) {
 			t.Fatalf("got %v", err)
 		}
 	})

@@ -125,6 +125,32 @@ export function pendingKinds(changes: SSOChange[] | null | undefined) {
   }
 }
 
+/** The OIDC providers (entra_id, okta, …) with a change that waits for an owner. */
+export function pendingProviders(changes: SSOChange[] | null | undefined): Set<string> {
+  const waiting = new Set<string>()
+  for (const c of changes ?? []) {
+    if (c.status !== 'pending') continue
+    const provider =
+      c.kind === 'idp_create'
+        ? c.payload?.provider
+        : c.kind === 'idp_update'
+          ? c.payload?.target_provider
+          : undefined
+    if (typeof provider === 'string') waiting.add(provider)
+  }
+  return waiting
+}
+
+/**
+ * The tenant app's page where an owner approves or refuses a waiting change
+ * (server/pkg/weblink, SignInSSOApprovals). It approves nothing by itself.
+ */
+export function approvalUrl(appUrl: string | null | undefined): string | null {
+  const base = (appUrl ?? '').trim().replace(/\/+$/, '')
+  if (!/^https?:\/\//i.test(base)) return null
+  return `${base}/settings/sign-in?tab=sso-approvals`
+}
+
 /** The OIDC step: done once an active provider exists. */
 export function oidcStepState(
   providers: IdentityProvider[] | null | undefined,

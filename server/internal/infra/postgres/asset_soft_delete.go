@@ -127,8 +127,7 @@ func (r *AssetRepository) PurgeDeleted(ctx context.Context, before time.Time, li
 		return 0, nil
 	}
 	res, err := r.db.ExecContext(ctx, `
-		DELETE FROM assets
-		 WHERE id IN (
+		WITH due AS MATERIALIZED (
 			SELECT a.id FROM assets a
 			 WHERE a.deleted_at IS NOT NULL AND a.deleted_at < $1
 			   -- Deliberately any tenant: findings.asset_id is NO ACTION, so
@@ -137,7 +136,9 @@ func (r *AssetRepository) PurgeDeleted(ctx context.Context, before time.Time, li
 			   AND NOT EXISTS (SELECT 1 FROM findings f WHERE f.asset_id = a.id)
 			 ORDER BY a.deleted_at
 			 LIMIT $2
-			 FOR UPDATE SKIP LOCKED)`,
+			 FOR UPDATE SKIP LOCKED)
+		DELETE FROM assets
+		 WHERE id IN (SELECT id FROM due)`,
 		before, limit)
 	if err != nil {
 		return 0, fmt.Errorf("failed to purge deleted assets: %w", err)

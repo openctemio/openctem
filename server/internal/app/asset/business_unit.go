@@ -231,11 +231,12 @@ func (s *BusinessUnitService) visible(ctx context.Context, tid, bid shared.ID, s
 }
 
 // writableUnit loads the unit for a change by the caller. A restricted
-// caller may change a unit visible to them, or an empty one: no asset and no
-// unit below it (a unit they just created). A unit whose assets all sit in
-// the units below it is not empty: its name, criticality and placement
-// reach those assets (criticality is inherited down the hierarchy). Any
-// other unit answers businessunit.ErrNotFound, as a read does.
+// caller may change a unit visible to them, or an empty one: no asset, no
+// unit below it and no hidden unit above it (a unit they just created). A
+// unit whose assets all sit in the units below it is not empty: its name,
+// criticality and placement reach those assets (criticality is inherited down
+// the hierarchy). Any other unit answers businessunit.ErrNotFound, as a read
+// does.
 func (s *BusinessUnitService) writableUnit(ctx context.Context, tid, bid shared.ID) (*businessunitdom.BusinessUnit, *shared.DataScope, error) {
 	bu, err := s.repo.GetByID(ctx, tid, bid)
 	if err != nil {
@@ -258,6 +259,17 @@ func (s *BusinessUnitService) writableUnit(ctx context.Context, tid, bid shared.
 	}
 	if len(ids) > 0 {
 		return nil, nil, businessunitdom.ErrNotFound
+	}
+	// An asset put into the unit shows the units above it too, so an empty
+	// unit below a hidden one is not the caller's to change.
+	if parent := bu.ParentID(); parent != nil {
+		ok, err := s.visible(ctx, tid, *parent, scope)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			return nil, nil, businessunitdom.ErrNotFound
+		}
 	}
 	children, err := s.repo.List(ctx, businessunitdom.Filter{TenantID: &tid, ParentID: &bid}, pagination.New(1, 1))
 	if err != nil {

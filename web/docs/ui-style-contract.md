@@ -334,7 +334,8 @@ wrapper:
 
 - **`EntryFrame`** (the route group's layout): the brand, `<main>` in one
   column of `max-w-entry` (440px; `max-w-entry-wide`, 640px, for a page that
-  lists things), then one footer line with the legal links that are
+  lists things; one page of a group asks for it with
+  `data-entry-width="wide"`), then one footer line with the legal links that are
   configured, the "powered by" notice and the Language menu. It sets
   `data-control-scale="entry"`: every control is 36px.
 - **`EntryCard`**: the surface (border, radius 8, padding 24, 14px between
@@ -1663,6 +1664,8 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   "Run a scan"). It reaches a kit `Button` written in the action (also inside
   `Can`); a filled button drawn by a component of its own is reported by a
   warning outside production. The table's empty body follows the same rule.
+  Only the button's variant changes with the look; the action stays mounted, so
+  it may own a dialog or a menu ("New schedule" on Reports).
   Three kinds, each worded for its case:
   - **no data yet** (first use): the setup action;
   - **no results** (filters active): "Clear filters"; a list that wants its
@@ -1890,8 +1893,9 @@ The shared pieces are in `src/features/shared/components/forms/`.
   editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
   `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
   open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
-  `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
-  settings form gets the same from `SettingsSaveBar`.
+  `LeaveGuard`: the browser asks on reload or close, and an in-app link or the browser's Back is held until
+  the person chooses. A settings form gets the same from `SettingsSaveBar`. Code that navigates by itself from
+  outside the page (a palette, a shortcut) calls `heldByUnsavedChanges(href)` first.
 
 ### Floating surfaces
 

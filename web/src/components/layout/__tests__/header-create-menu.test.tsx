@@ -22,6 +22,7 @@ vi.mock('@/lib/permissions/hooks', async (orig) => ({
 }))
 
 import { HeaderCreateMenu } from '../header-create-menu'
+import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 const open = () => {
@@ -97,5 +98,25 @@ describe('HeaderCreateMenu', () => {
     key('n')
     key('a')
     expect(push).toHaveBeenCalledWith('/assets?new=asset')
+  })
+
+  it('a page with unsaved changes asks before the chord leaves it', () => {
+    perms = new Set(['assets:write'])
+    const onBlocked = vi.fn()
+    function DirtyPage() {
+      useUnsavedChangesGuard(true, onBlocked)
+      return <HeaderCreateMenu />
+    }
+    render(
+      <TooltipProvider>
+        <DirtyPage />
+      </TooltipProvider>
+    )
+    for (const key of ['n', 'a'])
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      )
+    expect(onBlocked).toHaveBeenCalledWith('/assets?new=asset')
+    expect(push).not.toHaveBeenCalled()
   })
 })

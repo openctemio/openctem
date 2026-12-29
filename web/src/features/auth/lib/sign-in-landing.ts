@@ -1,5 +1,5 @@
 /**
- * Where a person lands right after a social sign-in (and whenever the web has
+ * Where a person lands right after a social or organization sign-in (and whenever the web has
  * a session but no organization selected). Server only.
  *
  * The decision comes from the person's memberships, never from a refusal:
@@ -14,7 +14,8 @@
  *   a reason the console cannot fix in place (its identity provider, the
  *   account's own sign-in, a verified address, ...), the account space opens
  *   with that reason and its one next step;
- * - several: the organization picker.
+ * - several: the organization picker, unless the person signed in through the
+ *   single sign-on of one of them: then that one.
  *
  * Every token request is checked by the API (membership, the organization's
  * sign-in rules); the ids here are never trusted on their own.
@@ -62,14 +63,22 @@ export type Landing =
   | { kind: 'unavailable' }
   | { kind: 'signed_out' }
 
-/** The first decision, from the memberships alone (pure, unit-tested). */
+/**
+ * The first decision, from the memberships alone (pure, unit-tested).
+ * `signedInTo` is the slug of the organization whose single sign-on the person
+ * just used: it is opened instead of asking which one. It only picks among the
+ * person's own open organizations; any other value changes nothing.
+ */
 export function landingFor(
-  rows: MembershipRow[]
+  rows: MembershipRow[],
+  signedInTo?: string | null
 ):
   | { kind: 'one'; row: MembershipRow }
   | { kind: 'choose'; open: MembershipRow[] }
   | { kind: 'account' } {
   const open = rows.filter((r) => !r.blocked_reason)
+  const chosen = signedInTo ? open.find((r) => r.slug === signedInTo) : undefined
+  if (chosen) return { kind: 'one', row: chosen }
   if (open.length === 1) return { kind: 'one', row: open[0] }
   if (open.length > 1) return { kind: 'choose', open }
   return { kind: 'account' }
@@ -219,9 +228,9 @@ async function openOrganization(row: MembershipRow, refreshToken: string): Promi
  * Decides and prepares the landing for the session in the request's cookies.
  * It starts from an account-only token (any signed-in person can have one),
  * reads the memberships with it, then opens the one organization when there
- * is exactly one.
+ * is exactly one, or the one the person signed in to (`signedInTo`).
  */
-export async function prepareLanding(): Promise<Landing> {
+export async function prepareLanding(signedInTo?: string | null): Promise<Landing> {
   const jar = await cookies()
   const refreshToken = jar.get(env.auth.refreshCookieName)?.value
   if (!refreshToken) return { kind: 'signed_out' }
@@ -236,7 +245,7 @@ export async function prepareLanding(): Promise<Landing> {
 
   const rows = await listMemberships(account.accessToken)
   if (!rows) return { kind: 'account' }
-  const first = landingFor(rows)
+  const first = landingFor(rows, signedInTo)
   if (first.kind === 'account') return { kind: 'account' }
   if (first.kind === 'choose') {
     // The picker is an organization page: not an account-only session.

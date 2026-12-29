@@ -33,8 +33,8 @@ ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY cmd/openctem-migrate ./cmd/openctem-migrate
-COPY internal/migrate ./internal/migrate
-COPY pkg/version ./pkg/version
+COPY internal ./internal
+COPY pkg ./pkg
 RUN CGO_ENABLED=0 go build -trimpath \
       -ldflags="-s -w -X github.com/openctemio/openctem/server/pkg/version.Version=${VERSION}" \
       -o /usr/local/bin/openctem-migrate ./cmd/openctem-migrate

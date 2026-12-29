@@ -70,7 +70,8 @@ Finding the cause
 
 - **R13.** The service log line of a refused sign-in says why, as a fixed code (`wrong_password`, `account_locked`,
   `unknown_account`, `no_password`), with the account's id when there is one and without the address. The code is in the
-  log only: no API answer and no metric carries it.
+  log only: no answer to the person signing in and no metric carries it. What an administrator reads instead is in
+  [refused sign-ins stay visible](refused-sign-ins-stay-visible.md).
 - **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
   when and why the last counted one happened.
 

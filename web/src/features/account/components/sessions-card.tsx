@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { EmptyState, SettingsSection } from '@/features/shared'
+import { EmptyState, ErrorState, SettingsSection } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatRelative } from '@/lib/format-date'
 
@@ -28,6 +28,8 @@ const DEVICE_ICON: Record<DeviceKind, typeof Monitor> = {
 interface SessionsCardProps {
   sessions: Session[]
   isLoading: boolean
+  /** The sessions could not be read: said here, never "No active sessions". */
+  error?: unknown
   onChanged: () => void
   /** API keys the person owns, for the "Also revoke API keys (N)" choice. */
   activeApiKeys?: number
@@ -37,7 +39,13 @@ interface SessionsCardProps {
  * Active sign-ins of the current user. Signing a session out takes effect on
  * that device's next request.
  */
-export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: SessionsCardProps) {
+export function SessionsCard({
+  sessions,
+  isLoading,
+  error,
+  onChanged,
+  activeApiKeys,
+}: SessionsCardProps) {
   const { t } = useTranslation()
   const { revokeSession, isRevoking } = useRevokeSession()
   const { revokeAllSessions, isRevoking: isRevokingAll } = useRevokeAllSessions()
@@ -106,6 +114,12 @@ export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: 
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
+      ) : error && sessions.length === 0 ? (
+        <ErrorState
+          title={t('account.sessions.errorTitle', 'your sessions')}
+          error={error}
+          onRetry={onChanged}
+        />
       ) : sessions.length === 0 ? (
         <EmptyState
           icon={Monitor}
