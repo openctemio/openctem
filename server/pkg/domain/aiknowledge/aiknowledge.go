@@ -121,8 +121,12 @@ func (s *Source) ForReaders(inUse []*Document) *Source {
 	}
 	for _, d := range inUse {
 		out.Bytes += int64(d.Bytes)
-		if d.UpdatedAt.After(out.UpdatedAt) {
-			out.UpdatedAt = d.UpdatedAt
+		inUseSince := d.CreatedAt
+		if d.DecidedAt != nil {
+			inUseSince = *d.DecidedAt
+		}
+		if inUseSince.After(out.UpdatedAt) {
+			out.UpdatedAt = inUseSince
 		}
 	}
 	return out
