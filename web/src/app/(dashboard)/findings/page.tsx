@@ -759,10 +759,11 @@ function FindingsContent() {
     // The view opens in the search mode it was saved in.
     replaceUrlSearch(withQueryMode(q, viewOpensInQueryMode(view)))
   }, [])
-  const { views: savedViewList, isLoading: savedViewsLoading } = useSavedViews(
-    'findings',
-    !!baseViewId
-  )
+  const {
+    views: savedViewList,
+    isLoading: savedViewsLoading,
+    error: savedViewsError,
+  } = useSavedViews('findings', !!baseViewId)
   const openView = savedViewList.find((v) => v.id === baseViewId)
 
   // asset_id and scan_id (a scan run's "View all findings") are read above.
@@ -813,7 +814,11 @@ function FindingsContent() {
   // The built-in views with their counts in the default practice: they name the
   // list, count what Triage opens, and say whether this person's work views show
   // informational findings.
-  const { data: quickViewData, isLoading: quickViewsLoading } = useFindingQuickViews(urlSettled)
+  const {
+    data: quickViewData,
+    isLoading: quickViewsLoading,
+    error: quickViewsError,
+  } = useFindingQuickViews(urlSettled)
   // In another practice the view picker counts there, asked when it opens.
   const [pickerWanted, setPickerWanted] = useState(false)
   const { data: practiceViewData } = useFindingQuickViews(
@@ -2442,9 +2447,11 @@ function FindingsContent() {
   // A view that is still loading (the saved view, or the built-in views the
   // URL is read against) has no name yet: nothing is shown rather than
   // another view's name.
+  // After a failed read there is no name to wait for: a retry reports loading
+  // again, and the title must not go back to "Loading…".
   const viewPending = baseViewId
-    ? !openView && savedViewsLoading
-    : !quickViewData && !!quickViewsLoading
+    ? !openView && savedViewsLoading && !savedViewsError
+    : !quickViewData && !!quickViewsLoading && !quickViewsError
   const builtInLabelKey =
     viewPending || baseView.kind === 'saved'
       ? undefined

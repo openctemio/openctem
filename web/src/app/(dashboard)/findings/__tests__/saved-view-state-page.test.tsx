@@ -82,25 +82,31 @@ vi.mock('@/features/findings/filters/contract', async (orig) => ({
   },
 }))
 const savedViews: { views: Array<Record<string, unknown>> } = { views: [] }
+// A read of the views that failed and is being asked again (SWR keeps the error
+// and reports loading while it has no data).
+const failedRead: { saved: boolean; quick: boolean } = { saved: false, quick: false }
 vi.mock('@/features/saved-views/api/use-saved-views', async (orig) => ({
   ...(await orig<typeof import('@/features/saved-views/api/use-saved-views')>()),
   useSavedViews: () => ({
     views: savedViews.views,
-    error: undefined,
-    isLoading: false,
+    error: failedRead.saved ? new Error('read failed') : undefined,
+    isLoading: failedRead.saved,
     mutate: vi.fn(),
   }),
 }))
 
 vi.mock('@/features/findings/api/use-quick-views', () => ({
   // A practice asked by name holds nothing.
-  useFindingQuickViews: (_on: boolean, practice?: string) => ({
-    data: {
-      views: practice
-        ? quickViewsState.views.map((v) => ({ ...v, count: 0 }))
-        : quickViewsState.views,
-    },
-  }),
+  useFindingQuickViews: (_on: boolean, practice?: string) =>
+    failedRead.quick
+      ? { data: undefined, error: new Error('read failed'), isLoading: true }
+      : {
+          data: {
+            views: practice
+              ? quickViewsState.views.map((v) => ({ ...v, count: 0 }))
+              : quickViewsState.views,
+          },
+        },
   refreshFindingQuickViews: vi.fn(),
 }))
 vi.mock('@/features/config/api/finding-source-api', () => ({
@@ -176,6 +182,8 @@ beforeEach(() => {
   contractState.contract = undefined
   listState.rows = []
   savedViews.views = []
+  failedRead.saved = false
+  failedRead.quick = false
   contractState.asked.length = 0
   routerPush.mockClear()
   sessionStorage.clear()
@@ -399,5 +407,25 @@ describe('Findings Triage', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'More actions' })[0])
     expect(await screen.findByRole('menuitem', { name: 'Import results' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Add finding' })).toBeNull()
+  })
+})
+
+describe('Findings title after a failed read of the views', () => {
+  const title = () => screen.getByTestId('view-picker').textContent
+
+  it('names the list from the URL when the saved views could not be read', () => {
+    failedRead.saved = true
+    openAt(`?view=${VIEW_ID}`)
+    render(<FindingsPage />)
+    expect(title()).not.toContain('Loading')
+    expect(title()).toContain('All findings')
+  })
+
+  it('does not go back to Loading while a failed read of the built-in views is retried', () => {
+    failedRead.quick = true
+    openAt('')
+    render(<FindingsPage />)
+    expect(title()).not.toContain('Loading')
+    expect(title()).toContain('All findings')
   })
 })
