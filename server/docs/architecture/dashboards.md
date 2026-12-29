@@ -394,7 +394,9 @@ computed for the read's scope and stored in the snapshot.
 
 - Each stage has a state (`good`, `warn`, `crit`, `not_measured`):
   coverage shares are good from 80 %, need attention from 40 %; open P0 is
-  good at 0, off track from 5; within SLA is good from 90 %, needs attention
+  off track from 5 and needs attention from 1; with no open P0 the Prioritize
+  stage still needs attention while a known-exploited (KEV) finding is open,
+  and is good only with neither; within SLA is good from 90 %, needs attention
   from 70 %. `focus` is the stage with the largest gap (the first off track,
   else the first that needs attention); the web marks it as the current step.
 - `crown_jewels.exposed` counts crown jewels with an open finding of the
