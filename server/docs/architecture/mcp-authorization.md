@@ -185,6 +185,9 @@ final redirect address back when the client offers that.
   consent page names the day of the copy, the audit entry `mcp_grant.authorized`
   has `document` (`published`, `stored`, `shipped`), and a document read later is
   never replaced by a copy.
+  401 and 403 count as not read because blocking proxies answer that way. So a
+  publisher who withdraws a document must answer 404 or 410; otherwise the
+  platform operator blocks the application here.
 - **Organization clients** (`octc_…`): an owner or administrator registers
   them under Settings, Outside AI apps (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,
