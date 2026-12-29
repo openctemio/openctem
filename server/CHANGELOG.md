@@ -8,6 +8,349 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.38.1 (2026-12-29)
+
+### Upgrade notes
+
+#### Database migrations
+
+- Fixed: the assets list no longer invents hidden names (`assets-hidden-names-count.md`)
+- Fixed: Long names on an audit event wrap at a dot (`audit-detail-long-names.md`)
+- Fixed: a verification code shows while an input method composes it (`code-shows-while-composing.md`)
+- Fixed: the Remediation tab of a vulnerability whose findings are all closed (`cve-fix-tab-closed.md`)
+- Fixed: the vulnerability page says when the public record could not be read (`cve-page-read-error.md`)
+- Fixed: a dashboard widget that fails keeps its last figure (`dashboard-keep-last-figure.md`)
+- Fixed: empty and refused pages give the true reason (`empty-and-refused-pages.md`)
+- Fixed: the CSV of an asset list holds every asset (`exports-hold-every-match.md`)
+- Fixed: a known exploited vulnerability always shows KEV in the vulnerabilities list (`kev-chip-always-visible.md`)
+- Fixed: known exploited findings are marked while a large import runs (`known-exploited-marks-finish.md`)
+- Fixed: Claude Code can comment, report fixes and file requests (`mcp-claude-code-asks-for-work.md`)
+- Fixed: well-known AI applications connect to an installation without a way to the internet (`mcp-inside-a-network.md`)
+- Fixed: My work opens on large data (`my-work-opens-on-large-data.md`)
+- Fixed: names are readable while a table loads (`name-column-while-loading.md`)
+- Fixed: benchmark control suggestions can be accepted; a suggestion run ends only its own (`remediation-suggestion-runs.md`)
+- Security: clearer limits on restoring an owner and on password links from the console (`restore-owner-conditions.md`)
+- Fixed: changing roles, adding people to a team and creating a role (`roles-and-team-members.md`)
+- Fixed: a team keeps its assets when one of its rules cannot be read (`team-keeps-assets-on-read-error.md`)
+- Fixed: a business unit counts the assets of its asset groups (`unit-figures-through-groups.md`)
+- Fixed: English sentences left in the Vietnamese pages (`vietnamese-left-over.md`)
+- Changed: an empty Vulnerabilities list says when nothing was ever reported (`vuln-list-never-scanned.md`)
+- Changed: the vulnerability catalog lists the CVEs of your own findings (`vulnerability-catalog-own-findings.md`)
+- Fixed: what a team sees comes first, one word for removing a person (`words-and-order-of-access.md`)
+
+#### API contract changes
+
+- Fixed: the assets list no longer invents hidden names (`assets-hidden-names-count.md`)
+- Fixed: Long names on an audit event wrap at a dot (`audit-detail-long-names.md`)
+- Changed: lists and ingest read their assets in one query (`batch-asset-reads.md`)
+- Fixed: a verification code shows while an input method composes it (`code-shows-while-composing.md`)
+- Fixed: the Remediation tab of a vulnerability whose findings are all closed (`cve-fix-tab-closed.md`)
+- Fixed: the vulnerability page says when the public record could not be read (`cve-page-read-error.md`)
+- Fixed: a dashboard widget that fails keeps its last figure (`dashboard-keep-last-figure.md`)
+- Fixed: empty and refused pages give the true reason (`empty-and-refused-pages.md`)
+- Fixed: the CSV of an asset list holds every asset (`exports-hold-every-match.md`)
+- Security: reads that belong to a finding follow the finding's access rule (`finding-reads-one-rule.md`)
+- Fixed: the policy for outside AI applications shows what a wide right already includes (`fix-mcp-policy-wide-rights.md`)
+- Changed: the business unit of an asset group needs the permission to manage priority rules (`group-unit-permission.md`)
+- Fixed: the list of who can use AI no longer offers a role that does nothing (`hide-ai-level-without-effect.md`)
+- Fixed: a known exploited vulnerability always shows KEV in the vulnerabilities list (`kev-chip-always-visible.md`)
+- Fixed: known exploited findings are marked while a large import runs (`known-exploited-marks-finish.md`)
+- Fixed: a mapping with a missing version row still opens (`mapping-missing-version-row.md`)
+- Fixed: Claude Code can comment, report fixes and file requests (`mcp-claude-code-asks-for-work.md`)
+- Fixed: well-known AI applications connect to an installation without a way to the internet (`mcp-inside-a-network.md`)
+- Fixed: My work opens on large data (`my-work-opens-on-large-data.md`)
+- Fixed: names are readable while a table loads (`name-column-while-loading.md`)
+- Fixed: Prioritize is not "On track" while exploited findings are open (`prioritize-stage-exploited.md`)
+- Fixed: benchmark control suggestions can be accepted; a suggestion run ends only its own (`remediation-suggestion-runs.md`)
+- Security: clearer limits on restoring an owner and on password links from the console (`restore-owner-conditions.md`)
+- Fixed: changing roles, adding people to a team and creating a role (`roles-and-team-members.md`)
+- Fixed: an upgrade that is stopped right after a step began can simply be run again (`stopped-migration-leaves-clean.md`)
+- Fixed: an administrator can create a team with access (`team-created-with-access.md`)
+- Fixed: a team keeps its assets when one of its rules cannot be read (`team-keeps-assets-on-read-error.md`)
+- Fixed: a business unit counts the assets of its asset groups (`unit-figures-through-groups.md`)
+- Fixed: English sentences left in the Vietnamese pages (`vietnamese-left-over.md`)
+- Changed: an empty Vulnerabilities list says when nothing was ever reported (`vuln-list-never-scanned.md`)
+- Changed: the vulnerability catalog lists the CVEs of your own findings (`vulnerability-catalog-own-findings.md`)
+- Fixed: what a team sees comes first, one word for removing a person (`words-and-order-of-access.md`)
+- Fixed: bounded suppression expiry and caller contexts for sensor completion work (`worker-limits-and-contexts.md`)
+- Security: mutating routes behind a read permission are declared and checked in CI (`write-routes-least-privilege.md`)
+
+### Security: reads that belong to a finding follow the finding's access rule
+
+- Everything read under a finding (evidence, history, tickets, checks and the rest) now follows the same access rule as the finding itself, for people, API keys and connected applications. Who can open a finding does not change.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: clearer limits on restoring an owner and on password links from the console
+
+- For 7 days after an owner of an organization was blocked in the console, **Recover ownership** needs
+  the approval of somebody else who was a platform owner before the block. When there is nobody, it is
+  refused until then and the message says until when (`OWNER_BLOCKED_RECENTLY`); unblocking the owner
+  restores the organization sooner. An owner who never set a password does not count, nor one the organization suspended itself.
+- A new owner's email address and first password link can be replaced only while nobody else has used
+  the organization (`ORGANIZATION_IN_USE`). Otherwise block that account and recover ownership.
+- **Copy reset link** is refused for 7 days after email was turned off. Installations that never had
+  email are not affected.
+- No migration; the upgrade changes no data.
+- Docs: server/docs/architecture/user-onboarding.md, server/docs/architecture/platform-console.md
+
+### Security: mutating routes behind a read permission are declared and checked in CI
+
+- Every POST, PUT, PATCH and DELETE route that a holder of only read permissions can reach is now listed in one registry with the rule really applied: a read with a request body that saves nothing, an act on the caller's own record, or a finer check in the handler (a write permission, an ownership or a campaign role).
+- A new mutating route behind a read gate fails the build until it gets its least-privilege write permission or a reviewed registry entry; the registry only shrinks.
+- No route changes its gate and no role changes its permissions: each of the 54 routes was reviewed and found deliberate.
+- Docs: server/docs/architecture/authorization-matrix.md (CI invariants)
+
+### Changed: lists and ingest read their assets in one query
+
+- The exposure list, ingest (exposure projection, branch resolution, priority classification), the bulk tag change and the SCIM user list now load the assets or users they name with one tenant-scoped query per batch instead of one query per item. The answer is the same as before: the same tenant filter, merged asset ids still lead to the surviving asset, and the bulk tag change keeps its data-scope check.
+- A database error while reading those assets is now logged or returned instead of being treated as an asset that no longer exists.
+- Docs: none (internal performance change, no visible behaviour change)
+
+### Changed: the business unit of an asset group needs the permission to manage priority rules
+
+- A business unit sets the criticality of its assets and so the priority of their findings. Setting, changing or clearing the unit of an asset group, and deleting a group that has one, now needs `ctem:priority_rules:write`, as adding an asset to a unit already does.
+- Upgrade: the built-in Member role, and any custom role with `assets:groups:write` or `assets:groups:delete` but without `ctem:priority_rules:write`, can no longer set, change or clear the business unit of a group, nor delete a group linked to one. They still edit every other field and the assets of a group, and existing links stay. Owners and administrators lose nothing. Give people who should do this a custom role with the permission.
+- Docs: server/docs/architecture/authorization-matrix.md, server/docs/specs/group-unit-permission.md
+
+### Changed: an empty Vulnerabilities list says when nothing was ever reported
+
+- An organization that never scanned read "No open vulnerabilities". It now reads "No vulnerability data yet", with the
+  way to set up a scan for whoever may create one. When everything found is closed, the old sentence stays.
+- Docs: none (an empty state)
+
+### Changed: the vulnerability catalog lists the CVEs of your own findings
+
+- `GET /api/v1/vulnerabilities` and its total show the CVEs of findings the caller may see. Before, the list also held CVEs with no finding of the caller.
+- `GET /api/v1/vulnerabilities/cve/{cveId}` answers every CVE the vulnerability feed or the known exploited list has, also when no finding names it. `id` is then empty and the affected assets are an empty list. Before, such a CVE could answer 404.
+- Docs: server/docs/architecture/global-catalog-trust.md, server/docs/architecture/vulnerability-page.md
+
+### Fixed: the assets list no longer invents hidden names
+
+- Assets: the chip "N names hidden" was a difference of two totals. With more than 10,000 assets it showed the rest of them, although no name was hidden, and with fewer it counted archived assets. It now reads "Confirmed assets only", without a number; Show and Review work as before.
+- Counts that stop at 10,000 read "10,000+" in the chips for provider addresses and out-of-scope assets, and in "Add all matching to group".
+- An organization whose only assets are names awaiting review no longer reads "No assets in this organization yet"; the page says that names await review and links to Review.
+- Docs: server/docs/architecture/asset-inventory-v2.md
+
+### Fixed: Long names on an audit event wrap at a dot
+
+- The details of an audit event no longer split a long host name or address inside a word. It wraps after a dot, a dash or a slash.
+- Docs: none (layout only)
+
+### Fixed: a verification code shows while an input method composes it
+
+- With an input method that holds typed characters until it is committed (for example a Vietnamese keyboard), the six boxes of a code field stayed empty and the code was not sent. The boxes now show what was typed, and a complete code is sent at once. This applies to every code field, the sign-in page included.
+- Docs: none (the field behaves as already described; no wording or API change)
+
+### Fixed: the Remediation tab of a vulnerability whose findings are all closed
+
+- It said the scanners "check the service or host, not a package version", also when a package had been fixed. It now
+  says that no finding is open, or that there is none yet.
+- Docs: none (an empty state)
+
+### Fixed: the vulnerability page says when the public record could not be read
+
+- When the read of a CVE's public record failed, the page showed no name and "0 exploit signals" as if that were the
+  answer. It now says which part could not be read, with Retry, and leaves out what it does not know. The counts on
+  your assets still show.
+- Docs: none (an error state)
+
+### Fixed: a dashboard widget that fails keeps its last figure
+
+- A widget that ran out of time lost its figure until the next refresh, an hour by default. It now
+  keeps the last one and says when it is from once that is older than the refresh schedule. The
+  dashboard tries again after about 5 minutes, then at growing distances.
+- Docs: server/docs/architecture/dashboards.md
+
+### Fixed: empty and refused pages give the true reason
+
+- **Assets** no longer says "No assets in this organization yet" to someone whom the assets are
+  simply not shared with. It says that they cannot see any assets yet and whom to ask. The way to set
+  up discovery is shown only to someone who may add assets.
+- **Members**: the detail of a person who sees every asset says **All** under Visible assets instead
+  of 0. The member access report (`GET /api/v1/tenants/{tenant}/members/{id}/access-report`) has a
+  new field for it, `full_data`.
+- **Teams**: a team that sees every asset says **All** in the list and in its detail instead of 0.
+- A page that needs two-factor authentication first says so and links to the set-up, instead of
+  "You do not have access".
+- A page you may not open keeps the top bar: the menu, search and your account stay in reach, also
+  on a phone.
+- Docs: web/.claude/patterns.md, server/docs/architecture/authorization-matrix.md
+
+### Fixed: the CSV of an asset list holds every asset
+
+- Since v0.21.0: Assets and External attack surface. With more than 10,000 matching assets the CSV ended at 10,000 and nothing said so. It now holds every match, up to 50,000. An asset added, deleted or scanned while the export runs neither repeats nor drops another one.
+- An export of assets, exposures or credential leaks that reaches its limit says so before the download and in the file name. When a part of the list cannot be read, no file is saved and the message says how far it came.
+- Since v0.16.0: Vulnerabilities. A findings CSV with the most rows one export may hold (10,000) says so instead of "Export downloaded".
+- The message after a CSV export ("Exported 120 rows", "No data to export") is in the language of the page.
+- API: `GET /assets` with `cursor` takes `sort=-id`, an order that never changes, and `POST /assets/search` takes `page.cursor`.
+- Docs: server/docs/architecture/list-query-contract.md
+
+### Fixed: the policy for outside AI applications shows what a wide right already includes
+
+- Settings > MCP > Policy: while "Read what you may read yourself" is ticked, the narrower reading rights show ticked and locked, with the reason. Before, one of them could be unticked and saved although connected applications went on reading. The same holds for "Make changes you may make yourself" and "Comment, report fixes, send requests" over the narrower rights to change.
+- Unticking the wide right gives the narrower ones back as they were stored. Saving another setting leaves the list of rights unchanged.
+- To stop applications from reading one kind of data, untick the wide right first, then that kind.
+- Shorter connections are saved without the question about more access. An unset number of days counts as 90, in the comparison and in the question; it was taken as 0. Emptying the field, which means 90 days, now asks when connections lasted less.
+- The right to take work a person gives is translated.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Fixed: the list of who can use AI no longer offers a role that does nothing
+
+- "Takes work by itself" was offered but did nothing: AI does not start by itself on what
+  is assigned to a person. The page now only adds and removes people and groups.
+  Who had the role keeps using AI as before. The API is unchanged.
+- Docs: server/docs/specs/ai-access-list.md
+
+### Fixed: a known exploited vulnerability always shows KEV in the vulnerabilities list
+
+- KEV, past due and ransomware were one wide chip. Where it did not fit, the whole chip was hidden behind "+2", also on
+  the most urgent row. KEV is now a short chip of its own that stays first; the others follow and fold after it.
+- Docs: none (layout of one column)
+
+### Fixed: known exploited findings are marked while a large import runs
+
+- The hourly job that marks findings as known exploited could collide with a large import and give up, so open findings stayed without the mark until a later run. It now works organization by organization in small steps, waits for a busy finding, and tries again after a conflict. An organization that fails does not stop the others, and a run that did not finish is repeated the next hour.
+- The job ends with one log line that says how many findings are still without the mark (`findings_left_unmarked`).
+- Docs: server/docs/architecture/intelligence-feeds.md, server/docs/architecture/deduplication.md
+
+### Fixed: a mapping with a missing version row still opens
+
+- Ticket mappings: reading a profile whose published or draft version row is missing returned 404 for the whole profile. It now returns the profile with the missing version numbers in missing_versions; saving a draft writes the draft row again.
+- Import mappings: a missing latest version row returned 404 for the mapping. The detail now returns the mapping with latest_missing and the newest stored version, and a new version can be saved (it continues the numbering as a confirmed identity change). A version asked for by number is still 404.
+- Docs: server/docs/architecture/ticket-field-mapping.md, server/docs/architecture/import-mappings.md
+
+### Fixed: Claude Code can comment, report fixes and file requests
+
+- Claude Code asked for reading only, so its tools to comment, to propose a false positive and to report a fix never appeared, and signing in again did not change that. The command under Settings, Outside AI apps (MCP), Connect now asks for both. The sign-in page shows it, each person allows it or not, and the policy of the organization still limits it. For reading only, name `mcp:read` alone.
+- Connected earlier? Remove the connection and add it again with the new command. Codex: `codex mcp login openctem --scopes mcp:read,mcp:work`.
+- The command works in bash, zsh and PowerShell 7.3 or later.
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Fixed: well-known AI applications connect to an installation without a way to the internet
+
+- An AI application names itself by a page of its publisher, which the server reads when a person signs in. A server inside a network could not read it and answered "Cannot connect the application". It now uses a copy: the page as it last read it, at most 90 days old, or the copy that comes with the release for Claude Code, Claude and Visual Studio Code. The published page still comes first, and a publisher that withdrew it is refused.
+- Tried with Claude Code 2.1.358 against a server without a way out: it signed in, connected and renewed its connection. Where a network drops the traffic without an answer, the first sign-in waits about 2 seconds. For Visual Studio Code only this was tried: the server accepts its identity from the copy.
+- The consent page says when a copy was used and from which day, and the audit entry of the approval records it. A copy approves nothing: an administrator still approves the publisher.
+- Where only the outbound proxy can look up public names, the server now reads these pages through the proxy. `claude.ai` and `vscode.dev` are known sign-in services; other names belong on the list of names the proxy may look up.
+- API: `GET /api/v1/oauth/requests/{id}` gains `document` and `document_date`.
+- The guide says which applications need an address the internet can reach (custom connectors of claude.ai, Claude Desktop, Cowork and the mobile apps, on port 443) and which work with an internal one (Claude Code on a computer).
+- Docs: server/docs/how-to/connect-your-ai-over-mcp.md
+
+### Fixed: My work opens on large data
+
+- With many findings, counting the views could run past its time limit and My work showed "could not load your
+  findings" with no list. The list now opens; a count that did not come in time is shown as no number, never 0.
+- `GET /api/v1/findings/quick-views` takes `views=` to count named views only. When counting runs out of time it
+  answers 200 with the views and their filters and no `count` (it answered 503 before). A client that reads `count`
+  should treat its absence as unknown.
+- When the finding counts do not come in time, `GET /api/v1/me/inbox/summary` answers with the other queues (it
+  answered 503 before): the finding queues and `total` are absent and `not_counted` names the queues. The `my_work`
+  tool still lists the findings and says they were not counted in time.
+- No migration and no upgrade step.
+- Docs: server/docs/architecture/my-work.md
+
+### Fixed: names are readable while a table loads
+
+- Needs attention lists of assets, on a wide screen: while the rows were loading, the Name column was as wide as its padding (12 px) and its heading broke over two lines. It now has its smallest readable width from the first frame. The same holds for every table that keeps its name column in place when it scrolls sideways.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: phone cards keep every fact the desktop row shows, each with its label
+
+- Lists on a phone: a column a page marks as a fact always keeps a labelled place on the card, even past the two field places, so the card grows a line instead of dropping it. Indicators of compromise now show Type, Source, Confidence and Last seen on a phone, with the status beside the value.
+- An owner or a text shown on the card's grey line under the name now carries its label (for example "Owner" on a campaign's tasks, "Latest release" on sensor products); a host name or an identifier stays bare.
+- Component versions on a phone show "Major version" and "fixes some findings" beside the upgrade, as the desktop table does.
+- Docs: none (presentation of existing pages; no behaviour, request or wording of the API changes)
+
+### Fixed: Prioritize is not "On track" while exploited findings are open
+
+- Dashboards: the Prioritize step of the CTEM loop looked at open P0 findings only, so it was green with any number of open known-exploited (KEV) findings of a lower priority. It now reads "Needs attention" while one of them is open, and can be the step to act on. Open P0 findings count as before.
+- Docs: server/docs/architecture/dashboards.md, server/docs/specs/empty-is-not-good.md
+
+### Fixed: benchmark control suggestions can be accepted; a suggestion run ends only its own
+
+- Accepting a suggestion that groups the findings of one benchmark control was refused with "cannot become a
+  task yet". It now creates the action and one task per owner, like any other suggestion. The task list can be
+  filtered by `action_kind=control`.
+- A run of the suggestion generator ends only the suggestions it made itself. It used to end every open
+  suggestion it had not produced in that run.
+- Migration `remediation_action_kind_control` widens one check; no row changes. Going back a version turns
+  accepted actions of this kind into `manual` ones and keeps their tasks.
+- Docs: server/docs/rfcs/RFC-098-remediation-tasks.md
+
+### Fixed: changing roles, adding people to a team and creating a role
+
+- **Members, Change roles** sends only what changed. When the role in the organization is saved and
+  the other roles are refused (for example the code was not given), the dialog says what was saved
+  and what was not, and the list behind it is read again. Before, it said only that the change
+  failed.
+- **Teams, Add members** searches the whole organization by name or e-mail, takes several people in
+  one press and opens in the search field. Before, it offered the first 100 people of the
+  organization, one at a time, and opened in the end date. When a request is refused part way, it
+  says who is in and keeps the rest chosen.
+- **Roles, Create role** no longer creates a role that allows nothing: the button says what is
+  missing. A role that only gives full data access is still possible.
+- Docs: web/docs/ui/shared-kit.md
+
+### Fixed: an upgrade that is stopped right after a step began can simply be run again
+
+- Stopping the migrations (Ctrl-C, `docker compose stop`) in the first second of a migration file marked the database as "dirty", although PostgreSQL had undone the file. The next upgrade and the server then refused to start until someone ran `openctem-migrate force`. The mark now goes when PostgreSQL answers that it canceled the file and the file is one transaction. Files that commit in steps and index builds behave as before.
+- Docs: none (the recovery steps in `server/docs/deployment/safe-deploy-and-migrations.md` stay the same)
+
+### Fixed: an administrator can create a team with access
+
+- Creating a team with an access level failed for every administrator who is not the owner, and a cancelled confirmation left a team without that access. The team and its access are now created in one request: the confirmation is asked first, and nothing is created when it is refused or cancelled.
+- `POST /api/v1/groups` accepts `access` (presets and scope mode) and `members`, with the permissions, grant rules and step-up of the calls that set them on an existing team.
+- Behaviour change: whoever creates a team with access is no longer put into it, unless they are the organization's owner. They manage it as an administrator.
+- Docs: server/docs/specs/team-with-access.md
+
+### Fixed: a team keeps its assets when one of its rules cannot be read
+
+- When one rule that fills a team failed for a moment, the team lost every
+  asset that rule gave until the next pass, up to 30 minutes later. Now nothing
+  is removed in that pass, new assets are still added, and the next pass tries
+  again.
+- Saving a rule of a team, or running its rules by hand, no longer looks done
+  when they could not all be applied: the answer is `503 TEAM_RULES_UNFINISHED`.
+  The rule is saved; saving it again, or the next pass, applies it.
+- Changing a tag of an asset took the asset away from teams that have it
+  through an asset group, until the next pass. It no longer does.
+- When removing an asset from a team fails, the members keep their access until
+  the next pass removes it, at most 30 minutes later, and it is logged and counted.
+- New metric `openctem_team_rule_failures_total`: worth an alert when it keeps
+  rising.
+- Docs: server/docs/architecture/access-control-rules.md
+
+### Fixed: a business unit counts the assets of its asset groups
+
+- Business context, Units: a unit whose assets come through an asset group linked to it showed 0 assets, no findings and risk "None known". Its assets, open findings, critical findings, average risk and "never scanned" now cover the assets added to it and those of its groups, each once. A person who may see only some assets counts only those.
+- The Assets list and its facet for a business unit show the same assets as the unit's number. A rule of an asset group that names a unit still matches only the assets added to that unit, so a group linked to a unit cannot keep its own assets in it.
+- The open and critical findings of a unit are the numbers the dashboards count, so they stay quick with millions of findings. When they are not counted yet or cannot be read, the units still appear and the page says "Not counted yet" instead of 0.
+- Pickers and filters that only need the names of the units no longer wait for their figures. API: `GET /business-units?figures=none`; `finding_count` and `critical_finding_count` can be null.
+- Docs: server/docs/architecture/criticality-propagation.md, server/docs/specs/business-unit-figures.md
+
+### Fixed: English sentences left in the Vietnamese pages
+
+- The reason of a priority set by a version match, "Version match" as a source, "Nothing yet." and "No state changes
+  recorded" now follow the language of the page.
+- Docs: none (wording)
+
+### Fixed: what a team sees comes first, one word for removing a person
+
+- **Teams, Create team** and a team's **Access** tab ask first what the members see. The presets of
+  what the team may do are folded under "Let the team do more (optional)"; they are open for a team
+  that has some, with how many. Before, nineteen presets stood above the question.
+- **Members** and the audit log say "Remove" for ending a person's membership, where they said
+  "Offboard"; the Vietnamese words no longer say that the person is fired. The API and the audit
+  action names are unchanged.
+- Docs: none (the order of one form and one word on the screen; no steps changed)
+
+### Fixed: bounded suppression expiry and caller contexts for sensor completion work
+
+- The suppression rule expiry job reads due rules in batches of 500, ordered by expiry time and id, each batch after the last; a rule that fails to expire no longer holds back the rules behind it and is not tried twice in one run.
+- Work a sensor's command completion starts in the background (scan step progression, validation evidence, retest and validation-run settlement, simulation finalisation, coverage, unresolved names) and admin audit writes now keep the request's values (request id, client address, logger fields) under their own timeout, instead of starting from an empty context.
+- A test now fails on a new root context outside entry points and tests, and on a worker read without a bound.
+- Docs: none (internal correctness fix; no API, setting or behaviour a user sees changes)
+
 ## v0.38.0 (2026-12-29)
 
 ### Upgrade notes
