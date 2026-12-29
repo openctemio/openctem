@@ -59,6 +59,60 @@ authn-authz:
   - server/pkg/password/**
   - server/pkg/dpop/**
 
+# Sign-in through a provider, directory provisioning, linked accounts, domains
+# proved for sign-in, and the stores of sessions and second factors.
+# test_every_sign_in_file_is_listed fails when a new file is not covered.
+sign-in:
+  - server/internal/app/platformsociallogin/**
+  - server/internal/app/platformmfa/**
+  - server/internal/app/tenant/sso_enforcement.go
+  - server/internal/app/audit/scim_token_actor.go
+  - server/internal/infra/controller/saml_*.go
+  - server/internal/infra/controller/sso_*.go
+  - server/internal/infra/http/handler/sso_*.go
+  - server/internal/infra/http/handler/org_sso_*.go
+  - server/internal/infra/http/handler/saml_*.go
+  - server/internal/infra/http/handler/scim_*.go
+  - server/internal/infra/http/handler/identity_link_*.go
+  - server/internal/infra/http/handler/*verified_domain*.go
+  - server/internal/infra/http/handler/login_*.go
+  - server/internal/infra/http/handler/step_up_*.go
+  - server/internal/infra/postgres/admin_breakglass_*.go
+  - server/internal/infra/postgres/admin_session_*.go
+  - server/internal/infra/postgres/identity_provider_*.go
+  - server/internal/infra/postgres/saml_*.go
+  - server/internal/infra/postgres/scim_*.go
+  - server/internal/infra/postgres/sso_*.go
+  - server/internal/infra/postgres/user_identity_*.go
+  - server/internal/infra/postgres/user_sso_*.go
+  - server/internal/infra/postgres/verified_domain_*.go
+  - server/internal/infra/postgres/session_repository.go
+  - server/internal/infra/postgres/refresh_token_*.go
+  - server/internal/infra/postgres/*mfa_*.go
+  - server/internal/infra/redis/session_revocation.go
+  - server/internal/infra/websocket/session_revocation.go
+  - server/internal/server/admin_breakglass_*.go
+  - server/internal/server/login_failures.go
+  - server/internal/server/saml_*.go
+  - server/pkg/domain/admin/platform_idp.go
+  - server/pkg/domain/identityprovider/**
+  - server/pkg/domain/mfa/**
+  - server/pkg/domain/samlprovider/**
+  - server/pkg/domain/scimgroup/**
+  - server/pkg/domain/scimtoken/**
+  - server/pkg/domain/session/**
+  - server/pkg/domain/ssochange/**
+  - server/pkg/domain/stepup/**
+  - server/pkg/domain/useridentity/**
+  - server/pkg/domain/verifieddomain/**
+  - server/migrations/*_sso_*
+  - server/migrations/*_saml_*
+  - server/migrations/*_scim_*
+  - server/migrations/*_idp_*
+  - server/migrations/*_user_identit*
+  - server/migrations/*_verified_domain_*
+  - server/migrations/*_refresh_token_*
+
 # Tenant isolation and data scope, and the static guards that enforce them.
 tenant-isolation:
   - server/internal/app/datascope/**
@@ -135,6 +189,14 @@ sensor-result-trust:
 web-session-headers:
   - web/src/proxy.ts
   - web/src/app/api/**
+  - web/src/app/auth/**
+  - web/src/features/auth/lib/**
+  - web/src/features/auth/components/social-provider-buttons.tsx
+  - web/src/features/account/api/use-sso-links.ts
+  - web/src/features/sso/**
+  - web/src/features/sso-approvals/**
+  - web/src/features/scim-tokens/**
+  - web/src/lib/auth/**
   - web/src/features/*/actions/**
   - web/src/lib/server-auth-cookies.ts
   - web/src/lib/cookies-server.ts

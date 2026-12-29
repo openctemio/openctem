@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
-import { EmptyState } from '@/features/shared'
+import { EmptyState, ErrorState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatRelativePast } from '@/lib/format-date'
 
@@ -68,7 +68,7 @@ export function requestMeta(
 export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
   const { t, locale } = useTranslation()
   const { scopeShort } = useMcpLabels()
-  const { data, isLoading } = useAccessRequests(true)
+  const { data, error, isLoading, mutate } = useAccessRequests(true)
   const [pending, setPending] = useState<{ req: McpAccessRequest; approve: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -114,6 +114,12 @@ export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
       <CardContent>
         {isLoading ? (
           <Skeleton className="h-16 w-full" />
+        ) : error && !data ? (
+          <ErrorState
+            title={t('mcp.requests.errorTitle', 'the access requests')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         ) : requests.length === 0 ? (
           <EmptyState
             icon={Inbox}

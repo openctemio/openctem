@@ -55,6 +55,7 @@ import {
   SENSOR_PROTOCOL_REFUSAL_STATUS,
 } from '@/lib/api/sensor-protocol-guard'
 import { requestAccountToken } from '@/features/auth/lib/account-session'
+import { mfaSetupCookieName, startsAuthenticatorSetup } from '@/features/auth/lib/mfa-setup-cookie'
 import { devLog } from '@/lib/logger'
 import { csrfRejection } from '@/lib/server-auth-cookies'
 import { isRefreshTokenSpent, refreshSessionOnce } from '@/lib/server-refresh'
@@ -313,6 +314,10 @@ async function proxyRequest(
   }
   if (csrfCookie) {
     cookieParts.push(`csrf_token=${csrfCookie}`)
+  }
+  if (startsAuthenticatorSetup(request.method, path)) {
+    const setup = cookieStore.get(mfaSetupCookieName())?.value
+    if (setup) cookieParts.push(`${mfaSetupCookieName()}=${setup}`)
   }
   if (cookieParts.length > 0) {
     headers.set('Cookie', cookieParts.join('; '))

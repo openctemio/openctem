@@ -306,6 +306,11 @@ and token exchange), cannot join an organization (409
 Other administrators may also be members on the main site (one identity);
 only break-glass accounts are console-only.
 
+At the first console enrolment the same browser is shown the same QR code for
+15 minutes, also after signing in again; another browser gets a new one
+([how](user-two-factor-authentication.md#the-same-qr-code-until-the-setup-is-done)).
+The console's cookie is `__Host-admin_mfa_setup`.
+
 A new administrator gets a new, dedicated account by default. For a person
 whose only e-mail already has an account, a super admin can instead promote
 that account: the account must have two-step sign-in on and accept with its

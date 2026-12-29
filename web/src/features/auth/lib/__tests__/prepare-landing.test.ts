@@ -41,6 +41,80 @@ function api(
   })
 }
 
+describe("prepareLanding after an organization's single sign-on", () => {
+  const OTHER = '0b1e2c3d-0000-4000-8000-000000000002'
+
+  /** A member of two organizations; the token request answers for the one asked. */
+  function twoOrganizations(other: Record<string, unknown> = {}) {
+    const rows = [
+      { id: ORG, slug: 'acme', name: 'Acme', role: 'member', admission: 'OWN_SIGN_IN_REQUIRED' },
+      { id: OTHER, slug: 'globex', name: 'Globex', role: 'viewer', admission: 'open', ...other },
+    ]
+    return vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (status: number, body: unknown) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      if (url.endsWith('/auth/account-token'))
+        return json(200, { access_token: 'acct', refresh_token: 'r2', expires_in: 900 })
+      if (url.includes('/users/me/tenants')) return json(200, rows)
+      const asked = JSON.parse(String(init?.body)) as { tenant_id: string }
+      const row = rows.find((r) => r.id === asked.tenant_id)!
+      return json(200, {
+        access_token: `org-${row.slug}`,
+        tenant_id: row.id,
+        tenant_slug: row.slug,
+        role: row.role,
+      })
+    })
+  }
+
+  beforeEach(() => {
+    store.clear()
+    store.set(env.auth.refreshCookieName, 'r1')
+  })
+
+  it('opens the organization signed in to, over the one an earlier session had open', async () => {
+    store.set(env.cookies.tenant, JSON.stringify({ id: ORG, slug: 'acme' }))
+    store.set(env.cookies.accountOnly, '1')
+    store.set(env.cookies.pendingTenants, '[]')
+    vi.stubGlobal('fetch', twoOrganizations())
+    await expect(prepareLanding('globex')).resolves.toEqual({
+      kind: 'organization',
+      tenantId: OTHER,
+    })
+    expect(store.get(env.auth.cookieName)).toBe('org-globex')
+    expect(JSON.parse(store.get(env.cookies.tenant)!)).toMatchObject({ id: OTHER, slug: 'globex' })
+    expect(store.has(env.cookies.accountOnly)).toBe(false)
+    expect(store.has(env.cookies.pendingTenants)).toBe(false)
+  })
+
+  it('a bare name left in the organization cookie by an older version is replaced', async () => {
+    store.set(env.cookies.tenant, 'globex')
+    vi.stubGlobal('fetch', twoOrganizations())
+    await prepareLanding('globex')
+    expect(JSON.parse(store.get(env.cookies.tenant)!)).toMatchObject({ id: OTHER })
+  })
+
+  it('no membership there: the picker, and no organization opened', async () => {
+    const fetchMock = twoOrganizations()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(prepareLanding('initech')).resolves.toEqual({ kind: 'choose' })
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/auth/token'))).toBe(false)
+    expect(store.has(env.cookies.tenant)).toBe(false)
+  })
+
+  it('the organization refuses the session: its reason, nothing opened', async () => {
+    vi.stubGlobal('fetch', twoOrganizations({ admission: 'MFA_IDP_EVIDENCE_REQUIRED' }))
+    await expect(prepareLanding('globex')).resolves.toEqual({
+      kind: 'account',
+      refusal: { code: 'MFA_IDP_EVIDENCE_REQUIRED', slug: 'globex' },
+    })
+    expect(store.has(env.cookies.tenant)).toBe(false)
+  })
+})
+
 describe('prepareLanding', () => {
   beforeEach(() => {
     store.clear()

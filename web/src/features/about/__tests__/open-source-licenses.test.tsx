@@ -89,7 +89,8 @@ describe('OpenSourceLicenses', () => {
     expect(await screen.findByTestId('licenses-missing-web')).toHaveTextContent(
       'The Web app list could not be loaded.'
     )
-    expect(await screen.findByText('No components listed')).toBeInTheDocument()
+    // Neither list was read, so nothing says that no component exists.
+    expect(screen.queryByText('No components listed')).not.toBeInTheDocument()
   })
 
   it('offers Reload for a list that failed, and loads it again', async () => {

@@ -265,6 +265,7 @@ export function SignupEventsPanel() {
               <ListCount
                 total={total}
                 loading={!data && !error}
+                failed={!!error && 'said-below'}
                 label={t('admin.signups.total', undefined, { count: total })}
               />
             }

@@ -37,6 +37,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"AssetHealthController":              SQLLong, // batch: SET LOCAL statement_timeout 30s in RefreshBatch
 	"OwnerConfirmationController":        SQLLong, // one tenant pass: SET LOCAL statement_timeout 60s in Run
 	"DashboardFactReconcileController":   SQLLong, // full run steps, partition upkeep
+	"DashboardDaySnapshotController":     SQLLong, // one organization at a time: SET LOCAL statement_timeout 2 min in WriteDaySnapshot
 
 	"VulnFeedImportController":            SQLLong,  // CVE corpus chunks and bundle finish
 	"FeedRelayController":                 SQLLong,  // the relay's import runs the CVE corpus import

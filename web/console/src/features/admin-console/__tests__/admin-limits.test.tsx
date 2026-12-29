@@ -211,7 +211,7 @@ describe('OrganizationLimitsPanel', () => {
     mockLimits(OVER)
     render(<OrganizationLimitsPanel tenantId="t1" canManage={false} />)
     expect(screen.queryByRole('button', { name: /set the assets limit/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/needs an operations admin/i)).toBeInTheDocument()
+    expect(screen.getByText(/needs a role that includes/i)).toBeInTheDocument()
   })
 
   it('a limit needs a reason before it can be saved', async () => {
