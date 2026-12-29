@@ -7,6 +7,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -14,16 +15,24 @@ import (
 // for it and is no owner or administrator (docs/specs/ai-rights.md). Read inside the
 // transaction that writes, so that a role or level lost meanwhile counts.
 
-// aiAccessAdminSQL is whether the user %s is an owner or administrator of the
-// tenant $1, by the rule of the team role.
-const aiAccessAdminSQL = `EXISTS (SELECT 1 FROM v_user_effective_role ver
-	WHERE ver.tenant_id = $1 AND ver.user_id = %s AND ver.role IN ('owner', 'admin'))`
+// adminRoleIDsSQL is the built-in owner and administrator roles.
+//
+//nolint:gochecknoglobals // a statement put together once
+var adminRoleIDsSQL = `'` + role.OwnerRoleID.String() + `', '` + role.AdminRoleID.String() + `'`
+
+// aiAccessAdminsSQL is the owners and administrators of the tenant $1, by the rule
+// of v_user_effective_role: a member who holds one of the two roles by its id.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiAccessAdminsSQL = `(
+	SELECT m.user_id FROM user_roles ur JOIN tenant_members m ON m.tenant_id = ur.tenant_id AND m.user_id = ur.user_id
+	WHERE ur.tenant_id = $1 AND ur.role_id IN (` + adminRoleIDsSQL + `))`
 
 // aiAccessMayChange refuses (NotAllowedError) the change of these people and
 // groups to the level by by.
 func aiAccessMayChange(ctx context.Context, q rowQuerier, tenant, by shared.ID, level aiaccess.Level, people, groups []string) error {
 	var admin bool
-	if err := q.QueryRowContext(ctx, `SELECT `+fmt.Sprintf(aiAccessAdminSQL, "$2"), tenant.String(), by.String()).Scan(&admin); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT $2::uuid IN `+aiAccessAdminsSQL, tenant.String(), by.String()).Scan(&admin); err != nil {
 		return fmt.Errorf("read who changes the list: %w", err)
 	}
 	if admin {
@@ -50,7 +59,7 @@ func aiAccessMayChange(ctx context.Context, q rowQuerier, tenant, by shared.ID, 
 	if len(people) > 0 {
 		var self, admins int
 		if err := q.QueryRowContext(ctx, `
-			SELECT count(*) FILTER (WHERE x = $3), count(*) FILTER (WHERE x <> $3 AND `+fmt.Sprintf(aiAccessAdminSQL, "x")+`)
+			SELECT count(*) FILTER (WHERE x = $3), count(*) FILTER (WHERE x <> $3 AND x IN `+aiAccessAdminsSQL+`)
 			FROM unnest($2::uuid[]) x`, tenant.String(), pq.Array(people), by.String()).Scan(&self, &admins); err != nil {
 			return fmt.Errorf("read who may be changed: %w", err)
 		}
@@ -68,7 +77,7 @@ func aiAccessMayChange(ctx context.Context, q rowQuerier, tenant, by shared.ID, 
 				               AND (gm.expires_at IS NULL OR gm.expires_at > now())) AS mine,
 				       EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = g.id
 				               AND (gm.expires_at IS NULL OR gm.expires_at > now())
-				               AND `+fmt.Sprintf(aiAccessAdminSQL, "gm.user_id")+`) AS admins
+				               AND gm.user_id IN `+aiAccessAdminsSQL+`) AS admins
 				FROM groups g WHERE g.tenant_id = $1 AND g.id = ANY($2::uuid[])) g`,
 			tenant.String(), pq.Array(groups), by.String()).Scan(&directory, &mine, &admins); err != nil {
 			return fmt.Errorf("read which groups may be changed: %w", err)

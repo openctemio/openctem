@@ -110,36 +110,47 @@ const aiAccessLinesSQL = `
 		WHERE ur.tenant_id = $1 AND $3 IN ('', 'person') AND ($2 = '' OR u.name ILIKE $2 OR u.email ILIKE $2)
 	), found AS (SELECT * FROM lines WHERE $4 = '' OR level = $4)`
 
+// The sets of people of the tenant $1 the counts below put together. Each is read
+// once and they meet as sets, so that a count takes time by the number of people
+// whatever the statistics of the tables say. Asked person by person, a planner
+// without fresh statistics reads every group membership again for each of them.
+
+// aiAccessActingSQL is everybody who may act now. The account is read by its id
+// alone: joined, its status could be the way in, once more for every member.
+const aiAccessActingSQL = `(
+	SELECT m.user_id FROM tenant_members m
+	WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
+	  AND (SELECT u.status = 'active' AND u.kind <> 'service' FROM users u WHERE u.id = m.user_id))`
+
+// aiGiversSQL is everybody whose role in the tenant $1 lets them give findings to
+// AI, on the list or not. Owners and administrators by the role id, the rule of
+// v_user_effective_role.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiGiversSQL = `(
+	SELECT ur.user_id FROM user_roles ur WHERE ur.tenant_id = $1 AND ur.role_id IN (` + adminRoleIDsSQL + `)
+	UNION
+	SELECT v.user_id FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
+	WHERE v.tenant_id = $1 AND rp.permission_id = 'ai_triage:trigger')`
+
+// aiListedSQL is everybody of the tenant $1 who is on the list, by any way.
+const aiListedSQL = `(
+	SELECT l.user_id FROM v_user_role_grants l JOIN roles ro ON ro.id = l.role_id AND ro.ai_level IS NOT NULL
+	WHERE l.tenant_id = $1)`
+
 // aiAccessPeopleSQL counts who can use AI now, each person once, by the rule of
 // LevelOf.
 const aiAccessPeopleSQL = `
-	SELECT count(DISTINCT v.user_id)
-	FROM v_user_role_grants v
-	JOIN roles ro ON ro.id = v.role_id AND ro.tenant_id = v.tenant_id AND ro.ai_level IS NOT NULL
-	JOIN tenant_members m ON m.tenant_id = v.tenant_id AND m.user_id = v.user_id AND m.status = 'active'
-		AND (m.expires_at IS NULL OR m.expires_at > now())
-	JOIN users u ON u.id = v.user_id AND u.status = 'active' AND u.kind <> 'service'
-	WHERE v.tenant_id = $1
-	  AND EXISTS (SELECT 1 FROM v_user_role_grants o JOIN roles oro ON oro.id = o.role_id AND oro.ai_level IS NULL
-	              WHERE o.tenant_id = v.tenant_id AND o.user_id = v.user_id)`
-
-// aiMayGiveFindingsSQL is whether the role of the user %s in the tenant $1 lets
-// them give findings to AI, on the list or not.
-const aiMayGiveFindingsSQL = `(EXISTS (SELECT 1 FROM v_user_effective_role ver
-		WHERE ver.tenant_id = $1 AND ver.user_id = %[1]s AND ver.role IN ('owner', 'admin'))
-	OR EXISTS (SELECT 1 FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
-		WHERE v.tenant_id = $1 AND v.user_id = %[1]s AND rp.permission_id = 'ai_triage:trigger'))`
+	SELECT count(*) FROM (` + aiListedSQL + ` INTERSECT ` + aiAccessActingSQL + ` INTERSECT (
+		SELECT o.user_id FROM v_user_role_grants o JOIN roles oro ON oro.id = o.role_id AND oro.ai_level IS NULL
+		WHERE o.tenant_id = $1)) x`
 
 // aiAccessMissingSQL counts the people whose role lets them give findings to AI
 // and who are not on the list.
 //
 //nolint:gochecknoglobals // a statement put together once
 var aiAccessMissingSQL = `
-	SELECT count(*) FROM tenant_members m JOIN users u ON u.id = m.user_id AND u.status = 'active' AND u.kind <> 'service'
-	WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
-	  AND ` + fmt.Sprintf(aiMayGiveFindingsSQL, "m.user_id") + `
-	  AND NOT EXISTS (SELECT 1 FROM v_user_role_grants l JOIN roles ro ON ro.id = l.role_id AND ro.ai_level IS NOT NULL
-	                  WHERE l.tenant_id = $1 AND l.user_id = m.user_id)`
+	SELECT count(*) FROM (` + aiGiversSQL + ` INTERSECT ` + aiAccessActingSQL + ` EXCEPT ` + aiListedSQL + `) x`
 
 func aiAccessArgs(tenant shared.ID, f aiaccess.Filter) []any {
 	words := ""
@@ -172,7 +183,7 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 		            SELECT count(*) FROM group_members gm
 		            JOIN tenant_members m ON m.user_id = gm.user_id AND m.tenant_id = $1 AND m.status = 'active'
 		            WHERE gm.group_id = p.id AND (gm.expires_at IS NULL OR gm.expires_at > now())) ELSE 0 END,
-		       p.kind = 'person' AND `+fmt.Sprintf(aiMayGiveFindingsSQL, "p.id")+`
+		       p.kind = 'person' AND p.id IN (SELECT user_id FROM `+aiGiversSQL+` g)
 		FROM (SELECT * FROM found ORDER BY kind, lower(name), id LIMIT $5 OFFSET $6) p
 		ORDER BY p.kind, lower(p.name), p.id`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
