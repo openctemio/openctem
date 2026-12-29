@@ -151,6 +151,61 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     await expectWorkingFindings(page)
   })
 
+  test('a connection that cannot be used gets one answer through the web', async ({ page }) => {
+    const mine = `provider = 'google_workspace' AND display_name = ${lit(PROVIDER)}`
+    const off = `UPDATE tenant_identity_providers SET is_active = false WHERE ${mine}`
+    // Never configured: the organization's only connection is another provider's.
+    const other = `UPDATE tenant_identity_providers SET provider = 'okta' WHERE ${mine}`
+    const restore = `UPDATE tenant_identity_providers SET provider = 'google_workspace', is_active = true
+                      WHERE display_name = ${lit(PROVIDER)}`
+    const start = async (org: string) => {
+      const query = new URLSearchParams({
+        org,
+        redirect_uri: `${env.baseURL}/auth/sso/callback/google_workspace`,
+      })
+      const answer = await page.request.get(
+        `/api/v1/auth/sso/google_workspace/authorize?${query.toString()}`
+      )
+      const { request_id: _id, ...body } = (await answer.json()) as Record<string, unknown>
+      const headers = Object.keys(answer.headers()).sort()
+      return { status: answer.status(), body, headers }
+    }
+    const callback = async (change: string) => {
+      sql(env, restore)
+      await page.context().clearCookies()
+      await page.unrouteAll()
+      await providerAnswers(page)
+      await page.goto(`/login?org=${env.slug}`)
+      await page.waitForLoadState('networkidle')
+      const asked = page.waitForRequest('https://accounts.google.com/**')
+      await page.route('https://accounts.google.com/**', async (route) => {
+        sql(env, change)
+        await route.fallback()
+      })
+      await page.getByRole('button', { name: 'Continue with Google' }).click()
+      await asked
+      await page.waitForURL((u) => u.pathname === '/login' && u.searchParams.has('error'), {
+        timeout: 30_000,
+      })
+      return new URL(page.url()).search
+    }
+
+    try {
+      expect((await start(env.slug)).status).toBe(200)
+      const unknown = await start('no-such-organization')
+      expect(unknown).toMatchObject({ status: 404, body: { code: 'SSO_NOT_CONFIGURED' } })
+      sql(env, off)
+      expect(await start(env.slug)).toEqual(unknown)
+      sql(env, restore)
+      sql(env, other)
+      expect(await start(env.slug)).toEqual(unknown)
+
+      expect(await callback(off)).toBe(await callback(other))
+    } finally {
+      sql(env, restore)
+    }
+  })
+
   test('an organization left open by an earlier session does not stay', async ({
     page,
     context,
