@@ -53,7 +53,7 @@ func (g *tempLimits) remove() {
 // end moves the end date into the past.
 func (g *tempLimits) end() {
 	g.t.Helper()
-	res, err := g.db.Exec(`UPDATE tenant_limits SET expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND expires_at IS NOT NULL`, g.tid.String())
+	res, err := g.db.ExecContext(g.t.Context(), `UPDATE tenant_limits SET expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND expires_at IS NOT NULL`, g.tid.String())
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ const upsertLimitBefore = `
 
 func (g *tempLimits) putBefore(value int, until *time.Time) {
 	g.t.Helper()
-	if _, err := g.db.Exec(upsertLimitBefore, g.tid.String(), "assets", value, "earlier version", until, nil, time.Now(), "operator"); err != nil {
+	if _, err := g.db.ExecContext(g.t.Context(), upsertLimitBefore, g.tid.String(), "assets", value, "earlier version", until, nil, time.Now(), "operator"); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -264,7 +264,7 @@ func TestTemporaryLimit_EarlierVersionKeepsThePrevious(t *testing.T) {
 	g.want(8000, "the earlier version's permanent limit")
 	// It reads the row with its own columns.
 	var value int
-	if err := g.db.QueryRow(`SELECT value FROM tenant_limits WHERE tenant_id = $1 AND origin = 'operator'`, g.tid.String()).Scan(&value); err != nil || value != 9000 {
+	if err := g.db.QueryRowContext(t.Context(), `SELECT value FROM tenant_limits WHERE tenant_id = $1 AND origin = 'operator'`, g.tid.String()).Scan(&value); err != nil || value != 9000 {
 		t.Errorf("the earlier version reads %d, %v", value, err)
 	}
 }
@@ -342,7 +342,7 @@ func TestTemporaryLimitsMigration_UpDownUp(t *testing.T) {
 	testdb.Migrate(t, db, dir, v, v, true)
 	var value int
 	var until sql.NullTime
-	if err := db.QueryRow(`SELECT value, expires_at FROM tenant_limits WHERE tenant_id = $1`, running.tid.String()).Scan(&value, &until); err != nil || value != 5000 || until.Valid {
+	if err := db.QueryRowContext(t.Context(), `SELECT value, expires_at FROM tenant_limits WHERE tenant_id = $1`, running.tid.String()).Scan(&value, &until); err != nil || value != 5000 || until.Valid {
 		t.Errorf("after going back: %d until %v, %v", value, until, err)
 	}
 	testdb.Migrate(t, db, dir, v, v, false)

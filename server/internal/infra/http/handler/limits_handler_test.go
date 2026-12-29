@@ -77,7 +77,7 @@ func (m *limitsMemRepo) EndGrace(context.Context, shared.ID, []string) error    
 
 func ownLimits(t *testing.T, h *LimitsHandler, tenant shared.ID) (int, OrganizationLimitsResponse, string) {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/organization/limits", nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/organization/limits", nil)
 	r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, tenant.String()))
 	rec := httptest.NewRecorder()
 	h.GetOwnLimits(rec, r)
@@ -157,7 +157,7 @@ func TestLimits_ReturnTheValueAfter(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	r.SetPathValue(middleware.AdminTenantParam, a.String())
 	h.GetTenantLimits(rec, r)
 	var adm AdminLimitsResponse
@@ -171,7 +171,7 @@ func TestLimits_ReturnTheValueAfter(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	h.ListLimitsWithoutPrevious(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.ListLimitsWithoutPrevious(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
 	var list LimitsWithoutPreviousResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || list.Total != 1 || list.Limits[0].Key != limits.Seats || list.Limits[0].Ended {
 		t.Errorf("to settle: %d %s", rec.Code, rec.Body)
@@ -194,7 +194,7 @@ func TestSetTenantLimit_After(t *testing.T) {
 		{`{"value":100,"reason":"pilot","limit_after":50}`, http.StatusBadRequest},
 	} {
 		h := NewLimitsHandler(entitlement.NewService(&limitsMemRepo{}, nil, nil), nil, logger.NewNop())
-		r := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(c.body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/", strings.NewReader(c.body))
 		r.SetPathValue(middleware.AdminTenantParam, shared.NewID().String())
 		r.SetPathValue("key", "assets")
 		r = r.WithContext(context.WithValue(r.Context(), middleware.AdminUserKey, op))
