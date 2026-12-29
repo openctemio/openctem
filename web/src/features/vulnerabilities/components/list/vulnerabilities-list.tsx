@@ -1203,7 +1203,7 @@ function VulnerabilitiesListBody() {
                     neverReported
                       ? t(
                           'vulnPage.list.empty.neverHint',
-                          'No scan or import has reported one on the assets you can see, so this does not mean there are none.'
+                          'No scan or import reported one yet, which does not mean there are none.'
                         )
                       : t(
                           'vulnPage.list.empty.hint',

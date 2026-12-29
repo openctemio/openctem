@@ -129,7 +129,7 @@
   "vulnPage.list.empty.filteredHint": "Remove a filter, clear the search or switch the findings to All.",
   "vulnPage.list.empty.filteredTitle": "No vulnerability matches these filters",
   "vulnPage.list.empty.hint": "Vulnerabilities appear here once a scan, an import or the software inventory reports a CVE on one of your assets.",
-  "vulnPage.list.empty.neverHint": "No scan or import has reported one on the assets you can see, so this does not mean there are none.",
+  "vulnPage.list.empty.neverHint": "No scan or import reported one yet, which does not mean there are none.",
   "vulnPage.list.empty.neverTitle": "No vulnerability data yet",
   "vulnPage.list.empty.title": "No open vulnerabilities on the assets you can see",
   "vulnPage.list.epssPercentile": "Higher than {pct} of all CVEs",
