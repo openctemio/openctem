@@ -78,10 +78,11 @@ func (e *KEVEscalator) EscalateKEVFindings(ctx context.Context) (threat.KEVEscal
 	var failed []shared.ID
 	var firstErr error
 	for _, tenant := range tenants {
+		// Independent of each other: one that fails does not hold up the other.
 		flagged, err := e.apply(ctx, tenant, kevFlag)
-		unflagged := 0
+		unflagged, uerr := e.apply(ctx, tenant, kevUnflag)
 		if err == nil {
-			unflagged, err = e.apply(ctx, tenant, kevUnflag)
+			err = uerr
 		}
 		result.Flagged += flagged
 		result.Unflagged += unflagged

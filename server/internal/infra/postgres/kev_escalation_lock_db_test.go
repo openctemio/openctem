@@ -118,14 +118,17 @@ func TestEscalateKEVFindings_ConflictRunsAgain_DB(t *testing.T) {
 	}
 }
 
-// An organization whose writes keep failing does not stop the next one. The
-// result says how many findings are left, and the next run marks them.
+// An organization whose marking keeps failing does not stop the next one, nor
+// the clearing of its own mark on a CVE that left KEV. The result says how
+// many findings are left, and the next run marks them.
 func TestEscalateKEVFindings_OneFailingTenantDoesNotStopTheOthers_DB(t *testing.T) {
 	ctx := context.Background()
 	bad, good := kevFixture(ctx, t), kevFixture(ctx, t)
 	if bad.tenant.String() > good.tenant.String() { // the failing one comes first
 		bad, good = good, bad
 	}
+	left := bad.finding(ctx, t, "left-"+bad.tenant.String())
+	kevExec(ctx, t, bad.seed, `UPDATE findings SET cve_id = 'CVE-2095-2', is_in_kev = true WHERE id = $1`, left.String())
 	drop := `DROP TRIGGER IF EXISTS trg_test_kev_refuse ON findings; DROP FUNCTION IF EXISTS test_kev_refuse()`
 	t.Cleanup(func() { _, _ = bad.seed.ExecContext(context.Background(), drop) })
 	kevExec(ctx, t, bad.seed, `CREATE FUNCTION test_kev_refuse() RETURNS trigger LANGUAGE plpgsql AS
@@ -141,8 +144,11 @@ func TestEscalateKEVFindings_OneFailingTenantDoesNotStopTheOthers_DB(t *testing.
 	if n := kevMarked(ctx, t, good); n != 3 {
 		t.Errorf("the other organization: %d findings marked, want 3", n)
 	}
-	if res.FailedTenants != 1 || res.LeftUnmarked != 3 || !containsTenant(res.Tenants, good.tenant) || containsTenant(res.Tenants, bad.tenant) {
-		t.Errorf("result = %+v, want 1 failed tenant, 3 findings left and only the other tenant touched", res)
+	if n := kevMarked(ctx, t, bad); n != 0 {
+		t.Errorf("the failing organization: %d findings marked, want 0: the clearing does not depend on the marking", n)
+	}
+	if res.FailedTenants != 1 || res.LeftUnmarked != 3 || !containsTenant(res.Tenants, good.tenant) || !containsTenant(res.Tenants, bad.tenant) {
+		t.Errorf("result = %+v, want 1 failed tenant, 3 findings left and both tenants touched", res)
 	}
 
 	kevExec(ctx, t, bad.seed, drop)
