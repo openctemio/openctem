@@ -14,6 +14,31 @@ but the application gets no answers (`403 AI_ACCESS_REQUIRED`). The tab **Connec
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add
 the skills. The page says which applications we have tried.
 
+### Does it need a public address?
+
+It depends on where the application calls from. The browser you sign in with does not decide it.
+
+| Application | Calls from | Your installation needs |
+|---|---|---|
+| Claude Code on your computer, and other applications that run there | Your computer | An address your computer reaches, also an internal one. `https` with a certificate your computer trusts |
+| Custom connectors of claude.ai, Claude Desktop, Cowork and the Claude mobile apps | Anthropic's cloud, not your device | An address reachable from the internet, or at least from the addresses Anthropic publishes, on port 443. An address with another port does not connect |
+
+- **Only an internal address?** Use Claude Code. The custom connectors cannot reach it, even when your own browser can. On
+  Anthropic's Enterprise plan, an MCP tunnel is another way. It lets the provider reach this address, so your organization
+  decides about it first.
+- **Your own certificate authority?** Claude Code trusts the certificate store of your operating system. If the certificate is
+  not there, name its file before you start Claude Code: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. Never turn
+  certificate checking off.
+- **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.
+- **The server has no way to the internet?** The server then uses a copy of the page on which the publisher
+  describes the application, and the sign-in page says so. The release has copies for Claude Code, Claude and Visual Studio
+  Code. We tried it to the end with Claude Code 2.1.358. For Visual Studio Code we only saw that the server accepts its
+  identity. Where the network drops the traffic without an answer, the first sign-in takes about 2 seconds longer.
+
+What the applications do was read on 29 December 2026 in Anthropic's
+[network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
+[network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
+
 ## In your own AI agent
 
 These steps follow what the server does. They have not been tried with a particular AI agent yet.
@@ -64,8 +89,9 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 | You see | What to do |
 |---|---|
+| A custom connector of Claude does not reach the address, but your browser does | It calls from the internet, on port 443 only. See [Does it need a public address?](#does-it-need-a-public-address) |
 | 404, "There is no MCP server here", or 403, "Cross-origin request refused" | The address is wrong. Use `/api/v1/mcp`, not `/mcp` |
-| The page "Cannot connect the application" | The client id is wrong, or the return address is not the registered one. `127.0.0.1` and `localhost` are two addresses |
+| The page "Cannot connect the application" | The server cannot read the page on which the publisher describes the application: an administrator registers the application under **Applications**. Or the client id is wrong, or the return address is not the registered one. `127.0.0.1` and `localhost` are two addresses |
 | `invalid_grant` | The sign-in code works for 1 minute, once. Sign in again |
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |

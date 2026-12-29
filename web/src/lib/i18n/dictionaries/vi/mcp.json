@@ -312,6 +312,7 @@
   "mcp.consent.device.warningTitle": "Bạn có tự bắt đầu đăng nhập này không?",
   "mcp.consent.device.when": "Yêu cầu lúc",
   "mcp.consent.device.yourAddress": "Địa chỉ của bạn",
+  "mcp.consent.documentCopy": "Máy chủ này không đọc được trang của nhà phát hành. Nó dùng bản mô tả ngày {date}.",
   "mcp.consent.failed": "Không hoàn tất được yêu cầu.",
   "mcp.consent.fullData": "Cho phép truy cập toàn bộ dữ liệu của tổ chức",
   "mcp.consent.fullDataDesc": "Nếu không bật, ứng dụng chỉ thấy các tài sản thuộc nhóm của bạn. Nếu bật, ứng dụng thấy mọi tài sản và phát hiện trong tổ chức này, giống như quản trị viên. Bạn sẽ được yêu cầu xác nhận danh tính. Ứng dụng ngừng thấy toàn bộ ngay khi vai trò của bạn mất quyền này, và kết nối hết hạn sớm hơn thường lệ (7 ngày).",
