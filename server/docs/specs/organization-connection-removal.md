@@ -7,7 +7,7 @@
 
 An organization can require single sign-on while its last connection is deleted
 or turned off. Its members then cannot get in. Nobody who removes a connection is
-told how many people use it, or how many are left without another way in.
+told how many people can sign in through it, or how many may be left without a way in.
 
 Solved when the last working connection cannot be removed while single sign-on is
 required, and when the numbers are known before any connection is removed.
@@ -27,11 +27,13 @@ required, and when the numbers are known before any connection is removed.
 - **R5.** Without the requirement, removing works as today. Deleting the organization is
   not affected.
 - **R6.** For one connection the server counts, within that organization only: active
-  members; members who use it; those of them with no other way into this organization;
-  owners who can still get in without it.
+  members; members who can sign in through it; those of them who may lose their way into
+  this organization; owners who can still get in without it. The second and third have two
+  names and are never shown as "uses this connection": see Data.
 - **R7.** Another way is another working connection the member uses, or, when single
   sign-on is not required, a password or a social sign-in that is on. When it is required,
-  a password or social sign-in counts for owners only, and only with two-factor.
+  a password or social sign-in counts for owners only, and only with two-factor. A
+  member's temporary exception does not count: it ends.
 - **R8.** Only numbers leave the function, never names. Another organization's connection
   is not found.
 - **R9.** Counting takes one query and stays under two seconds for 10,000 members.
@@ -55,7 +57,7 @@ required, and when the numbers are known before any connection is removed.
    - When an owner approves it
    - Then it is refused and the change still waits
 5. **Counts** (R6, R7)
-   - Given members of two organizations that use one Microsoft directory
+   - Given members of two organizations with one Microsoft directory
    - When one organization's connection is counted
    - Then only its own members are counted
 
@@ -72,9 +74,10 @@ required, and when the numbers are known before any connection is removed.
 
 ## Data
 
-No migration. An OpenID Connect identity does not say which organization used it, so a member
-who linked the same directory through another organization counts as using this connection.
-They can sign in through it.
+No migration. An OpenID Connect identity does not say which organization it was used in. A
+member who linked the same directory through another organization is therefore counted: they
+can sign in through this connection, and may lose their way in. Counting too many is the safe
+side. The page says "N members can sign in through it" and "N may lose their way in".
 
 ## Interface
 

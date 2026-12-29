@@ -95,16 +95,16 @@ func TestConnectionUsage_OwnOrganizationOnly(t *testing.T) {
 	both := other.member(t, memberWays{directory: true, viaSAML: true})
 	f.join(t, both, memberWays{})
 
-	want := identityprovider.ConnectionUsage{Members: 10, Used: 6, NoOtherWay: 4, OwnersStillIn: 1}
+	want := identityprovider.ConnectionUsage{Members: 10, CanSignIn: 6, MayLoseAccess: 4, OwnersStillIn: 1}
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("Google sign-in off: %+v, want %+v", got, want)
 	}
-	want.NoOtherWay = 3
+	want.MayLoseAccess = 3
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID(), SocialGoogle: true}); got != want {
 		t.Errorf("Google sign-in on: %+v, want %+v", got, want)
 	}
-	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: samlID}); got.Used != 1 || got.NoOtherWay != 0 || got.Members != 10 {
-		t.Errorf("SAML: %+v, want 1 used, 0 with no other way, 10 members", got)
+	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: samlID}); got.CanSignIn != 1 || got.MayLoseAccess != 0 || got.Members != 10 {
+		t.Errorf("SAML: %+v, want 1 who can sign in, 0 who may lose access, 10 members", got)
 	}
 
 	repo := NewConnectionUsageRepository(&DB{DB: f.db})
@@ -124,7 +124,7 @@ func TestConnectionUsage_WhenRequired(t *testing.T) {
 	f.member(t, memberWays{directory: true, password: true, twoFactor: true})
 	f.member(t, memberWays{role: "owner", directory: true, password: true})
 	f.member(t, memberWays{role: "owner", directory: true, password: true, twoFactor: true})
-	want := identityprovider.ConnectionUsage{Members: 5, Used: 3, NoOtherWay: 2, OwnersStillIn: 1}
+	want := identityprovider.ConnectionUsage{Members: 5, CanSignIn: 3, MayLoseAccess: 2, OwnersStillIn: 1}
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}
@@ -132,7 +132,7 @@ func TestConnectionUsage_WhenRequired(t *testing.T) {
 	f.addSAML(t)
 	f.exec(t, `UPDATE saml_providers SET enabled = false WHERE tenant_id = $1`, f.tenant.String())
 	f.member(t, memberWays{directory: true, viaSAML: true})
-	want.Members, want.Used, want.NoOtherWay = 6, 4, 3
+	want.Members, want.CanSignIn, want.MayLoseAccess = 6, 4, 3
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("the other connection is off: %+v, want %+v", got, want)
 	}
@@ -160,7 +160,7 @@ func TestConnectionUsage_TenThousandMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("10,000 members counted in %s", time.Since(start))
-	if want := (identityprovider.ConnectionUsage{Members: 10002, Used: 10000, NoOtherWay: 5000}); got != want {
+	if want := (identityprovider.ConnectionUsage{Members: 10002, CanSignIn: 10000, MayLoseAccess: 5000}); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 }
