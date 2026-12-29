@@ -14,7 +14,8 @@
 import { Globe, KeyRound, Package, Settings2, Wallet } from 'lucide-react'
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
-import { Permission, useHasPermission } from '@/lib/permissions'
+import { usePermissionsSafe } from '@/context/permission-provider'
+import { Permission } from '@/lib/permissions'
 import { Badge } from '@/components/ui/badge'
 import {
   DetailField,
@@ -50,7 +51,7 @@ function formatDate(iso: string | undefined, _locale: string) {
 // ---------------------------------------------------------------------------
 
 function PackageSection({ finding }: { finding: FindingDetail }) {
-  const readsComponents = useHasPermission(Permission.ComponentsRead)
+  const readsComponents = usePermissionsSafe().hasPermission(Permission.ComponentsRead)
   const { t } = useTranslation()
   const c = finding.component
   const name = c?.name || meta(finding, 'package_name', 'component_name')

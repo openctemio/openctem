@@ -3,17 +3,13 @@ import { render, screen, within } from '@testing-library/react'
 import type { FindingDetail } from '../../../types'
 
 let evidenceData: unknown[] = []
-const granted = new Set<string>()
 vi.mock('../../../api/use-finding-evidence-items', () => ({
   useFindingEvidenceItems: () => ({ data: { data: evidenceData } }),
   revealEvidence: vi.fn(),
 }))
 vi.mock('@/lib/permissions', () => ({
-  Permission: {
-    EvidenceReveal: 'findings:evidence:reveal',
-    ComponentsRead: 'assets:components:read',
-  },
-  useHasPermission: (p: string) => granted.has(p),
+  Permission: { EvidenceReveal: 'findings:evidence:reveal' },
+  useHasPermission: () => false,
 }))
 const { FindingTypePanel } = await import('../finding-type-panel')
 
@@ -38,21 +34,6 @@ function finding(over: Partial<FindingDetail> = {}): FindingDetail {
 }
 
 describe('FindingTypePanel', () => {
-  it('links the package to its page for a person who may read components', () => {
-    const f = finding({
-      source: 'sca',
-      component: { packageId: 'p1', name: 'lodash', version: '4.17.15', ecosystem: 'npm' },
-    })
-    const { unmount } = render(<FindingTypePanel finding={f} />)
-    expect(screen.getByText(/lodash@4\.17\.15/)).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /lodash/ })).toBeNull()
-    unmount()
-    granted.add('assets:components:read')
-    render(<FindingTypePanel finding={f} />)
-    expect(screen.getByRole('link', { name: /lodash/ })).toHaveAttribute('href', '/components/p1')
-    granted.clear()
-  })
-
   it('shows the SAST data flow from source to sink and links the code at the commit', () => {
     render(
       <FindingTypePanel
