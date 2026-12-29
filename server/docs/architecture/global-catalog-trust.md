@@ -132,7 +132,9 @@ so they must not decide what another tenant's view shows:
   `fixed_in_major` when it is not) and builds `package_fix`: the version that
   fixes the most open findings of the same package version on the same asset,
   which of them it fixes, and, when the installed line no longer receives
-  fixes, the lowest version that fixes all of them
+  fixes, the lowest version that fixes all of them. Whether a version fixes a
+  finding is decided from the published fixes, not from affected version ranges
+  ([rule](../specs/component-upgrade-advice.md), R9 to R12)
   (`vulnerability.PlanPackageFix`). The plan reads only that tenant's open
   findings on that asset (`FindingRepository.ListPackageFixSiblings`), which the
   caller can already see through the finding.

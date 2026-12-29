@@ -431,6 +431,28 @@ describe('FindingFixCard', () => {
     expect(document.querySelector('[data-slot="package-fix-plan"]')).toBeNull()
   })
 
+  it('says what the package plan is based on', () => {
+    render(
+      <FindingFixCard
+        compact
+        finding={finding({
+          packageFix: {
+            targetVersion: '7.0.5',
+            majorUpgrade: false,
+            openFindings: 2,
+            resolvesCount: 2,
+            truncated: false,
+            resolves: [],
+            remaining: [],
+          },
+        })}
+      />
+    )
+    expect(document.querySelector('[data-slot="package-fix-plan"]')).toHaveTextContent(
+      'Based on the fixes that were published, not on affected version ranges.'
+    )
+  })
+
   it('names the upgrade and gives the npm override for a transitive package', () => {
     render(<FindingFixCard finding={finding()} />)
     const card = screen.getByRole('region', { name: 'Fix' })

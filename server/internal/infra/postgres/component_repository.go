@@ -593,14 +593,15 @@ func listVersions(ctx context.Context, q groupQuerier, tenantID, productID share
 		return nil, err
 	}
 	for i := range out {
-		out[i].Upgrade = upgradeAdvice(out[i].Version, open[out[i].ID])
+		out[i].Upgrade = upgradeAdvice(out[i], open[out[i].ID])
 	}
 	return out, nil
 }
 
 // upgradeAdvice is the advice for one version, nil when nothing is open.
-func upgradeAdvice(installed string, open []vulnerability.PackageFixSibling) *component.UpgradeAdvice {
-	a := vulnerability.AdvisePackageFix(installed, open)
+func upgradeAdvice(v component.Version, open []vulnerability.PackageFixSibling) *component.UpgradeAdvice {
+	purl, _ := software.ParsePURL(v.PURL) // no package URL: read as a library
+	a := vulnerability.AdvisePackageFix(purl.Type, v.Version, open)
 	if a.Open == 0 {
 		return nil
 	}

@@ -477,16 +477,26 @@ function VersionsTable({
   // The shared table: phone cards below md (a six-column table cut its
   // headers at phone width), no toolbar (nothing to search or arrange).
   return (
-    <DataTable
-      columns={columns}
-      data={versions}
-      mobileRow={mobileRow}
-      getRowId={(v) => v.id}
-      showToolbar={false}
-      showSearch={false}
-      showColumnToggle={false}
-      pageSize={25}
-    />
+    <div className="space-y-2">
+      <DataTable
+        columns={columns}
+        data={versions}
+        mobileRow={mobileRow}
+        getRowId={(v) => v.id}
+        showToolbar={false}
+        showSearch={false}
+        showColumnToggle={false}
+        pageSize={25}
+      />
+      {versions.some((v) => v.upgrade) && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'components.upgrade.basis',
+            'Based on the fixes that were published, not on affected version ranges.'
+          )}
+        </p>
+      )}
+    </div>
   )
 }
 
