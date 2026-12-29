@@ -1,7 +1,9 @@
 package unit
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -22,16 +25,17 @@ type refusalFixture struct {
 	h       *handler.SSOHandler
 	ips     *ssoMockIPRepo
 	tenants *ssoMockTenantRepo
+	enc     *ssoMockEncryptor
 	org     *tenant.Tenant
 	conn    *identityprovider.IdentityProvider
 }
 
 func newRefusalFixture() *refusalFixture {
-	f := &refusalFixture{ips: newSSOmockIPRepo(), tenants: newSSOmockTenantRepo(), org: createTestTenant("acme")}
+	f := &refusalFixture{ips: newSSOmockIPRepo(), tenants: newSSOmockTenantRepo(), enc: newSSOmockEncryptor(), org: createTestTenant("acme")}
 	f.tenants.addTenant(f.org)
 	f.conn = createTestProvider(f.org.ID().String(), identityprovider.ProviderEntraID, true)
 	f.ips.providers[f.conn.ID()] = f.conn
-	svc := newTestSSOService(f.ips, f.tenants, newSSOmockUserRepo(), newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
+	svc := newTestSSOService(f.ips, f.tenants, newSSOmockUserRepo(), newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), f.enc)
 	f.h = handler.NewSSOHandler(svc, logger.NewNop())
 	return f
 }
@@ -40,6 +44,7 @@ func newRefusalFixture() *refusalFixture {
 // used that a visitor must not be able to tell apart.
 func connectionStates() map[string]func(*refusalFixture) {
 	return map[string]func(*refusalFixture){
+		"unreadable secret":    func(f *refusalFixture) { f.enc.decryptErr = errors.New("wrong key") },
 		"turned off":           func(f *refusalFixture) { f.conn.SetActive(false) },
 		"never configured":     func(f *refusalFixture) { delete(f.ips.providers, f.conn.ID()) },
 		"not complete":         func(f *refusalFixture) { f.conn.SetTenantIdentifier("") },
@@ -85,6 +90,34 @@ func TestSSOConnectionRefusal_SameAnswerAtTheStart(t *testing.T) {
 		}
 		state(f)
 		assertNotConfigured(t, name, f.start(), &first)
+	}
+}
+
+// The administrators' list says that a stored secret cannot be read, and not why.
+func TestSSOProviderList_SaysTheSecretCannotBeRead(t *testing.T) {
+	f := newRefusalFixture()
+	unreadable := func() any {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, f.org.ID().String()))
+		rec := httptest.NewRecorder()
+		f.h.ListProviders(rec, req)
+		var body struct {
+			Providers []map[string]any `json:"providers"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Providers) != 1 {
+			t.Fatalf("list: %v in %s", err, rec.Body)
+		}
+		if s := rec.Body.String(); strings.Contains(s, "client-secret") || strings.Contains(s, "wrong key") {
+			t.Errorf("the list holds the secret or the cause: %s", s)
+		}
+		return body.Providers[0]["client_secret_unreadable"]
+	}
+	if got := unreadable(); got != nil {
+		t.Errorf("a readable secret is listed with %v", got)
+	}
+	f.enc.decryptErr = errors.New("wrong key")
+	if got := unreadable(); got != true {
+		t.Errorf("client_secret_unreadable = %v, want true", got)
 	}
 }
 
