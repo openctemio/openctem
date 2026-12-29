@@ -69,6 +69,7 @@ const (
 	vAllow verdict = "allow" // passes the gate: anything but 401/403
 	vDeny  verdict = "deny"  // refused: 401, 403 or 404
 	vAny   verdict = "any"   // not decided by a route gate (public, token-bound, another access model)
+	vNoAI  verdict = "no-ai" // 403 AI_ACCESS_REQUIRED: not on the list of who can use AI
 )
 
 // Path families decided outside the tenant permission gates.
@@ -120,6 +121,12 @@ var handlerGates = map[string]struct {
 	"GET /api/v1/attack-surface/discovery/export":  {"discovery needs an unrestricted data scope", fullScope},
 	"POST /api/v1/attack-surface/discovery/run":    {"discovery needs an unrestricted data scope", fullScope},
 	"POST /api/v1/attack-surface/discovery/cancel": {"discovery needs an unrestricted data scope", fullScope},
+	// Taking back a "not ours" network answer reopens the question for the
+	// whole organization: access to all assets besides assets:write (403
+	// NETWORK_NEEDS_FULL_ACCESS; docs/architecture/authorization-matrix.md,
+	// "Data scope"). The routes that give such an answer check the body
+	// first, so the matrix does not reach this check on them.
+	"DELETE /api/v1/easm/suggestions/declined-networks/{id}": {"a network answer needs access to all assets", fullScope},
 	// A list without a page key is the findings list: its read permission
 	// decides, not the route's any-of over every list that has views.
 	"GET /api/v1/views": {"the default page is the findings list", func(p *principal) bool { return p.adminBypass || p.perms["findings:read"] }},
@@ -168,7 +175,16 @@ func passes(p *principal, g authzdoc.Gate, bypass bool) bool {
 
 // expected is the verdict for one route and principal, with the rule that
 // decided it.
-func expected(r route, p *principal) (verdict, string) { //nolint:cyclop // one decision table, read top to bottom
+func expected(r route, p *principal) (verdict, string) {
+	v, rule := expectedByRole(r, p)
+	if v != vDeny && p.Kind == kindUser && !p.ai && aiRoutes[r.key()] {
+		return vNoAI, "not on the list of who can use AI"
+	}
+	return v, rule
+}
+
+// expectedByRole is the verdict of credential, role and data scope.
+func expectedByRole(r route, p *principal) (verdict, string) { //nolint:cyclop // one decision table, read top to bottom
 	switch {
 	case strings.HasPrefix(r.Path, "/api/v1/admin/auth/"):
 		return vAny, "console sign-in endpoints (public by design)"
