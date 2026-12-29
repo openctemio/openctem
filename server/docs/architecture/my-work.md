@@ -50,7 +50,8 @@ several checklists has one row for each.
 
 The read is one statement. The planner starts from the person's campaigns, or,
 when they are on many, from their own items
-(`idx_pentest_campaign_checklist_items_assignee` on `tenant_id, assignee_id`).
+(`idx_pentest_campaign_checklist_items_assignee` on `tenant_id, assignee_id`,
+items with an assignee only).
 
 ## Approval queues
 
@@ -161,6 +162,11 @@ Key files: `internal/app/inbox/service.go`,
 - Assigned to me shows the checklist rows above its findings (not while the
   Due soon chip is on: items have no due date). With no row nothing is drawn.
   The rows and the findings are drawn together, so the table does not move.
+  With rows and no finding, the list says so in one line; the full empty state
+  is for when there is neither.
+- The Assigned to me count is its findings plus its checklist rows (rows, not
+  items), the same rows the inbox summary's total counts. While either figure
+  is unknown the tab shows no number.
 - Finding queues list the quick view's own `params` (nearest SLA first on
   Assigned to me); View all opens the same list on Findings; Triage these and
   the header's Triage button open triage mode on the view (Triage needs
@@ -183,8 +189,8 @@ Key files: `internal/app/inbox/service.go`,
   `assets:read` (no read is made then).
 - A hard load sends at most seven API requests (the session bootstrap, the
   support-access banner, the quick views, one approval queue page, the task
-  count, the owned asset count, the open tab's rows), and on Assigned to me
-  one more for the checklist rows when the person may record checklist
+  count, the owned asset count, the open tab's rows), and one more for the
+  checklist rows and their count when the person may record checklist
   results (the page reads no other inbox route, and the inbox summary would run
   every count again). The
   budget is in `web/e2e/request-budget.json`.

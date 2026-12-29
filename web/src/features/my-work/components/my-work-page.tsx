@@ -128,9 +128,10 @@ export function MyWorkPage() {
   const approvals = useApprovalQueue(approvalTab, isApprovalQueueTab(tab) ? APPROVAL_PAGE : 1)
   const taskCount = useMyTaskCount(canSeeTasks)
   // Checklist rows sit on Assigned to me; they have no deadline, so the due
-  // soon filter leaves them out.
+  // soon filter leaves them out. Their number is part of that tab's count,
+  // which shows on every tab.
   const showChecklists = canRecordChecklists && tab === 'assigned' && !dueSoon
-  const checklists = useAssignedChecklists(showChecklists)
+  const checklists = useAssignedChecklists(canRecordChecklists)
   const checklistRows = (showChecklists && checklists.data?.data) || []
   // The rows sit above the findings, so both are drawn together: rows that
   // arrived later would push the table down.
@@ -155,12 +156,22 @@ export function MyWorkPage() {
     expiring: count(FINDING_QUEUE_VIEW.expiring),
     tasks: taskCount,
   }
+  // The Assigned to me tab counts what it holds: findings and checklist rows
+  // (not their items), the rows the inbox summary's total counts. With one
+  // part unknown there is no number, never a smaller one.
+  const checklistTotal = canRecordChecklists ? checklists.data?.total : 0
+  const tabCount = (key: MyWorkTab) => {
+    const n = counts[key]
+    if (key !== 'assigned') return n
+    return n === undefined || checklistTotal === undefined ? undefined : n + checklistTotal
+  }
   // While a count is on its way its tab shows "…" (the kit's loading count),
   // so the tabs after it do not move when it arrives.
   const viewsPending = !views.data && !views.error
   const approvalsPending = !approvals.data && !approvals.error
   const pending: Record<MyWorkTab, boolean> = {
-    assigned: viewsPending,
+    assigned:
+      viewsPending || (canRecordChecklists && checklists.data === undefined && !checklists.error),
     team: viewsPending,
     expiring: viewsPending,
     review: approvalsPending,
@@ -182,8 +193,8 @@ export function MyWorkPage() {
     void views.mutate()
     void approvals.mutate()
     if (isFindingQueueTab(tab)) void findingRows.mutate()
-    if (showChecklists) void checklists.mutate()
-  }, [views, approvals, findingRows, tab, showChecklists, checklists])
+    if (canRecordChecklists) void checklists.mutate()
+  }, [views, approvals, findingRows, tab, canRecordChecklists, checklists])
 
   // ---- Next steps for an empty queue: one primary move, one secondary. ----
   const goTab = (next: MyWorkTab, due = false) => setQuery({ tab: next, due })
@@ -224,26 +235,29 @@ export function MyWorkPage() {
       </Button>
     )
   }
-  const emptyFor = (which: MyWorkTab, secondary?: ReactNode) => (
-    <EmptyState
-      card={false}
-      icon={CheckCircle2}
-      title={
-        // Checklist rows are work assigned to the person too: then only the
-        // findings are empty.
-        which === 'assigned' && checklistRows.length > 0
-          ? t('myWork.empty.assignedFindings.title', 'No findings are assigned to you')
-          : t(`myWork.empty.${which}.title`)
-      }
-      description={t(`myWork.empty.${which}.description`)}
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          {nextStep()}
-          {secondary}
-        </div>
-      }
-    />
-  )
+  // Checklist rows are work assigned to the person too (and when they could
+  // not be read, there may be some): then only the findings are empty, said in
+  // one quiet line, not with the box that means there is nothing to do.
+  const onlyFindingsEmpty = showChecklists && (checklistRows.length > 0 || !!checklists.error)
+  const emptyFor = (which: MyWorkTab, secondary?: ReactNode) =>
+    which === 'assigned' && onlyFindingsEmpty ? (
+      <p className="py-3 text-center text-sm text-muted-foreground">
+        {t('myWork.empty.assignedFindings.title', 'No findings are assigned to you')}
+      </p>
+    ) : (
+      <EmptyState
+        card={false}
+        icon={CheckCircle2}
+        title={t(`myWork.empty.${which}.title`)}
+        description={t(`myWork.empty.${which}.description`)}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            {nextStep()}
+            {secondary}
+          </div>
+        }
+      />
+    )
 
   // ---- The open tab ----
   // The selected tab is the queue's scope (its name and count), so no chip
@@ -466,7 +480,7 @@ export function MyWorkPage() {
             {available.map((key) => (
               <TabsTrigger key={key} value={key}>
                 {t(`myWork.tabs.${key}`, TAB_LABELS[key])}
-                <TabsCount value={counts[key] ?? (pending[key] ? '…' : undefined)} />
+                <TabsCount value={tabCount(key) ?? (pending[key] ? '…' : undefined)} />
               </TabsTrigger>
             ))}
           </TabsList>

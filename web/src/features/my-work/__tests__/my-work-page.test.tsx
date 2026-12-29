@@ -64,9 +64,13 @@ type ChecklistRow = {
 }
 let checklistRows: ChecklistRow[] = []
 let checklistsPending = false
+let checklistsError: Error | undefined
 const assignedChecklists = vi.fn((_enabled: boolean) => ({
-  data: checklistsPending ? undefined : { data: checklistRows, total: checklistRows.length },
-  error: undefined,
+  data:
+    checklistsPending || checklistsError
+      ? undefined
+      : { data: checklistRows, total: checklistRows.length },
+  error: checklistsError,
   mutate: vi.fn(),
 }))
 const startSession = vi.fn()
@@ -191,6 +195,7 @@ describe('My Work page', () => {
     approvalRows = []
     checklistRows = []
     checklistsPending = false
+    checklistsError = undefined
     perms.clear()
     perms.add('pentest:campaigns:read')
     perms.add('pentest:findings:write')
@@ -260,9 +265,11 @@ describe('My Work page', () => {
       '/campaigns/c1?view=checklist&checklist=l1&assignee=mine&result=untested'
     )
     expect(assignedChecklists).toHaveBeenLastCalledWith(true)
-    // No findings, but not "nothing is assigned".
+    // No findings, but not "nothing to do": one quiet line, no big empty box.
     expect(screen.queryByText('Nothing is assigned to you')).toBeNull()
-    expect(screen.getByText('No findings are assigned to you')).toBeTruthy()
+    const line = screen.getByText('No findings are assigned to you')
+    expect(line.tagName).toBe('P')
+    expect(screen.queryByRole('button', { name: /^Next:/ })).toBeNull()
   })
 
   it('gives each checklist of a campaign its own row and figure', () => {
@@ -300,9 +307,35 @@ describe('My Work page', () => {
     renderPage()
     expect(checklistList()).toBeNull()
     expect(screen.getByText('Nothing is assigned to you')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Next:/ })).toBeTruthy()
   })
 
-  it('reads no checklist rows for someone who may not record results, or off Assigned to me', () => {
+  const assignedTab = () => screen.getByRole('tab', { name: /Assigned to me/ }).textContent
+
+  it('counts the checklist rows, not their items, in Assigned to me on every tab', () => {
+    checklistRows = [oneChecklist, { ...oneChecklist, checklist_id: 'l2' }]
+    for (const at of ['', 'due=72h', 'tab=team']) {
+      search.value = at
+      const view = renderPage()
+      // 7 findings and 2 checklists, the same rows the inbox summary's total counts.
+      expect(assignedTab()).toBe('Assigned to me9')
+      view.unmount()
+    }
+  })
+
+  it('shows no Assigned to me number while the checklist count is unknown', () => {
+    checklistsPending = true
+    const view = renderPage()
+    expect(assignedTab()).toBe('Assigned to me…')
+    view.unmount()
+
+    checklistsPending = false
+    checklistsError = new Error('boom')
+    renderPage()
+    expect(assignedTab()).toBe('Assigned to me')
+  })
+
+  it('reads no checklist rows for someone who may not record results', () => {
     checklistRows = [oneChecklist]
     perms.delete('pentest:campaigns:read')
     renderPage()
@@ -314,10 +347,11 @@ describe('My Work page', () => {
     renderPage()
     expect(assignedChecklists).toHaveBeenLastCalledWith(false)
 
+    // Off Assigned to me the count is still read, and no row is drawn.
     perms.add('pentest:findings:write')
     search.value = 'tab=team'
     renderPage()
-    expect(assignedChecklists).toHaveBeenLastCalledWith(false)
+    expect(assignedChecklists).toHaveBeenLastCalledWith(true)
     expect(checklistList()).toBeNull()
   })
 
