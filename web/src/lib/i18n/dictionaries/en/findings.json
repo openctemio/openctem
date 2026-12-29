@@ -2059,6 +2059,8 @@
   "findings.priorityReason.severityReachabilityNoData": "{severity} severity; reachability unknown (no exposure or attack path data for this asset)",
   "findings.priorityReason.severityReachabilityUnknown": "{severity} severity; reachability unknown",
   "findings.priorityReason.severityReachable": "{severity} severity, reachable",
+  "findings.priorityReason.sharedHosting": "Matched by version on the hosting provider's shared server: the provider's to fix",
+  "findings.priorityReason.versionMatchCap": "Matched by version only, not confirmed yet: held at P2 until a scan confirms it",
   "findings.proof.addCheckTitle": "Attach a nuclei template or an HTTP assertion that re-checks this finding",
   "findings.proof.checkAwaitsApproval": "The retest check {name} awaits approval by a second person.",
   "findings.proof.checklistProgress": "In progress: {done} of {total}",

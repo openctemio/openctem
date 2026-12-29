@@ -23,6 +23,7 @@ import {
   CellText,
 } from '@/features/shared'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
+import { BreakText, breakLongWords } from '@/features/shared/components/break-text'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { ListCount } from '@/features/shared/components/list-title-row'
@@ -694,7 +695,9 @@ export default function AuditLogPage() {
           <DetailSections>
             {selectedLog.message && (
               <DetailSection title={t('auditLog.detail.message', 'Message')}>
-                <p className="text-sm break-words text-muted-foreground">{selectedLog.message}</p>
+                <p className="text-sm break-words text-muted-foreground">
+                  {breakLongWords(selectedLog.message)}
+                </p>
               </DetailSection>
             )}
 
@@ -702,7 +705,9 @@ export default function AuditLogPage() {
               <DetailFieldGrid>
                 <DetailField label={t('auditLog.col.actor', 'Actor')}>
                   <span className="break-words">
-                    {selectedLog.actor_email || t('auditLog.system', 'System')}
+                    <BreakText>
+                      {selectedLog.actor_email || t('auditLog.system', 'System')}
+                    </BreakText>
                   </span>
                 </DetailField>
                 {selectedLog.actor_ip && (
@@ -732,7 +737,9 @@ export default function AuditLogPage() {
                   {resourceTypeLabel(selectedLog.resource_type)}
                 </DetailField>
                 <DetailField label={t('auditLog.detail.name', 'Name')}>
-                  <span className="break-words">{selectedLog.resource_name || '-'}</span>
+                  <span className="break-words">
+                    <BreakText>{selectedLog.resource_name || '-'}</BreakText>
+                  </span>
                 </DetailField>
                 <DetailField label={t('auditLog.detail.id', 'ID')} full>
                   <DetailCopyId

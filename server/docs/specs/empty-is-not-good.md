@@ -20,6 +20,8 @@ why.
 - **R3.** Pages, the reports page, the CSV and the printable summary show "Not measured", or
   an empty cell, with the reason beside it on pages. No color and no tick.
 - **R4.** The Prioritize step of the CTEM loop is not measured while no finding was ever known.
+  With no open P0 finding but an open known-exploited one it needs attention: never on track, and
+  never off track for that alone. It is on track only with neither.
 - **R5.** A decision queue of an organization without assets says that there is nothing to
   check yet, and offers the first step. It shows no "All clear". The page keeps its lead
   row, so nothing moves on the way to its neighbours.

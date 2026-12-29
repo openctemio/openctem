@@ -101,6 +101,35 @@ describe('ConsentView', () => {
     expect(String(fetchFn.mock.calls[0][0])).toBe(`/api/v1/oauth/requests/${REQUEST_ID}`)
   })
 
+  it.each(['stored', 'shipped'])('names the day of a %s description', async (source) => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, document: source, document_date: '2026-12-20' }),
+          { status: 200 }
+        )
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(
+      await screen.findByText(
+        /could not read the publisher's page\. It used the description from .*20.*2026/
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing about a description read from the publisher', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, document: 'published', document_date: '2026-12-29' }),
+          { status: 200 }
+        )
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText('Published by assistant.example')).toBeInTheDocument()
+    expect(screen.queryByText(/could not read the publisher/)).toBeNull()
+  })
+
   it('tells who is not on the list of who can use AI, and still connects', async () => {
     own = { role: 'none', can_change: true }
     render(<ConsentView requestId={REQUEST_ID} />)
