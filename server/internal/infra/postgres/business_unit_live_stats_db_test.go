@@ -10,6 +10,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/businessunit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -69,12 +70,15 @@ func TestBusinessUnitStats_LiveForEveryReader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stats (no scope): %v", err)
 	}
-	got := stats[bu]
-	if got.AssetCount != 2 || got.FindingCount != 2 || got.CriticalFindingCount != 1 {
-		t.Errorf("unit stats = %+v, want 2 assets, 2 open findings, 1 critical", got)
+	counts, counted, err := repo.ScopedFindingCounts(ctx, tenant, []shared.ID{bu, obu}, nil)
+	if err != nil || !counted {
+		t.Fatalf("finding counts: counted=%v %v", counted, err)
 	}
-	if o := stats[obu]; o.AssetCount != 0 || o.FindingCount != 0 {
-		t.Errorf("another tenant's unit counted under this tenant: %+v", o)
+	if stats[bu].AssetCount != 2 || counts[bu] != (businessunit.FindingCounts{Open: 2, Critical: 1}) {
+		t.Errorf("unit = %+v %+v, want 2 assets, 2 open findings, 1 critical", stats[bu], counts[bu])
+	}
+	if stats[obu].AssetCount != 0 || counts[obu].Open != 0 {
+		t.Errorf("another tenant's unit counted under this tenant: %+v %+v", stats[obu], counts[obu])
 	}
 
 	// The stored counters still say 0 findings: that is what readers saw.

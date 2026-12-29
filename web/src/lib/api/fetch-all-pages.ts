@@ -1,11 +1,13 @@
 'use client'
 
 import { get } from './client'
+import { IncompleteReadError } from './incomplete-read'
 
 interface PagedResponse<T> {
   data?: T[]
   items?: T[]
   total_pages?: number
+  total?: number
 }
 
 /**
@@ -16,7 +18,9 @@ interface PagedResponse<T> {
  * `buildUrl(page, perPage)` produces the request URL for a given page — pass the
  * list's current filters so the export honors them. Pages at `perPage` (default
  * 100, the common API maximum) with a hard `maxPages` cap to avoid a runaway
- * loop on an unexpected `total_pages`.
+ * loop on an unexpected `total_pages`. A page that fails after the first ends
+ * the walk with an IncompleteReadError. Not for a list whose total stops at
+ * 10,000 (assets, findings): its `total_pages` stops there too.
  */
 export async function fetchAllPages<T>(
   buildUrl: (page: number, perPage: number) => string,
@@ -34,10 +38,18 @@ export async function fetchAllPages<T>(
   const rowsKey = opts?.rowsKey ?? 'data'
   const all: T[] = []
   let page = 1
+  let total = 0
   let hasMore = true
 
   while (hasMore && page <= maxPages) {
-    const resp = await get<PagedResponse<T>>(buildUrl(page, perPage))
+    let resp: PagedResponse<T>
+    try {
+      resp = await get<PagedResponse<T>>(buildUrl(page, perPage))
+    } catch (cause) {
+      if (page === 1) throw cause
+      throw new IncompleteReadError(all.length, total, false, { cause })
+    }
+    total = resp?.total ?? 0
     const rows = resp?.[rowsKey]
     if (rows?.length) {
       all.push(...rows)

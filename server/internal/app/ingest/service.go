@@ -958,15 +958,16 @@ func (s *Service) projectAssetExposures(ctx context.Context, tenantID shared.ID,
 		return
 	}
 
-	assets := make([]*asset.Asset, 0, len(ids))
+	found, err := asset.LoadByIDs(ctx, s.assetRepo, tenantID, ids)
+	if err != nil {
+		s.logger.Warn("failed to load assets for exposure projection", "error", logger.SanitizeError(err))
+		return
+	}
+	assets := make([]*asset.Asset, 0, len(found))
 	for _, id := range ids {
-		a, err := s.assetRepo.GetByID(ctx, tenantID, id)
-		if err != nil {
-			s.logger.Warn("failed to load asset for exposure projection",
-				"asset_id", id.String(), "error", err)
-			continue
+		if a := found[id]; a != nil {
+			assets = append(assets, a)
 		}
-		assets = append(assets, a)
 	}
 	if len(assets) == 0 {
 		return

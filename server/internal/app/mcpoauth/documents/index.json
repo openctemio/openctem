@@ -1,0 +1,17 @@
+[
+  {
+    "client_id": "https://claude.ai/oauth/claude-code-client-metadata",
+    "file": "claude-code.json",
+    "compared": "2026-12-29"
+  },
+  {
+    "client_id": "https://claude.ai/oauth/mcp-oauth-client-metadata",
+    "file": "claude.json",
+    "compared": "2026-12-29"
+  },
+  {
+    "client_id": "https://vscode.dev/oauth/client-metadata.json",
+    "file": "vscode.json",
+    "compared": "2026-12-29"
+  }
+]

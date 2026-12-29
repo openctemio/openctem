@@ -25,9 +25,9 @@ vi.mock('@/features/assets', () => ({
   ASSET_TYPE_LABELS: { domain: 'Domain' },
   ASSET_TYPE_TILE: { bg: 'bg-x', text: 'text-x' },
 }))
-const fetchAll = vi.fn()
+const fetchFirst = vi.fn()
 vi.mock('@/features/assets/hooks/use-assets', () => ({
-  fetchAllAssets: (...a: unknown[]) => fetchAll(...a),
+  fetchFirstAssets: (...a: unknown[]) => fetchFirst(...a),
 }))
 const toastWarning = vi.fn()
 vi.mock('sonner', () => ({ toast: { warning: (m: string) => toastWarning(m), error: vi.fn() } }))
@@ -64,7 +64,7 @@ const picked = () => screen.getByTestId('picked').textContent
 describe('AssetSource', () => {
   beforeEach(() => {
     useAssetsCalls.length = 0
-    fetchAll.mockReset()
+    fetchFirst.mockReset()
     toastWarning.mockReset()
   })
 
@@ -86,9 +86,11 @@ describe('AssetSource', () => {
   })
 
   it('picks the page, then every match up to the direct-target limit, and says so', async () => {
-    fetchAll.mockResolvedValue(
-      Array.from({ length: 1200 }, (_, i) => ({ id: `m${i}`, name: `m${i}.example.com` }))
-    )
+    fetchFirst.mockResolvedValue({
+      assets: Array.from({ length: 1000 }, (_, i) => ({ id: `m${i}`, name: `m${i}.example.com` })),
+      total: 1200,
+      totalCapped: false,
+    })
     render(<Harness />)
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select this page' }))
     expect(picked()?.split(',')).toHaveLength(5)
