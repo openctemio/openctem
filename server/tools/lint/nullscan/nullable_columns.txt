@@ -1380,9 +1380,12 @@ ingest_reports.command_id
 ingest_reports.command_lease_epoch
 ingest_reports.committed_at
 ingest_reports.content_sha256
+ingest_reports.fail_reason
+ingest_reports.failed_at
 ingest_reports.integrity
 ingest_reports.late_command_id
 ingest_reports.late_lease_epoch
+ingest_reports.redrive_at
 ingest_reports.scan_zone_id
 ingest_reports.segment_count
 instance_enrollment_tokens.created_by
