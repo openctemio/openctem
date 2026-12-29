@@ -212,7 +212,12 @@ export function TeamsSection({ frame }: SectionProps) {
       accessorFn: (g) => g.asset_count ?? 0,
       meta: { kind: 'number', label: assetsLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={assetsLabel} />,
-      cell: ({ row }) => <span className="tabular-nums">{row.original.asset_count ?? 0}</span>,
+      cell: ({ row }) =>
+        row.original.access?.scope_mode === 'all_assets' ? (
+          t('org.teams.allAssets', 'All')
+        ) : (
+          <span className="tabular-nums">{row.original.asset_count ?? 0}</span>
+        ),
     },
     {
       id: 'actions',
@@ -362,11 +367,17 @@ export function TeamsSection({ frame }: SectionProps) {
               <>
                 <Badge variant="outline">{kindLabel(g.group_type ?? g.type)}</Badge>
                 <span className="text-cap text-muted-foreground tabular-nums">
-                  {t(
-                    'org.teams.card.counts',
-                    '{members, plural, one {# member} other {# members}}, {assets, plural, one {# asset} other {# assets}}',
-                    { members: g.member_count ?? 0, assets: g.asset_count ?? 0 }
-                  )}
+                  {g.access?.scope_mode === 'all_assets'
+                    ? t(
+                        'org.teams.card.countsAll',
+                        '{members, plural, one {# member} other {# members}}, all assets',
+                        { members: g.member_count ?? 0 }
+                      )
+                    : t(
+                        'org.teams.card.counts',
+                        '{members, plural, one {# member} other {# members}}, {assets, plural, one {# asset} other {# assets}}',
+                        { members: g.member_count ?? 0, assets: g.asset_count ?? 0 }
+                      )}
                 </span>
               </>
             }
