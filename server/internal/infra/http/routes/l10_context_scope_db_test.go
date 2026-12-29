@@ -104,7 +104,7 @@ func newL10cHarness(t *testing.T) *l10cHarness {
 	})
 	pass := Middleware(func(next http.Handler) http.Handler { return next })
 	registerThreatModelRoutes(router, handler.NewThreatModelHandler(tm, log), auth, nil, pass)
-	registerBusinessServiceRoutes(router, handler.NewBusinessServiceHandler(sqldb, log).WithDataScope(enforcer), auth, nil, pass)
+	registerBusinessServiceRoutes(router, handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(&postgres.DB{DB: sqldb}), log).WithDataScope(enforcer), auth, nil, pass)
 	registerBusinessUnitRoutes(router, handler.NewBusinessUnitHandler(bu, log), auth, nil, pass)
 	registerCTEMCycleRoutes(router, handler.NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: sqldb}), nil, log).WithDataScope(enforcer), auth, nil, pass)
 	h.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
