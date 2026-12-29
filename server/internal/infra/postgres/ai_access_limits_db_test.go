@@ -140,7 +140,7 @@ func TestAIAccessAdmins_SameAsTheTeamRole_DB(t *testing.T) {
 	f := newAIAccessFixture(t)
 	ctx := context.Background()
 	give := func(tenant, user shared.ID, r role.ID) {
-		f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, user.String(), tenant.String(), r.String())
+		f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, user.String(), tenant.String(), r.String())
 	}
 	custom := func(slug string) role.ID {
 		id := role.NewID()
@@ -161,7 +161,9 @@ func TestAIAccessAdmins_SameAsTheTeamRole_DB(t *testing.T) {
 	// None of these is one.
 	f.person(f.tenant, "Member")
 	give(f.tenant, f.person(f.tenant, "Holds a role like it"), custom("own-admin"))
-	f.exec(`UPDATE tenant_members SET role = 'admin' WHERE user_id = $1`, f.person(f.tenant, "By the label only").String())
+	label := f.person(f.tenant, "By the label only")
+	f.exec(`UPDATE tenant_members SET role = 'admin' WHERE user_id = $1`, label.String())
+	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, label.String())
 	give(f.other, f.person(f.other, "Of the other organization"), role.AdminRoleID)
 	gone := f.person(f.tenant, "No member any more")
 	f.exec(`DELETE FROM tenant_members WHERE user_id = $1`, gone.String())
