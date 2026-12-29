@@ -3275,6 +3275,11 @@ audiences and the full-data guards read it exactly like `has_full_data_access`.
 `v_user_role_grants` is unchanged; `GET /api/v1/users/{userId}/team-access` lists
 what a person inherits and from which team.
 
+`POST /api/v1/groups` also takes `access` and `members`. The same rules apply,
+all checked before the first write, and the team, its managed roles and its
+members are written in one transaction. The creator is not put into a team that
+carries access unless they are the organization's owner.
+
 | Rule | Enforcement |
 |---|---|
 | A managed role is changed only through the team's access | `ErrManagedRole` on update, delete, assign, invitation roles, bind and unbind; triggers refuse a `user_roles` row and a binding to another team; deleting the team deletes its managed roles |

@@ -1209,7 +1209,6 @@
   "org.teamSheet.updateFailed": "Could not save the team",
   "org.teamSheet.updated": "Team saved",
   "org.teamSheet.whatMembersGet": "What members can do and see",
-  "org.teams.accessFailed": "The team was created but its access was not saved. Set it on the team.",
   "org.teams.card.counts": "{members, plural, one {# member} other {# members}}, {assets, plural, one {# asset} other {# assets}}",
   "org.teams.chip.kind": "Kind: {value}",
   "org.teams.chip.remove": "Remove filter {filter}",
