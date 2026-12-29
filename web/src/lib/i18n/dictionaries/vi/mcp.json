@@ -594,6 +594,8 @@
   "mcp.scope.work.hint": "Ứng dụng cũng rút lại được yêu cầu của chính bạn.",
   "mcp.scope.work.short": "Việc hằng ngày",
   "mcp.scope.work.title": "Bình luận, báo đã sửa, gửi yêu cầu",
+  "mcp.scope.workTake.short": "Việc bạn giao",
+  "mcp.scope.workTake.title": "Nhận việc bạn giao và báo lại kết quả",
   "mcp.scope.write.limitDesc": "Không gồm: quản trị, phê duyệt, khóa bí mật và cho AI của tổ chức chạy.",
   "mcp.scope.write.short": "Làm việc thay bạn",
   "mcp.scope.write.title": "Thay đổi những gì chính bạn được thay đổi",

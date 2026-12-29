@@ -49,6 +49,10 @@ function draftOf(p: McpPolicy): PolicyDraft {
   }
 }
 
+/** How long connections last when no number of days is stored (0): the longest allowed. */
+const MAX_DAYS = 90
+const effectiveDays = (stored: number) => stored || MAX_DAYS
+
 /** An empty scope list on the server means every scope, write scopes included. */
 export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'>): string[] {
   return p.scopes.length ? p.scopes : p.available_scopes.map((s) => s.scope)
@@ -135,11 +139,13 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
         'Members can sign a terminal in with a code typed into their browser.'
       )
     )
-  if (draft.refresh_days > was.refresh_days)
+  const days = effectiveDays(draft.refresh_days)
+  const wasDays = effectiveDays(was.refresh_days)
+  if (days > wasDays)
     widened.push(
       t('confirm.mcpPolicy.refresh', 'Connections last {days} days instead of {was}.', {
-        days: draft.refresh_days,
-        was: was.refresh_days,
+        days,
+        was: wasDays,
       })
     )
   if (CAMPAIGN_TLPS.indexOf(draft.max_tlp) > CAMPAIGN_TLPS.indexOf(was.max_tlp))
@@ -154,7 +160,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   if (draft.enabled !== was.enabled) changes.push(t('mcp.policy.enabled', 'AI assistants'))
   if ([...draft.scopes].sort().join() !== [...was.scopes].sort().join())
     changes.push(t('mcp.policy.capabilities', 'What assistants may do'))
-  if (draft.refresh_days !== was.refresh_days)
+  if (days !== wasDays)
     changes.push(t('mcp.policy.days', 'Connections last (days)'))
   if (draft.max_tlp !== was.max_tlp)
     changes.push(t('mcp.policy.maxTlp', 'Highest TLP sent to AI applications'))
@@ -318,9 +324,9 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                   id="mcp-days"
                   type="number"
                   min={1}
-                  max={90}
+                  max={MAX_DAYS}
                   className="w-32"
-                  value={draft.refresh_days || policy.effective_refresh_days}
+                  value={days}
                   onChange={(e) => set({ refresh_days: Number(e.target.value) || 0 })}
                   disabled={disabled}
                   aria-describedby="mcp-days-hint"

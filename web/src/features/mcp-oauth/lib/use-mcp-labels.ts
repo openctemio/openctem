@@ -46,6 +46,9 @@ export const MCP_WRITE_SCOPE = 'mcp:write'
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
 
+/** Takes the work its person gives it and reports back. */
+export const MCP_WORK_TAKE_SCOPE = 'mcp:work.take'
+
 /** The narrower write scopes each wide one also carries; taking work is in neither. */
 const WIDE_WRITES: [wide: string, narrow: string[]][] = [
   [
@@ -111,6 +114,8 @@ export function useMcpLabels() {
           return t('mcp.scope.work.short', 'Everyday work')
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.short', 'Work for you')
+        case MCP_WORK_TAKE_SCOPE:
+          return t('mcp.scope.workTake.short', 'Work you give it')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
@@ -185,6 +190,8 @@ export function useMcpLabels() {
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
+        case MCP_WORK_TAKE_SCOPE:
+          return t('mcp.scope.workTake.title', 'Take work you give it and report back')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',

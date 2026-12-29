@@ -137,7 +137,7 @@ describe('MCP policy card', () => {
         { scope: 'mcp:pentest.draft', title: '', write: true },
         { scope: 'mcp:work', title: '', write: true },
         { scope: 'mcp:write', title: '', write: true },
-        { scope: 'mcp:work.take', title: 'Take work', write: true },
+        { scope: 'mcp:work.take', title: 'Take work you give it and report back', write: true },
       ],
     }
     const show = (scopes: string[], locale = 'en') =>
@@ -217,6 +217,58 @@ describe('MCP policy card', () => {
       expect(
         screen.getByText(/“Đọc những gì chính bạn được đọc” đã gồm các mục bị khóa/)
       ).toBeInTheDocument()
+    })
+
+    it('names every right in Vietnamese, taking work included', () => {
+      show([], 'vi')
+      expect(screen.getByText('Nhận việc bạn giao và báo lại kết quả')).toBeInTheDocument()
+      expect(screen.queryByText(/Take work/)).toBeNull()
+    })
+  })
+
+  describe('how long connections last', () => {
+    // 0 is "not set" and means 90 days.
+    const change = (stored: number, typed: string) => {
+      render(
+        <I18nProvider locale="en">
+          <McpPolicyCard
+            policy={{ ...policy, refresh_days: stored, effective_refresh_days: stored || 90 }}
+            canEdit
+          />
+        </I18nProvider>
+      )
+      const days = screen.getByLabelText('Connections last (days)')
+      expect(days).toHaveValue(stored || 90)
+      fireEvent.change(days, { target: { value: typed } })
+      return days
+    }
+    const save = () => fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+
+    it('shortens the unset 90 days to 30 without asking', async () => {
+      change(0, '30')
+      save()
+      await waitFor(() => expect(patch).toHaveBeenCalled())
+      expect(screen.queryByText('Give AI assistants more access?')).toBeNull()
+      expect((patch.mock.calls[0][1] as { refresh_days: number }).refresh_days).toBe(30)
+    })
+
+    it.each([
+      ['a longer time', '60', 'Connections last 60 days instead of 30.'],
+      ['an emptied field, which means 90', '', 'Connections last 90 days instead of 30.'],
+    ])('asks for %s and names the old value', async (_, typed, line) => {
+      const days = change(30, typed)
+      expect(days).toHaveValue(Number(typed) || 90)
+      save()
+      expect(await screen.findByText(line)).toBeInTheDocument()
+      expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('sees no change when 90 is typed where nothing was set', () => {
+      change(0, '30')
+      fireEvent.change(screen.getByLabelText('Connections last (days)'), {
+        target: { value: '90' },
+      })
+      expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
     })
   })
 
