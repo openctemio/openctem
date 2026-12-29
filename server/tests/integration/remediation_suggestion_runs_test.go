@@ -6,15 +6,24 @@ package integration
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
+	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -132,4 +141,114 @@ func TestRemediationAccept_BenchmarkControlGroup(t *testing.T) {
 		Filter: remediation.TaskFilter{ActionKind: remediation.KindControl}}, pagination.New(1, 50))
 	require.NoError(t, err)
 	assert.Len(t, tasks.Data, 2, "the task list filters by this kind")
+}
+
+// A run in one organization ends nothing in another, and each keeps the
+// suggestions of other generators, even when both use the same identity.
+func TestRemediationSuggestions_RunStaysInItsOrganization(t *testing.T) {
+	a, b := newRSRig(t), newRSRig(t)
+	a1 := a.keyed(a.assetA, djangoKey, "P1")
+	a2 := a.keyed(a.assetA, djangoKey, "P1")
+	b.keyed(b.assetA, djangoKey, "P1")
+	b.keyed(b.assetA, djangoKey, "P1")
+	a.run()
+	b.run()
+	theirs := b.list(b.adminCtx(), remediation.SuggestionProposed)
+	require.Len(t, theirs, 1)
+	aOther := a.otherAlgorithm(a.tenant, "shared-identity", "proposed", 2)
+	bOther := b.otherAlgorithm(b.tenant, "shared-identity", "proposed", 2)
+
+	a.exec(`UPDATE findings SET status = 'resolved' WHERE id IN ($1, $2)`, a1.String(), a2.String())
+	st := a.run()
+	assert.Equal(t, 1, st.Expired, "only the organization's own suggestion of this generator")
+
+	state, _ := a.suggestionState(aOther)
+	assert.Equal(t, "proposed", state)
+	state, _ = b.suggestionState(bOther)
+	assert.Equal(t, "proposed", state)
+	state, _ = b.suggestionState(theirs[0].ID)
+	assert.Equal(t, "proposed", state)
+}
+
+// Runs started at the same moment store one suggestion per proposal and end
+// nothing of another generator.
+func TestRemediationSuggestions_TwoRunsAtOnce(t *testing.T) {
+	r := newRSRig(t)
+	other := r.otherAlgorithm(r.tenant, "other-proposed", "proposed", 2)
+	const groups = 20
+	for i := range groups {
+		key := "upgrade:npm:pkg" + strconv.Itoa(i) + ":1.0.0"
+		r.keyed(r.assetA, key, "P1")
+		r.keyed(r.assetA, key, "P1")
+	}
+
+	const runs = 4
+	var (
+		wg    sync.WaitGroup
+		start = make(chan struct{})
+		stats [runs]remediation.RunStats
+		errs  [runs]error
+	)
+	for i := range runs {
+		wg.Go(func() {
+			<-start
+			stats[i], errs[i] = r.sug.RunTenant(context.Background(), r.tenant)
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	var created, expired int
+	for i := range runs {
+		require.NoError(t, errs[i])
+		created += stats[i].Created
+		expired += stats[i].Expired
+	}
+	assert.Equal(t, groups, created)
+	assert.Zero(t, expired)
+	assert.Len(t, r.list(r.adminCtx(), remediation.SuggestionProposed), groups+1)
+	state, _ := r.suggestionState(other)
+	assert.Equal(t, "proposed", state)
+}
+
+// The whole path of a benchmark control: proposed, accepted over the API,
+// stored with its own kind, and a later finding of the control joins it.
+func TestRemediationAccept_BenchmarkControlOverTheAPI(t *testing.T) {
+	r := newAcceptRig(t)
+	const key = "control:cis-linux:1.1.1"
+	r.keyed(r.assetA, key, "P1")
+	r.keyed(r.assetA, key, "P2")
+	r.run()
+	ss := r.list(r.adminCtx())
+	require.Len(t, ss, 1)
+
+	h := handler.NewRemediationSuggestionHandler(r.sug, logger.NewNop())
+	approve := func(sg *remediation.Suggestion) {
+		t.Helper()
+		ctx := context.WithValue(r.adminCtx(), middleware.TenantIDKey, r.tenant.String())
+		ctx = context.WithValue(ctx, middleware.UserIDKey, r.admin.String())
+		ctx = context.WithValue(ctx, middleware.IsAdminKey, true)
+		route := chi.NewRouteContext()
+		route.URLParams.Add("id", sg.ID.String())
+		ctx = context.WithValue(ctx, chi.RouteCtxKey, route)
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/remediation/suggestions/"+sg.ID.String()+"/approve",
+			strings.NewReader(`{"version":`+strconv.Itoa(sg.Version)+`}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.Approve(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	approve(ss[0])
+
+	var kind string
+	require.NoError(t, r.db.QueryRowContext(context.Background(),
+		`SELECT kind FROM remediation_actions WHERE tenant_id = $1 AND action_key = $2`, r.tenant.String(), key).Scan(&kind))
+	assert.Equal(t, "control", kind)
+
+	r.keyed(r.assetA, key, "P1")
+	r.run()
+	joins := r.list(r.adminCtx(), remediation.SuggestionProposed)
+	require.Len(t, joins, 1)
+	require.Equal(t, remediation.SuggestionJoin, joins[0].Kind)
+	approve(joins[0])
 }
