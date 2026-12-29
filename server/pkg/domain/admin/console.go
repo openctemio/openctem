@@ -100,6 +100,9 @@ type Credentials struct {
 	MFASecretEncrypted string
 	MFAEnabled         bool
 	MFALastStep        int64
+	// UpdatedAt is when the row was last written: for a secret that waits for
+	// its first code, when it was made. Read only.
+	UpdatedAt time.Time
 }
 
 // Session is a server-side console session. Pending sessions (MFAVerified

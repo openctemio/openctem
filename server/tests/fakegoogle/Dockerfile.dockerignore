@@ -1,0 +1,5 @@
+# The server context without tests/ (server/.dockerignore) lacks this program.
+*
+!go.mod
+!go.sum
+!tests/fakegoogle

@@ -2026,6 +2026,10 @@ func (s *SSOService) completeFederatedLogin(ctx context.Context, t *tenantdom.Te
 	}
 
 	existing, err := s.userRepo.GetByEmail(ctx, email)
+	if err != nil && !shared.IsNotFound(err) {
+		// A failed lookup is not "no such account".
+		return nil, fmt.Errorf("look up account: %w", err)
+	}
 	if err == nil && existing != nil {
 		u = existing
 		if err := s.admitExistingSAMLAccount(ctx, u, t, email, name, key); err != nil {
@@ -2048,11 +2052,11 @@ func (s *SSOService) completeFederatedLogin(ctx context.Context, t *tenantdom.Te
 			return nil, fmt.Errorf("%w: %v", shared.ErrValidation, cerr)
 		}
 		if cerr := s.userRepo.Create(ctx, newU); cerr != nil {
-			if retry, rerr := s.userRepo.GetByEmail(ctx, email); rerr == nil && retry != nil {
-				newU = retry
-			} else {
-				return nil, fmt.Errorf("create user: %w", cerr)
+			adopted, isNew, aerr := s.samlAccountMadeMeanwhile(ctx, t, email, name, key, cerr)
+			if aerr != nil {
+				return nil, aerr
 			}
+			newU, newUser = adopted, isNew
 		} else {
 			recordSignup(ctx, s.signups, signupevent.Event{Kind: signupevent.KindAccountCreated, Source: signupevent.SourceSSO,
 				Email: newU.Email(), TenantID: t.ID(), UserID: newU.ID()})
@@ -2097,6 +2101,42 @@ func (s *SSOService) completeFederatedLogin(ctx context.Context, t *tenantdom.Te
 	}
 
 	return s.federatedSessionResult(ctx, u, t, fed)
+}
+
+// samlAccountMadeMeanwhile resolves an account that appeared between the
+// lookup and the insert. Bound to this very identity, it is the same person's
+// other first sign-in: it goes on as a new account (isNew), unless the person
+// was removed from t. Any other account passes the checks of an account found
+// at once.
+func (s *SSOService) samlAccountMadeMeanwhile(ctx context.Context, t *tenantdom.Tenant, email, name string,
+	key useridentity.Key, createErr error) (u *userdom.User, isNew bool, err error) {
+	if key.Valid() {
+		found, _, lerr := s.accounts().lookup(ctx, key, "")
+		if lerr != nil {
+			return nil, false, fmt.Errorf("resolve federated identity: %w", lerr)
+		}
+		if found != nil {
+			if s.tenantMemberRepo == nil {
+				return found, true, nil
+			}
+			m, merr := s.tenantMemberRepo.GetMembership(ctx, found.ID(), t.ID())
+			if merr != nil && !shared.IsNotFound(merr) {
+				return nil, false, fmt.Errorf("look up membership: %w", merr)
+			}
+			if m != nil && m.IsOffboarded() {
+				return nil, false, ErrSSOFederatedNotMember
+			}
+			return found, m == nil, nil
+		}
+	}
+	other, gerr := s.userRepo.GetByEmail(ctx, email)
+	if gerr != nil || other == nil {
+		return nil, false, fmt.Errorf("create user: %w", createErr)
+	}
+	if err := s.admitExistingSAMLAccount(ctx, other, t, email, name, key); err != nil {
+		return nil, false, err
+	}
+	return other, false, nil
 }
 
 // admitExistingSAMLAccount lets t's SAML IdP sign in an existing account

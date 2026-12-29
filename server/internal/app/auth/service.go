@@ -21,6 +21,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
+	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -111,6 +112,9 @@ type AuthService struct {
 	presets ModulePresetApplier
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
+	// refused notes refused sign-ins that leave nothing on an account
+	// (refused_sign_in.go, optional).
+	refused refusedsignin.Recorder
 	// personalOrgs makes the personal organization at sign-up (optional).
 	personalOrgs *PersonalOrganizations
 	// orgGate refuses a token for a suspended organization
@@ -714,6 +718,7 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 			// login, preventing account enumeration via response timing.
 			_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
 			s.logRefusedSignIn(refusedUnknownAccount, nil)
+			recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
 			return nil, ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("failed to get user: %w", err)
@@ -727,6 +732,7 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 	if u.AuthProvider() != userdom.AuthProviderLocal || passwordHash == nil {
 		_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
 		s.logRefusedSignIn(refusedNoPassword, u)
+		recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
 		return nil, ErrInvalidCredentials
 	}
 	// A locked account gives the wrong-password answer to every password,
@@ -866,13 +872,13 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *Logi
 	// Reset failed login attempts on successful login
 	s.recordLoginSuccess(ctx, u)
 
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent)
+	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 }
 
 // completeLogin opens the session for an authenticated user (password, or
 // password plus second factor) and returns the global refresh token and the
 // user's memberships.
-func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string) (*LoginResult, error) {
+func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string, prepare func(*sessiondom.Session)) (*LoginResult, error) {
 	// Backstop for the second-factor steps: no session for a break-glass account.
 	if refuseBreakGlass(ctx, s.breakGlassGate, s.logger, u, "login_completion") {
 		return nil, ErrInvalidCredentials
@@ -970,6 +976,9 @@ func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddr
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
+	if prepare != nil {
+		prepare(sess)
+	}
 	if err := s.sessionRepo.Create(ctx, sess); err != nil {
 		return nil, fmt.Errorf("failed to save session: %w", err)
 	}
@@ -2020,6 +2029,9 @@ func (s *AuthService) VerifyEmail(ctx context.Context, token string) error {
 // ForgotPasswordInput represents the input for password reset request.
 type ForgotPasswordInput struct {
 	Email string `json:"email" validate:"required,email"`
+	// ByAdministrator: a platform administrator sends the link, so a refusal
+	// is not a try of the person.
+	ByAdministrator bool `json:"-"`
 }
 
 // ForgotPasswordResult represents the result of password reset request.
@@ -2030,11 +2042,19 @@ type ForgotPasswordResult struct {
 // ForgotPassword initiates a password reset.
 func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordInput) (*ForgotPasswordResult, error) {
 	email := strings.TrimSpace(strings.ToLower(input.Email))
+	// noLink notes why no link was made, for a person who asked: an
+	// administrator is told on the spot.
+	noLink := func(reason refusedsignin.Reason) {
+		if !input.ByAdministrator {
+			recordRefused(ctx, s.refused, email, reason)
+		}
+	}
 
 	u, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		if shared.IsNotFound(err) {
 			// Don't reveal if email exists
+			noLink(refusedsignin.ResetNoAccount)
 			return &ForgotPasswordResult{}, nil
 		}
 		return nil, fmt.Errorf("failed to get user: %w", err)
@@ -2042,6 +2062,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 
 	// Only allow password reset for local users
 	if u.AuthProvider() != userdom.AuthProviderLocal {
+		noLink(refusedsignin.ResetOtherSignIn)
 		return &ForgotPasswordResult{}, nil
 	}
 	// A mailbox on a domain whose verified owner lost it (lapsed or
@@ -2054,6 +2075,9 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 			if lerr != nil || lapsed {
 				s.logger.Warn("password reset by email refused: the email domain lost its verified owner",
 					"user_id", u.ID().String(), "lookup_failed", lerr != nil)
+				if lapsed {
+					noLink(refusedsignin.ResetDomainLapsed)
+				}
 				return &ForgotPasswordResult{}, nil //nolint:nilerr // fail closed, same answer as an unknown address
 			}
 		}
@@ -2066,6 +2090,9 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 	if managed, merr := s.passwordManagedBySSO(ctx, u); merr != nil || managed {
 		s.logger.Warn("password reset by email refused: the account signs in through its organization's single sign-on",
 			"user_id", u.ID().String(), "lookup_failed", merr != nil)
+		if managed {
+			noLink(refusedsignin.ResetOtherSignIn)
+		}
 		return &ForgotPasswordResult{}, nil //nolint:nilerr // fail closed, same answer as an unknown address
 	}
 

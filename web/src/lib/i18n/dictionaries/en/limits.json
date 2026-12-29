@@ -30,7 +30,7 @@
   "limits.console.org.editAria": "Set the {limit} limit",
   "limits.console.org.emptyHint": "Leave empty for no limit.",
   "limits.console.org.emptyHintDefault": "Leave empty for the default of {value}.",
-  "limits.console.org.needsOps": "Changing a limit needs an operations admin.",
+  "limits.console.org.needsOps": "Changing a limit needs a role that includes it. Elevate first.",
   "limits.console.org.remove": "Remove the limit",
   "limits.console.org.removeAria": "Remove the {limit} limit",
   "limits.console.org.removeDesc": "The organization is no longer limited by it, unless the service operator set one.",

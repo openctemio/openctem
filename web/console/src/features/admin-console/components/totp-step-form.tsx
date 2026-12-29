@@ -3,15 +3,18 @@
 import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { TOTP_CODE_LENGTH, VerificationCodeInput } from '@/components/security'
+import {
+  AuthenticatorSetup,
+  TOTP_CODE_LENGTH,
+  VerificationCodeInput,
+  wrongSetupCodeText,
+} from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
 import { adminVerifyMFA } from '../api/use-admin-session'
 import { AdminApiError, WEBAUTHN_REQUIRED } from '@console/lib/admin-api/client'
 import type { Translate } from '@/lib/api/error-message'
 import { tooManyAttemptsText } from '@/lib/api/too-many-attempts'
-import { TotpQrCode } from './totp-qr-code'
 import type { AdminIdentity } from '../types'
-import { BreakText } from '@/features/shared/components/break-text'
 
 export interface TotpStep {
   status: 'mfa_required' | 'mfa_enrollment_required'
@@ -80,12 +83,17 @@ export function TotpStepForm({
         onWebAuthnRequired()
         return
       }
+      // Two codes were asked for: the refusal does not say which one was wrong.
+      const wrongFirstCode =
+        enrolling && !askAccountCode && err instanceof AdminApiError && err.status === 401
       setError(
-        adminErrorMessage(
-          err,
-          t('admin.login.invalidCode', 'Invalid or expired verification code'),
-          t
-        )
+        wrongFirstCode
+          ? wrongSetupCodeText(t, step.otpauth_uri)
+          : adminErrorMessage(
+              err,
+              t('admin.login.invalidCode', 'Invalid or expired verification code'),
+              t
+            )
       )
       setCode('')
       setAccountCode('')
@@ -114,19 +122,7 @@ export function TotpStepForm({
             </li>
             <li>{t('admin.login.enrollStep3', 'Enter the 6-digit code it shows.')}</li>
           </ol>
-          <div className="flex justify-center">
-            <TotpQrCode uri={step.otpauth_uri} />
-          </div>
-          {step.secret && (
-            <div className="space-y-1 text-center">
-              <p className="text-xs text-muted-foreground">
-                {t('admin.login.setupKey', 'Setup key')}
-              </p>
-              <code className="block rounded bg-muted px-2 py-1 text-body tracking-wider [overflow-wrap:anywhere] select-all">
-                <BreakText>{step.secret.match(/.{1,4}/g)?.join(' ')}</BreakText>
-              </code>
-            </div>
-          )}
+          <AuthenticatorSetup uri={step.otpauth_uri} secret={step.secret} />
         </div>
       )}
       {askAccountCode && (

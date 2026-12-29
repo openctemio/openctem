@@ -73,6 +73,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `30-findings-triage-and-views.spec.ts` | Triage button opens triage mode, always-on Priority, columns in the URL |
 | `31-finding-drawer-evidence.spec.ts` | Finding drawer: request and response of the newest detection, match marked, secrets masked |
 | `31-page-rhythm.spec.ts` | Page block gaps are the spacing tokens; metric strip rules |
+| `read-error-is-not-empty-*.spec.ts` | Every page and tab with every read answering 500: no empty state, no tick, no 0 |
 | `32-assets-filters.spec.ts` | Asset Add filter, chips, no eager tag or business-unit load |
 | `32-assets-view-switcher.spec.ts` | List and category switcher on /assets stays at the far right of the title row |
 | `33-ticketing-connection-errors.spec.ts` | A failed ticketing connection is worded from its code, offers the fix, shows no id |
@@ -143,7 +144,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `57-header-right-group.spec.ts` | Top bar, right group: order, size and contrast of its controls |
 | `57-invitation-accept.spec.ts` | Accept lands in the joined organization (own one, none, 390px); accepted link offers Open |
 | `58-phone-bar.spec.ts` | Phone bar and drawer: sizes, order and contrast |
-| `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained (known failures in `sign-in-journeys.known-failures.txt`) |
+| `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained; an authenticator setup keeps its QR code (known failures in `sign-in-journeys.known-failures.txt`) |
 | `sign-in-keeps-typing.spec.ts` | A refused sign-in keeps the focus and selects the password: typing on loses no letter, Enter pressed three times sends one request |
 | `59-table-sticky-header.spec.ts` | Every shared table keeps its column header in view |
 | `60-popup-edge-gutter.spec.ts` | /findings popups at 375-1440px: 16px gutter, by trigger; header More = sheet below 768px |
@@ -159,6 +160,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `63-findings-phone-cards.spec.ts` | Findings on a phone: card order and "Show 25 more" |
 | `64-findings-masked-rows.spec.ts` | A findings row and a phone card never show a secret or an e-mail address in clear |
 | `66-first-sign-in.spec.ts` | First Google sign-in (fake provider): closed sign-up, invitation, member, 2FA organization, password 2FA |
+| `67-organization-sign-in.spec.ts` | Sign-in through the organization's own provider (Google stand-in): first and later, return page, older session, signing in again, several organizations |
 | `66-phone-card-bounds.spec.ts` | Phone cards stay compact whatever the data holds |
 | `72-attack-surface-page-changes.spec.ts` | Page changes: change list, diff sheet with hostile text, watches; desktop and phone |
 | `72-paths-node-lists-count.spec.ts` | Web tab path tree: a node that counts open findings lists them |

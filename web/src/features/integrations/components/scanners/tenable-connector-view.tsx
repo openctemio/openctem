@@ -25,7 +25,7 @@ import {
 } from '@/features/integrations/api/use-integrations-api'
 import { isTenableSCConnector, readConnectorSettings } from '@/features/integrations/lib/tenable-sc'
 import type { Integration } from '@/features/integrations/types/integration.types'
-import { EmptyState, PageHeader, PageStack } from '@/features/shared'
+import { EmptyState, ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { useAllSensors } from '@/lib/api/sensor-hooks'
 import { Can, Permission } from '@/lib/permissions'
 import { PausedScannerCard } from './scanner-imports-view'
@@ -43,6 +43,7 @@ export function TenableConnectorView() {
   const [importOpen, setImportOpen] = useState(false)
   const {
     data,
+    error,
     isLoading,
     mutate: reload,
   } = useIntegrationsApi({ category: 'security', per_page: 50 })
@@ -130,7 +131,13 @@ export function TenableConnectorView() {
             </h2>
             <Badge variant="outline">{t('tenableSc.beta', 'Beta')}</Badge>
           </div>
-          {connectors.length === 0 ? (
+          {error && !data ? (
+            <ErrorState
+              title={t('tenableSc.view.errorTitle', 'the connectors')}
+              error={error}
+              onRetry={() => void reload()}
+            />
+          ) : connectors.length === 0 ? (
             <EmptyState
               icon={ShieldCheck}
               title={t('tenableSc.view.emptyTitle', 'No Tenable.sc connector')}

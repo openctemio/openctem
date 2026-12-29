@@ -724,6 +724,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.SavedView != nil {
 			mcpHandler.SetSavedViews(svc.SavedView)
 		}
+		mcpHandler.SetReads(newMCPReads(svc, repos))
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that
@@ -1082,6 +1083,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			postgres.NewPlatformUserDirectory(deps.DB).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),
 			log).WithAudit(repos.AdminAuditLog).WithApprovals(adminApprovals).
+			WithRefusedSignIns(svc.RefusedSignIns).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithLinkBase(cfg.SMTP.BaseURL),
 		AdminOperations:         newAdminOperationsHandler(deps, cfg, log),

@@ -298,8 +298,10 @@ type Repository interface {
 	CountByUser(ctx context.Context, tenantID, userID shared.ID) (int, error)
 	// Create persists a new dashboard of either kind.
 	Create(ctx context.Context, d *Dashboard) error
-	// Update writes name, description, columns and layout (either kind).
-	Update(ctx context.Context, d *Dashboard) error
+	// Update writes name, description, columns and layout (either kind). With
+	// expected (a Revision), a row whose content is another one is left alone
+	// and the call answers ErrChanged; empty writes over whatever is stored.
+	Update(ctx context.Context, d *Dashboard, expected string) error
 	Delete(ctx context.Context, tenantID, userID, id shared.ID) error
 	// AddFlowPanel writes d's layout and sets flow_panel_at = now in one
 	// UPDATE guarded by flow_panel_at IS NULL (either kind, by d.Kind()).

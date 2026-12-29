@@ -157,6 +157,7 @@
   "errors.auth.MFA_IDP_EVIDENCE_REQUIRED": "This organization requires your identity provider to confirm a second factor. Sign in again through your identity provider with multi-factor authentication.",
   "errors.auth.MFA_NOT_ENABLED": "Two-factor authentication is not on for this account.",
   "errors.auth.MFA_NOT_SUPPORTED": "Two-factor authentication for this account is managed by your identity provider.",
+  "errors.auth.MFA_NO_OWN_SIGN_IN": "This organization asks for two-factor authentication. Your sign-in did not confirm it, and your account has no password to set it up with. An administrator of the organization can help you.",
   "errors.auth.MFA_NO_PENDING_SETUP": "Start the two-factor setup first.",
   "errors.auth.MFA_UNAVAILABLE": "Two-factor authentication is not available on this server.",
   "errors.auth.OAUTH_ACCOUNT_EXISTS": "An account with this email already exists. Sign in with your password or the way you signed in before, and we will ask you to confirm linking this provider.",

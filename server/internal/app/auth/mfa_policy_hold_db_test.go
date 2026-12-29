@@ -110,7 +110,7 @@ func TestMFAPolicyHold_DB(t *testing.T) {
 	}
 	enroll := func(t *testing.T, u *userdom.User) (string, []string) {
 		t.Helper()
-		setup, err := svc.BeginMFASetup(ctx, u.ID().String())
+		setup, err := svc.BeginMFASetup(ctx, u.ID().String(), "")
 		if err != nil {
 			t.Fatalf("setup: %v", err)
 		}
@@ -208,7 +208,7 @@ func TestMFAPolicyHold_DB(t *testing.T) {
 		joinOrg(t, u, "Strict Org", true)
 		oldSecret, oldCodes := enroll(t, u)
 		cur, other := signIn(t, u), signIn(t, u)
-		ns, err := svc.BeginMFAReplacement(ctx, u.ID().String(), pw, oldCodes[0])
+		ns, err := svc.BeginMFAReplacement(ctx, u.ID().String(), pw, oldCodes[0], "")
 		if err != nil {
 			t.Fatalf("begin: %v", err)
 		}

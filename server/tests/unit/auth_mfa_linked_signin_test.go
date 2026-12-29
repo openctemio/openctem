@@ -84,7 +84,7 @@ func TestSocialAccount_EnrollsAndEntersTwoFactorOrganization(t *testing.T) {
 	if err != nil || c == nil || c.Purpose != mfa.PurposeEnroll {
 		t.Fatalf("want an enrollment challenge, got %+v %v", c, err)
 	}
-	setup, err := h.svc.BeginMFAEnrollmentFromChallenge(ctx, c.Token)
+	setup, err := h.svc.BeginMFAEnrollmentFromChallenge(ctx, c.Token, "")
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}

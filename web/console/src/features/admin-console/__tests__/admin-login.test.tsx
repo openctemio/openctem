@@ -92,6 +92,25 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     expect(screen.getByText('ABCD EFGH IJKL MNOP')).toBeInTheDocument()
   })
 
+  it('after a wrong first code, says which entry of the app to use', async () => {
+    stubLocation('')
+    signIn.mockResolvedValueOnce({
+      status: 'mfa_enrollment_required',
+      otpauth_uri: 'otpauth://totp/OpenCTEM%20Admin:ops@example.com?secret=ABCDEFGH',
+      secret: 'ABCDEFGHIJKLMNOP',
+    })
+    verify.mockRejectedValueOnce(new AdminApiError('Invalid or expired verification code', 401))
+    const user = await signInWith('ops@example.com', 'Secret-pass-1')
+    expect(await screen.findByRole('link', { name: 'Open in authenticator app' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^otpauth:/)
+    )
+    await user.type(screen.getByLabelText('Code from your authenticator app'), '000000')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'If your app has two entries for "OpenCTEM Admin: ops@example.com", use the newest one'
+    )
+  })
+
   it('one answer for a wrong password, and the password is cleared', async () => {
     const nav = stubLocation('')
     signIn.mockRejectedValueOnce(new AdminApiError('Wrong email or password', 401))
