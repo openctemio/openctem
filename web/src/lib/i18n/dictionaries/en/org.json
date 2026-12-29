@@ -1073,7 +1073,7 @@
   "org.systemRoleDescription.admin": "Administrative access to most resources",
   "org.systemRoleDescription.fix_lead": "A fixer who also assigns findings and plans remediation tasks",
   "org.systemRoleDescription.fixer": "Fixes findings assigned to them or on assets they or their team own",
-  "org.systemRoleDescription.member": "Standard member with read/write access to assigned resources",
+  "org.systemRoleDescription.member": "Standard member with read/write access to assigned resources. Cannot set the business unit of an asset group.",
   "org.systemRoleDescription.owner": "Full access to everything including team management",
   "org.systemRoleDescription.viewer": "Read-only access to assigned resources",
   "org.teamAccess.allAssets": "All assets",

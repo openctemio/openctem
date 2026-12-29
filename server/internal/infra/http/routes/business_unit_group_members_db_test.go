@@ -279,14 +279,14 @@ func (f *unitFixture) linkedUnit(group string) string {
 	return unit
 }
 
-// saveGroup sends a group write as the person, who holds the permission to
-// change groups: what stops them is their data scope alone.
+// saveGroup sends a group write as the person, who holds the permissions to
+// change groups and their unit: what stops them is their data scope alone.
 func (f *unitFixture) saveGroup(user shared.ID, admin bool, method, path string, body map[string]any) (int, string) {
 	f.t.Helper()
 	if admin {
 		return f.do(user, true, method, path, body)
 	}
-	return f.doWithPerms(user, append(append([]string(nil), dsMemberPerms...), permission.AssetGroupsWrite.String()), method, path, body)
+	return f.doWithPerms(user, append(append([]string(nil), dsMemberPerms...), permission.AssetGroupsWrite.String(), permission.PriorityRulesWrite.String()), method, path, body)
 }
 
 func (f *unitFixture) createGroup(user shared.ID, admin bool, name, unit string, assets ...shared.ID) string {
@@ -436,5 +436,122 @@ func TestBusinessUnitParentNotOpenedByFillingAChild(t *testing.T) {
 	f.exec(`UPDATE business_units SET parent_id = $2 WHERE id = $1`, child.String(), f.viaA.String())
 	if status, body := add(child); status >= 300 {
 		t.Errorf("fill an empty unit below a visible one = %d (%.200s)", status, body)
+	}
+}
+
+// groupEditor holds what edits and deletes groups, without the permission for
+// priority inputs.
+var groupEditor = []string{ //nolint:gochecknoglobals // test fixture
+	permission.AssetGroupsRead.String(), permission.AssetGroupsWrite.String(), permission.AssetGroupsDelete.String(), permission.AssetsRead.String(), permission.AssetsWrite.String(),
+}
+
+// The link of a group to a unit sets the criticality of its assets, so every
+// way it can appear, change or go needs the permission that adds an asset to a
+// unit. The rest of the group saves without it.
+func TestGroupUnitNeedsPriorityPermission(t *testing.T) {
+	f := newUnitFixture(t)
+	const groups = "/api/v1/asset-groups"
+	call := func(perms []string, method, path string, body map[string]any) (int, string) {
+		return f.doWithPerms(f.memberFull, perms, method, path, body)
+	}
+	status := func(what string, want, got int, body string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s = %d (%.250s), want %d", what, got, body, want)
+		}
+	}
+	linked := f.createGroup(f.owner, true, "linked", "grp-viaA")
+	free := f.createGroup(f.owner, true, "free", "")
+	other := f.createGroup(f.owner, true, "names no unit yet", "Later")
+	at := func(what, group, want string) {
+		t.Helper()
+		if got := f.linkedUnit(group); got != want {
+			t.Errorf("%s: the link is %q, want %q", what, got, want)
+		}
+	}
+	at("before", linked, f.viaA.String())
+
+	s, b := call(groupEditor, http.MethodPost, groups, map[string]any{"name": "new", "environment": "production", "criticality": "high", "business_unit": "GRP-viaA"})
+	status("create with a unit", http.StatusForbidden, s, b)
+	for what, unit := range map[string]string{"change": "grp-viaB", "clear": "", "to a name of no unit": "nothing"} {
+		s, b = call(groupEditor, http.MethodPut, groups+"/"+linked, map[string]any{"business_unit": unit, "description": "refused"})
+		status(what, http.StatusForbidden, s, b)
+	}
+	s, b = call(groupEditor, http.MethodPut, groups+"/"+free, map[string]any{"business_unit": "grp-viaA"})
+	status("set", http.StatusForbidden, s, b)
+	at("set refused", free, "")
+	var created int
+	if err := f.db.QueryRowContext(t.Context(), `SELECT count(*) FROM asset_groups WHERE tenant_id = $1 AND name = 'new'`, f.tenant.String()).Scan(&created); err != nil || created != 0 {
+		t.Errorf("a refused create left %d groups (%v)", created, err)
+	}
+	s, b = call(groupEditor, http.MethodDelete, groups+"/"+linked, nil)
+	status("delete", http.StatusForbidden, s, b)
+	if s, b = call(groupEditor, http.MethodDelete, groups+"/bulk", map[string]any{"group_ids": []string{linked}}); !strings.Contains(b, `"failed":1`) {
+		t.Errorf("a linked group is deleted in bulk: %d %s", s, b)
+	}
+	at("refused", linked, f.viaA.String())
+	if s, b = f.do(f.owner, true, http.MethodGet, groups+"/"+linked, nil); strings.Contains(b, "refused") {
+		t.Errorf("part of a refused edit is stored: %d %s", s, b)
+	}
+
+	// The rest saves, the unit sent back as it is; a label never becomes a
+	// link by the way.
+	s, b = call(groupEditor, http.MethodPut, groups+"/"+linked, map[string]any{"business_unit": "grp-viaA", "description": "kept"})
+	status("another field", http.StatusOK, s, b)
+	at("another field", linked, f.viaA.String())
+	if s, b = call(groupEditor, http.MethodPatch, groups+"/bulk", map[string]any{"group_ids": []string{linked, free}, "environment": "staging"}); s != http.StatusOK || !strings.Contains(b, `"failed":0`) {
+		t.Errorf("a bulk change of another field = %d (%.250s), want both groups changed", s, b)
+	}
+	at("a bulk change", linked, f.viaA.String())
+	f.exec(`INSERT INTO business_units (id, tenant_id, name) VALUES ($1, $2, 'Later')`, shared.NewID().String(), f.tenant.String())
+	s, b = call(groupEditor, http.MethodPut, groups+"/"+other, map[string]any{"description": "x"})
+	status("a label that became a unit", http.StatusOK, s, b)
+	at("a label that became a unit", other, "")
+	s, b = call(groupEditor, http.MethodPost, groups+"/"+linked+"/assets", map[string]any{"asset_ids": []string{f.assetA.String()}})
+	status("add an asset to a linked group", http.StatusOK, s, b)
+	s, b = call(groupEditor, http.MethodPost, groups, map[string]any{"name": "plain", "environment": "production", "criticality": "high"})
+	status("create without a unit", http.StatusCreated, s, b)
+	s, b = call(groupEditor, http.MethodDelete, groups+"/"+free, nil)
+	status("delete a group without a unit", http.StatusNoContent, s, b)
+
+	// With the permission all of it works.
+	both := append(append([]string(nil), groupEditor...), permission.PriorityRulesWrite.String())
+	s, b = call(both, http.MethodPut, groups+"/"+linked, map[string]any{"business_unit": "grp-viaB"})
+	status("change with the permission", http.StatusOK, s, b)
+	at("change with the permission", linked, f.viaB.String())
+	s, b = call(both, http.MethodDelete, groups+"/"+linked, nil)
+	status("delete with the permission", http.StatusNoContent, s, b)
+}
+
+// A person without the permission learns nothing about a unit they cannot see.
+func TestGroupUnitPermissionHidesUnits(t *testing.T) {
+	f := newUnitFixture(t)
+	const groups = "/api/v1/asset-groups"
+	call := func(method, path string, body map[string]any) int {
+		s, _ := f.doWithPerms(f.memberA, groupEditor, method, path, body)
+		return s
+	}
+	hidden := f.createGroup(f.owner, true, "empty of a hidden unit", "grp-viaB")
+	unlinked := f.createGroup(f.owner, true, "empty of no unit", "none")
+	for what, body := range map[string]map[string]any{
+		"another field":    {"description": "x"},
+		"a hidden name":    {"business_unit": "grp-viaB"},
+		"an unknown name":  {"business_unit": "nobody"},
+		"clear the label":  {"business_unit": ""},
+		"the hidden again": {"business_unit": "GRP-VIAB"},
+	} {
+		a, b := call(http.MethodPut, groups+"/"+hidden, body), call(http.MethodPut, groups+"/"+unlinked, body)
+		if a != b || a != http.StatusOK {
+			t.Errorf("%s: %d for a group of a hidden unit, %d for one of no unit, want 200 for both", what, a, b)
+		}
+	}
+	if got := f.linkedUnit(hidden); got != f.viaB.String() {
+		t.Errorf("the hidden link is %q, want it unchanged", got)
+	}
+	if got := f.linkedUnit(unlinked); got != "" {
+		t.Errorf("typing a hidden name made a link to %s", got)
+	}
+	if a, b := call(http.MethodDelete, groups+"/"+hidden, nil), call(http.MethodDelete, groups+"/"+unlinked, nil); a != b {
+		t.Errorf("deleting tells them apart: %d and %d", a, b)
 	}
 }
