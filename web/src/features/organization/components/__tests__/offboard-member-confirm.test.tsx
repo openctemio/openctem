@@ -50,7 +50,7 @@ describe('OffboardMemberDialog', () => {
         onOffboarded={vi.fn()}
       />
     )
-    const button = screen.getByRole('button', { name: 'Offboard Lan Tran' })
+    const button = screen.getByRole('button', { name: 'Remove Lan Tran' })
     expect(button).toBeDisabled()
     await user.type(screen.getByLabelText(/Type Lan Tran to confirm/), 'Lan Tran')
     expect(button).toBeEnabled()

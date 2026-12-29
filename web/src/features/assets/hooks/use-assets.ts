@@ -7,6 +7,7 @@ import useSWR from 'swr'
 import { get, post, put, del } from '@/lib/api/client'
 import { endpoints } from '@/lib/api/endpoints'
 import { fetchAdvancedAssets } from '../api/advanced-fetch'
+import { IncompleteReadError } from '@/lib/api/incomplete-read'
 import { primeView, type ViewResponse } from '@/lib/api/view-prime'
 import { isCoverageCause, type CoverageCause } from '../lib/coverage-cause'
 import { isInventoryHealthGap, type InventoryHealthGap } from '../lib/inventory-health'
@@ -53,6 +54,8 @@ interface BackendListResponse<T> {
   }
   /** More than 10,000 match: `total` is then 10,000. */
   total_capped?: boolean
+  /** Where the next page starts, when the list was asked with `cursor`; absent on the last. */
+  next_cursor?: string
   /** With out_of_scope=only: how many assets each reason hides. */
   out_of_scope_reasons?: Record<string, number>
 }
@@ -678,41 +681,83 @@ function fetchAssetPage(url: string): Promise<BackendListResponse<BackendAsset>>
     : get<BackendListResponse<BackendAsset>>(url)
 }
 
+/** The most assets one walk reads. */
+export const ALL_ASSETS_LIMIT = 50_000
+/** The API's largest page. */
+const WALK_PAGE_SIZE = 100
+
+export interface AssetWalk {
+  assets: Asset[]
+  /** The walk stopped at its limit: more assets match. */
+  limited: boolean
+}
+
+function assetPageUrl(params: Record<string, string>): string {
+  return `/api/v1/assets?${new URLSearchParams(params).toString()}`
+}
+
 /**
- * Fetch EVERY asset matching the given filters by walking all pages. Used by
- * "Export" so the CSV covers the whole filtered dataset, not just the page
- * currently rendered in the table. Any page/pageSize on the passed filters is
- * ignored; it pages at per_page=100 (the API maximum) with a hard cap to avoid
- * a runaway loop.
+ * Every asset the filters match, newest first, for a file that must hold them
+ * all. It follows the API's cursor to the end: page numbers and totals stop at
+ * 10,000. The cursor goes by id, which never changes, so an asset added,
+ * deleted or seen again meanwhile neither repeats nor drops another one. Page,
+ * page size and sort of the filters are ignored. A page that fails ends the
+ * walk with an IncompleteReadError.
  */
 export async function fetchAllAssets(
   filters?: AssetSearchFilters,
-  onTruncated?: (loaded: number, cap: number) => void
-): Promise<Asset[]> {
-  const perPage = 100
-  const maxPages = 500 // hard safety cap (≈50k assets)
-  const all: Asset[] = []
-  let page = 1
-  let hasMore = true
-
-  while (hasMore && page <= maxPages) {
-    const params = buildAssetQueryParams({ ...filters, page, pageSize: perPage })
-    const queryString =
-      Object.keys(params).length > 0 ? '?' + new URLSearchParams(params).toString() : ''
-    const resp = await fetchAssetPage(`/api/v1/assets${queryString}`)
-    for (const a of resp.data ?? []) {
-      all.push(transformAsset(a))
+  limit = ALL_ASSETS_LIMIT
+): Promise<AssetWalk> {
+  const params = buildAssetQueryParams({ ...filters, pageSize: WALK_PAGE_SIZE, sort: '-id' })
+  delete params.page
+  const assets: Asset[] = []
+  let total = 0
+  let totalCapped = false
+  let cursor: string | undefined = ''
+  while (cursor !== undefined) {
+    let resp: BackendListResponse<BackendAsset>
+    try {
+      resp = await fetchAssetPage(assetPageUrl({ ...params, cursor }))
+    } catch (cause) {
+      if (assets.length === 0) throw cause
+      throw new IncompleteReadError(assets.length, total, totalCapped, { cause })
     }
-    hasMore = page < (resp.total_pages || 1)
-    page++
+    const rows = resp.data ?? []
+    // Rows past the limit, not only a next page, prove that something is left out.
+    if (assets.length + rows.length > limit) {
+      assets.push(...rows.slice(0, limit - assets.length).map(transformAsset))
+      return { assets, limited: true }
+    }
+    assets.push(...rows.map(transformAsset))
+    total = resp.total ?? 0
+    totalCapped = resp.total_capped === true
+    cursor = resp.next_cursor || undefined
   }
+  return { assets, limited: false }
+}
 
-  // Stopped at the cap with pages still remaining → the export is incomplete.
-  if (hasMore) {
-    onTruncated?.(all.length, maxPages * perPage)
+/**
+ * The first `max` assets in the list's own order, and how many match. For a
+ * selection with a limit, not for an export; `max` is at most 10,000.
+ */
+export async function fetchFirstAssets(
+  filters: AssetSearchFilters,
+  max: number
+): Promise<{ assets: Asset[]; total: number; totalCapped: boolean }> {
+  const assets: Asset[] = []
+  for (let page = 1; ; page++) {
+    const resp = await fetchAssetPage(
+      assetPageUrl(buildAssetQueryParams({ ...filters, page, pageSize: WALK_PAGE_SIZE }))
+    )
+    assets.push(...(resp.data ?? []).map(transformAsset))
+    if (assets.length >= max || page >= (resp.total_pages || 1)) {
+      return {
+        assets: assets.slice(0, max),
+        total: resp.total,
+        totalCapped: resp.total_capped === true,
+      }
+    }
   }
-
-  return all
 }
 
 /**

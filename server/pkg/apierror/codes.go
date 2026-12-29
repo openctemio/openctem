@@ -94,6 +94,7 @@ var registry = map[Code]Spec{
 	CodeTeamPrivilegedOwnerOnly:   {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
 	CodeTeamExternalFullData:      {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
 	CodeTeamSelfJoin:              {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
+	CodeTeamRulesUnfinished:       {http.StatusServiceUnavailable, "The rules are saved, but who can see which assets may not match them yet. Try again, or wait up to 30 minutes."},
 	CodeDiscoveryFullDataRequired: {http.StatusForbidden, "Discovery management needs access to all of the organization's assets."},
 	CodeDiscoveryLoopOff:          {http.StatusConflict, "Automatic coverage does not run on this server. Ask the instance administrator."},
 	CodeDiscoveryCoverageOff:      {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
@@ -181,6 +182,9 @@ const (
 	// CodeTeamExternalFullData: an outside member would get full data access
 	// through a team.
 	CodeTeamExternalFullData Code = "TEAM_EXTERNAL_FULL_DATA"
+	// CodeTeamRulesUnfinished: a team's rules were changed or run by hand, and not all
+	// of them could be applied.
+	CodeTeamRulesUnfinished Code = "TEAM_RULES_UNFINISHED"
 	// CodeTeamSelfJoin: someone added themselves to a team that carries roles.
 	CodeTeamSelfJoin Code = "TEAM_SELF_JOIN"
 	// Discovery management (attack surface): the caller is not unrestricted,

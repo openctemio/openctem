@@ -63,4 +63,17 @@ describe('fetchAllPages', () => {
     await fetchAllPages<{ id: string }>((page) => `/x?p=${page}`, { onTruncated })
     expect(onTruncated).not.toHaveBeenCalled()
   })
+
+  it('returns nothing when a later page fails, and says how far it came', async () => {
+    ;(get as Mock).mockImplementation(async (url: string) => {
+      if (url.includes('p=2')) throw new Error('boom')
+      return { data: [{ id: 'a' }, { id: 'b' }], total_pages: 3, total: 6 }
+    })
+    await expect(fetchAllPages<{ id: string }>((page) => `/x?p=${page}`)).rejects.toMatchObject({
+      name: 'IncompleteReadError',
+      loaded: 2,
+      total: 6,
+      totalCapped: false,
+    })
+  })
 })
