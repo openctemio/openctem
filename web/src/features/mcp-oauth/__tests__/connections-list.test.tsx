@@ -184,6 +184,18 @@ describe('ConnectionsList', () => {
     expect(onAskFirst).toHaveBeenLastCalledWith('g1', false)
   })
 
+  it("shows the person's own answer, whatever the scopes would do", () => {
+    const { unmount } = mine({ ...comments, asks_first: true }, { onAskFirst: vi.fn() })
+    expect(screen.getByRole('switch')).toBeChecked()
+    unmount()
+    mine(
+      { ...conn, scopes: ['mcp:findings.comment'], asks_first: false },
+      { onAskFirst: vi.fn() }
+    )
+    expect(screen.getByRole('switch')).not.toBeChecked()
+    expect(screen.queryByText(/confirmed by you/)).toBeNull()
+  })
+
   it('has nothing to switch where the organization asks or the application only reads', () => {
     const onAskFirst = vi.fn()
     const { unmount } = mine(comments, { onAskFirst, organizationComments: 'ask' })

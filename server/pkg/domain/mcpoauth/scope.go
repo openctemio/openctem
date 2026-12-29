@@ -35,8 +35,9 @@ const (
 	// before it existed reads nothing more until its person allows it.
 	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
-	// (findings:comment, never findings:severity or findings:write). Every
-	// call still needs the person's confirmation in the web UI (RFC-062 §10).
+	// (findings:comment, never findings:severity or findings:write). Each
+	// one asks the person first unless the connection runs at once
+	// (Grant.AsksFirst), so the title does not promise it.
 	// Never offered up front: only through an insufficient_scope challenge,
 	// and only when the organization allows it.
 	ScopeFindingsComment Scope = "mcp:findings.comment"
@@ -112,7 +113,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopeFindingsComment: {
 		perms: []permission.Permission{permission.FindingsComment},
-		title: "Add comments to findings, each one confirmed by you in the platform",
+		title: "Add comments to findings",
 		write: true,
 	},
 	ScopeFindingsPropose: {

@@ -29,7 +29,7 @@ export function normalizePublisherHost(input: string): string | null {
   return h
 }
 
-/** The comment-adding scope: a write scope, confirmed per call by the person. */
+/** The comment-adding scope: each comment asks its person first, unless runsCommentsAtOnce. */
 export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
@@ -45,6 +45,16 @@ export const MCP_WRITE_SCOPE = 'mcp:write'
 
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
+
+/** Comments ask first until the person allows one of the two scopes that work without asking. */
+export const runsCommentsAtOnce = (allowed: string[]) =>
+  allowed.includes(MCP_WORK_SCOPE) || allowed.includes(MCP_WRITE_SCOPE)
+
+/** Requests and drafts never ask their person: somebody else decides them. */
+export const runsChangesAtOnce = (allowed: string[]) =>
+  runsCommentsAtOnce(allowed) ||
+  allowed.includes(MCP_PROPOSE_SCOPE) ||
+  allowed.includes(MCP_PENTEST_DRAFT_SCOPE)
 
 /**
  * Words for MCP scopes, application identities and policy refusals, in the
@@ -147,10 +157,7 @@ export function useMcpLabels() {
         case MCP_READ_SCOPE:
           return t('mcp.scope.read.title', 'Read what you may read yourself')
         case MCP_COMMENT_SCOPE:
-          return t(
-            'mcp.scope.comment.title',
-            'Add comments to findings, each one confirmed by you in {product}'
-          )
+          return t('mcp.scope.comment.title', 'Add comments to findings')
         case MCP_PROPOSE_SCOPE:
           return t(
             'mcp.scope.propose.title',
@@ -242,5 +249,17 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopePart, scopeTitle, scopeLimits, clientKind, blockedMessage }
+  /** What a scope allows on a connection that is allowed these scopes. */
+  const scopeTitleAmong = useCallback(
+    (scope: string, allowed: string[], fallback?: string): string =>
+      scope === MCP_COMMENT_SCOPE && !runsCommentsAtOnce(allowed)
+        ? t(
+            'mcp.scope.comment.eachConfirmed',
+            'Add comments to findings, each one confirmed by you in {product}'
+          )
+        : scopeTitle(scope, fallback),
+    [t, scopeTitle]
+  )
+
+  return { scopeShort, scopePart, scopeTitle, scopeTitleAmong, scopeLimits, clientKind, blockedMessage }
 }
