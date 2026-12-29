@@ -564,6 +564,7 @@
   "admin.auditAction.organization.purge": "Đã xóa vĩnh viễn tổ chức",
   "admin.auditAction.organization.purge_requested": "Đã yêu cầu xóa vĩnh viễn tổ chức",
   "admin.auditAction.organization.purged": "Đã xóa vĩnh viễn tổ chức",
+  "admin.auditAction.organization.recover_owner": "Đã khôi phục chủ sở hữu, có người thứ hai duyệt",
   "admin.auditAction.organization.saml_delete": "Đã gỡ kết nối SAML",
   "admin.auditAction.organization.saml_metadata_import": "Đã nhập siêu dữ liệu SAML",
   "admin.auditAction.organization.saml_test": "Đã kiểm tra kết nối SAML",

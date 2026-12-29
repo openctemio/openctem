@@ -564,6 +564,7 @@
   "admin.auditAction.organization.purge": "Organization purged",
   "admin.auditAction.organization.purge_requested": "Permanent deletion of the organization requested",
   "admin.auditAction.organization.purged": "Organization permanently deleted",
+  "admin.auditAction.organization.recover_owner": "Owner recovered with a second approval",
   "admin.auditAction.organization.saml_delete": "SAML connection removed",
   "admin.auditAction.organization.saml_metadata_import": "SAML metadata imported",
   "admin.auditAction.organization.saml_test": "SAML connection tested",
