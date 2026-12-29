@@ -6,6 +6,7 @@ import MCPSettingsPage from '../page'
 const mockCreate = vi.fn()
 let perms = new Set<string>()
 let role = 'member'
+const ADMIN_AI = ['ai_settings:read', 'ai_connections:manage']
 let mcpEnabled = true
 const setParams = (search: string) =>
   window.history.replaceState(null, '', `/settings/mcp${search}`)
@@ -22,8 +23,8 @@ vi.mock('@/lib/clipboard', () => ({ copyToClipboard: vi.fn(async () => true) }))
 vi.mock('@/lib/permissions', () => ({
   Permission: {
     ApiKeysWrite: 'integrations:api_keys:write',
-    SettingsRead: 'settings:read',
-    SettingsWrite: 'settings:write',
+    AISettingsRead: 'ai_settings:read',
+    AIConnectionsManage: 'ai_connections:manage',
   },
   useHasPermission: (p: string) => perms.has(p),
   useCanMutate: () => perms.has('settings:write'),
@@ -83,7 +84,7 @@ describe('Outside AI apps (MCP) settings page', () => {
   // server refuses every request, instead of reading as ready to use.
   it('says a key and a test are refused while MCP is turned off', async () => {
     role = 'owner'
-    perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    perms = new Set(['integrations:api_keys:write', ...ADMIN_AI])
     mcpEnabled = false
     const fetchMock = vi.fn(async () => ({
       ok: true,
@@ -107,14 +108,14 @@ describe('Outside AI apps (MCP) settings page', () => {
 
   it('makes a key only where a job is connected, not from the header', () => {
     role = 'owner'
-    perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    perms = new Set(['integrations:api_keys:write', ...ADMIN_AI])
     render(<MCPSettingsPage />)
     expect(screen.queryByRole('button', { name: 'Generate key' })).toBeNull()
   })
 
   it('says nothing of the kind while MCP is on', async () => {
     role = 'owner'
-    perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    perms = new Set(['integrations:api_keys:write', ...ADMIN_AI])
     setParams('?way=job')
     render(<MCPSettingsPage />)
     await userEvent.click(screen.getByRole('button', { name: 'Generate key' }))
@@ -150,7 +151,7 @@ describe('Outside AI apps (MCP) settings page', () => {
   })
 
   it('gives administrators the tabs, the waiting count and the tab from the URL', () => {
-    perms = new Set(['integrations:api_keys:write', 'settings:read', 'settings:write'])
+    perms = new Set(['integrations:api_keys:write', ...ADMIN_AI, 'settings:write'])
     role = 'owner'
     setTabParam('policy')
     render(<MCPSettingsPage />)
@@ -161,7 +162,7 @@ describe('Outside AI apps (MCP) settings page', () => {
   })
 
   it('renders the clicked tab on the first click and keeps the URL in step', async () => {
-    perms = new Set(['integrations:api_keys:write', 'settings:read', 'settings:write'])
+    perms = new Set(['integrations:api_keys:write', ...ADMIN_AI, 'settings:write'])
     role = 'owner'
     render(<MCPSettingsPage />)
     expect(screen.queryByText('policy card')).toBeNull()
@@ -173,6 +174,16 @@ describe('Outside AI apps (MCP) settings page', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Connect' }))
     expect(screen.queryByText('policy card')).toBeNull()
     expect(window.location.search).toBe('')
+  })
+
+  // API docs: specs/ai-rights.md, R1 and R4
+  it.each([
+    ['ai_settings:read', ['Connect', 'Applications', 'Policy']],
+    ['ai_connections:manage', ['Connect', 'Connections']],
+  ])('shows a member with %s only its tabs', (permission, tabs) => {
+    perms = new Set([permission])
+    render(<MCPSettingsPage />)
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(tabs)
   })
 
   it('ignores a tab the caller may not see', () => {
