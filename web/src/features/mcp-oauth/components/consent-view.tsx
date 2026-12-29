@@ -376,7 +376,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   )}{' '}
                   {t(
                     'mcp.details.warning',
-                    'Login data is removed first, but not everything can be recognized. Host names stay readable, and what was sent cannot be taken back.'
+                    'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
                   )}
                 </p>
               </div>
