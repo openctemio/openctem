@@ -1209,7 +1209,6 @@
   "org.teamSheet.updateFailed": "Không thể lưu nhóm",
   "org.teamSheet.updated": "Đã lưu nhóm",
   "org.teamSheet.whatMembersGet": "Thành viên được làm gì và thấy gì",
-  "org.teams.accessFailed": "Đã tạo nhóm nhưng chưa lưu được quyền truy cập. Hãy đặt trong nhóm.",
   "org.teams.card.counts": "{members, plural, other {# thành viên}}, {assets, plural, other {# tài sản}}",
   "org.teams.chip.kind": "Loại: {value}",
   "org.teams.chip.remove": "Bỏ bộ lọc {filter}",
