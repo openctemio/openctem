@@ -9,7 +9,6 @@
 
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Gauge } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,7 +20,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Meter } from '@/features/shared/components/meter'
-import { EmptyState, MetricStrip, PageStack, RelativeTime, TonePill } from '@/features/shared'
+import { MetricStrip, PageStack, RelativeTime, TonePill } from '@/features/shared'
+import { ErrorState } from '@/features/shared/components/error-state'
 import { PageLead } from '@/features/shared/components/page-lead'
 import { formatTimeAgo } from '@/lib/format-metric'
 import { PostureCategoryList, PostureGrade } from '@/components/dashboard-kit'
@@ -133,14 +133,15 @@ export function EASMPosture() {
         <Skeleton className="h-64 w-full" />
       </PageStack>
     )
-  if (error || !posture) {
+  // A refresh that fails keeps the grade already read.
+  if (!posture) {
     return (
       <PageStack>
         {lead}
-        <EmptyState
-          icon={Gauge}
-          title={t('attackSurface.posture.loadFailed', 'Could not load the posture.')}
-          description={t('attackSurface.posture.loadFailedHint', 'Reload the page to try again.')}
+        <ErrorState
+          title={t('attackSurface.posture.errorTitle', 'the security grade')}
+          error={error}
+          onRetry={() => void mutate()}
         />
       </PageStack>
     )

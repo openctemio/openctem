@@ -23,6 +23,8 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { Ban, Globe, Inbox, ListChecks, Network, Tags } from 'lucide-react'
+import Link from '@/components/link'
+import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DecisionQueue,
@@ -183,8 +185,25 @@ export function ReviewWorkspace() {
     ? reasons.filter((r) => (r.kind ?? 'work') === 'work' && (r.count ?? 0) > 0).length
     : undefined
 
+  // No name or address was found yet: nothing was decided either.
+  const a = summary?.attribution
+  const nothingYet =
+    withWork === 0 &&
+    !!a &&
+    !summary?.surface?.total &&
+    [
+      a.confirmed,
+      a.legacy,
+      a.discovered,
+      a.needs_review,
+      a.candidate,
+      a.dependency,
+      a.monitor_only,
+      a.rejected,
+    ].every((n) => !n)
+
   const lead =
-    withWork === 0 ? (
+    withWork === 0 && !nothingYet ? (
       <PageLead
         state={t('attackSurface.review.summaryNone', 'Nothing waits for a decision')}
         help={t(
@@ -197,7 +216,7 @@ export function ReviewWorkspace() {
         title={t('attackSurface.lead.review', 'Is this yours?')}
         // The tab counts names; this counts reasons, so it says so in words.
         state={
-          withWork === undefined || error
+          withWork === undefined || nothingYet || error
             ? undefined
             : t(
                 'attackSurface.review.summary',
@@ -235,6 +254,27 @@ export function ReviewWorkspace() {
         selectedId={selectedId}
         backHref={EASM_SUGGESTIONS_HREF}
         backLabel={t('attackSurface.review.back', 'Review')}
+        firstRun={
+          nothingYet
+            ? {
+                title: t(
+                  'attackSurface.review.nothingFound',
+                  'No names or addresses to decide yet'
+                ),
+                hint: t(
+                  'attackSurface.review.nothingFoundHint',
+                  'What is found from your domains and networks is listed here.'
+                ),
+                action: can(Permission.ScopeRead) ? (
+                  <Button asChild variant="outline">
+                    <Link href="/scope">
+                      {t('attackSurface.review.openScope', 'Open the scope')}
+                    </Link>
+                  </Button>
+                ) : undefined,
+              }
+            : undefined
+        }
       >
         {(r) => (
           <ReviewPane
