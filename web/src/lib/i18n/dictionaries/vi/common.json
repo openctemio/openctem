@@ -430,7 +430,7 @@
   "common.scopedEmpty.assetsTitle": "Bạn chưa được xem tài sản nào",
   "common.scopedEmpty.components": "Chưa có gói nào được chia sẻ với bạn. Hãy nhờ quản trị viên tổ chức thêm bạn vào một nhóm.",
   "common.scopedEmpty.exposures": "Nếu bạn cho rằng phải có, hãy nhờ quản trị viên tổ chức thêm bạn vào một nhóm được xem các tài sản đó.",
-  "common.scopedEmpty.exposuresTitle": "Chưa có phơi nhiễm nào trên tài sản được chia sẻ với bạn",
+  "common.scopedEmpty.exposuresTitle": "Chưa có phơi nhiễm trên tài sản bạn xem được",
   "common.scopedEmpty.findings": "Chưa có phát hiện nào được chia sẻ với bạn. Hãy nhờ quản trị viên tổ chức thêm bạn vào một nhóm.",
   "common.scopedEmpty.imports": "Bạn chỉ thấy các lần nhập của nhóm mình, mà bạn chưa có nhóm. Hãy nhờ quản trị viên tổ chức thêm bạn vào một nhóm.",
   "common.scopedEmpty.teamComponents": "Các tài sản được chia sẻ với bạn chưa có gói nào. Chúng xuất hiện khi quét phụ thuộc hoặc nhập SBOM bao phủ các tài sản đó.",

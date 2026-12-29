@@ -69,7 +69,7 @@ describe('data reach of an empty list', () => {
   it('the empty exposures list names what is shared, and nothing to a full reach', () => {
     for (const reach of ['no_team', 'team'] as const) {
       const text = renderHook(() => useScopedEmptyText('exposures', reach)).result.current
-      expect(text?.title).toBe('No exposures on assets shared with you')
+      expect(text?.title).toBe('No exposures on assets you see')
     }
     expect(renderHook(() => useScopedEmptyText('exposures', 'full')).result.current).toBeUndefined()
   })

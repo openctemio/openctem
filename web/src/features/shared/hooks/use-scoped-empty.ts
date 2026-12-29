@@ -55,7 +55,7 @@ export function useScopedEmptyText(
   }
   if (thing === 'exposures' && (reach === 'no_team' || reach === 'team')) {
     return {
-      title: t('common.scopedEmpty.exposuresTitle', 'No exposures on assets shared with you'),
+      title: t('common.scopedEmpty.exposuresTitle', 'No exposures on assets you see'),
       description: t(
         'common.scopedEmpty.exposures',
         'If you expected some, ask an organization administrator to add you to a team that sees those assets.'

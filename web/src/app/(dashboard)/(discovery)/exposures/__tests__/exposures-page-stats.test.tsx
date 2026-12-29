@@ -107,7 +107,7 @@ describe('/exposures with nothing recorded', () => {
     (reach) => {
       person.reach = reach
       page({ scanned: true })
-      expect(screen.getByText('No exposures on assets shared with you')).toBeInTheDocument()
+      expect(screen.getByText('No exposures on assets you see')).toBeInTheDocument()
       expect(screen.getByText(/ask an organization administrator/)).toBeInTheDocument()
       expect(screen.queryByText(/has no open exposure events/)).toBeNull()
     }
@@ -117,7 +117,7 @@ describe('/exposures with nothing recorded', () => {
     person.reach = 'no_team'
     page({ scanned: false })
     expect(screen.getAllByText('Nothing scanned yet').length).toBeGreaterThan(0)
-    expect(screen.queryByText('No exposures on assets shared with you')).toBeNull()
+    expect(screen.queryByText('No exposures on assets you see')).toBeNull()
   })
 
   it('says so when the server did not tell whether a scan ran', () => {

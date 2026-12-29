@@ -862,7 +862,9 @@ export default function ExposuresPage() {
                           title={
                             stats?.scanned === false
                               ? t('exposures.list.neverScanned', 'Nothing scanned yet')
-                              : (scopedEmpty?.title ?? t('exposures.list.empty', 'No exposures'))
+                              : scopedEmpty
+                                ? scopedEmpty.title
+                                : t('exposures.list.empty', 'No exposures')
                           }
                           description={
                             stats?.scanned === false
