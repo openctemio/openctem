@@ -59,15 +59,29 @@ const (
 	// ClassOther: anything else (organization file storage, untagged
 	// clients).
 	ClassOther Class = "other"
+	// ClassOrganizationIdentity: a sign-in provider whose address an
+	// organization entered (PublicOnlyHTTPClient). It has no route setting: it
+	// takes the one of ClassIdentity. Its outcomes count apart, so that an
+	// address somebody mistyped does not look like the platform's providers
+	// failing.
+	ClassOrganizationIdentity Class = "organization_identity"
 )
+
+// routed is the class whose route and known services c uses.
+func (c Class) routed() Class {
+	if c == ClassOrganizationIdentity {
+		return ClassIdentity
+	}
+	return c
+}
 
 var allClasses = []Class{ClassSourceControl, ClassAI, ClassTicketing, ClassImports,
 	ClassNotifications, ClassIdentity, ClassPublicData, ClassOther}
 
-// Classes lists every destination class in display order.
+// Classes lists every destination class with a route setting, in display order.
 func Classes() []Class { return slices.Clone(allClasses) }
 
-// Valid reports a known class.
+// Valid reports a class with a route setting.
 func (c Class) Valid() bool { return slices.Contains(allClasses, c) }
 
 // ClientOption adjusts a client built by this package.
@@ -643,7 +657,7 @@ func (r *Routes) routeFor(c Class) *routeProxy {
 	if r == nil {
 		return nil
 	}
-	return r.routes[c]
+	return r.routes[c.routed()]
 }
 
 // mayLookup reports whether an organization-chosen host the server cannot
@@ -651,7 +665,7 @@ func (r *Routes) routeFor(c Class) *routeProxy {
 // administrator's entry.
 func (r *Routes) mayLookup(c Class, host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if matchHostList(knownServices[c], host) {
+	if matchHostList(knownServices[c.routed()], host) {
 		return true
 	}
 	return r != nil && matchHostList(r.lookup, host)

@@ -39,7 +39,7 @@ type OrganizationProviderReader struct {
 func NewOrganizationProviderReader(log *logger.Logger) *OrganizationProviderReader {
 	return &OrganizationProviderReader{
 		client: oidc.NewClient(
-			httpsec.PublicOnlyHTTPClient(organizationProviderTimeout, httpsec.ForClass(httpsec.ClassIdentity)),
+			httpsec.PublicOnlyHTTPClient(organizationProviderTimeout),
 			httpsec.CheckPublicURL),
 		logger: log.With("service", "organization_provider"),
 	}

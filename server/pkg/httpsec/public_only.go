@@ -11,7 +11,10 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // ErrRedirectRefused is the answer of a client that follows no redirect.
@@ -23,13 +26,15 @@ var ErrRedirectRefused = errors.New("redirect refused")
 // proxy lookup list do not apply to it. Redirects are refused, so a request
 // and the secret in it go to the host that was entered. The dial is the one of
 // SafeHTTPClient: one lookup, every answer checked, the checked address
-// connected to.
+// connected to. It takes the route of the sign-in providers and counts in a
+// class of its own (ClassOrganizationIdentity).
 func PublicOnlyHTTPClient(timeout time.Duration, opts ...ClientOption) *http.Client {
 	return newPublicOnlyClient(timeout, defaultDialer, opts...)
 }
 
 func newPublicOnlyClient(timeout time.Duration, d guardedDialer, opts ...ClientOption) *http.Client {
-	c := newSafeHTTPClient(timeout, publicOnlyDialer(d), opts...)
+	own := func(o *clientOptions) { o.class = ClassOrganizationIdentity }
+	c := newSafeHTTPClient(timeout, publicOnlyDialer(d), append(slices.Clone(opts), own)...)
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return ErrRedirectRefused }
 	return c
 }
@@ -40,9 +45,9 @@ func publicOnlyDialer(d guardedDialer) guardedDialer {
 }
 
 // CheckPublicURL checks the shape of an address for PublicOnlyHTTPClient:
-// https, a host, no user name or password, no blocked alias, and no address
-// literal outside the public ranges. It looks nothing up: the client judges a
-// name when it connects.
+// https, a host in ASCII, no user name or password, no blocked alias, and no
+// address outside the public ranges or in a spelling only some programs read
+// as one. It looks nothing up: the client judges a name when it connects.
 func CheckPublicURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -58,8 +63,24 @@ func CheckPublicURL(raw string) error {
 	if isDangerousHost(host) {
 		return fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
 	}
-	if ip := net.ParseIP(host); ip != nil && isIPBlockedStrict(ip) {
+	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return errors.New("must write the host in ASCII")
+	}
+	ip := net.ParseIP(host)
+	if (ip != nil && isIPBlockedStrict(ip)) || (ip == nil && looksLikeAddress(host)) {
 		return fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
 	}
 	return nil
+}
+
+// looksLikeAddress reports whether host, which is no address in its plain
+// form, is one to a browser: an IPv6 address with a zone, or a name whose last
+// label is a number (127.1, 2130706433, 0x7f000001).
+func looksLikeAddress(host string) bool {
+	if strings.Contains(host, "%") {
+		return true
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	last := host[strings.LastIndex(host, ".")+1:]
+	return strings.HasPrefix(last, "0x") || strings.Trim(last, "0123456789") == ""
 }

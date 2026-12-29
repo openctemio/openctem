@@ -24,6 +24,8 @@ built on it without a decision about addresses.
 - **R2.** The decision is made on the address really connected to, for every
   connection: when the address is saved, tested and used to sign in.
 - **R3.** Only `https`. An address with a user name or a password in it is refused.
+  So is a host that is not written in ASCII, one with an IPv6 zone, and one that
+  only some programs read as an address, such as `127.1` or `0x7f000001`.
 - **R4.** A redirect is refused, also to a public address.
 - **R5.** When outbound requests go through a proxy, the operator's list of names
   that the proxy may look up does not count. The built-in public sign-in services do.
@@ -34,6 +36,9 @@ built on it without a decision about addresses.
 - **R7.** Every address in the provider's document follows R3, and an address
   literal in it follows R1, before anything is stored.
 - **R8.** Connections a platform administrator set up keep working as they do.
+- **R9.** These connections take the route set for sign-in providers. Their successes
+  and failures count apart, so an address that one organization mistyped does not
+  look like the platform's providers failing under "Outbound connections".
 
 ## Acceptance scenarios
 
@@ -98,3 +103,4 @@ None.
 | R5 | `pkg/httpsec`: `TestPublicOnlyClient_ProxyLookupListDoesNotCount` |
 | R6, R7 | `internal/app/auth`: `TestOwnerProvider_PrivateAddressRefused`, `TestOwnerProvider_OneAnswerWhateverFailed`, `TestOwnerProvider_ReadsAGoodDocument` |
 | R8 | the existing tests of `pkg/httpsec` and `internal/app/auth`, unchanged |
+| R9 | `pkg/httpsec`: `TestPublicOnlyClient_CountsApart`, `TestOrganizationIdentity_TakesTheRouteOfSignInProviders` |

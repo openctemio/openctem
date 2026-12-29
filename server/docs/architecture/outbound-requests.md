@@ -49,8 +49,9 @@ Clients:
   organization's value.
 - `PublicOnlyHTTPClient`: public addresses over https, whatever the
   installation opened, and no redirects. For the address of a sign-in provider
-  that an organization enters itself. `CheckPublicURL` checks the shape of such
-  an address without a lookup.
+  that an organization enters itself. It takes the route of the sign-in providers;
+  its outcomes are counted in a class of their own. `CheckPublicURL` checks the
+  shape of such an address without a lookup.
 - `SafeDialContext` and `ResolveSafeHost`: the same checks for transports that
   are not plain HTTP (SMTP, a custom TLS client).
 
