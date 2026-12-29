@@ -53,16 +53,19 @@ others see. A hostile or compromised sensor, or just a buggy one, could:
   matcher's `EnsureDefinitions`. The fill replaces every content column and
   clears the ones only a report could have set; the row becomes
   `origin = 'nvd'`.
-- **Catalog reads** (`GET /api/v1/vulnerabilities`, `/{id}`, `/cve/{cveId}`,
-  and the CVE lookup of `/cve/{cveId}/affected-assets`): feed-backed rows,
-  plus the stubs the caller's own organization's findings link to
-  (`VulnerabilityFilter.CatalogView`, the organization from the authenticated
-  principal). A stub only another organization's report created answers 404,
-  like an unknown CVE: its existence alone would tell that someone reported
-  it. The response carries no `created_at`/`updated_at` and the list never
-  sorts by them (the old sort keys sort by `published_at`/`modified_at`): when
-  a shared row was created tells when some organization first reported or
-  matched the CVE.
+- **Catalog reads**: a row, feed-backed or stub, exists only because some
+  organization has the CVE. So the list (`GET /api/v1/vulnerabilities`, its
+  total and its filters) and `/{id}` show only the CVEs of findings the caller
+  may see: the organization from the authenticated principal, the data scope
+  and the pentest member rule (`VulnerabilityFilter.CatalogView`). A finding
+  not linked to its row yet counts by its CVE id. `/cve/{cveId}` answers any
+  CVE the public feeds know: from the row when the caller has such a finding,
+  otherwise from the feeds alone (`GetFeedRecord`: `cve_records`,
+  `kev_catalog`, `epss_scores`) with an empty `id`, so the answer is the same
+  whether or not another organization has the CVE; its affected assets are then
+  an empty list. A CVE no feed knows answers 404. The response carries no
+  `created_at`/`updated_at` and the list never sorts by them (the old sort keys
+  sort by `published_at`/`modified_at`).
 - **Feed propagation**: after every EPSS or KEV sync,
   `ThreatIntelRepository.PropagateToVulnerabilityCatalog` copies the feeds onto
   the catalog. Only rows that differ are written. A CVE that CISA removed
@@ -232,7 +235,9 @@ back past `catalog_report_stubs` restores no text.
 - An organization can no longer create, edit or delete CVE catalog entries
   through the API (403).
 - A component's description and homepage keep the first value reported.
-- A CVE the vulnerability feed does not know yet shows in the CVE catalog
-  only to the organizations whose findings name it, as its bare id; the
+- The CVE catalog list shows the CVEs of the findings a person may see, not
+  every CVE on the installation. Any CVE the public feeds know can still be
+  opened by its id.
+- A CVE the vulnerability feed does not know yet shows as its bare id; the
   scanner's text stays on each organization's findings. It gets its
   description and CVSS from the next feed import that brings it.

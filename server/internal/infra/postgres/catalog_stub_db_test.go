@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/softwarematch"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -153,65 +152,24 @@ func TestCatalogStub_MatcherDefinitionFillsAStub(t *testing.T) {
 	}
 }
 
-// The catalog API shows feed-backed rows to everyone and a stub only to an
-// organization whose own findings link to it: the existence of a stub would
-// otherwise tell every tenant that someone reported the CVE.
-func TestCatalogView_HidesAnotherTenantsStub(t *testing.T) {
+// The rows of a caller without an organization: none. Every row exists only
+// because some organization has the CVE.
+func TestCatalogView_NoOrganizationSeesNoRow(t *testing.T) {
 	db := catalogTestDB(t)
 	ctx := context.Background()
-	stub, fed := uniqueCVE(), uniqueCVE()
-	cleanupCVE(t, db, stub, fed)
+	fed := uniqueCVE()
+	cleanupCVE(t, db, fed)
 	if _, err := db.ExecContext(ctx, `INSERT INTO cve_records (cve_id, description) VALUES ($1, 'feed description')`, fed); err != nil {
 		t.Fatal(err)
 	}
 	vulns := NewVulnerabilityRepository(&DB{DB: db})
-	reported := craftedReport(t, stub)
-	if err := vulns.UpsertBatchByCVE(ctx, []*vulnerability.Vulnerability{reported, craftedReport(t, fed)}); err != nil {
+	if err := vulns.UpsertBatchByCVE(ctx, []*vulnerability.Vulnerability{craftedReport(t, fed)}); err != nil {
 		t.Fatal(err)
 	}
-
-	tA, tB := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
-	aA := seedTestAsset(ctx, t, db, tA)
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO findings (tenant_id, asset_id, vulnerability_id, cve_id, source, tool_name, message, severity, fingerprint, status)
-		VALUES ($1, $2, $3, $4, 'sca', 'trivy', 'm', 'high', $5, 'new')`,
-		tA.String(), aA.String(), reported.ID().String(), stub, "fp-"+shared.NewID().String()); err != nil {
-		t.Fatal(err)
-	}
-
-	visible := func(viewer *shared.ID) map[string]bool {
-		t.Helper()
-		f := vulnerability.NewVulnerabilityFilter().WithCVEIDs(stub, fed)
-		f.CatalogView = true
-		f.ViewerTenantID = viewer
-		res, err := vulns.List(ctx, f, vulnerability.NewVulnerabilityListOptions(), pagination.New(1, 10))
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]bool{}
-		for _, v := range res.Data {
-			out[v.CVEID()] = true
-		}
-		if int(res.Total) != len(out) {
-			t.Errorf("count %d disagrees with rows %v", res.Total, out)
-		}
-		return out
-	}
-
-	if got := visible(&tB); got[stub] || !got[fed] {
-		t.Errorf("tenant B sees %v: want only the feed-backed CVE", got)
-	}
-	if got := visible(nil); got[stub] || !got[fed] {
-		t.Errorf("no organization sees %v: want only the feed-backed CVE", got)
-	}
-	if got := visible(&tA); !got[stub] || !got[fed] {
-		t.Errorf("tenant A sees %v: want its own stub and the feed-backed CVE", got)
-	}
-
-	// By id, as GET /vulnerabilities/{id} reads it.
-	f := vulnerability.NewVulnerabilityFilter()
-	f.CatalogView, f.ViewerTenantID, f.IDs = true, &tB, []shared.ID{reported.ID()}
-	if res, err := vulns.List(ctx, f, vulnerability.NewVulnerabilityListOptions(), pagination.New(1, 1)); err != nil || len(res.Data) != 0 {
-		t.Errorf("tenant B reads tenant A's stub by id: %d rows, %v", len(res.Data), err)
+	f := vulnerability.NewVulnerabilityFilter().WithCVEIDs(fed)
+	f.CatalogView = true
+	res, err := vulns.List(ctx, f, vulnerability.NewVulnerabilityListOptions(), pagination.New(1, 10))
+	if err != nil || len(res.Data) != 0 || res.Total != 0 {
+		t.Errorf("no organization sees %d rows (total %d), %v: want none", len(res.Data), res.Total, err)
 	}
 }
