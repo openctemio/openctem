@@ -11,7 +11,7 @@ import { join } from 'node:path'
 const PICKERS = [
   'features/pentest/components/add-team-member-dialog.tsx',
   'features/pentest/components/campaign-create-wizard.tsx',
-  'features/access-control/components/group-detail-sheet.tsx',
+  'features/access-control/components/group-detail-sheet/add-member-dialog.tsx',
   'features/access-control/components/add-member-to-role-dialog.tsx',
   'features/remediation-hub/components/task-people.tsx',
   'features/assets/components/asset-owners-tab.tsx',

@@ -60,6 +60,10 @@ type Repository interface {
 	// visible in scope; true for a group without one.
 	UnitVisible(ctx context.Context, tenantID, groupID shared.ID, scope *shared.DataScope) (bool, error)
 
+	// UnitLinks returns the business unit the group is linked to and the one
+	// label names, each nil when there is none or it is not visible in scope.
+	UnitLinks(ctx context.Context, tenantID, groupID shared.ID, label string, scope *shared.DataScope) (current, named *shared.ID, err error)
+
 	// FilterTenantAssetIDs returns the subset of assetIDs that are assets of
 	// tenantID.
 	FilterTenantAssetIDs(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) ([]shared.ID, error)

@@ -219,6 +219,7 @@
   "riskScore.zero.pendingHint": "Đang kiểm tra những tài sản nào đã được quét.",
   "riskScore.zero.scanned": "Không phát hiện, {date}",
   "riskScore.zero.scannedHint": "Lượt quét gần nhất ngày {date} không để lại rủi ro đang mở.",
+  "riskScore.zero.uncountedHint": "Các phát hiện đang mở chưa được đếm xong.",
   "riskScore.zero.unknown": "Chưa ghi nhận",
   "riskScore.zero.unknownHint": "Chưa thấy rủi ro mở, nhưng chưa rõ mọi tài sản đã được quét hay chưa."
 }

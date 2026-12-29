@@ -11,11 +11,21 @@ import (
 )
 
 // DataScopeAsserter is the slice of the data-scope enforcer the guard needs
-// (implemented by *datascope.Enforcer). Both methods return an error —
+// (implemented by *datascope.Enforcer). Its methods return an error —
 // shared.ErrNotFound — when the request's caller may not see the row.
+//
+// SECURITY: a check that refuses belongs in this interface, never in an
+// optional one: a wrapper that forgets a method then does not compile, instead
+// of the guard leaving the check out. The optional extras below only admit
+// more (TaskWorkAsserter) or save queries (RequestMemoInstaller).
 type DataScopeAsserter interface {
 	AssertAsset(ctx context.Context, tenantID, assetID shared.ID) error
 	AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error
+	// AssertFindingCampaign refuses a finding of a pentest campaign the caller
+	// may not see. The guard asks it first on every by-id finding route, so a
+	// sub-resource of a finding (AI triage, approvals, ticket links, activity,
+	// ...) is as closed as the finding.
+	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
 }
 
 // TaskWorkAsserter is the optional extra of an asserter: the finding check
@@ -24,15 +34,6 @@ type DataScopeAsserter interface {
 // data scope, admitted the caller.
 type TaskWorkAsserter interface {
 	AssertFindingForFixWork(ctx context.Context, tenantID, findingID shared.ID) (viaTask bool, err error)
-}
-
-// CampaignAsserter is the optional extra of an asserter: the pentest
-// campaign check for a finding id. It returns shared.ErrNotFound when the
-// finding belongs to a pentest campaign the caller may not see. The guard
-// runs it on every by-id finding route, so a sub-resource of a finding (AI
-// triage, approvals, ticket links, activity, ...) is as closed as the finding.
-type CampaignAsserter interface {
-	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
 }
 
 // RequestMemoInstaller is the optional extra of an asserter: it returns a
@@ -103,11 +104,9 @@ func DataScopeGuard(a DataScopeAsserter) func(http.Handler) http.Handler {
 					return
 				}
 			case dataScopeFinding:
-				if ca, ok := a.(CampaignAsserter); ok {
-					if ca.AssertFindingCampaign(r.Context(), tenantID, id) != nil {
-						apierror.NotFound("Finding").WriteJSON(w)
-						return
-					}
+				if a.AssertFindingCampaign(r.Context(), tenantID, id) != nil {
+					apierror.NotFound("Finding").WriteJSON(w)
+					return
 				}
 				if tw, ok := a.(TaskWorkAsserter); ok && fixWorkRoute(r.Method, r.URL.Path) {
 					via, err := tw.AssertFindingForFixWork(r.Context(), tenantID, id)

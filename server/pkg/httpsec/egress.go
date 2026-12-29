@@ -715,7 +715,9 @@ var knownServices = map[Class][]string{
 		"oauth2.googleapis.com", "www.googleapis.com", "openidconnect.googleapis.com", "github.com",
 		"api.github.com", "token.actions.githubusercontent.com", "gitlab.com", ".okta.com",
 		".oktapreview.com", ".auth0.com", ".onelogin.com", "oidc.circleci.com",
-		"api.bitbucket.org", "vstoken.actions.githubusercontent.com"},
+		"api.bitbucket.org", "vstoken.actions.githubusercontent.com",
+		// AI applications that publish their description there.
+		"claude.ai", "vscode.dev"},
 	ClassOther: {".amazonaws.com", ".r2.cloudflarestorage.com", ".digitaloceanspaces.com",
 		".blob.core.windows.net", "storage.googleapis.com"},
 }

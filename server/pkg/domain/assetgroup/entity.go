@@ -25,6 +25,8 @@ type AssetGroup struct {
 	businessUnitID *shared.ID
 	// unitLinkScope: see LimitUnitLink. Not stored.
 	unitLinkScope *shared.DataScope
+	// unitLinkFixed: see KeepUnitLink. Not stored.
+	unitLinkFixed bool
 	owner         string
 	ownerEmail    string
 	tags          []string
@@ -153,6 +155,13 @@ func (g *AssetGroup) SetBusinessUnitID(id *shared.ID) { g.businessUnitID = id }
 // LimitUnitLink makes the next save link the business-unit label only to a
 // unit visible in scope, the data scope of the person saving. Not stored.
 func (g *AssetGroup) LimitUnitLink(scope *shared.DataScope) { g.unitLinkScope = scope }
+
+// KeepUnitLink makes the next save leave the link to a business unit as it is
+// (a new group gets none), whatever the label says. Not stored.
+func (g *AssetGroup) KeepUnitLink() { g.unitLinkFixed = true }
+
+// UnitLinkKept reports whether KeepUnitLink was called.
+func (g *AssetGroup) UnitLinkKept() bool { return g.unitLinkFixed }
 
 // UnitLinkScope returns the scope LimitUnitLink set, nil for no limit.
 func (g *AssetGroup) UnitLinkScope() *shared.DataScope { return g.unitLinkScope }
