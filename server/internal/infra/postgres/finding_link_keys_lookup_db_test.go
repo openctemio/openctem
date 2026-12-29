@@ -112,7 +112,7 @@ func TestLoadHoldersAnswersTheSameForEveryKind(t *testing.T) {
 // Both reads enter the index with the kind, not by tenant alone, and neither
 // reads the key table whole for a few keys.
 //
-// Runs on a private database with filled and analysed tables: on an empty table
+// Runs on a private database with filled and analyzed tables: on an empty table
 // the plans cost the same and the planner's pick (it differs on PostgreSQL 16)
 // says nothing about a real one.
 func TestLoadHoldersReadsUseKindInTheIndex(t *testing.T) {
