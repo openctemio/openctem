@@ -63,9 +63,14 @@ func TestVisibleFindingCommand_HashesTheHiddenOnes_DB(t *testing.T) {
 	}
 }
 
-// execInParts runs an insert over generate_series(1, rows) in statements of
-// 1,000 rows: one statement for all of them can pass the statement timeout on a
-// loaded machine. The last two parameters of query are the first and last row.
+// execInParts runs an insert of rows rows in statements of 1,000. The last two
+// parameters of query are the first and last row of a statement.
+//
+// The suite shares one database, and its statistics are what earlier tests left:
+// a table recorded as nearly empty. A check made for every inserted row (a
+// foreign key, a trigger's lookup) may then read every row of the organization,
+// so one statement for 20,000 rows costs 20,000 x 20,000 reads and passes the
+// statement timeout. In parts, a statement costs a twentieth of that or less.
 func execInParts(ctx context.Context, t *testing.T, db *sql.DB, rows int, query string, args ...any) {
 	t.Helper()
 	const part = 1000
