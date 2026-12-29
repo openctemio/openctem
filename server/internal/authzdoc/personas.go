@@ -37,7 +37,9 @@ type TeamPattern struct {
 // Roles recommended to several personas.
 const (
 	analystTemplate = "security-analyst"
+	leadTemplate    = "vulnerability-manager"
 	testerTemplate  = "validation-engineer"
+	fixerRole       = "fixer"
 	fixLeadRole     = "fix_lead"
 )
 
@@ -47,25 +49,25 @@ var TeamPatterns = []TeamPattern{
 		ID: "security-operations", Name: "Security operations", GroupType: "security_team",
 		Purpose: "The central security team that triages and validates across the program scope.",
 		Assets:  "A scope rule on the asset groups (or tags) that make up the current CTEM scope.",
-		Roles:   []string{analystTemplate, "vulnerability-manager"},
+		Roles:   []string{analystTemplate, leadTemplate},
 	},
 	{
 		ID: "business-unit", Name: "Business unit: <name>", GroupType: "department",
 		Purpose: "Everyone who owns or fixes the systems of one business unit, and its leader.",
 		Assets:  "A scope rule on the business unit's tag (for example bu:payments) or its asset groups.",
-		Roles:   []string{"fixer", "executive"},
+		Roles:   []string{fixerRole, "executive"},
 	},
 	{
 		ID: "product-team", Name: "Product: <name>", GroupType: "team",
 		Purpose: "A product's engineers: its repositories, services and hosts.",
 		Assets:  "The product's asset group, or a scope rule on its tag; repositories by owner.",
-		Roles:   []string{"fixer", fixLeadRole, "appsec-engineer"},
+		Roles:   []string{fixerRole, fixLeadRole, "appsec-engineer"},
 	},
 	{
 		ID: "platform-infrastructure", Name: "Infrastructure: <domain>", GroupType: "team",
 		Purpose: "IT and infrastructure engineers for one domain (network, cloud account, endpoints).",
 		Assets:  "A scope rule on the domain's tag or asset group (for example env:cloud-prod).",
-		Roles:   []string{"fixer", "scan-operator"},
+		Roles:   []string{fixerRole, "scan-operator"},
 	},
 	{
 		ID: "validation", Name: "Validation and red team", GroupType: "security_team",
@@ -150,10 +152,10 @@ var Personas = []Persona{
 		MustNot:   []string{"approve risk acceptance or false positives", "delete findings", "reveal secrets"},
 	},
 	{
-		ID: "vulnerability-manager", Name: "Vulnerability manager", Group: "Security program",
+		ID: leadTemplate, Name: "Vulnerability manager", Group: "Security program",
 		Goal:      "Owns the remediation backlog, routing rules, campaigns and SLA reporting.",
 		Stages:    []string{StagePrioritization, StageMobilization},
-		Roles:     []string{"vulnerability-manager"},
+		Roles:     []string{leadTemplate},
 		Team:      "security-operations",
 		DataScope: "The program scope.",
 		Access:    "Permanent.",
@@ -254,7 +256,7 @@ var Personas = []Persona{
 		ID: "asset-owner", Name: "Asset or system owner", Group: "Owners and fixers",
 		Goal:      "Accountable for their systems: fixes or requests risk acceptance with a reason.",
 		Stages:    []string{StageMobilization},
-		Roles:     []string{"fixer"},
+		Roles:     []string{fixerRole},
 		Team:      "business-unit",
 		DataScope: "Their business unit's or system's assets only.",
 		Access:    "Permanent; usually provisioned by SCIM into the team.",
@@ -264,7 +266,7 @@ var Personas = []Persona{
 		ID: "it-ops", Name: "IT or infrastructure engineer", Group: "Owners and fixers",
 		Goal:      "Patches and reconfigures hosts, network devices and cloud resources.",
 		Stages:    []string{StageMobilization},
-		Roles:     []string{"fixer"},
+		Roles:     []string{fixerRole},
 		Team:      "platform-infrastructure",
 		DataScope: "Their infrastructure domain.",
 		Access:    "Permanent.",
@@ -274,7 +276,7 @@ var Personas = []Persona{
 		ID: "developer", Name: "Developer", Group: "Owners and fixers",
 		Goal:      "Fixes code and dependency findings in their repositories.",
 		Stages:    []string{StageMobilization},
-		Roles:     []string{"fixer"},
+		Roles:     []string{fixerRole},
 		Team:      "product-team",
 		DataScope: "Their product's repositories and services.",
 		Access:    "Permanent; usually through SSO and SCIM.",

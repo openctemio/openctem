@@ -102,7 +102,7 @@ var roleTemplates = []RoleTemplate{
 		Description: "Triages findings and exposures, assigns them, plans remediation tasks and verifies fixes. " +
 			"Keeps threat intelligence and leaked credentials current. May ask for a risk to be accepted " +
 			"but never accepts one, and does not run scans.",
-		Personas:    []string{"Security operations analyst", "Exposure triage analyst", "Threat intelligence analyst", "Bug-bounty program triager", "SOC or blue team analyst"},
+		Personas:    []string{"Security operations analyst", "Exposure triage analyst", "Threat intelligence or brand protection", "Bug-bounty program triager", "SOC or blue team analyst"},
 		Permissions: join(readCore, analystWork),
 	},
 	{
