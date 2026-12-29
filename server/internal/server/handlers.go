@@ -59,6 +59,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/app/findingimport"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/jira"
@@ -661,6 +662,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
+		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -716,7 +718,13 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		mcpHandler.SetAssetContext(svc.Asset, webBase)
 		mcpHandler.SetAssetFacts(handler.MCPAssetFacts{Technologies: repos.AssetTechnology, Owners: repos.AccessControl})
-		mcpHandler.SetWorkReaders(newMCPWorkReaders(svc), webBase)
+		work := newMCPWorkReaders(svc)
+		work.Changes = repos.FindingActivity
+		mcpHandler.SetWorkReaders(work, webBase)
+		if svc.SavedView != nil {
+			mcpHandler.SetSavedViews(svc.SavedView)
+		}
+		mcpHandler.SetReads(newMCPReads(svc, repos))
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that

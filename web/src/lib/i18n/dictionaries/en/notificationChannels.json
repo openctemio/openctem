@@ -22,6 +22,7 @@
   "notificationChannels.history.addChannel": "Add channel",
   "notificationChannels.history.back": "Back to channels",
   "notificationChannels.history.channel": "Channel",
+  "notificationChannels.history.channelsErrorTitle": "the channels",
   "notificationChannels.history.col.integration": "Integration",
   "notificationChannels.history.col.severity": "Severity",
   "notificationChannels.history.col.status": "Status",

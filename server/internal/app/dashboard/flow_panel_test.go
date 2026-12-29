@@ -35,9 +35,13 @@ func (r *flowRepo) GetOrg(_ context.Context, tenantID, id shared.ID) (*domain.Da
 	return clone(d), nil
 }
 
-func (r *flowRepo) Update(_ context.Context, d *domain.Dashboard) error {
-	if r.rows[d.ID()] == nil {
+func (r *flowRepo) Update(_ context.Context, d *domain.Dashboard, expected string) error {
+	cur := r.rows[d.ID()]
+	if cur == nil {
 		return shared.ErrNotFound
+	}
+	if expected != "" && cur.Revision() != expected {
+		return domain.ErrChanged
 	}
 	r.rows[d.ID()] = clone(d)
 	return nil

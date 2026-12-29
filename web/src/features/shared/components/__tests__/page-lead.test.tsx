@@ -13,7 +13,7 @@ describe('PageLead', () => {
     render(
       <PageLead
         title="All assets"
-        count={<ListCount total={214} />}
+        count={<ListCount total={214} failed={false} />}
         state="12 without an owner"
         help="Everything that can be attacked."
       >
@@ -69,7 +69,7 @@ describe('PageLead', () => {
   })
 
   it('has no info button when nothing is behind it', () => {
-    render(<PageLead title="Changes" count={<ListCount total={0} loading />} />)
+    render(<PageLead title="Changes" count={<ListCount total={0} loading failed={false} />} />)
     expect(about()).toBeNull()
     // Loading: the name at once, a bar where the number comes.
     expect(document.querySelector('[data-slot="list-count"]')).toHaveTextContent('')

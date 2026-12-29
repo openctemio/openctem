@@ -41,6 +41,7 @@ import {
   isOrganizationMismatch,
   notifyOrganizationMismatch,
   organizationMismatchMessage,
+  organizationMismatchReadMessage,
 } from './organization-mismatch'
 
 // ============================================
@@ -522,7 +523,8 @@ export async function apiClient<T = unknown>(
           return apiClient<T>(endpoint, { ...options, _skipOrganizationRetry: true })
         }
         if (!read) notifyOrganizationMismatch()
-        throw new ApiClientError(organizationMismatchMessage(), error.code, 409)
+        const message = read ? organizationMismatchReadMessage() : organizationMismatchMessage()
+        throw new ApiClientError(message, error.code, 409, { read })
       }
 
       // No organization is open for this session: the page does not exist for

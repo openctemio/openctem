@@ -298,6 +298,7 @@ export default function AdminRolesPage() {
                 <ListCount
                   total={roles.length}
                   loading={!catalog.data && !catalog.error}
+                  failed={!!catalog.error && 'said-below'}
                   label={t('admin.roles.total', '{count, plural, one {# role} other {# roles}}', {
                     count: roles.length,
                   })}
@@ -333,6 +334,7 @@ export default function AdminRolesPage() {
                     <ListCount
                       total={holders.length}
                       loading={!assignments.data && !assignments.error}
+                      failed={!!assignments.error && 'said-below'}
                       label={t(
                         'admin.roles.holdersTotal',
                         '{count, plural, one {# administrator} other {# administrators}}',

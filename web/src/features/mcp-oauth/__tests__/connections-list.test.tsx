@@ -42,6 +42,28 @@ describe('ConnectionsList', () => {
     expect(onRetry).toHaveBeenCalled()
   })
 
+  it('says whether a connection reads for its person or only some parts', () => {
+    const list = (scopes: string[]) => (
+      <ConnectionsList
+        connections={[{ ...conn, scopes }]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    )
+    const { rerender } = render(list(['mcp:findings.read', 'mcp:read', 'mcp:findings.comment']))
+    expect(screen.getByText('Read for you')).toBeInTheDocument()
+    expect(screen.getByText('Comments')).toBeInTheDocument()
+    expect(screen.queryByText('Findings')).toBeNull()
+    expect(screen.queryByText('Reads only:')).toBeNull()
+
+    rerender(list(['mcp:findings.read', 'mcp:findings.comment']))
+    expect(screen.getByText('Reads only:')).toBeInTheDocument()
+    expect(screen.getByText('Findings')).toBeInTheDocument()
+    expect(screen.queryByText('Read for you')).toBeNull()
+  })
+
   it('shows the application, its host and the access, and disconnects after confirmation', async () => {
     const onRevoke = vi.fn(async () => {})
     render(
@@ -107,6 +129,31 @@ describe('ConnectionsList', () => {
     await userEvent.click(menus[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Limit to own data' }))
     await waitFor(() => expect(onScope).toHaveBeenCalledWith('g1'))
+  })
+
+  it('says which connection reads details of findings and can stop that', async () => {
+    const onStopDetails = vi.fn(async () => {})
+    render(
+      <ConnectionsList
+        connections={[
+          { ...conn, finding_details: true },
+          { ...conn, id: 'g2' },
+        ]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        onStopDetails={onStopDetails}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    )
+    expect(screen.getAllByText('Details of findings')).toHaveLength(1)
+    const menus = screen.getAllByRole('button', { name: 'Actions for Desk Assistant' })
+    await userEvent.click(menus[1])
+    expect(screen.queryByRole('menuitem', { name: 'Stop details of findings' })).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(menus[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Stop details of findings' }))
+    await waitFor(() => expect(onStopDetails).toHaveBeenCalledWith('g1'))
   })
 
   const comments = { ...conn, scopes: ['mcp:findings.read', 'mcp:work'], asks_first: false }

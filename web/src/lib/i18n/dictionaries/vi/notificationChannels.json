@@ -22,6 +22,7 @@
   "notificationChannels.history.addChannel": "Thêm kênh",
   "notificationChannels.history.back": "Quay lại danh sách kênh",
   "notificationChannels.history.channel": "Kênh",
+  "notificationChannels.history.channelsErrorTitle": "các kênh",
   "notificationChannels.history.col.integration": "Tích hợp",
   "notificationChannels.history.col.severity": "Mức độ nghiêm trọng",
   "notificationChannels.history.col.status": "Trạng thái",

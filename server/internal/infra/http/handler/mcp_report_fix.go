@@ -202,7 +202,7 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 	}
 	h.tellPerson(ctx, res.Updated, 0)
 	out := map[string]any{
-		argStatus: "done", "reported": res.Updated, "finding_status": vulnerability.FindingStatusFixApplied.String(),
+		argStatus: "done", "reported": res.Updated, fieldFindingStatus: vulnerability.FindingStatusFixApplied.String(),
 		"checks_started": res.ValidationsQueued,
 		answerNext:       "The findings stay open until a check or a person confirms the fix.",
 	}
@@ -307,7 +307,7 @@ func (h *MCPHandler) fixChanged(ctx context.Context, tenantID string, shown map[
 		}
 		if out.Count++; len(out.Findings) < fixExamples {
 			if f != nil {
-				c.Title = safetext.SingleLine(f.Title(), maxFixTitleRunes)
+				c.Title = shownTitle(f, maxFixTitleRunes)
 			}
 			out.Findings = append(out.Findings, c)
 		}

@@ -219,7 +219,6 @@ export function AdminActivityTable({
       showSearch={false}
       showToolbar={!!toolbarStart || !!toolbarTitle}
       showSelectionCount={false}
-      showPagination={!!paging}
       toolbarTitle={toolbarTitle}
       toolbarEnd={toolbarEnd}
       toolbarStart={toolbarStart}

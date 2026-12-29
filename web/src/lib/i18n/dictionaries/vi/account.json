@@ -188,6 +188,7 @@
   "account.sessions.count": "{n} phiên",
   "account.sessions.description": "Nơi bạn đang đăng nhập lúc này.",
   "account.sessions.empty": "Không có phiên đang hoạt động",
+  "account.sessions.errorTitle": "các phiên đăng nhập của bạn",
   "account.sessions.lastActive": "Hoạt động lần cuối {when}",
   "account.sessions.otherCount": "{n} phiên khác",
   "account.sessions.revokeFailed": "Không thể đăng xuất phiên",

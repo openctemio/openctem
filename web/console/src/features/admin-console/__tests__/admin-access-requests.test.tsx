@@ -104,6 +104,27 @@ describe('AccessRequestsPanel', () => {
     await waitFor(() => expect(mutate).toHaveBeenCalled())
   })
 
+  it("says so when the owner's setup email could not be sent", async () => {
+    const mutate = mockList()
+    vi.mocked(approveAccessRequest).mockResolvedValue({
+      request: { id: 'r1', status: 'approved' },
+      organization_id: 'o1',
+      owner_setup: { email_sent: false, email_failed: true },
+    } as never)
+    const user = userEvent.setup()
+    render(<AccessRequestsPanel canDecide />)
+    const row = screen.getByText('owner@acme.com').closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: /approve/i }))
+    await user.click(screen.getByRole('button', { name: /create organization/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'Organization created' })
+    expect(within(dialog).getByText('Setup email not sent')).toBeInTheDocument()
+    // There is no link to hand over: the dialog must not promise one.
+    expect(within(dialog).queryByText(/give the owner this one-time link/i)).toBeNull()
+    expect(mutate).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(mutate).toHaveBeenCalled())
+  })
+
   it('rejects after confirmation', async () => {
     const mutate = mockList()
     vi.mocked(rejectAccessRequest).mockResolvedValue({ id: 'r1' } as never)

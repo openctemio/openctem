@@ -1,4 +1,5 @@
-# Overlay for the first sign-in spec (e2e/specs/66-first-sign-in.spec.ts):
+# Overlay for the provider sign-in specs (e2e/specs/66-first-sign-in.spec.ts
+# and 67-organization-sign-in.spec.ts), used by .github/workflows/web-e2e.yml:
 # the API signs people in with "Google" against a test-only stand-in
 # (server/tests/fakegoogle), never the real provider. The API binary is the
 # one under test, unchanged: the stand-in answers on Google's host names on
@@ -53,3 +54,8 @@ services:
     volumes: ['fake-google-ca:/fake-google-ca:ro']
     depends_on:
       fake-google: { condition: service_started }
+
+  # The address the provider sends the browser back to.
+  web:
+    environment:
+      NEXT_PUBLIC_APP_URL: http://localhost:${E2E_WEB_PORT:-3000}

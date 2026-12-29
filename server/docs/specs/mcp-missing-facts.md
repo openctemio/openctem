@@ -31,8 +31,8 @@ not built yet.
 
 | Left out | Reason |
 |---|---|
-| Description, place, lines of code, evidence | Text and proof from tested systems. The organization has to decide first, because nobody here knows who reads an outside application's answers |
-| Comments, history, the words of a closing note | Words of people, the same reason |
+| Description, place, lines of code, evidence | Text and proof from tested systems. They come only when the organization and the person allow it ([mcp-finding-details.md](mcp-finding-details.md)) |
+| Comments, history, the words of a closing note | Words of people, the same reason; they come under the rules of [details of a finding](mcp-finding-details.md) |
 | Names of people | The same reason; the console shows them |
 | Names of the controls that protect an asset | They have a right of their own, which no connection carries. The `priority` part of a finding already says that a control lowers it |
 
@@ -68,5 +68,5 @@ None.
 
 - An asset that is itself an account keeps its name and `email`: they are what the asset is, not who owns it. A name somebody
   typed into a description or a tag is not searched for.
-- Description, place and evidence for outside applications.
+- Description, place and evidence for outside applications: [mcp-finding-details.md](mcp-finding-details.md).
 - Changing an asset or an owner.

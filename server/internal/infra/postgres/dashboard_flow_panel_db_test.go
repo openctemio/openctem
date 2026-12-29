@@ -110,7 +110,7 @@ func TestUserDashboardFlowPanel_ConditionalUpdate_DB(t *testing.T) {
 	if err := cur.RemoveFlowWidget("w_flow"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Update(ctx, cur); err != nil {
+	if err := repo.Update(ctx, cur, ""); err != nil {
 		t.Fatal(err)
 	}
 	again := dashboard.Reconstruct(dashboard.Stored{ID: d.ID(), TenantID: tenant, UserID: user, Kind: dashboard.KindPersonal,

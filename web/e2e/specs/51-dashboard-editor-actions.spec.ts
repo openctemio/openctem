@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import templates from '../../src/features/dashboards/templates.json'
+import en from '../../src/lib/i18n/dictionaries/en/dashboards.json'
+import vi from '../../src/lib/i18n/dictionaries/vi/dashboards.json'
 
 /**
  * Dashboard actions on a personal copy of the CTEM template, at 1440px and
@@ -16,7 +18,7 @@ const VIEWPORTS = [
   { name: '390', width: 390, height: 844 },
 ] as const
 
-async function api(page: Page, method: 'POST' | 'DELETE', url: string, data?: unknown) {
+async function api(page: Page, method: 'POST' | 'PUT' | 'DELETE', url: string, data?: unknown) {
   return page.evaluate(
     async ({ method, url, data }) => {
       const r = await fetch(url, {
@@ -133,6 +135,87 @@ for (const vp of VIEWPORTS) {
         await expect(ask).toBeVisible()
         await ask.getByRole('button', { name: 'Discard changes' }).click()
         await expect(page.locator('[data-widget-index]')).toHaveCount(before)
+      } finally {
+        await api(page, 'DELETE', `/api/v1/me/dashboards/${id}`)
+      }
+    }
+  )
+}
+
+/** What sticks out of the question on screen, or is cut inside it. */
+const cutInDialog = (page: Page) =>
+  page.getByRole('alertdialog').evaluate((dialog) => {
+    const box = dialog.getBoundingClientRect()
+    const cut = [...dialog.querySelectorAll<HTMLElement>('*')]
+      .filter((el) => el.getBoundingClientRect().width > 0)
+      .filter((el) => {
+        const r = el.getBoundingClientRect()
+        return (
+          r.left < box.left - 0.5 ||
+          r.right > box.right + 0.5 ||
+          el.scrollWidth > el.clientWidth + 1
+        )
+      })
+      .filter((el) => getComputedStyle(el).display !== 'inline')
+    const wide = dialog.scrollWidth > dialog.clientWidth ? ['the dialog scrolls sideways'] : []
+    return [...wide, ...cut.map((el) => el.textContent?.trim().slice(0, 40) ?? el.tagName)]
+  })
+
+for (const [locale, words] of [
+  ['en', en],
+  ['vi', vi],
+] as const) {
+  test(
+    `the newer version question fits at every width in ${locale}`,
+    { tag: ['@dashboard'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto('/dashboards')
+      await page.context().addCookies([{ name: 'locale', value: locale, url: page.url() }])
+      const note = (id: string) => ({
+        widget_type: 'note',
+        x: 0,
+        y: 0,
+        w: 4,
+        h: 1,
+        config: {
+          v: 2,
+          id,
+          data: { kind: 'note', text: id },
+          viz: { type: 'note', options: {} },
+        },
+      })
+      const name = `e2e-newer-${Math.random().toString(36).slice(2, 8)}`
+      const layout = [note('w_a'), note('w_b')]
+      const created = await api(page, 'POST', '/api/v1/me/dashboards', { name, columns: 4, layout })
+      test.skip(created.status >= 300, 'dashboard could not be created')
+      const id = (JSON.parse(created.body) as { id: string }).id
+      try {
+        await page.evaluate(
+          (v) => window.localStorage.setItem('openctem:dashboard-choice', v),
+          `personal:${id}`
+        )
+        await page.goto('/')
+        await page
+          .getByRole('button', { name: words['dashboards.actions.customize'], exact: true })
+          .first()
+          .click()
+        await page.getByTestId('editor-card').first().focus()
+        await page.keyboard.press('Delete')
+        // Another tab saves first.
+        await api(page, 'PUT', `/api/v1/me/dashboards/${id}`, {
+          name,
+          columns: 4,
+          layout: [note('w_c')],
+        })
+        await page
+          .getByRole('button', { name: words['dashboards.editor.save'], exact: true })
+          .click()
+        await expect(page.getByRole('alertdialog')).toContainText(words['dashboards.conflict.desc'])
+        for (const width of [1440, 1024, 390]) {
+          await page.setViewportSize({ width, height: 844 })
+          await expect.poll(() => cutInDialog(page), { message: `${width}px` }).toEqual([])
+        }
       } finally {
         await api(page, 'DELETE', `/api/v1/me/dashboards/${id}`)
       }

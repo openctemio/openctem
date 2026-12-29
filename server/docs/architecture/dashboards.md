@@ -174,6 +174,24 @@ and the audience; a viewer gets 403, a dashboard outside the audience 404).
 A copy of a template stores the template's name and description in the
 viewer's language and opens on the dashboard.
 
+The form copies what it opens with, so it waits for a fresh read. A dashboard
+that is not there, a refusal and a failed read each say so, with Back. "New
+dashboard" opens the same form (`/dashboards?new=1`); nothing is stored until
+it is saved.
+
+### Two editors of one dashboard
+
+Spec: [dashboard-two-editors.md](../specs/dashboard-two-editors.md). A save
+replaces the whole dashboard, so it names the version it started from. Every
+dashboard the API returns has a `revision`, a hash of its name, description,
+columns and layout (`pkg/domain/dashboard/revision.go`; a new default, order,
+schedule or audience does not change it). `PUT` takes it back as
+`expected_revision` and compares it on the locked row: another content is
+answered with 409 `DASHBOARD_CHANGED` and nothing is stored. The web always sends
+it, from the copy the editor or the form opened with, and then offers to load
+the newer version or to save the person's own as a copy
+(`components/save-conflict.tsx`). Left out, the save replaces what is stored.
+
 ### Planned
 
 - The organization management section on `/dashboards` (create, order,
@@ -1029,6 +1047,9 @@ scoped read never does (the same rule as the findings list).
 | `dash_fact_status` | tenant | `rebuilt_at` (last full rebuild, NULL = never built), `aged_marked_at` |
 | `dash_ingest_day` | tenant × UTC day × source kind (`sensor`, `import`, `connector`, `ci`) × tool | `reports`, `received`, `created`, `still_detected`, `reopened`, `closed`, `skipped`, `failed`, `suppressed`. Not per asset and not maintained by the facts maintainer: the receipt writer upserts it in the transaction that records each ingest ([ingest-receipts.md](ingest-receipts.md)); kept 13 months; organization-wide only |
 
+The daily snapshot (`dash_open_day`) is not a fact: it is a record, and is never derived again. See
+[Daily snapshot](#daily-snapshot).
+
 What is stored, exactly:
 
 - **Published findings only.** Pentest `draft` and `in_review` findings are
@@ -1236,6 +1257,8 @@ every 30 s for one tenant). Instead:
    in `dash_dirty_parked` (tenant, asset, attempts, reason, parked and retry
    times). The queue skips the asset's marks and the rest drains. Nothing is
    dropped: the marks stay in `dash_dirty_assets`.
+   The findings without an asset have one mark of their own (the all-zero id),
+   parked and retried like any other.
 3. The reconcile controller retries each due parked asset on its own
    (`dash_process_parked`, up to 2 minutes, at most half of its tick). On
    success the marks are processed and the asset is unparked; when it stops
@@ -1306,6 +1329,39 @@ The same controller, once a day:
   [database roles](../deployment/database-roles.md)). It stays in the
   controller rather than in migrations so installations that upgrade rarely
   keep their partitions and retention without a release.
+
+### Daily snapshot
+
+F2 derives the past from what a finding looks like today, so a changed priority or a moved asset
+redraws it, and deadlines, owners and memberships have no past at all. `dash_open_day` stores the
+figures on the day itself ([spec](../specs/dashboard-daily-snapshot.md)). No widget reads it yet.
+
+**The figures start on the day of the upgrade.** Earlier days cannot be filled in. A day on which the
+platform did not run has no rows: it is missing, not zero.
+
+| Column | Meaning |
+|---|---|
+| `tenant_id`, `day`, `subject_kind`, `subject_id`, `priority_class` | the key. `day` is the UTC day. Kinds: `organization`, `business_service`, `business_unit`, `no_business_service`, `no_business_unit` (all-zero `subject_id` but for a service or unit). Every subject has all five classes, zeros included |
+| `open_count`, `overdue`, `no_deadline`, `reachable`, `kev` | the open lens of F1; overdue is `breached`, no deadline is `none` |
+| `oldest_open_days` | whole days since the first detection of the oldest open finding, read from the findings; NULL when none is open |
+| `assets`, `assets_with_owner` | of the subject, the same on its five rows: never add them up. Only a **primary or secondary** owner counts, a user or a group, while the data quality scorecard counts one in any role |
+| `taken_at` | when it was counted |
+
+- Written by the `dashboard-day-snapshot` controller
+  (`internal/infra/controller/dashboard_day_snapshot.go`), every 10 minutes and one replica at a
+  time, for the organizations that are due: once when the day starts, and once more in its last hour,
+  which replaces the first and is the day's close. An organization whose facts are not built yet is
+  not due.
+- One organization is one transaction with a statement limit of 2 minutes. One that fails is logged
+  and stays due; the next tick starts after the organization served last.
+- The counts use the read predicates of the widgets (`baseWhere`, `assetWhere`, `findingWhere`), so
+  a change of those rules applies from that day on, never backwards.
+- Subjects overlap (an asset can be in several services): never add subjects up. A deleted service or
+  unit keeps its past days.
+- Retention is that of F2 (`dash_history_start()`), applied when the organization's next day is
+  written; deleting the organization removes its rows.
+- The rows cover the whole organization. A reader must not show them to a viewer with a limited data
+  scope or on a dashboard published for a part of the organization.
 
 ### Metrics and alerts
 
@@ -1494,7 +1550,7 @@ widget kit's frame, with its own error boundary.
   (name with the default star, widgets, columns, last change; the name and
   the row open the dashboard, the row menu holds Customize, Edit details,
   Set as my default and Delete; a failed read shows the error state with
-  Retry), with New dashboard (blank) in the header and the templates below
+  Retry, on `/` too), with New dashboard (blank) in the header and the templates below
   it. "Use template" copies one into a personal dashboard; the copy is a
   stored dashboard like any other. Stored
   dashboards are never rearranged when a template changes: copies get the
@@ -1555,7 +1611,10 @@ widget kit's frame, with its own error boundary.
     rows), Enter to configure, D to duplicate and Delete to remove (with
     Undo). Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo and redo within the session;
     every change is announced to screen readers. Save stores the layout;
-    Cancel drops the session.
+    Cancel drops the session. Every way out with unsaved changes asks first:
+    Cancel, a link, the browser's Back, closing the tab (the shared
+    `LeaveGuard`), and choosing another dashboard. The editor keeps the copy
+    it opened with, whatever another tab does meanwhile.
   - Each widget's header holds only the drag handle, the title (truncated,
     full name on hover), Configure and a More menu with Move earlier / later,
     Narrower / Wider, Shorter / Taller, Duplicate and, after a separator,
