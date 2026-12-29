@@ -2747,7 +2747,9 @@ viewer (1) ┴─ Can only view resources
    is bumped on any grant/revoke — every `RoleService` role-set change and the
    member-role update (`PATCH /tenants/{t}/members/{id}`). On every token-tenant
    request `EnrichPermissions` resolves the effective permission set from
-   Redis/DB, and:
+   Redis/DB (key `user_perms:{tenant}:{user}:v{version}:{catalog}`, five minutes;
+   the catalog is a digest of the permissions and built-in roles of the build, so
+   a set from before an upgrade that changes them is never read), and:
    - `HasPermission` then answers **only from that fresh set**; the token's
      embedded array is never consulted again on that request, so a revoked
      permission stops working on the next request, **reads included**;
