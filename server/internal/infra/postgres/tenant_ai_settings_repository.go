@@ -123,9 +123,15 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	return out, nil
 }
 
+// aiOtherConnection is true when Save's values send AI requests somewhere else than
+// the stored row: another source or, for an own provider, another provider, address
+// or model.
+const aiOtherConnection = `(source <> $2 OR ($2 = 'own' AND (provider, base_url, model) IS DISTINCT FROM ($3, $4, $5)))`
+
 // Save writes the source, own provider, key and consent. The policy column
 // is left as it is; a permission to send real data ends when the source, the
-// provider, the address, the sign-in, the authority, the extra headers or the model changes. expected is the updated_at the caller read (nil: it read
+// provider, the address, the sign-in, the authority, the extra headers or the model changes, and restricted
+// data falls back to internal at another source, provider, address or model. expected is the updated_at the caller read (nil: it read
 // no row); a row changed since then is not overwritten (shared.ErrConflict).
 func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.ID, s tenant.AISettings, expected *time.Time) error {
 	var key sql.NullString
@@ -163,7 +169,15 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		       -- Real data and evidence were allowed for one source, provider, address, sign-in,
 		       -- authority, set of extra headers and model. A kept set keeps its ciphertext.
 		       masking = CASE WHEN (source, provider, base_url, model, sign_in, headers_enc, ca_pem) IS DISTINCT FROM ($2, $3, $4, $5, $15, $18, $20)
-		                      THEN masking - 'connections' - 'evidence' ELSE masking END
+		                      THEN masking - 'connections' - 'evidence' ELSE masking END,
+		       -- Restricted data was chosen for one source, provider, address and model
+		       -- (tenant.AITopLevel): at another one it is internal until chosen again.
+		       assistant = CASE WHEN (` + aiOtherConnection + `) AND assistant->>'ceiling' = 'restricted'
+		                        THEN (assistant || '{"ceiling":"internal"}') - 'restricted_for' ELSE assistant END,
+		       use_cases = CASE WHEN ` + aiOtherConnection + `
+		                        THEN (SELECT COALESCE(jsonb_object_agg(u.key, CASE WHEN u.value->>'ceiling' = 'restricted'
+		                                     THEN (u.value || '{"ceiling":"internal"}') - 'restricted_for' ELSE u.value END), '{}'::jsonb)
+		                                FROM jsonb_each(use_cases) u) ELSE use_cases END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel,
@@ -363,4 +377,29 @@ func (r *TenantAISettingsRepository) StopEvidence(ctx context.Context, tenantID 
 		return nil, fmt.Errorf("read the removed AI evidence permission: %w", err)
 	}
 	return out, nil
+}
+
+var _ tenant.AITopLevelRepository = (*TenantAISettingsRepository)(nil)
+
+// NameKeptTopLevels implements tenant.AITopLevelRepository (when the server starts;
+// a system job across organizations).
+func (r *TenantAISettingsRepository) NameKeptTopLevels(ctx context.Context, platform string) (int64, error) {
+	// A kept choice that names no platform yet is given this one; one that names
+	// another falls back to internal and keeps its stamp, so the page can say so.
+	const q = `
+		UPDATE tenant_ai_settings SET use_cases = (
+			SELECT jsonb_object_agg(u.key, CASE
+			         WHEN NOT u.value @> '{"ceiling":"restricted","restricted_for":{"kept":true}}' THEN u.value
+			         WHEN NOT u.value->'restricted_for' ? 'platform' THEN jsonb_set(u.value, '{restricted_for,platform}', to_jsonb($1::text))
+			         WHEN u.value->'restricted_for'->>'platform' <> $1::text THEN u.value || '{"ceiling":"internal"}'
+			         ELSE u.value END)
+			  FROM jsonb_each(use_cases) u)
+		 WHERE EXISTS (SELECT 1 FROM jsonb_each(use_cases) u
+		                WHERE u.value @> '{"ceiling":"restricted","restricted_for":{"kept":true}}'
+		                  AND u.value->'restricted_for'->>'platform' IS DISTINCT FROM $1::text)`
+	res, err := r.db.ExecContext(ctx, q, platform)
+	if err != nil {
+		return 0, fmt.Errorf("name kept AI data choices: %w", err)
+	}
+	return res.RowsAffected()
 }

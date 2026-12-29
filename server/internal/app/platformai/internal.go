@@ -86,6 +86,10 @@ func (st stored) mayBeInternal() bool {
 // keepMark carries the mark over to a changed configuration while destination
 // and model stay the same, and ends it otherwise.
 func (st *stored) keepMark(prev stored, now time.Time) {
+	st.Moves = prev.Moves
+	if st.Provider != prev.Provider || st.BaseURL != prev.BaseURL || st.Model != prev.Model {
+		st.Moves++
+	}
 	st.Internal, st.InternalEndedAt = prev.Internal, prev.InternalEndedAt
 	if prev.Internal != nil && (!prev.sameDestination(*st) || st.Model != prev.Model) {
 		st.endMark(now)
@@ -171,16 +175,19 @@ func (s *Service) changeMark(ctx context.Context, actor *admin.AdminUser, reason
 }
 
 // InternalModel is the mark in force, read fresh: none while platform AI is
-// off or pinned by the environment.
+// off or pinned by the environment. Platform names the model in every case.
 func (s *Service) InternalModel(ctx context.Context) (tenant.AIInternalModel, error) {
 	if s.envLocked {
-		return tenant.AIInternalModel{}, nil
+		return tenant.AIInternalModel{Platform: tenant.PlatformConnectionName(s.envProvider, "", s.envModel, 0)}, nil
 	}
 	st, _, err := s.store.Fresh(ctx)
 	if err != nil {
 		return tenant.AIInternalModel{}, err
 	}
 	out := tenant.AIInternalModel{EndedAt: st.InternalEndedAt}
+	if st.Provider != "" {
+		out.Platform = tenant.PlatformConnectionName(st.Provider, st.BaseURL, st.Model, st.Moves)
+	}
 	if st.Internal != nil && st.Enabled && st.usable() && st.mayBeInternal() {
 		out.Mark, out.RunBy = st.Internal.ID, st.Internal.RunBy
 	}

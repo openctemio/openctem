@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // UseCaseMode is what happens to a use case's results.
@@ -67,6 +68,8 @@ type UseCaseSetting struct {
 	Mode          UseCaseMode
 	Ceiling       DataClass
 	MinConfidence float64
+	// RestrictedFor is the connection the ceiling restricted was chosen for.
+	RestrictedFor *tenant.AITopLevel
 
 	// AutoApplySince is when auto_apply was last turned on. Only decisions
 	// on results made since count toward an automatic downgrade.
@@ -121,6 +124,22 @@ func (s UseCaseSetting) Normalized() UseCaseSetting {
 	if math.IsNaN(s.MinConfidence) || s.MinConfidence < MinConfidenceFloor || s.MinConfidence > MinConfidenceCeiling {
 		s.MinConfidence = d.MinConfidence
 	}
+	return s
+}
+
+// CeilingFor is the class of data the connection may get. Restricted counts only for
+// the connection it was chosen for; any other gets internal
+// (tenant.AIConnection.GetsTopLevel).
+func CeilingFor(ceiling DataClass, chosen *tenant.AITopLevel, conn tenant.AIConnection) DataClass {
+	if ceiling == DataClassRestricted && !conn.GetsTopLevel(chosen) {
+		return DataClassInternal
+	}
+	return ceiling
+}
+
+// At is the setting in force for a connection.
+func (s UseCaseSetting) At(conn tenant.AIConnection) UseCaseSetting {
+	s.Ceiling = CeilingFor(s.Ceiling, s.RestrictedFor, conn)
 	return s
 }
 

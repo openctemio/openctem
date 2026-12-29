@@ -145,6 +145,9 @@ type stored struct {
 	// InternalEndedAt is when the last mark ended (internal.go).
 	Internal        *internalMark `json:"internal,omitempty"`
 	InternalEndedAt *time.Time    `json:"internal_ended_at,omitempty"`
+	// Moves counts the changes of provider, address or model, so that going back
+	// to an earlier one is a change too (tenant.PlatformConnectionName).
+	Moves int `json:"moves,omitempty"`
 }
 
 // usable reports whether the stored configuration can make a call: an

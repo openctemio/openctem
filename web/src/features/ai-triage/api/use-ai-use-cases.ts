@@ -40,6 +40,12 @@ export interface AIUseCaseSetting {
   downgrade?: AIUseCaseDowngrade
   updated_at?: string
   updated_by?: string
+  /** Restricted can be chosen for the AI connection in use. */
+  restricted_offered?: boolean
+  /** Restricted for the platform's AI, chosen before it needed the mark as internal. */
+  restricted_kept?: boolean
+  /** Restricted was chosen for another connection, so internal is in force. */
+  restricted_ended?: boolean
   /** Answer of a change: why it was a loosening (audited critical, owners told). */
   loosened?: string[]
 }

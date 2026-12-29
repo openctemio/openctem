@@ -44,9 +44,9 @@ func (s *Service) limitNow(ctx context.Context, tenantID string) (aipolicy.Class
 	if err != nil || !set.Enabled {
 		return "", false
 	}
-	_, own, err := s.d.Providers.AssistantProvider(ctx, tenantID)
+	_, conn, err := s.d.Providers.AssistantProvider(ctx, tenantID)
 	if err != nil {
 		return "", false
 	}
-	return ceiling(set, own), true
+	return ceiling(set, conn), true
 }

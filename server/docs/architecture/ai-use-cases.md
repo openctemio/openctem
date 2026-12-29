@@ -70,6 +70,25 @@ own `data_class_ceiling` (`aipolicy` is the one field registry):
 Withheld fields are recorded on the run (`fields_withheld`, shown in the Why view). A leaked-secret
 finding never sends its snippet, whatever the ceiling; its description goes through the secret
 redactor. When nothing is within the ceiling, AI triage fails with `nothing_to_send` and no call is made.
+
+#### Where `restricted` may go
+
+One rule for AI triage, the AI agents and the assistant (`tenant.AITopLevel`):
+
+- It is offered for the organization's own provider, and for the platform's model only while a platform
+  administrator's mark as internal is in force
+  ([spec](../specs/ai-internal-platform-model.md)). Otherwise a change to it answers 400
+  `AI_RESTRICTED_NEEDS_OWN_PROVIDER`. A mark that cannot be read is no mark.
+- The choice counts for the connection it was made for (`restricted_for`: source, provider, address and
+  model, or the mark). After another one the ceiling in force is `internal` until an administrator chooses
+  `restricted` again, which is a loosening. A new key changes nothing.
+- A run on an AI worker gets what the organization chose: that machine is its own.
+- A choice for the platform's model from before the mark was needed is kept until that model's provider,
+  address or model changes. The setting says so (`restricted_kept`), and it can be confirmed once the model
+  is marked. `restricted_ended` says that a choice no longer counts, `restricted_offered` that it can be made.
+
+Every reader asks for the setting together with the connection its request goes to, and gets the
+ceiling in force there. `tests/unit/ai_model_call_guard_test.go` lists every place that asks a model.
 The organization's AI egress policy (pentest TLP, campaign opt-out) and masking apply on top.
 
 ## Who may change it
@@ -116,6 +135,8 @@ downgrade and restarts the window.
   critical audit event and notifies every owner and administrator.
 - **Cross-tenant reads or writes.** Every query is scoped by `tenant_id`; the tenant comes from the
   token; the sweep reads across organizations but writes one row per organization, conditionally.
+- **Restricted data at another receiver than the chosen one.** The choice names its connection and is
+  compared at every run; saving other connection settings lowers it in the same statement.
 - **A stale setting after a change.** Executors read the setting at every run and the AI triage
   worker reads it again before the call; an unreadable setting refuses the run.
 - **Runaway auto-apply.** The downgrade falls back to suggest when people keep overriding results.
@@ -127,6 +148,9 @@ ceilings, loosening rules, downgrade threshold); `internal/app/tenantai/use_case
 no actor, notifications, validation, isolation, the sweep); `internal/app/aitriage/use_case_test.go`
 and `fp_proposal_test.go` (off on every path, fail closed, ceiling filters the prompt, secret
 snippet, auto-apply and confidence gate the false-positive request);
+`pkg/domain/tenant/ai_top_level_test.go`, `internal/app/tenantai/top_level_test.go`,
+`internal/app/aitriage/top_level_test.go` and `internal/infra/postgres/tenant_ai_top_level_db_test.go`
+(where `restricted` may go, for every place that sends it; the upgrade and the way back);
 `internal/infra/postgres/tenant_ai_use_cases_db_test.go` (per-key writes, isolation, conditional
 downgrade, sweep listing, override counts);
 `internal/infra/http/routes/ai_use_case_executor_db_test.go` (off refuses before the model, suggest

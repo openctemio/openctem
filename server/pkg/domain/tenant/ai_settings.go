@@ -142,6 +142,9 @@ type AIInternalModel struct {
 	RunBy string
 	// EndedAt is when the last mark ended.
 	EndedAt *time.Time
+	// Platform names the platform's provider, address and model, marked or not
+	// (PlatformConnectionName).
+	Platform string
 }
 
 // AIEnabledByUpgrade marks the consent of an organization that already used

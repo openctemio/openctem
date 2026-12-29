@@ -148,6 +148,23 @@ export function AIUseCasesSection({
     return save()
   }
 
+  /** Chooses again what was chosen before it was tied to a connection. */
+  const confirmKept = (it: AIUseCaseSetting) =>
+    question.ask(async () => {
+      setSaving(true)
+      try {
+        await updateAIUseCase(it.use_case, toInput(it))
+        await mutate()
+        toast.success(t('settings.ai.useCases.saved', 'Use cases saved'))
+        return true
+      } catch (err) {
+        toast.error(getErrorMessage(err))
+        return false
+      } finally {
+        setSaving(false)
+      }
+    })
+
   const disabled = !canEdit || saving
 
   return (
@@ -260,13 +277,30 @@ export function AIUseCasesSection({
                           </SelectTrigger>
                           <SelectContent>
                             {AI_DATA_CEILINGS.map((c) => (
-                              <SelectItem key={c} value={c}>
+                              <SelectItem
+                                key={c}
+                                value={c}
+                                disabled={
+                                  c === 'restricted' &&
+                                  it.restricted_offered === false &&
+                                  it.ceiling !== 'restricted'
+                                }
+                              >
                                 {ceilingName(t, c)}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                         <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
+                        {it.restricted_offered === false && !it.restricted_kept && (
+                          <p className="text-sm text-muted-foreground">
+                            {t(
+                              'settings.ai.useCases.restrictedNotOffered',
+                              '{level} needs your own AI provider, or a platform AI marked as internal.',
+                              { level: ceilingName(t, 'restricted') }
+                            )}
+                          </p>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">
@@ -309,6 +343,37 @@ export function AIUseCasesSection({
                         </p>
                       </div>
                     </div>
+
+                    {(it.restricted_kept || it.restricted_ended) && (
+                      <Alert role="status">
+                        <AlertDescription className="space-y-2">
+                          <p>
+                            {it.restricted_kept
+                              ? t(
+                                  'settings.ai.useCases.restrictedKept',
+                                  '{level} was chosen for the platform’s AI before it needed the mark as internal. It stays until that AI changes.',
+                                  { level: ceilingName(t, 'restricted') }
+                                )
+                              : t(
+                                  'settings.ai.useCases.restrictedEnded',
+                                  'The AI connection changed, so {level} is off until you choose it again.',
+                                  { level: ceilingName(t, 'restricted') }
+                                )}
+                          </p>
+                          {canEdit && it.restricted_kept && it.restricted_offered && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={saving || dirty}
+                              onClick={() => void confirmKept(it)}
+                            >
+                              {t('settings.ai.useCases.restrictedConfirm', 'Choose it again')}
+                            </Button>
+                          )}
+                        </AlertDescription>
+                      </Alert>
+                    )}
 
                     {it.downgrade && it.mode !== 'auto_apply' && (
                       <Alert role="status">

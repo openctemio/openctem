@@ -40,6 +40,8 @@ type UseCaseView struct {
 	// Effective is the mode in force: off while AI is turned off for the
 	// organization, whatever the stored mode.
 	Effective aidom.UseCaseMode
+	// RestrictedOffered: restricted can be chosen for the connection in use.
+	RestrictedOffered bool
 	// Loosened (answer of a change) lists why the change was a loosening.
 	Loosened []string
 }
@@ -49,6 +51,18 @@ type UseCaseInput struct {
 	Mode          string
 	Ceiling       string
 	MinConfidence float64
+}
+
+// RestrictedKept: restricted is in force for the platform's model by a choice from
+// before that needed the model to be marked as internal, until the model changes.
+func (v UseCaseView) RestrictedKept() bool {
+	return v.Ceiling == aidom.DataClassRestricted && v.RestrictedFor != nil && v.RestrictedFor.Kept
+}
+
+// RestrictedEnded: restricted was chosen for another connection, so internal is in
+// force until it is chosen again.
+func (v UseCaseView) RestrictedEnded() bool {
+	return v.Ceiling != aidom.DataClassRestricted && v.RestrictedFor != nil
 }
 
 func (s *Service) useCaseStore() (aidom.UseCaseRepository, bool) {
@@ -74,22 +88,23 @@ func (s *Service) UseCases(ctx context.Context, tenantID string) ([]UseCaseView,
 	if err != nil {
 		return nil, err
 	}
+	conn := s.withPlatform(ctx, settings).ConfiguredConnection()
 	on := settings.EffectiveMode() != tenant.AIModeDisabled
 	out := make([]UseCaseView, 0, len(aidom.UseCases()))
 	for _, uc := range aidom.UseCases() {
-		set := pol.For(uc)
+		set := pol.For(uc).At(conn)
 		eff := set.Mode
 		if !on {
 			eff = aidom.UseCaseOff
 		}
-		out = append(out, UseCaseView{UseCase: uc, UseCaseSetting: set, Effective: eff})
+		out = append(out, UseCaseView{UseCase: uc, UseCaseSetting: set, Effective: eff, RestrictedOffered: conn.MayHaveTopLevel()})
 	}
 	return out, nil
 }
 
-// UseCaseSetting returns one use case's setting for an executor. It does not
-// look at the organization's consent (the executor checks that itself).
-func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error) {
+// UseCaseSetting returns one use case's setting for an executor whose requests go
+// to conn: the ceiling is the one in force there. It does not look at the organization's consent (the executor checks that itself).
+func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	store, ok := s.useCaseStore()
 	if !ok {
 		return aidom.UseCaseSetting{}, ErrUseCasesUnavailable
@@ -98,7 +113,7 @@ func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aid
 	if err != nil {
 		return aidom.UseCaseSetting{}, err
 	}
-	return pol.For(uc), nil
+	return pol.For(uc).At(conn), nil
 }
 
 // SaveUseCase changes one use case. Turning auto-apply on (also after an
@@ -121,13 +136,21 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 	if err != nil {
 		return UseCaseView{}, err
 	}
-	before := pol.For(uc)
+	conn, err := s.connection(ctx, tid)
+	if err != nil {
+		return UseCaseView{}, err
+	}
+	before := pol.For(uc).At(conn)
 	next := before
 	next.Mode, next.Ceiling, next.MinConfidence = aidom.UseCaseMode(in.Mode), aidom.DataClass(in.Ceiling), in.MinConfidence
 	if err := next.Validate(); err != nil {
 		return UseCaseView{}, err
 	}
-	loosened := aidom.UseCaseLoosened(before, next)
+	again := false
+	if next.RestrictedFor, again, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
+		return UseCaseView{}, err
+	}
+	loosened := raisedAgain(aidom.UseCaseLoosened(before, next), aidom.LoosenCeilingRaised, again)
 	if len(loosened) > 0 {
 		// A loosening is a person's decision, never on a stale sign-in.
 		if actx.ActorID == "" {
@@ -169,7 +192,7 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 			fmt.Sprintf("AI use case %s: %s", notifymsg.Words(string(uc)), strings.Join(loosenedText(loosened, next), "; ")),
 			"/settings/ai?tab=use-cases", "use_case", string(uc), "changes", loosenedMessage(loosened, next))
 	}
-	return UseCaseView{UseCase: uc, UseCaseSetting: next, Effective: next.Mode, Loosened: loosened}, nil
+	return UseCaseView{UseCase: uc, UseCaseSetting: next, Effective: next.Mode, RestrictedOffered: conn.MayHaveTopLevel(), Loosened: loosened}, nil
 }
 
 func useCaseMessage(uc aidom.UseCase, before, next aidom.UseCaseSetting, loosened []string) string {

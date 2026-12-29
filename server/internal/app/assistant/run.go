@@ -20,6 +20,7 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -317,16 +318,13 @@ func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, e
 		return out
 	}
 
-	provider, own, err := r.s.d.Providers.AssistantProvider(ctx, r.in.Caller.TenantID)
+	provider, conn, err := r.s.d.Providers.AssistantProvider(ctx, r.in.Caller.TenantID)
 	if err != nil {
 		r.s.d.Log.Error("assistant: AI provider unavailable", "error", logger.SanitizeError(err))
 		return stop(assistantdom.StatusFailed, EndProvider)
 	}
-	out.provider, out.model, out.connection = provider.Name(), provider.Model(), "platform"
-	if own {
-		out.connection = "own"
-	}
-	limit := ceiling(r.set, own)
+	out.provider, out.model, out.connection = provider.Name(), provider.Model(), string(conn.ID)
+	limit := ceiling(r.set, conn)
 	masker, err := r.masker(ctx, known)
 	if err != nil {
 		// Without the policy the text would leave unmasked: nothing is sent.
@@ -338,7 +336,7 @@ func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, e
 	badTurns := 0
 	for {
 		// The person's rights and the organization's switch, now.
-		fresh, now, reason := r.rightsNow(ctx, own)
+		fresh, now, reason := r.rightsNow(ctx, conn)
 		if reason != "" {
 			return stop(assistantdom.StatusFailed, reason)
 		}
@@ -596,7 +594,7 @@ func repairFor(t turn, err error, last bool) string {
 // organization's switch again. It
 // returns the person's fresh context and the data class allowed now, or why the
 // run must end.
-func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolicy.Class, string) {
+func (r *Run) rightsNow(ctx context.Context, conn tenant.AIConnection) (context.Context, aipolicy.Class, string) {
 	fresh, err := r.sess.Refresh(ctx)
 	if err != nil {
 		return nil, "", refreshReason(err)
@@ -614,7 +612,7 @@ func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolic
 	case err != nil:
 		return nil, "", EndInternal
 	}
-	return fresh, ceiling(set, own), ""
+	return fresh, ceiling(set, conn), ""
 }
 
 // closedArea is the closed area a reply names or whose tool it asks for.

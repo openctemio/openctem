@@ -2359,6 +2359,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		if s.PlatformAI != nil {
+			s.TenantAI.SetInternalModel(s.PlatformAI)
+			if err := s.TenantAI.NameKeptTopLevels(context.Background()); err != nil {
+				// Tried again at the next start; the choices stay in force until then.
+				log.Warn("AI choices from before the upgrade were not tied to the platform's model", "error", logger.SanitizeError(err))
+			}
+		}
 		s.TenantAI.SetAIUsers(func(ctx context.Context, tenantID, person shared.ID) (bool, error) {
 			l, err := s.AIAccess.LevelOf(ctx, tenantID, person)
 			return l.Covers(aiaccessdom.Use), err

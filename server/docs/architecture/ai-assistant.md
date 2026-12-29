@@ -109,7 +109,8 @@ and an unchecked link or citation must never appear, not even for a moment.
 ### What the model is sent
 
 - Only tools whose data class is within the organization's ceiling. `restricted`
-  counts as `internal` while the provider is not the organization's own.
+  counts only for the AI connection it was chosen for
+  ([where it may go](ai-use-cases.md#where-restricted-may-go)); at another one it is `internal`.
 - Results without raw evidence, requests and responses, code and the pentest
   write-up, unless the ceiling is `restricted`; never a secret.
 - Findings as the Findings page shows them by default (open, no compliance
