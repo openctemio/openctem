@@ -669,7 +669,10 @@ reference.
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
   label wraps to a second line; never a sideways scroll. A strip with a label
   of more than 22 characters (a Vietnamese one, often) never uses thirds, and
-  its labels wrap on two lines at every width instead of being cut.
+  its labels wrap on two lines at every width instead of being cut. A strip
+  with a caption (`hint`: "/ 100", "0 without an owner") or a detail line uses
+  halves too (the first tile the whole row when the count is odd) and shows
+  it: a caption is never only a tooltip on a phone.
 - **Under the search row**: on a page of a section the strip is the table's
   `figures` ("Pages hold still"), so the search row stands at one height whether
   a page has figures or not.
@@ -1139,6 +1142,12 @@ reference.
   the text beside it ends in its ellipsis first. Only when the frame has no
   room left after the drops does the status label end in its own ellipsis,
   its whole text in the cell's title; it is never cut bare.
+- **Chips after a name wrap under it**: a row's name followed by chips or a
+  hint (a list of cards, a widget, a queue card, a name cell) is the shared
+  `NameAndChips`: the chips share the name's line while the whole name fits
+  beside them and move under it otherwise, so a name is never cut to a few
+  letters for a chip. `name-chip-row-ratchet.test.ts` counts the rows still
+  built by hand as one unwrapped line (a cut name, then a whole chip).
 - **A cell with several chips is the shared `ChipList`** (signals, roles,
   scopes, licenses, technologies, names; `LabelChips` for labels): one line,
   as many whole chips as the cell holds (measured), then a "+N" that opens
