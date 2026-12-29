@@ -93,7 +93,11 @@ describe('AIUseCasesSection', () => {
   })
 
   it('lets an earlier choice for the platform AI be confirmed once it is offered', async () => {
-    const kept = setting({ ceiling: 'restricted', restricted_kept: true, restricted_offered: false })
+    const kept = setting({
+      ceiling: 'restricted',
+      restricted_kept: true,
+      restricted_offered: false,
+    })
     items = [kept]
     const { unmount } = render(<AIUseCasesSection canEdit aiEnabled />)
     expect(within(row('triage')).getByRole('status')).toHaveTextContent(

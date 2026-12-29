@@ -72,7 +72,7 @@ func chooseTop(conn tenant.AIConnection, before top, next aidom.DataClass) (chos
 	switch {
 	case next != aidom.DataClassRestricted:
 		return nil, false, nil
-	case before.ceiling == aidom.DataClassRestricted && !(before.chosen.Kept && conn.MayHaveTopLevel()):
+	case before.ceiling == aidom.DataClassRestricted && (!before.chosen.Kept || !conn.MayHaveTopLevel()):
 		return before.chosen, false, nil // in force and unchanged
 	case !conn.MayHaveTopLevel():
 		return nil, false, ErrRestrictedNotOffered
