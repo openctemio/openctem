@@ -11,9 +11,11 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -144,4 +146,65 @@ func TestAIAccessManager_Routes_DB(t *testing.T) {
 	require.NotContains(t, body, "administrator", "says that one of them is an administrator")
 	require.Contains(t, h.expect(seeing, http.MethodPatch, settings, give("none", member, admin), http.StatusForbidden), `"administrator":1`)
 	require.Contains(t, h.expect(member, http.MethodGet, own, "", http.StatusOK), `"role":"use"`, "nothing of a refused change is written")
+
+	// Taking a group off that holds an administrator only takes away: allowed, and
+	// the audit log names the group and who did it. Putting it back is not theirs.
+	team := shared.NewID().String()
+	h.exec(`INSERT INTO groups (id, tenant_id, name, slug, group_type) VALUES ($1::uuid, $2, 'Night shift', $1::text, 'team')`, team, org)
+	h.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, team, admin.id)
+	group := func(role string) string {
+		return `{"role":"` + role + `","entries":[{"kind":"group","id":"` + team + `"}]}`
+	}
+	h.expect(admin, http.MethodPatch, settings, group("use"), http.StatusOK)
+	h.expect(blind, http.MethodPatch, settings, group("none"), http.StatusOK)
+	require.Equal(t, 1, h.count(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'role.unassigned'
+		AND resource_type = 'group' AND resource_id = $2 AND resource_name = 'Night shift' AND actor_id = $3`, org, team, blind.id))
+	h.expect(blind, http.MethodPatch, settings, group("use"), http.StatusForbidden)
+	h.expect(admin, http.MethodPatch, settings, group("use"), http.StatusOK)
+}
+
+// Whoever manages the AI connections sees everybody's, and from which address one
+// was used only of their own; an owner sees all addresses.
+func TestAIConnections_AddressOfOthers_DB(t *testing.T) {
+	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
+		repo := postgres.NewMCPOAuthRepository(db)
+		svc, err := mcpoauthapp.NewService(mcpoauthapp.Config{
+			Repository: repo, Connections: repo, Endpoints: mcpoauth.Endpoints{}, Members: anyMember{},
+			Permissions: noPermissions{}, FullData: postgres.NewDataScopeRepository(db), Reach: postgres.NewDataScopeRepository(db), Logger: logger.NewNop(),
+		})
+		require.NoError(t, err)
+		hs.MCPConnections = handler.NewMCPConnectionsHandler(svc, logger.NewNop())
+	}
+	t.Cleanup(func() { changeAuditExtraHandlers = nil })
+	h := newChangeAuditHarness(t)
+	saved := tenantPermissionChecker
+	tenantPermissionChecker = roleRepoChecker{h: h}
+	t.Cleanup(func() { tenantPermissionChecker = saved })
+	org := h.tenant()
+	owner, manager, member := h.member(org, "owner"), h.member(org, "viewer"), h.member(org, "member")
+	h.customRoleMember(manager, org, permission.AIConnectionsManage)
+	client := shared.NewID().String()
+	h.exec(`INSERT INTO mcp_oauth_clients (id, client_id, kind, tenant_id, name, redirect_uris)
+		VALUES ($1::uuid, 'client-' || $1::text, 'organization', $2, 'Desk', ARRAY['http://127.0.0.1:33418/callback'])`, client, org)
+	addresses := map[string]string{manager.id: "192.0.2.10", member.id: "192.0.2.20"}
+	for who, ip := range addresses {
+		h.exec(`INSERT INTO mcp_oauth_grants (tenant_id, user_id, client_ref, resource, scopes, last_used_at, last_used_ip, expires_at)
+			VALUES ($1, $2, $3, 'r', ARRAY['mcp:findings.read'], now(), $4, now() + interval '1 day')`, org, who, client, ip)
+	}
+	seen := func(u policyUser, path string) map[string]string {
+		t.Helper()
+		var list handler.MCPConnectionList
+		require.NoError(t, json.Unmarshal([]byte(h.expect(u, http.MethodGet, path, "", http.StatusOK)), &list))
+		out := map[string]string{}
+		for _, c := range list.Data {
+			require.NotNil(t, c.LastUsedAt)
+			out[c.UserID] = c.LastUsedIP
+		}
+		return out
+	}
+	const all = "/api/v1/mcp-access/connections"
+	require.Equal(t, addresses, seen(owner, all))
+	require.Equal(t, map[string]string{manager.id: "192.0.2.10", member.id: ""}, seen(manager, all))
+	require.Equal(t, map[string]string{member.id: "192.0.2.20"}, seen(member, "/api/v1/mcp-access/my-connections"))
+	h.expect(member, http.MethodGet, all, "", http.StatusForbidden)
 }

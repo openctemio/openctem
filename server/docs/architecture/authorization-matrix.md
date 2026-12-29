@@ -355,7 +355,7 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/mcp-access/requests/{id}/approve` | owner or administrator **and** `settings:write` + a recent sign-in (loosens the policy); another organization's request is 404; audited |
 | `POST /api/v1/mcp-access/requests/{id}/deny` | owner or administrator **and** `settings:write` (tightens nothing, no step-up); 404 across organizations; audited |
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
-| `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404 |
+| `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404; `last_used_ip` of others only for an owner or administrator |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
 | `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
 | `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |

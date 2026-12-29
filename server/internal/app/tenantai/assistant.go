@@ -94,7 +94,7 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	next.Enabled, next.Ceiling, next.KeepPrompts = in.Enabled, in.Ceiling, in.KeepPrompts
 	next.RetentionDays, next.HourlyLimit, next.DailyLimit = in.RetentionDays, in.HourlyLimit, in.DailyLimit
 	actx.TenantID = tenantID
-	if err := s.limits.Check(actx, may, ailimitapp.SettingAssistant, before, next); err != nil {
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingAssistant, before, next); err != nil {
 		return AssistantView{}, err
 	}
 	loosened := assistant.Loosened(before, next)

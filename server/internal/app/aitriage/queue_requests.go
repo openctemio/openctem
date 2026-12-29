@@ -466,7 +466,7 @@ func (s *AITriageService) PauseQueue(ctx context.Context, tenantID string, perso
 		return errNoQueue
 	}
 	actx := auditapp.AuditContext{TenantID: tenantID, ActorID: person.String()}
-	if err := s.limits.Check(actx, may, ailimitapp.SettingQueue, ailimit.Queue{Paused: !on}, ailimit.Queue{Paused: on}); err != nil {
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingQueue, ailimit.Queue{Paused: !on}, ailimit.Queue{Paused: on}); err != nil {
 		return err
 	}
 	changed, err := s.queue.SetPaused(ctx, aitriagedom.PauseOrg(t), t, person, on)

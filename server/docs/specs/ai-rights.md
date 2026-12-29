@@ -17,7 +17,7 @@ after AI has to make them an administrator of everything.
 - **R1.** `ai_settings:read` opens every read of the AI settings: provider, automatic triage, use cases, automatic changes, assistant, masking, queue, the policy for outside AI applications, what an AI application must ask for, allowed applications. The key of the provider is never answered.
 - **R2.** `ai_settings:limit` tightens five settings: automatic triage, use cases, automatic changes, assistant, queue. It opens the reads of these five too. It also takes back what was allowed: real data, secrets and evidence for the model, and finding details for applications. Each of these is one press that can only tighten.
 - **R3.** `ai_access:manage` changes the list of who can use AI, within R8 to R13. It opens the reads of the list, its search and who used AI lately; no `team:members:read` is needed for these.
-- **R4.** `ai_connections:manage` sees the AI connections of every member, ends one, narrows one and stops the details one gets. It allows nothing new.
+- **R4.** `ai_connections:manage` sees the AI connections of every member, ends one, narrows one and stops the details one gets. It allows nothing new. The network address a connection was last used from is not in the answer, except of the caller's own connections; owners and administrators see all.
 - **R5.** The five permissions for using AI keep their ids and what they open.
 - **R6.** Everything else stays with owners and administrators and asks for the code as today: turning AI on, choosing and testing the provider, masking, allowing real data, evidence or finding details, the policy for applications, what they must ask for, members' requests to allow an application, and the masking preview.
 
@@ -39,7 +39,7 @@ For whoever changes it with `ai_access:manage` and is no owner or administrator:
 - **R8.** They give at most the level they have on the list at that moment. Who is not on it gives nobody AI. They may still remove.
 - **R9.** They change neither their own entry nor that of an owner or administrator.
 - **R10.** They do not add a group from the company directory: the directory would decide who comes after. They may remove one.
-- **R11.** They do not put a group on the list that they are a member of or that holds an owner or administrator.
+- **R11.** They do not put a group on the list that they are a member of or that holds an owner or administrator. Taking such a group off is allowed: it only takes away, and an owner or administrator can put it back. The audit log names the group and who did it.
 - **R12.** One entry that is not allowed refuses the whole change, "everything the search finds" included. The answer says how many are not allowed. It gives the reasons with their numbers ("3 of 12 are administrators") only when the caller may see all of these people and groups anyway; else only the number.
 - **R13.** Adding a person to a team on the list gives AI too: owner, administrator, or `ai_access:manage` within R8 and R9. It asks for the code as today. Whoever may change teams but not this is refused with a sentence that names whom to ask. The person is never added without AI in silence.
 - **R14.** Every rule is checked in the transaction that writes, on what is stored then.
@@ -62,6 +62,7 @@ For whoever changes it with `ai_access:manage` and is no owner or administrator:
 
 | Case | What happens |
 |---|---|
+| Right after the upgrade that brings the four | Owners and administrators pass every route at once, also in a session from before. Permissions cached by the release before are not read, so the pages show at once too |
 | The role loses the permission while the page is open | The next request gets 403, nothing is stored; the page says that the permission is gone and becomes read-only or closes |
 | Somebody is listed through a team | R8 counts the highest level they have by any way. Removing their own entry leaves the way through the team, and the page says so |
 | A manager is listed at a lower level | They give that level at most. Lowering somebody above them to it is allowed; raising is not |
@@ -109,7 +110,7 @@ For whoever changes it with `ai_access:manage` and is no owner or administrator:
 | R1, R19 | Each read with only `ai_settings:read`; with only `settings:read`; the key of the provider in no answer |
 | R2, R7 | For each of the five and each field: tighter 200, wider 403 and unchanged; a mixed change 403; ten refusals in a minute are one entry with the count ten; pausing on an old sign-in 200; a field added to a setting without a rule fails the build; the setting changed in between 409 |
 | R3, R8 to R14 | One test per rule for person, group, search result and team member; the reasons with and without the right to see the people; a team lead refused and the person not in the team; the level taken away between dialog and save |
-| R4 | See, end, narrow; allowing an application 403; another organization 404 |
+| R4 | See, end, narrow; allowing an application 403; another organization 404; the address of others absent for a custom role, there for an owner |
 | R6 | Each of these with all four permissions and no administrator role: 403 |
 | R15 | The routes every built-in role and a custom copy of the administrator may call, before and after the migration |
 | R16, R17 | Binding, outside person, scope catalogue, API key, service account, AI agent: refused |

@@ -67,17 +67,17 @@ func NewGuard(auditor Auditor, log *logger.Logger) *Guard {
 
 // Check lets a change pass that its person may make: any for an owner or
 // administrator, else one that only tightens. actx names the organization.
-func (g *Guard) Check(actx auditapp.AuditContext, may ailimit.Authority, setting string, before, after any) error {
+func (g *Guard) Check(ctx context.Context, actx auditapp.AuditContext, may ailimit.Authority, setting string, before, after any) error {
 	if may == ailimit.MayLoosen || ailimit.OnlyTightens(before, after) {
 		return nil
 	}
 	if g != nil {
-		g.note(actx, setting)
+		g.note(ctx, actx, setting)
 	}
 	return ErrLoosening
 }
 
-func (g *Guard) note(actx auditapp.AuditContext, setting string) {
+func (g *Guard) note(ctx context.Context, actx auditapp.AuditContext, setting string) {
 	key := refusal{actx.TenantID, actx.ActorID, setting}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -88,10 +88,11 @@ func (g *Guard) note(actx auditapp.AuditContext, setting string) {
 	g.open[key] = &refused{first: actx, count: 1}
 	// The entry waits for the end of the minute; the log has the first at once.
 	g.logger.Warn("loosening an AI setting refused", "tenant_id", key.tenant, "user_id", key.person, "setting", setting)
-	g.after(window, func() { g.write(key) })
+	late := context.WithoutCancel(ctx) // the entry is written after the request
+	g.after(window, func() { g.write(late, key) })
 }
 
-func (g *Guard) write(key refusal) {
+func (g *Guard) write(ctx context.Context, key refusal) {
 	g.mu.Lock()
 	r := g.open[key]
 	delete(g.open, key)
@@ -99,7 +100,7 @@ func (g *Guard) write(key refusal) {
 	if r == nil || g.audit == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), writeWithin)
+	ctx, cancel := context.WithTimeout(ctx, writeWithin)
 	defer cancel()
 	event := auditapp.NewDeniedEvent(audit.ActionAILooseningRefused, audit.ResourceTypeTenant, key.tenant, "only owners and administrators can loosen AI settings").
 		WithMessage("Turning on or raising an AI setting was refused").
@@ -112,7 +113,7 @@ func (g *Guard) write(key refusal) {
 }
 
 // Flush writes what is still open: the server stops.
-func (g *Guard) Flush() {
+func (g *Guard) Flush(ctx context.Context) {
 	if g == nil {
 		return
 	}
@@ -123,6 +124,6 @@ func (g *Guard) Flush() {
 	}
 	g.mu.Unlock()
 	for _, k := range keys {
-		g.write(k)
+		g.write(ctx, k)
 	}
 }

@@ -2,11 +2,15 @@ package accesscontrol
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/redis"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -15,8 +19,10 @@ import (
 // Permissions are cached in Redis with a short TTL for performance.
 // On cache miss, permissions are fetched from the database.
 //
-// Key format: user_perms:{tenant_id}:{user_id}:v{perm_ver} → JSON array of
-// permission strings. The key carries the user's permission version, read
+// Key format: user_perms:{tenant_id}:{user_id}:v{perm_ver}:{catalog} → JSON array of
+// permission strings. The catalog is a digest of the permissions and built-in roles
+// of this build: a release that adds a permission or changes a built-in role reads
+// no set from before it, so whoever gained one has it at once. The key carries the user's permission version, read
 // before the database: a request that loaded the set just before a revocation
 // writes it under the old version, which no request reads once the
 // revocation has bumped the version. A cache delete alone could not stop that
@@ -26,6 +32,7 @@ type PermissionCacheService struct {
 	cache      *redis.Cache[[]string]
 	roleRepo   roledom.Repository
 	versionSvc *PermissionVersionService
+	catalog    string
 	logger     *logger.Logger
 }
 
@@ -50,13 +57,31 @@ func NewPermissionCacheService(
 		cache:      cache,
 		roleRepo:   roleRepo,
 		versionSvc: versionSvc,
+		catalog:    catalogDigest(permission.AllPermissions(), permission.SystemRoles()),
 		logger:     log.With("service", "permission_cache"),
 	}, nil
 }
 
+// catalogDigest stands for the permissions and built-in roles of a build.
+func catalogDigest(all []permission.Permission, roles []permission.SystemRole) string {
+	lines := []string{"*=" + sortedList(all)}
+	for _, r := range roles {
+		lines = append(lines, r.ID+"="+sortedList(r.Permissions))
+	}
+	slices.Sort(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:6])
+}
+
+func sortedList(perms []permission.Permission) string {
+	names := permission.ToStrings(perms)
+	slices.Sort(names)
+	return strings.Join(names, ",")
+}
+
 // cacheKey generates the cache key for a user's permissions at a version.
 func (s *PermissionCacheService) cacheKey(tenantID, userID string, version int) string {
-	return fmt.Sprintf("%s:%s:v%d", tenantID, userID, version)
+	return fmt.Sprintf("%s:%s:v%d:%s", tenantID, userID, version, s.catalog)
 }
 
 // versionedKey reads the user's permission version and returns the key the
