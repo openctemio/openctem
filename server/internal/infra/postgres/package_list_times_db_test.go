@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -289,6 +290,62 @@ func TestPackageListTimes_RemovalWithdrawsForeignProof_DB(t *testing.T) {
 	x.wantTimes("the other source's older proof", software.ChannelSensor, x.day(-4), x.day(-4))
 }
 
+// A list that is not complete leaves out a package that a complete one named:
+// the package goes, and no complete time may look like the proof of it.
+func TestPackageListTimes_IncompleteRemovalLeavesNoProof_DB(t *testing.T) {
+	const upload, sensor, ci = software.ChannelSBOMUpload, software.ChannelSensor, software.ChannelCI
+	both, app := []string{"app", "old"}, []string{"app"}
+	type proof struct {
+		channel            string
+		observed, complete int // days; none: no complete time
+	}
+	const none = 1
+	for name, c := range map[string]struct {
+		lists []func(x *listFixture) list
+		want  []proof
+	}{
+		"one source": {[]func(x *listFixture) list{
+			func(x *listFixture) list { return list{at: x.day(-5), complete: true, names: both} },
+			func(x *listFixture) list { return list{at: x.day(-1), names: app} },
+		}, []proof{{upload, -1, none}}},
+		"one source, the same time": {[]func(x *listFixture) list{
+			func(x *listFixture) list { return list{at: x.day(-1), complete: true, names: both} },
+			func(x *listFixture) list { return list{at: x.day(-1), names: app} },
+		}, []proof{{upload, -1, none}}},
+		"another source was complete": {[]func(x *listFixture) list{
+			func(x *listFixture) list { return list{channel: sensor, at: x.day(-5), complete: true, names: both} },
+			func(x *listFixture) list { return list{at: x.day(-3), names: both} },
+			func(x *listFixture) list { return list{at: x.day(-1), names: app} },
+		}, []proof{{sensor, -5, none}, {upload, -1, none}}},
+		"the complete list of another source arrives last": {[]func(x *listFixture) list{
+			func(x *listFixture) list { return list{at: x.day(-3), names: both} },
+			func(x *listFixture) list { return list{at: x.day(-1), names: app} },
+			func(x *listFixture) list { return list{channel: sensor, at: x.day(-5), complete: true, names: app} },
+		}, []proof{{upload, -1, none}, {sensor, -5, none}}},
+		"the removing list is complete but no proof": {[]func(x *listFixture) list{
+			func(x *listFixture) list { return list{channel: sensor, at: x.day(-5), complete: true, names: both} },
+			func(x *listFixture) list { return list{at: x.day(-4), names: both} },
+			func(x *listFixture) list { return list{channel: ci, partial: true, at: x.day(-1), names: app} },
+			func(x *listFixture) list { return list{at: x.day(-2), complete: true, names: app} },
+		}, []proof{{sensor, -5, none}, {upload, -2, none}, {ci, -1, none}}},
+	} {
+		x := newListFixture(t)
+		for _, l := range c.lists {
+			x.write(l(x))
+		}
+		x.wantNames(name, "app")
+		for _, p := range c.want {
+			complete := noTime
+			if p.complete != none {
+				complete = x.day(p.complete)
+			}
+			x.wantTimes(name, p.channel, x.day(p.observed), complete)
+		}
+		x.write(list{channel: sensor, at: x.now, complete: true, names: app})
+		x.wantTimes(name+": the next complete list", sensor, x.now, x.now)
+	}
+}
+
 // A partial list removes only what its own source listed, and proves nothing.
 func TestPackageListTimes_PartialList_DB(t *testing.T) {
 	x := newListFixture(t)
@@ -297,7 +354,7 @@ func TestPackageListTimes_PartialList_DB(t *testing.T) {
 	x.write(list{channel: software.ChannelCI, partial: true, at: x.day(-1), complete: true, names: []string{"app"}})
 	x.wantNames("trimmed list", "app", "old")
 	x.wantTimes("trimmed list", software.ChannelCI, x.day(-1), noTime)
-	x.wantTimes("the full list", software.ChannelSensor, x.day(-5), x.day(-5))
+	x.wantTimes("the full list", software.ChannelSensor, x.day(-5), noTime) // "vuln" was seen after it
 }
 
 // A scan setting can leave development packages out: the removal of one is no
@@ -399,12 +456,12 @@ func TestPackageListTimes_OrganizationsAreApart_DB(t *testing.T) {
 func TestPackageListTimes_Merge_DB(t *testing.T) {
 	x := newListFixture(t)
 	other := seedTestAsset(context.Background(), t, x.db, x.tenant)
+	// Only on the merged asset: moves.
+	x.writeTo(other, list{channel: software.ChannelSensor, at: x.day(-3), complete: true, names: []string{"extra"}})
 	// Same source and file on both: each time keeps its own newest value.
 	x.write(list{at: x.day(-5), complete: true, names: []string{"app", "old"}})
 	x.writeTo(other, list{at: x.day(-9), complete: true, names: []string{"app"}})
 	x.writeTo(other, list{at: x.day(-1), names: []string{"app", "new"}})
-	// Only on the merged asset: moves.
-	x.writeTo(other, list{channel: software.ChannelSensor, at: x.day(-3), complete: true, names: []string{"extra"}})
 	if err := mergeInTx(t, x.db, x.tenant, x.asset, other); err != nil {
 		t.Fatal(err)
 	}
@@ -446,6 +503,109 @@ func TestPackageListTimes_MergeWithoutItsPackagesIsNoProof_DB(t *testing.T) {
 	}
 	x.wantNames("merged", "app", "vuln")
 	x.wantTimes("merged", software.ChannelSensor, x.day(-1), noTime)
+}
+
+// An import that arrives while its asset is merged waits for the merge, whose
+// first step locks the assets, and does not hold what the merge needs.
+func TestPackageListTimes_MergeDuringImport_DB(t *testing.T) {
+	ctx := context.Background()
+	for _, intoKept := range []bool{true, false} {
+		x := newListFixture(t)
+		other := seedTestAsset(ctx, t, x.db, x.tenant)
+		x.write(list{at: x.day(-3), complete: true, names: []string{"app"}})
+		x.writeTo(other, list{at: x.day(-3), complete: true, names: []string{"app"}})
+		target := other
+		if intoKept {
+			target = x.asset
+		}
+		tx, err := x.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM assets WHERE tenant_id = $1 AND id IN ($2, $3) ORDER BY id FOR UPDATE`,
+			x.tenant.String(), x.asset.String(), other.String()); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := x.w.WritePackages(ctx, x.tenant, x.snapshot(target, list{at: x.day(-1), names: []string{"app", "new"}}))
+			done <- err
+		}()
+		waitForBlocked(t, x.db, tx)
+		if err := mergeAssetReferences(ctx, tx, x.tenant.String(), shared.NewID().String(), x.asset.String(), []string{other.String()}); err != nil {
+			t.Fatalf("merge during an import (into the kept asset: %v): %v", intoKept, err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM assets WHERE tenant_id = $1 AND id = $2`, x.tenant.String(), other.String()); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		err = <-done
+		if intoKept {
+			if err != nil {
+				t.Fatalf("import into the kept asset: %v", err)
+			}
+			x.wantNames("import after the merge", "app", "new")
+		} else if err == nil || strings.Contains(err.Error(), "deadlock") {
+			t.Fatalf("import into the merged asset = %v, want a refusal because it is gone", err)
+		}
+	}
+}
+
+// Merges and imports of the same assets at the same time end without a deadlock.
+func TestPackageListTimes_MergesAndImportsInParallel_DB(t *testing.T) {
+	ctx := context.Background()
+	x := newListFixture(t)
+	for round := range 20 {
+		x.asset = seedTestAsset(ctx, t, x.db, x.tenant)
+		other := seedTestAsset(ctx, t, x.db, x.tenant)
+		x.write(list{at: x.day(-3), names: []string{"app"}})
+		x.writeTo(other, list{at: x.day(-3), names: []string{"app"}})
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var kept, gone, merge error
+		wg.Go(func() {
+			<-start
+			_, kept = x.w.WritePackages(ctx, x.tenant, x.snapshot(x.asset, list{at: x.day(-1), names: []string{"app", fmt.Sprintf("a%d", round)}}))
+		})
+		wg.Go(func() {
+			<-start
+			_, gone = x.w.WritePackages(ctx, x.tenant, x.snapshot(other, list{at: x.day(-1), names: []string{"app", fmt.Sprintf("b%d", round)}}))
+		})
+		wg.Go(func() {
+			<-start
+			time.Sleep(time.Duration(round) * time.Millisecond)
+			merge = mergeInTx(t, x.db, x.tenant, x.asset, other)
+		})
+		close(start)
+		wg.Wait()
+		if kept != nil || merge != nil || (gone != nil && strings.Contains(gone.Error(), "deadlock")) {
+			t.Fatalf("round %d: kept %v, merged %v, merge %v", round, kept, gone, merge)
+		}
+	}
+}
+
+// waitForBlocked returns once another session waits for the transaction.
+func waitForBlocked(t *testing.T, db *sql.DB, tx *sql.Tx) {
+	t.Helper()
+	ctx := context.Background()
+	var pid int
+	if err := tx.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	for range 200 {
+		var blocked bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))`, pid).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("the import never waited for the merge: the test proves nothing")
 }
 
 func TestPackageListTimes_DeleteAndRestore_DB(t *testing.T) {

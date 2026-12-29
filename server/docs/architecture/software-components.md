@@ -57,8 +57,9 @@ A list also has the time it was made. `asset_package_lists` keeps, per asset,
 channel and location, the newest time a list stated (`observed_at`), the newest
 one stated by a complete list (`complete_observed_at`, the only proof that a
 package is gone) and the time of the import. A list older than the known one is
-left out, and a list never removes a link that a later dated list named. The
-rules, and which importer is complete, are in
+left out, and a list never removes a link that a later dated list named. When a
+list that is no such proof removes a link, the file's complete times are
+withdrawn. The rules, and which importer is complete, are in
 [the spec](../specs/package-list-times.md).
 
 | Channel | Lists | Writes as |

@@ -33,14 +33,26 @@ func listTimeArg(t time.Time) any {
 // first decided. A snapshot without a channel has no order and is all taken.
 func takePackageLists(ctx context.Context, tx *sql.Tx, tenantID shared.ID, snap software.PackageSnapshot,
 	res *software.PackageWriteResult) ([]software.PackageNode, error) {
-	if snap.Channel == "" || len(snap.Packages) == 0 {
+	if len(snap.Packages) == 0 {
 		return snap.Packages, nil
 	}
-	// One package import per asset at a time: sources share the package rows,
-	// so locking the lists of one source alone would not order them.
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('openctem.asset_package_lists:' || $1::text), hashtext($2::text))`,
+	if snap.Channel != "" {
+		// One package import per asset at a time: sources share the package
+		// rows, so locking the lists of one source alone would not order them.
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('openctem.asset_package_lists:' || $1::text), hashtext($2::text))`,
+			tenantID.String(), snap.AssetID.String()); err != nil {
+			return nil, fmt.Errorf("package lists lock: %w", err)
+		}
+	}
+	// The asset before its rows, as a merge and a removal lock them. Without
+	// this, the first new package would ask for the asset while its lists are
+	// already held here: a deadlock.
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM assets WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE`,
 		tenantID.String(), snap.AssetID.String()); err != nil {
-		return nil, fmt.Errorf("package lists lock: %w", err)
+		return nil, fmt.Errorf("package lists asset lock: %w", err)
+	}
+	if snap.Channel == "" {
+		return snap.Packages, nil
 	}
 	perFile := packagesPerFile(snap)
 	known, err := lockPackageLists(ctx, tx, tenantID, snap, perFile)
@@ -68,10 +80,16 @@ func takePackageLists(ctx context.Context, tx *sql.Tx, tenantID shared.ID, snap 
 	if !snap.Replace {
 		at = nil
 	}
+	// Nor is a complete list a proof when another source has a newer one: that
+	// one may have seen a package that is gone again.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE asset_package_lists l SET
 			observed_at = GREATEST(l.observed_at, $6::timestamptz),
-			complete_observed_at = CASE WHEN $7 THEN GREATEST(l.complete_observed_at, $6::timestamptz) ELSE l.complete_observed_at END,
+			complete_observed_at = CASE WHEN $7 AND NOT EXISTS (
+					SELECT 1 FROM asset_package_lists o
+					WHERE o.tenant_id = $1 AND o.asset_id = $2 AND o.location = l.location AND o.channel <> $3
+					  AND o.observed_at > $6::timestamptz)
+				THEN GREATEST(l.complete_observed_at, $6::timestamptz) ELSE l.complete_observed_at END,
 			imported_at = GREATEST(l.imported_at, now(), $6::timestamptz), packages = k.n
 		FROM unnest($4::text[], $5::int[]) AS k(file, n)
 		WHERE l.tenant_id = $1 AND l.asset_id = $2 AND l.channel = $3 AND l.location = k.file`,
@@ -214,15 +232,19 @@ func prunePackageLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, snap
 	if removed == 0 {
 		return 0, nil
 	}
-	// With a package gone from the file, a complete list that is newer than
-	// the list that removed it must not look like the proof: it may have
-	// named the package. A development package proves nothing at all: a scan
-	// setting can leave it out.
+	// With a package gone from the file, a complete list that may have named
+	// it must not look like the proof. Only when the removing list is itself
+	// the proof do the older ones stay. A development package proves nothing
+	// at all: a scan setting can leave it out.
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE asset_package_lists SET complete_observed_at = NULL
-		WHERE tenant_id = $1 AND asset_id = $2 AND complete_observed_at IS NOT NULL AND location = ANY($3)
-		  AND (location = ANY($4) OR $5::timestamptz IS NULL OR complete_observed_at > $5::timestamptz)`,
-		tenantID.String(), snap.AssetID.String(), pq.Array(changed), pq.Array(development), listTimeArg(snap.ObservedAt)); err != nil {
+		UPDATE asset_package_lists l SET complete_observed_at = NULL
+		WHERE l.tenant_id = $1 AND l.asset_id = $2 AND l.complete_observed_at IS NOT NULL AND l.location = ANY($3)
+		  AND (l.location = ANY($4) OR NOT $6 OR l.complete_observed_at > $5::timestamptz
+			OR NOT EXISTS (SELECT 1 FROM asset_package_lists p
+				WHERE p.tenant_id = $1 AND p.asset_id = $2 AND p.location = l.location AND p.channel = $7
+				  AND p.complete_observed_at = $5::timestamptz))`,
+		tenantID.String(), snap.AssetID.String(), pq.Array(changed), pq.Array(development), listTimeArg(snap.ObservedAt),
+		snap.Complete && !snap.Partial, channel); err != nil {
 		return 0, fmt.Errorf("package lists: %w", err)
 	}
 	return removed, nil

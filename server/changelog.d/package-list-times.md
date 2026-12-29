@@ -10,7 +10,11 @@
   anything is written.
 - The import of an SBOM says when the list was made and whether the file calls
   itself complete: only a complete list can prove that a package is gone.
+  When a list that is not complete leaves a package out, nothing proves it gone
+  until the next complete list.
 - Two lists of the same asset at the same time now always end with the newer one.
+- An import and a merge or removal of the same asset wait for each other; before,
+  one of the two could fail with a deadlock.
 - Migration `20261229054917_package_list_times`: one empty column on
   `asset_software` and one new table; no existing row is changed.
 - Docs: server/docs/architecture/software-components.md

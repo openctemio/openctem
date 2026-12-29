@@ -34,6 +34,6 @@ COMMENT ON TABLE asset_package_lists IS
 COMMENT ON COLUMN asset_package_lists.observed_at IS
     'Newest time stated by a list of this source and file. An older list changes nothing.';
 COMMENT ON COLUMN asset_package_lists.complete_observed_at IS
-    'Newest time stated by a list known to name every package of the file. Only this proves that a package is gone; NULL is no proof.';
+    'Newest time stated by a list known to name every package of the file. Only this proves that a package is gone; NULL is no proof. Withdrawn when a list that is not such a proof removes a package from the file.';
 COMMENT ON COLUMN asset_package_lists.imported_at IS
     'When the last list that was applied arrived.';

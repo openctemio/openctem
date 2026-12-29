@@ -41,16 +41,20 @@ one, and when nothing is called gone without a list that can prove it.
   afterwards; the packages it does not name keep theirs; the known time of the
   file stays.
 - **R6.** Two lists at the same time end like one after the other: the newer one
-  wins. A list is one step: when an import breaks off, nothing has changed.
+  wins. A list is one step: when an import breaks off, nothing has changed. An
+  import and a merge or removal of the same asset wait for each other.
 - **R7.** Each source has its own order. A list never removes a package that a
   later dated list of any source named.
 - **R8.** Only a complete list with a time can prove that a package is gone. The
   newest such time is stored on its own. Lists that are not complete, have no
-  time or were left out as older never move it.
-- **R9.** When a list removes a package from a file, a complete list newer than
-  the removing one is no proof any more, for any source; a removal by a list
-  without a time leaves no proof at all. The removal of a development package
-  proves nothing, because a scan setting can leave these out.
+  time or were left out as older never move it. A complete list is no proof
+  either when another source already has a newer list of the file.
+- **R9.** When a list that is no proof itself (not complete, without a time, or
+  not taken as proof by R8) removes a package from a file, that file has no proof
+  any more, for any source: the complete list may have named the package. When a
+  complete list removes it, only complete lists newer than that one stop being
+  proof. The removal of a development package proves nothing, because a scan
+  setting can leave these out.
 - **R10.** A partial list removes only packages its own source listed. A list
   that only adds packages moves no time.
 - **R11.** Merging assets keeps, per source and file, the newest value of each
@@ -101,11 +105,15 @@ else is partial.
 3. **From the future** (R2): the list is taken, without a time.
 4. **At the same time** (R6): two lists of several files, in any order; the
    newer one wins. An import that breaks off changes nothing.
-5. **Two sources** (R7, R9): an older upload does not remove what a later scan
+5. **Complete, then not complete** (R8, R9): a complete list names a package, a
+   later list that does not say it is complete leaves it out. The package goes,
+   and nothing proves it gone, whichever source sent the lists and in whichever
+   order they arrive. The next complete list is the proof.
+6. **Two sources** (R7, R9): an older upload does not remove what a later scan
    saw; an undated upload that removes it leaves no proof.
-6. **Trimmed list** (R8, R10): removes only its own packages, proves nothing.
-7. **Merge, removal, restore** (R11).
-8. **Another organization** (isolation): its lists decide nothing here, and a
+7. **Trimmed list** (R8, R10): removes only its own packages, proves nothing.
+8. **Merge, removal, restore** (R11).
+9. **Another organization** (isolation): its lists decide nothing here, and a
    list for its asset is refused.
 
 ## Permissions and isolation
@@ -129,6 +137,9 @@ else is partial.
 - Migration: `asset_software.observed_at` (nullable, no default, no rewrite) and
   the new table `asset_package_lists`. Both directions are safe to repeat.
 - Existing data: unchanged, without a time. The next list of each file sets it.
+- Upgrade: the migration waits at most 2 seconds for `asset_software`. When the
+  table is busy longer, it fails as a whole, changes nothing and can be run
+  again.
 - Size: one row per asset, source and file. An import adds one lock and three
   short statements on these rows.
 
@@ -158,8 +169,8 @@ else is partial.
 | R1, R3, R4 | `internal/infra/postgres` `TestPackageListTimes_OlderListChangesNothing_DB`, `_OnlyTheOlderFileIsSkipped_DB`; `internal/app/ingest` `TestComponentProcessor_ListTimes` |
 | R2 | `pkg/domain/software` `TestListTime`; `internal/app/asset` `TestParseSBOM_StatedTime`; `internal/app/ingest` `TestStatedPackageTime` |
 | R5 | `_WithoutATime_DB` |
-| R6 | `_ParallelLists_DB`, `_LargeListIsOneStep_DB` |
-| R7, R9 | `_SourcesAreOrderedOnTheirOwn_DB`, `_RemovalWithdrawsForeignProof_DB`, `_DevelopmentPackagesAreNoProof_DB` |
+| R6 | `_ParallelLists_DB`, `_LargeListIsOneStep_DB`, `_MergeDuringImport_DB` |
+| R7, R9 | `_SourcesAreOrderedOnTheirOwn_DB`, `_RemovalWithdrawsForeignProof_DB`, `_IncompleteRemovalLeavesNoProof_DB`, `_DevelopmentPackagesAreNoProof_DB` |
 | R8 | `_CompleteIsTheOnlyProof_DB`; `TestParseSBOM_Complete`; `TestCompletePackageLists` |
 | R10 | `_PartialList_DB`, `_AdditionsMoveNoTime_DB` |
 | R11 | `_Merge_DB`, `_MergeKnownBeatsNone_DB`, `_MergeWithoutItsPackagesIsNoProof_DB`, `_DeleteAndRestore_DB`, `_RestoreWithAHoleIsNoProof_DB` |
