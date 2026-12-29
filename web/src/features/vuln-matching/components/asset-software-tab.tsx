@@ -269,7 +269,7 @@ function SoftwareRow({ item, assetId }: { item: AssetSoftwareResponse; assetId: 
             <span className="text-xs text-muted-foreground">
               {item.vendor_updates
                 ? t('assets.software.fromScannerChecks', 'From scanner checks')
-                : item.known
+                : item.known && item.version?.trim()
                   ? t('assets.software.noCves', 'No CVEs')
                   : t('assets.software.notChecked', 'Not checked')}
             </span>
