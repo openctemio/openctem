@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -41,8 +42,8 @@ func NewSSOChangeHandler(svc *auth.SSOChangeService, auditSvc *auditsvc.AuditSer
 // log: the change was theirs.
 func (h *SSOChangeHandler) SetPlatformLog(repo admin.AuditLogRepository) { h.platform = repo }
 
-// logPlatform records the decision; the change is already decided, so a failure
-// is logged, not returned.
+// logPlatform records the decision; the change is already decided, so the write
+// outlives the request and a failure is logged, not returned.
 func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, approve bool) {
 	if h.platform == nil {
 		return
@@ -61,7 +62,9 @@ func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, app
 		Context(middleware.ClientIP(r), r.UserAgent()).
 		High().Build()
 	entry.AdminEmail = "organization-owner"
-	if err := h.platform.Create(r.Context(), entry); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	if err := h.platform.Create(ctx, entry); err != nil {
 		h.logger.Error("failed to write sso change to the platform audit log", "error", err)
 	}
 }
