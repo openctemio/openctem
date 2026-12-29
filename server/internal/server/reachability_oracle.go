@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/attack"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // reachabilityOracle bridges the attack-surface exposure-chain graph to the
@@ -22,19 +25,32 @@ import (
 type reachabilityOracle struct {
 	surface *attack.SurfaceService
 	ttl     time.Duration
+	now     func() time.Time
+	logger  *logger.Logger
 	mu      sync.Mutex
 	cache   map[string]reachEntry
 }
+
+const (
+	// slowReachabilityFailure: a lookup that took this long to fail is not
+	// repeated for reachabilityPause. A quick failure costs little to repeat.
+	slowReachabilityFailure = 5 * time.Second
+	// reachabilityPause keeps a tenant whose graph is too large for the time
+	// limit from spending that limit in every run of the priority queue.
+	reachabilityPause = 5 * time.Minute
+)
 
 type reachEntry struct {
 	// shared comes from the chains everybody with the assets may see, all from
 	// every chain, those to an asset with only a pentest finding included.
 	shared, all map[string]bool
 	exp         time.Time
+	// err is set when the lookup failed and nothing older is known.
+	err error
 }
 
-func newReachabilityOracle(surface *attack.SurfaceService, ttl time.Duration) *reachabilityOracle {
-	return &reachabilityOracle{surface: surface, ttl: ttl, cache: make(map[string]reachEntry)}
+func newReachabilityOracle(surface *attack.SurfaceService, ttl time.Duration, log *logger.Logger) *reachabilityOracle {
+	return &reachabilityOracle{surface: surface, ttl: ttl, now: time.Now, logger: log, cache: make(map[string]reachEntry)}
 }
 
 // ReachableFromPublic returns the tenant's attack-path-reachable asset set,
@@ -53,17 +69,46 @@ func (o *reachabilityOracle) ReachableForPentest(ctx context.Context, tenantID s
 	return e.all, err
 }
 
+// entry returns the tenant's sets. While a slow failure is remembered it
+// answers with the last known sets, or with the error when there are none.
 func (o *reachabilityOracle) entry(ctx context.Context, tenantID shared.ID) (reachEntry, error) {
 	key := tenantID.String()
-	now := time.Now()
+	start := o.now()
 
 	o.mu.Lock()
-	e, ok := o.cache[key]
+	old, ok := o.cache[key]
 	o.mu.Unlock()
-	if ok && now.Before(e.exp) {
-		return e, nil
+	if ok && start.Before(old.exp) {
+		return old, old.err
 	}
 
+	e, err := o.compute(ctx, tenantID)
+	end := o.now()
+	switch {
+	case err == nil:
+		e.exp = end.Add(o.ttl)
+	case end.Sub(start) < slowReachabilityFailure:
+		return reachEntry{}, err
+	default:
+		e = old
+		e.exp = end.Add(reachabilityPause)
+		if e.shared == nil {
+			e.err = fmt.Errorf("%w: %w", finding.ErrReachabilityPaused, err)
+		}
+	}
+
+	o.mu.Lock()
+	o.cache[key] = e
+	o.mu.Unlock()
+	if err != nil && e.err == nil {
+		o.logger.Warn("attack-path reachability lookup failed; the last known result stays in use",
+			"tenant_id", key, "error", err.Error())
+		return e, nil
+	}
+	return e, err
+}
+
+func (o *reachabilityOracle) compute(ctx context.Context, tenantID shared.ID) (reachEntry, error) {
 	all, err := o.surface.GetExposureChains(ctx, tenantID)
 	if err != nil {
 		return reachEntry{}, err
@@ -72,12 +117,7 @@ func (o *reachabilityOracle) entry(ctx context.Context, tenantID shared.ID) (rea
 	if err != nil {
 		return reachEntry{}, err
 	}
-	e = reachEntry{shared: assetsOnChains(visible), all: assetsOnChains(all), exp: now.Add(o.ttl)}
-
-	o.mu.Lock()
-	o.cache[key] = e
-	o.mu.Unlock()
-	return e, nil
+	return reachEntry{shared: assetsOnChains(visible), all: assetsOnChains(all)}, nil
 }
 
 // assetsOnChains is every entry point, step and target of the chains.
