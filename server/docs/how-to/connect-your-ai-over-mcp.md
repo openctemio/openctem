@@ -6,6 +6,9 @@ only the steps of that answer, with the address of your installation filled in. 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
 it and never sees more than that person's teams allow, unless the person allows all organization data.
 
+That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, connecting works
+but the application gets no answers (`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
+
 ## In a ready-made AI application
 
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add

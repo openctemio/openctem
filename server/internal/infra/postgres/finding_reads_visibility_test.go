@@ -531,7 +531,7 @@ var findingReadsReviewed = map[string]string{
 	"RemediationCampaignRepository.Summaries":                  "follow-up: campaign summary counts without the pentest rule (memberCountsSQL has it)",
 	"RemediationOwnerAccessRepository.OpenFindingRefs":         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationOwnerAccessRepository.TaskOpenPrimaryRefs":     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"RemediationSuggestionRepository.AcceptSuggestion":         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"RemediationSuggestionRepository.acceptSuggestionOnce":     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationSuggestionRepository.Candidates":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationSuggestionRepository.OwnsFindingAssets":        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"RemediationSuggestionRepository.SuggestionMembers":        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

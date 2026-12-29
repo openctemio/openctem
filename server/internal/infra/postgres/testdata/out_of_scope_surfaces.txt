@@ -343,7 +343,7 @@ internal/infra/postgres/program_confidentiality.go:DataScopeRepository.FindingID
 internal/infra/postgres/program_delivery.go:subjectAssetsSQL	decides who may be told about a named finding, not which findings exist
 internal/infra/postgres/provider_address_move_repository.go:findingStatusDigest	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/provider_address_move_repository.go:loadNamesAndLinks	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.AcceptSuggestion	moves or checks findings somebody already picked
+internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.acceptSuggestionOnce	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.OwnsFindingAssets	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_accept_repository.go:unavailableFindingsInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_campaign_repository.go:RemediationCampaignRepository.HasTaskOutsideScope	pending: work queues, scores and asset counts
