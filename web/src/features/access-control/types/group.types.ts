@@ -125,6 +125,8 @@ export interface CreateGroupInput {
   name: string
   description?: string
   group_type: GroupType
+  /** Access the team carries, set in the same request (needs the right to hand out roles). */
+  access?: { presets: string[]; scope_mode: 'specific' | 'all_assets' }
 }
 
 export interface UpdateGroupInput {
