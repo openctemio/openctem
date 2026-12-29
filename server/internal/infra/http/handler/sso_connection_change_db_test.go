@@ -41,7 +41,7 @@ func (c *connectionNotices) Notify(_ context.Context, p notificationdom.Notifica
 	return nil
 }
 
-func (c *connectionNotices) NotifySSOConnectionChanged(context.Context, string, string, string, string) {
+func (c *connectionNotices) NotifySSOConnectionChanged(context.Context, string, string, string, auth.ConnectionChange) {
 }
 func (c *connectionNotices) NotifySSOChangePending(context.Context, string, string, string, string) {}
 

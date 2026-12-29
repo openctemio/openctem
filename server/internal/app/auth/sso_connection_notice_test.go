@@ -28,12 +28,13 @@ func (f *failingInApp) Notify(ctx context.Context, p notificationdom.Notificatio
 
 type connectionMail struct {
 	SSOChangeMailer
-	to, bodies []string
+	to    []string
+	names []string
 }
 
-func (m *connectionMail) NotifySSOConnectionChanged(_ context.Context, email, _, _, summary string) {
+func (m *connectionMail) NotifySSOConnectionChanged(_ context.Context, email, _, _ string, c ConnectionChange) {
 	m.to = append(m.to, email)
-	m.bodies = append(m.bodies, summary)
+	m.names = append(m.names, c.Name)
 }
 
 // Every owner is told, the one who made the change too: a stolen session must
@@ -50,7 +51,7 @@ func TestConnectionChanged_TellsEveryOwner(t *testing.T) {
 
 	actions := map[ConnectionAction]bool{ConnectionAdded: true, ConnectionChanged: true, ConnectionTurnedOn: true, ConnectionTurnedOff: true, ConnectionRemoved: true}
 	for action := range actions {
-		inApp.tried, inApp.got, mail.to, mail.bodies = 0, nil, nil, nil
+		inApp.tried, inApp.got, mail.to, mail.names = 0, nil, nil, nil
 		svc.ConnectionChanged(context.Background(), ConnectionChange{
 			TenantID: tenantID, Action: action, Provider: "entra_id", Name: "Corp sign-in", ActorEmail: "linh@example.com",
 		})
@@ -60,10 +61,8 @@ func TestConnectionChanged_TellsEveryOwner(t *testing.T) {
 		if strings.Join(mail.to, ",") != "linh@example.com,minh@example.com" {
 			t.Errorf("%s: mailed %v", action, mail.to)
 		}
-		for _, body := range mail.bodies {
-			if !strings.Contains(body, "Corp sign-in") {
-				t.Errorf("%s: mail %q does not name the connection", action, body)
-			}
+		if strings.Join(mail.names, ",") != "Corp sign-in,Corp sign-in" {
+			t.Errorf("%s: mails name %v", action, mail.names)
 		}
 		for _, n := range inApp.got {
 			if n.TenantID != tenantID || n.Audience != notificationdom.AudienceUser || n.AudienceID == nil {

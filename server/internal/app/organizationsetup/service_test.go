@@ -60,7 +60,40 @@ func TestOwnerSetup_DefaultsAndTheOneQuestion(t *testing.T) {
 	}
 }
 
-func TestOwnerSetup_EitherAnswerEndsTheQuestion(t *testing.T) {
+// Keeping it needs no reason and changes nothing but the open question; who
+// answered is recorded, and the switch can still be turned on later.
+func TestOwnerSetup_KeepAsItIs(t *testing.T) {
+	ctx := context.Background()
+	svc, audit := newSvc(upgraded())
+	if _, err := svc.Keep(ctx, nil, "", ""); !errors.Is(err, ErrNoActor) {
+		t.Fatalf("no administrator: %v", err)
+	}
+	got, err := svc.Keep(ctx, cst.SuperAdmin(t), "192.0.2.1", "ua")
+	if err != nil || got.Owners || got.NeedsAnswer || got.Version != 2 || got.UpdatedBy == nil || got.UpdatedAt.IsZero() {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if len(audit.Entries) != 1 || audit.Entries[0].Action != ActionKept || audit.Entries[0].AdminID == nil {
+		t.Fatalf("audit entries %+v", audit.Entries)
+	}
+	if _, err := svc.Keep(ctx, cst.SuperAdmin(t), "", ""); !errors.Is(err, platformsetting.ErrVersionConflict) {
+		t.Errorf("answered twice: %v", err)
+	}
+	if got, err := svc.Update(ctx, cst.SuperAdmin(t), true, "they asked", 2, "", ""); err != nil || !got.Owners {
+		t.Errorf("changed later: %+v %v", got, err)
+	}
+	// It never turns off what is on: there is no question to answer.
+	for name, repo := range map[string]*cst.Repo{"new": cst.NewRepo(), "on": seeded(`{"owners": true, "asked": true}`, platformsetting.SourceConsole)} {
+		svc, _ := newSvc(repo)
+		if _, err := svc.Keep(ctx, cst.SuperAdmin(t), "", ""); !errors.Is(err, platformsetting.ErrVersionConflict) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err := svc.RequireOwnerSetup(ctx); err != nil {
+			t.Errorf("%s: turned off: %v", name, err)
+		}
+	}
+}
+
+func TestOwnerSetup_ChangingEndsTheQuestion(t *testing.T) {
 	ctx := context.Background()
 	for _, owners := range []bool{false, true} {
 		svc, audit := newSvc(upgraded())

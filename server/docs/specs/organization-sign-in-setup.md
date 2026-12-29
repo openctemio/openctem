@@ -20,11 +20,14 @@ new until the administrator says so, and no owner is surprised by a changed conn
 - **R2.** A new installation starts with it on. An installation that already has an
   organization when it upgrades keeps it off until an administrator answers.
 - **R3.** Until then the console asks once: allow, or keep as it is. Either answer ends the
-  question. Reading the setting never does.
-- **R4.** Any platform administrator reads it. Changing it needs the permission of the
-  sign-up policy, a confirmation made at that moment and a reason. It is a critical audit
-  entry, and every administrator is told. Two administrators at once: the later one is told
-  that it changed.
+  question. Reading the setting never does. Keeping it changes nothing, so it needs no
+  reason and no code; who answered and when is recorded, and the switch can be changed later.
+- **R4.** Any platform administrator reads it. Answering and changing need the permission of
+  the sign-up policy, `platform.settings.signup.write`. Of the built-in platform roles only the
+  Platform owner holds it today. "Allow", and every later change of the switch, also needs a
+  code entered at that moment and a reason, is critical in the platform's audit log, is in the
+  audit log of every active organization, and is told to every administrator. Two
+  administrators at once: the later one is told that it changed.
 - **R5.** One function answers whether owners may set up sign-in. When the setting cannot be
   read, the answer is no.
 - **R6.** While it is off, an owner's or administrator's change is refused with 403
@@ -49,7 +52,8 @@ new until the administrator says so, and no owner is surprised by a changed conn
 3. **Keep as it is** (R3)
    - Given the question
    - When the administrator chooses to keep it
-   - Then it stays off and is not asked again
+   - Then it stays off and is not asked again, without a reason or a code, and the platform's
+     audit log says who answered
 4. **Not allowed** (R4)
    - Given a read-only administrator, or one without a fresh confirmation or a reason
    - When they send the change
@@ -65,14 +69,20 @@ new until the administrator says so, and no owner is surprised by a changed conn
 
 ## Permissions and isolation
 
-- Who may do it: read, any platform administrator; change, the permission of the sign-up policy.
+- Who may do it: read, any platform administrator; answer and change,
+  `platform.settings.signup.write` (the Platform owner).
 - Another organization: the setting is one value for the installation. A notice goes to
   the owners of the organization whose connection changed, and to nobody else.
 - What could be abused, and what stops it: an upgrade that quietly hands owners a new
   power (R2); an unreadable setting that opens it (R5); a stolen console session that
   opens it (R4); a connection exchanged unseen (R7, R8).
 - Audit: `platform.organization_setup_changed` (critical) with the old and new value and the
-  reason. `organization.sso_change_approved` and `organization.sso_change_rejected` in the platform's log.
+  reason, and `sso.owner_setup_changed` in each active organization's log.
+  `platform.organization_setup_kept` for "Keep as it is". `organization.sso_change_approved` and
+  `organization.sso_change_rejected` in the platform's log.
+- The entries in the organizations' logs are written after the answer, because there may be
+  thousands. If the server stops in between, some are missing; the platform's entry, written
+  first, stays complete.
 
 ## Data
 
@@ -86,17 +96,20 @@ new until the administrator says so, and no owner is surprised by a changed conn
 - `GET` and `PUT /api/v1/admin/settings/organization-setup`. The answer has `owners`,
   `needs_answer`, `source`, `version`, who changed it and when. The change takes `owners`, `reason`
   and `version`.
+- `POST /api/v1/admin/settings/organization-setup/keep` is "Keep as it is". It takes nothing, and
+  answers 409 once the question is closed.
 - Console, the page with the sign-in providers: "May organization owners set up their own
   sign-in?", "Until now only you could. Nothing changes until you choose.", "Allow" and
   "Keep as it is". Afterwards a switch, "Owners set up their own sign-in", "When off, owners
-  see the settings but cannot change them."
+  see the settings but cannot change them.", and "Only a Platform owner can change this."
 - The question and the switch appear in the release that gives owners something to set up, not
   before it.
 - Notice: "The sign-in of {organization} changed", with what changed and who did it.
 
 ## Out of scope
 
-- The owner's settings, and what a prepared setup needs before it can be turned on.
+- The owner's settings, and what a prepared setup needs before it can be turned on. The 403 of
+  R6 is answered by their routes, so it ships with them; this part has the rule they ask.
 - Stopping a connection in an emergency, and ending the sessions it issued.
 - Showing one organization on the installation's sign-in page.
 
@@ -111,5 +124,6 @@ None.
 | R1, R3, R4, R5, R6 | `internal/app/organizationsetup`: `TestOwnerSetup_*` |
 | R2 | `internal/infra/postgres`: `TestOwnerSetup_UpgradeKeepsOff` |
 | R3, R4 | `internal/infra/http/routes`: `TestAdminOrganizationSetup_Routes_DB` |
+| R4 | `pkg/domain/platformauthz`: `TestSignupWriteIsThePlatformOwners` |
 | R7 | `internal/app/auth`: `TestConnectionChanged_TellsEveryOwner` |
 | R7, R8 | `internal/infra/http/handler`: `TestSSOConnectionChange_BothLogsAndOwners_DB` |

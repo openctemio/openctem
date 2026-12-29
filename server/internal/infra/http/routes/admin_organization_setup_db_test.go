@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
@@ -16,14 +18,17 @@ import (
 )
 
 // "Owners set up their own sign-in" through the console routes: any
-// administrator reads, only a super admin with a fresh confirmation and a
-// reason changes it, and no organization's token reaches it.
+// administrator reads, only the Platform owner answers, allowing it needs a
+// fresh code and a reason, keeping it off needs neither, and no organization's
+// token reaches it.
 func TestAdminOrganizationSetup_Routes_DB(t *testing.T) {
 	const path = "/api/v1/admin/settings/organization-setup"
 	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
 		ps := handler.NewAdminPlatformSettingsHandler(postgres.NewAdminRepository(db), logger.NewNop())
 		ps.OrganizationSetup = organizationsetup.NewService(postgres.NewPlatformSettingRepository(db),
 			consolesetting.NewRecorder(postgres.NewAuditLogRepository(db), nil, "OpenCTEM", nil))
+		ps.OrganizationAudit = auditapp.NewAuditService(postgres.NewAuditRepository(db), logger.NewNop())
+		ps.OrganizationIDs = postgres.NewTenantRepository(db)
 		hs.AdminPlatformSettings = ps
 	})
 	clear := func() { h.exec(`DELETE FROM platform_settings WHERE key = $1`, organizationsetup.SettingKey) }
@@ -46,7 +51,16 @@ func TestAdminOrganizationSetup_Routes_DB(t *testing.T) {
 		}
 		return got
 	}
-	allow := map[string]any{"owners": true, "reason": "owners asked for it", "version": 1}
+	allow := map[string]any{"owners": true, "reason": "owners asked for it", "version": 2}
+	org := h.organization(1)
+	inOrganizationLog := func() (n int) {
+		t.Helper()
+		if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1
+			AND action = 'sso.owner_setup_changed'`, org).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
 
 	reader := h.newAdmin(admin.AdminRoleReadonly)
 	reader.verify()
@@ -60,26 +74,39 @@ func TestAdminOrganizationSetup_Routes_DB(t *testing.T) {
 		if code, _ := c.do(http.MethodPut, path, allow, true); code != http.StatusForbidden {
 			t.Fatalf("%s changed it: %d", role, code)
 		}
+		if code, _ := c.do(http.MethodPost, path+"/keep", nil, true); code != http.StatusForbidden {
+			t.Fatalf("%s answered the question: %d", role, code)
+		}
 	}
 
 	root := h.newAdmin(admin.AdminRoleSuperAdmin)
 	root.verify()
+	root.closeStepUpWindow()
+	if code, body := root.do(http.MethodPost, path+"/keep", nil, true); code != http.StatusOK {
+		t.Fatalf("keep: %d %s", code, body)
+	}
+	if got := read(reader); got != (answer{Version: 2}) {
+		t.Fatalf("after keeping it: %+v", got)
+	}
+	if code, _ := root.do(http.MethodPost, path+"/keep", nil, true); code != http.StatusConflict {
+		t.Fatalf("answered twice: %d, want 409", code)
+	}
 	// Also inside the step-up window: this one asks for a code every time.
 	if code, _ := root.do(http.MethodPut, path, allow, true); code != http.StatusUnauthorized {
 		t.Fatalf("without a fresh confirmation: %d", code)
 	}
 	root.autoStepUp = true
-	if code, _ := root.do(http.MethodPut, path, map[string]any{"owners": true, "version": 1}, true); code != http.StatusBadRequest {
+	if code, _ := root.do(http.MethodPut, path, map[string]any{"owners": true, "version": 2}, true); code != http.StatusBadRequest {
 		t.Fatalf("without a reason: %d", code)
 	}
-	if got := read(reader); got != (answer{NeedsAnswer: true, Version: 1}) {
+	if got := read(reader); got != (answer{Version: 2}) {
 		t.Fatalf("a refused change stored something: %+v", got)
 	}
 	root.resetReplayGuard()
 	if code, body := root.do(http.MethodPut, path, allow, true); code != http.StatusOK {
 		t.Fatalf("allow: %d %s", code, body)
 	}
-	if got := read(reader); got != (answer{Owners: true, Version: 2}) {
+	if got := read(reader); got != (answer{Owners: true, Version: 3}) {
 		t.Fatalf("after the answer: %+v", got)
 	}
 	root.resetReplayGuard()
@@ -92,8 +119,15 @@ func TestAdminOrganizationSetup_Routes_DB(t *testing.T) {
 		AND action = $2 AND severity = 'critical'`, root.a.ID().String(), organizationsetup.ActionChanged).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("admin audit rows: %d %v, want 1", n, err)
 	}
+	// The organizations' logs follow the answer; keeping it wrote nothing there.
+	for end := time.Now().Add(30 * time.Second); inOrganizationLog() == 0 && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := inOrganizationLog(); n != 1 {
+		t.Fatalf("%d entries in the organization's log, want 1", n)
+	}
 
-	token := h.tenantToken(h.organization(1), "owner")
+	token := h.tenantToken(org, "owner")
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, h.srv.URL+path, nil)
 	if err != nil {
 		t.Fatal(err)
