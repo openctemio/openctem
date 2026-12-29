@@ -112,11 +112,41 @@ them, recomputes the SLA deadline, writes the findings that changed and stamps
 every computed finding with the version.
 
 A run starts assets for 7.5 seconds, tenants taking turns, and always starts at
-least one; the asset it started last may take up to the run limit of one minute.
-Assets it did not start go back with the reason, the change and the place they
-had. An asset that failed or was cut off goes back as a whole, behind the others,
-and a finished asset is not computed again. What a cut-off asset already changed
-is added to the change summary once: the next run finds those findings unchanged.
+least one. Assets it did not start go back with the reason, the change and the
+place they had. An asset that failed or was cut off goes back behind the others,
+and a finished asset is not computed again.
+
+Each page of 500 findings is stamped as soon as it is stored, with the version
+read before the pass computed anything. A finding that could not be stored is not
+stamped.
+
+**A pass of a new platform model** goes on over several runs. It reads only the
+findings the model has not ranked yet, and it stops after the page on which the
+7.5 seconds end. The asset then goes to the back of the queue as unfinished work
+(reason `model_rest`), not as an error, and the next run continues with what is
+left, so an asset of any size finishes and holds up the other organizations for
+no longer than small assets do. When the last page is ranked and an earlier run
+had ranked some of the findings, the asset is queued once more for an ordinary
+pass: an event between two runs also concerns the findings that were ranked
+before it, and the asset has only one row in the queue. If the organization
+changed its settings meanwhile, that pass belongs to the settings change.
+
+**An ordinary pass** (an event, a settings change, the daily reconcile) reads
+every open finding and starts again from the first when it is cut off. The asset
+started last therefore has the run limit of ten minutes. While it runs, the
+other organizations wait for this server; the next run starts with the asset
+that has waited longest.
+
+One server at a time recomputes an asset (a session advisory lock). An event
+during a pass queues the asset again, and without the lock a second server could
+compute the new inputs while the first still writes results of the old ones. A
+server that finds the asset locked puts it back.
+
+The summary of a new model counts a finding as checked when it is stamped, page
+by page, so the counts are the same over one run or many, also when the process
+stops between two pages. What a cut-off asset already changed is counted once:
+the next run finds those findings unchanged. The summary waits until every
+finding from before the model is ranked.
 
 The open findings of an asset are read 500 at a time in id order, each page
 starting behind the last finding read. The run itself changes classes, and

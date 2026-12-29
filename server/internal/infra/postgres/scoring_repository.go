@@ -8,6 +8,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"strings"
@@ -147,7 +148,8 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			q.enqueued_at, c.id, c.created_at, COALESCE(ci.summaries_sent >= $4, false)
 		FROM claimed q
 		LEFT JOIN scoring_changes c ON c.kind = 'finding_priority' AND c.source = 'platform_model' AND c.model_version = $3
-			AND EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.asset_id = q.asset_id AND ` + beforeModelSQL + `)
+			AND ((q.reason = '` + scoring.ReasonModelRest + `' AND q.scoring_change_id = c.id)
+				OR EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.asset_id = q.asset_id AND ` + beforeModelSQL + `))
 		LEFT JOIN scoring_change_impacts qi ON qi.tenant_id = q.tenant_id AND qi.scoring_change_id = q.scoring_change_id
 		LEFT JOIN scoring_change_impacts ci ON ci.tenant_id = q.tenant_id AND ci.scoring_change_id = c.id`
 	rows, err := r.db.QueryContext(ctx, q, limit, perTenant, scoring.PriorityModelVersion, scoring.MaxSummaries)
@@ -299,6 +301,55 @@ func (r *ScoringRepository) EnqueueReconcile(ctx context.Context, delay time.Dur
 		total += n
 	}
 	return total, nil
+}
+
+// LockAsset takes the asset's session advisory lock on a connection of its
+// own. Without it two servers can recompute one asset at once (an event during
+// a pass queues the asset again), and the one that started first writes what it
+// computed from the older asset over the newer result.
+func (r *ScoringRepository) LockAsset(ctx context.Context, assetID shared.ID) (func(), bool, error) {
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("finding priority lock connection: %w", err)
+	}
+	// A connection that may still hold the lock never goes back to the pool.
+	drop := func() {
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		_ = conn.Close()
+	}
+	key := "finding_priority:" + assetID.String()
+	var got bool
+	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, key).Scan(&got); err != nil {
+		drop()
+		return nil, false, fmt.Errorf("lock asset for finding priority: %w", err)
+	}
+	if !got {
+		_ = conn.Close()
+		return nil, false, nil
+	}
+	return func() {
+		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.ExecContext(uctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key); err != nil {
+			drop()
+			return
+		}
+		_ = conn.Close()
+	}, true, nil
+}
+
+// AnyRanked tells whether an open finding of the asset has a version from
+// from on and below before.
+func (r *ScoringRepository) AnyRanked(ctx context.Context, tenantID, assetID shared.ID, from, before int64) (bool, error) {
+	var found bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM findings f
+		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND f.priority_version >= $3 AND f.priority_version < $4
+		  AND `+vulnerability.OpenStatusSQL("f.status")+`)`,
+		tenantID.String(), assetID.String(), from, before).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("ranked findings of an asset: %w", err)
+	}
+	return found, nil
 }
 
 // StampVersion records the version the given open findings of the tenant

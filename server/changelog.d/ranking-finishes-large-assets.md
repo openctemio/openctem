@@ -1,0 +1,8 @@
+### Fixed: ranking after an upgrade finishes on assets with very many findings
+
+- After an upgrade with a new priority model, an asset with more than about 12,000 open findings was never ranked: each run was cut off after a minute and started from the beginning. Ranking now keeps what it has done and goes on in the next run, whatever the size of the asset, and other organizations wait no longer for it.
+- A change on such an asset while it is being ranked (known exploited list, owner, exposure, settings) reaches all its findings.
+- An ordinary recalculation of one asset may now take up to ten minutes instead of one.
+- Two servers no longer recalculate the same asset at the same time.
+- **Upgrade note:** no migration and nothing to do. Ranking that did not finish continues by itself after the upgrade.
+- Docs: server/docs/architecture/scoring-versions.md
