@@ -46,6 +46,7 @@ import {
 } from '@/features/asset-types/lib/type-view'
 import { propertyLabel } from '@/features/asset-types/lib/property-schema'
 import { exportInventory } from '../../lib/inventory-export'
+import { exportFailedText } from '@/features/shared/lib/export-result'
 import { useInventoryAssetForms } from './inventory-asset-forms'
 import { InventoryAddButton } from './inventory-add-button'
 import Link from '@/components/link'
@@ -618,9 +619,11 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     if (exporting) return
     setExporting(true)
     try {
-      await exportInventory(searchFilters, typeView)
-    } catch {
-      toast.error(t('assets.inventoryPage.exportFailed', 'Could not export assets'))
+      await exportInventory(searchFilters, typeView, t)
+    } catch (e) {
+      toast.error(
+        exportFailedText(t, e, t('assets.inventoryPage.exportFailed', 'Could not export assets'))
+      )
     } finally {
       setExporting(false)
     }

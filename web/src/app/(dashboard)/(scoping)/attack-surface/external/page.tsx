@@ -68,6 +68,11 @@ import {
 } from '@/features/assets'
 import { useAssetEdit } from '@/features/assets/hooks/use-asset-edit'
 import { fetchAllAssets } from '@/features/assets/hooks/use-assets'
+import {
+  exportFailedText,
+  exportFileName,
+  exportLimitedText,
+} from '@/features/shared/lib/export-result'
 import { ipAddresses } from '@/features/assets/lib/service-facts'
 import {
   IP_ADDRESSES_KEY,
@@ -534,18 +539,8 @@ export default function ExternalSurfacePage() {
 
   const handleExport = async () => {
     try {
-      const all = await fetchAllAssets(listFilters, (loaded, cap) =>
-        toast.warning(
-          t(
-            'attackSurface.external.exportStopped',
-            'Export stopped at {loaded} of more than {cap} assets',
-            {
-              loaded,
-              cap,
-            }
-          )
-        )
-      )
+      const { assets: all, limited } = await fetchAllAssets(listFilters)
+      if (limited) toast.warning(exportLimitedText(t, all.length))
       exportToCsv(
         all,
         [
@@ -568,10 +563,16 @@ export default function ExternalSurfacePage() {
             accessor: (a) => a.lastSeen ?? '',
           },
         ],
-        'external-assets'
+        exportFileName('external-assets', all.length, limited)
       )
     } catch (e) {
-      toast.error(getErrorMessage(e, t('attackSurface.external.exportFailed', 'Export failed')))
+      toast.error(
+        exportFailedText(
+          t,
+          e,
+          getErrorMessage(e, t('attackSurface.external.exportFailed', 'Export failed'))
+        )
+      )
     }
   }
 

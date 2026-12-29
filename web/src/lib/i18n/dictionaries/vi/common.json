@@ -125,6 +125,8 @@
   "common.emptyDue.title": "Chưa đặt hạn",
   "common.examplePlaceholder": "Ví dụ: {example}",
   "common.export": "Xuất",
+  "common.exportResult.limited": "Tệp này dừng ở dòng {count}. Hãy thu hẹp bộ lọc để xuất phần còn lại.",
+  "common.exportResult.stopped": "Việc xuất dừng ở dòng {loaded} trên {total}. Chưa lưu tệp nào. Hãy thử lại.",
   "common.failedToLoad": "Không tải được {title}",
   "common.filePicker.choose": "Chọn tệp",
   "common.filePicker.none": "Chưa chọn tệp",

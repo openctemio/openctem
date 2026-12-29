@@ -11,7 +11,7 @@ import type { TypeView } from '@/features/asset-types/lib/type-view'
 import { fetchAllAssets, type AssetSearchFilters } from '../hooks/use-assets'
 import type { Asset } from '../types'
 import { attributeText } from './attribute-value'
-import { formatNumber } from '@/lib/app-locale'
+import { exportFileName, exportLimitedText } from '@/features/shared/lib/export-result'
 
 /** The CSV columns: core fields, then the type's attributes (not objects). */
 export function inventoryExportFields(view: TypeView | null): ExportFieldConfig<Asset>[] {
@@ -39,17 +39,48 @@ export function inventoryExportFields(view: TypeView | null): ExportFieldConfig<
   return [...core, ...attributes]
 }
 
+const CRITICALITY_ORDER: string[] = ['low', 'medium', 'high', 'critical']
+const EXPOSURE_ORDER: string[] = ['isolated', 'private', 'restricted', 'public']
+
+/** The list's sortable fields as a value of the row, in the API's order. */
+const SORT_VALUE: Record<string, (a: Asset) => string | number> = {
+  name: (a) => a.name,
+  type: (a) => a.type,
+  criticality: (a) => CRITICALITY_ORDER.indexOf(a.criticality),
+  exposure: (a) => EXPOSURE_ORDER.indexOf(a.exposure),
+  risk_score: (a) => a.riskScore,
+  finding_count: (a) => a.findingCount,
+  last_seen: (a) => Date.parse(a.lastSeen) || 0,
+}
+
+/** The rows in the order of the list ("-risk_score,name"). */
+export function sortLikeList(rows: Asset[], sort: string | undefined): Asset[] {
+  const keys = (sort ?? '').split(',').flatMap((k) => {
+    const value = SORT_VALUE[k.replace(/^-/, '')]
+    return value ? [{ value, sign: k.startsWith('-') ? -1 : 1 }] : []
+  })
+  return [...rows].sort((a, b) => {
+    for (const { value, sign } of keys) {
+      const [x, y] = [value(a), value(b)]
+      if (x !== y) return x < y ? -sign : sign
+    }
+    return 0
+  })
+}
+
 /** Fetches every asset the filters match and downloads them as CSV. */
 export async function exportInventory(
   filters: AssetSearchFilters,
-  view: TypeView | null
+  view: TypeView | null,
+  t: Parameters<typeof exportLimitedText>[0]
 ): Promise<void> {
-  const { page: _page, pageSize: _pageSize, ...rest } = filters
-  const rows = await fetchAllAssets(rest, (loaded) =>
-    toast.warning(
-      `Export limited to the first ${formatNumber(loaded)} assets: narrow the filters to export the rest`
-    )
-  )
+  const { page: _page, pageSize: _pageSize, sort, ...rest } = filters
+  const { assets, limited } = await fetchAllAssets(rest)
+  if (limited) toast.warning(exportLimitedText(t, assets.length))
   const name = view ? view.plural.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'assets'
-  exportToCsv(rows, inventoryExportFields(view), name)
+  exportToCsv(
+    sortLikeList(assets, sort),
+    inventoryExportFields(view),
+    exportFileName(name, assets.length, limited)
+  )
 }

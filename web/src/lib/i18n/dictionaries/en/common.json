@@ -125,6 +125,8 @@
   "common.emptyDue.title": "No due date",
   "common.examplePlaceholder": "e.g. {example}",
   "common.export": "Export",
+  "common.exportResult.limited": "This file stops at row {count}. Narrow the filters to export the rest.",
+  "common.exportResult.stopped": "The export stopped at row {loaded} of {total}. No file was saved. Try again.",
   "common.failedToLoad": "Couldn't load {title}",
   "common.filePicker.choose": "Choose a file",
   "common.filePicker.none": "No file chosen",

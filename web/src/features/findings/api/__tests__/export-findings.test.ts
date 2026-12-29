@@ -30,8 +30,30 @@ describe('downloadFindingsExport', () => {
       })
     )
     const res = await downloadFindingsExport('/api/v1/findings/export?format=csv', 'csv')
-    expect(res).toEqual({ filename: 'findings-x.csv', maxRows: 10000 })
+    expect(res).toEqual({ filename: 'findings-x.csv', maxRows: 10000, full: false })
     expect(fetchMock.mock.calls[0][1]).toEqual({ credentials: 'include' })
+  })
+
+  it('says in the file name that the file is as long as one export may be', async () => {
+    const answer = (rows: string[]) =>
+      new Response(['id,title', ...rows, ''].join('\n'), {
+        status: 200,
+        headers: {
+          'Content-Disposition': 'attachment; filename="findings-x.csv"',
+          'X-Export-Max-Rows': '3',
+        },
+      })
+    // A quoted title may hold line breaks and quotes: that is one finding.
+    fetchMock.mockResolvedValue(answer(['1,"two\nlines ""a"""', '2,b']))
+    expect(await downloadFindingsExport('/x', 'csv')).toMatchObject({
+      filename: 'findings-x.csv',
+      full: false,
+    })
+    fetchMock.mockResolvedValue(answer(['1,"two\nlines"', '2,b', '3,c']))
+    expect(await downloadFindingsExport('/x', 'csv')).toMatchObject({
+      filename: 'findings-x-first-3.csv',
+      full: true,
+    })
   })
 
   it('turns a refusal into an ApiClientError with its details', async () => {
