@@ -532,7 +532,8 @@ export default function CredentialsPage() {
             accessor: (c) => c.metadata.severity,
           },
         ],
-        exportFileName('credential-leaks', items.length, limited)
+        exportFileName('credential-leaks', items.length, limited),
+        t
       )
     } catch (e) {
       toast.error(

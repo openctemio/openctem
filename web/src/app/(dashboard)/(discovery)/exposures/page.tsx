@@ -320,7 +320,7 @@ export default function ExposuresPage() {
           },
         }
       )
-      exportToCsv(all, exposureExportFields(t), exportFileName('exposures', all.length, limited))
+      exportToCsv(all, exposureExportFields(t), exportFileName('exposures', all.length, limited), t)
     } catch (e) {
       toast.error(
         exportFailedText(t, e, t('exposures.export.failed', 'Could not export the exposures'))

@@ -566,7 +566,8 @@ export default function ExternalSurfacePage() {
             accessor: (a) => a.lastSeen ?? '',
           },
         ],
-        exportFileName('external-assets', all.length, limited)
+        exportFileName('external-assets', all.length, limited),
+        t
       )
     } catch (e) {
       toast.error(

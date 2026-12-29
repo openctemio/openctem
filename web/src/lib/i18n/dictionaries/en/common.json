@@ -233,6 +233,7 @@
   "common.notFoundTitle": "Couldn't find {title}",
   "common.notRecorded": "Not recorded",
   "common.notWaiting": "Not waiting for a decision",
+  "common.nothingToExport": "No data to export",
   "common.oneTimeGuard.cancel": "Keep open",
   "common.oneTimeGuard.confirm": "Close anyway",
   "common.oneTimeGuard.key.desc": "The key is shown once. If you close this window without copying it, you must make a new key.",

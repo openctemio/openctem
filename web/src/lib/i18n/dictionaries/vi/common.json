@@ -233,6 +233,7 @@
   "common.notFoundTitle": "Không tìm thấy {title}",
   "common.notRecorded": "Chưa ghi nhận",
   "common.notWaiting": "Không chờ quyết định",
+  "common.nothingToExport": "Không có dữ liệu để xuất",
   "common.oneTimeGuard.cancel": "Giữ mở",
   "common.oneTimeGuard.confirm": "Vẫn đóng",
   "common.oneTimeGuard.key.desc": "Khóa chỉ hiển thị một lần. Nếu đóng cửa sổ này khi chưa sao chép, bạn phải tạo khóa mới.",

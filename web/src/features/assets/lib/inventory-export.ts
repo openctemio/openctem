@@ -113,6 +113,7 @@ export async function exportInventory(
   exportToCsv(
     sortLikeList(assets, sort),
     inventoryExportFields(view),
-    exportFileName(name, assets.length, limited)
+    exportFileName(name, assets.length, limited),
+    t
   )
 }
