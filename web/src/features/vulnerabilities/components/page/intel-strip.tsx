@@ -67,7 +67,9 @@ export function IntelStrip({
           value={
             kev
               ? t('vulnPage.intel.kevListed', 'Listed')
-              : t('vulnPage.intel.kevNotListed', 'Not listed')
+              : vuln
+                ? t('vulnPage.intel.kevNotListed', 'Not listed')
+                : unknown
           }
         >
           {kev ? (

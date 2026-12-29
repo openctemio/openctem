@@ -7,6 +7,7 @@
  */
 
 import type { SortingState } from '@tanstack/react-table'
+import { parseDateOnly } from '@/lib/date-only'
 import { isPhonePageSize } from '@/lib/page-size-options'
 import { MAX_LIST_OFFSET } from '@/lib/list-reach'
 import { SEVERITY_LEVELS } from '@/lib/severity'
@@ -223,12 +224,13 @@ export function sortingToSort(sorting: SortingState): string {
 
 const DAY = 24 * 60 * 60 * 1000
 
-/** Days to a KEV due date (negative when past due), or undefined. */
+/** Calendar days to a KEV due date (0 today, negative when past due), or undefined. */
 export function kevDueDays(due: string | undefined, now: number = Date.now()): number | undefined {
   if (!due) return undefined
-  const t = Date.parse(due)
-  if (Number.isNaN(t)) return undefined
-  return Math.floor((t - now) / DAY)
+  const day = parseDateOnly(due).setHours(0, 0, 0, 0)
+  if (Number.isNaN(day)) return undefined
+  // Rounded: a day on which the clocks change is not 24 hours long.
+  return Math.round((day - new Date(now).setHours(0, 0, 0, 0)) / DAY)
 }
 
 export type RemediationState = 'closed' | 'untracked' | 'partial' | 'tracked'
