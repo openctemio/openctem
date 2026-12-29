@@ -37,7 +37,7 @@ func TestInboxSummary_UncountedFiguresAreAbsentFromTheAnswer(t *testing.T) {
 	ctx = context.WithValue(ctx, middleware.UserIDKey, "22222222-2222-7222-8222-222222222222")
 	ctx = context.WithValue(ctx, middleware.FetchedPermissionsKey, []string{permission.FindingsRead.String()})
 	rec := httptest.NewRecorder()
-	h.Summary(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me/inbox/summary", nil).WithContext(ctx))
+	h.Summary(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/me/inbox/summary", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}

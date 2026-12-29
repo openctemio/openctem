@@ -69,7 +69,7 @@ func TestFindingQuickViews_CountTimeoutKeepsTheViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`LOCK TABLE findings IN ACCESS EXCLUSIVE MODE`); err != nil {
+	if _, err := tx.ExecContext(context.Background(), `LOCK TABLE findings IN ACCESS EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
 
