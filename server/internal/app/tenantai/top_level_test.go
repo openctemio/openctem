@@ -45,7 +45,7 @@ type topHarness struct {
 func newTopHarness(t *testing.T) *topHarness {
 	repo := &topRepo{useCaseRepo: newUseCaseRepo(), asst: map[shared.ID]assistant.Settings{}}
 	h := &topHarness{t: t, repo: repo, gate: &stepUpGate{}, tid: shared.NewID(),
-		mark: &fakeMark{m: tenant.AIInternalModel{Platform: "p1"}}, svc: NewService(repo, nil, nil, nil, nil, logger.NewNop())}
+		mark: &fakeMark{}, svc: NewService(repo, nil, nil, nil, nil, logger.NewNop())}
 	h.svc.SetStepUpGate(h.gate)
 	h.svc.SetInternalModel(h.mark)
 	h.settings(func(a *tenant.AISettings) { a.SetOptIn(true, "admin", time.Now()) })
@@ -159,7 +159,7 @@ func TestTopLevel_EndsWithTheConnection(t *testing.T) {
 			tc.change(h)
 			require.Equal(t, tc.want, h.sent())
 			v := h.view(aidom.UseCaseTriage)
-			require.Equal(t, tc.want == aidom.DataClassInternal, v.RestrictedEnded())
+			require.Equal(t, tc.want == aidom.DataClassInternal, v.RestrictedEnded)
 
 			if tc.want == aidom.DataClassRestricted || !v.RestrictedOffered {
 				return
@@ -173,51 +173,42 @@ func TestTopLevel_EndsWithTheConnection(t *testing.T) {
 	}
 }
 
-// A choice for the platform's model from before the rule.
-func TestTopLevel_KeptChoice(t *testing.T) {
+// Restricted stored for the platform's model from before the mark was needed: no
+// place sends it, the page says so, and it comes back only by a new choice.
+func TestTopLevel_StoredForThePlatformWithoutAMark(t *testing.T) {
 	ctx := context.Background()
 	h := newTopHarness(t)
-	set := aidom.DefaultUseCaseSetting()
-	set.Ceiling = aidom.DataClassRestricted
-	set.RestrictedFor = &tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Kept: true, Platform: "p1"}
-	require.NoError(t, h.repo.SaveUseCase(ctx, h.tid, aidom.UseCaseTriage, set))
+	for _, uc := range aidom.UseCases() {
+		set := aidom.DefaultUseCaseSetting()
+		set.Ceiling = aidom.DataClassRestricted
+		require.NoError(t, h.repo.SaveUseCase(ctx, h.tid, uc, set))
+	}
+	asst := assistant.DefaultSettings()
+	asst.Ceiling = aidom.DataClassRestricted
+	require.NoError(t, h.repo.SaveAssistant(ctx, h.tid, asst))
 
-	v := h.view(aidom.UseCaseTriage)
-	require.Equal(t, aidom.DataClassRestricted, v.Ceiling)
-	require.True(t, v.RestrictedKept(), "the page asks to confirm it")
-	require.False(t, v.RestrictedOffered)
+	says := func() {
+		t.Helper()
+		require.Equal(t, aidom.DataClassInternal, h.sent())
+		for _, uc := range aidom.UseCases() {
+			require.True(t, h.view(uc).RestrictedEnded, uc)
+		}
+		got, err := h.svc.Assistant(ctx, h.tid.String())
+		require.NoError(t, err)
+		require.True(t, got.RestrictedEnded)
+	}
+	says()
+	require.ErrorIs(t, h.choose(), ErrRestrictedNotOffered)
 
-	// Another setting of the use case is changed: the choice is neither renewed nor lost.
-	h.gate.err = errStepUp
-	got, err := h.svc.SaveUseCase(ctx, h.tid.String(), "triage", UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.95}, actx)
-	require.NoError(t, err)
-	require.Empty(t, got.Loosened)
-	require.True(t, got.RestrictedKept())
-
-	// The model is marked: saving restricted confirms it, with a recent sign-in.
+	// The mark alone brings nothing back.
 	h.mark.m.Mark = "mark-1"
-	_, err = h.svc.SaveUseCase(ctx, h.tid.String(), "triage", UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.95}, actx)
-	require.ErrorIs(t, err, errStepUp)
+	says()
+	h.gate.err = errStepUp
+	require.ErrorIs(t, h.choose(), errStepUp)
 	h.gate.err = nil
-	got, err = h.svc.SaveUseCase(ctx, h.tid.String(), "triage", UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.95}, actx)
-	require.NoError(t, err)
-	require.Equal(t, []string{aidom.LoosenCeilingRaised}, got.Loosened)
-	require.False(t, got.RestrictedKept())
-
-	// The platform's model changes before anyone confirmed.
-	h.mark.m = tenant.AIInternalModel{Platform: "p1"}
-	require.NoError(t, h.repo.SaveUseCase(ctx, h.tid, aidom.UseCaseTriage, set))
-	require.True(t, h.view(aidom.UseCaseTriage).RestrictedKept())
-	h.mark.m.Platform = "p2"
-	v = h.view(aidom.UseCaseTriage)
-	require.Equal(t, aidom.DataClassInternal, v.Ceiling)
-	require.True(t, v.RestrictedEnded())
-
-	// Lowering forgets the choice.
-	_, err = h.svc.SaveUseCase(ctx, h.tid.String(), "triage", UseCaseInput{Mode: "suggest", Ceiling: "internal", MinConfidence: 0.95}, actx)
-	require.NoError(t, err)
-	require.Nil(t, h.repo.uc[h.tid][aidom.UseCaseTriage].RestrictedFor)
-	require.False(t, h.view(aidom.UseCaseTriage).RestrictedEnded())
+	require.NoError(t, h.choose())
+	require.Equal(t, aidom.DataClassRestricted, h.sent())
+	require.False(t, h.view(aidom.UseCaseTriage).RestrictedEnded)
 }
 
 // Another organization with the same settings has its own choice.

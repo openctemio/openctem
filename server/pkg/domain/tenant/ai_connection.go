@@ -35,9 +35,6 @@ type AIConnection struct {
 	// Mark is the platform's mark of its model as internal
 	// (AIInternalModel.Mark); only on the platform's connection.
 	Mark string
-	// Platform names the platform's provider, address and model
-	// (PlatformConnectionName); only on the platform's connection. Empty: not known.
-	Platform string
 }
 
 // AIWorkerConnection is the connection of a run on an AI worker.
@@ -49,7 +46,7 @@ func (s AISettings) Connection() AIConnection {
 	case AIModeBYOK:
 		return AIConnection{ID: AIConnectionOwn, Provider: s.Provider, BaseURL: s.BaseURL, Model: s.ModelOverride}
 	case AIModePlatform:
-		return AIConnection{ID: AIConnectionPlatform, Mark: s.Internal.Mark, Platform: s.Internal.Platform}
+		return AIConnection{ID: AIConnectionPlatform, Mark: s.Internal.Mark}
 	}
 	return AIConnection{}
 }

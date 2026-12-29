@@ -39,8 +39,8 @@ type AIAssistantSettingsResponse struct {
 	// RestrictedOffered: restricted can be chosen: the organization uses its own
 	// provider, or the platform's model is marked as internal.
 	RestrictedOffered bool `json:"restricted_offered"`
-	// RestrictedEnded: restricted was chosen for another provider, address or
-	// model, so internal is in force until it is chosen again.
+	// RestrictedEnded: restricted is stored and does not count for the AI connection
+	// in use, so internal is in force until it is chosen for this one.
 	RestrictedEnded bool `json:"restricted_ended,omitempty"`
 	// Loosened lists what the change just saved loosened (on a save).
 	Loosened []string `json:"loosened,omitempty"`
@@ -69,7 +69,7 @@ func toAIAssistantSettingsResponse(s assistant.Settings, offered bool, loosened 
 	return AIAssistantSettingsResponse{
 		Enabled: s.Enabled, Ceiling: string(s.Ceiling), KeepPrompts: s.KeepPrompts, RetentionDays: s.RetentionDays,
 		HourlyLimit: s.HourlyLimit, DailyLimit: s.DailyLimit, UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy,
-		RestrictedOffered: offered, RestrictedEnded: s.RestrictedFor != nil && s.Ceiling != aidom.DataClassRestricted,
+		RestrictedOffered: offered, RestrictedEnded: s.RestrictedEnded,
 		Loosened: loosened,
 	}
 }

@@ -33,6 +33,9 @@ type Settings struct {
 	Ceiling aidom.DataClass `json:"ceiling"`
 	// RestrictedFor is the connection the ceiling restricted was chosen for.
 	RestrictedFor *tenant.AITopLevel `json:"-"`
+	// RestrictedEnded (At): restricted is stored and does not count for the
+	// connection. It is not stored.
+	RestrictedEnded bool `json:"-"`
 	// KeepPrompts stores the masked text sent to the model with each answer.
 	KeepPrompts bool `json:"keep_prompts"`
 	// RetentionDays is how long a conversation is kept after its last
@@ -165,7 +168,9 @@ func raised(before, next int) bool {
 
 // At is the settings in force for a connection.
 func (s Settings) At(conn tenant.AIConnection) Settings {
-	s.Ceiling = aidom.CeilingFor(s.Ceiling, s.RestrictedFor, conn)
+	stored := s.Ceiling
+	s.Ceiling = aidom.CeilingFor(stored, s.RestrictedFor, conn)
+	s.RestrictedEnded = s.RestrictedEnded || s.Ceiling != stored
 	return s
 }
 

@@ -107,9 +107,9 @@ func TestTenantAITopLevel_SaveEndsIt_DB(t *testing.T) {
 	}
 }
 
-// The upgrade ties the choices that exist to today's connection; the first start
-// names the platform's model; another model ends them; the way back forgets the
-// connection and keeps the choice.
+// The upgrade names the connection of the choices for an own provider. One for the
+// platform's model needs the mark now: it is left in the row and does not count, also
+// after the way back and up again.
 func TestTenantAITopLevel_Migration_DB(t *testing.T) {
 	dir := "../../../migrations"
 	raw := testdb.PrivateDatabase(t, "ai_top_level", dir)
@@ -130,7 +130,8 @@ func TestTenantAITopLevel_Migration_DB(t *testing.T) {
 	}
 	const top = `{"triage": {"mode": "auto_apply", "ceiling": "restricted", "min_confidence": 0.93}, "summary": {"mode": "off", "ceiling": "public", "min_confidence": 0.85}}`
 	own := add("own", `{"enabled": true, "ceiling": "restricted"}`, top)
-	platform := add("platform", `{"enabled": true, "ceiling": "restricted"}`, top)
+	platform := add("platform", `{"enabled": true, "ceiling": "restricted"}`, `{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.85},
+		"remediation": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.85}, "summary": {"mode": "auto_apply", "ceiling": "restricted", "min_confidence": 0.9}}`)
 	low := add("own", `{"ceiling": "internal"}`, `{"triage": {"mode": "suggest", "ceiling": "internal", "min_confidence": 0.85}}`)
 	empty := add("platform", `{}`, `{}`)
 	rows := func() map[shared.ID][2]string {
@@ -156,8 +157,26 @@ func TestTenantAITopLevel_Migration_DB(t *testing.T) {
 		}
 		return pol.For(aidom.UseCaseTriage)
 	}
-	at := func(name string) aidom.DataClass {
-		return triage(platform).At(tenant.AIConnection{ID: tenant.AIConnectionPlatform, Platform: name}).Ceiling
+	// unmarked is the class each place sends to the platform's model without a mark.
+	unmarked := func(when string) {
+		t.Helper()
+		conn := tenant.AIConnection{ID: tenant.AIConnectionPlatform}
+		asst, err := repo.GetAssistant(ctx, platform)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := asst.At(conn).Ceiling; got != aidom.DataClassInternal {
+			t.Errorf("%s: the assistant sends %s to the platform's model without a mark", when, got)
+		}
+		pol, err := repo.GetUseCases(ctx, platform)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, uc := range aidom.UseCases() {
+			if got := pol.For(uc).At(conn).Ceiling; got != aidom.DataClassInternal {
+				t.Errorf("%s: %s sends %s to the platform's model without a mark", when, uc, got)
+			}
+		}
 	}
 
 	for round := range 2 {
@@ -179,38 +198,15 @@ func TestTenantAITopLevel_Migration_DB(t *testing.T) {
 			t.Fatal("own provider: restricted counts for another model")
 		}
 
-		if !triage(platform).RestrictedFor.Kept || at("p1") != aidom.DataClassRestricted {
-			t.Fatalf("platform's model: %+v", triage(platform))
-		}
-		if asst, err = repo.GetAssistant(ctx, platform); err != nil || asst.At(tenant.AIConnection{ID: tenant.AIConnectionPlatform, Platform: "p1"}).Ceiling != aidom.DataClassInternal {
-			t.Fatalf("the assistant never sent restricted data to the platform's model: %+v %v", asst, err)
-		}
-		// The first start names the model, the second changes nothing.
-		if n, err := repo.NameKeptTopLevels(ctx, "p1"); err != nil || n != 1 {
-			t.Fatalf("named %d %v, want 1", n, err)
-		}
-		if n, err := repo.NameKeptTopLevels(ctx, "p1"); err != nil || n != 0 {
-			t.Fatalf("named again %d %v, want 0", n, err)
-		}
-		if at("p1") != aidom.DataClassRestricted || at("p2") != aidom.DataClassInternal {
-			t.Fatal("a kept choice counts for another model")
-		}
-		if triage(own).RestrictedFor.Platform != "" {
-			t.Fatal("a choice for the own provider was named")
+		unmarked([]string{"after the upgrade", "down and up again"}[round])
+		if after[platform] != before[platform] {
+			t.Fatalf("round %d: the choice for the platform's model changed: %s", round, after[platform])
 		}
 		if round == 0 {
 			testdb.Migrate(t, raw, dir, v, v, true)
 			if got := rows(); got[own] != before[own] || got[platform] != before[platform] || got[low] != before[low] {
 				t.Fatalf("down: %v, want %v", got, before)
 			}
-			continue
-		}
-		// A start with another model ends it, also when the first one comes back.
-		if n, err := repo.NameKeptTopLevels(ctx, "p2"); err != nil || n != 1 {
-			t.Fatalf("ended %d %v, want 1", n, err)
-		}
-		if _, err := repo.NameKeptTopLevels(ctx, "p1"); err != nil || at("p1") != aidom.DataClassInternal || triage(platform).RestrictedFor == nil {
-			t.Fatalf("after another model: %+v %v", triage(platform), err)
 		}
 	}
 }

@@ -70,6 +70,9 @@ type UseCaseSetting struct {
 	MinConfidence float64
 	// RestrictedFor is the connection the ceiling restricted was chosen for.
 	RestrictedFor *tenant.AITopLevel
+	// RestrictedEnded (At): restricted is stored and does not count for the
+	// connection. It is not stored.
+	RestrictedEnded bool
 
 	// AutoApplySince is when auto_apply was last turned on. Only decisions
 	// on results made since count toward an automatic downgrade.
@@ -139,7 +142,9 @@ func CeilingFor(ceiling DataClass, chosen *tenant.AITopLevel, conn tenant.AIConn
 
 // At is the setting in force for a connection.
 func (s UseCaseSetting) At(conn tenant.AIConnection) UseCaseSetting {
-	s.Ceiling = CeilingFor(s.Ceiling, s.RestrictedFor, conn)
+	stored := s.Ceiling
+	s.Ceiling = CeilingFor(stored, s.RestrictedFor, conn)
+	s.RestrictedEnded = s.RestrictedEnded || s.Ceiling != stored
 	return s
 }
 

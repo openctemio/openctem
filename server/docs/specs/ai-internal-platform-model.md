@@ -51,8 +51,8 @@ model is internal, and each organization can then decide to send it real data.
 - **R9.** Restricted data (code and evidence) may be chosen for the platform's
   model only while the mark is in force, for the assistant, AI triage and the AI
   agents alike. The choice names the mark and ends with it, like the one for
-  real data. A choice from before this rule is kept, with a reminder in the
-  setting, until the platform's provider, address or model changes.
+  real data. A choice from before this rule does not count: internal is sent
+  and the setting says so.
 
 ## Acceptance scenarios
 

@@ -82,43 +82,18 @@ describe('AIUseCasesSection', () => {
     items = [
       setting({ restricted_offered: true, restricted_ended: true }),
       setting({ use_case: 'summary', restricted_offered: false }),
+      setting({ use_case: 'remediation', restricted_offered: false, restricted_ended: true }),
     ]
     render(<AIUseCasesSection canEdit aiEnabled />)
     expect(within(row('triage')).getByRole('status')).toHaveTextContent(
-      'The AI connection changed, so Restricted is off until you choose it again.'
+      'Restricted is off: it has not been chosen for this AI connection.'
     )
     expect(within(row('triage')).queryByText(/needs your own AI provider/)).toBeNull()
     expect(within(row('summary')).getByText(/needs your own AI provider/)).toBeInTheDocument()
     expect(within(row('summary')).queryByRole('status')).toBeNull()
-  })
-
-  it('lets an earlier choice for the platform AI be confirmed once it is offered', async () => {
-    const kept = setting({
-      ceiling: 'restricted',
-      restricted_kept: true,
-      restricted_offered: false,
-    })
-    items = [kept]
-    const { unmount } = render(<AIUseCasesSection canEdit aiEnabled />)
-    expect(within(row('triage')).getByRole('status')).toHaveTextContent(
-      'It stays until that AI changes.'
-    )
-    expect(screen.queryByRole('button', { name: 'Choose it again' })).toBeNull()
-    unmount()
-
-    items = [{ ...kept, restricted_offered: true }]
-    update.mockResolvedValue(setting({ ceiling: 'restricted' }))
-    render(<AIUseCasesSection canEdit aiEnabled />)
-    await userEvent.click(screen.getByRole('button', { name: 'Choose it again' }))
-    expect(update).not.toHaveBeenCalled()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
-    await waitFor(() =>
-      expect(update).toHaveBeenCalledWith('triage', {
-        mode: 'suggest',
-        ceiling: 'restricted',
-        min_confidence: 0.85,
-      })
-    )
+    // Stored for a platform AI without the mark: off, and what it needs.
+    expect(within(row('remediation')).getByRole('status')).toHaveTextContent('Restricted is off')
+    expect(within(row('remediation')).getByText(/marked as internal/)).toBeInTheDocument()
   })
 
   it('asks before turning auto-apply on, then saves only that use case', async () => {

@@ -83,9 +83,9 @@ One rule for AI triage, the AI agents and the assistant (`tenant.AITopLevel`):
   model, or the mark). After another one the ceiling in force is `internal` until an administrator chooses
   `restricted` again, which is a loosening. A new key changes nothing.
 - A run on an AI worker gets what the organization chose: that machine is its own.
-- A choice for the platform's model from before the mark was needed is kept until that model's provider,
-  address or model changes. The setting says so (`restricted_kept`), and it can be confirmed once the model
-  is marked. `restricted_ended` says that a choice no longer counts, `restricted_offered` that it can be made.
+- `restricted` stored for the platform's model without a mark, or from before the mark was needed, does not
+  count: `internal` is sent, and the stored value is left as it is. `restricted_ended` says so for every
+  stored `restricted` that does not count, `restricted_offered` whether it can be chosen now.
 
 Every reader asks for the setting together with the connection its request goes to, and gets the
 ceiling in force there. `tests/unit/ai_model_call_guard_test.go` lists every place that asks a model.

@@ -378,28 +378,3 @@ func (r *TenantAISettingsRepository) StopEvidence(ctx context.Context, tenantID 
 	}
 	return out, nil
 }
-
-var _ tenant.AITopLevelRepository = (*TenantAISettingsRepository)(nil)
-
-// NameKeptTopLevels implements tenant.AITopLevelRepository (when the server starts;
-// a system job across organizations).
-func (r *TenantAISettingsRepository) NameKeptTopLevels(ctx context.Context, platform string) (int64, error) {
-	// A kept choice that names no platform yet is given this one; one that names
-	// another falls back to internal and keeps its stamp, so the page can say so.
-	const q = `
-		UPDATE tenant_ai_settings SET use_cases = (
-			SELECT jsonb_object_agg(u.key, CASE
-			         WHEN NOT u.value @> '{"ceiling":"restricted","restricted_for":{"kept":true}}' THEN u.value
-			         WHEN NOT u.value->'restricted_for' ? 'platform' THEN jsonb_set(u.value, '{restricted_for,platform}', to_jsonb($1::text))
-			         WHEN u.value->'restricted_for'->>'platform' <> $1::text THEN u.value || '{"ceiling":"internal"}'
-			         ELSE u.value END)
-			  FROM jsonb_each(use_cases) u)
-		 WHERE EXISTS (SELECT 1 FROM jsonb_each(use_cases) u
-		                WHERE u.value @> '{"ceiling":"restricted","restricted_for":{"kept":true}}'
-		                  AND u.value->'restricted_for'->>'platform' IS DISTINCT FROM $1::text)`
-	res, err := r.db.ExecContext(ctx, q, platform)
-	if err != nil {
-		return 0, fmt.Errorf("name kept AI data choices: %w", err)
-	}
-	return res.RowsAffected()
-}

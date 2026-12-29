@@ -90,11 +90,11 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	next := before
 	next.Enabled, next.Ceiling, next.KeepPrompts = in.Enabled, in.Ceiling, in.KeepPrompts
 	next.RetentionDays, next.HourlyLimit, next.DailyLimit = in.RetentionDays, in.HourlyLimit, in.DailyLimit
-	again := false
-	if next.RestrictedFor, again, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
+	next.RestrictedEnded = false
+	if next.RestrictedFor, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
 		return AssistantView{}, err
 	}
-	loosened := raisedAgain(assistant.Loosened(before, next), assistant.LoosenCeilingRaised, again)
+	loosened := assistant.Loosened(before, next)
 	if len(loosened) > 0 {
 		if actx.ActorID == "" {
 			return AssistantView{}, ErrNoActor

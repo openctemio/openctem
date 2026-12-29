@@ -51,11 +51,8 @@ type AIUseCaseResponse struct {
 	// RestrictedOffered: restricted can be chosen: the organization uses its own
 	// provider, or the platform's model is marked as internal.
 	RestrictedOffered bool `json:"restricted_offered"`
-	// RestrictedKept: restricted is in force for the platform's model by a choice
-	// from before that needed the mark. It ends when the model changes.
-	RestrictedKept bool `json:"restricted_kept,omitempty"`
-	// RestrictedEnded: restricted was chosen for another provider, address or
-	// model, so internal is in force until it is chosen again.
+	// RestrictedEnded: restricted is stored and does not count for the AI connection
+	// in use, so internal is in force until it is chosen for this one.
 	RestrictedEnded bool `json:"restricted_ended,omitempty"`
 	// MinConfidence is the confidence (0.50 to 0.99) from which a result may
 	// apply on its own.
@@ -92,7 +89,7 @@ func toAIUseCaseResponse(v tenantai.UseCaseView) AIUseCaseResponse {
 		UseCase: string(v.UseCase), Mode: string(v.Mode), EffectiveMode: string(v.Effective), Ceiling: string(v.Ceiling),
 		MinConfidence: v.MinConfidence, AutoApplySince: v.AutoApplySince, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 		Loosened:          v.Loosened,
-		RestrictedOffered: v.RestrictedOffered, RestrictedKept: v.RestrictedKept(), RestrictedEnded: v.RestrictedEnded(),
+		RestrictedOffered: v.RestrictedOffered, RestrictedEnded: v.RestrictedEnded,
 	}
 	if v.DowngradedAt != nil {
 		out.Downgrade = &AIUseCaseDowngrade{At: v.DowngradedAt, Reason: v.DowngradeReason,

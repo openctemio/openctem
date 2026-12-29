@@ -53,18 +53,6 @@ type UseCaseInput struct {
 	MinConfidence float64
 }
 
-// RestrictedKept: restricted is in force for the platform's model by a choice from
-// before that needed the model to be marked as internal, until the model changes.
-func (v UseCaseView) RestrictedKept() bool {
-	return v.Ceiling == aidom.DataClassRestricted && v.RestrictedFor != nil && v.RestrictedFor.Kept
-}
-
-// RestrictedEnded: restricted was chosen for another connection, so internal is in
-// force until it is chosen again.
-func (v UseCaseView) RestrictedEnded() bool {
-	return v.Ceiling != aidom.DataClassRestricted && v.RestrictedFor != nil
-}
-
 func (s *Service) useCaseStore() (aidom.UseCaseRepository, bool) {
 	r, ok := s.repo.(aidom.UseCaseRepository)
 	return r, ok
@@ -146,11 +134,11 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 	if err := next.Validate(); err != nil {
 		return UseCaseView{}, err
 	}
-	again := false
-	if next.RestrictedFor, again, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
+	next.RestrictedEnded = false
+	if next.RestrictedFor, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
 		return UseCaseView{}, err
 	}
-	loosened := raisedAgain(aidom.UseCaseLoosened(before, next), aidom.LoosenCeilingRaised, again)
+	loosened := aidom.UseCaseLoosened(before, next)
 	if len(loosened) > 0 {
 		// A loosening is a person's decision, never on a stale sign-in.
 		if actx.ActorID == "" {

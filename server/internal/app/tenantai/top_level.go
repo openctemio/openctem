@@ -3,7 +3,6 @@ package tenantai
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -32,8 +31,6 @@ func (s *Service) withPlatform(ctx context.Context, a tenant.AISettings) tenant.
 	m, err := s.internal.InternalModel(ctx)
 	if err != nil {
 		s.log.Warn("the platform's AI model cannot be read; restricted data is not sent to it", "error", logger.SanitizeError(err))
-		// Known as "cannot be read", which no kept choice names.
-		a.Internal.Platform = "unknown"
 		return a
 	}
 	a.Internal = m
@@ -66,26 +63,17 @@ type top struct {
 }
 
 // chooseTop is what saving next keeps as the connection restricted is for. before
-// is the setting in force on conn. again: a kept choice is made anew, for a
-// connection that may have it, so it counts as a raise.
-func chooseTop(conn tenant.AIConnection, before top, next aidom.DataClass) (chosen *tenant.AITopLevel, again bool, err error) {
+// is the setting in force on conn.
+func chooseTop(conn tenant.AIConnection, before top, next aidom.DataClass) (*tenant.AITopLevel, error) {
 	switch {
 	case next != aidom.DataClassRestricted:
-		return nil, false, nil
-	case before.ceiling == aidom.DataClassRestricted && (!before.chosen.Kept || !conn.MayHaveTopLevel()):
-		return before.chosen, false, nil // in force and unchanged
+		return nil, nil
+	case before.ceiling == aidom.DataClassRestricted:
+		return before.chosen, nil // in force and unchanged
 	case !conn.MayHaveTopLevel():
-		return nil, false, ErrRestrictedNotOffered
+		return nil, ErrRestrictedNotOffered
 	}
-	return conn.ChosenTopLevel(), before.ceiling == aidom.DataClassRestricted, nil
-}
-
-// raisedAgain adds reason to why a change loosens, once.
-func raisedAgain(loosened []string, reason string, again bool) []string {
-	if again && !slices.Contains(loosened, reason) {
-		loosened = append(loosened, reason)
-	}
-	return loosened
+	return conn.ChosenTopLevel(), nil
 }
 
 // sameAIConnection reports settings whose requests go to the same place: the same
@@ -117,31 +105,4 @@ func (s *Service) restrictedInForce(ctx context.Context, tenantID shared.ID, con
 		return set.At(conn).Ceiling == aidom.DataClassRestricted, nil
 	}
 	return false, nil
-}
-
-// NameKeptTopLevels ties the choices of restricted that were made for the
-// platform's model before it needed a mark to the model as it is now, once: they
-// end when it changes. Those tied to another model end here: a model pinned by the
-// environment changes only with a restart. Called when the server starts.
-func (s *Service) NameKeptTopLevels(ctx context.Context) error {
-	store, ok := s.repo.(tenant.AITopLevelRepository)
-	if !ok || s.internal == nil {
-		return nil
-	}
-	m, err := s.internal.InternalModel(ctx)
-	if err != nil {
-		return err
-	}
-	platform := m.Platform
-	if platform == "" {
-		platform = "none" // no model is set up: the first one is another connection
-	}
-	n, err := store.NameKeptTopLevels(ctx, platform)
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		s.log.Info("restricted data for the platform's AI model: choices from before the upgrade are tied to it until it changes", "organizations_changed", n)
-	}
-	return nil
 }

@@ -186,11 +186,10 @@ func TestAIUseCase_RestrictedOnlyWhereItWasChosen_DB(t *testing.T) {
 		}
 	}
 	platform := func(mark string) func(*tenant.AISettings) {
-		return func(s *tenant.AISettings) { s.Internal = tenant.AIInternalModel{Mark: mark, Platform: "p1"} }
+		return func(s *tenant.AISettings) { s.Internal = tenant.AIInternalModel{Mark: mark} }
 	}
 	onOwn := &tenant.AITopLevel{Connection: tenant.AIConnectionOwn, Provider: "openai_compatible", BaseURL: "https://ai.example.org/v1", Model: "m1"}
 	onMark := &tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Mark: "mark-1"}
-	kept := &tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Kept: true, Platform: "p1"}
 	for _, tc := range []struct {
 		name   string
 		chosen *tenant.AITopLevel
@@ -202,7 +201,6 @@ func TestAIUseCase_RestrictedOnlyWhereItWasChosen_DB(t *testing.T) {
 		{"the platform's, chosen for own", onOwn, platform(""), aidom.DataClassInternal},
 		{"marked, as chosen", onMark, platform("mark-1"), aidom.DataClassRestricted},
 		{"marked again", onMark, platform("mark-2"), aidom.DataClassInternal},
-		{"kept from before", kept, platform(""), aidom.DataClassRestricted},
 		{"never chosen", nil, platform(""), aidom.DataClassInternal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

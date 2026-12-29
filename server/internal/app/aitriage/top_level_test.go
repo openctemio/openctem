@@ -28,7 +28,7 @@ type markedSettings struct {
 
 func (m markedSettings) Get(ctx context.Context, id shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
 	s, err := m.fakeAISettings.Get(ctx, id, d)
-	s.Internal = tenant.AIInternalModel{Mark: m.mark, Platform: "p1"}
+	s.Internal = tenant.AIInternalModel{Mark: m.mark}
 	return s, err
 }
 
@@ -49,17 +49,15 @@ func TestAITriage_CodeGoesOnlyToTheChosenConnection(t *testing.T) {
 		chosen *tenant.AITopLevel
 		want   bool
 	}{
-		"own, as chosen":            {own, "", chosen(own, ""), true},
-		"own, another provider":     {with(func(s *tenant.AISettings) { s.Provider = "openai" }), "", chosen(own, ""), false},
-		"own, another address":      {with(func(s *tenant.AISettings) { s.BaseURL = "https://b.example.org/v1" }), "", chosen(own, ""), false},
-		"own, another model":        {with(func(s *tenant.AISettings) { s.ModelOverride = "m2" }), "", chosen(own, ""), false},
-		"platform, chosen for own":  {platform, "", chosen(own, ""), false},
-		"platform, never chosen":    {platform, "", nil, false},
-		"platform, marked":          {platform, "mark-1", chosen(platform, "mark-1"), true},
-		"platform, marked again":    {platform, "mark-2", chosen(platform, "mark-1"), false},
-		"platform, mark removed":    {platform, "", chosen(platform, "mark-1"), false},
-		"platform, kept":            {platform, "", &tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Kept: true, Platform: "p1"}, true},
-		"platform, kept, new model": {platform, "", &tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Kept: true, Platform: "p0"}, false},
+		"own, as chosen":           {own, "", chosen(own, ""), true},
+		"own, another provider":    {with(func(s *tenant.AISettings) { s.Provider = "openai" }), "", chosen(own, ""), false},
+		"own, another address":     {with(func(s *tenant.AISettings) { s.BaseURL = "https://b.example.org/v1" }), "", chosen(own, ""), false},
+		"own, another model":       {with(func(s *tenant.AISettings) { s.ModelOverride = "m2" }), "", chosen(own, ""), false},
+		"platform, chosen for own": {platform, "", chosen(own, ""), false},
+		"platform, never chosen":   {platform, "", nil, false},
+		"platform, marked":         {platform, "mark-1", chosen(platform, "mark-1"), true},
+		"platform, marked again":   {platform, "mark-2", chosen(platform, "mark-1"), false},
+		"platform, mark removed":   {platform, "", chosen(platform, "mark-1"), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newEgressHarness(t)

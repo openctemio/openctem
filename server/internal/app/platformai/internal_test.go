@@ -5,13 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	cst "github.com/openctemio/openctem/server/internal/app/consolesetting/consolesettingtest"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
-	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // The platform's model marked as internal
@@ -228,50 +226,5 @@ func TestInternalPlatform_OnlyForTheMarkInForce(t *testing.T) {
 	}
 	if _, err := svc.InternalPlatform(ctx, mark); !errors.Is(err, llm.ErrConnectionChanged) {
 		t.Errorf("after the address changed: %v", err)
-	}
-}
-
-// The name of the platform's connection changes with provider, address or model, also
-// on the way back, and with nothing else.
-func TestInternalModel_NamesTheConnection(t *testing.T) {
-	ctx := context.Background()
-	name := func(st stored) string {
-		return tenant.PlatformConnectionName(st.Provider, st.BaseURL, st.Model, st.Moves)
-	}
-	first := stored{Provider: "openai_compatible", BaseURL: "https://10.0.0.5/v1", Model: "m"}
-	save := func(prev stored, f func(*stored)) stored {
-		next := prev
-		f(&next)
-		next.keepMark(prev, time.Now())
-		return next
-	}
-	if key := save(first, func(s *stored) { s.KeyFP, s.Enabled, s.MaxParallel = "k", true, 3 }); name(key) != name(first) {
-		t.Error("a new key names another connection")
-	}
-	for what, f := range map[string]func(*stored){
-		"provider": func(s *stored) { s.Provider = "openai" },
-		"address":  func(s *stored) { s.BaseURL = "https://10.0.0.6/v1" },
-		"model":    func(s *stored) { s.Model = "other" },
-	} {
-		other := save(first, f)
-		back := save(other, func(s *stored) { s.Provider, s.BaseURL, s.Model = first.Provider, first.BaseURL, first.Model })
-		if name(other) == name(first) || name(back) == name(first) || name(back) == name(other) {
-			t.Errorf("%s: three connections, names %s, %s, %s", what, name(first), name(other), name(back))
-		}
-	}
-
-	svc, _, _, _ := newSvc(t, false)
-	if m, err := svc.InternalModel(ctx); err != nil || m.Platform != "" {
-		t.Errorf("nothing set up: %+v %v", m, err)
-	}
-	if _, err := svc.Update(ctx, cst.SuperAdmin(t), ownServer(), 0, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if m, err := svc.InternalModel(ctx); err != nil || m.Platform == "" || m.Mark != "" {
-		t.Errorf("not marked: %+v %v", m, err)
-	}
-	pinned, _, _, _ := newSvc(t, true)
-	if m, err := pinned.InternalModel(ctx); err != nil || m.Platform == "" || m.Mark != "" {
-		t.Errorf("set by the environment: %+v %v", m, err)
 	}
 }
