@@ -573,6 +573,12 @@ const CARD_STATUS_KINDS = new Set<ColumnKind>(['status', 'status-edit'])
 /** Column kinds that may make the card's muted subtitle line. */
 const CARD_SUBTITLE_KINDS = new Set<ColumnKind>(['asset', 'owner', 'id', 'text'])
 /**
+ * Subtitle kinds whose value says what it is (a host name, an identifier):
+ * the subtitle shows them bare. Any other subtitle (an owner, a text) carries
+ * its column label before the value, so no fact sits unlabelled on the card.
+ */
+const CARD_BARE_SUBTITLE_KINDS = new Set<ColumnKind>(['asset', 'id'])
+/**
  * Column kinds that hold the list's key figures (a count, a score, a
  * deadline): they take the card's field places before descriptive columns.
  */
@@ -959,7 +965,8 @@ const PHONE_CARD_FOCUS_CLASS =
  *   cell wider than one icon button gets one trailing line at the card's end;
  * - one muted subtitle line: the first remaining column of a naming kind
  *   (asset, owner, id, text), kept empty (same height) on a row where it
- *   says nothing or repeats the title;
+ *   says nothing or repeats the title; an owner or a text carries its
+ *   column label before the value (an asset or an id says what it is);
  * - one line of at most MOBILE_CARD_FIELDS label/value fields: the first
  *   other columns that say something (no empty or dash-only value, no repeat
  *   of the title; a switch counts as a value), key figures (CARD_FIGURE_KINDS, `cardFigure`)
@@ -969,7 +976,10 @@ const PHONE_CARD_FOCUS_CLASS =
  *   under it, on the whole line too; a lone field takes the whole line.
  *   Chosen on one fixed line each; once shown, a label and its value wrap
  *   (the value under the label when both do not fit), a value at most three
- *   lines, then clamped with its whole text as its title;
+ *   lines, then clamped with its whole text as its title. A column marked
+ *   `cardFact` is always kept when it says something, past the two places
+ *   (the field grid grows a line), so the card never drops a fact the
+ *   desktop row shows;
  * - the column marked `cardLine`, when there is one, on a line of its own.
  * The subtitle and a status line of their own stay one line high.
  */
@@ -1018,6 +1028,12 @@ function AutoMobileCard<TData>({
       (c.column.columnDef.meta as DataTableColumnMeta | undefined)?.cardLine
   )
   const candidates = rest.filter((c) => c !== status && c !== subtitle && c !== line)
+  // An owner or a text on the subtitle line keeps its label ("Owner Ana"):
+  // a bare person or group name reads as anything.
+  const subtitleLabel =
+    subtitle && !CARD_BARE_SUBTITLE_KINDS.has(kindOf(subtitle))
+      ? labels.get(subtitle.column.id) || undefined
+      : undefined
 
   const titleRef = React.useRef<HTMLDivElement>(null)
   // The card's title (the row's name) may end in an ellipsis or a clamp: its
@@ -1067,14 +1083,18 @@ function AutoMobileCard<TData>({
     const titleText = normalText(titleRef.current?.textContent)
     const fields: string[] = []
     const wide: string[] = []
-    // Key figures (`data-figure`) are tried first, then the other columns;
-    // each group keeps its column order (Array.sort is stable). Shown fields
-    // keep column order.
-    const rank = (el: Element) => (el.hasAttribute('data-figure') ? 0 : 1)
+    // Facts (`data-fact`, `cardFact`) are tried first and always kept when
+    // they say something, past the field places too; then key figures
+    // (`data-figure`), then the other columns, which fill what is left of
+    // the places. Each group keeps its column order (Array.sort is stable).
+    // Shown fields keep column order.
+    const rank = (el: Element) =>
+      el.hasAttribute('data-fact') ? 0 : el.hasAttribute('data-figure') ? 1 : 2
     const ordered = Array.from(fieldsRef.current?.children ?? []).sort((a, b) => rank(a) - rank(b))
     for (const field of ordered) {
       const id = field.getAttribute('data-column') ?? ''
-      if (fields.length < MOBILE_CARD_FIELDS && valueSays(field.querySelector('dd'), titleText)) {
+      const room = field.hasAttribute('data-fact') || fields.length < MOBILE_CARD_FIELDS
+      if (room && valueSays(field.querySelector('dd'), titleText)) {
         fields.push(id)
         // A chip is never cut (it has no ellipsis), nor a key figure (a cut
         // "about 1…" says nothing): one that overflows its half of the line
@@ -1214,26 +1234,50 @@ function AutoMobileCard<TData>({
           {flexRender(status.column.columnDef.cell, status.getContext())}
         </div>
       )}
-      {subtitle && (
-        <div
-          ref={subtitleRef}
-          data-slot="mobile-card-subtitle"
-          data-column-kind={kindOf(subtitle)}
-          // Shown, it takes up to two lines, then a clamp with its whole text
-          // as the title; while measuring, and when it says nothing (kept for
-          // the height), one line.
-          data-cut-tooltip={pick?.subtitle ? '' : undefined}
-          className={cn(
-            'mt-1 text-sm leading-5 text-muted-foreground',
-            pick?.subtitle ? CARD_SUBTITLE_WRAP_CLASS : cn('h-5 truncate', CARD_LINE_CLASS),
-            select && 'ps-7',
-            pick && !pick.subtitle && 'invisible'
-          )}
-          aria-hidden={pick && !pick.subtitle ? true : undefined}
-        >
-          {flexRender(subtitle.column.columnDef.cell, subtitle.getContext())}
-        </div>
-      )}
+      {subtitle &&
+        (() => {
+          const hidden = !!pick && !pick.subtitle
+          const value = (
+            <div
+              ref={subtitleRef}
+              data-slot="mobile-card-subtitle"
+              data-column-kind={kindOf(subtitle)}
+              // Shown, it takes up to two lines, then a clamp with its whole
+              // text as the title; while measuring, and when it says nothing
+              // (kept for the height), one line.
+              data-cut-tooltip={pick?.subtitle ? '' : undefined}
+              className={cn(
+                'text-sm leading-5 text-muted-foreground',
+                pick?.subtitle ? CARD_SUBTITLE_WRAP_CLASS : cn('h-5 truncate', CARD_LINE_CLASS),
+                subtitleLabel ? 'min-w-0 flex-1' : cn('mt-1', select && 'ps-7'),
+                hidden && 'invisible'
+              )}
+              aria-hidden={hidden ? true : undefined}
+            >
+              {flexRender(subtitle.column.columnDef.cell, subtitle.getContext())}
+            </div>
+          )
+          if (!subtitleLabel) return value
+          return (
+            <div
+              data-slot="mobile-card-subtitle-row"
+              className={cn(
+                'mt-1 flex min-w-0 items-baseline gap-x-1.5',
+                select && 'ps-7',
+                hidden && 'invisible'
+              )}
+              aria-hidden={hidden ? true : undefined}
+            >
+              <span
+                data-slot="mobile-card-subtitle-label"
+                className="shrink-0 text-xs text-muted-foreground"
+              >
+                {subtitleLabel}
+              </span>
+              {value}
+            </div>
+          )
+        })()}
       {candidates.length > 0 && (
         <dl
           ref={fieldsRef}
@@ -1257,6 +1301,11 @@ function AutoMobileCard<TData>({
               data-slot="mobile-card-field"
               data-column={cell.column.id}
               data-column-kind={kindOf(cell)}
+              data-fact={
+                (cell.column.columnDef.meta as DataTableColumnMeta | undefined)?.cardFact
+                  ? ''
+                  : undefined
+              }
               data-figure={
                 CARD_FIGURE_KINDS.has(kindOf(cell)) ||
                 (cell.column.columnDef.meta as DataTableColumnMeta | undefined)?.cardFigure
