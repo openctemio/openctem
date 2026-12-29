@@ -45,6 +45,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { roleDisplayName } from '@/features/access-control/lib/system-role'
@@ -427,8 +428,15 @@ function EditUserRolesDialog({
   // The team role changes through the membership (PATCH), the custom roles
   // through the roles API.
   const [teamRole, setTeamRole] = useState<MemberRole>('member')
+  // The role the member holds now: the one the list gave, or the one this
+  // dialog saved when the second step failed.
+  const [heldRole, setHeldRole] = useState<MemberRole>('member')
+  const [saveError, setSaveError] = useState<string>()
   useEffect(() => {
-    if (open && member) setTeamRole(member.role)
+    if (!open || !member) return
+    setTeamRole(member.role)
+    setHeldRole(member.role)
+    setSaveError(undefined)
   }, [open, member])
   const teamRoleLocked = member?.role === 'owner'
   const allRoles = useMemo(() => everyRole.filter((r) => !isTeamRoleItem(r)), [everyRole])
@@ -482,7 +490,7 @@ function EditUserRolesDialog({
               ? t('org.role.owner', 'Owner')
               : t('org.role.member', 'Member')
   const promoted =
-    !!member && !teamRoleLocked && (teamRoleRank[teamRole] ?? 0) > (teamRoleRank[member.role] ?? 0)
+    !!member && !teamRoleLocked && (teamRoleRank[teamRole] ?? 0) > (teamRoleRank[heldRole] ?? 0)
   const addedRoleNames = allRoles
     .filter((r) => selectedRoleIds.includes(r.id) && !userRoles.some((u) => u.id === r.id))
     .map((r) => r.name)
@@ -494,20 +502,53 @@ function EditUserRolesDialog({
       return
     }
     setConfirmGrant(false)
+    setSaveError(undefined)
+    const roleChanged = !!member && !teamRoleLocked && teamRole !== heldRole
+    const heldIds = userRoles.filter((r) => !isTeamRoleItem(r)).map((r) => r.id)
+    const customChanged =
+      heldIds.length !== selectedRoleIds.length ||
+      heldIds.some((id) => !selectedRoleIds.includes(id))
     try {
-      if (member && !teamRoleLocked && teamRole !== member.role) {
+      if (roleChanged) {
         await updateRole({ role: teamRole })
+        setHeldRole(teamRole)
       }
-      await setUserRoles({ role_ids: selectedRoleIds })
+    } catch (error) {
+      setSaveError(
+        getErrorMessage(error, t('org.membersPage.rolesUpdateFailed', 'Failed to update roles'))
+      )
+      return
+    }
+    try {
+      if (customChanged) await setUserRoles({ role_ids: selectedRoleIds })
+    } catch (error) {
+      const why = getErrorMessage(
+        error,
+        t('org.membersPage.rolesUpdateFailed', 'Failed to update roles')
+      )
+      setSaveError(
+        roleChanged
+          ? t(
+              'org.membersPage.rolesHalfSaved',
+              '{name} is now {role}. The other roles did not change: {why}',
+              {
+                name: member?.name || member?.email || '',
+                role: teamRoleLabel(teamRole),
+                why,
+              }
+            )
+          : why
+      )
+      // The first step is saved: the list behind the dialog must show it.
+      if (roleChanged) onSuccess?.()
+      return
+    }
+    if (roleChanged || customChanged) {
       toast.success(t('org.membersPage.rolesUpdated', 'Roles updated'))
       mutateUserRoles()
       onSuccess?.()
-      onOpenChange(false)
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('org.membersPage.rolesUpdateFailed', 'Failed to update roles'))
-      )
     }
+    onOpenChange(false)
   }
 
   const isLoading = userRolesLoading || allRolesLoading
@@ -572,6 +613,7 @@ function EditUserRolesDialog({
           </div>
         </DialogBody>
 
+        <DialogSubmitError message={saveError} />
         <DialogFooter>
           <div className="flex-1 text-start">
             {selectedRoleIds.length > 0 && (
@@ -612,7 +654,7 @@ function EditUserRolesDialog({
                 {t(
                   'confirm.member.grantRole',
                   'Role in the organization: {from} to {to}. They can do everything that role allows, in every project they can reach.',
-                  { from: teamRoleLabel(member.role), to: teamRoleLabel(teamRole) }
+                  { from: teamRoleLabel(heldRole), to: teamRoleLabel(teamRole) }
                 )}
               </p>
             )}
