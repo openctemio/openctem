@@ -49,7 +49,9 @@ describe('UpgradeAdvice', () => {
   })
 
   it('says why when no version can be advised', () => {
-    render(<UpgradeAdvice advice={advice({ version: '', fixes: 0, not_comparable: 1, only_older: 2 })} />)
+    render(
+      <UpgradeAdvice advice={advice({ version: '', fixes: 0, not_comparable: 1, only_older: 2 })} />
+    )
     expect(screen.getByText('Fix published, version cannot be compared: 1')).toBeInTheDocument()
     expect(
       screen.getByText('Known fixes are all older than the installed version: 2')

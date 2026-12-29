@@ -22,7 +22,9 @@ export function UpgradeAdvice({ advice }: { advice?: Advice }) {
     result =
       open === 1
         ? t('components.upgrade.fixesOnly', 'fixes the open vulnerability')
-        : t('components.upgrade.fixesAll', 'fixes all {count} open vulnerabilities', { count: open })
+        : t('components.upgrade.fixesAll', 'fixes all {count} open vulnerabilities', {
+            count: open,
+          })
   } else if (advice.version) {
     result = t('components.upgrade.fixesPart', 'fixes {fixes} of {count} open vulnerabilities', {
       fixes,
@@ -49,11 +51,9 @@ export function UpgradeAdvice({ advice }: { advice?: Advice }) {
   }
   if (advice.not_comparable > 0) {
     rest.push(
-      t(
-        'components.upgrade.notComparable',
-        'Fix published, version cannot be compared: {count}',
-        { count: advice.not_comparable }
-      )
+      t('components.upgrade.notComparable', 'Fix published, version cannot be compared: {count}', {
+        count: advice.not_comparable,
+      })
     )
   }
   if (advice.only_older > 0) {
