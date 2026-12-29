@@ -85,6 +85,14 @@ func TestDescribeSSOChangeMessage(t *testing.T) {
 	if f, ok := saml.Params["fingerprint"].(*notificationdom.Message); !ok || f.Code != "sso.fingerprint_none" {
 		t.Errorf("fingerprint = %+v", saml.Params["fingerprint"])
 	}
+	for code, p := range map[string]SAMLChangePayload{
+		"sso.change.saml_config_same": {IDPEntityID: "e", Enabled: true, EnabledUnchanged: true},
+		"sso.change.saml_config_off":  {IDPEntityID: "e", EnabledUnchanged: true},
+	} {
+		if m := describeSSOChangeMessage(mk(ssochange.KindSAMLConfig, p)); m.Code != code || m.Params["entity"] != "e" || m.Validate() != nil {
+			t.Errorf("%s = %+v", code, m)
+		}
+	}
 	off := describeSSOChangeMessage(mk(ssochange.KindDomainJIT, DomainJITPayload{Domain: "example.com"}))
 	if off.Code != "sso.change.domain_jit_off" {
 		t.Errorf("off = %+v", off)

@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +28,10 @@ func (r *waitingChanges) Create(_ context.Context, c *ssochange.Change) error {
 }
 func (r *waitingChanges) Get(context.Context, shared.ID, shared.ID) (*ssochange.Change, error) {
 	return r.change, nil
+}
+func (r *waitingChanges) List(context.Context, shared.ID, bool, int) ([]*ssochange.Change, error) {
+	c := *r.change
+	return []*ssochange.Change{&c}, nil
 }
 func (r *waitingChanges) Approve(_ context.Context, _, _, _ shared.ID, w ssochange.LiveWrite) error {
 	r.write = w
@@ -115,4 +121,58 @@ func TestWaitingChange_LeavesTheConnectionOff(t *testing.T) {
 			t.Error("a proposal to turn it on does not")
 		}
 	})
+}
+
+// An owner reads what approving does now, not what was true when the change was
+// proposed: a connection that was turned off, or removed, meanwhile stays off.
+func TestWaitingSAMLChange_SaysTheConnectionStaysOff(t *testing.T) {
+	ctx, org := context.Background(), shared.NewID()
+	for name, stop := range map[string]func(*fakeSAMLRepo){
+		"turned off": func(r *fakeSAMLRepo) { r.byTenant[org].SetEnabled(false) },
+		"removed":    func(r *fakeSAMLRepo) { delete(r.byTenant, org) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			saml, repo := newFakeSAMLRepo(), &waitingChanges{}
+			sso := &SSOService{logger: logger.NewNop()}
+			svc := &SSOChangeService{repo: repo, sso: sso, saml: NewSAMLService(saml, nil, sso, logger.NewNop()),
+				owners: oneOwner{}, ttl: time.Hour, now: time.Now, logger: logger.NewNop()}
+			in := samlInput(t)
+			in.Enabled = true
+			if _, err := svc.saml.UpsertConfig(ctx, org, in); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.SubmitSAML(ctx, org, in, SSOChangeRequester{}); err != nil {
+				t.Fatal(err)
+			}
+			listed := func() (string, bool) {
+				t.Helper()
+				list, err := svc.List(ctx, org, true)
+				if err != nil || len(list) != 1 {
+					t.Fatalf("list: %v, %d changes", err, len(list))
+				}
+				var p SAMLChangePayload
+				if err := json.Unmarshal(list[0].Payload, &p); err != nil {
+					t.Fatal(err)
+				}
+				return DescribeSSOChange(list[0]), p.Enabled
+			}
+			if s, on := listed(); !on || !strings.Contains(s, "the connection is not turned on or off") {
+				t.Errorf("while it is on: %q, enabled %v", s, on)
+			}
+			stop(saml)
+			if s, on := listed(); on || !strings.Contains(s, "the connection is off and stays off") {
+				t.Errorf("after it stopped: %q, enabled %v", s, on)
+			}
+			done, err := svc.Approve(ctx, org, repo.change.ID, shared.NewID())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if repo.write.SAML.Enabled() {
+				t.Error("approving turned it on")
+			}
+			if s := DescribeSSOChange(done); !strings.Contains(s, "the connection is off and stays off") {
+				t.Errorf("approved: %q", s)
+			}
+		})
+	}
 }
