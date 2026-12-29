@@ -235,6 +235,7 @@
   "vulnPage.state.notFoundHint": "Use a CVE id such as CVE-2024-3094, or an advisory id the vulnerability feed knows.",
   "vulnPage.state.subject": "this vulnerability",
   "vulnPage.state.subjectPage": "the vulnerability page",
+  "vulnPage.state.subjectRecord": "the public record of this vulnerability (name, KEV, EPSS, CVSS)",
   "vulnPage.status.accepted": "Accepted",
   "vulnPage.status.duplicate": "Duplicate",
   "vulnPage.status.false_positive": "False positive",

@@ -235,6 +235,7 @@
   "vulnPage.state.notFoundHint": "Dùng mã CVE như CVE-2024-3094, hoặc mã cảnh báo mà nguồn lỗ hổng biết.",
   "vulnPage.state.subject": "lỗ hổng này",
   "vulnPage.state.subjectPage": "trang lỗ hổng",
+  "vulnPage.state.subjectRecord": "thông tin công khai của lỗ hổng này (tên, KEV, EPSS, CVSS)",
   "vulnPage.status.accepted": "Chấp nhận",
   "vulnPage.status.duplicate": "Trùng lặp",
   "vulnPage.status.false_positive": "Dương tính giả",
