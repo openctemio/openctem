@@ -24,7 +24,6 @@
   "features/activity/components/activity-panel.tsx": 1,
   "features/ai-triage/components/ai-agents-section.tsx": 1,
   "features/ai-triage/components/triage-history-list.tsx": 1,
-  "features/assets/components/inventory/inventory-table.tsx": 1,
   "features/attack-surface/components/easm-network-seeds.tsx": 1,
   "features/attack-surface/components/easm-overview.tsx": 1,
   "features/capabilities/components/capabilities-section.tsx": 1,
