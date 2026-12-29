@@ -108,7 +108,7 @@ export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: 
   const connectText: Record<ListedId, string> = {
     'claude-code': t(
       'mcp.connect.claudeCode.step',
-      'Run these in a terminal on the computer where your browser is. The second command opens the sign-in page.'
+      'Run these on the computer where your browser is, in bash, zsh or PowerShell 7.3 or later. The second command opens the sign-in page: it shows what the application may do, and you allow it or not.'
     ),
     'claude-app': t(
       'mcp.setup.claudeApp.connect',
@@ -116,7 +116,7 @@ export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: 
     ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page. To sign in again later, run codex mcp login openctem.'
+      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it comment and report fixes too, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:work.'
     ),
     cursor: t(
       'mcp.connect.cursor.step',

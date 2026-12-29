@@ -50,6 +50,8 @@ async function submitTeamWithAccess(page: Page, name: string) {
     .click()
   const form = page.getByRole('dialog', { name: 'Create team' })
   await form.getByLabel('Team name').fill(name)
+  // The presets are optional and folded until asked for.
+  await form.locator('summary', { hasText: 'Let the team do more' }).click()
   await form.getByRole('checkbox').first().click()
   await form.getByRole('button', { name: 'Create team' }).click()
   return form

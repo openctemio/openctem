@@ -309,6 +309,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
 	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	adminApprovals.SetOwnerSince(adminApprovalRepo.PlatformOwnerSinceBefore)
+	if svc.UserProvisioning != nil {
+		svc.UserProvisioning.SetOwnerRecoveryApprovals(adminApprovalRepo.HoldOwnerRecovery)
+	}
 	if svc.PrivateDestinations != nil {
 		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
 	}
@@ -1064,7 +1068,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Admin Auth (API Key authentication for Admin UI)
 		AdminAuth: handler.NewAdminAuthHandler(log).WithApprovals(adminApprovalRepo.Waiting),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
-			WithRosterNotifier(adminConsoleSvc).
+			WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithAppBaseURL(cfg.SMTP.BaseURL),
 		AdminOverview: handler.NewAdminOverviewHandler(

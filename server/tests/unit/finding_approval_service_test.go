@@ -328,6 +328,10 @@ func (m *mockVulnerabilityRepository) UpsertByCVE(_ context.Context, _ *vulnerab
 func (m *mockVulnerabilityRepository) UpsertBatchByCVE(_ context.Context, _ []*vulnerability.Vulnerability) error {
 	return nil
 }
+func (m *mockVulnerabilityRepository) GetFeedRecord(_ context.Context, cveID string) (*vulnerability.Vulnerability, error) {
+	return nil, vulnerability.VulnerabilityNotFoundByCVEError(cveID)
+}
+
 func (m *mockVulnerabilityRepository) ExistsByCVE(_ context.Context, _ string) (bool, error) {
 	return false, nil
 }

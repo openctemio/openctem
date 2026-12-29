@@ -29,7 +29,7 @@ vi.mock('@/features/asset-types/api/use-asset-type-registry', () => ({
   useAssetTypeRegistry: () => ({ registry: { types: [] } }),
 }))
 vi.mock('@/features/business-units/api/use-business-units', () => ({
-  useBusinessUnits: () => ({ data: { data: [] } }),
+  useBusinessUnitNames: () => ({ data: { data: [] } }),
 }))
 vi.mock('@/features/remediation-hub/api/use-owner-names', () => ({
   useOwnerNames: () => ({ users: [], groups: [] }),

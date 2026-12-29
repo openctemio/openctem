@@ -1902,6 +1902,11 @@ export function DataTable<TData, TValue>({
         frameWidth
       )
   const actionsPinned = pinActions && visibleColumns[visibleColumns.length - 1]?.id === 'actions'
+  const isNameColumn = (columnId: string) =>
+    columnKind(
+      columnId,
+      table.getColumn(columnId)?.columnDef.meta as DataTableColumnMeta | undefined
+    ) === 'name'
   const pinnedPropsBase = (columnId: string) => {
     const isSelect = columnId === 'select'
     const width = isSelect
@@ -1938,9 +1943,11 @@ export function DataTable<TData, TValue>({
         // Content widths hold the name's floor themselves (column-sizing.ts
         // nameFloor, used only while room is short): no CSS floor that would
         // widen a short name past its content.
-        pin.fallback &&
-          !allocated &&
-          cn(NAME_COLUMN_FLOOR, 'max-w-[min(26rem,38vw)] whitespace-normal')
+        // A name the page freezes itself (`meta.pin`) needs the floor too: until
+        // the rows are measured its text counts as nothing, and the column was
+        // 12 px wide, its padding, while the rows loaded.
+        !allocated && (pin.fallback || isNameColumn(columnId)) && NAME_COLUMN_FLOOR,
+        !allocated && pin.fallback && 'max-w-[min(26rem,38vw)] whitespace-normal'
       ),
       style: {
         ...width,
