@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +24,19 @@ func (f *connectionFixture) turnOff(t *testing.T, connection string, lock bool) 
 		t.Fatalf("turn off: %v", err)
 	}
 	return got
+}
+
+// unlock removes the lock as it is now.
+func (f *connectionFixture) unlock(t *testing.T) {
+	t.Helper()
+	ctx, repo := context.Background(), NewSSOLockRepository(&DB{DB: f.db})
+	lock, err := repo.Get(ctx, f.tenant)
+	if err != nil || lock == nil {
+		t.Fatalf("lock %+v %v", lock, err)
+	}
+	if had, err := repo.Unlock(ctx, f.tenant, lock.LockedAt); err != nil || !had {
+		t.Fatalf("unlock: %v %v", had, err)
+	}
 }
 
 // federated is an unsaved session that connection started for user.
@@ -100,7 +114,7 @@ func TestEmergencyOff_EndsItsSessionsOnly(t *testing.T) {
 	}
 
 	repo := NewSSOLockRepository(&DB{DB: f.db})
-	if n, err := repo.SignedInThrough(ctx, f.tenant, ip.ID()); err != nil || n != 2 {
+	if n, err := repo.SignedInThrough(ctx, f.tenant, ip.ID(), true); err != nil || n != 2 {
 		t.Errorf("%d people would be signed out, %v; want 2", n, err)
 	}
 	got := f.turnOff(t, ip.ID(), true)
@@ -269,10 +283,10 @@ func TestEmergencyOff_LockedRefusesOwner(t *testing.T) {
 	if err != nil || lock == nil || lock.Reason != "directory taken over" {
 		t.Fatalf("lock %+v %v", lock, err)
 	}
-	if had, err := repo.Unlock(ctx, f.tenant); err != nil || !had {
+	if had, err := repo.Unlock(ctx, f.tenant, lock.LockedAt); err != nil || !had {
 		t.Fatalf("unlock: %v %v", had, err)
 	}
-	if had, err := repo.Unlock(ctx, f.tenant); err != nil || had {
+	if had, err := repo.Unlock(ctx, f.tenant, lock.LockedAt); err != nil || had {
 		t.Errorf("unlocked twice: %v %v", had, err)
 	}
 	if lock, err := repo.Get(ctx, f.tenant); err != nil || lock != nil {
@@ -384,9 +398,7 @@ func TestEmergencyOff_SessionOfAnOlderInstance(t *testing.T) {
 		}
 	}
 
-	if _, err := NewSSOLockRepository(&DB{DB: f.db}).Unlock(ctx, f.tenant); err != nil {
-		t.Fatal(err)
-	}
+	f.unlock(t)
 	for name, id := range map[string]shared.ID{"opened late": late, "revived": revived} {
 		if works(id) || f.alive(t, id) != 0 {
 			t.Errorf("%s: works again after unlocking", name)
@@ -396,5 +408,330 @@ func TestEmergencyOff_SessionOfAnOlderInstance(t *testing.T) {
 		if n := f.alive(t, id); !works(id) || n != 2 {
 			t.Errorf("%s: %d of 2 still work after unlocking", name, n)
 		}
+	}
+}
+
+// A session of a connection that was removed ends when another one is turned off,
+// also without the lock. Another organization's stays.
+func TestEmergencyOff_EndsSessionsOfARemovedConnection(t *testing.T) {
+	ctx := context.Background()
+	f, other := newConnectionFixture(t, "off-removed"), newConnectionFixture(t, "off-removed-other")
+	ip, theirs := f.addOIDC(t, connectionTestDirectory), other.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	saml, err := f.saml.GetByTenant(ctx, f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := f.member(t, memberWays{directory: true})
+	other.join(t, person, memberWays{})
+	removed := f.open(t, f.federated(t, person, ip.ID()))
+	kept := other.open(t, other.federated(t, person, theirs.ID()))
+	if err := f.ips.Delete(ctx, f.tenant.String(), ip.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.ips.Delete(ctx, other.tenant.String(), theirs.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.alive(t, removed); n != 2 {
+		t.Fatalf("removing a connection ends no session: %d of 2 work", n)
+	}
+
+	repo := NewSSOLockRepository(&DB{DB: f.db})
+	if n, err := repo.SignedInThrough(ctx, f.tenant, saml.ID().String(), false); err != nil || n != 1 {
+		t.Errorf("%d people would be signed out, %v; want 1", n, err)
+	}
+	if got := f.turnOff(t, saml.ID().String(), false); len(got.Sessions) != 1 || got.Locked {
+		t.Errorf("answer %+v", got)
+	}
+	if n := f.alive(t, removed); n != 0 {
+		t.Errorf("%d still work of the removed connection", n)
+	}
+	if n := f.alive(t, kept); n != 2 {
+		t.Errorf("another organization's: %d of 2 work", n)
+	}
+}
+
+// With the lock only sessions of connections that are on go on, so the number
+// before the click and the sessions that end count the others too.
+func TestEmergencyOff_LockEndsSessionsOfConnectionsThatAreOff(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-earlier")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	saml, err := f.saml.GetByTenant(ctx, f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := f.open(t, f.federated(t, f.member(t, memberWays{directory: true}), ip.ID()))
+	ip.SetActive(false)
+	if err := f.ips.Update(ctx, ip); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSSOLockRepository(&DB{DB: f.db})
+	for lock, want := range map[bool]int{false: 0, true: 1} {
+		if n, err := repo.SignedInThrough(ctx, f.tenant, saml.ID().String(), lock); err != nil || n != want {
+			t.Errorf("lock %v: %d people would be signed out, %v; want %d", lock, n, err, want)
+		}
+	}
+	if got := f.turnOff(t, saml.ID().String(), false); len(got.Sessions) != 0 || f.alive(t, earlier) != 2 {
+		t.Errorf("without the lock: %+v, %d of 2 work", got, f.alive(t, earlier))
+	}
+	if got := f.turnOff(t, saml.ID().String(), true); len(got.Sessions) != 1 || f.alive(t, earlier) != 0 {
+		t.Errorf("with the lock: %+v, %d still work", got, f.alive(t, earlier))
+	}
+}
+
+// A session that does not say its connection is replaced by the one after the
+// account's own second factor. Turned off at that moment, without the lock, neither
+// is left, whichever is first.
+func TestContinuedSession_NotAfterTurnOff(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-continued")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	person := f.member(t, memberWays{directory: true})
+	sessions, lock := NewSessionRepository(f.db), NewSSOLockRepository(&DB{DB: f.db})
+	next := func(from *session.Session) *session.Session {
+		s, err := session.New(person, shared.NewID().String(), "", "", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.ContinueFederation(from)
+		return s
+	}
+
+	from := f.federated(t, person, "")
+	f.open(t, from)
+	if err := sessions.Create(ctx, next(from)); err != nil {
+		t.Fatalf("continue: %v", err)
+	}
+	if f.alive(t, from.ID()) != 0 {
+		t.Error("the session before the code still works")
+	}
+	if err := sessions.Create(ctx, next(from)); !errors.Is(err, session.ErrSessionRevoked) {
+		t.Errorf("continued twice: %v, want ErrSessionRevoked", err)
+	}
+
+	for range 10 {
+		f.exec(t, `UPDATE tenant_identity_providers SET is_active = true WHERE id = $1`, ip.ID())
+		from := f.federated(t, person, "")
+		f.open(t, from)
+		s := next(from)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		wg.Go(func() {
+			<-start
+			if err := sessions.Create(ctx, s); err != nil && !errors.Is(err, session.ErrSessionRevoked) {
+				t.Errorf("continue: %v", err)
+			}
+		})
+		wg.Go(func() {
+			<-start
+			if _, err := lock.TurnOff(ctx, ssolock.TurnOff{TenantID: f.tenant, ConnectionID: ip.ID(), Reason: "r", By: f.owner, At: time.Now()}); err != nil {
+				t.Errorf("turn off: %v", err)
+			}
+		})
+		close(start)
+		wg.Wait()
+		var n int
+		if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE idp_tenant_id = $1 AND status = 'active'`,
+			f.tenant.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("%d sessions outlived the connection", n)
+		}
+	}
+}
+
+// A session that the lock ended confirms no sensitive action while its access token
+// runs out, and is not among the person's sessions.
+func TestEndedByLock_ConfirmsNothing(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-confirm")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	person := f.member(t, memberWays{directory: true})
+	sessions := NewSessionRepository(f.db)
+	id := f.open(t, f.federated(t, person, ""))
+	if ok, err := sessions.MarkStepUp(ctx, id, person, time.Now()); err != nil || !ok {
+		t.Fatalf("before: %v %v", ok, err)
+	}
+	f.turnOff(t, ip.ID(), true)
+	f.exec(t, `UPDATE sessions SET status = 'active' WHERE id = $1`, id.String()) // as an older instance leaves it
+
+	if ok, err := sessions.MarkStepUp(ctx, id, person, time.Now()); err != nil || ok {
+		t.Errorf("confirmed: %v %v", ok, err)
+	}
+	if ok, err := sessions.SpendRecentAuth(ctx, id, person, time.Now().Add(-time.Hour)); err != nil || ok {
+		t.Errorf("used an earlier confirmation: %v %v", ok, err)
+	}
+	if _, err := sessions.RecentAuthAt(ctx, id, person); !errors.Is(err, session.ErrSessionNotFound) {
+		t.Errorf("recent sign-in: %v, want ErrSessionNotFound", err)
+	}
+	list, err := sessions.GetActiveByUserID(ctx, person)
+	if err != nil || len(list) != 1 || list[0].IsActive() {
+		t.Errorf("the person's sessions: %+v %v; want it read, and over", list, err)
+	}
+}
+
+// Unlocking names the lock it saw. One that was set again meanwhile stays.
+func TestUnlock_OnlyTheLockItSaw(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-unlock")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	repo := NewSSOLockRepository(&DB{DB: f.db})
+	f.turnOff(t, ip.ID(), true)
+	seen, err := repo.Get(ctx, f.tenant)
+	if err != nil || seen == nil {
+		t.Fatalf("%+v %v", seen, err)
+	}
+	time.Sleep(time.Millisecond) // the database keeps microseconds
+	f.turnOff(t, ip.ID(), true)
+	if had, err := repo.Unlock(ctx, f.tenant, seen.LockedAt); !errors.Is(err, ssolock.ErrLockChanged) || had {
+		t.Errorf("an older lock: %v %v, want ErrLockChanged", had, err)
+	}
+	if lock, err := repo.Get(ctx, f.tenant); err != nil || lock == nil {
+		t.Errorf("the lock is gone: %+v %v", lock, err)
+	}
+	f.unlock(t)
+}
+
+// An organization whose connections are all off or removed can be locked by itself.
+func TestLockByItself(t *testing.T) {
+	ctx := context.Background()
+	f, other := newConnectionFixture(t, "lock-alone"), newConnectionFixture(t, "lock-alone-other")
+	repo := NewSSOLockRepository(&DB{DB: f.db})
+	ip, theirs := f.addOIDC(t, connectionTestDirectory), other.addOIDC(t, connectionTestDirectory)
+	person := f.member(t, memberWays{directory: true})
+	other.join(t, person, memberWays{})
+	lock := func(tenant shared.ID) ([]ssolock.Session, error) {
+		return repo.Lock(ctx, ssolock.LockRequest{TenantID: tenant, Reason: "directory taken over", By: shared.NewID(), At: time.Now()})
+	}
+	if _, err := lock(f.tenant); !errors.Is(err, ssolock.ErrConnectionOn) {
+		t.Errorf("with a connection on: %v, want ErrConnectionOn", err)
+	}
+	if locked, err := repo.Locked(ctx, f.tenant); err != nil || locked {
+		t.Fatalf("a refused request locked: %v %v", locked, err)
+	}
+
+	removed := f.open(t, f.federated(t, person, ip.ID()))
+	kept := other.open(t, other.federated(t, person, theirs.ID()))
+	if err := f.ips.Delete(ctx, f.tenant.String(), ip.ID()); err != nil {
+		t.Fatal(err)
+	}
+	ended, err := lock(f.tenant)
+	if err != nil || len(ended) != 1 || ended[0].ID != removed.String() {
+		t.Fatalf("ended %+v, %v", ended, err)
+	}
+	if f.alive(t, removed) != 0 || f.alive(t, kept) != 2 {
+		t.Errorf("%d of the removed connection work, %d of 2 of the other organization", f.alive(t, removed), f.alive(t, kept))
+	}
+	for tenant, want := range map[shared.ID]bool{f.tenant: true, other.tenant: false} {
+		if locked, err := repo.Locked(ctx, tenant); err != nil || locked != want {
+			t.Errorf("locked %v %v, want %v", locked, err, want)
+		}
+	}
+	if err := f.saml.Upsert(ctx, f.samlConfig(true)); !errors.Is(err, ssolock.ErrLocked) {
+		t.Errorf("a new connection: %v, want ErrLocked", err)
+	}
+	if _, err := lock(f.tenant); !errors.Is(err, ssolock.ErrLocked) {
+		t.Errorf("locked twice: %v, want ErrLocked", err)
+	}
+	if _, err := lock(shared.NewID()); !errors.Is(err, shared.ErrNotFound) {
+		t.Errorf("no such organization: %v, want not found", err)
+	}
+}
+
+// A save, or an approval, that read the connection before it was turned off and is
+// written after it leaves it off. Turning on is its own change.
+func TestSaveReadBeforeTurnOff_LeavesItOff(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-stale-save")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	saml, err := f.saml.GetByTenant(ctx, f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip.SetDisplayName("Renamed")
+	ip.SetActive(true) // a form sends every field
+	same := f.samlConfig(true).WithEnabledUnchanged(true)
+	f.turnOff(t, ip.ID(), false)
+	f.turnOff(t, saml.ID().String(), false)
+
+	for name, write := range map[string]func() error{
+		"save": func() error { return f.ips.Update(ctx, ip) },
+		"approve": func() error {
+			return f.approve(t, ssochange.KindIdPUpdate, ssochange.LiveWrite{IdPUpdate: ip})
+		},
+		"save SAML": func() error { return f.saml.Upsert(ctx, same) },
+		"approve SAML": func() error {
+			return f.approve(t, ssochange.KindSAMLConfig, ssochange.LiveWrite{SAML: same})
+		},
+	} {
+		if err := write(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if n := f.on(t); n != 0 {
+			t.Errorf("%s: %d connections on", name, n)
+		}
+	}
+	if ip.IsActive() || same.Enabled() {
+		t.Error("the saved connections do not say that they are off")
+	}
+	now, err := f.ips.GetByID(ctx, f.tenant.String(), ip.ID())
+	if err != nil || now.DisplayName() != "Renamed" {
+		t.Fatalf("the rest of the change is not saved: %+v %v", now, err)
+	}
+	now.SetActive(true)
+	if err := f.ips.Update(ctx, now); err != nil || f.on(t) != 1 {
+		t.Errorf("turning it on: %v, %d on", err, f.on(t))
+	}
+}
+
+// Only a connection that was off when the organization was locked, or turned off
+// since, is named when it is on. One that stayed on is not.
+func TestLocked_NamesWhatWasTurnedOnSince(t *testing.T) {
+	ctx := context.Background()
+	f, other := newConnectionFixture(t, "lock-since"), newConnectionFixture(t, "lock-since-other")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	other.addOIDC(t, connectionTestDirectory)
+	saml, err := f.saml.GetByTenant(ctx, f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSSOLockRepository(&DB{DB: f.db})
+	since := func() (names []string) {
+		t.Helper()
+		list, err := repo.TurnedOnSince(ctx, f.tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range list {
+			names = append(names, c.Provider)
+		}
+		slices.Sort(names)
+		return names
+	}
+	if got := since(); len(got) != 0 {
+		t.Errorf("not locked: %v", got)
+	}
+	f.turnOff(t, ip.ID(), true)
+	if got := since(); len(got) != 0 {
+		t.Errorf("the one that stayed on is named: %v", got)
+	}
+	// As an API instance of an older version does.
+	f.exec(t, `UPDATE tenant_identity_providers SET is_active = true WHERE id = $1`, ip.ID())
+	if got := since(); !slices.Equal(got, []string{"entra_id"}) {
+		t.Errorf("turned on since: %v", got)
+	}
+	f.turnOff(t, saml.ID().String(), false)
+	f.exec(t, `UPDATE saml_providers SET enabled = true WHERE tenant_id = $1`, f.tenant.String())
+	if got := since(); !slices.Equal(got, []string{"entra_id", "saml"}) {
+		t.Errorf("both: %v", got)
+	}
+	f.turnOff(t, ip.ID(), true)
+	if got := since(); !slices.Equal(got, []string{"saml"}) {
+		t.Errorf("locking again hides the other one: %v", got)
 	}
 }

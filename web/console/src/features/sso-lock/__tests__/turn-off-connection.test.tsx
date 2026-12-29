@@ -14,12 +14,14 @@ const state = vi.hoisted(() => ({
   error: undefined as unknown,
   turnOff: vi.fn(),
   unlock: vi.fn(),
+  lockSetup: vi.fn(),
 }))
 vi.mock('../api/use-sign-in-lock', () => ({
   useTurnOffPreview: (...args: unknown[]) => state.preview(...args),
   useSignInLock: () => ({ data: state.lock, error: state.error, mutate: vi.fn() }),
   turnOffConnection: state.turnOff,
   unlockSignIn: state.unlock,
+  lockSignIn: state.lockSetup,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
@@ -81,6 +83,12 @@ describe('Turn off a sign-in connection', () => {
     expect(dialog).toHaveTextContent('40')
     expect(dialog).toHaveTextContent('2 of 2')
     expect(dialog).toHaveTextContent('API keys and AI connections keep working')
+    expect(dialog).toHaveTextContent('that do not record which connection')
+    expect(dialog).toHaveTextContent('Directory provisioning pauses while locked.')
+    expect(state.preview).toHaveBeenLastCalledWith('o1', 'c1', {
+      stopRequiring: false,
+      locked: true,
+    })
     expect(screen.getByRole('radio', { name: /Keep it locked/ })).toBeChecked()
     await submit(user)
     await waitFor(() =>
@@ -95,7 +103,7 @@ describe('Turn off a sign-in connection', () => {
   })
 
   it('counts again when members may use their passwords, and warns when no owner gets in', async () => {
-    state.preview.mockImplementation((_t: string, _c: string, stop: boolean) => ({
+    state.preview.mockImplementation((_t: string, _c: string, { stopRequiring: stop }) => ({
       data: answer({
         required: true,
         numbers: numbers(
@@ -106,10 +114,19 @@ describe('Turn off a sign-in connection', () => {
     const { user, dialog } = await openDialog()
     expect(dialog).toHaveTextContent('42')
     expect(screen.getByRole('alert')).toHaveTextContent(/nobody can manage Example Corp/)
+    expect(screen.getByRole('alert')).toHaveTextContent(/two-factor.*stop requiring/i)
     await user.click(screen.getByRole('checkbox', { name: /Stop requiring single sign-on/ }))
-    expect(state.preview).toHaveBeenLastCalledWith('o1', 'c1', true)
+    expect(state.preview).toHaveBeenLastCalledWith('o1', 'c1', {
+      stopRequiring: true,
+      locked: true,
+    })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('radio', { name: /An owner may turn it on again/ }))
+    await user.click(screen.getByRole('radio', { name: /Do not lock/ }))
+    expect(state.preview).toHaveBeenLastCalledWith('o1', 'c1', {
+      stopRequiring: true,
+      locked: false,
+    })
+    expect(dialog).toHaveTextContent('until it is proposed again and an owner approves')
     await submit(user)
     await waitFor(() =>
       expect(state.turnOff).toHaveBeenCalledWith(
@@ -118,6 +135,12 @@ describe('Turn off a sign-in connection', () => {
         expect.objectContaining({ locked: false, stopRequiring: true })
       )
     )
+  })
+
+  it('asks for no two-factor when single sign-on is not required', async () => {
+    state.preview.mockReturnValue({ data: answer({ numbers: numbers({ owners_still_in: 0 }) }) })
+    await openDialog()
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/two-factor/)
   })
 
   it('can be used when the numbers cannot be read', async () => {
@@ -147,17 +170,18 @@ describe('The lock', () => {
     state.error = undefined
     state.lock = {
       locked: true,
-      at: '2026-12-28T14:05:00Z',
+      at: '2026-12-28T14:05:00.123456Z',
       reason: 'the directory was taken over',
       by: 'admin@example.com',
     }
   })
-  const notice = (canManage = true) =>
+  const notice = (canManage = true, connectionOn: boolean | undefined = false) =>
     render(
       <SignInLockNotice
         tenantId="o1"
         organization="Example Corp"
         canManage={canManage}
+        connectionOn={connectionOn}
         onChanged={vi.fn()}
       />
     )
@@ -174,7 +198,11 @@ describe('The lock', () => {
     const buttons = screen.getAllByRole('button', { name: 'Unlock' })
     await user.click(buttons[buttons.length - 1])
     await waitFor(() =>
-      expect(state.unlock).toHaveBeenCalledWith('o1', 'The directory is safe', '123456')
+      expect(state.unlock).toHaveBeenCalledWith('o1', {
+        reason: 'The directory is safe',
+        lockedAt: '2026-12-28T14:05:00.123456Z',
+        totpCode: '123456',
+      })
     )
   })
 
@@ -183,9 +211,60 @@ describe('The lock', () => {
     expect(screen.queryByRole('button', { name: 'Unlock' })).not.toBeInTheDocument()
     state.lock = { locked: false }
     rerender(
-      <SignInLockNotice tenantId="o1" organization="Example Corp" canManage onChanged={vi.fn()} />
+      <SignInLockNotice
+        tenantId="o1"
+        organization="Example Corp"
+        canManage
+        connectionOn
+        onChanged={vi.fn()}
+      />
     )
     expect(screen.queryByText('Locked')).not.toBeInTheDocument()
+  })
+
+  it('warns about a connection that was turned on after the lock', () => {
+    state.lock = { locked: true, turned_on_since: [{ provider: 'entra_id', name: 'Corp' }] }
+    notice()
+    expect(screen.getByText(/Corp was turned on after the lock/)).toBeInTheDocument()
+  })
+
+  it('locks the setup when no connection is on', async () => {
+    const user = userEvent.setup()
+    state.lock = { locked: false }
+    state.lockSetup.mockResolvedValue({ signed_out: 2 })
+    notice()
+    await user.click(screen.getByRole('button', { name: 'Lock sign-in setup' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Directory provisioning pauses while locked.'
+    )
+    await user.type(screen.getByLabelText(/^reason/i), 'The directory was taken over')
+    await user.type(screen.getByLabelText(/authenticator/i), '123456')
+    const buttons = screen.getAllByRole('button', { name: 'Lock sign-in setup' })
+    await user.click(buttons[buttons.length - 1])
+    await waitFor(() =>
+      expect(state.lockSetup).toHaveBeenCalledWith('o1', {
+        reason: 'The directory was taken over',
+        totpCode: '123456',
+      })
+    )
+  })
+
+  it.each([
+    ['a connection is on', true, true],
+    ['it is not known whether one is', true, undefined],
+    ['the administrator may only read', false, false],
+  ])('does not offer that when %s', (_name, canManage, connectionOn) => {
+    state.lock = { locked: false }
+    render(
+      <SignInLockNotice
+        tenantId="o1"
+        organization="Example Corp"
+        canManage={canManage}
+        connectionOn={connectionOn}
+        onChanged={vi.fn()}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'Lock sign-in setup' })).not.toBeInTheDocument()
   })
 
   it('does not look unlocked when the lock cannot be read', () => {

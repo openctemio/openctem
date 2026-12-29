@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/saml"
+
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -85,6 +88,54 @@ func TestFederatedSession_KnowsItsConnection(t *testing.T) {
 		res, err := service(offSessionRepo{}).federatedSessionResult(ctx, person, org, federatedBinding{connection: connection})
 		if res != nil || !errors.Is(err, ErrSSOProviderInactive) {
 			t.Errorf("%+v %v, want ErrSSOProviderInactive", res, err)
+		}
+	})
+}
+
+// samlTurnedOff turns the connection off after its first read.
+type samlTurnedOff struct {
+	*fakeSAMLRepo
+	reads int
+}
+
+func (r *samlTurnedOff) GetByIDUnscoped(ctx context.Context, id shared.ID) (*samldom.SAMLProvider, error) {
+	p, err := r.fakeSAMLRepo.GetByIDUnscoped(ctx, id)
+	if r.reads++; r.reads > 1 && err == nil {
+		p.SetEnabled(false)
+	}
+	return p, err
+}
+
+// Turned off while a new person is at the provider: no session, and no account,
+// identity or member either.
+func TestTurnedOffDuringSignIn_LeavesNothingBehind(t *testing.T) {
+	t.Run("OpenID Connect", func(t *testing.T) {
+		cbOffAfterReads = 2 // the start and the redemption
+		defer func() { cbOffAfterReads = 0 }()
+		var sessions []*sessiondom.Session
+		_, users, members, err := runOktaCallbackRecording(t, "new@corp.com", map[string]bool{"corp.com": true}, true, &sessions)
+		if !errors.Is(err, ErrSSOProviderInactive) {
+			t.Fatalf("got %v, want ErrSSOProviderInactive", err)
+		}
+		if len(users.byEmail)+len(members.created)+len(sessions) != 0 {
+			t.Errorf("%d accounts, %d members, %d sessions", len(users.byEmail), len(members.created), len(sessions))
+		}
+	})
+	t.Run("SAML", func(t *testing.T) {
+		f := newStrictSAMLFixture(t)
+		_, resp := f.respond(t, false, time.Now(), func(a *saml.IdpAuthnRequest) {
+			withNameIDFormat(string(saml.PersistentNameIDFormat), "nid-new")(a)
+		})
+		users, ids := &cbUserRepo{byEmail: map[string]*userdom.User{}}, newMemIdentities()
+		f.svc.sso.userRepo = users
+		f.svc.sso.SetIdentityRepo(ids)
+		f.svc.sso.SetDomainVerifier(&fakeDomainVerifier{verified: map[string]bool{"acme.com": true}})
+		f.svc.repo = &samlTurnedOff{fakeSAMLRepo: f.repo}
+		if err := f.post(resp); !errors.Is(err, ErrSAMLDisabled) {
+			t.Fatalf("got %v, want ErrSAMLDisabled", err)
+		}
+		if len(users.byEmail)+len(ids.rows) != 0 {
+			t.Errorf("%d accounts, %d identities", len(users.byEmail), len(ids.rows))
 		}
 	})
 }

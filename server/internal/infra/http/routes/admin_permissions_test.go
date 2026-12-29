@@ -190,6 +190,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"PUT /api/v1/admin/version-check/enabled":                                    admin.AdminRoleSuperAdmin,
 
 	// Turning a sign-in connection off at once.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": admin.AdminRoleSuperAdmin,
 }

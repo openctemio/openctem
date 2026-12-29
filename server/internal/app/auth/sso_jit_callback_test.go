@@ -34,10 +34,20 @@ import (
 
 type cbIPRepo struct {
 	identityproviderdom.Repository
-	ip *identityproviderdom.IdentityProvider
+	ip    *identityproviderdom.IdentityProvider
+	reads *int
 }
 
+// cbOffAfterReads turns the connection off after that many reads (0: never).
+var cbOffAfterReads int
+
 func (r cbIPRepo) GetByTenantAndProvider(_ context.Context, _ string, _ identityproviderdom.Provider) (*identityproviderdom.IdentityProvider, error) {
+	if r.reads != nil {
+		*r.reads++
+		if cbOffAfterReads > 0 && *r.reads > cbOffAfterReads {
+			r.ip.SetActive(false)
+		}
+	}
 	return r.ip, nil
 }
 
@@ -224,7 +234,7 @@ func runOktaCallbackWith(t *testing.T, email string, verified map[string]bool, a
 		AccessTokenDuration: time.Minute, RefreshTokenDuration: time.Hour, SessionDuration: time.Hour,
 		AllowedRedirectURIs: []string{"https://app.example.com/auth/sso/callback"},
 	}
-	svc := NewSSOService(cbIPRepo{ip: ip}, cbTenantRepo{t: tn}, users, cbSessionRepo{created: sessions}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
+	svc := NewSSOService(cbIPRepo{ip: ip, reads: new(int)}, cbTenantRepo{t: tn}, users, cbSessionRepo{created: sessions}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	svc.httpClient = idpSrv.Client() // trust the mock's TLS cert (SafeHTTPClient refuses loopback)
 	svc.oidcVerifier = newOIDCVerifier(idpSrv.Client(), logger.NewNop())
 	svc.SetTenantMemberRepo(members)

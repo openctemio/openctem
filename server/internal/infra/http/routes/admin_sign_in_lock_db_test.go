@@ -3,18 +3,24 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/scim"
 	"github.com/openctemio/openctem/server/internal/app/signinlock"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -108,13 +114,25 @@ func TestEmergencyOff_CountsAndDefaultsToLocked(t *testing.T) {
 		t.Fatalf("lock: %d %s", code, body)
 	}
 
-	if code, _ := reader.do(http.MethodPost, base+"unlock", reason, true); code != http.StatusForbidden {
+	unlock := map[string]any{"reason": "the directory is safe", "locked_at": lock.At}
+	if code, _ := reader.do(http.MethodPost, base+"unlock", unlock, true); code != http.StatusForbidden {
 		t.Errorf("a read-only administrator unlocked: %d", code)
 	}
-	if code, body := root.do(http.MethodPost, base+"unlock", map[string]any{"reason": "the directory is safe"}, true); code != http.StatusOK {
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want int
+	}{
+		"without the lock it saw": {map[string]any{"reason": "the directory is safe"}, http.StatusBadRequest},
+		"another lock":            {map[string]any{"reason": "the directory is safe", "locked_at": "2026-01-02T03:04:05Z"}, http.StatusConflict},
+	} {
+		if code, body := root.do(http.MethodPost, base+"unlock", tc.body, true); code != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, code, body, tc.want)
+		}
+	}
+	if code, body := root.do(http.MethodPost, base+"unlock", unlock, true); code != http.StatusOK {
 		t.Fatalf("unlock: %d %s", code, body)
 	}
-	if code, _ := root.do(http.MethodPost, base+"unlock", reason, true); code != http.StatusConflict {
+	if code, _ := root.do(http.MethodPost, base+"unlock", unlock, true); code != http.StatusConflict {
 		t.Errorf("unlocked twice: %d, want 409", code)
 	}
 	if isOn(mine) {
@@ -129,5 +147,122 @@ func TestEmergencyOff_CountsAndDefaultsToLocked(t *testing.T) {
 		if err := h.db.QueryRowContext(context.Background(), query, org).Scan(&n); err != nil || n != want {
 			t.Errorf("%d entries, %v; want %d: %s", n, err, want, query)
 		}
+	}
+}
+
+// Locking by itself needs what turning off needs, and is refused while a connection
+// is on.
+func TestLockSetup_RightsAndRefusals(t *testing.T) {
+	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
+		hs.AdminSignInLock = handler.NewAdminSignInLockHandler(signinlock.NewService(signinlock.Deps{
+			Store: postgres.NewSSOLockRepository(db), Usage: postgres.NewConnectionUsageRepository(db),
+			PlatformLog: postgres.NewAuditLogRepository(db),
+		}, logger.NewNop()), postgres.NewAdminRepository(db), logger.NewNop())
+	})
+	org := h.organization(1)
+	h.exec(`INSERT INTO tenant_identity_providers (id, tenant_id, provider, display_name, client_id, client_secret_encrypted, tenant_identifier, is_active)
+		VALUES ($1, $2, 'entra_id', 'Corp', 'client', 'secret', '11111111-2222-4333-8444-555555555555', true)`, uuid.NewString(), org)
+	path := "/api/v1/admin/tenants/" + org + "/sso/lock"
+	reason := map[string]any{"reason": "the directory was taken over"}
+
+	reader := h.newAdmin(admin.AdminRoleReadonly)
+	reader.verify()
+	reader.autoStepUp = true
+	if code, _ := reader.do(http.MethodPost, path, reason, true); code != http.StatusForbidden {
+		t.Errorf("a read-only administrator: %d", code)
+	}
+	root := h.newAdmin(admin.AdminRoleSuperAdmin)
+	root.verify()
+	if code, _ := root.do(http.MethodPost, path, reason, true); code != http.StatusUnauthorized {
+		t.Errorf("without a fresh code: %d", code)
+	}
+	root.autoStepUp = true
+	if code, _ := root.do(http.MethodPost, path, map[string]any{}, true); code != http.StatusBadRequest {
+		t.Errorf("without a reason: %d", code)
+	}
+	if code, body := root.do(http.MethodPost, path, reason, true); code != http.StatusConflict {
+		t.Errorf("with a connection on: %d %s", code, body)
+	}
+	h.exec(`UPDATE tenant_identity_providers SET is_active = false WHERE tenant_id = $1`, org)
+	if code, body := root.do(http.MethodPost, path, reason, true); code != http.StatusOK || !strings.Contains(body, `"signed_out":0`) {
+		t.Fatalf("lock: %d %s", code, body)
+	}
+	if code, body := root.do(http.MethodGet, path, nil, false); code != http.StatusOK || !strings.Contains(body, `"locked":true`) {
+		t.Errorf("after it: %d %s", code, body)
+	}
+	if code, _ := root.do(http.MethodPost, path, reason, true); code != http.StatusConflict {
+		t.Errorf("locked twice: %d, want 409", code)
+	}
+}
+
+// The directory's provisioning token of a locked organization is told to try again
+// later, whatever it asks. Another organization's goes on.
+func TestLockedOrganization_ProvisioningPauses(t *testing.T) {
+	var tokens *scim.TokenService
+	var locks *postgres.SSOLockRepository
+	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
+		locks = postgres.NewSSOLockRepository(db)
+		tokens = scim.NewTokenService(postgres.NewScimTokenRepository(db), "test-pepper", logger.NewNop())
+		tenants := postgres.NewTenantRepository(db)
+		hs.SCIM = handler.NewSCIMHandler(scim.NewProvisioningService(postgres.NewUserRepository(db), tenants, nil, logger.NewNop()), logger.NewNop())
+		hs.SCIMAuth = middleware.SCIMAuthWithFeature(tokens, locks, nil)
+	})
+	ctx := context.Background()
+	locked, other := h.organization(1), h.organization(1)
+	mint := func(org string) string {
+		t.Helper()
+		got, err := tokens.Mint(ctx, shared.MustIDFromString(org), "directory", nil, 30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Plaintext
+	}
+	ask := func(token, method, path string) (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, method, h.srv.URL+"/scim/v2"+path, strings.NewReader(`{"userName":"new@example.test","active":true}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/scim+json")
+		res, err := h.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, string(body)
+	}
+	lockedToken, otherToken := mint(locked), mint(other)
+	if res, body := ask(lockedToken, http.MethodGet, "/Users"); res.StatusCode != http.StatusOK {
+		t.Fatalf("before the lock: %d %s", res.StatusCode, body)
+	}
+	if _, err := locks.Lock(ctx, ssolock.LockRequest{TenantID: shared.MustIDFromString(locked), Reason: "r", By: shared.NewID(), At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.NewString()
+	for _, r := range [][2]string{
+		{http.MethodGet, "/ServiceProviderConfig"}, {http.MethodGet, "/Users"}, {http.MethodPost, "/Users"},
+		{http.MethodGet, "/Users/" + id}, {http.MethodPut, "/Users/" + id}, {http.MethodPatch, "/Users/" + id}, {http.MethodDelete, "/Users/" + id},
+		{http.MethodGet, "/Groups"}, {http.MethodPost, "/Groups"}, {http.MethodPatch, "/Groups/" + id},
+	} {
+		res, body := ask(lockedToken, r[0], r[1])
+		if res.StatusCode != http.StatusServiceUnavailable || res.Header.Get("Retry-After") == "" ||
+			!strings.Contains(body, "urn:ietf:params:scim:api:messages:2.0:Error") {
+			t.Errorf("%s %s: %d, Retry-After %q, %s", r[0], r[1], res.StatusCode, res.Header.Get("Retry-After"), body)
+		}
+	}
+	var n int
+	if err := h.db.QueryRowContext(ctx, `SELECT count(*) FROM tenant_members WHERE tenant_id = $1`, locked).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d members, %v; want none", n, err)
+	}
+	if res, body := ask(otherToken, http.MethodGet, "/Users"); res.StatusCode != http.StatusOK {
+		t.Errorf("another organization: %d %s", res.StatusCode, body)
+	}
+	if res, _ := ask("oct_scim_none", http.MethodGet, "/Users"); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("an unknown token: %d, want 401", res.StatusCode)
 	}
 }

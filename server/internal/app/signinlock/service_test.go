@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
@@ -26,6 +27,10 @@ type world struct {
 	offErr, usageErr    error
 	stopErr             error
 	locked              bool
+	lockErr             error
+	seen                time.Time
+	alreadyLocked       bool
+	previewLock         bool
 	asked               ssolock.TurnOff
 	usageAsked          identityprovider.UsageQuery
 	revoked             []string
@@ -40,7 +45,18 @@ func (w *world) step(s string) { w.steps = append(w.steps, s) }
 func (w *world) Connection(context.Context, shared.ID, string) (ssolock.Connection, error) {
 	return ssolock.Connection{Provider: "entra_id", Name: "Corp", On: true}, nil
 }
-func (w *world) SignedInThrough(context.Context, shared.ID, string) (int, error) { return 7, nil }
+func (w *world) SignedInThrough(_ context.Context, _ shared.ID, _ string, lock bool) (int, error) {
+	w.previewLock = lock
+	return 7, nil
+}
+func (w *world) Lock(_ context.Context, in ssolock.LockRequest) ([]ssolock.Session, error) {
+	w.step("lock")
+	w.asked = ssolock.TurnOff{TenantID: in.TenantID, Reason: in.Reason, By: in.By, At: in.At}
+	return w.sessions, w.lockErr
+}
+func (w *world) TurnedOnSince(context.Context, shared.ID) ([]ssolock.Connection, error) {
+	return []ssolock.Connection{{Provider: "entra_id", Name: "Corp", On: true}}, nil
+}
 func (w *world) TurnOff(_ context.Context, in ssolock.TurnOff) (ssolock.TurnedOff, error) {
 	w.step("off")
 	w.asked = in
@@ -49,11 +65,17 @@ func (w *world) TurnOff(_ context.Context, in ssolock.TurnOff) (ssolock.TurnedOf
 	}
 	return ssolock.TurnedOff{Connection: ssolock.Connection{Provider: "entra_id", Name: "Corp"}, Locked: in.Lock, Sessions: w.sessions}, nil
 }
-func (w *world) Unlock(context.Context, shared.ID) (bool, error) {
+func (w *world) Unlock(_ context.Context, _ shared.ID, seen time.Time) (bool, error) {
 	w.step("unlock")
+	w.seen = seen
 	return w.locked, nil
 }
-func (w *world) Get(context.Context, shared.ID) (*ssolock.Lock, error) { return nil, nil } //nolint:nilnil // not locked
+func (w *world) Get(context.Context, shared.ID) (*ssolock.Lock, error) {
+	if w.alreadyLocked {
+		return &ssolock.Lock{Reason: "r"}, nil
+	}
+	return nil, nil //nolint:nilnil // not locked
+}
 func (w *world) ConnectionUsage(_ context.Context, q identityprovider.UsageQuery) (identityprovider.ConnectionUsage, error) {
 	w.usageAsked = q
 	return identityprovider.ConnectionUsage{Members: 42, MayLoseAccess: 5, Owners: 2, OwnersStillIn: 1, Required: true}, w.usageErr
@@ -178,12 +200,16 @@ func TestTurnOff_PreviewFollowsTheChoice(t *testing.T) {
 	for _, stop := range []bool{false, true} {
 		w := &world{}
 		in := request(nil)
-		got, err := w.service().Preview(context.Background(), in.TenantID, in.ConnectionID, stop)
+		in.StopRequiring, in.Lock = stop, stop
+		got, err := w.service().Preview(context.Background(), in)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got.Numbers.SignedOut != 7 || got.Numbers.MayLoseAccess != 5 || got.Connection.Name != "Corp" || !got.Required {
 			t.Errorf("%+v", got)
+		}
+		if w.previewLock != stop {
+			t.Errorf("counted with the lock %v, want %v", w.previewLock, stop)
 		}
 		q := w.usageAsked
 		if q.AsIfNotRequired != stop || !q.SocialGoogle || q.SocialMicrosoft || !q.SocialGitHub || q.TenantID != in.TenantID || q.ConnectionID != in.ConnectionID {
@@ -194,16 +220,19 @@ func TestTurnOff_PreviewFollowsTheChoice(t *testing.T) {
 		}
 	}
 	w := &world{usageErr: errors.New("slow")}
-	if _, err := w.service().Preview(context.Background(), shared.NewID(), "x", false); err == nil {
+	if _, err := w.service().Preview(context.Background(), Request{TenantID: shared.NewID(), ConnectionID: "x"}); err == nil {
 		t.Error("numbers that could not be counted were shown")
 	}
 }
 
 func TestUnlock_ToldAndLoggedOnce(t *testing.T) {
 	w := &world{locked: true}
-	org := shared.NewID()
-	if err := w.service().Unlock(context.Background(), operator(t), org, " the directory is safe ", auditapp.AuditContext{TenantID: org.String()}); err != nil {
+	org, seen := shared.NewID(), time.Now()
+	if err := w.service().Unlock(context.Background(), operator(t), org, seen, " the directory is safe ", auditapp.AuditContext{TenantID: org.String()}); err != nil {
 		t.Fatal(err)
+	}
+	if !w.seen.Equal(seen) {
+		t.Errorf("unlocked the lock of %v, want the one it saw", w.seen)
 	}
 	if len(w.told) != 1 || w.told[0].Action != auth.ConnectionUnlocked || w.told[0].Reason != "the directory is safe" || w.told[0].TenantID != org {
 		t.Errorf("owners told %+v", w.told)
@@ -213,10 +242,62 @@ func TestUnlock_ToldAndLoggedOnce(t *testing.T) {
 	}
 
 	w = &world{}
-	if err := w.service().Unlock(context.Background(), operator(t), org, "again", auditapp.AuditContext{}); !errors.Is(err, ErrNotLocked) || len(w.told)+len(w.platform) != 0 {
+	if err := w.service().Unlock(context.Background(), operator(t), org, seen, "again", auditapp.AuditContext{}); !errors.Is(err, ErrNotLocked) || len(w.told)+len(w.platform) != 0 {
 		t.Errorf("not locked: %v, told %d", err, len(w.told))
 	}
-	if err := w.service().Unlock(context.Background(), operator(t), org, "", auditapp.AuditContext{}); !errors.Is(err, consolesetting.ErrReasonRequired) {
+	if err := w.service().Unlock(context.Background(), operator(t), org, seen, "", auditapp.AuditContext{}); !errors.Is(err, consolesetting.ErrReasonRequired) {
 		t.Errorf("without a reason: %v", err)
+	}
+}
+
+// Locking without a connection to turn off cuts access, logs and tells like turning
+// one off.
+func TestLockNow_CutsAccessThenTells(t *testing.T) {
+	person := shared.NewID().String()
+	w := &world{sessions: []ssolock.Session{{ID: "a", UserID: person}, {ID: "b", UserID: person}}}
+	org := shared.NewID()
+	people, err := w.service().LockNow(context.Background(), operator(t), org, " the directory was taken over ", auditapp.AuditContext{TenantID: org.String()})
+	if err != nil || people != 1 {
+		t.Fatalf("%d people, %v; want 1", people, err)
+	}
+	if want := []string{"lock", "cut", "sockets", "tell"}; !slices.Equal(w.steps, want) {
+		t.Errorf("order %v, want %v", w.steps, want)
+	}
+	if strings.Join(w.revoked, "") != "ab" || w.asked.Reason != "the directory was taken over" || w.asked.By.IsZero() || w.asked.At.IsZero() {
+		t.Errorf("cut %v, stored %+v", w.revoked, w.asked)
+	}
+	if len(w.told) != 1 || w.told[0].Action != auth.ConnectionsLocked || w.told[0].Reason != w.asked.Reason || !w.told[0].ByPlatform || w.told[0].TenantID != org {
+		t.Errorf("owners told %+v", w.told)
+	}
+	if len(w.platform) != 1 || w.platform[0].Action != ActionLocked || w.platform[0].Severity != "critical" ||
+		len(w.organization) != 1 || w.organization[0].Action != auditdom.ActionSSOLocked || w.organization[0].Severity != auditdom.SeverityCritical {
+		t.Errorf("logs %+v %+v", w.platform, w.organization)
+	}
+}
+
+func TestLockNow_RefusedDoesNothing(t *testing.T) {
+	ctx, org := context.Background(), shared.NewID()
+	w := &world{lockErr: ssolock.ErrConnectionOn}
+	if _, err := w.service().LockNow(ctx, operator(t), org, "reason", auditapp.AuditContext{}); !errors.Is(err, ssolock.ErrConnectionOn) || !slices.Equal(w.steps, []string{"lock"}) {
+		t.Errorf("a connection is on: %v, did %v", err, w.steps)
+	}
+	w = &world{}
+	if _, err := w.service().LockNow(ctx, operator(t), org, " ", auditapp.AuditContext{}); !errors.Is(err, consolesetting.ErrReasonRequired) || len(w.steps) != 0 {
+		t.Errorf("without a reason: %v, did %v", err, w.steps)
+	}
+	if _, err := w.service().LockNow(ctx, nil, org, "reason", auditapp.AuditContext{}); err == nil || len(w.steps) != 0 {
+		t.Errorf("without an administrator: %v, did %v", err, w.steps)
+	}
+}
+
+func TestLock_SaysWhatWasTurnedOnSince(t *testing.T) {
+	w := &world{alreadyLocked: true}
+	got, err := w.service().Lock(context.Background(), shared.NewID())
+	if err != nil || got == nil || len(got.TurnedOnSince) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	w = &world{}
+	if got, err := w.service().Lock(context.Background(), shared.NewID()); err != nil || got != nil {
+		t.Errorf("not locked: %+v %v", got, err)
 	}
 }

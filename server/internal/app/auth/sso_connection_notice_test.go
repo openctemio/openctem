@@ -119,6 +119,8 @@ func TestConnectionChanged_SaysWhyAndHowToGetIn(t *testing.T) {
 			"sso.connection.stopped", []string{"SAML", "turned off", "short stop"}},
 		{ConnectionChange{Action: ConnectionUnlocked, Reason: "directory is safe"},
 			"sso.connection.unlocked", []string{"unlocked", "directory is safe"}},
+		{ConnectionChange{Action: ConnectionsLocked, Reason: "directory taken over"},
+			"sso.connection.locked", []string{"locked", "directory taken over", "a platform administrator"}},
 	} {
 		inApp, mail := &capturedInApp{}, &fullMail{got: map[string]ConnectionChange{}}
 		svc := &SSOChangeService{owners: msgSSOOwners{list: owners}, inApp: inApp, mailer: mail, logger: logger.NewNop()}
