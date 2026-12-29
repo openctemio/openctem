@@ -119,13 +119,18 @@ func TestMCP_StatusOfAConfirmationIsForItsConnection(t *testing.T) {
 	if out := status(mcpPerson{id: p.id, app: r.connect(r.tenantA, p.id, mcpoauth.ScopeFindingsRead)}); !strings.Contains(out, "not_found") {
 		t.Errorf("another connection: %.600s", out)
 	}
-	r.exec(`UPDATE mcp_action_confirmations SET status = 'approved' WHERE id = $1`, asked.ID)
-	if out := status(p); !strings.Contains(out, `"status":"approved"`) {
-		t.Errorf("approved: %.600s", out)
-	}
 	r.exec(`UPDATE mcp_action_confirmations SET expires_at = now() - interval '1 second' WHERE id = $1`, asked.ID)
 	if out := status(p); !strings.Contains(out, `"status":"expired"`) {
 		t.Errorf("expired: %.600s", out)
+	}
+	// Confirmed: it runs, and then there is a result.
+	r.exec(`UPDATE mcp_action_confirmations SET status = 'used', decided_at = now() WHERE id = $1`, asked.ID)
+	if out := status(p); !strings.Contains(out, `"status":"running"`) {
+		t.Errorf("running: %.600s", out)
+	}
+	r.exec(`UPDATE mcp_action_confirmations SET result = '{"outcome":"done","answer":{"comment_id":"c-1"}}' WHERE id = $1`, asked.ID)
+	if out := status(p); !strings.Contains(out, `"status":"used"`) || !strings.Contains(out, "c-1") {
+		t.Errorf("used: %.600s", out)
 	}
 	var n int
 	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM finding_comments WHERE finding_id = $1`, r.findingIn).Scan(&n); err != nil || n != 0 {
