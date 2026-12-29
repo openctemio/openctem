@@ -26,6 +26,8 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 **The list**
 
 - **R1.** A person uses AI only with an AI role: *Use AI* (ask, large work, chat, own AI application) or *Take work by itself* (also: the AI takes what is assigned to the person). The second contains the first.
+  The web offers *Use AI* only while nothing takes work by itself: a role that changes nothing must not be offered. Who was given the second keeps it stored,
+  can use AI as before and is shown like everybody on the list. The API still answers and accepts both.
 - **R2.** The list decides for everybody, owners and administrators too. The general rule that they hold every permission does not reach it.
 - **R3.** An AI role gives no right on a finding, an asset or a task. Both are asked: the list and the person's own rights, when work is given and when it runs.
   An AI role is also no membership: whoever holds nothing else may still do nothing.
@@ -100,4 +102,4 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 ## Data
 
 - `roles` gets one nullable column that marks the two AI roles of an organization. They are held as today, by `user_roles` and `group_role_bindings`.
-- No row of an existing role or member changes. `ai_triage:trigger` gives nothing any more; roles that carry it keep it.
+- No row of an existing role or member changes. `ai_triage:trigger` alone lets nobody use AI any more. It is still asked, next to the list, wherever findings are given to AI; roles that carry it keep it.

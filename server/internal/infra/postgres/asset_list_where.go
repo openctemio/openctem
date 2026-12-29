@@ -54,6 +54,10 @@ func assetTimeout(ctx context.Context, err error) error {
 // idx_assets_tenant_last_seen serves it per tenant.
 const assetKeysetOrder = "a.last_seen DESC, a.id DESC"
 
+// assetIDKeysetOrder is the order of WhereQuery.KeysetByID, served by
+// uq_assets_tenant_id_id.
+const assetIDKeysetOrder = "a.id DESC"
+
 // assetListWhere is the WHERE of a list query on the alias "a", its values
 // and the first free placeholder: the compiled filter, live assets only, and
 // the properties param.
@@ -109,7 +113,14 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 	}
 
 	listWhere, listArgs, order, offset := where, args, q.Where.OrderBy, (page-1)*perPage
-	if q.Keyset {
+	switch {
+	case q.Keyset && q.KeysetByID:
+		order, offset = assetIDKeysetOrder, 0
+		if q.After != nil {
+			listWhere += fmt.Sprintf(" AND a.id < $%d::uuid", next)
+			listArgs = append(listArgs, q.After.ID.String())
+		}
+	case q.Keyset:
 		order, offset = assetKeysetOrder, 0
 		if q.After != nil {
 			listWhere += fmt.Sprintf(" AND (a.last_seen, a.id) < ($%d::timestamptz, $%d::uuid)", next, next+1)
@@ -141,7 +152,11 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 	res.TotalPages = int((total + int64(perPage) - 1) / int64(perPage))
 	if q.Keyset && len(data) == perPage {
 		last := data[len(data)-1]
-		res.NextCursor = asset.Cursor{LastSeen: last.LastSeen(), ID: last.ID()}.Encode()
+		cur := asset.Cursor{ID: last.ID()}
+		if !q.KeysetByID {
+			cur.LastSeen = last.LastSeen()
+		}
+		res.NextCursor = cur.Encode()
 	}
 	return res, nil
 }

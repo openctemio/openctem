@@ -27,5 +27,6 @@
   "toolNames.trivy": "Trivy",
   "toolNames.trufflehog": "TruffleHog",
   "toolNames.vcenter": "VMware vCenter",
+  "toolNames.version-match": "Version match",
   "toolNames.zap": "OWASP ZAP"
 }

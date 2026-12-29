@@ -2,8 +2,8 @@
 
 /**
  * Settings > AI > Who can use AI (API docs: specs/ai-access-list.md): the
- * people and groups that can, with their AI role. Search, filters and pages
- * are the server's; several rows change together, also all that the search
+ * people and groups that can. Search, the filter and pages
+ * are the server's; several rows are removed together, also all that the search
  * finds. Nobody is on it until an owner or administrator chooses.
  */
 import { useMemo, useState } from 'react'
@@ -12,23 +12,14 @@ import { Plus, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { ActionMenu } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import { DataTable, EmptyState, SettingsPage } from '@/features/shared'
 import type { DataTableSelection } from '@/features/shared/components/data-table/data-table-selection'
 import { DataTableRowActions } from '@/features/shared/components/data-table-row-actions'
 import { FilterSelect } from '@/features/shared/components/filter-select'
-import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
 import { StackedCell } from '@/features/shared/components/stacked-cell'
 import { useListParams } from '@/hooks/use-list-params'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -42,19 +33,15 @@ import {
   useRecentAIUsers,
   type AccessChange,
   type AccessEntry,
-  type AIRole,
 } from '../api/use-ai-access'
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
 import { AddAccessDialog } from './add-access-dialog'
-import { AI_ROLES, changedText, changedWho, roleLabel } from './role-text'
+import { changedWho } from './role-text'
 
-const FILTERS = { kind: '', role: '' }
+const FILTERS = { kind: '' }
 
-/** What waits for a yes: a new role, or none, for one row or several. */
-interface Pending {
-  role: AIRole | 'none'
-  who: AccessEntry | DataTableSelection<AccessEntry>
-}
+/** Whom to remove once the person says yes: one row or several. */
+type Pending = AccessEntry | DataTableSelection<AccessEntry>
 
 export function AIAccessPage() {
   const { t, locale } = useTranslation()
@@ -66,9 +53,8 @@ export function AIAccessPage() {
     () => ({
       search: list.searchTerm || undefined,
       kind: list.filters.kind || undefined,
-      role: list.filters.role || undefined,
     }),
-    [list.searchTerm, list.filters.kind, list.filters.role]
+    [list.searchTerm, list.filters.kind]
   )
   const { data, error, isLoading, isValidating, mutate } = useAccessList({
     ...search,
@@ -82,22 +68,17 @@ export function AIAccessPage() {
   const [changes, setChanges] = useState(0)
 
   const total = data?.total ?? 0
-  const filtered = !!(list.q.trim() || list.filters.kind || list.filters.role)
+  const filtered = !!(list.q.trim() || list.filters.kind)
   const nobody = !!data && total === 0 && !filtered
   const recent = useRecentAIUsers(nobody && canChange)
   // Only for who may choose them.
   const usedLately = canChange ? (recent.data?.data.length ?? 0) : 0
 
-  const apply = async (body: AccessChange, undo?: AccessChange) => {
+  const remove = async (body: AccessChange) => {
     setBusy(true)
     try {
       const n = await change(body)
-      toast.success(changedText(t, body, n), {
-        action: undo && {
-          label: t('aiAccess.undo', 'Undo'),
-          onClick: () => void apply(undo),
-        },
-      })
+      toast.success(t('aiAccess.removed', '{who} removed', { who: changedWho(t, body, n) }))
       setPending(null)
     } catch (err) {
       toast.error(
@@ -111,47 +92,13 @@ export function AIAccessPage() {
     }
   }
 
-  const changeOf = ({ role, who }: Pending): AccessChange => {
+  const removalOf = (who: Pending): AccessChange => {
+    const role = 'none'
     if ('id' in who) return { role, entries: [{ kind: who.kind, id: who.id }] }
     if (who.kind === 'filter') return { role, matching: search, expected: who.total }
     return { role, entries: who.rows.map(({ kind, id }) => ({ kind, id })) }
   }
-  const confirm = () => pending && apply(changeOf(pending))
 
-  const roleSelect = (e: AccessEntry) =>
-    canChange ? (
-      <Select
-        value={e.role}
-        disabled={busy}
-        onValueChange={(v) =>
-          void apply(
-            { role: v as AIRole, entries: [{ kind: e.kind, id: e.id }] },
-            { role: e.role, entries: [{ kind: e.kind, id: e.id }] }
-          )
-        }
-      >
-        <SelectTrigger
-          size="sm"
-          aria-label={t('aiAccess.roleOf', 'AI role of {name}', { name: whoName(e) })}
-        >
-          {/* One width for every role, and its text at the first paint, when the table measures. */}
-          <SelectValue>
-            <ToolbarSlot options={AI_ROLES.map((r) => roleLabel(t, r))}>
-              {roleLabel(t, e.role as AIRole)}
-            </ToolbarSlot>
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {AI_ROLES.map((r) => (
-            <SelectItem key={r} value={r}>
-              {roleLabel(t, r)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    ) : (
-      <span>{roleLabel(t, e.role as AIRole)}</span>
-    )
   const menu = (e: AccessEntry) =>
     canChange ? (
       <DataTableRowActions
@@ -162,14 +109,13 @@ export function AIAccessPage() {
           {
             label: t('aiAccess.remove', 'Remove'),
             destructive: true,
-            onClick: () => setPending({ role: 'none', who: e }),
+            onClick: () => setPending(e),
           },
         ]}
       />
     ) : null
 
   const who = t('aiAccess.col.who', 'Person or group')
-  const roleTitle = t('aiAccess.col.role', 'AI role')
   const addedBy = t('aiAccess.col.addedBy', 'Added by')
   const columns: ColumnDef<AccessEntry>[] = [
     {
@@ -183,12 +129,6 @@ export function AIAccessPage() {
           <StackedCell primary={whoName(row.original)} secondary={facts(row.original)} truncate />
         </div>
       ),
-    },
-    {
-      id: 'role',
-      meta: { kind: 'status-edit', label: roleTitle },
-      header: roleTitle,
-      cell: ({ row }) => roleSelect(row.original),
     },
     {
       id: 'added_by',
@@ -214,15 +154,14 @@ export function AIAccessPage() {
     },
   ]
 
+  const one = pending && 'id' in pending ? pending : null
   const count = !pending
     ? 0
-    : 'id' in pending.who
+    : 'id' in pending
       ? 1
-      : pending.who.kind === 'filter'
-        ? pending.who.total
-        : pending.who.rows.length
-  const one = pending && 'id' in pending.who ? pending.who : null
-  const whom = pending ? changedWho(t, changeOf(pending), count) : ''
+      : pending.kind === 'filter'
+        ? pending.total
+        : pending.rows.length
 
   return (
     <SettingsPage
@@ -262,25 +201,16 @@ export function AIAccessPage() {
           placeholder: t('aiAccess.search', 'Search people and groups…'),
         }}
         toolbarStart={
-          <>
-            <FilterSelect
-              label={t('aiAccess.filter.kind', 'Show')}
-              value={list.filters.kind}
-              onChange={(v) => list.setFilter('kind', v)}
-              foldLabel
-              options={[
-                { value: 'person', label: t('aiAccess.filter.people', 'People') },
-                { value: 'group', label: t('aiAccess.filter.groups', 'Groups') },
-              ]}
-            />
-            <FilterSelect
-              label={roleTitle}
-              value={list.filters.role}
-              onChange={(v) => list.setFilter('role', v)}
-              foldLabel
-              options={AI_ROLES.map((r) => ({ value: r, label: roleLabel(t, r) }))}
-            />
-          </>
+          <FilterSelect
+            label={t('aiAccess.filter.kind', 'Show')}
+            value={list.filters.kind}
+            onChange={(v) => list.setFilter('kind', v)}
+            foldLabel
+            options={[
+              { value: 'person', label: t('aiAccess.filter.people', 'People') },
+              { value: 'group', label: t('aiAccess.filter.groups', 'Groups') },
+            ]}
+          />
         }
         isFiltered={filtered}
         onClearFilters={list.reset}
@@ -294,29 +224,13 @@ export function AIAccessPage() {
                 matching: { total, max: ACCESS_MAX },
                 onSelectionChange: setSelected,
                 actions: (
-                  <>
-                    <ActionMenu
-                      title={t('aiAccess.changeRole', 'Change AI role')}
-                      label={t('aiAccess.changeRole', 'Change AI role')}
-                      items={AI_ROLES.map((r) => ({
-                        id: r,
-                        label: roleLabel(t, r),
-                        onSelect: () => selected && setPending({ role: r, who: selected }),
-                      }))}
-                      trigger={
-                        <Button variant="ghost" size="sm">
-                          {t('aiAccess.changeRole', 'Change AI role')}
-                        </Button>
-                      }
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => selected && setPending({ role: 'none', who: selected })}
-                    >
-                      {t('aiAccess.remove', 'Remove')}
-                    </Button>
-                  </>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => selected && setPending(selected)}
+                  >
+                    {t('aiAccess.remove', 'Remove')}
+                  </Button>
                 ),
               }
             : undefined
@@ -332,12 +246,7 @@ export function AIAccessPage() {
               />
             )}
             <div className="min-w-0 flex-1">
-              <PersonPhoneCard
-                title={whoName(e)}
-                address={facts(e)}
-                menu={menu(e)}
-                facts={roleSelect(e)}
-              />
+              <PersonPhoneCard title={whoName(e)} address={facts(e)} menu={menu(e)} />
             </div>
           </div>
         )}
@@ -385,35 +294,27 @@ export function AIAccessPage() {
         open={pending !== null}
         onOpenChange={(open) => !open && !busy && setPending(null)}
         isLoading={busy}
-        destructive={pending?.role === 'none'}
+        destructive
         title={
-          pending?.role === 'none'
-            ? one
-              ? t('aiAccess.confirm.removeOne', 'Remove {name}?', { name: whoName(one) })
-              : t('aiAccess.confirm.removeMany', 'Remove {who} from the list?', { who: whom })
-            : t('aiAccess.confirm.role', 'Change the AI role of {who}?', { who: whom })
-        }
-        desc={
-          pending?.role === 'none'
-            ? one?.through?.length
-              ? t('aiAccess.confirm.stays', '{name} can still use AI through {groups}.', {
-                  name: whoName(one),
-                  groups: one.through.map((g) => toDisplayText(g.name, 100)).join(', '),
-                })
-              : t(
-                  'aiAccess.confirm.removed',
-                  'They can no longer use AI. Work that waits for them is taken back; answers stay. Who is also in a group on the list can go on.'
-                )
-            : t('aiAccess.confirm.becomes', 'The new role is: {role}.', {
-                role: pending ? roleLabel(t, pending.role as AIRole) : '',
+          one
+            ? t('aiAccess.confirm.removeOne', 'Remove {name}?', { name: whoName(one) })
+            : t('aiAccess.confirm.removeMany', 'Remove {who} from the list?', {
+                who: pending ? changedWho(t, removalOf(pending), count) : '',
               })
         }
-        confirmText={
-          pending?.role === 'none'
-            ? t('aiAccess.remove', 'Remove')
-            : t('aiAccess.confirm.change', 'Change')
+        desc={
+          one?.through?.length
+            ? t('aiAccess.confirm.stays', '{name} can still use AI through {groups}.', {
+                name: whoName(one),
+                groups: one.through.map((g) => toDisplayText(g.name, 100)).join(', '),
+              })
+            : t(
+                'aiAccess.confirm.removed',
+                'They can no longer use AI. Work that waits for them is taken back; answers stay. Who is also in a group on the list can go on.'
+              )
         }
-        handleConfirm={confirm}
+        confirmText={t('aiAccess.remove', 'Remove')}
+        handleConfirm={() => pending && remove(removalOf(pending))}
       />
     </SettingsPage>
   )

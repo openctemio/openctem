@@ -141,9 +141,15 @@ export function VerificationCodeInput({
   useImperativeHandle(ref, () => inputRef.current as HTMLInputElement)
   const lastValue = useRef(value)
   // While an IME composes (Vietnamese Telex/VNI, full-width input) the raw
-  // text is kept as typed; it is normalised when composition ends.
+  // text is kept as typed in the input. The input's text is transparent, so the
+  // cells draw the composing text; a complete code is taken at once, because
+  // an IME may not end the composition before Enter or blur.
   const [composing, setComposing] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
+  // The complete code taken while an IME was still composing. The IME sends it
+  // again when it ends; by then the parent may have cleared a refused code,
+  // which must neither come back nor be sent twice.
+  const taken = useRef<string | null>(null)
 
   useEffect(() => {
     lastValue.current = value
@@ -156,6 +162,8 @@ export function VerificationCodeInput({
 
   const commit = (raw: string) => {
     const next = normalizeVerificationCode(raw, mode, length)
+    if (next === taken.current) return
+    taken.current = null
     const wasComplete = lastValue.current.length === length
     lastValue.current = next
     onChange(next)
@@ -176,6 +184,8 @@ export function VerificationCodeInput({
       .filter(Boolean)
       .join(' ') || undefined
 
+  // What the cells draw.
+  const drawn = composing === null ? value : normalizeVerificationCode(composing, mode, length)
   const shown = composing ?? (mode === 'alphanumeric' ? formatCodeGroups(value, groups) : value)
 
   const input = (
@@ -188,16 +198,32 @@ export function VerificationCodeInput({
       value={shown}
       placeholder={mode === 'alphanumeric' ? placeholder : undefined}
       onChange={(e) => {
-        if (composing !== null) {
-          setComposing(e.target.value)
+        const raw = e.target.value
+        if (composing === null) {
+          commit(raw)
           return
         }
-        commit(e.target.value)
+        const code = normalizeVerificationCode(raw, mode, length)
+        if (mode !== 'numeric' || code.length !== length) {
+          setComposing(raw)
+          return
+        }
+        // Complete: an IME may not end the composition before Enter or blur, so
+        // take it now and let the field follow `value` again.
+        setComposing(null)
+        commit(raw)
+        taken.current = code
       }}
-      onCompositionStart={(e) => setComposing(e.currentTarget.value)}
+      onCompositionStart={(e) => {
+        taken.current = null
+        setComposing(e.currentTarget.value)
+      }}
       onCompositionEnd={(e) => {
         setComposing(null)
         commit(e.currentTarget.value)
+      }}
+      onPaste={() => {
+        taken.current = null
       }}
       onFocus={() => {
         setFocused(true)
@@ -231,7 +257,7 @@ export function VerificationCodeInput({
     />
   )
 
-  const active = Math.min(value.length, length - 1)
+  const active = Math.min(drawn.length, length - 1)
   const split = length >= 6 && length % 2 === 0 ? length / 2 : -1
 
   // Numeric cells sit centered in their container (dialogs, sign-in and
@@ -254,7 +280,7 @@ export function VerificationCodeInput({
         >
           <div aria-hidden className="flex items-center gap-1.5 sm:gap-2">
             {Array.from({ length }, (_, i) => {
-              const char = value[i] ?? ''
+              const char = drawn[i] ?? ''
               const isActive = focused && i === active && !disabled
               return (
                 <span key={i} className="contents">

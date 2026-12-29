@@ -71,6 +71,10 @@ type AccessReport struct {
 	// VisibleAssets is the number of materialized scope rows (0 while the
 	// member is disabled: the rows return when re-enabled).
 	VisibleAssets int `json:"visible_assets"`
+	// FullData: the member sees every asset, by a role of their own or a
+	// team's. Such a member has no scope rows, so VisibleAssets is not their
+	// reach. False while the member is disabled.
+	FullData bool `json:"full_data"`
 
 	// Owned work that an offboarding must hand to someone else.
 	OwnedScans           []LifecycleRef `json:"owned_scans"`

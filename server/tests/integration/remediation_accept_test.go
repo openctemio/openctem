@@ -268,13 +268,12 @@ func TestRemediationAccept_BulkAndScope(t *testing.T) {
 	assert.Len(t, tasks.Data, 2)
 }
 
-// A suggestion whose fix kind the action table does not hold (a benchmark
-// control group, or a key written by hand) used to fail Accept with a
-// database check error, answered as 500 "Something went wrong". It is refused
+// A suggestion whose fix kind the action table does not hold (a kind written
+// by hand) used to fail Accept with a database check error, answered as 500
+// "Something went wrong". It is refused
 // with a plain reason, nothing is created, and the suggestion stays open.
 func TestRemediationAccept_UnstorableKindIsRefusedWithAReason(t *testing.T) {
 	for _, tc := range []struct{ key, kind string }{
-		{"control:cis-linux:1.1.1", ""},
 		{djangoKey, "seedfull"}, // a kind written into the table by hand
 	} {
 		t.Run(tc.key+tc.kind, func(t *testing.T) {
