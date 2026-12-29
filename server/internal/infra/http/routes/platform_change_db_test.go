@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
@@ -227,7 +228,8 @@ func TestPlatformChange_WrittenToOrganizationLog_DB(t *testing.T) {
 }
 
 // A temporary limit in the organization's log says what follows it, and removing
-// it says which limit is back, not "unlimited".
+// it says which limit is back, not "unlimited". Every entry equals what the
+// administrator reads of the limits before and after the change.
 func TestPlatformChange_TemporaryLimitSaysWhatFollows_DB(t *testing.T) {
 	g := newChangeHarness(t)
 	org := g.organization(0)
@@ -244,6 +246,36 @@ func TestPlatformChange_TemporaryLimitSaysWhatFollows_DB(t *testing.T) {
 		return b
 	}
 	ends := map[string]any{"expires_at": until}
+	read := func() values {
+		t.Helper()
+		code, body := g.ops.do(http.MethodGet, "/api/v1/admin/tenants/"+org+"/limits", nil, true)
+		var sum entitlement.Summary
+		if code != http.StatusOK || json.Unmarshal([]byte(body), &sum) != nil {
+			t.Fatalf("read the limits: %d %s", code, body)
+		}
+		shown := func(n int) any {
+			if n == limits.Unlimited {
+				return "unlimited"
+			}
+			return float64(n)
+		}
+		for _, e := range sum.Limits {
+			if e.Key != limits.Assets {
+				continue
+			}
+			v := limit(shown(e.Limit))
+			if e.ExpiresAt != nil {
+				v["until"] = e.ExpiresAt.UTC().Format(time.RFC3339)
+			}
+			if e.LimitAfter != nil {
+				v["limit_after"] = shown(*e.LimitAfter)
+			}
+			return v
+		}
+		t.Fatalf("no limit of assets in %s", body)
+		return nil
+	}
+	const passed = "its end date passes"
 	for _, c := range []struct {
 		name          string
 		method        string
@@ -258,11 +290,33 @@ func TestPlatformChange_TemporaryLimitSaysWhatFollows_DB(t *testing.T) {
 		{"another limit afterwards", http.MethodPut, put(7000, map[string]any{"expires_at": until, "limit_after": 6000}), temporary(7000., 5000.), temporary(7000., 6000.)},
 		{"remove the temporary", http.MethodDelete, nil, temporary(7000., 6000.), limit(6000.)},
 		{"remove the base", http.MethodDelete, nil, limit(6000.), limit("unlimited")},
+		// An ended one is still stored, and the limit before it applies again.
+		{"base again", http.MethodPut, put(5000, nil), limit("unlimited"), limit(5000.)},
+		{"one that ends", http.MethodPut, put(9000, ends), limit(5000.), temporary(9000., 5000.)},
+		{passed, "", nil, temporary(9000., 5000.), limit(5000.)},
+		{"replace the ended one", http.MethodPut, put(7000, ends), limit(5000.), temporary(7000., 5000.)},
+		{passed, "", nil, temporary(7000., 5000.), limit(5000.)},
+		{"remove the ended one", http.MethodDelete, nil, limit(5000.), limit("unlimited")},
 	} {
-		if code, body := g.ops.do(c.method, base, c.body, true); code != http.StatusOK {
+		if got := read(); !reflect.DeepEqual(got, c.before) {
+			t.Errorf("before %s the limits say %v, want %v", c.name, got, c.before)
+		}
+		had := len(g.rows(org))
+		if c.name == passed {
+			g.exec(`UPDATE tenant_limits SET expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND limit_key = 'assets'`, org)
+		} else if code, body := g.ops.do(c.method, base, c.body, true); code != http.StatusOK {
 			t.Fatalf("%s: %d %s", c.name, code, body)
 		}
+		if got := read(); !reflect.DeepEqual(got, c.after) {
+			t.Errorf("after %s the limits say %v, want %v", c.name, got, c.after)
+		}
 		rows := g.rows(org)
+		if c.name == passed {
+			continue
+		}
+		if len(rows) != had+1 {
+			t.Fatalf("%s: %d new entries, want 1", c.name, len(rows)-had)
+		}
 		var ch struct{ Before, After values }
 		if err := json.Unmarshal([]byte(rows[len(rows)-1].changes), &ch); err != nil {
 			t.Fatal(err)
@@ -271,6 +325,10 @@ func TestPlatformChange_TemporaryLimitSaysWhatFollows_DB(t *testing.T) {
 		if !reflect.DeepEqual(ch.Before, c.before) || !reflect.DeepEqual(ch.After, c.after) {
 			t.Errorf("%s: %v to %v, want %v to %v", c.name, ch.Before, ch.After, c.before, c.after)
 		}
+	}
+	var left int
+	if err := g.db.QueryRowContext(t.Context(), `SELECT count(*) FROM tenant_limits WHERE tenant_id = $1`, org).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d limits are still stored, %v", left, err)
 	}
 }
 
