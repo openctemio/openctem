@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	appremediation "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -83,6 +84,7 @@ func TestBulkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
 // The same for the objects that take findings by id: a compensating control,
 // an AI check and a remediation task.
 func TestLinkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
+	letEverybodyUseAI(t)
 	h := newDSHarness(t)
 	db := &postgres.DB{DB: h.db}
 	controls := handler.NewCompensatingControlHandler(h.db, logger.NewNop()).WithDataScope(h.enforcer)
@@ -180,11 +182,14 @@ func TestLinkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
 			}
 		}
 		h.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, hidden.String())
-		// Work of the system, without a person, is not narrowed.
+		// Work of the system, without a person, is not narrowed. The harness
+		// takes a context without a person for an API key.
+		tasks.SetDataScope(datascope.New(postgres.NewDataScopeRepository(db), func(context.Context) datascope.Caller { return datascope.Caller{} }, logger.NewNop()))
 		if _, err := tasks.CreateTask(context.Background(), appremediation.CreateTaskInput{TenantID: h.tenant, Title: "task",
 			FindingIDs: []shared.ID{h.findingA}, RelatedIDs: []shared.ID{hidden}}, auditapp.AuditContext{}); err != nil {
 			t.Errorf("without a person, as related: %v", err)
 		}
+		tasks.SetDataScope(h.enforcer)
 		if err := create(h.owner, true, appremediation.CreateTaskInput{FindingIDs: []shared.ID{hidden}}); !errors.Is(err, appremediation.ErrTaskFindingPentest) {
 			t.Errorf("an administrator: %v", err)
 		}
