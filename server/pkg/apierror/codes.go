@@ -89,17 +89,18 @@ var registry = map[Code]Spec{
 	CodeReleaseFeedTooLarge:       {http.StatusRequestEntityTooLarge, "The file is larger than the release feed limit."},
 
 	// Step-up re-authentication and the team membership refusals.
-	CodeStepUpRequired:            {http.StatusForbidden, "Confirm your identity to continue."},
-	CodeStepUpUnavailable:         {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
-	CodeTeamPrivilegedOwnerOnly:   {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
-	CodeTeamExternalFullData:      {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
-	CodeTeamSelfJoin:              {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
-	CodeTeamRulesUnfinished:       {http.StatusServiceUnavailable, "The rules are saved, but who can see which assets may not match them yet. Try again, or wait up to 30 minutes."},
-	CodeDiscoveryFullDataRequired: {http.StatusForbidden, "Discovery management needs access to all of the organization's assets."},
-	CodeDiscoveryLoopOff:          {http.StatusConflict, "Automatic coverage does not run on this server. Ask the instance administrator."},
-	CodeDiscoveryCoverageOff:      {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
-	CodeDiscoveryBudgetSpent:      {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
-	CodeDiscoveryRunTooSoon:       {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
+	CodeStepUpRequired:             {http.StatusForbidden, "Confirm your identity to continue."},
+	CodeStepUpUnavailable:          {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
+	CodeTeamPrivilegedOwnerOnly:    {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
+	CodeTeamExternalFullData:       {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
+	CodeTeamNewPrivilegedOwnerOnly: {http.StatusForbidden, "Only the organization owner can give a new team this access."},
+	CodeTeamSelfJoin:               {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
+	CodeTeamRulesUnfinished:        {http.StatusServiceUnavailable, "The rules are saved, but who can see which assets may not match them yet. Try again, or wait up to 30 minutes."},
+	CodeDiscoveryFullDataRequired:  {http.StatusForbidden, "Discovery management needs access to all of the organization's assets."},
+	CodeDiscoveryLoopOff:           {http.StatusConflict, "Automatic coverage does not run on this server. Ask the instance administrator."},
+	CodeDiscoveryCoverageOff:       {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
+	CodeDiscoveryBudgetSpent:       {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
+	CodeDiscoveryRunTooSoon:        {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
 
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
@@ -179,6 +180,9 @@ const (
 	// CodeTeamPrivilegedOwnerOnly: a non-owner changed a team that carries a
 	// privileged role.
 	CodeTeamPrivilegedOwnerOnly Code = "TEAM_PRIVILEGED_OWNER_ONLY"
+	// CodeTeamNewPrivilegedOwnerOnly: a non-owner created a team with access
+	// only the owner gives.
+	CodeTeamNewPrivilegedOwnerOnly Code = "TEAM_NEW_PRIVILEGED_OWNER_ONLY"
 	// CodeTeamExternalFullData: an outside member would get full data access
 	// through a team.
 	CodeTeamExternalFullData Code = "TEAM_EXTERNAL_FULL_DATA"
