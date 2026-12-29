@@ -148,7 +148,7 @@ func TestSocialOwnerUnderFloor_DB(t *testing.T) {
 		if err != nil || info.Purpose != mfa.PurposeEnroll {
 			t.Fatalf("enroll challenge: %+v %v", info, err)
 		}
-		setup, err := svc.BeginMFAEnrollmentFromChallenge(ctx, info.Token)
+		setup, err := svc.BeginMFAEnrollmentFromChallenge(ctx, info.Token, "")
 		if err != nil {
 			t.Fatalf("begin: %v", err)
 		}

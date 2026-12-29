@@ -230,6 +230,7 @@ type MCPHandler struct {
 	compliance mcpComplianceReader
 	assets     mcpAssetReader
 	pentest    mcpPentestReader
+	reads      MCPReads
 	logger     *logger.Logger
 	tools      []mcpTool
 	// wholeList lists the found tools too (ListEveryTool).

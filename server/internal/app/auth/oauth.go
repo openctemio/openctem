@@ -18,6 +18,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -84,6 +85,8 @@ func (p OAuthProvider) ToAuthProvider() userdom.AuthProvider {
 
 // OAuthService handles OAuth authentication.
 type OAuthService struct {
+	// refused notes refused sign-ins (refused_sign_in.go, optional).
+	refused refusedsignin.Recorder
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
 	// personalOrgs makes the personal organization at sign-up (optional).
@@ -386,6 +389,7 @@ func (s *OAuthService) HandleCallback(ctx context.Context, input CallbackInput) 
 func (s *OAuthService) signIn(ctx context.Context, userInfo *OAuthUserInfo, provider OAuthProvider, finalRedirect string) (*CallbackResult, error) {
 	u, err := s.findOrCreateUser(ctx, userInfo, provider)
 	if err != nil {
+		recordRefused(ctx, s.refused, userInfo.Email, socialRefusal(err))
 		return nil, fmt.Errorf("failed to find or create user: %w", err)
 	}
 

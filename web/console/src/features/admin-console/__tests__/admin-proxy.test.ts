@@ -105,6 +105,14 @@ describe('admin API proxy', () => {
     expect(sentCookie()).not.toContain('refresh_token')
   })
 
+  it('forwards the setup token of the console, not the one of the main site', async () => {
+    await call(POST, 'POST', ['auth', 'login'], {
+      cookie: `${COOKIES}; __Host-admin_mfa_setup=tok-1; __Host-mfa_setup=main-site`,
+    })
+    expect(sentCookie()).toContain('__Host-admin_mfa_setup=tok-1')
+    expect(sentCookie()).not.toContain('main-site')
+  })
+
   function send(method: string, path: string[], body: BodyInit, contentLength: number) {
     const req = new NextRequest('http://ui.test/api/v1/admin/' + path.join('/'), {
       method,

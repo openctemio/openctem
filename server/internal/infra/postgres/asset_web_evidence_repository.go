@@ -116,12 +116,13 @@ func (r *AssetWebEvidenceRepository) Get(ctx context.Context, tenantID, assetID 
 // returns them for deletion from storage. The capture text stays.
 func (r *AssetWebEvidenceRepository) ExpireScreenshots(ctx context.Context, now time.Time, limit int) ([]webevidence.BlobRef, error) {
 	rows, err := r.db.QueryContext(ctx, `
+		WITH old AS MATERIALIZED (SELECT id, tenant_id, screenshot_provider, screenshot_key FROM asset_web_evidence
+		        WHERE screenshot_key IS NOT NULL AND screenshot_expires_at <= $1
+		        ORDER BY screenshot_expires_at LIMIT $2 FOR UPDATE SKIP LOCKED)
 		UPDATE asset_web_evidence e
 		   SET screenshot_key = NULL, screenshot_provider = NULL, screenshot_sha256 = NULL, screenshot_size = NULL,
 		       screenshot_width = NULL, screenshot_height = NULL, screenshot_expires_at = NULL
-		 FROM (SELECT id, tenant_id, screenshot_provider, screenshot_key FROM asset_web_evidence
-		        WHERE screenshot_key IS NOT NULL AND screenshot_expires_at <= $1
-		        ORDER BY screenshot_expires_at LIMIT $2 FOR UPDATE SKIP LOCKED) old
+		 FROM old
 		 WHERE e.id = old.id
 		RETURNING old.tenant_id, COALESCE(old.screenshot_provider, ''), old.screenshot_key`, now, limit)
 	if err != nil {
@@ -143,9 +144,10 @@ func (r *AssetWebEvidenceRepository) ExpireScreenshots(ctx context.Context, now 
 // returns them for deletion from storage.
 func (r *AssetWebEvidenceRepository) TakeOrphans(ctx context.Context, limit int) ([]webevidence.BlobRef, error) {
 	rows, err := r.db.QueryContext(ctx, `
+		WITH q AS MATERIALIZED (SELECT tenant_id, storage_key FROM asset_web_evidence_orphans
+		         ORDER BY queued_at LIMIT $1 FOR UPDATE SKIP LOCKED)
 		DELETE FROM asset_web_evidence_orphans o
-		 USING (SELECT tenant_id, storage_key FROM asset_web_evidence_orphans
-		         ORDER BY queued_at LIMIT $1 FOR UPDATE SKIP LOCKED) q
+		 USING q
 		 WHERE o.tenant_id = q.tenant_id AND o.storage_key = q.storage_key
 		RETURNING o.tenant_id, o.provider, o.storage_key`, limit)
 	if err != nil {

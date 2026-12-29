@@ -65,7 +65,8 @@ text as it was sent.
 
 - The new scan wizard and the edit scan dialog have no Cancel button. Their close
   button asks.
-- Leaving a page by a link, the back button or closing the tab asks as before.
+- Leaving a page by a link, the browser's Back button or closing the tab: the page guard
+  (`useUnsavedChangesGuard`) asks.
 - A choice, a chip or a step that is no longer on screen: a form with those tells
   the form kit itself (`dirty`).
 

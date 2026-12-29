@@ -4,6 +4,8 @@
  * functions.
  */
 
+import { CONTINUE_PATH } from '@/lib/middleware/config'
+
 /** The second-factor challenge of a sign-in (httpOnly, never read by script). */
 export const MFA_CHALLENGE_COOKIE = 'mfa_challenge'
 
@@ -30,6 +32,18 @@ export const SSO_LINK_INTENT_COOKIE = 'sso_link_intent'
  * value only changes which page a refusal lands on.
  */
 export const SSO_REAUTH_COOKIE = 'sso_reauth'
+
+/**
+ * The organization a person just signed in to through its provider: the slug
+ * the API answered, set by the SSO callback for /auth/continue, which reads it
+ * once and deletes it. Never taken from an address, so a link cannot choose
+ * the organization a signed-in person lands in (switching is a POST with the
+ * CSRF check). Lax, not Strict: the way back from the provider is cross-site.
+ */
+export const SSO_LANDING_COOKIE = 'sso_landing'
+/** Only the landing receives it. */
+export const SSO_LANDING_COOKIE_PATH = CONTINUE_PATH
+export const SSO_LANDING_COOKIE_MAX_AGE = 60
 
 /** The second steps the sign-in page knows; anything else is ignored. */
 export const MFA_PURPOSES = ['verify', 'enroll'] as const

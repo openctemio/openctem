@@ -306,6 +306,7 @@ export default function ContentPacksPage() {
                 <ListCount
                   total={channelRows.length}
                   loading={channels.isLoading && !channels.data}
+                  failed={!!channels.error && 'said-below'}
                   label={t(
                     'admin.cp.channelsTotal',
                     '{count, plural, one {# channel} other {# channels}}',
@@ -316,10 +317,12 @@ export default function ContentPacksPage() {
             />
           }
           isLoading={channels.isLoading}
+          error={channels.error}
+          errorTitle={t('admin.cp.channelsErrorTitle', 'the channels')}
+          onRetry={() => void channels.mutate()}
           showSearch={false}
           showColumnToggle={false}
           showSelectionCount={false}
-          showPagination={false}
           mobileRow={(c) => <ChannelPhoneCard channel={c} />}
           emptyMessage={t(
             'admin.cp.noChannels',

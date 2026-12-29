@@ -480,6 +480,7 @@ export function ComponentsListView() {
         <ListCount
           total={total}
           loading={!data && !error}
+          failed={!data && !!error && 'said-below'}
           label={t('components.list.total', '{count, plural, one {# package} other {# packages}}', {
             count: total,
           })}

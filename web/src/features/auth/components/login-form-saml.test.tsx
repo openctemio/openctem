@@ -55,7 +55,7 @@ describe('LoginForm SAML sign-in', () => {
   it('shows a single sign-on button and visits the connection login address', async () => {
     const user = userEvent.setup({ delay: null })
     render(<LoginForm orgSlug="acme" />)
-    await user.click(screen.getByRole('button', { name: 'Continue with single sign-on' }))
+    await user.click(screen.getByRole('button', { name: 'Continue with your organization' }))
     expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login`)
     expect(initiateSSOLogin).not.toHaveBeenCalled()
     expect(endCurrentSession).not.toHaveBeenCalled()
@@ -64,7 +64,7 @@ describe('LoginForm SAML sign-in', () => {
   it('asks the identity provider to authenticate again in step-up mode', async () => {
     const user = userEvent.setup({ delay: null })
     render(<LoginForm orgSlug="acme" reauth />)
-    await user.click(screen.getByRole('button', { name: 'Continue with single sign-on' }))
+    await user.click(screen.getByRole('button', { name: 'Continue with your organization' }))
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login?reauth=1`)
     )
@@ -78,7 +78,7 @@ describe('LoginForm SAML sign-in', () => {
     } as ReturnType<typeof useTenantSSOProviders>)
     const user = userEvent.setup({ delay: null })
     render(<LoginForm orgSlug="acme" />)
-    await user.click(screen.getByRole('button', { name: 'Continue with single sign-on' }))
+    await user.click(screen.getByRole('button', { name: 'Continue with your organization' }))
     expect(assign).toHaveBeenCalledWith('/api/v1/auth/saml/a%2Fb%3Fc/login')
   })
 })

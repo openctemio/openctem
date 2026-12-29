@@ -92,27 +92,43 @@ func (r *UserDashboardRepository) Create(ctx context.Context, d *dashboard.Dashb
 // dashboard of either kind. Defaults, order, audience and schedule have their
 // own methods. Returns shared.ErrNotFound when the row does not exist for
 // this tenant (and owner, for a personal dashboard).
-func (r *UserDashboardRepository) Update(ctx context.Context, d *dashboard.Dashboard) error {
+//
+// With expected, the stored row is locked and compared first: when it holds
+// neither the content the caller read nor the content being saved (a repeated
+// save), nothing is written and the answer is dashboard.ErrChanged.
+func (r *UserDashboardRepository) Update(ctx context.Context, d *dashboard.Dashboard, expected string) error {
+	if expected == "" {
+		return updateDashboardRow(ctx, r.db, d)
+	}
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		cur, err := scanUserDashboard(tx.QueryRowContext(ctx, `SELECT `+dashboardColumns+`
+			  FROM user_dashboards
+			 WHERE tenant_id = $1 AND id = $2 AND kind = $3 AND user_id IS NOT DISTINCT FROM $4::uuid
+			   FOR UPDATE`,
+			d.TenantID().String(), d.ID().String(), string(d.Kind()), nullableOwner(d)))
+		if err != nil {
+			return err
+		}
+		if stored := cur.Revision(); stored != expected && stored != d.Revision() {
+			return dashboard.ErrChanged
+		}
+		return updateDashboardRow(ctx, tx, d)
+	})
+}
+
+func updateDashboardRow(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, d *dashboard.Dashboard) error {
 	layout, err := json.Marshal(d.Widgets())
 	if err != nil {
 		return fmt.Errorf("marshal layout: %w", err)
 	}
-	var res sql.Result
-	if d.Kind() == dashboard.KindOrganization {
-		res, err = r.db.ExecContext(ctx, `
-			UPDATE user_dashboards
-			   SET name = $3, description = $4, column_count = $5, layout = $6, updated_at = $7
-			 WHERE tenant_id = $1 AND id = $2 AND kind = 'organization'`,
-			d.TenantID().String(), d.ID().String(),
-			d.Name(), d.Description(), d.Columns(), layout, d.UpdatedAt())
-	} else {
-		res, err = r.db.ExecContext(ctx, `
-			UPDATE user_dashboards
-			   SET name = $4, description = $5, column_count = $6, layout = $7, updated_at = $8
-			 WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND kind = 'personal'`,
-			d.TenantID().String(), d.UserID().String(), d.ID().String(),
-			d.Name(), d.Description(), d.Columns(), layout, d.UpdatedAt())
-	}
+	res, err := db.ExecContext(ctx, `
+		UPDATE user_dashboards
+		   SET name = $5, description = $6, column_count = $7, layout = $8, updated_at = $9
+		 WHERE tenant_id = $1 AND id = $2 AND kind = $3 AND user_id IS NOT DISTINCT FROM $4::uuid`,
+		d.TenantID().String(), d.ID().String(), string(d.Kind()), nullableOwner(d),
+		d.Name(), d.Description(), d.Columns(), layout, d.UpdatedAt())
 	if err != nil {
 		return dashboardWriteError("update dashboard", d.Kind(), err)
 	}

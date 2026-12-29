@@ -244,6 +244,7 @@ export default function AdminActivityPage() {
                 <ListCount
                   total={total}
                   loading={!data && !error}
+                  failed={!!error && 'said-below'}
                   label={t(
                     'admin.activity.total',
                     '{count, plural, one {# event} other {# events}}',

@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { holdUnsaved } from '@/lib/unsaved-input'
 
 // Radix Popover measures its content; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
@@ -241,6 +242,19 @@ describe('TeamSwitcher', () => {
     expect(items[1]).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(tenantState.switchTeam).toHaveBeenCalledWith('t2')
+  })
+
+  it('asks first when the page has unsaved changes', async () => {
+    tenantState.tenants = [org(ORG_ID, 'ORG tenant', 'owner'), org('t2', 'Second org')]
+    const release = holdUnsaved()
+    renderSwitcher()
+    const user = userEvent.setup()
+    await user.keyboard('{Control>}{Shift>}2{/Shift}{/Control}')
+    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    expect(tenantState.switchTeam).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Leave and discard' }))
+    expect(tenantState.switchTeam).toHaveBeenCalledWith('t2')
+    release()
   })
 
   it('does not switch when the current organization is clicked', async () => {

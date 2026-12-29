@@ -155,28 +155,46 @@ func detailsNoteFrom(ctx context.Context) *detailsNote {
 	return n
 }
 
+func addOnce(to *[]string, v string) {
+	if !slices.Contains(*to, v) {
+		*to = append(*to, v)
+	}
+}
+
 // add notes one finding. The parts of several are named once.
 func (n *detailsNote) add(id shared.ID, d findingdetails.Details) {
 	if n == nil {
 		return
 	}
-	once := func(to *[]string, v string) {
-		if !slices.Contains(*to, v) {
-			*to = append(*to, v)
-		}
-	}
 	sent := d.Sent()
 	for _, v := range sent {
-		once(&n.sent, v)
+		addOnce(&n.sent, v)
 	}
 	if len(sent) > 0 {
-		once(&n.findings, id.String())
+		addOnce(&n.findings, id.String())
 	}
 	for _, v := range d.Suspicious {
-		once(&n.suspicious, v)
+		addOnce(&n.suspicious, v)
 	}
 	for _, l := range d.LeftOut {
-		once(&n.leftOut, l.Part+":"+string(l.Reason))
+		addOnce(&n.leftOut, l.Part+":"+string(l.Reason))
+	}
+}
+
+// addText notes a text about a finding that is not one of its parts: that it
+// went, or with a refusal why not.
+func (n *detailsNote) addText(id shared.ID, name, refusal string, suspicious bool) {
+	if n == nil {
+		return
+	}
+	if refusal != "" {
+		addOnce(&n.leftOut, name+":"+refusal)
+		return
+	}
+	addOnce(&n.sent, name)
+	addOnce(&n.findings, id.String())
+	if suspicious {
+		addOnce(&n.suspicious, name)
 	}
 }
 

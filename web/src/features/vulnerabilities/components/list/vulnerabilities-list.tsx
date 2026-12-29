@@ -1060,7 +1060,14 @@ function VulnerabilitiesListBody() {
       data-testid="vuln-list-title-row"
       className="@container/actions"
       title={viewTitle}
-      count={<ListCount total={total} loading={!data} label={resultLabel} />}
+      count={
+        <ListCount
+          total={total}
+          loading={!data}
+          failed={!data && !!error && 'said-below'}
+          label={resultLabel}
+        />
+      }
       start={
         <ListViewChanged
           changed={viewModified}

@@ -444,6 +444,13 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"content_packs": func(*schemaSeeder) map[string]any {
 		return map[string]any{"name": "seed", "version": "1", "kind": "wordlist", "tier": "T0", "status": "active", "source": "upload"}
 	},
+	// The counts of a day's snapshot row are tied together by a CHECK (overdue
+	// and without a deadline are parts of the open ones), and only a service or
+	// a unit has a subject id.
+	"dash_open_day": func(*schemaSeeder) map[string]any {
+		return map[string]any{"subject_kind": "organization", "subject_id": "00000000-0000-0000-0000-000000000000",
+			"priority_class": "P1", "open_count": "1", "overdue": "1", "no_deadline": "0"}
+	},
 	// Rule sources: an organization's git source and a candidate snapshot.
 	"content_sources": func(*schemaSeeder) map[string]any {
 		return map[string]any{"scope": "tenant", "slug": "seed", "rule_namespace": "seed", "kind": "semgrep-rules", "origin": "git",

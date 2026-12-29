@@ -415,10 +415,40 @@ func (s *AssetGroupService) impactFor(ctx context.Context, tenantID, groupID sha
 	return imp, nil
 }
 
+// errGroupUnitHidden refuses a change of the members of a group whose business
+// unit the caller cannot see.
+var errGroupUnitHidden = fmt.Errorf("%w: this group belongs to a business unit outside your data scope; ask an administrator to change its assets", shared.ErrForbidden)
+
+// requireUnitVisible refuses a restricted caller who cannot see the group's
+// business unit. A member of a group is a member of its unit and shows the
+// unit to everyone who may see that asset, so putting one's own asset into an
+// empty group would open the unit.
+func (s *AssetGroupService) requireUnitVisible(ctx context.Context, tenantID, groupID shared.ID) error {
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+	if !scope.Restricted() {
+		return nil
+	}
+	ok, err := s.repo.UnitVisible(ctx, tenantID, groupID, scope)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errGroupUnitHidden
+	}
+	return nil
+}
+
 // requireChangeAllowed is the check before any change of a group's members
 // or rule: a group that a privileged team's scope rules use is changed only
-// by an owner with a recent sign-in.
+// by an owner with a recent sign-in, and a group of a business unit the caller
+// cannot see is not theirs to fill (requireUnitVisible).
 func (s *AssetGroupService) requireChangeAllowed(ctx context.Context, tenantID, groupID shared.ID) error {
+	if err := s.requireUnitVisible(ctx, tenantID, groupID); err != nil {
+		return err
+	}
 	if s.guard == nil || s.ruleStore == nil {
 		return nil
 	}
