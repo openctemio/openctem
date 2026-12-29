@@ -10,7 +10,6 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogBody,
@@ -22,14 +21,10 @@ import {
 } from '@/components/ui/dialog'
 import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { OptionCards } from '@/components/ui/option-cards'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { EmptyState } from '@/features/shared/components/empty-state'
-import { ErrorState } from '@/features/shared/components/error-state'
-import { ListSearch } from '@/features/shared/components/list-search'
+import { PickList } from '@/features/shared/components/pick-list'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { cn } from '@/lib/utils'
 import {
   ACCESS_MAX,
   useAccessCandidates,
@@ -84,16 +79,15 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
         .map((p) => ({ ...p, kind: 'person', role: 'none', active: true }))
     : (all.data?.data ?? [])
   const total = recent ? shown.length : (all.data?.total ?? 0)
-  const free = shown.filter((e) => e.role === 'none')
-  const allChosen = free.length > 0 && free.every((e) => chosen.has(keyOf(e)))
   const tooMany = chosen.size > ACCESS_MAX
 
-  const tick = (entries: AccessEntry[], on: boolean) =>
+  const tick = (keys: string[], on: boolean) =>
     setChosen((before) => {
       const next = new Map(before)
-      for (const e of entries) {
-        if (on) next.set(keyOf(e), e)
-        else next.delete(keyOf(e))
+      for (const k of keys) {
+        const e = shown.find((x) => keyOf(x) === k)
+        if (on && e) next.set(k, e)
+        else next.delete(k)
       }
       return next
     })
@@ -128,97 +122,33 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <div className="space-y-2">
-          <ListSearch
-            className="sm:max-w-none"
-            value={typed}
-            onChange={setTyped}
-            placeholder={
-              recent
-                ? t('aiAccess.searchPeople', 'Search people…')
-                : t('aiAccess.search', 'Search people and groups…')
-            }
-          />
-          <div className="flex min-h-7 items-center justify-between gap-2 text-cap text-muted-foreground">
-            <span aria-live="polite">
-              {chosen.size > 0
-                ? t('aiAccess.add.chosen', '{count} chosen', { count: chosen.size })
-                : t('aiAccess.add.found', '{count} found', { count: total })}
-            </span>
-            {free.length > 1 && (
-              <Button variant="link" size="inline" onClick={() => tick(free, !allChosen)}>
-                {allChosen
-                  ? t('aiAccess.add.clear', 'Clear these')
-                  : t('aiAccess.add.all', 'Choose these {count}', { count: free.length })}
-              </Button>
-            )}
-          </div>
-          <div
-            role="group"
-            aria-label={t('aiAccess.col.who', 'Person or group')}
-            className="max-h-72 divide-y overflow-y-auto rounded-lg border"
-          >
-            {read.error && shown.length === 0 ? (
-              <ErrorState
-                title={t('aiAccess.col.who', 'Person or group')}
-                error={read.error}
-                onRetry={() => void read.mutate()}
-              />
-            ) : !read.data ? (
-              <div className="space-y-2 p-3" aria-busy="true">
-                <Skeleton className="h-9 w-full" />
-                <Skeleton className="h-9 w-full" />
-                <Skeleton className="h-9 w-full" />
-              </div>
-            ) : shown.length === 0 ? (
-              <EmptyState
-                card={false}
-                title={t('aiAccess.add.none', 'Nobody found')}
-                description={t('aiAccess.add.noneHint', 'Try another name.')}
-              />
-            ) : (
-              shown.map((e) => {
-                const has = e.role !== 'none'
-                const id = `${roleId}-${keyOf(e)}`
-                return (
-                  <label
-                    key={keyOf(e)}
-                    htmlFor={id}
-                    className={cn(
-                      'flex min-h-13 items-center gap-3 px-3 py-2',
-                      has ? 'cursor-default' : 'cursor-pointer hover:bg-muted/50'
-                    )}
-                  >
-                    <Checkbox
-                      id={id}
-                      checked={chosen.has(keyOf(e))}
-                      disabled={has || busy}
-                      onCheckedChange={(v) => tick([e], v === true)}
-                    />
-                    <WhoIcon entry={e} />
-                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                      <span className="block text-body font-medium">{whoName(e)}</span>
-                      <span className="block text-cap text-muted-foreground">{facts(e)}</span>
-                    </span>
-                    {has && (
-                      <span className="shrink-0 text-cap text-muted-foreground">
-                        {t('aiAccess.add.has', 'On the list')}
-                      </span>
-                    )}
-                  </label>
-                )
-              })
-            )}
-          </div>
-          {!recent && total > shown.length && shown.length > 0 && (
-            <p className="text-cap text-muted-foreground">
-              {t('aiAccess.add.more', 'The first {count} of {total}. Search to find others.', {
-                count: shown.length,
-                total,
-              })}
-            </p>
-          )}
-        </div>
+        <PickList
+          label={t('aiAccess.col.who', 'Person or group')}
+          searchPlaceholder={
+            recent
+              ? t('aiAccess.searchPeople', 'Search people…')
+              : t('aiAccess.search', 'Search people and groups…')
+          }
+          search={typed}
+          onSearch={setTyped}
+          rows={
+            read.data
+              ? shown.map((e) => ({
+                  key: keyOf(e),
+                  name: whoName(e),
+                  facts: facts(e),
+                  icon: <WhoIcon entry={e} />,
+                  taken: e.role === 'none' ? undefined : t('aiAccess.add.has', 'On the list'),
+                }))
+              : undefined
+          }
+          total={total}
+          error={read.error}
+          onRetry={() => void read.mutate()}
+          chosen={new Set(chosen.keys())}
+          onTick={tick}
+          disabled={busy}
+        />
         <div className="space-y-2">
           <p id={roleId} className="text-body font-medium">
             {t('aiAccess.col.role', 'AI role')}

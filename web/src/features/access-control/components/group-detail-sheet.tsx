@@ -16,7 +16,6 @@ import {
   useGroupMembers,
   useGroupAssets,
   useUpdateGroup,
-  useAddGroupMember,
   useRemoveGroupMember,
   useAssignAssetToGroup,
   useUnassignAssetFromGroup,
@@ -32,8 +31,6 @@ import {
   type DetailMenuItem,
   type DetailTab,
 } from '@/features/shared'
-import { useMembers } from '@/features/organization'
-import { useTenant } from '@/context/tenant-provider'
 import { Permission, useCanMutate, usePermissions } from '@/lib/permissions'
 
 import {
@@ -46,17 +43,11 @@ import {
   BulkAddAssetsDialog,
   TeamAccessPanel,
   MembershipEndDialog,
-  membershipEndISO,
-  DEFAULT_EXTERNAL_MEMBERSHIP_DAYS,
-  type NewGroupMember,
 } from './group-detail-sheet/index'
-import { dateInputDaysFromNow } from '@/features/organization/lib/external-access'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 
 type GroupTab = 'members' | 'assets' | 'access' | 'scope-rules'
-
-const EMPTY_NEW_MEMBER: NewGroupMember = { userId: '', role: 'member', endsOn: '', reason: '' }
 
 interface GroupDetailSheetProps {
   groupId: string | null
@@ -75,8 +66,6 @@ export function GroupDetailSheet({
   onCreateTeam,
 }: GroupDetailSheetProps) {
   const { t } = useTranslation()
-  const { currentTenant } = useTenant()
-  const tenantSlug = currentTenant?.slug
 
   // Pagination state
   const [membersOffset, setMembersOffset] = useState(0)
@@ -98,10 +87,6 @@ export function GroupDetailSheet({
     mutate: mutateMembers,
   } = useGroupMembers(groupId, { skip: !open, limit: PAGE_SIZE, offset: membersOffset })
   const { updateGroup, isUpdating } = useUpdateGroup(open ? groupId : null)
-  const { addMember, isAdding: isAddingMember } = useAddGroupMember(open ? groupId : null)
-  const { members: tenantMembers } = useMembers(open ? tenantSlug : undefined, {
-    account: 'person',
-  })
   const {
     assets,
     totalCount: assetsTotalCount,
@@ -143,7 +128,6 @@ export function GroupDetailSheet({
     null
   )
   const [assetToRemove, setAssetToRemove] = useState<{ id: string; name: string } | null>(null)
-  const [newMember, setNewMember] = useState<NewGroupMember>(EMPTY_NEW_MEMBER)
 
   // Remove hooks
   const { removeMember, isRemoving: isRemovingMember } = useRemoveGroupMember(
@@ -215,33 +199,6 @@ export function GroupDetailSheet({
     }
   }
 
-  // Add member
-  const handleAddMember = async () => {
-    if (!newMember.userId) {
-      toast.error(t('org.teamSheet.pickMember', 'Choose a member'))
-      return
-    }
-
-    try {
-      await addMember({
-        user_id: newMember.userId,
-        role: newMember.role,
-        expires_at: membershipEndISO(newMember.endsOn),
-        expiry_reason: newMember.endsOn ? newMember.reason.trim() || undefined : undefined,
-      })
-      toast.success(t('org.teamSheet.memberAdded', 'Member added'))
-      setAddMemberDialogOpen(false)
-      setNewMember(EMPTY_NEW_MEMBER)
-      mutateMembers()
-      mutateGroup()
-      onUpdate?.()
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('org.teamSheet.memberAddFailed', 'Could not add the member'))
-      )
-    }
-  }
-
   // Remove member
   const handleRemoveMember = async () => {
     if (!memberToRemove) return
@@ -299,15 +256,6 @@ export function GroupDetailSheet({
       )
     }
   }
-
-  // Get available members (not already in group)
-  const availableMembers = (tenantMembers || []).filter(
-    (m: { user_id: string }) =>
-      !members.some((gm: { user_id?: string; id?: string }) => {
-        const gmId = gm.user_id || gm.id // defensive
-        return gmId === m.user_id
-      })
-  )
 
   const outsideMembers = group?.outside_members ?? []
   const showOutside = useCallback(() => {
@@ -491,21 +439,7 @@ export function GroupDetailSheet({
                 limit={PAGE_SIZE}
                 offset={membersOffset}
                 onPageChange={setMembersOffset}
-                onAddMember={
-                  canAddMember
-                    ? () => {
-                        // An external team proposes an end date; the API requires one.
-                        setNewMember({
-                          ...EMPTY_NEW_MEMBER,
-                          endsOn:
-                            groupType === 'external'
-                              ? dateInputDaysFromNow(DEFAULT_EXTERNAL_MEMBERSHIP_DAYS)
-                              : '',
-                        })
-                        setAddMemberDialogOpen(true)
-                      }
-                    : undefined
-                }
+                onAddMember={canAddMember ? () => setAddMemberDialogOpen(true) : undefined}
                 onChangeEnd={
                   canSetMemberEnd
                     ? (userId, name, expiresAt) => setMemberEnd({ userId, name, expiresAt })
@@ -558,18 +492,20 @@ export function GroupDetailSheet({
         )}
       </DetailSheet>
 
-      <AddMemberDialog
-        open={addMemberDialogOpen}
-        onOpenChange={setAddMemberDialogOpen}
-        newMember={newMember}
-        setNewMember={setNewMember}
-        isAddingMember={isAddingMember}
-        onAddMember={handleAddMember}
-        availableMembers={availableMembers}
-        requireEnd={groupType === 'external'}
-        carriesFullData={group?.carries_full_data ?? false}
-        groupId={groupId ?? undefined}
-      />
+      {groupId && (
+        <AddMemberDialog
+          groupId={groupId}
+          open={addMemberDialogOpen}
+          onOpenChange={setAddMemberDialogOpen}
+          requireEnd={groupType === 'external'}
+          carriesFullData={group?.carries_full_data ?? false}
+          onAdded={() => {
+            void mutateMembers()
+            void mutateGroup()
+            onUpdate?.()
+          }}
+        />
+      )}
 
       {groupId && (
         <MembershipEndDialog
