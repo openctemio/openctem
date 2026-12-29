@@ -496,6 +496,34 @@ API transaction ──(state change + INSERT domain_events, same tx)──► do
   takes a named lease row with an epoch before working and renews it; the
   two remaining session advisory locks (`easm_dns_repository.go:170`,
   `ct_monitor_state_repository.go:104`) go.
+- **Lease of a background controller** (`controller:<name>`): it lives 5 minutes
+  at most, however long a run may take, and is renewed every third of that.
+  - A holder that could not renew cancels its own run 10 seconds before its
+    lease ends, also when the database does not answer, since another server may take
+    the job from then on. After a failed renewal it tries again sooner.
+  - The run at the start of a server does not give up when the lease is taken:
+    the holder may have been killed. It tries again every minute for 6 minutes,
+    then falls back to the interval. Later ticks skip as before. Servers started
+    together each do their start-up run, one after another; from the next tick on
+    the job runs once per interval, because ticks count from the start of the
+    server.
+  - A run can therefore be cut off and start again within minutes. An
+    `Exclusive` controller follows its context and is safe to start over.
+  - A stop lets a run in progress end; it does not cancel it. A run longer than
+    the grace period is cut off with the process and starts again with the next
+    server.
+  - Up to v0.37.0 this lease lasted a whole interval, up to 24 hours, and a
+    killed server left it behind. A `controller:` lease that ends more than
+    10 minutes from now (5 minutes and the clock tolerance) is taken over at
+    once and its epoch raised.
+  - **v0.37.0 beside a newer server is not supported: stop all old servers
+    first.** The newer server takes the lease of a job the old one is running,
+    so the job runs twice at once. The old server notices at its next renewal,
+    up to 8 hours later, and stops its run; it cannot renew or release the new
+    lease.
+  - **Going back to v0.37.0** needs no change to the data. Its start-up run
+    skips a lease that is still held, so after a newer server was killed wait
+    5 minutes before starting v0.37.0.
 - Rate limits move to Redis (they multiply per replica today).
 - **B4 lifts** only after two-replica race tests (scheduler, claim, audit
   chain, every lease-holding sweep) pass in CI.
