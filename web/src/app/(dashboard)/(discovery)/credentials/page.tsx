@@ -11,6 +11,11 @@
 import { useState, useMemo, useEffect, useCallback, type ReactNode } from 'react'
 import { post } from '@/lib/api/client'
 import { fetchAllPages } from '@/lib/api/fetch-all-pages'
+import {
+  exportFailedText,
+  exportFileName,
+  exportLimitedText,
+} from '@/features/shared/lib/export-result'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import {
@@ -109,7 +114,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { Permission, usePermissions } from '@/lib/permissions'
-import { formatDate as localeFormatDate, formatNumber } from '@/lib/app-locale'
+import { formatDate as localeFormatDate } from '@/lib/app-locale'
 import { ListSettle } from '@/features/shared/components/settle-group'
 
 const PAGE_SIZES = [...DEFAULT_PAGE_SIZES]
@@ -488,18 +493,15 @@ export default function CredentialsPage() {
     if (isExporting) return
     setIsExporting(true)
     try {
+      let limited = false
       const items = await fetchAllPages<ApiCredential>(
         (page, per_page) => buildCredentialsEndpoint({ ...listFilters, page, per_page }),
         {
           rowsKey: 'items',
-          onTruncated: (loaded) =>
-            toast.warning(
-              t(
-                'credentials.export.truncated',
-                'Export limited to the first {count} leaks. Refine the filters to export the rest.',
-                { count: formatNumber(loaded) }
-              )
-            ),
+          onTruncated: (loaded) => {
+            limited = true
+            toast.warning(exportLimitedText(t, loaded))
+          },
         }
       )
       exportToCsv(
@@ -530,10 +532,17 @@ export default function CredentialsPage() {
             accessor: (c) => c.metadata.severity,
           },
         ],
-        'credential-leaks'
+        exportFileName('credential-leaks', items.length, limited),
+        t
       )
-    } catch {
-      toast.error(t('credentials.export.failed', 'Could not export the credential leaks.'))
+    } catch (e) {
+      toast.error(
+        exportFailedText(
+          t,
+          e,
+          t('credentials.export.failed', 'Could not export the credential leaks.')
+        )
+      )
     } finally {
       setIsExporting(false)
     }

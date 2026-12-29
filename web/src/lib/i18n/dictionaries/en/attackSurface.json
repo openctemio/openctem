@@ -421,7 +421,6 @@
   "attackSurface.external.errorTitle": "external assets",
   "attackSurface.external.export": "Export",
   "attackSurface.external.exportFailed": "Export failed",
-  "attackSurface.external.exportStopped": "Export stopped at {loaded} of more than {cap, plural, one {# asset} other {# assets}}",
   "attackSurface.external.filterRisk": "Filter by risk",
   "attackSurface.external.filterType": "Filter by type",
   "attackSurface.external.form.ip": "IP addresses",

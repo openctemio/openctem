@@ -148,6 +148,7 @@
   "prioritization.businessImpact.crown.title": "Crown jewels",
   "prioritization.businessImpact.description": "Where vulnerabilities hit the business hardest, by asset criticality, crown jewel and business unit.",
   "prioritization.businessImpact.noAssetsTitle": "No assets are assigned to this unit, so there is no risk score",
+  "prioritization.businessImpact.notCounted": "Not counted yet",
   "prioritization.businessImpact.stat.assets": "Assets",
   "prioritization.businessImpact.stat.critical": "Critical findings",
   "prioritization.businessImpact.stat.criticalAssets": "Critical assets",
