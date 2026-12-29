@@ -1109,7 +1109,7 @@ func (h *CommandHandler) triggerScanRunProgression(ctx context.Context, cmd *com
 	}
 
 	// Trigger scan workflow progression asynchronously. The request context is
-	// cancelled once the sensor has its answer, so the work keeps its values
+	// canceled once the sensor has its answer, so the work keeps its values
 	// (request id, logger fields) but not its cancellation, under its own timeout.
 	safego.Go(h.logger, "command:step-completed", func() {
 		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
