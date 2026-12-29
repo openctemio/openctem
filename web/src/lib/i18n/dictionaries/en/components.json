@@ -310,6 +310,7 @@
   "components.usages.noPaths": "Declared directly by the project (no parent package recorded).",
   "components.usages.noPathsTransitive": "Brought in by another package. The report does not say which one.",
   "components.usages.noPathsUnknown": "Unknown: the report does not say how the packages depend on each other.",
+  "components.usages.openFindings": "{count, plural, one {# open finding} other {# open findings}} on {asset}",
   "components.usages.paths": "Show how this package is brought in",
   "components.usages.pathsLoadError": "the dependency paths",
   "components.usages.versionFilter": "Version {version}",

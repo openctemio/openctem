@@ -310,6 +310,7 @@
   "components.usages.noPaths": "Dự án khai báo trực tiếp (không ghi nhận gói cha).",
   "components.usages.noPathsTransitive": "Do một gói khác kéo vào. Báo cáo không ghi là gói nào.",
   "components.usages.noPathsUnknown": "Không rõ: báo cáo không ghi các gói phụ thuộc nhau thế nào.",
+  "components.usages.openFindings": "{count} phát hiện đang mở trên {asset}",
   "components.usages.paths": "Hiện cách gói này được kéo vào",
   "components.usages.pathsLoadError": "các đường phụ thuộc",
   "components.usages.versionFilter": "Phiên bản {version}",

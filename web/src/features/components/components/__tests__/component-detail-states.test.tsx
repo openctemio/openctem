@@ -227,6 +227,19 @@ describe('component detail states', () => {
     expect(s.vulnCalls.at(-1)).toMatchObject({ page: 1, include_resolved: true })
   })
 
+  it('links the open findings of a use to that list', () => {
+    window.history.replaceState(null, '', '/components/p1?tab=assets')
+    s.usages = { data: { data: [usage], total: 1, total_pages: 1 } }
+    render(<ComponentDetailView id="p1" />)
+    const href = screen
+      .getByRole('link', { name: '1 open finding on web-app' })
+      .getAttribute('href')!
+    const q = new URL(href, 'http://localhost').searchParams
+    expect(q.get('asset_id')).toBe('a1')
+    expect(q.get('component_id')).toBe('v1')
+    expect(q.get('status')).toBe('new,confirmed,in_progress,fix_applied')
+  })
+
   it('hides the Latest version tile when there is no package health data', () => {
     render(<ComponentDetailView id="p1" />)
     expect(screen.queryByText('Latest version')).not.toBeInTheDocument()

@@ -48,6 +48,7 @@ function crossSpawn(over: Partial<ApiFinding> = {}): ApiFinding {
     is_in_kev: false,
     component: {
       id: 'c',
+      package_id: 'p',
       name: 'cross-spawn',
       version: '7.0.3',
       ecosystem: 'npm',

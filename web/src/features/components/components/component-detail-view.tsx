@@ -70,6 +70,7 @@ import {
   SeverityBadge,
 } from '@/features/shared'
 import { TableSkeleton } from '@/components/list-page-parts'
+import { technologyFindingsHref } from '@/features/assets/components/service-cells/open-findings-link'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
@@ -684,7 +685,23 @@ function UsageRow({
         <TableCell className="max-w-[16rem] truncate font-mono text-xs" title={u.location}>
           {u.location || '—'}
         </TableCell>
-        <TableCell className="tabular-nums">{u.open_findings}</TableCell>
+        <TableCell className="tabular-nums">
+          {u.open_findings > 0 ? (
+            <Link
+              href={technologyFindingsHref(u.asset_id, [u.version_id])}
+              className="font-medium underline underline-offset-4"
+              aria-label={t(
+                'components.usages.openFindings',
+                '{count, plural, one {# open finding} other {# open findings}} on {asset}',
+                { count: u.open_findings, asset: u.asset_name }
+              )}
+            >
+              {u.open_findings}
+            </Link>
+          ) : (
+            u.open_findings
+          )}
+        </TableCell>
         <TableCell className="text-end">
           <Button variant="ghost" size="sm" onClick={onGraph}>
             <Network className="me-1.5 h-4 w-4" aria-hidden />
