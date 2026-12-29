@@ -110,6 +110,7 @@ import { PhoneMoreFooter } from './phone-more-footer'
 import { isTextCut, syncCutTitle } from './cut-title'
 import { formatNumber } from '@/lib/app-locale'
 import { NameOrUntitled } from '../name-or-untitled'
+import { EmptyCell } from '../empty-cell'
 import { useSettleSignal } from '../settle-group'
 import {
   knownRowCount,
@@ -604,10 +605,16 @@ function normalText(text: string | null | undefined): string {
  * not the card's title again, or a switch (a switch is a value: "On"/"Off").
  */
 function valueSays(el: Element | null | undefined, titleText: string): boolean {
-  if (!el) return false
-  if (el.querySelector('[role=switch]')) return true
+  if (el?.querySelector('[role=switch]')) return true
+  return !valueBlank(el) && normalText(el?.textContent) !== titleText
+}
+
+/** A value that shows nothing: no element, no text, or a lone dash (no switch). */
+function valueBlank(el: Element | null | undefined): boolean {
+  if (!el) return true
+  if (el.querySelector('[role=switch]')) return false
   const value = normalText(el.textContent)
-  return value !== '' && !EMPTY_MARK.test(value) && value !== titleText
+  return value === '' || EMPTY_MARK.test(value)
 }
 
 /**
@@ -977,9 +984,10 @@ const PHONE_CARD_FOCUS_CLASS =
  *   Chosen on one fixed line each; once shown, a label and its value wrap
  *   (the value under the label when both do not fit), a value at most three
  *   lines, then clamped with its whole text as its title. A column marked
- *   `cardFact` is always kept when it says something, past the two places
- *   (the field grid grows a line), so the card never drops a fact the
- *   desktop row shows;
+ *   `cardFact` is always kept, past the two places (the field grid grows a
+ *   line), so the card never drops a fact the desktop row shows; an empty
+ *   fact shows its label and the shared empty mark (`EmptyCell`). A card
+ *   with no field to show has no field line at all (no blank line);
  * - the column marked `cardLine`, when there is one, on a line of its own.
  * The subtitle and a status line of their own stay one line high.
  */
@@ -1057,6 +1065,8 @@ function AutoMobileCard<TData>({
     fields: string[]
     // Fields whose chip does not fit half the line: they take the whole line.
     wide: string[]
+    // Facts (`cardFact`) with nothing to show: their label and the empty mark.
+    blank: string[]
     subtitle: boolean
     statusLine: boolean
     actionsLine: boolean
@@ -1083,8 +1093,10 @@ function AutoMobileCard<TData>({
     const titleText = normalText(titleRef.current?.textContent)
     const fields: string[] = []
     const wide: string[] = []
-    // Facts (`data-fact`, `cardFact`) are tried first and always kept when
-    // they say something, past the field places too; then key figures
+    const blank: string[] = []
+    // Facts (`data-fact`, `cardFact`) are tried first and always kept, past
+    // the field places too (an empty one shows the empty mark, one that only
+    // repeats the title is left out); then key figures
     // (`data-figure`), then the other columns, which fill what is left of
     // the places. Each group keeps its column order (Array.sort is stable).
     // Shown fields keep column order.
@@ -1093,8 +1105,12 @@ function AutoMobileCard<TData>({
     const ordered = Array.from(fieldsRef.current?.children ?? []).sort((a, b) => rank(a) - rank(b))
     for (const field of ordered) {
       const id = field.getAttribute('data-column') ?? ''
-      const room = field.hasAttribute('data-fact') || fields.length < MOBILE_CARD_FIELDS
-      if (room && valueSays(field.querySelector('dd'), titleText)) {
+      const fact = field.hasAttribute('data-fact')
+      const room = fact || fields.length < MOBILE_CARD_FIELDS
+      const value = field.querySelector('dd')
+      const empty = fact && valueBlank(value)
+      if (empty) blank.push(id)
+      if (room && (empty || valueSays(value, titleText))) {
         fields.push(id)
         // A chip is never cut (it has no ellipsis), nor a key figure (a cut
         // "about 1…" says nothing): one that overflows its half of the line
@@ -1125,6 +1141,7 @@ function AutoMobileCard<TData>({
       of: row.original,
       fields,
       wide,
+      blank,
       subtitle: valueSays(subtitleRef.current, titleText),
       blankTitle: !!titleRef.current && titleText === '',
       // A status that overflows its place, or whose chip cuts its own label
@@ -1278,9 +1295,12 @@ function AutoMobileCard<TData>({
             </div>
           )
         })()}
-      {candidates.length > 0 && (
+      {/* A card with no field to show has no field line: no blank line at
+          its end. Only the measuring pass draws every candidate. */}
+      {candidates.length > 0 && (!pick || pick.fields.length > 0) && (
         <dl
           ref={fieldsRef}
+          data-slot="mobile-card-fields"
           className={cn(
             // Two fields on one line: the first at its own width, at most half
             // the line; the second takes the rest, so its value ends at the
@@ -1288,10 +1308,8 @@ function AutoMobileCard<TData>({
             // While measuring, every field sits on one fixed line; once
             // shown, a field is as tall as its wrapped label and value.
             '@container mt-1 grid grid-cols-[fit-content(50%)_minmax(0,1fr)] gap-x-3',
-            // A card with no field to show keeps the empty line, so the cards
-            // of a list line up.
-            (!pick || pick.fields.length === 0) && 'h-5 overflow-hidden',
-            pick && pick.fields.length > 0 && 'gap-y-1',
+            !pick && 'h-5 overflow-hidden',
+            pick && 'gap-y-1',
             select && 'ps-7'
           )}
         >
@@ -1331,7 +1349,11 @@ function AutoMobileCard<TData>({
                 {labels.get(cell.column.id)}
               </dt>
               <CardFieldValue wide={pick?.wide.includes(cell.column.id)} measuring={!pick}>
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                {pick?.blank.includes(cell.column.id) ? (
+                  <EmptyCell />
+                ) : (
+                  flexRender(cell.column.columnDef.cell, cell.getContext())
+                )}
               </CardFieldValue>
             </div>
           ))}
