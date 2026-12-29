@@ -711,6 +711,8 @@
   "serverText.sso.change.idp_update": "thay đổi {target} ({lines})",
   "serverText.sso.change.other": "thay đổi cài đặt đăng nhập một lần",
   "serverText.sso.change.saml_config": "đặt cấu hình SAML (IdP entity \"{entity}\", URL đăng nhập \"{sign_in_url}\", chứng chỉ ký SHA-256 {fingerprint}, tự động cấp tài khoản {auto_provision}, kích hoạt {enabled})",
+  "serverText.sso.change.saml_config_off": "đặt cấu hình SAML (IdP entity \"{entity}\", URL đăng nhập \"{sign_in_url}\", chứng chỉ ký SHA-256 {fingerprint}, tự động cấp tài khoản {auto_provision}; kết nối đang tắt và vẫn tắt)",
+  "serverText.sso.change.saml_config_same": "đặt cấu hình SAML (IdP entity \"{entity}\", URL đăng nhập \"{sign_in_url}\", chứng chỉ ký SHA-256 {fingerprint}, tự động cấp tài khoản {auto_provision}; không bật hay tắt kết nối)",
   "serverText.sso.change.target": "{provider} \"{name}\"",
   "serverText.sso.change.target_generic": "một nhà cung cấp danh tính",
   "serverText.sso.change_pending.body": "Một quản trị viên nền tảng ({requester}) đề xuất thay đổi SSO này cho {org}: {summary}. Thay đổi chưa có hiệu lực cho đến khi một chủ sở hữu phê duyệt, và hết hạn vào {expires_at}.",

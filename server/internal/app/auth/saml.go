@@ -156,6 +156,9 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 		}
 		id, unchanged = existing.ID(), existing.Enabled() == in.Enabled
 	} else {
+		if in.EnabledUnchanged {
+			in.Enabled = false // removed since the change was proposed
+		}
 		// Only the first SAML configuration adds a connection.
 		if err := s.sso.requireRoomForConnection(ctx, tenantID); err != nil {
 			return nil, err
@@ -172,6 +175,18 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 	}
 	return samldom.Reconstruct(id, tenantID, in.IDPEntityID, in.IDPSSOURL, in.IDPCertificate,
 		in.AllowedDomains, role, in.AutoProvision, in.Enabled, time.Now().UTC(), time.Now().UTC()).WithEnabledUnchanged(unchanged), nil
+}
+
+// enabled reports whether the tenant's SAML connection is on; false without one.
+func (s *SAMLService) enabled(ctx context.Context, tenantID shared.ID) (bool, error) {
+	p, err := s.repo.GetByTenant(ctx, tenantID)
+	if errors.Is(err, samldom.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return p != nil && p.Enabled(), nil
 }
 
 // DeleteConfig removes the tenant's SAML config.

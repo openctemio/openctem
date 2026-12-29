@@ -63,7 +63,8 @@ what it does to people, and nobody in the organization can undo it while it is l
   lock cannot be read. Other organizations are not affected.
 - **R15.** Saving a connection, or approving a change, turns it on or off only when that is part
   of the change. A save that was read, or a change that was proposed, before the connection was
-  turned off and is written after it leaves it off.
+  turned off and is written after it leaves it off. The summary an owner reads before approving
+  says so: it never reads as if the connection were turned on.
 - **R16.** The console warns while the organization is locked and has a connection that was turned
   on after it was locked, and names it. Only an API instance of an older version can do that.
 
@@ -185,7 +186,7 @@ None.
 | R9 | `internal/infra/postgres`: `TestUnlock_OnlyTheLockItSaw` |
 | R13 | `internal/infra/postgres`: `TestLockByItself`; `internal/app/signinlock`: `TestLockNow_*` |
 | R14 | `internal/infra/http/routes`: `TestLockedOrganization_ProvisioningPauses`; `internal/infra/http/middleware`: `TestSCIMLockGate` |
-| R15 | `internal/infra/postgres`: `TestSaveReadBeforeTurnOff_LeavesItOff`; `internal/app/auth`: `TestWaitingChange_LeavesTheConnectionOff` |
+| R15 | `internal/infra/postgres`: `TestSaveReadBeforeTurnOff_LeavesItOff`; `internal/app/auth`: `TestWaitingChange_LeavesTheConnectionOff`, `TestWaitingSAMLChange_SaysTheConnectionStaysOff` |
 | R16 | `internal/infra/postgres`: `TestLocked_NamesWhatWasTurnedOnSince` |
 | R6, R7, R9 | `internal/infra/postgres`: `TestEmergencyOff_LockedRefusesOwner`, `TestEmergencyOff_LockedRefusesNewConnection` |
 | R7 | `internal/infra/postgres`: `TestLocked_OwnerMayStopRequiring` |

@@ -11,7 +11,7 @@
 - Directory provisioning (SCIM) pauses while an organization is locked: every request is answered
   503 with `Retry-After`, so the directory tries again after unlocking.
 - Saving a connection, or approving a waiting change, turns the connection on only when that is part
-  of the change.
+  of the change. The summary of a waiting SAML change says when the connection stays off.
 - **Upgrade note:** the migration adds the table `tenant_sso_locks` and the empty column
   `sessions.idp_connection_id`. The API does not need to stop. Sessions opened before the upgrade
   do not know their connection, so they end with any connection of their organization. Finish the

@@ -711,6 +711,8 @@
   "serverText.sso.change.idp_update": "change {target} ({lines})",
   "serverText.sso.change.other": "change the single sign-on settings",
   "serverText.sso.change.saml_config": "set the SAML configuration (IdP entity \"{entity}\", sign-in URL \"{sign_in_url}\", signing certificate SHA-256 {fingerprint}, auto-provision {auto_provision}, enabled {enabled})",
+  "serverText.sso.change.saml_config_off": "set the SAML configuration (IdP entity \"{entity}\", sign-in URL \"{sign_in_url}\", signing certificate SHA-256 {fingerprint}, auto-provision {auto_provision}; the connection is off and stays off)",
+  "serverText.sso.change.saml_config_same": "set the SAML configuration (IdP entity \"{entity}\", sign-in URL \"{sign_in_url}\", signing certificate SHA-256 {fingerprint}, auto-provision {auto_provision}; the connection is not turned on or off)",
   "serverText.sso.change.target": "the {provider} \"{name}\"",
   "serverText.sso.change.target_generic": "an identity provider",
   "serverText.sso.change_pending.body": "A platform administrator ({requester}) proposed this SSO change for {org}: {summary}. It does not take effect until an owner approves it, and expires on {expires_at}.",
