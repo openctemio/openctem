@@ -1,6 +1,6 @@
 # Upgrade advice of a software component
 
-- Status: Draft
+- Status: Agreed
 - Design: [software components](../architecture/software-components.md)
 
 ## Problem
@@ -25,6 +25,8 @@ vulnerability page) and keeps its own label.
   older fixes known. The groups add up to the number of open vulnerabilities.
 - **R4.** `complete` is true only when the advised version fixes all of them.
 - **R5.** When a higher version fixes more, it is named with the number it fixes.
+  Otherwise the page says how many are fixed only in another version. Every
+  group above zero has its line.
 - **R6.** With nothing open there is no advice. With nothing to advise the version
   is empty and the groups say why.
 - **R7.** Counted are open findings of type vulnerability that are not held for
@@ -42,11 +44,13 @@ vulnerability page) and keeps its own label.
    - Given three vulnerabilities fixed in 2.15.0, 2.16.0 and 2.17.1
    - Then the advice is 2.17.1 and it is complete
 3. **Two assets, one vulnerability** (R2): it counts once
-4. **Nothing usable** (R3, R6): an installed version that cannot be ordered, a fix
+4. **Two newer lines** (R3, R5): installed 1.2.0, one fixed in 2.0.1, one in
+   3.0.0. The advice is 3.0.0, fixes 1 of 2, and 1 is fixed only in another version
+5. **Nothing usable** (R3, R6): an installed version that cannot be ordered, a fix
    given as text, or only older fixes give no version and the right group
-5. **Does not count** (R7): a closed finding, a licence finding, a held
+6. **Does not count** (R7): a closed finding, a licence finding, a held
    finding, a finding on an out-of-scope asset
-6. **Not visible** (R8): another organization's finding, a finding on an asset
+7. **Not visible** (R8): another organization's finding, a finding on an asset
    outside the caller's scope, and a finding the caller may not open change nothing
 
 ## Permissions and isolation
@@ -74,7 +78,8 @@ vulnerability page) and keeps its own label.
 `complete_breaking`, `complete_fixes`. `version` can now be empty.
 
 Wording: "fixes all 3 open vulnerabilities", "fixes 1 of 3 open
-vulnerabilities", "3.0.0 fixes 2 of 3", "1 has no known fix", "Fix published,
+vulnerabilities", "3.0.0 fixes 2 of 3", "2 are fixed only in another version",
+"1 has no known fix", "Fix published,
 version cannot be compared", "Known fixes are all older than the installed
 version".
 
@@ -89,4 +94,4 @@ version".
 |---|---|
 | R1, R3, R4, R5, R6 | `pkg/domain/vulnerability` `TestAdvisePackageFix` |
 | R2, R6, R7, R8 | `internal/infra/postgres` `TestListVersions_UpgradeAdvice` |
-| Wording | `web/src/features/components/components/__tests__/upgrade-advice.test.tsx` |
+| R3, R5 on the page, wording | `web/src/features/components/components/__tests__/upgrade-advice.test.tsx` |

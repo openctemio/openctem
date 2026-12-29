@@ -42,6 +42,34 @@ describe('UpgradeAdvice', () => {
     expect(screen.queryByText(/fixes all/)).toBeNull()
   })
 
+  it('says why the others stay when no higher version fixes more', () => {
+    const stuck = advice({ version: '3.0.0', breaking: true, other_version: 2 })
+    const { unmount } = render(<UpgradeAdvice advice={stuck} />)
+    expect(screen.getByText('fixes 1 of 3 open vulnerabilities')).toBeInTheDocument()
+    expect(screen.getByText('2 are fixed only in another version')).toBeInTheDocument()
+    unmount()
+    render(<UpgradeAdvice advice={stuck} />, 'vi')
+    expect(screen.getByText('2 lỗ hổng chỉ được sửa ở phiên bản khác')).toBeInTheDocument()
+  })
+
+  // Nothing that stays open may be left without a reason on the page.
+  const groups = ['other_version', 'no_known_fix', 'not_comparable', 'only_older'] as const
+  it.each(groups.flatMap((g) => [1, 2].flatMap((n) => [[g, n] as const])))(
+    'has a line for the group %s with %i',
+    (group, n) => {
+      for (const locale of ['en', 'vi'] as const) {
+        const { container, unmount } = render(
+          <UpgradeAdvice advice={advice({ open: 1 + n, [group]: n })} />,
+          locale
+        )
+        const lines = [...container.querySelectorAll('p')].map((p) => p.textContent ?? '')
+        expect(lines, `${locale} ${group}`).toHaveLength(1)
+        expect(lines[0]).toMatch(new RegExp(`(^|\\D)${n}(\\D|$)`))
+        unmount()
+      }
+    }
+  )
+
   it('says "all" only when the server says complete', () => {
     render(<UpgradeAdvice advice={advice({ complete: true, fixes: 3 })} />)
     expect(screen.getByText('fixes all 3 open vulnerabilities')).toBeInTheDocument()

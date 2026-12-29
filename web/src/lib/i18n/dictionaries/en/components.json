@@ -306,6 +306,7 @@
   "components.upgrade.noFixOne": "1 has no known fix",
   "components.upgrade.notComparable": "Fix published, version cannot be compared: {count}",
   "components.upgrade.onlyOlder": "Known fixes are all older than the installed version: {count}",
+  "components.upgrade.otherVersion": "{count, plural, one {# is} other {# are}} fixed only in another version",
   "components.usages.allVersions": "Show all versions",
   "components.usages.depth": "depth {depth}",
   "components.usages.empty": "Not used on any asset you can see",

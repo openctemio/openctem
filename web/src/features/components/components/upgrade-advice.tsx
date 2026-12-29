@@ -49,6 +49,15 @@ export function UpgradeAdvice({ advice }: { advice?: Advice }) {
         count: open,
       })
     )
+  } else if (advice.other_version > 0) {
+    // No higher version to name: say why these stay open.
+    rest.push(
+      t(
+        'components.upgrade.otherVersion',
+        '{count, plural, one {# is} other {# are}} fixed only in another version',
+        { count: advice.other_version }
+      )
+    )
   }
   if (advice.no_known_fix === 1) {
     rest.push(t('components.upgrade.noFixOne', '1 has no known fix'))
