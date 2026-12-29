@@ -312,6 +312,7 @@
   "mcp.consent.device.warningTitle": "Did you start this sign-in yourself?",
   "mcp.consent.device.when": "Asked at",
   "mcp.consent.device.yourAddress": "Your address",
+  "mcp.consent.documentCopy": "This server could not read the publisher's page. It used the description from {date}.",
   "mcp.consent.failed": "Could not complete the request.",
   "mcp.consent.fullData": "Allow access to all organization data",
   "mcp.consent.fullDataDesc": "Without this, it sees only the assets your own groups give you. With it, it sees every asset and finding in this organization, as an administrator does. You will be asked to confirm your identity. It stops seeing everything as soon as your role loses this access, and the connection ends sooner than usual (7 days).",

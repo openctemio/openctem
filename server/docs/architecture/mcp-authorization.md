@@ -161,14 +161,30 @@ final redirect address back when the client offers that.
 
 - **Client ID Metadata Document**: a `client_id` that is an `https` URL with
   a path (no user info, query, fragment or dot segments). The document is
-  fetched through `pkg/httpsec` (special-use addresses refused before the
-  lookup and again at connection time), without following redirects, 5 KB
+  fetched through `pkg/httpsec` (special names, and names with a private or
+  special answer, refused before a connection or a proxy is asked), without
+  following redirects, 5 KB
   and 5 seconds at most, cached for `max-age` bounded to 5 minutes..24 hours
   (default 1 hour), errors never cached. It must repeat the URL as
   `client_id`, name the client, list 1..20 redirect URIs (`https`, or `http`
   on loopback) and be a public client (no secret, `token_endpoint_auth_method`
   absent or `none`). The name is cleaned of control and bidirectional
   characters. The stored copy is in `mcp_oauth_clients`. A fetched document is stored there only when a signed-in person approves the consent (migration `mcp_oauth_pending_client`); until then it is kept on the authorization request (`pending_client`).
+- **A publisher this server cannot read** ([spec](../specs/mcp-inside-a-network.md)):
+  an installation inside a network connects well-known applications with a copy
+  of their document. The published document always comes first. Only when nothing
+  of the publisher comes through (no address, no connection, a time-out, a
+  certificate that does not verify, 401, 403, 407, 408, 429, 5xx, a redirect, a
+  page that is not a JSON object) the more recent of two copies serves: the
+  stored one, at most 90 days after this server read it, or the one shipped in
+  `internal/app/mcpoauth/documents/`. 404, 410 and a document that fails the
+  checks are final. A name that leads to a private address uses the shipped copy
+  only. With a copy a person waits 2 seconds at most, and the publisher is asked
+  again after 5 minutes. A copy approves nothing: the publisher's approval, the
+  policy, the blocked mark and the return address are checked as always. The
+  consent page names the day of the copy, the audit entry `mcp_grant.authorized`
+  has `document` (`published`, `stored`, `shipped`), and a document read later is
+  never replaced by a copy.
 - **Organization clients** (`octc_…`): an owner or administrator registers
   them under Settings, Outside AI apps (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,

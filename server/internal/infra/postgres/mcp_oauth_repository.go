@@ -58,10 +58,10 @@ func (r *MCPOAuthRepository) UpsertClient(ctx context.Context, c *mcpoauth.Clien
 		INSERT INTO mcp_oauth_clients AS c (client_id, kind, tenant_id, name, redirect_uris, metadata_fetched_at, metadata_expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (client_id) DO UPDATE SET
-			name = EXCLUDED.name,
-			redirect_uris = EXCLUDED.redirect_uris,
-			metadata_fetched_at = EXCLUDED.metadata_fetched_at,
-			metadata_expires_at = EXCLUDED.metadata_expires_at,
+			name = CASE WHEN c.metadata_fetched_at > EXCLUDED.metadata_fetched_at THEN c.name ELSE EXCLUDED.name END,
+			redirect_uris = CASE WHEN c.metadata_fetched_at > EXCLUDED.metadata_fetched_at THEN c.redirect_uris ELSE EXCLUDED.redirect_uris END,
+			metadata_expires_at = CASE WHEN c.metadata_fetched_at > EXCLUDED.metadata_fetched_at THEN c.metadata_expires_at ELSE EXCLUDED.metadata_expires_at END,
+			metadata_fetched_at = GREATEST(c.metadata_fetched_at, EXCLUDED.metadata_fetched_at),
 			updated_at = now()
 		WHERE c.kind = EXCLUDED.kind
 		RETURNING ` + mcpClientColumns
@@ -100,6 +100,9 @@ type pendingClient struct {
 	RedirectURIs []string   `json:"redirect_uris"`
 	FetchedAt    *time.Time `json:"fetched_at,omitempty"`
 	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	// Source is where the document came from; absent in requests written
+	// before it was recorded.
+	Source string `json:"source,omitempty"`
 }
 
 // CreateRequest implements mcpoauth.Repository. A pending client is not
@@ -116,7 +119,7 @@ func (r *MCPOAuthRepository) CreateRequest(ctx context.Context, req *mcpoauth.Au
 	if req.ClientPending {
 		b, err := json.Marshal(pendingClient{
 			ClientID: req.Client.ClientID, Name: req.Client.Name, RedirectURIs: req.Client.RedirectURIs,
-			FetchedAt: req.Client.FetchedAt, ExpiresAt: req.Client.ExpiresAt,
+			FetchedAt: req.Client.FetchedAt, ExpiresAt: req.Client.ExpiresAt, Source: string(req.Document),
 		})
 		if err != nil {
 			return fmt.Errorf("encode pending mcp client: %w", err)
@@ -192,6 +195,10 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 		req.Client.ExpiresAt = timePtr(cexpires)
 		req.Client.BlockedAt = timePtr(cblocked)
 		req.Client.CreatedAt = ccreated.Time
+		if req.Client.Kind == mcpoauth.ClientKindMetadataDocument {
+			// A request that carries no document used the fresh stored one.
+			req.Document = mcpoauth.DocumentPublished
+		}
 	}
 	if len(pending) > 0 {
 		// The document fetched for this request is what the redirect URI was
@@ -201,6 +208,7 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 			return nil, fmt.Errorf("decode pending mcp client: %w", err)
 		}
 		req.ClientPending = true
+		req.Document = mcpoauth.DocumentSource(p.Source)
 		req.Client.ClientID = p.ClientID
 		req.Client.Name = p.Name
 		req.Client.RedirectURIs = p.RedirectURIs
