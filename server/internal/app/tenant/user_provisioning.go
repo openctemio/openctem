@@ -78,6 +78,9 @@ type UserProvisioningService struct {
 	// classifier refuses creating accounts for people outside the
 	// organization (they join by invitation, RFC-058).
 	classifier *AddressClassifier
+	// holdRecovery checks the approval of an owner recovery soon after a block
+	// (SetOwnerRecoveryApprovals).
+	holdRecovery HoldOwnerRecoveryFunc
 }
 
 // SetAddressClassifier wires external-member classification.

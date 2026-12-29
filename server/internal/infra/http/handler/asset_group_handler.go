@@ -281,6 +281,9 @@ func (h *AssetGroupHandler) handleServiceError(w http.ResponseWriter, err error)
 		return
 	}
 	switch {
+	case errors.Is(err, asset.ErrGroupUnitForbidden):
+		// Only for a unit the caller sees, so the reason tells nothing new.
+		apierror.Forbidden("The business unit of an asset group can be changed only by a person who may change priority rules").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
 		apierror.SafeForbidden(err).WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
@@ -445,6 +448,8 @@ func (h *AssetGroupHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Tags:         req.Tags,
 		AssetIDs:     req.AssetIDs,
 		Rule:         req.Rule,
+
+		CanChangeContext: canChangeBusinessContext(r),
 	}
 
 	group, err := h.service.CreateAssetGroup(r.Context(), input)
@@ -507,6 +512,8 @@ func (h *AssetGroupHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Owner:        req.Owner,
 		OwnerEmail:   req.OwnerEmail,
 		Tags:         req.Tags,
+
+		CanChangeContext: canChangeBusinessContext(r),
 	}
 
 	group, change, err := h.service.UpdateAssetGroupWithBefore(r.Context(), middleware.MustGetTenantID(r.Context()), id, input)
@@ -566,7 +573,7 @@ func (h *AssetGroupHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name, err := h.service.DeleteAssetGroup(r.Context(), middleware.MustGetTenantID(r.Context()), id)
+	name, err := h.service.DeleteAssetGroup(r.Context(), middleware.MustGetTenantID(r.Context()), id, canChangeBusinessContext(r))
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -927,7 +934,7 @@ func (h *AssetGroupHandler) BulkDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res := h.service.BulkDeleteAssetGroups(r.Context(), middleware.MustGetTenantID(r.Context()), req.GroupIDs)
+	res := h.service.BulkDeleteAssetGroups(r.Context(), middleware.MustGetTenantID(r.Context()), req.GroupIDs, canChangeBusinessContext(r))
 	for _, g := range res.Deleted {
 		h.recordDeleted(r, h.logger, auditdom.ActionAssetGroupDeleted, auditdom.ResourceTypeAssetGroup,
 			g.ID, g.Name, "Asset group deleted (bulk)")

@@ -23,6 +23,7 @@ import {
   type UseActivityPanelOptions,
 } from '../hooks/use-activity-panel'
 import { ActivityPanel, type ActivityPanelProps } from './activity-panel'
+import { useTranslation } from '@/context/i18n-provider'
 import { ActivityTrigger } from './activity-trigger'
 
 export interface EntityActivityProps extends Omit<
@@ -61,6 +62,7 @@ export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityPro
     },
     ref
   ) {
+    const { t } = useTranslation()
     const user = useDisplayUser()
     const viewer = useMemo(
       () => (user ? { id: user.id, name: user.name || user.email } : undefined),
@@ -88,7 +90,11 @@ export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityPro
           onOpen={openPanel}
           shortcut={shortcut && !!panel.composer}
           panelOpen={open}
-          emptyText={panel.composer ? 'Nothing yet. Open to comment.' : 'Nothing yet.'}
+          emptyText={
+            panel.composer
+              ? t('activity.trigger.emptyComment', 'Nothing yet. Open to comment.')
+              : undefined
+          }
           className={triggerClassName}
           variant={triggerVariant}
           headline={triggerHeadline}

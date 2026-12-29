@@ -20,12 +20,12 @@ var readsFindings = regexp.MustCompile(`(?is)\b(from|join)\s+findings\b`)
 // pentest campaign visibility) in one call.
 // aiAnswerVisibleCond is findingVisibleCond and more: what an AI wrote is hidden
 // from a campaign's client too.
-var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingViewerCond": true, "aiAnswerVisibleCond": true}
+var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingVisibleSetCond": true, "findingViewerCond": true, "aiAnswerVisibleCond": true}
 
 // scopeHelpers and pentestHelpers are the older per-rule helpers; a read
 // that uses one of each applies both rules too.
 var scopeHelpers = map[string]bool{
-	"dataScopeCond": true, "dataScopeCondAt": true, "ScopeSQL": true, "AssigneeScopeSQL": true,
+	"dataScopeCond": true, "dataScopeCondAt": true, "ScopeSQL": true, "AssigneeScopeSQL": true, "AssigneeScopeSetSQL": true,
 	"TaskViewScopeSQL": true, "taskViewScopeCond": true, "dashboardScope": true, "inScopeAsset": true,
 	"actionScope": true, "findingVisibilityWhere": true, "pairInScopeCond": true,
 }
@@ -513,6 +513,8 @@ var findingReadsReviewed = map[string]string{
 	"IngestReceiptRepository.ActionCountsBySeverity":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"IngestReceiptRepository.FindingSightings":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"IngestReceiptRepository.ListActions":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"KEVEscalator.countUnmarked":                               "system: how many findings the known-exploited job left unmarked, one number over the organizations that failed, for the operator's log; no person reads it in the product",
+	"KEVEscalator.pending":                                     "writer/system: the ids the known-exploited job marks next, tenant by tenant; no person reads the result",
 	"LicensePolicyRepository.LicenseFindings":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"LifecycleSubStatusRepository.CountFindings":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"LimitsRepository.Usage":                                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
