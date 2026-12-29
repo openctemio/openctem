@@ -98,7 +98,7 @@ type changeRow struct {
 
 func (g *changeHarness) rows(org string) []changeRow {
 	g.t.Helper()
-	rows, err := g.db.Query(`SELECT action, COALESCE(actor_email, ''), result, severity, COALESCE(resource_id::text, ''), COALESCE(resource_name, ''),
+	rows, err := g.db.QueryContext(g.t.Context(), `SELECT action, COALESCE(actor_email, ''), result, severity, COALESCE(resource_id::text, ''), COALESCE(resource_name, ''),
 			COALESCE(message, ''), COALESCE(changes::text, ''), row_to_json(a)::text
 		FROM audit_logs a WHERE tenant_id = $1 AND action IN ('platform.setting_changed', 'tenant.idle_policy_changed') ORDER BY logged_at, id`, org)
 	if err != nil {
@@ -200,7 +200,7 @@ func TestPlatformChange_WrittenToOrganizationLog_DB(t *testing.T) {
 		t.Errorf("platform log: %v %s", found, row)
 	}
 	var named int
-	if err := g.db.QueryRow(`SELECT count(*) FROM admin_audit_logs WHERE resource_id = $1 AND admin_email IN ($2, $3)`,
+	if err := g.db.QueryRowContext(g.t.Context(), `SELECT count(*) FROM admin_audit_logs WHERE resource_id = $1 AND admin_email IN ($2, $3)`,
 		org, g.ops.a.Email(), g.sup.a.Email()).Scan(&named); err != nil || named < 9 {
 		t.Errorf("the platform log names the administrator in %d entries, %v", named, err)
 	}
@@ -276,7 +276,7 @@ func TestPlatformChange_NoRecordNoChange_DB(t *testing.T) {
 	}
 	var value, denies, budgets int
 	var shared, approval *string
-	if err := g.db.QueryRow(`SELECT (SELECT value FROM tenant_limits WHERE tenant_id = t.id AND limit_key = 'assets'),
+	if err := g.db.QueryRowContext(g.t.Context(), `SELECT (SELECT value FROM tenant_limits WHERE tenant_id = t.id AND limit_key = 'assets'),
 			(SELECT count(*) FROM tenant_feature_denies WHERE tenant_id = t.id AND feature = 'reports'),
 			(SELECT count(*) FROM tenant_feature_denies WHERE tenant_id = t.id AND feature = 'pentest'),
 			t.shared_sensors_access, t.scan_approval_policy
@@ -374,7 +374,7 @@ func TestPlatformActor_LeavesOutTheAddress_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ip, browser *string
-	if err := g.db.QueryRow(`SELECT actor_ip::text, actor_agent FROM audit_logs WHERE tenant_id = $1 AND action = 'tenant.suspended'`, org).Scan(&ip, &browser); err != nil {
+	if err := g.db.QueryRowContext(g.t.Context(), `SELECT actor_ip::text, actor_agent FROM audit_logs WHERE tenant_id = $1 AND action = 'tenant.suspended'`, org).Scan(&ip, &browser); err != nil {
 		t.Fatal(err)
 	}
 	if ip != nil && *ip != "" || browser != nil && *browser != "" {
