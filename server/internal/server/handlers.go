@@ -2723,11 +2723,18 @@ func (l ciImageLinker) CreateBatch(ctx context.Context, s []*relationshipdom.Sug
 // findingAccessGuard is the by-id route guard's asserter: assets through the
 // data scope, findings through the finding service, which authorizes a
 // pentest finding by campaign membership (it usually has no inventory
-// asset) and any other finding by the data scope.
+// asset) and any other finding by the data scope. The campaign question the
+// guard asks first is the enforcer's own (embedded).
 type findingAccessGuard struct {
 	middleware.DataScopeAsserter
 	findings *finding.VulnerabilityService
 }
+
+var (
+	_ middleware.DataScopeAsserter    = findingAccessGuard{}
+	_ middleware.TaskWorkAsserter     = findingAccessGuard{}
+	_ middleware.RequestMemoInstaller = findingAccessGuard{}
+)
 
 func (g findingAccessGuard) AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error {
 	return g.findings.AssertFindingAccess(ctx, tenantID, findingID)
