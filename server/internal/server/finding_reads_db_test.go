@@ -19,10 +19,13 @@ import (
 
 const xoMemberRoleID = "00000000-0000-0000-0000-000000000003"
 
+// findingReadRig is the stack with a pentest campaign, and people to read as.
+type findingReadRig struct{ *mcpPermRig }
+
 // findingReadRoutes are the GET routes under a finding's id, taken from the
 // router so that a route added later is covered. The ids below a finding are
 // ids nobody has.
-func (r *mcpPermRig) findingReadRoutes() []string {
+func (r *findingReadRig) findingReadRoutes() []string {
 	r.t.Helper()
 	router, ok := r.srv.Config.Handler.(chi.Routes)
 	if !ok {
@@ -59,7 +62,7 @@ func (r *mcpPermRig) findingReadRoutes() []string {
 }
 
 // person is a member of organization A with the Member role and a token.
-func (r *mcpPermRig) person() (shared.ID, string) {
+func (r *findingReadRig) person() (shared.ID, string) {
 	r.t.Helper()
 	id := shared.NewID()
 	r.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'p')`, id.String(), id.String()+"@xo.test")
@@ -70,22 +73,22 @@ func (r *mcpPermRig) person() (shared.ID, string) {
 	return id, r.tokenOf(id)
 }
 
-func (r *mcpPermRig) tokenOf(id shared.ID) string {
+func (r *findingReadRig) tokenOf(id shared.ID) string {
 	r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, id.String(), r.tenantA.String(), xoMemberRoleID)
 	return r.mintAs("member", id, r.tenantA, r.slugA, r.seedSession(id))
 }
 
-func (r *mcpPermRig) sees(user shared.ID, asset string) {
+func (r *findingReadRig) sees(user shared.ID, asset string) {
 	r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
 		user.String(), r.tenantA.String(), asset)
 }
 
-func (r *mcpPermRig) read(token, route, finding string) (int, string) {
+func (r *findingReadRig) read(token, route, finding string) (int, string) {
 	return r.call(token, http.MethodGet, strings.Replace(route, "@finding", finding, 1), nil)
 }
 
 func TestFindingReads_AskOneRule_DB(t *testing.T) {
-	r := newMCPPermRig(t)
+	r := &findingReadRig{newMCPPermRig(t)}
 	draft := r.uid()
 	r.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, description, severity, status, fingerprint, pentest_campaign_id)
 		VALUES ($1::uuid, $2, $3, 'pentest', 'manual', 'pentest-title', 'pentest-title', 'pentest-description', 'critical', 'draft', $1::text, $4)`,
