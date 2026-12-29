@@ -943,12 +943,13 @@ func (r *FindingApprovalRepository) ClaimUnnotifiedVEXRequests(ctx context.Conte
 		limit = 2000
 	}
 	rows, err := r.db.WriteRows(ctx, `
-		UPDATE finding_status_approvals a SET approvers_notified_at = now()
-		WHERE a.id IN (
+		WITH due AS MATERIALIZED (
 			SELECT id FROM finding_status_approvals
 			WHERE status = 'pending' AND requested_by_actor = $2 AND approvers_notified_at IS NULL
 			ORDER BY created_at LIMIT $1
 			FOR UPDATE SKIP LOCKED)
+		UPDATE finding_status_approvals a SET approvers_notified_at = now()
+		WHERE a.id IN (SELECT id FROM due)
 		RETURNING a.tenant_id::text, a.finding_id::text`, limit, vulnerability.ApprovalActorVEX)
 	if err != nil {
 		return nil, fmt.Errorf("claim vex requests to notify: %w", err)

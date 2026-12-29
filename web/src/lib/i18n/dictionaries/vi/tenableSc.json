@@ -190,6 +190,7 @@
   "tenableSc.view.description": "Lấy dữ liệu từ Tenable.sc và khởi chạy các lượt quét của nó qua một trong các sensor của bạn",
   "tenableSc.view.emptyDescription": "Cấu hình bộ kết nối trên một sensor của bạn rồi kết nối tại đây. Khóa API Tenable.sc chỉ nằm trên sensor.",
   "tenableSc.view.emptyTitle": "Chưa có bộ kết nối Tenable.sc",
+  "tenableSc.view.errorTitle": "các bộ kết nối",
   "tenableSc.view.importNessus": "Nhập tệp .nessus",
   "tenableSc.view.pausedTitle": "Tích hợp Tenable đang tạm dừng",
   "tenableSc.view.title": "Trình quét lỗ hổng"

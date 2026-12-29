@@ -249,6 +249,9 @@ func (r *TenantRepository) deleteOnce(ctx context.Context, id shared.ID) error {
 		return fmt.Errorf("failed to delete tenant priority audit: %w", err)
 	}
 
+	if err := endOrganizationSignIns(ctx, tx, id.String()); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, id.String())
 	if err != nil {
 		return fmt.Errorf("failed to delete tenant: %w", err)

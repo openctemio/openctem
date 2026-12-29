@@ -185,8 +185,9 @@ export function CapabilitiesSection() {
   const canDeleteCapability = useCanMutate('DELETE /api/v1/capabilities/{id}')
 
   // Stats
-  const platformCount = capabilitiesData?.items?.filter((c) => c.is_builtin).length || 0
-  const customCount = capabilitiesData?.items?.filter((c) => !c.is_builtin).length || 0
+  // Not known until the read answers: null draws no number, 0 would be a claim.
+  const platformCount = capabilitiesData?.items?.filter((c) => c.is_builtin).length ?? null
+  const customCount = capabilitiesData?.items?.filter((c) => !c.is_builtin).length ?? null
 
   // Check if selected capability has usage
   const selectedHasUsage =

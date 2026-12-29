@@ -114,6 +114,18 @@ func (h *LocalAuthHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) {
 // MFAEnrollmentStartRequest starts enrollment from a login enrollment challenge.
 type MFAEnrollmentStartRequest struct {
 	MFAToken string `json:"mfa_token" validate:"required,max=128"`
+	// SetupToken is the one an earlier start answered to the same browser.
+	// With it the same secret is returned (within 15 minutes) instead of a
+	// new one.
+	SetupToken string `json:"setup_token,omitempty" validate:"max=128"`
+}
+
+// MFAEnrollmentStartResponse is MFASetupResponse for a sign-in, which the web
+// server calls: it keeps setup_token in an HttpOnly cookie of the browser that
+// is shown the secret, and never hands it to the page.
+type MFAEnrollmentStartResponse struct {
+	MFASetupResponse
+	SetupToken string `json:"setup_token"`
 }
 
 // MFASetupResponse carries a new authenticator secret. The client renders
@@ -125,12 +137,12 @@ type MFASetupResponse struct {
 
 // StartMFAEnrollment issues a secret to a user whose organization requires 2FA.
 // @Summary      Start required 2FA enrollment
-// @Description  For a login that returned mfa_purpose=enroll: returns a new TOTP secret to add to an authenticator app.
+// @Description  For a login that returned mfa_purpose=enroll: returns a TOTP secret to add to an authenticator app. A new one, or the same one again for a caller that sends the setup_token of an earlier start within 15 minutes.
 // @Tags         Authentication
 // @Accept       json
 // @Produce      json
 // @Param        request  body      MFAEnrollmentStartRequest  true  "Challenge token"
-// @Success      200  {object}  MFASetupResponse
+// @Success      200  {object}  MFAEnrollmentStartResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Router       /auth/mfa/enroll/start [post]
@@ -144,12 +156,15 @@ func (h *LocalAuthHandler) StartMFAEnrollment(w http.ResponseWriter, r *http.Req
 		apierror.ValidationFailed("Validation failed", err).WriteJSON(w)
 		return
 	}
-	setup, err := h.authService.BeginMFAEnrollmentFromChallenge(r.Context(), req.MFAToken)
+	setup, err := h.authService.BeginMFAEnrollmentFromChallenge(r.Context(), req.MFAToken, req.SetupToken)
 	if err != nil {
 		h.handleAuthError(w, err)
 		return
 	}
-	writeNoStoreJSON(w, http.StatusOK, MFASetupResponse{Secret: setup.Secret, OTPAuthURI: setup.OTPAuthURI})
+	writeNoStoreJSON(w, http.StatusOK, MFAEnrollmentStartResponse{
+		MFASetupResponse: MFASetupResponse{Secret: setup.Secret, OTPAuthURI: setup.OTPAuthURI},
+		SetupToken:       setup.SetupToken,
+	})
 }
 
 // MFAEnrollmentConfirmRequest confirms a required enrollment with a code.
@@ -245,7 +260,7 @@ func (h *LocalAuthHandler) GetMFAStatus(w http.ResponseWriter, r *http.Request) 
 
 // SetupMFA starts (or restarts) enrollment for the signed-in user.
 // @Summary      Start 2FA setup
-// @Description  Generates a new TOTP secret. Nothing changes until it is confirmed with POST /users/me/2fa/enable.
+// @Description  Returns a TOTP secret: a new one, or the same one again in the browser that started within the last 15 minutes (HttpOnly cookie). Nothing changes until it is confirmed with POST /users/me/2fa/enable.
 // @Tags         Users
 // @Produce      json
 // @Security     BearerAuth
@@ -259,11 +274,12 @@ func (h *LocalAuthHandler) SetupMFA(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("User not authenticated").WriteJSON(w)
 		return
 	}
-	setup, err := h.authService.BeginMFASetup(r.Context(), userID)
+	setup, err := h.authService.BeginMFASetup(r.Context(), userID, setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure))
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
 	}
+	setSetupTokenCookie(w, mfaSetupCookie, setup.SetupToken, auth.MFASetupTokenTTL, h.cookieConfig.Secure)
 	writeNoStoreJSON(w, http.StatusOK, MFASetupResponse{Secret: setup.Secret, OTPAuthURI: setup.OTPAuthURI})
 }
 
@@ -299,6 +315,7 @@ func (h *LocalAuthHandler) EnableMFA(w http.ResponseWriter, r *http.Request) {
 		h.handleSelfServiceMFAError(w, err)
 		return
 	}
+	setSetupTokenCookie(w, mfaSetupCookie, "", 0, h.cookieConfig.Secure)
 	writeNoStoreJSON(w, http.StatusOK, MFARecoveryCodesResponse{RecoveryCodes: codes})
 }
 
@@ -386,11 +403,12 @@ func (h *LocalAuthHandler) ReplaceMFA(w http.ResponseWriter, r *http.Request) {
 		apierror.ValidationFailed("Validation failed", err).WriteJSON(w)
 		return
 	}
-	setup, err := h.authService.BeginMFAReplacement(r.Context(), userID, req.Password, req.Code)
+	setup, err := h.authService.BeginMFAReplacement(r.Context(), userID, req.Password, req.Code, setupTokenFromCookie(r, mfaSetupCookie, h.cookieConfig.Secure))
 	if err != nil {
 		h.handleSelfServiceMFAError(w, err)
 		return
 	}
+	setSetupTokenCookie(w, mfaSetupCookie, setup.SetupToken, auth.MFASetupTokenTTL, h.cookieConfig.Secure)
 	writeNoStoreJSON(w, http.StatusOK, MFASetupResponse{Secret: setup.Secret, OTPAuthURI: setup.OTPAuthURI})
 }
 
@@ -425,6 +443,7 @@ func (h *LocalAuthHandler) ConfirmReplaceMFA(w http.ResponseWriter, r *http.Requ
 		h.handleSelfServiceMFAError(w, err)
 		return
 	}
+	setSetupTokenCookie(w, mfaSetupCookie, "", 0, h.cookieConfig.Secure)
 	writeNoStoreJSON(w, http.StatusOK, MFAReplaceConfirmResponse{RecoveryCodes: codes, OtherSessionsEnded: true})
 }
 
@@ -469,7 +488,7 @@ func (h *LocalAuthHandler) RegenerateRecoveryCodes(w http.ResponseWriter, r *htt
 // keeps 401 for a wrong code (handleAuthError).
 func (h *LocalAuthHandler) handleSelfServiceMFAError(w http.ResponseWriter, err error) {
 	if errors.Is(err, auth.ErrMFACodeInvalid) {
-		apierror.BadRequest("Invalid verification code").WriteJSON(w)
+		apierror.New(http.StatusBadRequest, codeMFACodeInvalid, "Invalid verification code").WriteJSON(w)
 		return
 	}
 	var required *auth.MFARequiredError

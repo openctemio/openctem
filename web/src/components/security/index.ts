@@ -1,4 +1,4 @@
-export { TotpQrCode } from './totp-qr-code'
+export { AuthenticatorSetup, wrongSetupCodeText } from './authenticator-setup'
 export { RecoveryCodesPanel } from './recovery-codes-panel'
 export {
   ACCOUNT_RECOVERY_CODE,
@@ -16,4 +16,3 @@ export {
   type StepUpPasskeyOption,
   type StepUpProofInput,
 } from './step-up-dialog'
-export { SecretKey } from './secret-key'

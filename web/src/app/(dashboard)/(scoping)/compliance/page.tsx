@@ -312,6 +312,16 @@ export default function CompliancePage() {
   } = useFrameworks()
   const { data: apiStats, error: statsError, mutate: retryStats } = useComplianceStats()
 
+  // Both tabs start from the frameworks: without them neither has a list.
+  const frameworksFailed =
+    frameworksError && !frameworksData ? (
+      <ErrorState
+        title={t('scoping.compliance.frameworksErrorTitle', 'frameworks')}
+        error={frameworksError}
+        onRetry={() => void retryFrameworks()}
+      />
+    ) : null
+
   const frameworks = useMemo(() => frameworksData?.data ?? [], [frameworksData])
 
   // Selected framework for controls tab
@@ -748,12 +758,8 @@ export default function CompliancePage() {
                     <Skeleton key={i} className="h-48 rounded-xl" />
                   ))}
                 </div>
-              ) : frameworksError && !frameworksData ? (
-                <ErrorState
-                  title={t('scoping.compliance.frameworksErrorTitle', 'frameworks')}
-                  error={frameworksError}
-                  onRetry={() => void retryFrameworks()}
-                />
+              ) : frameworksFailed ? (
+                frameworksFailed
               ) : frameworks.length === 0 ? (
                 <EmptyState
                   icon={Shield}
@@ -780,12 +786,14 @@ export default function CompliancePage() {
             </TabsContent>
 
             <TabsContent value="controls">
-              {loadingControls || loadingAssessments ? (
+              {loadingFrameworks || loadingControls || loadingAssessments ? (
                 <div className="space-y-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <Skeleton key={i} className="h-12 w-full" />
                   ))}
                 </div>
+              ) : frameworksFailed && !activeFrameworkId ? (
+                frameworksFailed
               ) : controlRows.length === 0 && !listError ? (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center gap-2">{filterSelects}</div>

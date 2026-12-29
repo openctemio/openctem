@@ -37,6 +37,7 @@ import { useRouter } from 'next/navigation'
 
 import type { ActionMenuAction, ActionMenuEntry } from '@/components/ui/action-menu-model'
 import { Button } from '@/components/ui/button'
+import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
 import { safeHref } from '@/lib/safe-href'
 import { loadPart } from '@/lib/deployment-skew'
 
@@ -129,8 +130,10 @@ function SoleActionButton({
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (item.disabledReason) return
-    if (item.href) router.push(safeHref(item.href) ?? '/')
-    else item.onSelect?.()
+    if (item.href) {
+      const href = safeHref(item.href) ?? '/'
+      if (!heldByUnsavedChanges(href)) router.push(href)
+    } else item.onSelect?.()
   }
   if (!Icon)
     return (

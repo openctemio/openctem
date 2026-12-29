@@ -734,6 +734,7 @@ export default function CredentialsPage() {
         <ListCount
           total={total}
           loading={listLoading}
+          failed={!!(identityView ? identitiesError : listError) && 'said-below'}
           label={
             identityView
               ? t(

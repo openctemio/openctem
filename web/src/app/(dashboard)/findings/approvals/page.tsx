@@ -193,7 +193,7 @@ export default function ApprovalsPage() {
   } = useApprovals(list.page, list.perPage, lensStatus)
   // The page of group exceptions the other view lists (the same read as its
   // panel's, so one request), for that view's count in the title row.
-  const { data: groupsPage } = useApprovalBatches(
+  const { data: groupsPage, error: groupsError } = useApprovalBatches(
     list.page,
     list.perPage,
     lensStatus,
@@ -736,6 +736,9 @@ export default function ApprovalsPage() {
           <ListCount
             total={total}
             loading={view === 'groups' ? !groupsPage : isInitialLoading || noAccess}
+            failed={
+              (view === 'groups' ? !groupsPage && !!groupsError : !data && !!error) && 'said-below'
+            }
             label={
               view === 'groups'
                 ? t(

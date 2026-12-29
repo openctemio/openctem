@@ -54,6 +54,7 @@ const (
 	codeMFACodeInvalid          apierror.Code = "MFA_CODE_INVALID"
 	codeMFANotSupported         apierror.Code = "MFA_NOT_SUPPORTED"
 	codeMFAFederatedSession     apierror.Code = "MFA_FEDERATED_SESSION"
+	codeMFANoOwnSignIn          apierror.Code = "MFA_NO_OWN_SIGN_IN"
 	codeSSOBreakGlassNeedsMFA   apierror.Code = "SSO_BREAK_GLASS_NEEDS_MFA"
 	codeMFAAlreadyEnabled       apierror.Code = "MFA_ALREADY_ENABLED"
 	codeMFANotEnabled           apierror.Code = "MFA_NOT_ENABLED"
@@ -167,6 +168,7 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrMFANotSupported), http.StatusBadRequest, codeMFANotSupported, "Two-factor authentication for this account is managed by your identity provider.", ""},
 	{e(auth.ErrReauthRequired), http.StatusForbidden, apierror.CodeReauthRequired, "For your security, sign in again to set up two-factor authentication.", ""},
 	{e(auth.ErrMFAFederatedSession), http.StatusBadRequest, codeMFAFederatedSession, "This session was started through an identity provider; sign in with your password to set up two-factor authentication.", ""},
+	{e(auth.ErrMFANoOwnSignIn), http.StatusBadRequest, codeMFANoOwnSignIn, "This organization asks for two-factor authentication. Your identity provider did not confirm it, and your account has no password to set it up. Ask an administrator of the organization for help.", ""},
 	{e(auth.ErrMFAAlreadyEnabled), http.StatusConflict, codeMFAAlreadyEnabled, "Two-factor authentication is already enabled.", ""},
 	{e(auth.ErrMFANotEnabled), http.StatusBadRequest, codeMFANotEnabled, "Two-factor authentication is not enabled.", ""},
 	{e(auth.ErrMFANoPendingSetup), http.StatusBadRequest, codeMFANoPendingSetup, "Start two-factor setup first.", ""},

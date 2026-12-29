@@ -270,11 +270,47 @@ func (r *AssetGroupRepository) scanAssetGroup(row interface{ Scan(...any) error 
 	return g, nil
 }
 
+// unitLinkCond limits which unit "bu" the group's label may link to. A group
+// makes its assets members of its unit, and a member asset shows the unit to
+// everyone who may see that asset. A writer limited to some assets could
+// therefore open any unit by typing its name on a group of their own, so their
+// label links only a unit they already see. A hidden unit gives what an
+// unknown name gives: a label without a link. The condition is empty for an
+// unrestricted writer; its arguments are numbered from first.
+func unitLinkCond(g *assetgroup.AssetGroup, first int) (string, []any) {
+	scope := g.UnitLinkScope()
+	if !scope.Restricted() {
+		return "", nil
+	}
+	cond, args := filterspec.BusinessUnitVisibleSQL("bu.id", scope, first)
+	return " AND " + cond, args
+}
+
+// UnitVisible reports whether the unit the group is linked to is visible in
+// scope; true for a group without one.
+func (r *AssetGroupRepository) UnitVisible(ctx context.Context, tenantID, groupID shared.ID, scope *shared.DataScope) (bool, error) {
+	if !scope.Restricted() {
+		return true, nil
+	}
+	cond, condArgs := filterspec.BusinessUnitVisibleSQL("g.business_unit_id", scope, 3)
+	var ok bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM asset_groups g
+			WHERE g.id = $1 AND g.tenant_id = $2 AND (g.business_unit_id IS NULL OR `+cond+`))`,
+		append([]any{groupID.String(), tenantID.String()}, condArgs...)...).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("asset group unit visible: %w", err)
+	}
+	return ok, nil
+}
+
 // Create creates a new asset group.
 func (r *AssetGroupRepository) Create(ctx context.Context, g *assetgroup.AssetGroup) error {
 	// business_unit_id is resolved in-SQL from the free-text business_unit so
 	// the reconciled FK stays in sync with the string without a separate
-	// service round-trip. It resolves to NULL when the label matches no BU.
+	// service round-trip. It resolves to NULL when the label matches no BU, or
+	// none the writer may link (unitLinkCond).
+	linkable, linkArgs := unitLinkCond(g, 21)
 	query := `
 		INSERT INTO asset_groups (
 			id, tenant_id, name, description, environment, criticality,
@@ -285,12 +321,12 @@ func (r *AssetGroupRepository) Create(ctx context.Context, g *assetgroup.AssetGr
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7::text,
 			(SELECT bu.id FROM business_units bu
-			 WHERE bu.tenant_id = $2::uuid AND $7::text <> '' AND lower(bu.name) = lower($7::text)
+			 WHERE bu.tenant_id = $2::uuid AND $7::text <> '' AND lower(bu.name) = lower($7::text)` + linkable + `
 			 LIMIT 1),
 			$8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 	`
 
-	_, err := r.db.ExecContext(ctx, query,
+	args := append([]any{
 		g.ID().String(),
 		g.TenantID().String(),
 		g.Name(),
@@ -311,7 +347,8 @@ func (r *AssetGroupRepository) Create(ctx context.Context, g *assetgroup.AssetGr
 		g.RiskScore(),
 		g.CreatedAt(),
 		g.UpdatedAt(),
-	)
+	}, linkArgs...)
+	_, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return shared.ErrAlreadyExists
@@ -348,6 +385,13 @@ func (r *AssetGroupRepository) GetByTenantAndID(ctx context.Context, tenantID, i
 // Security: WHERE tenant_id = ? prevents IDOR — caller cannot mutate
 // another tenant's group even with a known UUID.
 func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g *assetgroup.AssetGroup) error {
+	linkable, linkArgs := unitLinkCond(g, 12)
+	// A writer limited to some assets who leaves the label as it is keeps the
+	// link, also one to a unit they do not see.
+	keepLink := sqlFalse
+	if linkable != "" {
+		keepLink = "lower(COALESCE(business_unit, '')) = lower(COALESCE($7::text, ''))"
+	}
 	query := `
 		UPDATE asset_groups SET
 			name = $3,
@@ -355,11 +399,11 @@ func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g
 			environment = $5,
 			criticality = $6,
 			business_unit = $7::text,
-			business_unit_id = (
+			business_unit_id = CASE WHEN ` + keepLink + ` THEN business_unit_id ELSE (
 				SELECT bu.id FROM business_units bu
-				WHERE bu.tenant_id = $2::uuid AND $7::text <> '' AND lower(bu.name) = lower($7::text)
+				WHERE bu.tenant_id = $2::uuid AND $7::text <> '' AND lower(bu.name) = lower($7::text)` + linkable + `
 				LIMIT 1
-			),
+			) END,
 			owner = $8,
 			owner_email = $9,
 			tags = $10,
@@ -367,7 +411,7 @@ func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g
 		WHERE id = $1 AND tenant_id = $2
 	`
 
-	result, err := r.db.ExecContext(ctx, query,
+	args := append([]any{
 		g.ID().String(),
 		tenantID.String(),
 		g.Name(),
@@ -379,7 +423,8 @@ func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g
 		nullString(g.OwnerEmail()),
 		pq.StringArray(g.Tags()),
 		g.UpdatedAt(),
-	)
+	}, linkArgs...)
+	result, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("update asset group: %w", err)
 	}

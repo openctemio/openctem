@@ -7,5 +7,5 @@
 - New permission `ai_work:take`. Every role that may start AI triage gets it.
 - New MCP tool `describe_agent`: an agent says what it can do. It gives the agent nothing by itself.
 - Upgrade note: this version cannot follow work an agent has already taken. Once a later version lets agents take work, do not run this version against that database again while an agent holds work, neither beside the new servers nor by going back.
-- Going back a version: finish or cancel open agent work first, the migration refuses it otherwise. Going back also forgets what a person chose under "Ask before each comment"; after the next upgrade they set it again.
+- Going back to v0.37.0: stop all open agent work first. Starting the older version does not check this for you: it leaves the work open, and its own AI check of those findings is refused until the work is stopped after the next upgrade. Undoing the database migrations while work is open stops partway: the newer migrations are already undone. Run `openctem-migrate up` with this version's migrations image, stop the work, and try again. Undoing them also forgets what a person chose under "Ask before each comment"; after the next upgrade they set it again.
 - Docs: server/docs/specs/agent-work.md, server/docs/architecture/mcp-server.md, server/docs/architecture/ai-analysis.md, server/docs/architecture/authorization-matrix.md

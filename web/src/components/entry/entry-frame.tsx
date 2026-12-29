@@ -39,7 +39,10 @@ export interface EntryFrameProps {
   /** The operator's terms and privacy links; a link shows only when set. */
   termsUrl?: string
   privacyUrl?: string
-  /** `wide` for a page that lists things (invitations, organizations hub). */
+  /**
+   * `wide` for a page that lists things (invitations, organizations hub). One
+   * page of a group asks for it with `data-entry-width="wide"` around itself.
+   */
   width?: 'card' | 'wide'
   className?: string
 }
@@ -82,7 +85,9 @@ export function EntryFrame({
         data-slot="entry-main"
         className={cn(
           'flex w-full flex-col gap-4',
-          width === 'wide' ? 'max-w-entry-wide' : 'max-w-entry'
+          width === 'wide'
+            ? 'max-w-entry-wide'
+            : 'max-w-entry has-[[data-entry-width=wide]]:max-w-entry-wide'
         )}
       >
         {children}

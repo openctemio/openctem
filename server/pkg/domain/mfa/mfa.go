@@ -37,10 +37,18 @@ const (
 	// PurposeEnroll: an organization the user belongs to requires 2FA and the
 	// user has not enrolled yet; the challenge only allows enrolling.
 	PurposeEnroll Purpose = "enroll"
+	// PurposeVerifySession: PurposeVerify for a person already signed in
+	// through an organization's identity provider (Challenge.SessionID). The
+	// new session keeps that provider's binding. It is a purpose of its own so
+	// that a server that does not know the binding refuses the challenge
+	// instead of opening a session without it. Clients see PurposeVerify.
+	PurposeVerifySession Purpose = "verify_session"
 )
 
 // IsValid reports whether p is a known purpose.
-func (p Purpose) IsValid() bool { return p == PurposeVerify || p == PurposeEnroll }
+func (p Purpose) IsValid() bool {
+	return p == PurposeVerify || p == PurposeEnroll || p == PurposeVerifySession
+}
 
 var (
 	// ErrFactorNotFound: the user has no second-factor row.
@@ -60,12 +68,20 @@ type Factor struct {
 	// PendingSecretEncrypted is a secret issued by a setup call that has not
 	// been confirmed with a code yet. It never authenticates anything.
 	PendingSecretEncrypted string
-	PendingCreatedAt       *time.Time
-	Enabled                bool
-	EnabledAt              *time.Time
+	// PendingCreatedAt is when the pending secret was last shown: when it was
+	// made, or when the same browser was shown it again.
+	PendingCreatedAt *time.Time
+	Enabled          bool
+	EnabledAt        *time.Time
 	// LastUsedStep is the newest RFC 6238 time step accepted for this user. A
 	// code whose step is not greater is a replay and is rejected.
 	LastUsedStep int64
+}
+
+// PendingWithin reports whether there is a pending secret last shown at most d
+// before now.
+func (f *Factor) PendingWithin(d time.Duration, now time.Time) bool {
+	return f.PendingSecretEncrypted != "" && f.PendingCreatedAt != nil && now.Sub(*f.PendingCreatedAt) <= d
 }
 
 // RecoveryCode is one stored (hashed) recovery code.
@@ -92,6 +108,8 @@ type Challenge struct {
 	ExpiresAt  time.Time
 	ConsumedAt *time.Time
 	CreatedAt  time.Time
+	// SessionID is the session the step continues (PurposeVerifySession only).
+	SessionID shared.ID
 }
 
 // Usable reports whether the challenge can still be presented at now.
@@ -108,6 +126,10 @@ type Repository interface {
 	// SavePendingSecret stores a not-yet-confirmed secret, creating the row if
 	// needed. It never touches an already enabled secret.
 	SavePendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) error
+	// RenewPendingSecret restarts the time of the pending secret when it is
+	// still secretEncrypted, in one statement. False: another start replaced
+	// it or a confirmation promoted it, and nothing changed.
+	RenewPendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) (bool, error)
 	// Activate promotes the pending secret to active, records step as the last
 	// used step and replaces all recovery codes with codeHashes, atomically.
 	// It returns false when there was no pending secret to promote (raced with

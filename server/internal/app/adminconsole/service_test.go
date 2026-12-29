@@ -145,6 +145,7 @@ func (f *fakeConsole) SaveCredentials(_ context.Context, c *admin.Credentials) e
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cp := *c
+	cp.UpdatedAt = time.Now()
 	f.creds[c.AdminID.String()] = &cp
 	return nil
 }
