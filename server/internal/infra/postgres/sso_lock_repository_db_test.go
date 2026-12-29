@@ -331,3 +331,70 @@ func TestLocked_OwnerMayStopRequiring(t *testing.T) {
 		t.Errorf("require again: %v, want ErrLocked", err)
 	}
 }
+
+// An older API instance does not know the lock: a sign-in it was finishing when the
+// connection was turned off still opens a session, without saying through which
+// connection. Such a session does not work on an updated instance, and unlocking
+// does not bring it back.
+func TestEmergencyOff_SessionOfAnOlderInstance(t *testing.T) {
+	ctx := context.Background()
+	f, other := newConnectionFixture(t, "off-older"), newConnectionFixture(t, "off-older-other")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	saml, err := f.saml.GetByTenant(ctx, f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := f.member(t, memberWays{directory: true})
+	other.join(t, person, memberWays{})
+	works := func(id shared.ID) bool {
+		t.Helper()
+		s, err := NewSessionRepository(f.db).GetByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.IsActive()
+	}
+
+	before := f.open(t, f.federated(t, person, ""))
+	if !works(before) {
+		t.Fatal("a session from before the upgrade must work while nothing is locked")
+	}
+	f.turnOff(t, ip.ID(), true)
+	late := f.open(t, f.federated(t, person, ""))
+	revived := f.open(t, f.federated(t, person, saml.ID().String()))
+	f.exec(t, `UPDATE sessions SET idp_connection_id = $1 WHERE id = $2`, ip.ID(), revived.String())
+	password, err := session.New(person, shared.NewID().String(), "", "", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := map[string]shared.ID{
+		"through the connection that is on": f.open(t, f.federated(t, person, saml.ID().String())),
+		"with a password":                   f.open(t, password),
+		"of another organization":           other.open(t, other.federated(t, person, "")),
+	}
+	for name, id := range map[string]shared.ID{"opened late": late, "revived": revived} {
+		if works(id) {
+			t.Errorf("%s: still works while locked", name)
+		}
+	}
+	for name, id := range kept {
+		if !works(id) {
+			t.Errorf("%s: ended", name)
+		}
+	}
+
+	if _, err := NewSSOLockRepository(&DB{DB: f.db}).Unlock(ctx, f.tenant); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]shared.ID{"opened late": late, "revived": revived} {
+		if works(id) || f.alive(t, id) != 0 {
+			t.Errorf("%s: works again after unlocking", name)
+		}
+	}
+	for name, id := range kept {
+		if n := f.alive(t, id); !works(id) || n != 2 {
+			t.Errorf("%s: %d of 2 still work after unlocking", name, n)
+		}
+	}
+}

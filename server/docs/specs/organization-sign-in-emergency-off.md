@@ -43,6 +43,11 @@ what it does to people, and nobody in the organization can undo it while it is l
 - **R11.** Asking again for a connection that is already off is not an error: it ends what is
   still open and can add the lock.
 
+- **R12.** While the organization is locked, a session of its sign-on works only when it names
+  a connection that is on. So a session that an API instance of an older version opened or
+  revived during an update ends at its next check by an updated one. Unlocking ends what is
+  left of them.
+
 ## Acceptance scenarios
 
 1. **A directory is taken over** (R1, R2, R3, R6)
@@ -93,8 +98,10 @@ what it does to people, and nobody in the organization can undo it while it is l
 - New table `tenant_sso_locks`: one row per locked organization, with reason, administrator and
   time. New column `sessions.idp_connection_id`, empty on existing sessions, which therefore
   end with any connection of their organization (R3).
-- An older server during a rolling update does not know the lock and writes no connection id:
-  finish the update before relying on the lock. Going back drops both; a lock is then lost,
+- An older server during a rolling update does not know the lock, so it can still let an owner
+  turn a connection on, and it writes no connection id on a session: finish the update before
+  relying on the lock. Its sessions do not outlive the update (R12); a member who signed in
+  through another connection there signs in again. Without the lock, R12 does not apply. Going back drops both; a lock is then lost,
   a connection that is off stays off.
 
 ## Interface
@@ -113,7 +120,8 @@ what it does to people, and nobody in the organization can undo it while it is l
 ## Out of scope
 
 - API keys and connected AI applications: they keep working, and the dialog says so.
-  Suspending the organization stops everything.
+  Suspending the organization stops everything. The dialog gives no number of those made in
+  sessions of the connection: neither records the session it was made in.
 - Ending the sessions of a connection that an owner turns off or removes.
 - The owners' own sign-in page, which shows the lock when it ships.
 
@@ -127,6 +135,7 @@ None.
 |---|---|
 | R1, R2, R3, R11 | `internal/infra/postgres`: `TestEmergencyOff_EndsItsSessionsOnly` |
 | R4 | `internal/infra/postgres`: `TestEmergencyOff_SignInInProgress` |
+| R12 | `internal/infra/postgres`: `TestEmergencyOff_SessionOfAnOlderInstance` |
 | R6, R7, R9 | `internal/infra/postgres`: `TestEmergencyOff_LockedRefusesOwner`, `TestEmergencyOff_LockedRefusesNewConnection` |
 | R7 | `internal/infra/postgres`: `TestLocked_OwnerMayStopRequiring` |
 | R5, R8, R10 | `internal/app/signinlock`: `TestTurnOff_*`, `TestUnlock_*` |
