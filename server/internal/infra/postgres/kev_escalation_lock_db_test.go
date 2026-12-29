@@ -41,17 +41,32 @@ func kevMarked(ctx context.Context, t *testing.T, fx *lockOrderFixture) (marked 
 }
 
 // kevRest is everything of the organization the mark must not change: its
-// findings without the mark and updated_at, its timeline and its notices.
-func kevRest(ctx context.Context, t *testing.T, fx *lockOrderFixture) (rest string) {
+// findings without the mark and what every write moves (updated_at,
+// row_version), its timeline and its notices. writes is how often its findings
+// were written in all.
+func kevRest(ctx context.Context, t *testing.T, fx *lockOrderFixture) (rest string, writes int) {
 	t.Helper()
 	if err := fx.seed.QueryRowContext(ctx, `SELECT concat_ws(' ',
-			(SELECT md5(string_agg((to_jsonb(f) - 'is_in_kev' - 'updated_at')::text, ',' ORDER BY f.id)) FROM findings f WHERE f.tenant_id = $1),
+			(SELECT md5(string_agg((to_jsonb(f) - 'is_in_kev' - 'updated_at' - 'row_version')::text, ',' ORDER BY f.id)) FROM findings f WHERE f.tenant_id = $1),
 			(SELECT count(*) FROM finding_activities WHERE tenant_id = $1),
 			(SELECT count(*) FROM notification_outbox WHERE tenant_id = $1),
-			(SELECT count(*) FROM threat_alert_queue WHERE tenant_id = $1))`, fx.tenant.String()).Scan(&rest); err != nil {
+			(SELECT count(*) FROM threat_alert_queue WHERE tenant_id = $1)),
+			(SELECT sum(row_version) FROM findings WHERE tenant_id = $1)`, fx.tenant.String()).Scan(&rest, &writes); err != nil {
 		t.Fatal(err)
 	}
-	return rest
+	return rest, writes
+}
+
+// checkOnlyMarked: n findings were written once each and nothing else changed.
+func checkOnlyMarked(ctx context.Context, t *testing.T, fx *lockOrderFixture, n int, before string, writes int) {
+	t.Helper()
+	after, now := kevRest(ctx, t, fx)
+	if after != before {
+		t.Errorf("the mark changed something else: %s, before %s", after, before)
+	}
+	if now-writes != n {
+		t.Errorf("%d writes for %d findings, want one each", now-writes, n)
+	}
 }
 
 // While the job waits for the first finding of the global order it holds no
@@ -81,12 +96,38 @@ func TestEscalateKEVFindings_LocksInTheGlobalOrder_DB(t *testing.T) {
 	}
 }
 
+// An import writes the same findings in the global order while the job runs:
+// it holds the first and goes on to the last. Neither is aborted and every
+// finding is marked.
+func TestEscalateKEVFindings_NextToAnImport_DB(t *testing.T) {
+	ctx := context.Background()
+	fx := kevFixture(ctx, t)
+	before, writes := kevRest(ctx, t, fx)
+	imp := fx.hold(ctx, t, fx.ids[2])
+	done := make(chan error, 1)
+	go func() { _, err := NewKEVEscalator(fx.path).EscalateKEVFindings(ctx); done <- err }()
+	fx.waitBlocked(ctx, t, fx.app)
+	if _, err := imp.ExecContext(ctx, `SELECT 1 FROM findings WHERE id = $1 FOR UPDATE`, fx.ids[0].String()); err != nil {
+		t.Fatalf("the import was aborted: %v", err)
+	}
+	if err := imp.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("the job gave up: %v", err)
+	}
+	if n := kevMarked(ctx, t, fx); n != 3 {
+		t.Errorf("%d findings marked, want 3", n)
+	}
+	checkOnlyMarked(ctx, t, fx, 3, before, writes)
+}
+
 // The job loses a deadlock to another writer, runs that batch again and marks
 // every finding, once, and changes nothing else.
 func TestEscalateKEVFindings_ConflictRunsAgain_DB(t *testing.T) {
 	ctx := context.Background()
 	fx := kevFixture(ctx, t)
-	before := kevRest(ctx, t, fx)
+	before, writes := kevRest(ctx, t, fx)
 	against := fx.hold(ctx, t, fx.ids[0]) // the last in the order
 	type outcome struct {
 		flagged int
@@ -113,9 +154,7 @@ func TestEscalateKEVFindings_ConflictRunsAgain_DB(t *testing.T) {
 	if n := kevMarked(ctx, t, fx); n != 3 || got.flagged != 3 {
 		t.Errorf("%d findings marked, %d reported, want 3 and 3", n, got.flagged)
 	}
-	if after := kevRest(ctx, t, fx); after != before {
-		t.Errorf("the mark changed something else: %s, before %s", after, before)
-	}
+	checkOnlyMarked(ctx, t, fx, 3, before, writes)
 }
 
 // An organization whose marking keeps failing does not stop the next one, nor
@@ -166,7 +205,7 @@ func TestEscalateKEVFindings_TwoRunsAtOnceMarkOnce_DB(t *testing.T) {
 	kevExec(ctx, t, fx.seed, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint, cve_id)
 		SELECT gen_random_uuid(), f.tenant_id, f.asset_id, 'sca', 'test', 'msg', 'high', 'new', md5(f.tenant_id::text || n), f.cve_id
 		FROM findings f, generate_series(1, 1200) n WHERE f.id = $1`, fx.ids[0].String())
-	before := kevRest(ctx, t, fx)
+	before, writes := kevRest(ctx, t, fx)
 
 	type outcome struct {
 		flagged int
@@ -186,9 +225,7 @@ func TestEscalateKEVFindings_TwoRunsAtOnceMarkOnce_DB(t *testing.T) {
 	if n := kevMarked(ctx, t, fx); n != 1203 || a.flagged+b.flagged != 1203 {
 		t.Errorf("%d findings marked, reported %d and %d, want 1203 in all", n, a.flagged, b.flagged)
 	}
-	if after := kevRest(ctx, t, fx); after != before {
-		t.Errorf("the mark changed something else: %s, before %s", after, before)
-	}
+	checkOnlyMarked(ctx, t, fx, 1203, before, writes)
 
 	touched := func() (at string) {
 		if err := fx.seed.QueryRowContext(ctx, `SELECT md5(string_agg(updated_at::text, ',' ORDER BY id)) FROM findings WHERE tenant_id = $1`,
