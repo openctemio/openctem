@@ -79,4 +79,12 @@ func TestAIAccess_ServiceAccountKey_DB(t *testing.T) {
 	h.useAI(h.tenantA, h.userA, aiaccessdom.Use, h.userA)
 	h.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1 AND tenant_id = $2`, h.userA.String(), tid)
 	refused("the owner was suspended")
+	h.exec(`UPDATE tenant_members SET status = 'offboarded' WHERE user_id = $1 AND tenant_id = $2`, h.userA.String(), tid)
+	refused("the owner was offboarded: the account still names them")
+	h.exec(`UPDATE tenant_members SET status = 'active' WHERE user_id = $1 AND tenant_id = $2`, h.userA.String(), tid)
+	if code, body := call("tools/list", nil); code != http.StatusOK {
+		t.Errorf("the owner is back: %d %.300s", code, body)
+	}
+	h.exec(`UPDATE users SET service_owner_id = NULL WHERE id = $1`, account)
+	refused("nobody is responsible")
 }
