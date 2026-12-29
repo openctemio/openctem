@@ -68,6 +68,12 @@ import {
 } from '@/features/assets'
 import { useAssetEdit } from '@/features/assets/hooks/use-asset-edit'
 import { fetchAllAssets } from '@/features/assets/hooks/use-assets'
+import { sortLikeList } from '@/features/assets/lib/inventory-export'
+import {
+  exportFailedText,
+  exportFileName,
+  exportLimitedText,
+} from '@/features/shared/lib/export-result'
 import { ipAddresses } from '@/features/assets/lib/service-facts'
 import {
   IP_ADDRESSES_KEY,
@@ -111,6 +117,8 @@ import {
 } from '@/features/attack-surface/lib/external-filters'
 
 const PAGE_SIZES = [20, 50, 100]
+/** The order of the list, and of its CSV. */
+const LIST_SORT = '-risk_score'
 
 // The exposures list has no event-type URL filter: it opens on a search for
 // certificates, open ones first.
@@ -278,7 +286,7 @@ export default function ExternalSurfacePage() {
     ...listFilters,
     page: pagination.pageIndex + 1,
     pageSize: pagination.pageSize,
-    sort: '-risk_score',
+    sort: LIST_SORT,
   })
 
   // Headline numbers: each one is a server count over ALL internet-facing
@@ -534,20 +542,10 @@ export default function ExternalSurfacePage() {
 
   const handleExport = async () => {
     try {
-      const all = await fetchAllAssets(listFilters, (loaded, cap) =>
-        toast.warning(
-          t(
-            'attackSurface.external.exportStopped',
-            'Export stopped at {loaded} of more than {cap} assets',
-            {
-              loaded,
-              cap,
-            }
-          )
-        )
-      )
+      const { assets: all, limited } = await fetchAllAssets(listFilters)
+      if (limited) toast.warning(exportLimitedText(t, all.length))
       exportToCsv(
-        all,
+        sortLikeList(all, LIST_SORT),
         [
           { header: t('attackSurface.external.csv.name', 'Name'), accessor: (a) => a.name },
           { header: t('attackSurface.external.csv.type', 'Type'), accessor: (a) => a.type },
@@ -568,10 +566,17 @@ export default function ExternalSurfacePage() {
             accessor: (a) => a.lastSeen ?? '',
           },
         ],
-        'external-assets'
+        exportFileName('external-assets', all.length, limited),
+        t
       )
     } catch (e) {
-      toast.error(getErrorMessage(e, t('attackSurface.external.exportFailed', 'Export failed')))
+      toast.error(
+        exportFailedText(
+          t,
+          e,
+          getErrorMessage(e, t('attackSurface.external.exportFailed', 'Export failed'))
+        )
+      )
     }
   }
 

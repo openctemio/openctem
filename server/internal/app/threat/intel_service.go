@@ -178,15 +178,23 @@ type KEVEscalationResult struct {
 	// Tenants is the distinct set of tenant IDs with at least one finding
 	// touched by either the escalation or the is_in_kev reconciliation.
 	Tenants []shared.ID
+	// FailedTenants is how many tenants the run could not finish.
+	FailedTenants int
+	// LeftUnmarked is how many open findings with a KEV CVE the run left
+	// without the mark (LeftUnmarkedUnknown: they could not be counted).
+	LeftUnmarked int
 }
+
+// LeftUnmarkedUnknown is KEVEscalationResult.LeftUnmarked when the findings
+// left without the mark could not be counted.
+const LeftUnmarkedUnknown = -1
 
 // KEVEscalator auto-escalates findings whose CVEs appear in the CISA KEV catalog.
 type KEVEscalator interface {
-	// EscalateKEVFindings raises severity to 'critical' for non-critical open
-	// findings whose cve_id is in the kev_catalog, AND reconciles is_in_kev to
-	// true for every non-terminal finding whose cve_id is in the catalog
-	// (independent of severity). Returns what changed, including the distinct
-	// tenants touched so the caller can trigger priority reclassification.
+	// EscalateKEVFindings sets is_in_kev on every open finding whose cve_id is
+	// in the kev_catalog and clears it where the CVE left; severity stays. A
+	// tenant that fails does not stop the others: the result says what was
+	// done and what is left also when the error is not nil.
 	EscalateKEVFindings(ctx context.Context) (KEVEscalationResult, error)
 }
 

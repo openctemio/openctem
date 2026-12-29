@@ -29,6 +29,9 @@ what the figures mean.
 
 | Field | Formula |
 |---|---|
+| `risk_score_current` | average `risk_score` of the scored assets (above 0) in view; 0 when none is scored but at least one was scanned; null when no asset was scanned yet |
+| `risk_score_change` | `risk_score_current` minus the oldest daily snapshot of the period; null when either is missing, and for a viewer with a data scope (snapshots are organization-wide) |
+| `regression_rate_pct` | findings reopened in the period per remediated finding; null when none was ever remediated |
 | `open_change` | open findings now minus open findings when the period began: the sum of the daily `net_open_delta` of the dashboard facts, so it equals the net change of `flow.new_vs_fixed` for the same period and scope (a reopened or released finding counts from the day it came back); null while the facts are not built |
 | `sla_compliance_pct` | `(tracked - breached) / tracked` over open findings that carry an SLA (`sla_status` set and not `not_applicable`); null when `tracked` is 0. "Open within SLA" |
 | `mttr_{critical,high}_hours` | mean hours from first detection to resolution of the findings remediated in the period; null when none |
@@ -39,6 +42,20 @@ what the figures mean.
 `overall_median_hours` and `overall_p90_hours` are null when nothing was
 remediated, and a severity or priority bucket with no remediated finding is
 left out.
+
+## Data quality and process (`GET /dashboard/data-quality`, `/dashboard/process-metrics`)
+
+A share of no assets or no findings, a median of no dates and an average of no
+decisions are null: `asset_ownership_pct`, `finding_evidence_pct`,
+`deduplication_rate` (also null for a viewer with a data scope: the merge log
+is organization-wide), `stale_asset_pct`, `median_last_seen_days`,
+`median_last_seen_age_hours`, `approval_avg_hours`, `retest_avg_hours`,
+`stale_assets_pct`, `avg_time_to_assign_hours`. The counts beside them
+(`total_assets`, `approval_count`) stay numbers. A client that needs a number
+must not replace null with 0: 0% stale of no assets reads as on target.
+
+The Prioritize stage of the CTEM loop widget is `not_measured` with reason
+`no_findings` until the scope has held a finding.
 
 ## Velocity (`GET /dashboard/velocity`)
 

@@ -322,6 +322,49 @@ func TestCTEMLoop_NotMeasuredIsNeverZero(t *testing.T) {
 	}
 }
 
+// An organization without any finding has not prioritized well: the stage is
+// not measured, like the figures beside it, and never "on track".
+func TestCTEMLoop_PrioritizeNeedsAFinding(t *testing.T) {
+	s := NewService(nil, nil, &ctemFacts{noFindings: true}, nil)
+	v := s.widget(context.Background(), 0, ctemWidget("ctem.loop", "loop", 0), true, restrictedScope())
+	st := v.Stages.Stages[2]
+	if st.Key != StagePrioritize || st.State != StageNotMeasured || st.Reason != ReasonNoFindings || st.Value != nil || st.Detail != nil {
+		t.Errorf("prioritize without findings: %+v, want not measured (%s)", st, ReasonNoFindings)
+	}
+}
+
+// Known-exploited findings are being attacked somewhere already: with any of
+// them open the stage is not "on track", whatever class they were given.
+func TestCTEMLoop_PrioritizeCountsExploitedFindings(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		p0, kev int64
+		state   string
+		flag    string
+	}{
+		{"neither", 0, 0, StageGood, ""},
+		{"one exploited, no P0", 0, 1, StageWarn, ""},
+		{"many exploited, no P0: never off track by themselves", 0, 66264, StageWarn, ""},
+		{"few P0", 3, 0, StageWarn, FlagExploitableNow},
+		{"many P0", 5, 0, StageCrit, FlagExploitableNow},
+		{"many P0 and exploited", 5, 9, StageCrit, FlagExploitableNow},
+	} {
+		// Everything else is on track, so the focus is this stage or none.
+		facts := &ctemFacts{p0: c.p0, kev: c.kev, within: 100, slaDen: 100,
+			cj:   dashboard.CrownJewelCounts{Designated: 1},
+			disc: dashboard.DiscoveryCounts{Tracked: 10, Covered: 10},
+			val:  dashboard.ValidationCounts{Open: 10, Validated: 10}}
+		v := NewService(nil, nil, facts, nil).widget(context.Background(), 0, ctemWidget("ctem.loop", "loop", 0), true, restrictedScope())
+		st := v.Stages.Stages[2]
+		if st.State != c.state || st.Flag != c.flag || st.Value == nil || *st.Value != float64(c.p0) || st.Detail == nil || st.Detail.Value != c.kev {
+			t.Errorf("%s: %+v, want %s %q", c.name, st, c.state, c.flag)
+		}
+		if focus := v.Stages.Focus; (focus != nil) != (c.state != StageGood) || focus != nil && *focus != 2 {
+			t.Errorf("%s: focus %v", c.name, focus)
+		}
+	}
+}
+
 func TestCrownJewelsExposed_CountsAndOpensTheGroupedList(t *testing.T) {
 	facts := &ctemFacts{cj: dashboard.CrownJewelCounts{Designated: 5, Exposed: 2}}
 	s := NewService(nil, nil, facts, nil)

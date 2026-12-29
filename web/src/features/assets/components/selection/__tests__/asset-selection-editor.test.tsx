@@ -19,7 +19,7 @@ vi.mock('@/features/asset-types/api/use-asset-type-registry', () => ({
   useAssetTypeRegistry: () => ({ registry: { types: [{ type: 'domain', label: 'Domain' }] } }),
 }))
 vi.mock('@/features/business-units/api/use-business-units', () => ({
-  useBusinessUnits: () => ({ data: { data: [{ id: 'u1', name: 'Payments' }] } }),
+  useBusinessUnitNames: () => ({ data: { data: [{ id: 'u1', name: 'Payments' }] } }),
 }))
 vi.mock('@/features/remediation-hub/api/use-owner-names', () => ({
   useOwnerNames: () => ({ users: [{ id: 'p1', name: 'An' }], groups: [] }),

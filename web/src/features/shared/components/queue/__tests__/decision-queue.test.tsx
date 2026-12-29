@@ -137,6 +137,33 @@ describe('DecisionQueue, wide screen', () => {
   })
 })
 
+describe('DecisionQueue with nothing to check yet', () => {
+  it.each([true, false])('says so instead of "All clear" (wide: %s)', (wide) => {
+    vp.wide = wide
+    const { container } = render(
+      <DecisionQueue
+        listLabel="Reasons"
+        reasons={REASONS.map((r) => ({ ...r, count: 0 }))}
+        selectedId="owner"
+        backHref="/q"
+        backLabel="All reasons"
+        firstRun={{
+          title: 'No assets to check yet',
+          action: <button type="button">Add asset</button>,
+        }}
+      >
+        {body}
+      </DecisionQueue>
+    )
+    expect(container.querySelector('[data-kind="first-run"]')).toHaveTextContent(
+      'No assets to check yet'
+    )
+    expect(screen.getByRole('button', { name: 'Add asset' })).toBeInTheDocument()
+    expect(screen.queryByTestId('decision-queue-all-clear')).toBeNull()
+    expect(body).not.toHaveBeenCalled()
+  })
+})
+
 describe('DecisionQueue, below 1440 px', () => {
   it('the list is the page and nothing else is read', () => {
     vp.wide = false

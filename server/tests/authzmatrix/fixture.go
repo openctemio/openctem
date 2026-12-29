@@ -135,8 +135,11 @@ type principal struct {
 	adminBypass bool
 	teamRole    string // owner, admin, member, viewer
 	fullData    bool
+	ai          bool // on the organization's list of who can use AI
 	// scoped principals see only the "scoped" asset and its findings.
 	scoped bool
+	// inScopeGroup: a member of the group that holds the scoped asset.
+	inScopeGroup bool
 
 	userID, email, token string
 	memberID             string // membership id (member routes take it)

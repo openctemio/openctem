@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -14,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/dashboard/widgets"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -26,6 +28,22 @@ import (
 type widgetEnv struct {
 	*ptEnv
 	svc *widgets.Service
+	// lists answers the ranked lists; its down switch fails them.
+	lists *rankedLists
+}
+
+// rankedLists is the fact reader of the fixture with ranked lists that can
+// be made to run out of time.
+type rankedLists struct {
+	dashboard.FactReader
+	down atomic.Bool
+}
+
+func (r *rankedLists) Rank(ctx context.Context, scope dashboard.ReadScope, kind dashboard.RankKind, f dashboard.WidgetFilter, limit int) ([]dashboard.RankItem, error) {
+	if r.down.Load() {
+		return nil, context.DeadlineExceeded
+	}
+	return r.FactReader.Rank(ctx, scope, kind, f, limit)
 }
 
 func newWidgetEnv(t *testing.T) *widgetEnv {
@@ -37,7 +55,8 @@ func newWidgetEnv(t *testing.T) *widgetEnv {
 	dash := dashboardapp.NewService(postgres.NewUserDashboardRepository(db), log)
 	dash.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 	dash.SetMembershipReader(postgres.NewTenantRepository(db))
-	wsvc := widgets.NewService(dash, h.enforcer, postgres.NewDashboardWidgetRepository(db), log)
+	e.lists = &rankedLists{FactReader: postgres.NewDashboardWidgetRepository(db)}
+	wsvc := widgets.NewService(dash, h.enforcer, e.lists, log)
 	tenants := postgres.NewTenantRepository(db)
 	wsvc.SetSnapshots(postgres.NewDashboardSnapshotRepository(db), postgres.NewUserDashboardRepository(db), tenants, nil)
 	e.svc = wsvc

@@ -67,8 +67,8 @@ export interface CreateReportScheduleInput {
 /** Executive summary metrics (dashboard.ExecutiveSummary). */
 export interface ExecutiveSummary {
   period: string
-  risk_score_current: number
-  risk_score_change: number
+  risk_score_current: number | null
+  risk_score_change: number | null
   findings_total: number
   /** Open now minus open when the period began. Null when it cannot be told. */
   open_change?: number | null
@@ -85,5 +85,5 @@ export interface ExecutiveSummary {
   crown_jewels_at_risk: number
   crown_jewels_designated?: number
   regression_count: number
-  regression_rate_pct: number
+  regression_rate_pct: number | null
 }

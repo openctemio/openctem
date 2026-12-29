@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/attack"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -61,7 +63,7 @@ func TestReachabilityOracle_SeesChainsBeyondTheAPICap(t *testing.T) {
 	surface := attack.NewSurfaceService(oracleNodes{nodes: nodes}, oracleEdges{edges: edges}, logger.NewNop())
 	surface.SetFindingRiskCounter(risk)
 
-	set, err := newReachabilityOracle(surface, time.Minute).ReachableFromPublic(context.Background(), shared.NewID())
+	set, err := newReachabilityOracle(surface, time.Minute, logger.NewNop()).ReachableFromPublic(context.Background(), shared.NewID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +85,7 @@ func TestReachabilityOracle_PentestOnlyPath(t *testing.T) {
 		oracleNodes{nodes: []asset.AssetNode{{ID: "web", Exposure: "public"}, {ID: "db", Exposure: "private"}}},
 		oracleEdges{edges: []asset.RelationshipEdge{{SourceAssetID: "web", TargetAssetID: "db", Type: asset.RelTypeExposes}}}, logger.NewNop())
 	surface.SetFindingRiskCounter(pentestOnlyRisk{})
-	o := newReachabilityOracle(surface, time.Minute)
+	o := newReachabilityOracle(surface, time.Minute, logger.NewNop())
 	tenant := shared.NewID()
 	everybody, err := o.ReachableFromPublic(context.Background(), tenant)
 	if err != nil || len(everybody) != 0 {
@@ -92,5 +94,84 @@ func TestReachabilityOracle_PentestOnlyPath(t *testing.T) {
 	pentest, err := o.ReachableForPentest(context.Background(), tenant)
 	if err != nil || !pentest["web"] || !pentest["db"] {
 		t.Errorf("reachable for pentest findings = %v (%v), want web and db", pentest, err)
+	}
+}
+
+type countingRisk struct {
+	oracleRisk
+	calls *int
+	fail  *error
+	took  func()
+}
+
+func (r countingRisk) KEVCriticalCountsByAsset(context.Context, shared.ID) (map[string]vulnerability.AssetRiskCounts, error) {
+	*r.calls++
+	r.took()
+	if *r.fail != nil {
+		return nil, *r.fail
+	}
+	return map[string]vulnerability.AssetRiskCounts{"db": {KEV: 1, SharedKEV: 1}}, nil
+}
+
+// A lookup that fails after a long time is not repeated in every run of the
+// priority queue: on a very large tenant each run would spend its time on it.
+func TestReachabilityOracle_SlowFailurePauses(t *testing.T) {
+	var (
+		calls  int
+		fail   = errors.New("statement timeout")
+		clock  = time.Now()
+		takes  = 30 * time.Second
+		tenant = shared.NewID()
+		ctx    = context.Background()
+	)
+	surface := attack.NewSurfaceService(
+		oracleNodes{nodes: []asset.AssetNode{{ID: "web", Exposure: "public"}, {ID: "db", Exposure: "private"}}},
+		oracleEdges{edges: []asset.RelationshipEdge{{SourceAssetID: "web", TargetAssetID: "db", Type: asset.RelTypeExposes}}}, logger.NewNop())
+	surface.SetFindingRiskCounter(countingRisk{calls: &calls, fail: &fail, took: func() { clock = clock.Add(takes) }})
+	o := newReachabilityOracle(surface, time.Minute, logger.NewNop())
+	o.now = func() time.Time { return clock }
+
+	// The failure is reported once; until the pause is over it is not repeated.
+	if _, err := o.ReachableFromPublic(ctx, tenant); err == nil || errors.Is(err, finding.ErrReachabilityPaused) {
+		t.Fatalf("first failure = %v, want the failure itself", err)
+	}
+	first := calls
+	if _, err := o.ReachableFromPublic(ctx, tenant); !errors.Is(err, finding.ErrReachabilityPaused) {
+		t.Fatalf("during the pause = %v, want ErrReachabilityPaused", err)
+	}
+	if calls != first {
+		t.Fatalf("looked up %d times more during the pause", calls-first)
+	}
+	// Another tenant is not affected.
+	if _, err := o.ReachableFromPublic(ctx, shared.NewID()); err == nil || errors.Is(err, finding.ErrReachabilityPaused) {
+		t.Fatalf("another tenant = %v, want its own lookup", err)
+	}
+
+	// After the pause it is looked up again, and a success ends it.
+	fail = nil
+	clock = clock.Add(reachabilityPause + time.Second)
+	set, err := o.ReachableFromPublic(ctx, tenant)
+	if err != nil || !set["db"] {
+		t.Fatalf("after the pause = %v (%v), want db", set, err)
+	}
+
+	// A later slow failure answers with the last known set.
+	fail = errors.New("statement timeout")
+	clock = clock.Add(time.Hour)
+	o.surface = attack.NewSurfaceService(oracleNodes{nodes: []asset.AssetNode{{ID: "web", Exposure: "public"}}}, oracleEdges{}, logger.NewNop())
+	o.surface.SetFindingRiskCounter(countingRisk{calls: &calls, fail: &fail, took: func() { clock = clock.Add(takes) }})
+	for range 2 {
+		if set, err = o.ReachableFromPublic(ctx, tenant); err != nil || !set["db"] {
+			t.Fatalf("with an older set known = %v (%v), want db", set, err)
+		}
+	}
+
+	// A quick failure is repeated: it costs nothing.
+	takes = 0
+	other := shared.NewID()
+	_, _ = o.ReachableFromPublic(ctx, other)
+	before := calls
+	if _, err := o.ReachableFromPublic(ctx, other); errors.Is(err, finding.ErrReachabilityPaused) || calls == before {
+		t.Fatalf("a quick failure paused the lookup (%v)", err)
 	}
 }

@@ -223,7 +223,7 @@ func (h *ImportMappingHandler) Create(w http.ResponseWriter, r *http.Request) {
 // Get handles GET /api/v1/import-mappings/{id}.
 //
 //	@Summary		Get an import mapping
-//	@Description	The mapping, its latest version with the document, and the version history. integrations:read or assets:import.
+//	@Description	The mapping, its latest version with the document, and the version history. When the latest version row is missing, latest_missing is true and version is the newest stored version (null when none is). integrations:read or assets:import.
 //	@Tags			Imports
 //	@Produce		json
 //	@Security		BearerAuth
