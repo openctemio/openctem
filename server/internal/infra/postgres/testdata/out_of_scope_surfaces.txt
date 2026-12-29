@@ -320,6 +320,8 @@ internal/infra/postgres/ingest_receipt_repository.go:insertDecided	what one repo
 internal/infra/postgres/ingest_receipt_repository.go:insertReceiptActions	what one report or asset record holds
 internal/infra/postgres/ioc_repository.go:IOCRepository.ListMatchesByIOC	pending: notifications and alerts
 internal/infra/postgres/ioc_repository.go:IOCRepository.ListMatchesByTenant	pending: notifications and alerts
+internal/infra/postgres/kev_escalation.go:KEVEscalator.countUnmarked	counts for the operator's log what the known-exploited job left unmarked, hidden or not, as the job marks both; shows none
+internal/infra/postgres/kev_escalation.go:KEVEscalator.pending	marks every open finding whose CVE is known to be exploited, hidden or not; shows and counts none
 internal/infra/postgres/leaked_clear_fields.go:CountLeakedClearFields	keeps records: counts and encrypts what is stored readable, whatever the scope; lists none
 internal/infra/postgres/leaked_clear_fields.go:selectClearFields	keeps records: counts and encrypts what is stored readable, whatever the scope; lists none
 internal/infra/postgres/license_policy_repository.go:LicensePolicyRepository.LicenseFindings	pending: outputs: gate, exports, software and compliance
