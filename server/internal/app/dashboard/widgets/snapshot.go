@@ -118,17 +118,25 @@ func (s *Service) computeAndStore(ctx context.Context, tenantID, userID shared.I
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(out)
+	interval, next := s.nextRefresh(ctx, d, s.now())
+	// The scope moved while computing: the figures are not stored under a
+	// key they may not match (the next open computes again), and none of an
+	// earlier result is put beside them.
+	if !s.sameScope(ctx, d, scope, key) {
+		out.RefreshSchedule, out.NextRefreshAt = string(interval), next
+		return out, nil
+	}
+	failures, err := s.keepLastFigures(ctx, out, d, key, lh)
+	if err != nil {
+		return nil, err
+	}
+	next = s.retryFailed(next, failures)
+	raw, err := json.Marshal(storedData{DashboardData: out, Specs: specHashes(d.Widgets()), Failures: failures})
 	if err != nil {
 		return nil, fmt.Errorf("encode dashboard snapshot: %w", err)
 	}
-	interval, next := s.nextRefresh(ctx, d, s.now())
 	out.RefreshSchedule, out.NextRefreshAt = string(interval), next
-	// The scope moved while computing: the figures are not stored under a
-	// key they may not match (the next open computes again).
-	if !s.sameScope(ctx, d, scope, key) {
-		return out, nil
-	}
+	s.hideCurrentTimes(out, interval)
 	snap := dashboard.Snapshot{
 		TenantID: d.TenantID(), DashboardID: d.ID(), Kind: d.Kind(), OwnerID: d.UserID(), ScopeKey: key, LayoutHash: lh,
 		Data: raw, ComputedAt: out.ComputedAt, DurationMS: int(s.now().Sub(started).Milliseconds()), NextRefreshAt: next,
@@ -179,6 +187,7 @@ func (s *Service) decorate(ctx context.Context, out *DashboardData, d *dashboard
 	if p := interval.Period(); p > 0 && s.now().Sub(snap.ComputedAt) > 2*p {
 		out.Stale = true
 	}
+	s.hideCurrentTimes(out, interval)
 }
 
 // effectiveSchedule resolves the organization default. A default that

@@ -980,6 +980,14 @@ and `last_refresh_error`.
   minutes. Manual and paused dashboards are never refreshed on a schedule.
   Refresh-now records older than a day and personal snapshots nobody opened
   for 14 days are pruned (recomputed on the next open).
+- **A widget that fails** (`snapshot_keep.go`) keeps its last figure; the others get their new one.
+  The figure comes only from the stored snapshot of the same tenant, owner, kind and `scope_key`, and
+  only for the same question (widget type and config: moving or resizing a widget keeps it). Its time
+  is sent as `figures_at` once it is older than the refresh schedule, and the card shows it. Without
+  an earlier figure the widget is `error`, as before. When no widget could be computed, `computed_at`
+  stays the time of the figures. The dashboard is computed again after 5 minutes, then 10, 20 and 40,
+  at most an hour, plus up to a quarter at random, never later than its schedule. Page views read the
+  stored result and compute nothing. A manual or paused dashboard is not tried again by itself.
 - **Personal snapshots** are computed for the owner as they are now: in a
   request from the caller's data scope; in the refresher from the owner's
   membership (administrator and owner from the role, scope through
@@ -1011,7 +1019,9 @@ and `last_refresh_error`.
   `dashboard_snapshot_hardening_db_test.go` (one refresh in flight per
   dashboard, refund, preview limit, pentest findings without a campaign in
   the trends); `dashboard_snapshot_migrations_db_test.go` (member removal
-  trigger, the all-f campaign id and the rebuild request, up and down).
+  trigger, the all-f campaign id and the rebuild request, up and down);
+  `snapshot_keep_test.go` (a failed widget keeps its figure, its time, the
+  retry distance, no computation on page views, never across scopes).
 
 ## Fact layer
 
