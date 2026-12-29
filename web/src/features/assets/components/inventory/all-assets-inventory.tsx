@@ -48,6 +48,7 @@ import { propertyLabel } from '@/features/asset-types/lib/property-schema'
 import { exportInventory } from '../../lib/inventory-export'
 import { useInventoryAssetForms } from './inventory-asset-forms'
 import { InventoryAddButton } from './inventory-add-button'
+import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
