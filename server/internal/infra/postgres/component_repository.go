@@ -143,8 +143,23 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 					args.add(p.Version) + ")")
 			}
 		} else {
-			like := args.add("%" + escapeLikePattern(q) + "%")
-			prod.WriteString(" AND (p.name ILIKE " + like + " OR p.purl_name ILIKE " + like + " OR p.purl_namespace ILIKE " + like + ")")
+			s := parsePackageSearch(q)
+			if s.group != "" {
+				prod.WriteString(" AND p.purl_namespace ILIKE " + args.add("%"+escapeLikePattern(s.group)+"%"))
+				if s.name != "" {
+					prod.WriteString(" AND p.purl_name ILIKE " + args.add("%"+escapeLikePattern(s.name)+"%"))
+				}
+			} else {
+				like := args.add("%" + escapeLikePattern(s.name) + "%")
+				prod.WriteString(" AND (p.name ILIKE " + like + " OR p.purl_name ILIKE " + like + " OR p.purl_namespace ILIKE " + like + ")")
+			}
+			if s.version != "" {
+				// "4.17" also finds 4.17.15, never 4.170; Go versions carry a v.
+				v := args.add(s.version)
+				under := args.add(escapeLikePattern(s.version) + ".%")
+				link.WriteString(" AND EXISTS (SELECT 1 FROM software_versions sv WHERE sv.id = s.software_version_id" +
+					" AND (ltrim(sv.raw, 'v') = " + v + " OR ltrim(sv.raw, 'v') LIKE " + under + "))")
+			}
 		}
 	}
 	if len(f.PURLTypes) > 0 {
@@ -239,6 +254,37 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 			LEFT JOIN pf ON pf.product_id = pl.product_id
 			WHERE p.purl_type IS NOT NULL` + prod.String() + `
 		)`
+}
+
+// packageSearch is a typed package search taken apart. Empty parts do not
+// narrow the search; one of group and name is always set.
+type packageSearch struct{ group, name, version string }
+
+// parsePackageSearch reads the ways people write a package: "log4j-core",
+// "log4j-core 2.14.1", "lodash@4.17.15", "@babel/core@7.0.0",
+// "org.example:lib" and "org.example:lib:1.0".
+func parsePackageSearch(q string) packageSearch {
+	q = strings.TrimSpace(q)
+	s := packageSearch{name: q}
+	if i := strings.LastIndexAny(q, " \t"); i > 0 && looksLikeVersion(q[i+1:]) {
+		s.name, s.version = strings.TrimSpace(q[:i]), q[i+1:]
+	} else if i := strings.LastIndexByte(q, '@'); i > 0 {
+		// Not at 0: that is the scope of an npm package.
+		s.name, s.version = q[:i], q[i+1:]
+	}
+	if parts := strings.Split(s.name, ":"); len(parts) == 2 || (len(parts) == 3 && s.version == "") {
+		s.group, s.name = parts[0], parts[1]
+		if len(parts) == 3 {
+			s.version = parts[2]
+		}
+	}
+	s.version = strings.TrimPrefix(strings.TrimSpace(s.version), "v")
+	return s
+}
+
+func looksLikeVersion(s string) bool {
+	s = strings.TrimPrefix(s, "v")
+	return s != "" && s[0] >= '0' && s[0] <= '9'
 }
 
 // searchPURL reads a search text as a package URL, canonicalised the way

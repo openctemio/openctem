@@ -36,10 +36,12 @@ import {
   ListTitleRow,
   ListViewChanged,
 } from '@/features/shared/components/list-title-row'
+import { NoResultsState } from '@/features/shared/components/empty-state'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
+import { isCveId } from '@/features/vulnerabilities/lib/vuln-page'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useListParams } from '@/hooks/use-list-params'
 import { accessStateOf } from '@/lib/api/access-state'
@@ -635,10 +637,30 @@ export function ComponentsListView() {
                     }
                   />
                 ),
-                noMatch: {
-                  title: t('components.noMatch', 'No packages match these filters'),
-                  hint: t('components.noMatchHint', 'Remove a filter or clear the search.'),
-                },
+                noMatch: isCveId(list.q) ? (
+                  <NoResultsState
+                    title={t('components.noMatchCve', '{cve} is a vulnerability, not a package', {
+                      cve: list.q.trim().toUpperCase(),
+                    })}
+                    hint={t('components.noMatchCveHint', 'Its page lists the assets that have it.')}
+                    action={
+                      <Button variant="outline" size="sm" asChild>
+                        <Link
+                          href={`/vulnerabilities/${encodeURIComponent(list.q.trim().toUpperCase())}`}
+                        >
+                          {t('components.noMatchCveOpen', 'Open {cve}', {
+                            cve: list.q.trim().toUpperCase(),
+                          })}
+                        </Link>
+                      </Button>
+                    }
+                  />
+                ) : (
+                  {
+                    title: t('components.noMatch', 'No packages match these filters'),
+                    hint: t('components.noMatchHint', 'Remove a filter or clear the search.'),
+                  }
+                ),
               }}
             />
           )}

@@ -69,6 +69,33 @@ func TestComponentRepository_SearchByPackageURL(t *testing.T) {
 		t.Fatalf("name search: %d packages, want 3", len(got))
 	}
 
+	// The ways people type a package and its version.
+	for q, want := range map[string]int{
+		name + " 1.0.0":                  2,
+		name + "@1.0.0":                  2,
+		name + " v1.0":                   2,
+		name + " 3":                      1,
+		name + " 1.0.0.1":                0,
+		name + " 1.00":                   0,
+		name + " 9.9.9":                  0,
+		"org.example:" + name:            2,
+		"org.example:" + name + ":2.0.0": 1,
+		"org.other:" + name:              0,
+		"@acme/" + name + "@3.1.0":       1,
+		"org.example:" + name + ":%":     0,
+		name + "@' OR '1'='1":            0,
+	} {
+		if got := search(tenant, nil, q); len(got) != want {
+			t.Errorf("search %q: %d packages, want %d", q, len(got), want)
+		}
+	}
+	if got := search(tenant, nil, "org.example:"+name+":2.0.0"); len(got) == 1 && got[0].Assets != 1 {
+		t.Errorf("search with a version counts %d assets, want only the one with it", got[0].Assets)
+	}
+	if got := search(other, nil, name+" 3.1.0"); len(got) != 0 {
+		t.Errorf("another tenant's version found: %+v", got)
+	}
+
 	// Data scope: a member who sees only the first asset finds no 2.0.0.
 	user := shared.NewID()
 	mustExec(t, db, `INSERT INTO users (id, email, name) VALUES ($1, $2, 'scoped')`, user.String(), user.String()+"@example.com")
@@ -81,6 +108,9 @@ func TestComponentRepository_SearchByPackageURL(t *testing.T) {
 	scope := &shared.DataScope{TenantID: tenant, UserID: user}
 	if got := search(tenant, scope, base+"@2.0.0"); len(got) != 0 {
 		t.Fatalf("out-of-scope version leaked: %+v", got)
+	}
+	if got := search(tenant, scope, name+" 2.0.0"); len(got) != 0 {
+		t.Fatalf("out-of-scope version leaked by name: %+v", got)
 	}
 	if got := search(tenant, scope, base); len(got) != 1 || got[0].Assets != 1 || got[0].VersionsInUse != 1 {
 		t.Fatalf("scoped package: %+v, want only the in-scope asset counted", got)
