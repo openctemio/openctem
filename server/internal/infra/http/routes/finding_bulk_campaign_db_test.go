@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -81,10 +82,17 @@ func TestBulkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
 	}
 }
 
+// noAIGate lets every request use AI: the harness does not say who is signed in.
+type noAIGate struct{}
+
+func (noAIGate) Require(context.Context, shared.ID, shared.ID, aiaccess.Level) error { return nil }
+
 // The same for the objects that take findings by id: a compensating control,
 // an AI check and a remediation task.
 func TestLinkByID_FindingOfAnotherCampaign_DB(t *testing.T) {
-	letEverybodyUseAI(t)
+	saved := aiAccess
+	aiAccess = noAIGate{}
+	t.Cleanup(func() { aiAccess = saved })
 	h := newDSHarness(t)
 	db := &postgres.DB{DB: h.db}
 	controls := handler.NewCompensatingControlHandler(h.db, logger.NewNop()).WithDataScope(h.enforcer)
