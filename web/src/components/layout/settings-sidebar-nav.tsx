@@ -62,7 +62,8 @@ function readReturnPath(): string {
  * src/config/settings-nav.ts, hidden per permission and module.
  *
  * One group is open at a time: the group of the current page, until the person
- * opens another. A person who sees only a few pages (FOLD_ABOVE) gets the plain
+ * opens another. Group names carry an icon, pages sit indented under them and
+ * lines separate the clusters of groups. A person who sees only a few pages (FOLD_ABOVE) gets the plain
  * list, and so does the icon rail, whose group names do not show.
  */
 export function SettingsSidebarNav() {
@@ -107,7 +108,7 @@ export function SettingsSidebarNav() {
   // ("Authentication › IP allowlist"), per group.
   const sections: GroupedNavSection[] = useMemo(
     () =>
-      groups.flatMap((group): GroupedNavSection[] => {
+      groups.flatMap((group, index): GroupedNavSection[] => {
         if (query.trim()) {
           return [
             {
@@ -125,22 +126,9 @@ export function SettingsSidebarNav() {
             },
           ]
         }
-        return settingsSections(group.items).map((chunk, i) => ({
+        const lists = settingsSections(group.items).map((chunk) => ({
           key: `${group.id}:${chunk.section ?? ''}`,
-          label: i === 0 ? group.label : chunk.label,
-          sub: i > 0,
-          fold:
-            folds && i === 0
-              ? {
-                  open: openGroup === group.id,
-                  onToggle: () =>
-                    setChoice({
-                      from: activeGroup,
-                      open: openGroup === group.id ? undefined : group.id,
-                    }),
-                }
-              : undefined,
-          hidden: folds && i > 0 && openGroup !== group.id,
+          label: chunk.label,
           items: chunk.items.map((item) => ({
             key: item.id,
             title: item.label,
@@ -149,6 +137,35 @@ export function SettingsSidebarNav() {
             badge: item.badge ? t('settings.badge.soon', 'Soon') : undefined,
           })),
         }))
+        // The plain list: each sub-heading is a heading of its own.
+        if (!folds) {
+          return lists.map((list, i) => ({
+            ...list,
+            label: i === 0 ? group.label : list.label,
+            sub: i > 0,
+          }))
+        }
+        const [first, ...more] = lists
+        return [
+          {
+            key: group.id,
+            label: group.label,
+            items: first.items,
+            more,
+            // Between neighbours, so a cluster this person has nothing of
+            // leaves no line behind.
+            divider: index > 0 && groups[index - 1].cluster !== group.cluster,
+            fold: {
+              icon: group.icon,
+              open: openGroup === group.id,
+              onToggle: () =>
+                setChoice({
+                  from: activeGroup,
+                  open: openGroup === group.id ? undefined : group.id,
+                }),
+            },
+          },
+        ]
       }),
     [groups, query, t, folds, openGroup, activeGroup]
   )

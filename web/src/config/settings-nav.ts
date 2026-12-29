@@ -47,6 +47,10 @@
  */
 import {
   Fingerprint,
+  Radar,
+  FileWarning,
+  CircleUserRound,
+  Building2,
   GitMerge,
   LifeBuoy,
   Activity,
@@ -155,6 +159,10 @@ export interface SettingsNavGroup {
   /** i18n key: `settings.group.<id>`. */
   id: string
   title: string
+  /** Shown before the group's name, like a row of the main sidebar. */
+  icon?: LucideIcon
+  /** Neighbouring groups of one cluster stand together; a line starts the next. */
+  cluster?: 'you' | 'organization' | 'work' | 'platform'
   items: SettingsNavItem[]
 }
 
@@ -162,6 +170,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'membership',
     title: 'You in this organization',
+    icon: CircleUserRound,
+    cluster: 'you',
     items: [
       {
         id: 'membership',
@@ -208,6 +218,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'organization',
     title: 'Organization',
+    icon: Building2,
+    cluster: 'organization',
     items: [
       {
         id: 'org-general',
@@ -317,6 +329,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
     // settings page (who may use AI) are added here.
     id: 'ai',
     title: 'AI',
+    icon: Sparkles, // decoration-ok: the AI icon
+    cluster: 'organization',
     items: [
       {
         // The organization's consent to AI triage (api: GET/PUT
@@ -414,6 +428,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'access',
     title: 'People and access',
+    icon: Users,
+    cluster: 'organization',
     items: [
       {
         id: 'members',
@@ -492,6 +508,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'oversight',
     title: 'Sign-in and security',
+    icon: LockKeyhole,
+    cluster: 'organization',
     items: [
       {
         // One page, two tabs: Sign-in (two-factor, re-verification, email
@@ -607,6 +625,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'findings',
     title: 'Findings and assets',
+    icon: FileWarning,
+    cluster: 'work',
     items: [
       {
         id: 'finding-lifecycle',
@@ -762,6 +782,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'scanning',
     title: 'Scanning',
+    icon: Radar,
+    cluster: 'work',
     items: [
       {
         id: 'scope-policy',
@@ -926,6 +948,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'tools',
     title: 'Tools and sensors',
+    icon: Wrench,
+    cluster: 'platform',
     items: [
       {
         id: 'tools',
@@ -1075,6 +1099,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'integrations',
     title: 'Integrations',
+    icon: Puzzle,
+    cluster: 'platform',
     items: [
       {
         id: 'all-integrations',

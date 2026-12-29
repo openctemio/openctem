@@ -87,6 +87,11 @@ function staticPagesUnder(prefix: string): string[] {
   return out.filter((u) => u === prefix || u.startsWith(`${prefix}/`))
 }
 
+const mainMenuFindingsIcon = (
+  sidebarData.navGroups.flatMap((g) => g.items).find((i) => 'url' in i && i.url === '/findings')!
+    .icon as { displayName?: string }
+).displayName
+
 const isMembership = (url: string) => url === '/settings/me' || url.startsWith('/settings/me/')
 const isAccountArea = (url: string) => url === '/account' || url.startsWith('/account/')
 
@@ -104,6 +109,23 @@ describe('settings nav config', () => {
       'tools',
       'integrations',
     ])
+  })
+
+  it('gives every group its icon, and keeps the groups of a cluster together', () => {
+    expect(settingsNav.map((g) => [g.id, g.icon?.displayName, g.cluster])).toEqual([
+      ['membership', 'CircleUserRound', 'you'],
+      ['organization', 'Building2', 'organization'],
+      ['ai', 'Sparkles', 'organization'],
+      ['access', 'Users', 'organization'],
+      ['oversight', 'LockKeyhole', 'organization'],
+      // The icon the main menu uses for Findings.
+      ['findings', mainMenuFindingsIcon, 'work'],
+      ['scanning', 'Radar', 'work'],
+      ['tools', 'Wrench', 'platform'],
+      ['integrations', 'Puzzle', 'platform'],
+    ])
+    // Short enough to show whole in the 256 px menu.
+    expect(vi['settings.group.access']).toBe('Người dùng và quyền')
   })
 
   // The person inside this organization: "You in this organization" holds every

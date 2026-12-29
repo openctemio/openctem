@@ -11,12 +11,16 @@ vi.mock('@/hooks/use-mobile', async (orig) => ({
 }))
 
 // The real menu, filtered as the hook filters it: by permission.
-const access = vi.hoisted(() => ({ permissions: null as string[] | null }))
+const access = vi.hoisted(() => ({
+  permissions: null as string[] | null,
+  without: [] as string[],
+}))
 vi.mock('@/hooks/use-settings-nav', async () => {
   const { settingsNav } = await import('@/config/settings-nav')
   return {
     useSettingsNav: () =>
       settingsNav
+        .filter((g) => !access.without.includes(g.id))
         .map((g) => ({
           ...g,
           label: g.title,
@@ -53,6 +57,7 @@ globalThis.ResizeObserver ??= class {
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { settingsNav, settingsNavItems } from '@/config/settings-nav'
+import { GroupedNav } from '../grouped-nav'
 import { SettingsMenuButton } from '../settings-menu-button'
 import { SettingsSidebarNav } from '../settings-sidebar-nav'
 
@@ -74,6 +79,7 @@ beforeEach(() => {
   viewport.mobile = false
   viewport.tablet = false
   access.permissions = null
+  access.without = []
   at('/settings/general')
 })
 
@@ -170,6 +176,128 @@ describe('the settings menu', () => {
     render(tree(false))
     expect(screen.queryAllByRole('button', { expanded: false })).toEqual([])
     expect(screen.getAllByRole('link')).toHaveLength(settingsNavItems.length + 1)
+  })
+})
+
+// What a person sees of the menu from top to bottom: the group names, and a
+// line where one cluster ends and the next begins.
+const rows = (container: HTMLElement) =>
+  [...container.querySelectorAll('button[aria-expanded], [data-slot="sidebar-separator"]')].map(
+    (el) => (el.matches('button') ? el.querySelector('span')?.textContent : '-')
+  )
+
+describe('the look of the folding menu', () => {
+  it('puts one hidden icon before every group name', () => {
+    render(tree())
+    for (const g of settingsNav) {
+      const icons = group(g.title).querySelectorAll(':scope > svg')
+      // The group's own icon, then the chevron.
+      expect(icons, g.id).toHaveLength(2)
+      expect(group(g.title).firstElementChild, g.id).toBe(icons[0])
+      expect(icons[0]).toHaveAttribute('aria-hidden', 'true')
+    }
+  })
+
+  it('indents the pages of the open group under a guide line, without icons', () => {
+    at('/settings/mcp')
+    render(tree())
+    const link = screen.getByRole('link', { name: 'Outside AI apps (MCP)' })
+    expect(link).toHaveAttribute('data-slot', 'sidebar-menu-sub-button')
+    expect(link.closest('[data-slot="sidebar-menu-sub"]')).not.toBeNull()
+    expect(link.querySelector('svg')).toBeNull()
+    const list = document.getElementById(group('AI').getAttribute('aria-controls')!)
+    expect(list).toContainElement(link)
+  })
+
+  it('keeps the sub-headings of a long group inside the list the group opens', () => {
+    at('/settings/scanning/tools')
+    render(tree())
+    const list = document.getElementById(group('Tools and sensors').getAttribute('aria-controls')!)!
+    const tools = settingsNav.find((g) => g.id === 'tools')!
+    expect(within(list).getAllByRole('link')).toHaveLength(tools.items.length)
+    for (const section of new Set(tools.items.map((i) => i.section).filter(Boolean)))
+      expect(within(list).getByText(section!)).toBeVisible()
+  })
+
+  it('draws a line between the clusters, none at the top or bottom', () => {
+    const { container } = render(tree())
+    const [you, org, ai, access_, oversight, findings, scanning, tools, integrations] =
+      settingsNav.map((g) => g.title)
+    expect(rows(container)).toEqual([
+      you,
+      '-',
+      org,
+      ai,
+      access_,
+      oversight,
+      '-',
+      findings,
+      scanning,
+      '-',
+      tools,
+      integrations,
+    ])
+  })
+
+  it.each([
+    ['the first', ['membership']],
+    ['a middle', ['findings', 'scanning']],
+    ['the last', ['tools', 'integrations']],
+  ])('draws no line beside %s cluster a person does not have', (_which, without) => {
+    access.without = without
+    const { container } = render(tree())
+    const seen = rows(container)
+    expect(seen.filter((r) => r === '-')).toHaveLength(2)
+    expect(seen[0]).not.toBe('-')
+    expect(seen.at(-1)).not.toBe('-')
+    expect(seen.join()).not.toContain('-,-')
+  })
+
+  it('keeps page icons, with no line or indent, in search and in a short menu', async () => {
+    const user = userEvent.setup()
+    const { container, unmount } = render(tree())
+    const plain = (c: HTMLElement) => {
+      expect(c.querySelector('[data-slot="sidebar-separator"]')).toBeNull()
+      expect(c.querySelector('[data-slot="sidebar-menu-sub"]')).toBeNull()
+    }
+    await user.type(screen.getByRole('searchbox'), 'wordlist')
+    expect(screen.getByRole('link', { name: /^Wordlists/ }).querySelector('svg')).not.toBeNull()
+    plain(container)
+    unmount()
+    access.permissions = []
+    at('/settings/me')
+    const short = render(tree())
+    expect(screen.getByRole('link', { name: 'Membership' }).querySelector('svg')).not.toBeNull()
+    plain(short.container)
+  })
+})
+
+describe('GroupedNav', () => {
+  const Icon = () => <svg data-testid="page-icon" />
+  const items = [{ key: 'a', title: 'A', url: '/a', icon: Icon }]
+  const show = (sections: Parameters<typeof GroupedNav>[0]['sections']) =>
+    render(
+      <SidebarProvider>
+        <GroupedNav sections={sections} />
+      </SidebarProvider>
+    )
+
+  // An extension's group may bring no icon: its name still starts where the others do.
+  it('gives a folding group without an icon a stand-in', () => {
+    show([{ key: 'x', label: 'Extra', fold: { open: false, onToggle: () => {} }, items }])
+    expect(group('Extra').querySelectorAll(':scope > svg')).toHaveLength(2)
+  })
+
+  // The platform admin console uses sections without folding: unchanged.
+  it('draws sections that do not fold as a flat list with page icons', () => {
+    const { container } = show([
+      { key: 'x', items },
+      { key: 'y', label: 'Operate', items: [{ ...items[0], key: 'b', url: '/b' }] },
+    ])
+    expect(screen.getAllByTestId('page-icon')).toHaveLength(2)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(container.querySelector('[data-slot="sidebar-menu-sub"]')).toBeNull()
+    expect(container.querySelector('[data-slot="sidebar-separator"]')).toBeNull()
   })
 })
 

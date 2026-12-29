@@ -21,6 +21,11 @@ What a person sees when they open the organization's settings, and what must sta
    phone menu, in the command search and in the breadcrumb too. Searching for "organization settings" still finds it.
    A person's own pages are never "Settings" alone: "Account settings", and "Notification settings" on the
    notifications page.
+10. A group name carries one icon, on the axis of the main sidebar's icons. The pages of an open group are indented
+    under the guide line of the main sidebar's sub rows, without icons. A line separates the clusters: you;
+    organization, AI, people and access, sign-in and security; findings and assets, scanning; tools and sensors,
+    integrations. There is no line above the first or below the last group, nor beside a cluster the person has
+    nothing of. The plain list and search results keep the page icons and have no lines.
 
 ## Tests
 
@@ -30,3 +35,4 @@ What a person sees when they open the organization's settings, and what must sta
 | 3, 4, 6, 7, 8 | `web/src/components/layout/__tests__/settings-menu-folding.test.tsx` |
 | 5 | `web/src/config/__tests__/settings-nav.test.ts` ("nothing left the menu") |
 | 9 | `web/src/components/layout/__tests__/sidebar-footer-links.test.tsx`, `web/src/components/__tests__/command-menu.test.tsx` |
+| 10 | `web/src/components/layout/__tests__/settings-menu-folding.test.tsx` ("the look of the folding menu"), `web/src/config/__tests__/settings-nav.test.ts` |

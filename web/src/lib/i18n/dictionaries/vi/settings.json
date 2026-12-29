@@ -961,7 +961,7 @@
   "settings.domains.verified": "Đã xác minh",
   "settings.domains.whoCanJoin": "Ai được tham gia bằng địa chỉ thuộc {domain}?",
   "settings.filter": "Tìm trong cài đặt",
-  "settings.group.access": "Người dùng và quyền truy cập",
+  "settings.group.access": "Người dùng và quyền",
   "settings.group.ai": "AI",
   "settings.group.findings": "Phát hiện và tài sản",
   "settings.group.integrations": "Tích hợp",
