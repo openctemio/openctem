@@ -178,6 +178,9 @@ func (r *AssetRepository) GetByIDs(ctx context.Context, tenantID shared.ID, ids 
 	return result, nil
 }
 
+// The batch read every caller of asset.LoadByIDs relies on.
+var _ asset.BatchReader = (*AssetRepository)(nil)
+
 // GetByIDsFollowingMerges is GetByID for many ids at once, keyed by the id
 // asked for: an id of an asset merged into another gives the surviving asset.
 // Everything stays inside the tenant, and a deleted asset is not returned.
