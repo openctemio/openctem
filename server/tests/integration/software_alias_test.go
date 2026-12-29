@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
@@ -430,6 +431,53 @@ func TestSoftwareAlias_FoldKeepsOneVEXStatementPerSubject(t *testing.T) {
 	require.Equal(t, 1, res.Merged)
 	rows := queryStrings(t, e.pdb.DB, `SELECT tenant_id::text || '|' || status FROM vex_statements WHERE product_id = $1 ORDER BY 1`, into)
 	assert.ElementsMatch(t, []string{tn.String() + "|affected", other.String() + "|not_affected"}, rows)
+}
+
+// An asset has the same version of both products at one place, each with a
+// dependency link of its own and one they share. The fold leaves one row, with
+// the earliest first sighting and the latest last one, and every link once.
+func TestSoftwareAlias_FoldKeepsFirstSightingAndDependencyLinks(t *testing.T) {
+	e := newAliasEnv(t)
+	tn := e.tenant("alias-links", true)
+	asset := createTestAsset(t, e.pdb.DB, tn, "alias-links-"+uuid.NewString()[:6])
+	e.publish(testCVEID(), false, map[string]vm.Range{e.cna: {End: "2"}, e.canonical: {End: "2"}})
+	// link stores version 1.0.0 of a product on the asset, seen from first to last.
+	link := func(product, version, first, last string) string {
+		var id string
+		require.NoError(t, e.pdb.QueryRow(`INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id,
+				location, source, confidence, first_seen_at, last_seen_at)
+			VALUES ($1, $2, $3, $4, 'package-lock.json', 'package', 100, $5, $6) RETURNING id`,
+			tn.String(), asset.String(), product, version, first, last).Scan(&id))
+		return id
+	}
+	public := func(vendor, first, last string) string {
+		var product, version string
+		require.NoError(t, e.pdb.QueryRow(`SELECT id FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, vendor).Scan(&product))
+		require.NoError(t, e.pdb.QueryRow(`INSERT INTO software_versions (product_id, raw, normalized) VALUES ($1, '1.0.0', '1.0.0')
+			RETURNING id`, product).Scan(&version))
+		return link(product, version, first, last)
+	}
+	old := public(e.cna, "2031-01-01", "2031-01-05")
+	kept := public(e.canonical, "2031-01-04", "2031-01-09")
+	own := func(name string) string {
+		product, version := testdb.SeedPackageVersion(t, e.pdb.DB, tn.String(), "pkg:npm/"+name+"-"+uuid.NewString()[:8]+"@1.0.0")
+		return link(product, version, "2031-01-01", "2031-01-09")
+	}
+	app, lib, both := own("app"), own("lib"), own("both")
+	for _, edge := range [][2]string{{app, old}, {old, lib}, {both, old}, {both, kept}} {
+		_, err := e.pdb.Exec(`INSERT INTO asset_software_edges (tenant_id, asset_id, parent_id, child_id) VALUES ($1, $2, $3, $4)`,
+			tn.String(), asset.String(), edge[0], edge[1])
+		require.NoError(t, err)
+	}
+
+	res := e.alias(software.AliasKindCPE, "a:"+e.cna+":widget", "a:"+e.canonical+":widget")
+	require.Equal(t, 1, res.Merged)
+	rows := queryStrings(t, e.pdb.DB, `SELECT s.id::text || '|' || to_char(s.first_seen_at, 'YYYY-MM-DD') || '|' || to_char(s.last_seen_at, 'YYYY-MM-DD')
+		FROM asset_software s JOIN software_products p ON p.id = s.product_id
+		WHERE s.asset_id = $1 AND p.cpe_vendor IS NOT NULL`, asset.String())
+	assert.Equal(t, []string{kept + "|2031-01-01|2031-01-09"}, rows)
+	edges := queryStrings(t, e.pdb.DB, `SELECT parent_id::text || '>' || child_id::text FROM asset_software_edges WHERE asset_id = $1`, asset.String())
+	assert.ElementsMatch(t, []string{app + ">" + kept, kept + ">" + lib, both + ">" + kept}, edges)
 }
 
 // Folds serialize with the bundle importer of every replica: while a chunk
