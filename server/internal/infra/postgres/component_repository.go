@@ -151,7 +151,12 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 				}
 			} else {
 				like := args.add("%" + escapeLikePattern(s.name) + "%")
-				prod.WriteString(" AND (p.name ILIKE " + like + " OR p.purl_name ILIKE " + like + " OR p.purl_namespace ILIKE " + like + ")")
+				whole := ""
+				if strings.Contains(s.name, "/") {
+					// "@babel/core", "golang.org/x/net": the two parts are stored apart.
+					whole = " OR p.purl_namespace || '/' || p.purl_name ILIKE " + like
+				}
+				prod.WriteString(" AND (p.name ILIKE " + like + " OR p.purl_name ILIKE " + like + " OR p.purl_namespace ILIKE " + like + whole + ")")
 			}
 			if s.version != "" {
 				// "4.17" also finds 4.17.15, never 4.170; Go versions carry a v.

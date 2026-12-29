@@ -82,6 +82,9 @@ func TestComponentRepository_SearchByPackageURL(t *testing.T) {
 		"org.example:" + name + ":2.0.0": 1,
 		"org.other:" + name:              0,
 		"@acme/" + name + "@3.1.0":       1,
+		"@acme/" + name:                  1,
+		"acme/" + name + " 3.1":          1,
+		"@other/" + name:                 0,
 		"org.example:" + name + ":%":     0,
 		name + "@' OR '1'='1":            0,
 	} {
