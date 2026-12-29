@@ -85,3 +85,41 @@ func TestTimeout_TrailersReachTheClient(t *testing.T) {
 		t.Errorf("trailers %v", res.Trailer)
 	}
 }
+
+// A streamed answer reaches the client piece by piece, also with trailers.
+func TestTimeout_StreamArrivesBeforeTheHandlerEnds(t *testing.T) {
+	read := make(chan struct{})
+	h := TimeoutWithLogger(10*time.Second, logger.NewNop())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		WholeOrBroken(r.Context())
+		w.Header().Set("Trailer", "X-Rows")
+		_, _ = io.WriteString(w, "one\n")
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case <-read:
+		case <-r.Context().Done():
+			return
+		}
+		_, _ = io.WriteString(w, "two\n")
+		w.Header().Set("X-Rows", "2")
+	}))
+	srv := httptest.NewServer(Recovery(logger.NewNop())(Metrics()(h)))
+	defer srv.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	first := make([]byte, 4)
+	if _, err := io.ReadFull(res.Body, first); err != nil || string(first) != "one\n" {
+		t.Fatalf("first piece %q, error %v", first, err)
+	}
+	close(read)
+	rest, err := io.ReadAll(res.Body)
+	if err != nil || string(rest) != "two\n" || res.Trailer.Get("X-Rows") != "2" {
+		t.Errorf("rest %q, error %v, trailers %v", rest, err, res.Trailer)
+	}
+}
