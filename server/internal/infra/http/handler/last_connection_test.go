@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -61,6 +62,44 @@ func TestLastConnection_AnswersConflict(t *testing.T) {
 			call(w, r)
 			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"LAST_SSO_CONNECTION"`) {
 				t.Errorf("%d %s, want 409 LAST_SSO_CONNECTION", w.Code, w.Body)
+			}
+		})
+	}
+}
+
+type lockedProvider struct{ oneProvider }
+
+func (lockedProvider) Create(context.Context, *identityprovider.IdentityProvider) error {
+	return ssolock.ErrLocked
+}
+
+func (lockedProvider) Update(context.Context, *identityprovider.IdentityProvider) error {
+	return ssolock.ErrLocked
+}
+
+// Every write refused while the sign-in of an organization is locked answers
+// alike, with a code the web can explain.
+func TestLocked_AnswersConflict(t *testing.T) {
+	tenantID, log := shared.NewID(), logger.NewNop()
+	ip := identityprovider.New(shared.NewID().String(), tenantID.String(), identityprovider.ProviderGoogleWorkspace, "Google", "c", "enc")
+	ssoH := NewSSOHandler(auth.NewSSOService(lockedProvider{oneProvider{ip: ip}}, nil, nil, nil, nil, crypto.NewNoOpEncryptor(),
+		config.AuthConfig{JWTSecret: strings.Repeat("s", 32)}, log), log)
+	samlH, changeH := NewSAMLHandler(nil, CookieConfig{}, "https://app.example.com", log), NewSSOChangeHandler(nil, nil, log)
+
+	for name, call := range map[string]http.HandlerFunc{
+		"turn on OpenID Connect": ssoH.UpdateProvider,
+		"add OpenID Connect":     func(w http.ResponseWriter, _ *http.Request) { ssoH.handleAdminError(w, ssolock.ErrLocked) },
+		"save SAML":              func(w http.ResponseWriter, _ *http.Request) { samlH.writeSetError(w, ssolock.ErrLocked) },
+		"approve a change":       func(w http.ResponseWriter, _ *http.Request) { changeH.writeDecideError(w, ssolock.ErrLocked) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/x", strings.NewReader(`{"is_active":true}`))
+			r.SetPathValue("id", ip.ID())
+			r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, tenantID.String()))
+			w := httptest.NewRecorder()
+			call(w, r)
+			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"SSO_LOCKED"`) {
+				t.Errorf("%d %s, want 409 SSO_LOCKED", w.Code, w.Body)
 			}
 		})
 	}
