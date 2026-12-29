@@ -41,7 +41,7 @@ func (r *AttackerProfileRepository) List(ctx context.Context, tenantID shared.ID
 		`SELECT `+attackerProfileColumns+`
 		   FROM attacker_profiles
 		  WHERE tenant_id = $1
-		  ORDER BY is_default DESC, created_at DESC
+		  ORDER BY is_default DESC, created_at DESC, id DESC
 		  LIMIT $2 OFFSET $3`,
 		tenantID.String(), limit, offset,
 	)
@@ -49,7 +49,7 @@ func (r *AttackerProfileRepository) List(ctx context.Context, tenantID shared.ID
 		return nil, 0, fmt.Errorf("list attacker profiles: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck
-	items := make([]attackerprofile.Record, 0, limit)
+	items := make([]attackerprofile.Record, 0, min(max(limit, 0), 100))
 	for rows.Next() {
 		p, err := ScanAttackerProfile(rows)
 		if err != nil {
