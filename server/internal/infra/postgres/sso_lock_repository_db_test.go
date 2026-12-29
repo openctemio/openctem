@@ -735,3 +735,127 @@ func TestLocked_NamesWhatWasTurnedOnSince(t *testing.T) {
 		t.Errorf("locking again hides the other one: %v", got)
 	}
 }
+
+// propose stores a change that waits for an owner.
+func (f *connectionFixture) propose(t *testing.T, kind ssochange.Kind, target string) shared.ID {
+	t.Helper()
+	id := shared.NewID()
+	if err := f.changes.Create(context.Background(), &ssochange.Change{ID: id, TenantID: f.tenant, Kind: kind, TargetID: target,
+		Status: ssochange.StatusPending, Payload: []byte(`{"is_active":true,"enabled":true}`), SecretEncrypted: "secret",
+		RequestedByEmail: "admin@example.test", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// closedBecause checks that each change no longer waits, keeps no secret, says why,
+// and cannot be approved; an empty reason means that it still waits.
+func (f *connectionFixture) closedBecause(t *testing.T, want map[shared.ID]ssochange.ClosedReason) {
+	t.Helper()
+	ctx := context.Background()
+	for id, reason := range want {
+		c, err := f.changes.Get(ctx, f.tenant, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reason == "" {
+			if c.Status != ssochange.StatusPending || c.ClosedReason != "" || c.SecretEncrypted == "" {
+				t.Errorf("%s no longer waits: %+v", c.Kind, c)
+			}
+			continue
+		}
+		if c.Status != ssochange.StatusSuperseded || c.ClosedReason != reason || c.DecidedAt == nil || c.DecidedBy != nil || c.SecretEncrypted != "" {
+			t.Errorf("%s: %+v, want closed because %q", c.Kind, c, reason)
+		}
+		if err := f.changes.Approve(ctx, f.tenant, id, f.owner, ssochange.LiveWrite{SAML: f.samlConfig(true)}); !errors.Is(err, ssochange.ErrNotPending) {
+			t.Errorf("approving a closed %s: %v, want no longer pending", c.Kind, err)
+		}
+	}
+}
+
+// Turning a connection off closes the changes of that connection that wait for an
+// owner: one of them could turn it on again. Every other change waits on.
+func TestTurnOff_ClosesItsWaitingChanges(t *testing.T) {
+	ctx := context.Background()
+	f, other := newConnectionFixture(t, "off-closes"), newConnectionFixture(t, "off-closes-other")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	f.addSAML(t)
+	saml, err := f.saml.GetByTenant(ctx, f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.addSAML(t)
+	theirs := other.propose(t, ssochange.KindSAMLConfig, "")
+	mine, another := f.propose(t, ssochange.KindIdPUpdate, ip.ID()), f.propose(t, ssochange.KindIdPUpdate, shared.NewID().String())
+	samlEdit, domain := f.propose(t, ssochange.KindSAMLConfig, ""), f.propose(t, ssochange.KindDomainJIT, shared.NewID().String())
+
+	if got := f.turnOff(t, ip.ID(), false); got.ChangesClosed != 1 {
+		t.Errorf("closed %d changes, want 1", got.ChangesClosed)
+	}
+	f.closedBecause(t, map[shared.ID]ssochange.ClosedReason{mine: ssochange.ClosedTurnedOff, another: "", samlEdit: "", domain: ""})
+	if got := f.turnOff(t, saml.ID().String(), false); got.ChangesClosed != 1 {
+		t.Errorf("SAML: closed %d changes, want 1", got.ChangesClosed)
+	}
+	f.closedBecause(t, map[shared.ID]ssochange.ClosedReason{samlEdit: ssochange.ClosedTurnedOff, another: "", domain: ""})
+	other.closedBecause(t, map[shared.ID]ssochange.ClosedReason{theirs: ""})
+}
+
+// Removing a connection closes them too. A removal that is refused closes nothing.
+func TestRemovedConnection_ClosesItsWaitingChanges(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "removed-closes")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	change := f.propose(t, ssochange.KindIdPUpdate, ip.ID())
+	f.require(t, true)
+	if err := f.ips.Delete(ctx, f.tenant.String(), ip.ID()); !errors.Is(err, identityprovider.ErrLastConnection) {
+		t.Fatalf("remove the last connection: %v", err)
+	}
+	f.closedBecause(t, map[shared.ID]ssochange.ClosedReason{change: ""})
+
+	f.addSAML(t)
+	samlEdit := f.propose(t, ssochange.KindSAMLConfig, "")
+	if err := f.ips.Delete(ctx, f.tenant.String(), ip.ID()); err != nil {
+		t.Fatal(err)
+	}
+	f.closedBecause(t, map[shared.ID]ssochange.ClosedReason{change: ssochange.ClosedRemoved, samlEdit: ""})
+	f.require(t, false)
+	if err := f.saml.Delete(ctx, f.tenant); err != nil {
+		t.Fatal(err)
+	}
+	f.closedBecause(t, map[shared.ID]ssochange.ClosedReason{samlEdit: ssochange.ClosedRemoved})
+
+	// A first configuration is not an edit of the one that is gone.
+	first := f.propose(t, ssochange.KindSAMLConfig, "")
+	if err := f.saml.Delete(ctx, f.tenant); err != nil {
+		t.Fatal(err)
+	}
+	f.closedBecause(t, map[shared.ID]ssochange.ClosedReason{first: ""})
+}
+
+// An owner who approves while the connection is being turned off: either the
+// approval came first and the connection is off after it, or it is refused.
+func TestTurnOff_ApprovedAtTheSameTime(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-approve-race")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	for range 20 {
+		f.exec(t, `UPDATE tenant_identity_providers SET is_active = false WHERE id = $1`, ip.ID())
+		on, err := f.ips.GetByID(ctx, f.tenant.String(), ip.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		on.SetActive(true)
+		id := f.propose(t, ssochange.KindIdPUpdate, ip.ID())
+		var approved error
+		var wg sync.WaitGroup
+		wg.Go(func() { approved = f.changes.Approve(ctx, f.tenant, id, f.owner, ssochange.LiveWrite{IdPUpdate: on}) })
+		f.turnOff(t, ip.ID(), false)
+		wg.Wait()
+		if approved != nil && !errors.Is(approved, ssochange.ErrNotPending) {
+			t.Fatalf("approve: %v", approved)
+		}
+		if n := f.on(t); n != 0 {
+			t.Fatalf("%d connections on after turning it off (approve: %v)", n, approved)
+		}
+	}
+}

@@ -3,12 +3,14 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -124,7 +126,8 @@ func TestWaitingChange_LeavesTheConnectionOff(t *testing.T) {
 }
 
 // An owner reads what approving does now, not what was true when the change was
-// proposed: a connection that was turned off, or removed, meanwhile stays off.
+// proposed: a connection that was turned off meanwhile stays off. One that was
+// removed does not come back.
 func TestWaitingSAMLChange_SaysTheConnectionStaysOff(t *testing.T) {
 	ctx, org := context.Background(), shared.NewID()
 	for name, stop := range map[string]func(*fakeSAMLRepo){
@@ -164,6 +167,12 @@ func TestWaitingSAMLChange_SaysTheConnectionStaysOff(t *testing.T) {
 				t.Errorf("after it stopped: %q, enabled %v", s, on)
 			}
 			done, err := svc.Approve(ctx, org, repo.change.ID, shared.NewID())
+			if name == "removed" {
+				if !errors.Is(err, samldom.ErrNotFound) || repo.write.SAML != nil {
+					t.Fatalf("approving an edit of a removed connection: %v, want not found", err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

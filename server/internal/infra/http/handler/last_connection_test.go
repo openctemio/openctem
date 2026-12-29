@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/samlprovider"
+	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -102,5 +103,28 @@ func TestLocked_AnswersConflict(t *testing.T) {
 				t.Errorf("%d %s, want 409 SSO_LOCKED", w.Code, w.Body)
 			}
 		})
+	}
+}
+
+// An edit of a SAML connection that was removed is refused, not an error and not a
+// new connection.
+func TestRemovedSAML_EditIsRefused(t *testing.T) {
+	log := logger.NewNop()
+	for name, tc := range map[string]struct {
+		write func(http.ResponseWriter)
+		want  int
+	}{
+		"save": {func(w http.ResponseWriter) {
+			NewSAMLHandler(nil, CookieConfig{}, "", log).writeSetError(w, samldom.ErrNotFound)
+		}, http.StatusNotFound},
+		"approve": {func(w http.ResponseWriter) {
+			NewSSOChangeHandler(nil, nil, log).writeDecideError(w, samldom.ErrNotFound)
+		}, http.StatusConflict},
+	} {
+		w := httptest.NewRecorder()
+		tc.write(w)
+		if w.Code != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body, tc.want)
+		}
 	}
 }

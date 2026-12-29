@@ -63,7 +63,7 @@ func (w *world) TurnOff(_ context.Context, in ssolock.TurnOff) (ssolock.TurnedOf
 	if w.offErr != nil {
 		return ssolock.TurnedOff{}, w.offErr
 	}
-	return ssolock.TurnedOff{Connection: ssolock.Connection{Provider: "entra_id", Name: "Corp"}, Locked: in.Lock, Sessions: w.sessions}, nil
+	return ssolock.TurnedOff{Connection: ssolock.Connection{Provider: "entra_id", Name: "Corp"}, Locked: in.Lock, Sessions: w.sessions, ChangesClosed: 2}, nil
 }
 func (w *world) Unlock(_ context.Context, _ shared.ID, seen time.Time) (bool, error) {
 	w.step("unlock")
@@ -156,7 +156,7 @@ func TestTurnOff_CutsAccessFirstThenTells(t *testing.T) {
 		t.Errorf("platform log %+v", w.platform)
 	}
 	if len(w.organization) != 1 || w.organization[0].Action != auditdom.ActionSSOConnectionTurnedOff || w.organization[0].Severity != auditdom.SeverityCritical ||
-		w.organization[0].Metadata["reason"] != w.asked.Reason || w.organizationContext[0].ActorEmail != actx.ActorEmail {
+		w.organization[0].Metadata["reason"] != w.asked.Reason || w.organization[0].Metadata["changes_closed"] != 2 || w.organizationContext[0].ActorEmail != actx.ActorEmail {
 		t.Errorf("organization log %+v %+v", w.organization, w.organizationContext)
 	}
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -292,6 +293,37 @@ func TestAdminSSOChange_RequiresOwnerApproval_DB(t *testing.T) {
 		}
 		if c, _ := decide("approve", org, owner, id); c != http.StatusConflict {
 			t.Fatalf("approve after reject: status %d, want 409", c)
+		}
+	})
+
+	t.Run("a change closed with its connection says why, apart from those that wait", func(t *testing.T) {
+		org := newOrg()
+		owner := addMember(org, "owner")
+		_, body := putSAML(org, testCertPEM(t, "first"))
+		if c, b := decide("approve", org, owner, body["id"].(string)); c != http.StatusOK {
+			t.Fatalf("approve: %d (%v)", c, b)
+		}
+		_, body = putSAML(org, testCertPEM(t, "second"))
+		id, _ := body["id"].(string)
+		var connection string
+		if err := raw.QueryRow(`SELECT id FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&connection); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := postgres.NewSSOLockRepository(pg).TurnOff(ctx, ssolock.TurnOff{TenantID: org, ConnectionID: connection,
+			Reason: "directory taken over", By: adminID, At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		decideH.AdminList(rec, adminReq(http.MethodGet, org, nil, nil))
+		var list SSOChangeListResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Changes) != 0 || len(list.Closed) != 1 || list.Closed[0].ID != id || list.Closed[0].ClosedReason != "connection_turned_off" {
+			t.Errorf("list %s", rec.Body)
+		}
+		if c, b := decide("approve", org, owner, id); c != http.StatusConflict {
+			t.Errorf("approve a closed change: %d (%v), want 409", c, b)
 		}
 	})
 
