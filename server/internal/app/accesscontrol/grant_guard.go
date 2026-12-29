@@ -182,16 +182,8 @@ func (s *RoleService) capExternalTarget(ctx context.Context, actorID string, tid
 	}
 	privileged := r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID ||
 		permission.IsAboveMember(r.Permissions(), r.HasFullDataAccess())
-	// A service account is held to its own ceiling.
-	if (r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID || r.HasFullDataAccess() ||
-		slices.ContainsFunc(r.Permissions(), permission.PersonOnly)) && s.serviceAccounts != nil {
-		svc, err := s.serviceAccounts.IsServiceAccount(ctx, asSharedID(uid))
-		if err != nil {
-			return fmt.Errorf("check service account: %w", err)
-		}
-		if svc {
-			return ErrServiceAccountRoleCeiling
-		}
+	if err := s.capServiceAccount(ctx, uid, r); err != nil {
+		return err
 	}
 	if s.membershipReader == nil {
 		return nil
@@ -235,6 +227,22 @@ func (s *RoleService) capExternalTarget(ctx context.Context, actorID string, tid
 	}
 	if privileged && s.stepUp != nil {
 		return s.stepUp.RequireRecentAuth(ctx, actorID)
+	}
+	return nil
+}
+
+// capServiceAccount holds a service account to its own ceiling.
+func (s *RoleService) capServiceAccount(ctx context.Context, uid roledom.ID, r *roledom.Role) error {
+	if s.serviceAccounts == nil || (r.ID() != roledom.OwnerRoleID && r.ID() != roledom.AdminRoleID && !r.HasFullDataAccess() &&
+		!slices.ContainsFunc(r.Permissions(), permission.PersonOnly)) {
+		return nil
+	}
+	svc, err := s.serviceAccounts.IsServiceAccount(ctx, asSharedID(uid))
+	if err != nil {
+		return fmt.Errorf("check service account: %w", err)
+	}
+	if svc {
+		return ErrServiceAccountRoleCeiling
 	}
 	return nil
 }

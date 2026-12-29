@@ -40,7 +40,7 @@ var rules = map[reflect.Type]map[string]rule{ //nolint:gochecknoglobals // fixed
 		"DelaySeconds": same,
 		"By":           setByServer,
 	},
-	reflect.TypeFor[aianalysis.UseCaseSetting](): {
+	reflect.TypeFor[aianalysis.UseCaseSetting](): stamped(map[string]rule{
 		"Mode":               lowerMode,
 		"Ceiling":            lowerCeiling,
 		"MinConfidence":      higherConfidence,
@@ -49,29 +49,29 @@ var rules = map[reflect.Type]map[string]rule{ //nolint:gochecknoglobals // fixed
 		"DowngradeReason":    setByServer,
 		"DowngradeDecisions": setByServer,
 		"DowngradeOverrides": setByServer,
-		"UpdatedAt":          setByServer,
-		"UpdatedBy":          setByServer,
-	},
-	reflect.TypeFor[aianalysis.Autonomy](): {
-		"Paused":    turnedOnOnly,
-		"PausedAt":  setByServer,
-		"PausedBy":  setByServer,
-		"PerHour":   lowerOptional,
-		"PerDay":    lowerOptional,
-		"UpdatedAt": setByServer,
-		"UpdatedBy": setByServer,
-	},
-	reflect.TypeFor[assistant.Settings](): {
+	}),
+	reflect.TypeFor[aianalysis.Autonomy](): stamped(map[string]rule{
+		"Paused":   turnedOnOnly,
+		"PausedAt": setByServer,
+		"PausedBy": setByServer,
+		"PerHour":  lowerOptional,
+		"PerDay":   lowerOptional,
+	}),
+	reflect.TypeFor[assistant.Settings](): stamped(map[string]rule{
 		"Enabled":       turnedOffOnly,
 		"Ceiling":       lowerCeiling,
 		"KeepPrompts":   turnedOffOnly,
 		"RetentionDays": lower,
 		"HourlyLimit":   lowerZeroIsNone,
 		"DailyLimit":    lowerZeroIsNone,
-		"UpdatedAt":     setByServer,
-		"UpdatedBy":     setByServer,
-	},
+	}),
 	reflect.TypeFor[Queue](): {"Paused": turnedOnOnly},
+}
+
+// stamped adds who changed the setting and when.
+func stamped(fields map[string]rule) map[string]rule {
+	fields["UpdatedAt"], fields["UpdatedBy"] = setByServer, setByServer
+	return fields
 }
 
 // OnlyTightens reports whether after is nowhere wider than before. Unsure is no:

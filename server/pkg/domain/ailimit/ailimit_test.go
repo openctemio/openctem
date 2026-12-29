@@ -83,6 +83,55 @@ func TestOnlyTightens_EveryField(t *testing.T) {
 	}
 }
 
+// Whatever needs the code of an owner or administrator is never "only tightens".
+func TestOnlyTightens_NeverWhatAsksForTheCode(t *testing.T) {
+	modes := []aianalysis.UseCaseMode{aianalysis.UseCaseOff, aianalysis.UseCaseSuggest, aianalysis.UseCaseAutoApply}
+	classes := []aianalysis.DataClass{aianalysis.DataClassPublic, aianalysis.DataClassInternal, aianalysis.DataClassRestricted}
+	var cases []aianalysis.UseCaseSetting
+	for _, m := range modes {
+		for _, c := range classes {
+			for _, conf := range []float64{.7, .9} {
+				cases = append(cases, aianalysis.UseCaseSetting{Mode: m, Ceiling: c, MinConfidence: conf})
+			}
+		}
+	}
+	var asked int
+	for _, b := range cases {
+		for _, a := range cases {
+			if len(aianalysis.UseCaseLoosened(b, a)) == 0 {
+				continue
+			}
+			if asked++; OnlyTightens(b, a) {
+				t.Errorf("use case %+v to %+v asks for the code and counts as tightening", b, a)
+			}
+		}
+	}
+	var sets []assistant.Settings
+	for i := range 1 << 6 {
+		pick := func(bit, low, high int) int {
+			if i&(1<<bit) != 0 {
+				return high
+			}
+			return low
+		}
+		sets = append(sets, assistant.Settings{Enabled: i&1 != 0, KeepPrompts: i&2 != 0, Ceiling: classes[pick(2, 1, 2)],
+			RetentionDays: pick(3, 7, 30), HourlyLimit: pick(4, 0, 30), DailyLimit: pick(5, 0, 200)})
+	}
+	for _, b := range sets {
+		for _, a := range sets {
+			if len(assistant.Loosened(b, a)) == 0 {
+				continue
+			}
+			if asked++; OnlyTightens(b, a) {
+				t.Errorf("assistant %+v to %+v asks for the code and counts as tightening", b, a)
+			}
+		}
+	}
+	if asked == 0 {
+		t.Fatal("no change asked for the code: the test compares nothing")
+	}
+}
+
 // A field added to one of the settings needs a rule here: until then every
 // change of that setting counts as loosening.
 func TestOnlyTightens_EveryStoredFieldHasARule(t *testing.T) {
