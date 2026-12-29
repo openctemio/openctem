@@ -208,7 +208,7 @@ func newVisFixture(t *testing.T) *visFixture {
 	f.groupSvc.SetDataScope(enf)
 	f.unitSvc = assetapp.NewBusinessUnitService(postgres.NewBusinessUnitRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
 	f.unitSvc.SetDataScope(enf)
-	f.serviceH = handler.NewBusinessServiceHandler(db, logger.NewNop()).WithDataScope(enf)
+	f.serviceH = handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(pg), logger.NewNop()).WithDataScope(enf)
 	f.enf = enf
 	return f
 }
