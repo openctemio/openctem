@@ -146,6 +146,29 @@ describe('VerificationCodeInput', () => {
     expect(onCode).toHaveBeenLastCalledWith('12')
   })
 
+  // An input method (Vietnamese Telex/VNI on macOS, some phone keyboards) may
+  // hold the digits in a composition until Enter or blur. The input's own text
+  // is transparent, so the cells must show what was typed meanwhile.
+  it('shows and completes a code while an input method is still composing', () => {
+    const onCode = vi.fn()
+    const onComplete = vi.fn()
+    const { container } = render(<Harness onCode={onCode} onComplete={onComplete} />)
+    const input = screen.getByRole('textbox')
+    const cells = () =>
+      [...container.querySelectorAll('[data-slot=verification-code-cell]')]
+        .map((c) => c.textContent)
+        .join('')
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: '123' } })
+    expect(cells()).toBe('123')
+    fireEvent.change(input, { target: { value: '123456' } })
+    expect(cells()).toBe('123456')
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith('123456')
+    fireEvent.compositionEnd(input, { target: { value: '123456' } })
+    expect(onComplete).toHaveBeenCalledTimes(1)
+    expect(onCode).toHaveBeenLastCalledWith('123456')
+  })
+
   it('shows an error in a live region, marks the field invalid and focuses it', () => {
     const { rerender } = render(
       <VerificationCodeInput label="Code" value="" onChange={() => {}} error={null} />
