@@ -727,3 +727,24 @@ func TestReviewer_KeepsTheRowVersion_DB(t *testing.T) {
 		t.Error("another write does not")
 	}
 }
+
+// Freeing the place is behind findings:read, so that anybody can let go of
+// their own place; somebody who only reads frees nobody else's.
+func TestReviewer_AReaderFreesOnlyTheirOwnPlace_DB(t *testing.T) {
+	h := newReviewerHarness(t)
+	ann, reader := h.member("Ann", rvVerify), h.member("Reader")
+	f := h.addFindingOnA("new", "rv")
+	if code, raw := h.give(ann, f, ann, false); code != http.StatusOK {
+		t.Fatalf("take = %d %s", code, raw)
+	}
+	if code := h.free(reader, f); code != http.StatusForbidden {
+		t.Errorf("a reader frees another's place = %d, want 403", code)
+	}
+	h.wantReviewer("after a reader tried", f, ann)
+
+	h.exec(`UPDATE findings SET reviewer_id = $2 WHERE id = $1`, f.String(), reader.String())
+	if code := h.free(reader, f); code != http.StatusOK {
+		t.Errorf("a reader frees their own place = %d, want 200", code)
+	}
+	h.wantReviewer("after letting go", f, shared.ID{})
+}
