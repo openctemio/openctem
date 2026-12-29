@@ -129,3 +129,25 @@ func TestTeamAccess_RetiredPresetStaysAndIsNotNew(t *testing.T) {
 		t.Errorf("another organization's team: %v", err)
 	}
 }
+
+// Creating a team with its access starts something new, so a template that is
+// no longer offered is refused there as it is for an existing team, for the
+// owner too, and nothing is written.
+func TestCreateTeamWithAccess_RetiredTemplateIsRefused(t *testing.T) {
+	h := newTeamHarness(t)
+	const both = `,"access":{"presets":["risk-approver","bounty-triager"],"scope_mode":"specific"}`
+	for slug, actor := range map[string]shared.ID{"ct-retired-owner": h.owner, "ct-retired-admin": h.admin} {
+		_, err := h.createTeam(actor, slug, both)
+		if !errors.Is(err, accesscontrol.ErrTemplateNotOffered) {
+			t.Errorf("%s: %v, want not offered", slug, err)
+		} else if !strings.Contains(err.Error(), "Security analyst") {
+			t.Errorf("%s: %q does not name the replacement", slug, err)
+		}
+		if n := h.teamsNamed(slug); n != 0 {
+			t.Errorf("%s: a refused create left %d team(s)", slug, n)
+		}
+	}
+	if n := h.count(`SELECT count(*) FROM roles WHERE tenant_id = $1 AND managed_group_id IS NOT NULL`, h.tenant.String()); n != 0 {
+		t.Errorf("refused creates left %d managed role(s)", n)
+	}
+}
