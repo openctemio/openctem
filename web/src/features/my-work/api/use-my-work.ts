@@ -5,7 +5,13 @@ import { get } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 import { fetchFindings, type ApprovalListResponse } from '@/features/findings/api/use-findings-api'
 import type { ApiFindingListResponse } from '@/features/findings/api/finding-api.types'
-import { approvalQueueEndpoint, findingsQueueEndpoint, type ApprovalQueueTab } from '../lib/queues'
+import {
+  CHECKLISTS_ENDPOINT,
+  approvalQueueEndpoint,
+  findingsQueueEndpoint,
+  type ApprovalQueueTab,
+  type AssignedChecklistList,
+} from '../lib/queues'
 
 const QUEUE_SWR = {
   revalidateOnFocus: true,
@@ -34,6 +40,17 @@ export function useApprovalQueue(queue: ApprovalQueueTab, perPage: number, enabl
   return useSWR<ApprovalListResponse>(
     key,
     (url: string) => get<ApprovalListResponse>(url),
+    QUEUE_SWR
+  )
+}
+
+/** The campaigns with checklist items left for me. */
+export function useAssignedChecklists(enabled: boolean) {
+  const { currentTenant } = useTenant()
+  const key = enabled && currentTenant?.id ? CHECKLISTS_ENDPOINT : null
+  return useSWR<AssignedChecklistList>(
+    key,
+    (url: string) => get<AssignedChecklistList>(url),
     QUEUE_SWR
   )
 }

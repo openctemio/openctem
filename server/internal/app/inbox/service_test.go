@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/pentest/checklist"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -202,5 +203,55 @@ func TestSummary_CountErrorFails(t *testing.T) {
 		Caller{TenantID: testTenant, UserID: testUser, Has: perms(permission.FindingsRead)})
 	if !errors.Is(err, boom) {
 		t.Errorf("err = %v, want the count error (never a partial summary)", err)
+	}
+}
+
+type fakeChecklists struct{ tenant, user shared.ID }
+
+func (f *fakeChecklists) AssignedOpen(_ context.Context, tenantID, userID shared.ID, _ int) ([]checklist.AssignedCampaign, int64, error) {
+	f.tenant, f.user = tenantID, userID
+	return []checklist.AssignedCampaign{{CampaignName: "c", ItemsLeft: 12}}, 1, nil
+}
+
+// Checklists need the campaign permission and the pentest module; the read is
+// bound to the caller's organization and user.
+func TestChecklistsFollowPermissionAndModule(t *testing.T) {
+	ctx := context.Background()
+	read := perms(permission.PentestCampaignsRead)
+	cases := []struct {
+		name    string
+		has     func(string) bool
+		modules fakeModules
+		want    bool
+	}{
+		{"allowed", read, fakeModules{}, true},
+		{"no permission", perms(permission.FindingsRead), fakeModules{}, false},
+		{"module off", read, fakeModules{moduledom.ModulePentest: true}, false},
+	}
+	for _, tc := range cases {
+		lists := &fakeChecklists{}
+		svc := NewService(&fakeFindings{}, nil, tc.modules).WithChecklists(lists)
+		c := Caller{TenantID: testTenant, UserID: testUser, Has: tc.has}
+		rows, total, err := svc.Checklists(ctx, c)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		sum, err := svc.Summary(ctx, c)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if tc.want {
+			if total != 1 || len(rows) != 1 || sum.Queues.Checklists == nil || *sum.Queues.Checklists != 1 {
+				t.Errorf("%s: rows %v total %d queue %v, want one", tc.name, rows, total, sum.Queues.Checklists)
+			}
+			if lists.tenant.String() != testTenant || lists.user.String() != testUser {
+				t.Errorf("%s: read for %s %s", tc.name, lists.tenant, lists.user)
+			}
+		} else if total != 0 || len(rows) != 0 || sum.Queues.Checklists != nil || !lists.tenant.IsZero() {
+			t.Errorf("%s: rows %v total %d queue %v, want none and no read", tc.name, rows, total, sum.Queues.Checklists)
+		}
+	}
+	if _, _, err := NewService(&fakeFindings{}, nil, nil).Checklists(ctx, Caller{TenantID: testTenant}); !errors.Is(err, ErrNoPerson) {
+		t.Errorf("without a person: %v, want ErrNoPerson", err)
 	}
 }

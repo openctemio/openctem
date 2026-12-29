@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/pentest/checklist"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -39,6 +40,15 @@ type FindingCounter interface {
 type TaskCounter interface {
 	CountTasks(ctx context.Context, in remediationapp.ListTasksInput) (int64, error)
 }
+
+// ChecklistReader lists the campaigns where checklist items assigned to a
+// person are left (*compliance.PentestChecklistService).
+type ChecklistReader interface {
+	AssignedOpen(ctx context.Context, tenantID, userID shared.ID, limit int) ([]checklist.AssignedCampaign, int64, error)
+}
+
+// ChecklistRows bounds the checklist rows of one answer.
+const ChecklistRows = 100
 
 // ModuleReader says whether a module's data may be read for a tenant
 // (*middleware.ModuleGate).
@@ -73,13 +83,15 @@ type Queues struct {
 	Expiring     *int64
 	Tasks        *int64
 	ReadyToClose *int64
+	// Checklists: campaigns with checklist items left for the caller.
+	Checklists *int64
 }
 
 // Summary is the caller's Inbox: the queues and the Inbox total.
 type Summary struct {
 	Queues Queues
 	// Total is assigned + review + requested + expiring + tasks +
-	// ready_to_close, over the queues present. My team and Due soon are not
+	// ready_to_close + checklists, over the queues present. My team and Due soon are not
 	// in it: My team is other people's work and Due soon is a part of
 	// Assigned to me.
 	Total int64
@@ -87,9 +99,10 @@ type Summary struct {
 
 // Service builds the summary.
 type Service struct {
-	findings FindingCounter
-	tasks    TaskCounter
-	modules  ModuleReader
+	findings   FindingCounter
+	tasks      TaskCounter
+	modules    ModuleReader
+	checklists ChecklistReader
 }
 
 // NewService builds the service. tasks and modules may be nil: without a
@@ -98,6 +111,12 @@ type Service struct {
 // authorization boundary).
 func NewService(findings FindingCounter, tasks TaskCounter, modules ModuleReader) *Service {
 	return &Service{findings: findings, tasks: tasks, modules: modules}
+}
+
+// WithChecklists adds the checklist queue; without a reader it is left out.
+func (s *Service) WithChecklists(r ChecklistReader) *Service {
+	s.checklists = r
+	return s
 }
 
 // The quick views behind the finding queues.
@@ -112,7 +131,8 @@ var findingQueueViews = []string{ //nolint:gochecknoglobals // fixed table
 //   - assigned, team, due_soon, expiring, requested: findings:read;
 //   - review: findings:read and findings:approve;
 //   - ready_to_close: findings:read and findings:verify;
-//   - tasks: findings:remediation:read and the remediation module.
+//   - tasks: findings:remediation:read and the remediation module;
+//   - checklists: pentest:campaigns:read and the pentest module.
 func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 	if c.UserID == "" {
 		return nil, ErrNoPerson
@@ -145,13 +165,55 @@ func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 		}
 		q.Tasks = &n
 	}
+	if s.readsChecklists(ctx, c) {
+		_, n, err := s.assignedChecklists(ctx, c, 1)
+		if err != nil {
+			return nil, err
+		}
+		q.Checklists = &n
+	}
 	sum := &Summary{Queues: q}
-	for _, n := range []*int64{q.Assigned, q.Review, q.Requested, q.Expiring, q.Tasks, q.ReadyToClose} {
+	for _, n := range []*int64{q.Assigned, q.Review, q.Requested, q.Expiring, q.Tasks, q.ReadyToClose, q.Checklists} {
 		if n != nil {
 			sum.Total += *n
 		}
 	}
 	return sum, nil
+}
+
+// Checklists lists the campaigns where checklist items assigned to the
+// caller have no result yet, and how many such campaigns there are. A caller
+// who may not read campaign checklists gets an empty list.
+func (s *Service) Checklists(ctx context.Context, c Caller) ([]checklist.AssignedCampaign, int64, error) {
+	if c.UserID == "" {
+		return nil, 0, ErrNoPerson
+	}
+	if _, err := shared.IDFromString(c.UserID); err != nil {
+		return nil, 0, ErrNoPerson
+	}
+	if _, err := shared.IDFromString(c.TenantID); err != nil {
+		return nil, 0, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	if !s.readsChecklists(ctx, c) {
+		return nil, 0, nil
+	}
+	return s.assignedChecklists(ctx, c, ChecklistRows)
+}
+
+// readsChecklists applies the gate of the campaign's checklist route.
+func (s *Service) readsChecklists(ctx context.Context, c Caller) bool {
+	return s.checklists != nil && c.Has != nil && c.Has(permission.PentestCampaignsRead.String()) &&
+		s.moduleOn(ctx, c.TenantID, moduledom.ModulePentest)
+}
+
+func (s *Service) assignedChecklists(ctx context.Context, c Caller, limit int) ([]checklist.AssignedCampaign, int64, error) {
+	tid, _ := shared.IDFromString(c.TenantID)
+	uid, _ := shared.IDFromString(c.UserID)
+	rows, total, err := s.checklists.AssignedOpen(ctx, tid, uid, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list assigned checklists: %w", err)
+	}
+	return rows, total, nil
 }
 
 func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(string) bool, q *Queues) error {

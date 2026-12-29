@@ -55,6 +55,18 @@ const approvalQueue = vi.fn((_queue: string, _perPage: number) => ({
   isLoading: false,
   mutate: vi.fn(),
 }))
+type ChecklistRow = {
+  campaign_id: string
+  campaign_name: string
+  checklist_id: string
+  items_left: number
+}
+let checklistRows: ChecklistRow[] = []
+const assignedChecklists = vi.fn((_enabled: boolean) => ({
+  data: { data: checklistRows, total: checklistRows.length },
+  error: undefined,
+  mutate: vi.fn(),
+}))
 const startSession = vi.fn()
 const approveTrigger = vi.fn()
 const rejectTrigger = vi.fn()
@@ -105,6 +117,7 @@ vi.mock('@/features/findings/api/use-quick-views', () => ({
 vi.mock('@/features/my-work/api/use-my-work', () => ({
   useFindingQueue: (p?: string, s?: string, e?: boolean) => findingQueue(p, s, e),
   useApprovalQueue: (q: string, n: number) => approvalQueue(q, n),
+  useAssignedChecklists: (e: boolean) => assignedChecklists(e),
 }))
 vi.mock('@/features/findings/lib/triage-session', async (orig) => ({
   ...(await orig<object>()),
@@ -174,7 +187,9 @@ describe('My Work page', () => {
     search.value = ''
     locale = 'en'
     approvalRows = []
+    checklistRows = []
     perms.clear()
+    perms.add('pentest:campaigns:read')
     perms.add('findings:approve')
     perms.add('findings:remediation:read')
     perms.add('findings:status')
@@ -218,6 +233,57 @@ describe('My Work page', () => {
       </TooltipProvider>
     )
     expect(ownedCount.mock.calls.at(-1)?.[0]).toBe(true)
+  })
+
+  const oneChecklist: ChecklistRow = {
+    campaign_id: 'c1',
+    campaign_name: 'Order system assessment',
+    checklist_id: 'l1',
+    items_left: 12,
+  }
+  const checklistList = () => screen.queryByRole('list', { name: /checklist|kiểm tra/i })
+
+  it("adds one row per campaign with checklist items left, opening the person's own", () => {
+    checklistRows = [oneChecklist]
+    renderPage()
+    const link = within(checklistList()!).getByRole('link', { name: /Checklist, 12 items left/ })
+    expect(link.textContent).toContain('Order system assessment')
+    expect(link.getAttribute('href')).toBe(
+      '/campaigns/c1?view=checklist&checklist=l1&assignee=mine&result=untested'
+    )
+    expect(assignedChecklists).toHaveBeenLastCalledWith(true)
+    // No findings, but not "nothing is assigned".
+    expect(screen.queryByText('Nothing is assigned to you')).toBeNull()
+    expect(screen.getByText('No findings are assigned to you')).toBeTruthy()
+  })
+
+  it('writes the row in Vietnamese', () => {
+    locale = 'vi'
+    checklistRows = [oneChecklist]
+    renderPage()
+    expect(within(checklistList()!).getByRole('link').textContent).toContain(
+      'Danh sách kiểm tra, còn 12 mục'
+    )
+  })
+
+  it('has no checklist row when nothing is assigned', () => {
+    renderPage()
+    expect(checklistList()).toBeNull()
+    expect(screen.getByText('Nothing is assigned to you')).toBeTruthy()
+  })
+
+  it('reads no checklist rows without pentest:campaigns:read or off Assigned to me', () => {
+    checklistRows = [oneChecklist]
+    perms.delete('pentest:campaigns:read')
+    renderPage()
+    expect(assignedChecklists).toHaveBeenLastCalledWith(false)
+    expect(checklistList()).toBeNull()
+
+    perms.add('pentest:campaigns:read')
+    search.value = 'tab=team'
+    renderPage()
+    expect(assignedChecklists).toHaveBeenLastCalledWith(false)
+    expect(checklistList()).toBeNull()
   })
 
   it('shows the persona tabs with the counts of the lists they open', () => {

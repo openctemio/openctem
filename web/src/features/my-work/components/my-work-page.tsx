@@ -27,7 +27,8 @@ import { useFindingQuickViews } from '@/features/findings/api/use-quick-views'
 import { quickViewHref } from '@/features/findings/lib/quick-views'
 import { startSession, triageHref } from '@/features/findings/lib/triage-session'
 import { MyTasksQueue, useMyTaskCount } from '@/features/remediation-hub/components/my-tasks-queue'
-import { useApprovalQueue, useFindingQueue } from '../api/use-my-work'
+import { useApprovalQueue, useAssignedChecklists, useFindingQueue } from '../api/use-my-work'
+import { ChecklistRows } from './checklist-rows'
 import { OwnedAssetsLinkButton, useOwnedAssetCount } from './owned-assets-link'
 import {
   DUE_SOON_VIEW,
@@ -79,6 +80,7 @@ export function MyWorkPage() {
   const { hasPermission } = usePermissions()
   const canApprove = hasPermission(Permission.FindingsApprove)
   const canSeeTasks = hasPermission(Permission.RemediationRead)
+  const canSeeCampaigns = hasPermission(Permission.PentestCampaignsRead)
   const canTriage = hasPermission(Permission.FindingsStatus)
   const canSeeApprovalRules = hasPermission(Permission.SettingsRead)
 
@@ -123,6 +125,11 @@ export function MyWorkPage() {
   const approvalTab = isApprovalQueueTab(tab) ? tab : 'requested'
   const approvals = useApprovalQueue(approvalTab, isApprovalQueueTab(tab) ? APPROVAL_PAGE : 1)
   const taskCount = useMyTaskCount(canSeeTasks)
+  // Checklist rows sit on Assigned to me; they have no deadline, so the due
+  // soon filter leaves them out.
+  const showChecklists = canSeeCampaigns && tab === 'assigned' && !dueSoon
+  const checklists = useAssignedChecklists(showChecklists)
+  const checklistRows = (showChecklists && checklists.data?.data) || []
   // "Assets I own" reads its count only after the page's own content (the
   // counts and the open queue's rows) has arrived, and stays on after that.
   const pageSettled =
@@ -169,7 +176,8 @@ export function MyWorkPage() {
     void views.mutate()
     void approvals.mutate()
     if (isFindingQueueTab(tab)) void findingRows.mutate()
-  }, [views, approvals, findingRows, tab])
+    if (showChecklists) void checklists.mutate()
+  }, [views, approvals, findingRows, tab, showChecklists, checklists])
 
   // ---- Next steps for an empty queue: one primary move, one secondary. ----
   const goTab = (next: MyWorkTab, due = false) => setQuery({ tab: next, due })
@@ -214,7 +222,13 @@ export function MyWorkPage() {
     <EmptyState
       card={false}
       icon={CheckCircle2}
-      title={t(`myWork.empty.${which}.title`)}
+      title={
+        // Checklist rows are work assigned to the person too: then only the
+        // findings are empty.
+        which === 'assigned' && checklistRows.length > 0
+          ? t('myWork.empty.assignedFindings.title', 'No findings are assigned to you')
+          : t(`myWork.empty.${which}.title`)
+      }
       description={t(`myWork.empty.${which}.description`)}
       action={
         <div className="flex flex-wrap justify-center gap-2">
@@ -454,6 +468,15 @@ export function MyWorkPage() {
             <TabsContent key={key} value={key} className="mt-3 space-y-2">
               {key === tab && (
                 <>
+                  {showChecklists &&
+                    (checklists.error ? (
+                      <ErrorState
+                        title={t('myWork.loadErrorChecklists', 'your checklist items')}
+                        onRetry={refresh}
+                      />
+                    ) : (
+                      <ChecklistRows rows={checklistRows} />
+                    ))}
                   {isFindingQueueTab(key) ? (
                     findingPanel(key)
                   ) : isApprovalQueueTab(key) ? (

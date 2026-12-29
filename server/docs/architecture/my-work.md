@@ -16,10 +16,38 @@ rest of the console, so a count always equals the total of the list it opens.
 | Requested by me | the finding status requests I made | `GET /api/v1/approvals?queue=requested` |
 | Acceptances expiring | accepted risks of mine that end within 30 days | quick view `my_accepted_expiring` |
 | My tasks | open remediation tasks assigned to me or to one of my groups | the remediation task list with `assignee=me` |
+| Checklist rows | one per campaign with checklist items assigned to me that have no result | `GET /api/v1/me/inbox/checklists` |
 
 The quick views (`GET /api/v1/findings/quick-views`) carry each view's
 `params`, the `GET /findings` query string that lists it; the count and the
 list compile the same params in the same caller scope.
+
+## Checklist rows
+
+A checklist item of a pentest campaign can be assigned to a person.
+`GET /api/v1/me/inbox/checklists` answers one row per campaign with such items
+left (`campaign_id`, `campaign_name`, `checklist_id`, `items_left`, at most 100
+rows, `total` the number of all).
+
+A row is listed when all of these hold:
+
+- the item is assigned to the caller and its result is `untested`;
+- the campaign is not `completed`, `canceled` or `archived` (a campaign on hold
+  still takes results);
+- the caller is on the campaign's team now (`pentest_campaign_access`, so
+  directly or through a group), with any role but client, which does not read
+  checklists. An organization administrator who is not on the team gets no row;
+- the caller holds `pentest:campaigns:read` and the pentest module is on.
+
+The row opens the campaign's Checklist tab on the first checklist that holds
+one of the items, filtered to the caller's untested items
+(`?view=checklist&checklist=<id>&assignee=mine&result=untested`). When the
+items are spread over several checklists of one campaign, the row counts all of
+them and the tab shows one checklist at a time.
+
+The read is one statement. The planner starts from the person's campaigns, or,
+when they are on many, from their own items
+(`idx_pentest_campaign_checklist_items_assignee` on `tenant_id, assignee_id`).
 
 ## Approval queues
 
@@ -52,9 +80,10 @@ one call, for the sidebar's Inbox count and the tab counts:
 {
   "queues": {
     "assigned": 5, "team": 9, "due_soon": 2, "review": 3,
-    "requested": 2, "expiring": 1, "tasks": 1, "ready_to_close": 1
+    "requested": 2, "expiring": 1, "tasks": 1, "ready_to_close": 1,
+    "checklists": 1
   },
-  "total": 13
+  "total": 14
 }
 ```
 
@@ -66,11 +95,12 @@ one call, for the sidebar's Inbox count and the tab counts:
   `GET /approvals?queue=`, one statement); tasks by the remediation task
   list's own count (`CountTasks`, `assignee=me` over the open states `open`,
   `in_progress`, `verifying`, `on_hold`); ready to close by the closure
-  proposal count (`GET /findings/closure/proposals`). Each runs as the caller,
+  proposal count (`GET /findings/closure/proposals`); checklists by the
+  `total` of `GET /me/inbox/checklists` (campaigns, not items). Each runs as the caller,
   so a count equals the total of the list it opens; `inbox_summary_db_test.go`
   checks that per queue for an owner and a scoped member.
 - **Total** = assigned + review + requested + expiring + tasks +
-  ready_to_close, over the queues present. My team is other people's work and
+  ready_to_close + checklists, over the queues present. My team is other people's work and
   Due soon is part of Assigned to me, so neither is in it.
 - **Queues follow permissions.** A queue the caller cannot use is absent from
   `queues` (its tab is left out), never 0:
@@ -81,6 +111,7 @@ one call, for the sidebar's Inbox count and the tab counts:
   | review | `findings:read` and `findings:approve` |
   | ready_to_close | `findings:read` and `findings:verify` |
   | tasks | `findings:remediation:read` and the remediation module |
+  | checklists | `pentest:campaigns:read` and the pentest module |
 
   Without `findings:approve` the review condition is the list's empty one
   (it matches nothing) and the key is absent. Ready to close needs the permission that
@@ -89,7 +120,7 @@ one call, for the sidebar's Inbox count and the tab counts:
   takes no parameter. An organization API key or a platform caller (no
   person) gets 400. A delegated credential of a person reads on that
   person's own scope rows, as every list does.
-- **Cost.** At most four count statements plus the scope lookup, the same
+- **Cost.** At most five count statements plus the scope lookup, the same
   number whatever the data size (`TestReadQueryBudget` holds the route to its
   entry in `testdata/read_budget.json`). The route runs under the heavy-read
   limiter like the quick views; a finding count past its 5 s limit answers
@@ -103,6 +134,9 @@ Key files: `internal/app/inbox/service.go`,
 
 ## Security
 
+- Checklist rows: tenant and user come from the session and every table in the
+  statement is filtered by that organization. A person removed from a campaign
+  reads nothing of it, its name included. No free text of an item is returned.
 - The queue filters only narrow the caller's existing approval list; they
   never widen it. Deciding still goes through `POST /approvals/{id}/approve`
   (findings:approve, step-up, the approval policy re-evaluated now, four-eyes)
@@ -121,6 +155,8 @@ Key files: `internal/app/inbox/service.go`,
   (Awaiting my review without `findings:approve`, My tasks without
   remediation read). The tab is in the URL (`?tab=`); `?due=72h` turns on the
   Due soon chip of Assigned to me.
+- Assigned to me shows the checklist rows above its findings (not while the
+  Due soon chip is on: items have no due date). With no row nothing is drawn.
 - Finding queues list the quick view's own `params` (nearest SLA first on
   Assigned to me); View all opens the same list on Findings; Triage these and
   the header's Triage button open triage mode on the view (Triage needs
@@ -143,4 +179,6 @@ Key files: `internal/app/inbox/service.go`,
   `assets:read` (no read is made then).
 - A hard load sends at most seven API requests (the session bootstrap, the
   support-access banner, the quick views, one approval queue page, the task
-  count, the owned asset count, the open tab's rows).
+  count, the owned asset count, the open tab's rows), and on Assigned to me
+  one more for the checklist rows when the person may read campaigns. The
+  budget is in `web/e2e/request-budget.json`.

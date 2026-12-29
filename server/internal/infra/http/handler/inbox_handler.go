@@ -6,6 +6,7 @@ package handler
 // the request carries no parameter.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -48,13 +49,35 @@ type InboxQueuesResponse struct {
 	Tasks *int64 `json:"tasks,omitempty"`
 	// ReadyToClose: closure proposals in my scope (needs findings:verify).
 	ReadyToClose *int64 `json:"ready_to_close,omitempty"`
+	// Checklists: campaigns with checklist items assigned to me that have no
+	// result (needs pentest:campaigns:read and the pentest module).
+	Checklists *int64 `json:"checklists,omitempty"`
+}
+
+// InboxChecklistRow is one campaign with checklist items left for the caller.
+type InboxChecklistRow struct {
+	CampaignID   string `json:"campaign_id"`
+	CampaignName string `json:"campaign_name"`
+	// ChecklistID: the first checklist of the campaign holding one of them.
+	ChecklistID string `json:"checklist_id"`
+	// ItemsLeft: items assigned to the caller with no result, over all the
+	// campaign's checklists.
+	ItemsLeft int64 `json:"items_left"`
+}
+
+// InboxChecklistsResponse is the response of GET /me/inbox/checklists.
+type InboxChecklistsResponse struct {
+	Data []InboxChecklistRow `json:"data"`
+	// Total: all such campaigns; data holds at most 100.
+	Total int64 `json:"total"`
 }
 
 // InboxSummaryResponse is the response of GET /me/inbox/summary.
 type InboxSummaryResponse struct {
 	Queues InboxQueuesResponse `json:"queues"`
 	// Total is assigned + review + requested + expiring + tasks +
-	// ready_to_close over the queues present (team and due_soon excluded).
+	// ready_to_close + checklists over the queues present (team and due_soon
+	// excluded).
 	Total int64 `json:"total"`
 }
 
@@ -67,8 +90,9 @@ type InboxSummaryResponse struct {
 // @Description  GET /approvals?queue=; tasks is GET /remediation/tasks?assignee=me over the open states; ready_to_close
 // @Description  is GET /findings/closure/proposals. A queue the caller has no permission or module for is absent:
 // @Description  every finding queue needs findings:read, review also findings:approve, ready_to_close also
-// @Description  findings:verify, tasks findings:remediation:read and the remediation module. total = assigned + review
-// @Description  + requested + expiring + tasks + ready_to_close. An organization API key or a platform caller gets 400.
+// @Description  findings:verify, tasks findings:remediation:read and the remediation module; checklists (the campaigns
+// @Description  of GET /me/inbox/checklists) pentest:campaigns:read and the pentest module. total = assigned + review
+// @Description  + requested + expiring + tasks + ready_to_close + checklists. An organization API key or a platform caller gets 400.
 // @Description  Never cached (Cache-Control: no-store).
 // @Tags         Users
 // @Produce      json
@@ -84,24 +108,11 @@ func (h *InboxHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	if u := middleware.GetLocalUser(ctx); u != nil {
 		memberChoice = u.Preferences().FindingsIncludeInformational
 	}
-	sum, err := h.service.Summary(ctx, inboxapp.Caller{
-		TenantID:            middleware.GetTenantID(ctx),
-		UserID:              middleware.GetUserID(ctx),
-		IsAdmin:             middleware.IsAdmin(ctx),
-		APIKey:              middleware.ReadsOnOwnScope(ctx),
-		Has:                 func(p string) bool { return middleware.HasPermission(ctx, p) },
-		InformationalChoice: memberChoice,
-	})
+	caller := inboxCallerOf(ctx)
+	caller.InformationalChoice = memberChoice
+	sum, err := h.service.Summary(ctx, caller)
 	if err != nil {
-		switch {
-		case errors.Is(err, inboxapp.ErrNoPerson):
-			apierror.BadRequest("The inbox needs a signed-in person").WriteJSON(w)
-		case errors.Is(err, vulnerability.ErrFindingCountTimeout):
-			apierror.ServiceUnavailable("Counting findings took too long; try again shortly").WriteJSON(w)
-		default:
-			h.logger.Error("failed to build inbox summary", "error", logger.SanitizeError(err))
-			apierror.InternalServerError("Could not count the inbox").WriteJSON(w)
-		}
+		h.fail(w, err)
 		return
 	}
 	q := sum.Queues
@@ -110,7 +121,60 @@ func (h *InboxHandler) Summary(w http.ResponseWriter, r *http.Request) {
 		Queues: InboxQueuesResponse{
 			Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
 			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose,
+			Checklists: q.Checklists,
 		},
 		Total: sum.Total,
 	})
+}
+
+// Checklists handles GET /api/v1/me/inbox/checklists
+// @Summary      Checklist items assigned to me
+// @Description  One row per open campaign (not completed, canceled or archived) on whose team the signed-in person is
+// @Description  (clients excluded) and where checklist items assigned to them have no result, with the number left.
+// @Description  Needs pentest:campaigns:read and the pentest module; without them the list is empty. An organization
+// @Description  API key or a platform caller gets 400. Never cached (Cache-Control: no-store).
+// @Tags         Users
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  InboxChecklistsResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      401  {object}  apierror.Error
+// @Router       /me/inbox/checklists [get]
+func (h *InboxHandler) Checklists(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	rows, total, err := h.service.Checklists(ctx, inboxCallerOf(ctx))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := InboxChecklistsResponse{Data: make([]InboxChecklistRow, 0, len(rows)), Total: total}
+	for _, c := range rows {
+		out.Data = append(out.Data, InboxChecklistRow{CampaignID: c.CampaignID.String(), CampaignName: c.CampaignName,
+			ChecklistID: c.ChecklistID.String(), ItemsLeft: c.ItemsLeft})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+// inboxCallerOf is the authenticated person of the request.
+func inboxCallerOf(ctx context.Context) inboxapp.Caller {
+	return inboxapp.Caller{
+		TenantID: middleware.GetTenantID(ctx),
+		UserID:   middleware.GetUserID(ctx),
+		IsAdmin:  middleware.IsAdmin(ctx),
+		APIKey:   middleware.ReadsOnOwnScope(ctx),
+		Has:      func(p string) bool { return middleware.HasPermission(ctx, p) },
+	}
+}
+
+func (h *InboxHandler) fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, inboxapp.ErrNoPerson):
+		apierror.BadRequest("The inbox needs a signed-in person").WriteJSON(w)
+	case errors.Is(err, vulnerability.ErrFindingCountTimeout):
+		apierror.ServiceUnavailable("Counting findings took too long; try again shortly").WriteJSON(w)
+	default:
+		h.logger.Error("failed to read the inbox", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("Could not read the inbox").WriteJSON(w)
+	}
 }

@@ -51,6 +51,7 @@ through their application. And nobody can tell which parts of the product an app
 
 - **R16.** `my_work` gives the counts of the person's Inbox, their findings by deadline, their open requests and those decided
   since a given time, requests they may decide, tasks, and pentest campaigns. Each short list has at most five rows.
+  Checklist items assigned to the person appear only as a count (`waiting.checklists`: open campaigns with such items left).
 - **R17.** A count is the one the console shows for the same data. What the connection may not read is named in `not_included`,
   never shown as zero. Findings kept away from AI applications are left out.
 - **R18.** The answer carries a `cursor`; sent back as `since` it narrows the decided requests. It reaches back at most 90 days.
