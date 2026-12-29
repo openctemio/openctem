@@ -114,12 +114,21 @@ type Change struct {
 	Before  Level
 }
 
+// Held is how far somebody may use AI now. ByOwner: they are a service account,
+// so Level is that of the person accountable for it.
+type Held struct {
+	Level   Level
+	ByOwner bool
+}
+
 // Repository keeps the list. Every method is scoped to the tenant.
 type Repository interface {
 	// LevelOf is the highest level the person holds now, over every way. None
-	// for who may not act: the membership or the account ended, no other role,
-	// or a service account. An error means unknown, never yes.
-	LevelOf(ctx context.Context, tenant, person shared.ID) (Level, error)
+	// for who may not act: the membership or the account ended, or no other role.
+	// A service account of the tenant counts by its owner, by the same rule and
+	// only while both may act here; the account of an AI agent never does. An
+	// error means unknown, never yes.
+	LevelOf(ctx context.Context, tenant, person shared.ID) (Held, error)
 	// Givers names up to three people who may change the list: owners and
 	// administrators who may act now.
 	Givers(ctx context.Context, tenant shared.ID) ([]string, error)

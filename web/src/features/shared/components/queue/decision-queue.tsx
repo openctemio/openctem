@@ -36,6 +36,7 @@ import { formatNumber } from '@/lib/app-locale'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { ListCount } from '../list-title-row'
+import { QueueEmpty } from './queue-empty'
 
 export interface DecisionQueueReason {
   id: string
@@ -111,6 +112,12 @@ export interface DecisionQueueProps {
   backHref: string
   backLabel: string
   /**
+   * Set when there is nothing the queue could check yet (the organization has
+   * no assets): shown instead of the reasons, so counts at 0 never read as
+   * work that is done.
+   */
+  firstRun?: { title: string; hint?: string; action?: ReactNode }
+  /**
    * The selected reason's rows (table, bulk actions, dialogs). Called only for
    * the reason on screen, so nothing else is requested. Starts with
    * `<DecisionQueueHeader />`.
@@ -125,10 +132,18 @@ export function DecisionQueue({
   selectedId,
   backHref,
   backLabel,
+  firstRun,
   children,
   'data-testid': testId = 'decision-queue',
 }: DecisionQueueProps) {
   const onePane = useOnePane()
+  if (firstRun) {
+    return (
+      <div data-testid={testId} data-layout="first-run">
+        <QueueEmpty kind="first-run" {...firstRun} />
+      </div>
+    )
+  }
   const explicit = selectedId ? reasons.find((r) => r.id === selectedId) : undefined
   const current = onePane ? (explicit ?? null) : pickReason(reasons, selectedId)
 

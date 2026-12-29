@@ -6,6 +6,9 @@ only the steps of that answer, with the address of your installation filled in. 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
 it and never sees more than that person's teams allow, unless the person allows all organization data.
 
+That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, connecting works
+but the application gets no answers (`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
+
 ## In a ready-made AI application
 
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add
@@ -40,8 +43,10 @@ These steps follow what the server does. They have not been tried with a particu
 
 ## In a job without a person
 
-1. **Make a key** under this answer. The dialog says how many assets the key will see. For a job that must outlive your membership,
-   make the key for a service account.
+1. **Make a key** under this answer. The dialog says how many assets the key will see. The key of a service account
+   works only while the person responsible for the account, who created it, may use AI. When they have left, somebody who may use
+   AI makes a new service account and key. The key also stops when the person who made the key leaves or may no longer manage
+   service accounts; make a new key then.
 2. **Keep the key in the secret store** of the job, as `OPENCTEM_KEY`. Never write it into source code or a prompt.
 3. **Try it:**
 

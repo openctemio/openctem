@@ -29,7 +29,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useTranslation } from '@/context/i18n-provider'
-import { EmptyState, PageHeader, PageStack } from '@/features/shared'
+import { EmptyState, ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import type { SupportGrant } from '@/lib/api/generated'
 
@@ -95,7 +95,7 @@ export function SupportAccessSettings({
   isOwner: boolean
 }) {
   const { t, locale } = useTranslation()
-  const { grants, error, isLoading, mutate } = useSupportGrants(canRead)
+  const { grants, loaded, error, isLoading, mutate } = useSupportGrants(canRead)
   const [granting, setGranting] = useState(false)
   const [revoking, setRevoking] = useState<SupportGrant | null>(null)
   const [busy, setBusy] = useState(false)
@@ -208,11 +208,12 @@ export function SupportAccessSettings({
         </CardContent>
       </Card>
 
-      {error ? (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertDescription>{getErrorMessage(error)}</AlertDescription>
-        </Alert>
+      {error && !loaded ? (
+        <ErrorState
+          title={t('supportAccess.title', 'Support access')}
+          error={error}
+          onRetry={() => void mutate()}
+        />
       ) : isLoading ? (
         <Skeleton className="h-40 w-full" />
       ) : (

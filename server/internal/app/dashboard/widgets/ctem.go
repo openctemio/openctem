@@ -275,6 +275,11 @@ func (s *Service) ctemLoop(ctx context.Context, v *WidgetValue, scope dashboard.
 		Detail: &StageDetail{Key: "kev", Value: kev, Drill: drillHref(dashboard.WidgetFilter{KEV: &kevTrue})}}
 	if p0 > 0 {
 		prioritize.Flag = FlagExploitableNow
+	} else if has, err := s.hasFindings(ctx, scope); err != nil {
+		return err
+	} else if !has {
+		// No finding was ever known: 0 open P0 is not "on track".
+		prioritize = StageValue{Key: StagePrioritize, Unit: UnitCount, Drill: p0Drill, State: StageNotMeasured, Reason: ReasonNoFindings}
 	}
 	stages = append(stages, prioritize)
 

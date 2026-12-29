@@ -4,8 +4,9 @@
   for every migration with a function or a `DO` block in it: it took the `END;` of that body for the
   end of a transaction. It left the database marked dirty although nothing was applied, and then
   neither `up` nor the server would start. The runner now reads the file the way PostgreSQL does.
-- It keeps trying for 4 minutes instead of about 30 seconds (new flag `-busy-table-wait`), long
-  enough for an open report or a backup. The output says at once which table is busy and which
+- It keeps trying for 16 minutes instead of about 30 seconds (new flag `-busy-table-wait`). A
+  stopped server leaves its running statement in PostgreSQL, so the wait outlasts the longest time
+  limit of the server's own statements (15 minutes). `-busy-table-wait 2m` gives up sooner. The output says at once which table is busy and which
   sessions hold it (process id, user, application, since when; never their query).
 - When the table stays busy for all of that time, the message says what to do. The database is not
   marked dirty: run `up` again, or start the release you came from.

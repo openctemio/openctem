@@ -322,6 +322,17 @@ func TestCTEMLoop_NotMeasuredIsNeverZero(t *testing.T) {
 	}
 }
 
+// An organization without any finding has not prioritized well: the stage is
+// not measured, like the figures beside it, and never "on track".
+func TestCTEMLoop_PrioritizeNeedsAFinding(t *testing.T) {
+	s := NewService(nil, nil, &ctemFacts{noFindings: true}, nil)
+	v := s.widget(context.Background(), 0, ctemWidget("ctem.loop", "loop", 0), true, restrictedScope())
+	st := v.Stages.Stages[2]
+	if st.Key != StagePrioritize || st.State != StageNotMeasured || st.Reason != ReasonNoFindings || st.Value != nil || st.Detail != nil {
+		t.Errorf("prioritize without findings: %+v, want not measured (%s)", st, ReasonNoFindings)
+	}
+}
+
 func TestCrownJewelsExposed_CountsAndOpensTheGroupedList(t *testing.T) {
 	facts := &ctemFacts{cj: dashboard.CrownJewelCounts{Designated: 5, Exposed: 2}}
 	s := NewService(nil, nil, facts, nil)

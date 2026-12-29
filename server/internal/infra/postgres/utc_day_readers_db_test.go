@@ -101,12 +101,13 @@ func TestTrendsUseUTCDays_DB(t *testing.T) {
 				if len(own) != 1 || own[0] != "inside" {
 					t.Errorf("scoring changes = %v, want the one inside the window", own)
 				}
+				exec(`UPDATE assets SET risk_score = 40 WHERE id = $1`, assetID.String())
 				sum, err := repo.GetExecutiveSummary(ctx, tenant, nil, nil, days)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if sum.RiskScoreCurrent != 0 || sum.RiskScoreChange != -10 {
-					t.Errorf("score %v, change %v, want 0 and -10 (from the first day of the window)", sum.RiskScoreCurrent, sum.RiskScoreChange)
+				if sum.RiskScoreCurrent == nil || *sum.RiskScoreCurrent != 40 || sum.RiskScoreChange == nil || *sum.RiskScoreChange != 30 {
+					t.Errorf("score %v, change %v, want 40 and 30 (from the first day of the window)", sum.RiskScoreCurrent, sum.RiskScoreChange)
 				}
 			})
 

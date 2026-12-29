@@ -42,10 +42,11 @@ import {
   isRequestId,
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
-import { MCP_WORK_SCOPE, MCP_WRITE_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
+import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
+import { NotOnAIList } from './not-on-ai-list'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -182,11 +183,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
 
   const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
-  // With either scope, what the organization lets run at once does not ask.
-  const changesAtOnce = useMemo(
-    () => grantable.some((s) => s.scope === MCP_WORK_SCOPE || s.scope === MCP_WRITE_SCOPE),
-    [grantable]
-  )
+  const changesAtOnce = useMemo(() => runsChangesAtOnce(grantable.map((s) => s.scope)), [grantable])
 
   if (!validId) {
     return (
@@ -379,7 +376,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   )}{' '}
                   {t(
                     'mcp.details.warning',
-                    'Login data is removed first, but not everything can be recognized. Host names stay readable, and what was sent cannot be taken back.'
+                    'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
                   )}
                 </p>
               </div>
@@ -478,6 +475,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
+        {!blocked && <NotOnAIList newTab />}
         {!verified && !blocked && !device && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
