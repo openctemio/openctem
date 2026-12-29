@@ -53,17 +53,15 @@ others see. A hostile or compromised sensor, or just a buggy one, could:
   matcher's `EnsureDefinitions`. The fill replaces every content column and
   clears the ones only a report could have set; the row becomes
   `origin = 'nvd'`.
-- **Catalog reads**: a row, feed-backed or stub, exists only because some
-  organization has the CVE. So the list (`GET /api/v1/vulnerabilities`, its
-  total and its filters) and `/{id}` show only the CVEs of findings the caller
+- **Catalog reads**: the list (`GET /api/v1/vulnerabilities`, its total and
+  its filters) and `/{id}` show the caller's own CVEs, those of findings it
   may see: the organization from the authenticated principal, the data scope
   and the pentest member rule (`VulnerabilityFilter.CatalogView`). A finding
   not linked to its row yet counts by its CVE id. `/cve/{cveId}` answers any
   CVE the public feeds know: from the row when the caller has such a finding,
   otherwise from the feeds alone (`GetFeedRecord`: `cve_records`,
-  `kev_catalog`, `epss_scores`) with an empty `id`, so the answer is the same
-  whether or not another organization has the CVE; its affected assets are then
-  an empty list. A CVE no feed knows answers 404. The response carries no
+  `kev_catalog`, `epss_scores`) with an empty `id` and an empty list of
+  affected assets. A CVE no feed knows answers 404. The response carries no
   `created_at`/`updated_at` and the list never sorts by them (the old sort keys
   sort by `published_at`/`modified_at`).
 - **Feed propagation**: after every EPSS or KEV sync,

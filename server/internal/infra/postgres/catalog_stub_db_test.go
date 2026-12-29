@@ -152,8 +152,8 @@ func TestCatalogStub_MatcherDefinitionFillsAStub(t *testing.T) {
 	}
 }
 
-// The rows of a caller without an organization: none. Every row exists only
-// because some organization has the CVE.
+// The rows of a caller without an organization: none, since it has
+// no findings.
 func TestCatalogView_NoOrganizationSeesNoRow(t *testing.T) {
 	db := catalogTestDB(t)
 	ctx := context.Background()
