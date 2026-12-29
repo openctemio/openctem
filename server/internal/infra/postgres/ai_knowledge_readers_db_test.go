@@ -57,6 +57,9 @@ func TestAIKnowledge_ReadersSeeOnlyWhatIsInUse_DB(t *testing.T) {
 		_, err = f.svc.Readers(ctx, member, id)
 		require.ErrorIs(t, err, kdom.ErrSourceNotFound, name)
 	}
+	_, docs, err = f.svc.GetSource(ctx, f.manager(f.approver), f.org.ID)
+	require.NoError(t, err)
+	require.Len(t, docs, 2, "who manages sees the waiting version too")
 	_, err = f.svc.ReadVersion(ctx, member, file, waiting.ID)
 	require.Error(t, err)
 	_, err = f.svc.ReadVersion(ctx, member, numbers, sealedDoc.ID)
@@ -95,9 +98,6 @@ func TestAIKnowledge_ReadersSeeOnlyWhatIsInUse_DB(t *testing.T) {
 	f.exec(`UPDATE ai_knowledge_sources SET data_class = 'restricted' WHERE id = $1`, f.team.ID.String())
 	_, _, err = f.svc.GetSource(ctx, member, f.team.ID)
 	require.NoError(t, err)
-	_, docs, err = f.svc.GetSource(ctx, f.manager(f.approver), f.org.ID)
-	require.NoError(t, err)
-	require.Len(t, docs, 2)
 
 	// Another organization.
 	stranger := aiknowledge.Viewer{Actor: aiknowledge.Actor{TenantID: f.tB, UserID: member.UserID}}
