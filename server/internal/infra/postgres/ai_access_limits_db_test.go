@@ -190,3 +190,47 @@ func TestAIAccess_NotListed_DB(t *testing.T) {
 	require.Equal(t, []aiaccess.Role{{ID: role.MemberRoleID, Name: "Member", Slug: "member", System: true},
 		{ID: custom, Name: "SOC analyst", Slug: custom.String()}}, page.Entries[0].Roles, "not the entry on the list itself")
 }
+
+// aiAccessAdminsSQL reads the owners and administrators itself, for speed. It has to
+// name the same people as v_user_effective_role, whatever that view says later.
+func TestAIAccessAdmins_SameAsTheTeamRole_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	give := func(tenant, user, r shared.ID) {
+		f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, user.String(), tenant.String(), r.String())
+	}
+	custom := func(slug string) shared.ID {
+		id := shared.NewID()
+		f.exec(`INSERT INTO roles (id, tenant_id, slug, name, has_full_data_access) VALUES ($1, $2, $3, 'Administrator', true)`,
+			id.String(), f.tenant.String(), slug)
+		f.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT $1, permission_id FROM role_permissions WHERE role_id = $2`,
+			id.String(), role.AdminRoleID.String())
+		return id
+	}
+
+	owner, admin := f.person(f.tenant, "Owner"), f.person(f.tenant, "Admin")
+	f.exec(`UPDATE tenant_members SET role = 'owner' WHERE user_id = $1`, owner.String())
+	give(f.tenant, owner, role.OwnerRoleID)
+	give(f.tenant, admin, role.AdminRoleID)
+	onlyAdmin := f.person(f.tenant, "Without the member role")
+	f.exec(`UPDATE user_roles SET role_id = $2 WHERE user_id = $1`, onlyAdmin.String(), role.AdminRoleID.String())
+
+	// None of these is one.
+	f.person(f.tenant, "Member")
+	give(f.tenant, f.person(f.tenant, "Holds a role like it"), custom("own-admin"))
+	f.exec(`UPDATE tenant_members SET role = 'admin' WHERE user_id = $1`, f.person(f.tenant, "By the label only").String())
+	give(f.other, f.person(f.other, "Of the other organization"), role.AdminRoleID)
+	gone := f.person(f.tenant, "No member any more")
+	f.exec(`DELETE FROM tenant_members WHERE user_id = $1`, gone.String())
+	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, gone.String())
+	give(f.tenant, gone, role.AdminRoleID)
+	team := f.group(f.tenant, "Team", f.person(f.tenant, "Through a team"))
+	bind := `INSERT INTO group_role_bindings (tenant_id, group_id, role_id) VALUES ($1, $2, $3)`
+	f.exec(bind, f.tenant.String(), team.String(), custom("team-admin").String())
+	_, err := f.db.ExecContext(ctx, bind, f.tenant.String(), team.String(), role.AdminRoleID.String())
+	require.Error(t, err, "a team can never give the built-in administrator role")
+
+	view := f.ids(`SELECT user_id FROM v_user_effective_role WHERE tenant_id = $1 AND role IN ('owner', 'admin')`)
+	require.ElementsMatch(t, []shared.ID{owner, admin, onlyAdmin}, view, "the team role")
+	require.ElementsMatch(t, view, f.ids(`SELECT DISTINCT user_id FROM `+aiAccessAdminsSQL+` a`), "the list of who can use AI")
+}
