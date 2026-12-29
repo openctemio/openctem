@@ -63,7 +63,8 @@ export function coveringScope(
   { scope, write }: { scope: string; write: boolean },
   ticked: ReadonlySet<string>
 ): string | undefined {
-  if (!write) return scope !== MCP_READ_SCOPE && ticked.has(MCP_READ_SCOPE) ? MCP_READ_SCOPE : undefined
+  if (!write)
+    return scope !== MCP_READ_SCOPE && ticked.has(MCP_READ_SCOPE) ? MCP_READ_SCOPE : undefined
   return WIDE_WRITES.find(([wide, narrow]) => ticked.has(wide) && narrow.includes(scope))?.[0]
 }
 
@@ -191,7 +192,7 @@ export function useMcpLabels() {
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_WORK_TAKE_SCOPE:
-          return t('mcp.scope.workTake.title', 'Take work you give it and report back')
+          return t('mcp.scope.workTake.title', 'Take work you give, report back')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
