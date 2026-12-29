@@ -157,7 +157,7 @@ func (f *deleteAuditFixture) seedAsset(t *testing.T, tenant, name string) string
 
 func TestAttackerProfileDelete_IsAudited(t *testing.T) {
 	f := newDeleteAuditFixture(t)
-	h := NewAttackerProfileHandler(f.db, logger.NewNop())
+	h := NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(f.pg), logger.NewNop())
 	h.SetAuditService(f.auditSvc)
 	id := shared.NewID().String()
 	if _, err := f.db.Exec(`INSERT INTO attacker_profiles (id, tenant_id, name, profile_type) VALUES ($1,$2,'Insider X','malicious_insider')`, id, f.tenantA); err != nil {
