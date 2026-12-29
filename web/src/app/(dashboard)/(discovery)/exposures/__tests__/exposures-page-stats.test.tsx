@@ -35,6 +35,12 @@ vi.mock('@/features/exposures/hooks', async (orig) => ({
   useExposureHistory: () => ({ history: [], isLoading: false, error: undefined, mutate: vi.fn() }),
 }))
 
+const person = vi.hoisted(() => ({ reach: 'full' as string | undefined }))
+vi.mock('@/features/shared/hooks/use-scoped-empty', async (orig) => ({
+  ...(await orig<typeof import('@/features/shared/hooks/use-scoped-empty')>()),
+  useDataReach: (enabled?: boolean) => (enabled === false ? undefined : person.reach),
+}))
+
 import ExposuresPage from '../page'
 
 const base = {
@@ -49,6 +55,7 @@ const base = {
 beforeEach(() => {
   stats.mockReset()
   rows.current = []
+  person.reach = 'full'
 })
 
 describe('/exposures stats', () => {
@@ -93,6 +100,24 @@ describe('/exposures with nothing recorded', () => {
   it('says none only after a scan', () => {
     page({ scanned: true })
     expect(screen.getAllByText(/has no open exposure events/).length).toBeGreaterThan(0)
+  })
+
+  it.each(['no_team', 'team'])(
+    'speaks only of shared assets to a person who does not see everything (%s)',
+    (reach) => {
+      person.reach = reach
+      page({ scanned: true })
+      expect(screen.getByText('No exposures on assets shared with you')).toBeInTheDocument()
+      expect(screen.getByText(/ask an organization administrator/)).toBeInTheDocument()
+      expect(screen.queryByText(/has no open exposure events/)).toBeNull()
+    }
+  )
+
+  it('still says that nothing was scanned yet to that person', () => {
+    person.reach = 'no_team'
+    page({ scanned: false })
+    expect(screen.getAllByText('Nothing scanned yet').length).toBeGreaterThan(0)
+    expect(screen.queryByText('No exposures on assets shared with you')).toBeNull()
   })
 
   it('says so when the server did not tell whether a scan ran', () => {

@@ -128,6 +128,7 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
 import { formatNumber } from '@/lib/app-locale'
 import { ListSettle } from '@/features/shared/components/settle-group'
+import { useDataReach, useScopedEmptyText } from '@/features/shared/hooks/use-scoped-empty'
 
 type ActionType = ExposureActionType
 
@@ -743,6 +744,8 @@ export default function ExposuresPage() {
   const noAccess = canReadExposures === false || accessStateOf(exposuresError) === 'no_access'
   const readError = exposuresError && exposures.length === 0 ? exposuresError : undefined
   const firstRun = !exposuresLoading && !exposuresError && total === 0 && !hasActiveFilters
+  // Asked only when the list is empty and unfiltered: a page with rows never reads the roles.
+  const scopedEmpty = useScopedEmptyText('exposures', useDataReach(firstRun))
 
   return (
     <Main>
@@ -859,7 +862,7 @@ export default function ExposuresPage() {
                           title={
                             stats?.scanned === false
                               ? t('exposures.list.neverScanned', 'Nothing scanned yet')
-                              : t('exposures.list.empty', 'No exposures')
+                              : (scopedEmpty?.title ?? t('exposures.list.empty', 'No exposures'))
                           }
                           description={
                             stats?.scanned === false
@@ -867,15 +870,17 @@ export default function ExposuresPage() {
                                   'exposures.list.neverScannedHint',
                                   'Exposures appear here after the first scan of your scope.'
                                 )
-                              : stats?.scanned
-                                ? t(
-                                    'exposures.list.emptyHint',
-                                    'Your attack surface has no open exposure events.'
-                                  )
-                                : t(
-                                    'exposures.list.emptyUnknownHint',
-                                    'No exposure is recorded, and the last scan could not be read.'
-                                  )
+                              : scopedEmpty
+                                ? scopedEmpty.description
+                                : stats?.scanned
+                                  ? t(
+                                      'exposures.list.emptyHint',
+                                      'Your attack surface has no open exposure events.'
+                                    )
+                                  : t(
+                                      'exposures.list.emptyUnknownHint',
+                                      'No exposure is recorded, and the last scan could not be read.'
+                                    )
                           }
                         />
                       ),
