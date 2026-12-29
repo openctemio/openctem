@@ -35,6 +35,24 @@ export const APPLICATION_NAMES: Record<Exclude<ApplicationId, 'other' | 'own'>, 
   goose: 'goose',
 }
 
+/** Calls this installation from the internet; every other one from the person's computer. */
+export const FROM_INTERNET: readonly ApplicationId[] = ['claude-app']
+
+/** Publishes a description of itself, so nobody has to register it. */
+export const SELF_DESCRIBED: readonly ApplicationId[] = ['claude-code', 'claude-app', 'vscode']
+
+/**
+ * The variable that names a file of further trusted certificates, where the
+ * application's documentation gives one (read on 29 December 2026). The others
+ * go by the certificates of the operating system.
+ */
+export const CA_VARIABLES: Partial<Record<ApplicationId, string>> = {
+  'claude-code': 'NODE_EXTRA_CA_CERTS',
+  codex: 'CODEX_CA_CERTIFICATE',
+  gemini: 'NODE_EXTRA_CA_CERTS',
+  opencode: 'NODE_EXTRA_CA_CERTS',
+}
+
 /** The version whose commands we ran. Missing: read in its documentation only. */
 export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
   'claude-code': '2.1.358',

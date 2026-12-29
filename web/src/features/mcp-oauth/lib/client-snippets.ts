@@ -20,8 +20,8 @@ export interface Snippets {
   sshForward: string
 }
 
-/** Every snippet for the MCP endpoint at url (https://host/api/v1/mcp). */
-export function buildSnippets(url: string): Snippets {
+/** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
+export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',
@@ -39,7 +39,7 @@ export function buildSnippets(url: string): Snippets {
           httpUrl: url,
           oauth: {
             enabled: true,
-            clientId: 'octc_...',
+            clientId,
             redirectUri: `http://localhost:${CALLBACK_PORT}/oauth/callback`,
           },
         },

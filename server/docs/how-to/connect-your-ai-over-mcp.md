@@ -29,6 +29,11 @@ It depends on where the application calls from. The browser you sign in with doe
 - **Your own certificate authority?** Claude Code trusts the certificate store of your operating system. If the certificate is
   not there, name its file before you start Claude Code: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. Never turn
   certificate checking off.
+  The tab **Connect** has this as its first step, with the download and the SHA-256 to compare with your administrator.
+- **You opened the page at another address?** The commands hold the public address of the installation. Use that one.
+- **An address without https?** Signing in is off, and the tab says so. Only a job with a key works then.
+- **An application that is refused** and is not one of the three below needs a client id: see "The sign-in is refused" in its
+  steps.
 - **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.
 - **The server has no way to the internet?** The server then uses a copy of the page on which the publisher
   describes the application, and the sign-in page says so. The release has copies for Claude Code, Claude and Visual Studio

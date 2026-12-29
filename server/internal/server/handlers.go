@@ -696,6 +696,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.Tenant != nil {
 		mcpPolicies = mcpPolicyReader{tenants: svc.Tenant}
 		mcpSettings = handler.NewMCPSettingsHandler(svc.Tenant, cfg.MCP.TrustedClientHosts, log)
+		describeInstallation(mcpSettings, cfg, platformCA)
 		if mcpHandler != nil {
 			// Pentest campaigns above the organization's TLP limit for AI
 			// applications never reach an AI client.

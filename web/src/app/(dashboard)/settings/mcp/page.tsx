@@ -50,8 +50,8 @@ export default function MCPSettingsPage() {
   const canWritePolicy = useCanMutate('PUT /api/v1/mcp-access/settings')
   const canRegister = useCanMutate('POST /api/v1/mcp-access/clients') && canReadPolicy
   const policy = useMcpPolicy(canReadPolicy)
-  // Whoever may not read the policy still learns whether connecting works now.
-  const status = useMcpStatus(!canReadPolicy)
+  // For everyone: whether connecting works now, and the address to use.
+  const status = useMcpStatus(true)
   const mcpOff = (policy.data ?? status.data)?.enabled === false
   const requests = useAccessRequests(canReadPolicy)
   const orgConnections = useOrgConnections(isOrgAdmin)
@@ -79,7 +79,8 @@ export default function MCPSettingsPage() {
       canReadClients={canReadPolicy}
       canRegister={canRegister}
       canJoin={isOrgAdmin}
-      status={policy.data ?? status.data}
+      status={{ ...status.data, ...policy.data }}
+      statusLoading={status.isLoading}
       onOpenTab={canReadPolicy ? setTab : undefined}
     />
   )
