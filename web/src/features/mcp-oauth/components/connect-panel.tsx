@@ -16,6 +16,7 @@ import type { McpStatus } from '../api/connections'
 import { ClientSetup } from './client-setup'
 import { JobWay } from './job-way'
 import { McpKeyDialog } from './mcp-key-dialog'
+import { NotOnAIList } from './not-on-ai-list'
 import { OwnWay } from './own-way'
 import { RegisterClientDialog } from './register-client-dialog'
 import { TroubleList, type TroubleId } from './trouble-list'
@@ -78,6 +79,7 @@ export function ConnectPanel({
 
   return (
     <div className="space-y-5">
+      <NotOnAIList />
       <Card>
         <CardContent className="space-y-6">
           <div className="space-y-3">

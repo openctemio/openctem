@@ -10,7 +10,15 @@ export function roleLabel(t: T, role: AIRole): string {
     : t('aiAccess.role.use', 'Use AI')
 }
 
-export function roleHint(t: T, role: AIRole): string {
+/** What a role gives; without AI triage only outside AI applications are left. */
+export function roleHint(t: T, role: AIRole, triage: boolean): string {
+  if (!triage)
+    return role === 'work'
+      ? t(
+          'aiAccess.role.workHintOff',
+          'Also: AI starts on what is assigned to this person once AI triage is on.'
+        )
+      : t('aiAccess.role.useHintOff', 'Connect an outside AI application.')
   return role === 'work'
     ? t('aiAccess.role.workHint', 'Also: AI starts at once on what is assigned to this person.')
     : t('aiAccess.role.useHint', 'Ask, give work, chat.')
