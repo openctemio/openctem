@@ -694,21 +694,19 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   '/settings/api-keys': {
     permission: Permission.ApiKeysRead,
   },
-  // AI triage consent: owners and administrators read and change it (api
-  // RequireAdmin + settings:read / settings:write). team:update stands for
-  // the admin role, as on the other admin-only settings pages; settings:read
-  // alone (members, viewers) reached the page and got a 403.
+  // AI settings: who reads them, or may pause AI and lower its limits, each
+  // tab by what the API lets them read.
   '/settings/ai': {
-    permission: Permission.TeamUpdate,
+    permission: Permission.AISettingsRead,
+    orPermissions: [Permission.AISettingsLimit],
     module: Module.AITriage,
   },
-  // Who can use AI: the same people as above, whether they are on the list or
-  // not. No module: outside AI apps ask for the list with AI triage off too.
+  // Who can use AI: whoever chooses them, on the list or not. No module: outside AI apps ask for the list with AI triage off too.
   '/settings/ai/access': {
-    permission: Permission.TeamUpdate,
+    permission: Permission.AIAccessManage,
   },
   '/settings/ai/actions': {
-    permission: Permission.TeamUpdate,
+    permission: Permission.AISettingsRead,
   },
   // Reading is open to whoever may read knowledge; writing is checked per action.
   '/settings/ai/knowledge': {
@@ -718,6 +716,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // MCP access is issued as API keys (oct_ keys).
   '/settings/mcp': {
     permission: Permission.ApiKeysRead,
+    orPermissions: [Permission.AISettingsRead, Permission.AIConnectionsManage],
   },
   // Members and viewers see a read-only page; token management is owner/admin
   // in the API (RequireAdmin) and in the page.

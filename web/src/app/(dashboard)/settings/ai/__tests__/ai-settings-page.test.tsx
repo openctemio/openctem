@@ -8,7 +8,12 @@ import AISettingsPage from '../page'
 const { router } = vi.hoisted(() => ({ router: { replace: vi.fn(), push: vi.fn() } }))
 
 let canEdit = true
-let perms: string[] = ['ai_knowledge:read', 'audit:read']
+let canLimit = true
+let queue: Record<string, unknown> = { paused: false, may_continue: true }
+const mutateQueue = vi.fn()
+const pause = vi.fn()
+const readSettings = vi.fn()
+let perms: string[] = ['ai_settings:read', 'ai_knowledge:read', 'audit:read']
 const base = {
   enabled: false,
   source: 'platform',
@@ -45,7 +50,8 @@ const mutateAssistant = vi.fn()
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/permissions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/permissions')>()),
-  useCanMutate: () => canEdit,
+  useCanMutate: (key: string) =>
+    key === 'PUT /api/v1/organization/settings/ai' ? canEdit : canEdit || canLimit,
   useHasPermission: (p: string) => perms.includes(p),
 }))
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -62,12 +68,19 @@ vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', role: 'owner' } }),
 }))
 vi.mock('@/features/ai-triage/api/use-ai-settings', () => ({
-  useAISettings: () => ({ data: settings, isLoading: false, mutate: mutateSettings }),
+  useAISettings: (on: boolean) => {
+    readSettings(on)
+    return { data: on ? settings : undefined, isLoading: false, mutate: mutateSettings }
+  },
   updateAISettings: (...a: unknown[]) => update(...a),
 }))
 vi.mock('@/features/ai-triage/api/use-ai-masking', async (orig) => ({
   ...(await orig<typeof import('@/features/ai-triage/api/use-ai-masking')>()),
   useAIMasking: () => ({ data: null, mutate: vi.fn() }),
+}))
+vi.mock('@/features/ai-triage/api/use-ai-queue', () => ({
+  useAIQueue: () => ({ data: queue, mutate: mutateQueue }),
+  pauseAI: (...a: unknown[]) => pause(...a),
 }))
 vi.mock('@/features/ai-triage/components/ai-auto-triage-card', () => ({
   AIAutoTriageCard: () => null,
@@ -108,15 +121,67 @@ describe('Settings > AI', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     canEdit = true
+    canLimit = false
+    queue = { paused: false, may_continue: true }
     settings = { ...base }
     autonomy = limits
     assistant = asking
     reason = 'not_enabled'
     platformConfigured = true
-    perms = ['ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
+    perms = ['ai_settings:read', 'ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
     limit = 0
     used = 0
     window.history.replaceState(null, '', '/settings/ai')
+  })
+
+  it('pauses AI in one press, without a question', async () => {
+    canEdit = false
+    canLimit = true
+    pause.mockResolvedValue({ paused: true, may_continue: false })
+    render(<AISettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Pause AI' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(pause).toHaveBeenCalledWith(true)
+    await waitFor(() => expect(mutateQueue).toHaveBeenCalled())
+  })
+
+  it('while paused: names who can resume it, to somebody who cannot', () => {
+    canEdit = false
+    canLimit = true
+    queue = { paused: true, may_continue: false, ask: ['An Example', 'Binh Example'] }
+    render(<AISettingsPage />)
+    expect(
+      screen.getByText('These people can resume it: An Example, Binh Example.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resume AI' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pause AI' })).toBeNull()
+  })
+
+  it('while paused: an administrator resumes it here', async () => {
+    queue = { paused: true, may_continue: true }
+    pause.mockResolvedValue({ paused: false, may_continue: true })
+    render(<AISettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Resume AI' }))
+    expect(pause).toHaveBeenCalledWith(false)
+  })
+
+  it('who only lowers limits sees the tabs that hold them and asks for nothing else', async () => {
+    canEdit = false
+    canLimit = true
+    perms = ['ai_settings:limit']
+    render(<AISettingsPage />)
+    expect(screen.getByText(/turn things off and lower limits here/)).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Provider' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Limits and data' })).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Use cases' })).toHaveAttribute('aria-selected', 'true')
+    expect(readSettings).not.toHaveBeenCalledWith(true)
+  })
+
+  it('who only reads changes nothing and cannot pause', () => {
+    canEdit = false
+    render(<AISettingsPage />)
+    expect(screen.getByText(/Only owners and administrators can change/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pause AI' })).toBeNull()
   })
 
   it('turns AI triage on only after the consent dialog', async () => {

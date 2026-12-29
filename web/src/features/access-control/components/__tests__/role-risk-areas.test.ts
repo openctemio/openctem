@@ -8,8 +8,12 @@ import vi from '@/lib/i18n/dictionaries/vi/org.json'
  * a raw identifier such as "Ai knowledge".
  */
 const SERVER_AREAS = [
+  'ai_access',
+  'ai_connections',
   'ai_knowledge',
+  'ai_settings',
   'ai_triage',
+  'ai_work',
   'assets',
   'attack_surface',
   'audit',

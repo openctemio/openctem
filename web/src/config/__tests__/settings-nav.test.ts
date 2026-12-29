@@ -15,7 +15,7 @@ import {
   settingsNavItems,
 } from '../settings-nav'
 import { Permission } from '@/lib/permissions/constants'
-import { matchRoutePermission } from '../route-permissions'
+import { matchRoutePermission, routePermissionsList } from '../route-permissions'
 import { resolveLegacyRoute } from '../legacy-routes'
 import { sidebarData } from '../sidebar-data'
 import { en, vi } from '@/lib/i18n/dictionaries'
@@ -240,7 +240,7 @@ describe('settings nav config', () => {
 // The menu as it was before the groups fold: every page it held, with what
 // opens it. Regrouping and renaming must not lose or lock a page, for any role:
 // a role is a set of permissions, and each page asks for the same one.
-const PAGES_BEFORE: [string, string, string | undefined, string | undefined][] = [
+const PAGES_BEFORE: [string, string, string | string[] | undefined, string | undefined][] = [
   ['membership', '/settings/me', undefined, undefined],
   ['my-notifications', '/settings/me/notifications', undefined, undefined],
   ['activity', '/settings/me/activity', undefined, undefined],
@@ -248,13 +248,19 @@ const PAGES_BEFORE: [string, string, string | undefined, string | undefined][] =
   ['org-general', '/settings/general', Permission.TeamUpdate, undefined],
   ['modules', '/settings/modules', Permission.TeamUpdate, undefined],
   ['limits', '/settings/limits', Permission.TeamUpdate, undefined],
-  ['ai', '/settings/ai', Permission.TeamUpdate, 'ai_triage'],
+  // From team:update to the permissions of the API (docs/specs/ai-rights.md).
+  ['ai', '/settings/ai', [Permission.AISettingsRead, Permission.AISettingsLimit], 'ai_triage'],
   ['members', '/settings/members', Permission.MembersRead, undefined],
   ['teams', '/settings/teams', Permission.GroupsRead, undefined],
   ['roles', '/settings/roles', Permission.RolesRead, undefined],
   ['service-accounts', '/settings/service-accounts', Permission.MembersRead, undefined],
   ['api-keys', '/settings/api-keys', Permission.ApiKeysRead, undefined],
-  ['mcp', '/settings/mcp', Permission.ApiKeysRead, undefined],
+  [
+    'mcp',
+    '/settings/mcp',
+    [Permission.ApiKeysRead, Permission.AISettingsRead, Permission.AIConnectionsManage],
+    undefined,
+  ],
   ['scim', '/settings/scim', Permission.MembersRead, undefined],
   ['sign-in', '/settings/sign-in', Permission.TeamUpdate, undefined],
   ['security-overview', '/settings/security', Permission.TeamUpdate, undefined],
@@ -380,7 +386,7 @@ describe('every settings item', () => {
           return
         }
         expect(guard, `${item.url} has no route-permissions entry`).toBeDefined()
-        expect(item.permission).toBe(guard!.permission)
+        expect([item.permission].flat()).toEqual(routePermissionsList(guard!))
         expect(item.module).toBe(guard!.module)
       })
 

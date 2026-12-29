@@ -2,8 +2,8 @@
 
 /**
  * Puts people and groups on the list of who can use AI: search, tick several
- * (a tick stays while the search changes). With `recent` it
- * offers the people who used AI lately, none ticked.
+ * (a tick stays while the search changes). It can offer some people
+ * only, none ticked: who used AI lately, or who is missing on the list.
  */
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -28,6 +28,7 @@ import {
   ACCESS_MAX,
   useAccessCandidates,
   useChangeAccess,
+  useNotListed,
   useRecentAIUsers,
   type AccessChange,
   type AccessEntry,
@@ -35,26 +36,29 @@ import {
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
 import { changedWho } from './role-text'
 
+/** The people offered: who used AI lately, or who has a role for it (one role, or any). */
+export type AccessOffer = { kind: 'recent' } | { kind: 'missing'; role?: string }
+
 const keyOf = (e: Pick<AccessEntry, 'kind' | 'id'>) => `${e.kind}:${e.id}`
 
 export function AddAccessDialog({
   open,
   onOpenChange,
-  recent = false,
+  offer,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  recent?: boolean
+  offer?: AccessOffer
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* The content is made anew each time, so nothing chosen before is left. */}
-      {open && <AddAccess recent={recent} onClose={() => onOpenChange(false)} />}
+      {open && <AddAccess offer={offer} onClose={() => onOpenChange(false)} />}
     </Dialog>
   )
 }
 
-function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }) {
+function AddAccess({ offer, onClose }: { offer?: AccessOffer; onClose: () => void }) {
   const { t } = useTranslation()
   const facts = useWhoFacts()
   const change = useChangeAccess()
@@ -64,16 +68,22 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
   const [error, setError] = useState<string>()
 
   const { term } = useSearchQuery(typed)
-  const all = useAccessCandidates(!recent, term)
+  const recent = offer?.kind === 'recent'
+  const all = useAccessCandidates(!offer, term)
   const lately = useRecentAIUsers(recent)
-  const read = recent ? lately : all
+  const missing = useNotListed(
+    offer?.kind === 'missing',
+    offer?.kind === 'missing' ? offer.role : undefined
+  )
+  const some = recent ? lately : missing
+  const read = offer ? some : all
   const wanted = term.toLowerCase()
-  const shown: AccessEntry[] = recent
-    ? (lately.data?.data ?? [])
+  const shown: AccessEntry[] = offer
+    ? (some.data?.data ?? [])
         .filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(wanted))
         .map((p) => ({ ...p, kind: 'person', role: 'none', active: true }))
     : (all.data?.data ?? [])
-  const total = recent ? shown.length : (all.data?.total ?? 0)
+  const total = offer ? shown.length : (all.data?.total ?? 0)
   const tooMany = chosen.size > ACCESS_MAX
 
   const tick = (keys: string[], on: boolean) =>
@@ -111,19 +121,23 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
         <DialogTitle>
           {recent
             ? t('aiAccess.add.recentTitle', 'Used AI recently')
-            : t('aiAccess.add.title', 'Add people or groups')}
+            : offer
+              ? t('aiAccess.add.missingTitle', 'Not on the list yet')
+              : t('aiAccess.add.title', 'Add people or groups')}
         </DialogTitle>
-        <DialogDescription className={recent ? undefined : 'sr-only'}>
+        <DialogDescription className={offer ? undefined : 'sr-only'}>
           {recent
             ? t('aiAccess.add.recentHint', 'Choose who can use it again.')
-            : t('aiAccess.add.hint', 'Choose who can use AI.')}
+            : offer
+              ? t('aiAccess.add.missingHint', 'Their role lets them use AI. Choose who can.')
+              : t('aiAccess.add.hint', 'Choose who can use AI.')}
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
         <PickList
           label={t('aiAccess.col.who', 'Person or group')}
           searchPlaceholder={
-            recent
+            offer
               ? t('aiAccess.searchPeople', 'Search people…')
               : t('aiAccess.search', 'Search people and groups…')
           }

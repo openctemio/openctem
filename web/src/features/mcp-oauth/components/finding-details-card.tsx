@@ -15,6 +15,8 @@ import { type McpPolicy, setFindingDetails } from '../api/connections'
 interface FindingDetailsCardProps {
   policy: McpPolicy
   canEdit: boolean
+  /** May turn it off, also when turning it on is for others. */
+  canStop?: boolean
 }
 
 /**
@@ -22,7 +24,11 @@ interface FindingDetailsCardProps {
  * Apart from the policy form: it takes effect at once, turning it on asks for
  * a second factor, and saving the form never changes it.
  */
-export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps) {
+export function FindingDetailsCard({
+  policy,
+  canEdit,
+  canStop = canEdit,
+}: FindingDetailsCardProps) {
   const { t } = useTranslation()
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -77,7 +83,7 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
           <Switch
             id="mcp-finding-details"
             checked={!!policy.finding_details}
-            disabled={!canEdit || saving}
+            disabled={!(policy.finding_details ? canStop : canEdit) || saving}
             aria-describedby="mcp-finding-details-hint"
             onCheckedChange={(v) => (v ? setConfirming(true) : void save(false))}
           />

@@ -15,6 +15,7 @@ import { AIAutonomyCard } from '@/features/ai-triage/components/ai-autonomy-card
 import { AIAutoTriageCard } from '@/features/ai-triage/components/ai-auto-triage-card'
 import { AIButtonNotice } from '@/features/ai-triage/components/ai-button-notice'
 import { AIConsentCard } from '@/features/ai-triage/components/ai-consent-card'
+import { AIPauseButton, AIPausedNotice } from '@/features/ai-triage/components/ai-pause'
 import { AIMaskingSection } from '@/features/ai-triage/components/ai-masking-section'
 import { AISourceCard } from '@/features/ai-triage/components/ai-source-card'
 import { AIStatusStrip, type AISettingsTab } from '@/features/ai-triage/components/ai-status-strip'
@@ -66,36 +67,40 @@ const KNOWLEDGE_URL = '/settings/ai/knowledge'
  * (architecture/ai-context-masking.md). Activity: the latest AI events from the
  * audit log. Knowledge has its own page. Each part is its own section component;
  * tabs that read data mount when first opened and stay, so typed text is kept;
- * one save bar serves every tab. Until an owner or administrator turns it on, no
+ * one save bar serves every tab. Whoever may lower limits but not read the settings
+ * sees the tabs that hold the limits. Until an owner or administrator turns it on, no
  * finding content is sent to an AI provider.
  */
 export default function AISettingsPage() {
   const { t } = useTranslation()
   const canEdit = useCanMutate('PUT /api/v1/organization/settings/ai')
+  // Whoever may only lower limits: the API refuses what would raise one.
+  const canLimit = useCanMutate('PUT /api/v1/organization/settings/ai/autonomy')
+  const canRead = useHasPermission(Permission.AISettingsRead)
   const canReadKnowledge = useHasPermission(Permission.AIKnowledgeRead)
   const { moduleIds } = useTenantModules()
   // The audit log is a module: without it there is no activity to show.
   const canReadAudit = useHasPermission(Permission.AuditRead) && moduleIds.includes('audit')
-  const settings = useAISettings(true)
+  const settings = useAISettings(canRead)
   // Usage is live data: read it on mount, not from the bootstrap's copy.
   const config = useAIConfig({ revalidateIfStale: true, dedupingInterval: 2000 })
-  const masking = useAIMasking(true)
+  const masking = useAIMasking(canRead)
   const [urlTab, setUrlTab] = useUrlFilter('tab', 'provider')
 
   const available = useMemo<AISettingsTab[]>(
     () => [
-      'provider',
+      ...(canRead ? (['provider'] as const) : []),
       'use-cases',
       'assistant',
       'features',
-      'limits',
+      ...(canRead ? (['limits'] as const) : []),
       ...(canReadAudit ? (['activity'] as const) : []),
     ],
-    [canReadAudit]
+    [canRead, canReadAudit]
   )
   const tab: AISettingsTab = available.includes(urlTab as AISettingsTab)
     ? (urlTab as AISettingsTab)
-    : 'provider'
+    : available[0]
 
   // The hash names where a settings search result points. Follow it once on
   // arrival: the ref stops the effect from pulling the user back to the anchor
@@ -139,6 +144,7 @@ export default function AISettingsPage() {
             'Choose the provider, the data it receives and the limits.'
           )}
         >
+          <AIPauseButton />
           {canReadKnowledge && (
             <Button asChild variant="outline">
               <Link href={KNOWLEDGE_URL}>
@@ -149,24 +155,34 @@ export default function AISettingsPage() {
           )}
         </PageHeader>
 
+        <AIPausedNotice />
         {!canEdit && (
           <ReadOnlyNotice
-            reason={t(
-              'settings.ai.readOnly',
-              'Only owners and administrators can change this setting.'
-            )}
+            reason={
+              canLimit
+                ? t(
+                    'settings.ai.limitOnly',
+                    'You can turn things off and lower limits here. The rest is for owners and administrators.'
+                  )
+                : t(
+                    'settings.ai.readOnly',
+                    'Only owners and administrators can change this setting.'
+                  )
+            }
           />
         )}
 
-        <AIStatusStrip
-          settings={settings.data}
-          config={config.error ? undefined : config.data}
-          configFailed={!!config.error}
-          masking={masking.data}
-          loading={settings.isLoading || config.isLoading || masking.isLoading}
-          error={unread[0]?.error}
-          onTab={setUrlTab}
-        />
+        {canRead && (
+          <AIStatusStrip
+            settings={settings.data}
+            config={config.error ? undefined : config.data}
+            configFailed={!!config.error}
+            masking={masking.data}
+            loading={settings.isLoading || config.isLoading || masking.isLoading}
+            error={unread[0]?.error}
+            onTab={setUrlTab}
+          />
+        )}
         {failed.length > 0 && !saidByCard && (
           <ErrorState
             title={t('settings.ai.title', 'AI settings')}
@@ -178,9 +194,11 @@ export default function AISettingsPage() {
         <SettingsSaveScope>
           <Tabs value={tab} onValueChange={setUrlTab}>
             <TabsList>
-              <TabsTrigger value="provider">
-                {t('settings.ai.tabs.provider', 'Provider')}
-              </TabsTrigger>
+              {canRead && (
+                <TabsTrigger value="provider">
+                  {t('settings.ai.tabs.provider', 'Provider')}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="use-cases">
                 {t('settings.ai.tabs.useCases', 'Use cases')}
               </TabsTrigger>
@@ -190,9 +208,11 @@ export default function AISettingsPage() {
               <TabsTrigger value="features">
                 {t('settings.ai.tabs.features', 'Features')}
               </TabsTrigger>
-              <TabsTrigger value="limits">
-                {t('settings.ai.tabs.limits', 'Limits and data')}
-              </TabsTrigger>
+              {canRead && (
+                <TabsTrigger value="limits">
+                  {t('settings.ai.tabs.limits', 'Limits and data')}
+                </TabsTrigger>
+              )}
               {available.includes('activity') && (
                 <TabsTrigger value="activity">
                   {t('settings.ai.tabs.activity', 'Activity')}
@@ -229,21 +249,21 @@ export default function AISettingsPage() {
 
             <TabsContent keep value="use-cases">
               <PageStack>
-                <AIUseCasesSection canEdit={canEdit} aiEnabled={enabled} />
-                <AIAutonomyCard canEdit={canEdit} />
+                <AIUseCasesSection canEdit={canLimit} aiEnabled={enabled} />
+                <AIAutonomyCard canEdit={canLimit} />
               </PageStack>
             </TabsContent>
 
             <TabsContent keep value="assistant">
               <AssistantSettingsCard
-                canEdit={canEdit}
+                canEdit={canLimit}
                 ownProvider={settings.data?.source === 'own'}
               />
             </TabsContent>
 
             <TabsContent keep value="features">
               <PageStack>
-                <AIAutoTriageCard canEdit={canEdit} aiEnabled={enabled} />
+                <AIAutoTriageCard canEdit={canLimit} aiEnabled={enabled} />
                 <AIAgentsSection />
               </PageStack>
             </TabsContent>
@@ -256,7 +276,7 @@ export default function AISettingsPage() {
                   error={config.error}
                   onRetry={() => void config.mutate()}
                 />
-                <AIMaskingSection canEdit={canEdit} />
+                <AIMaskingSection canEdit={canEdit} canStop={canLimit} />
               </PageStack>
             </TabsContent>
 

@@ -137,3 +137,22 @@ export function useFindingAIRuns(findingId: string, enabled: boolean) {
     { revalidateOnFocus: false, shouldRetryOnError: false }
   )
 }
+
+/** One excerpt of the organization's knowledge that a run read. */
+export interface AIRunSource {
+  version_digest: string
+  source_name?: string
+  document_title?: string
+  /** The reader may not open it, so no name is sent. */
+  restricted: boolean
+  deleted: boolean
+}
+
+/** The knowledge a finished run read. Needs findings:read and ai_triage:read. */
+export function useAIRunSources(runId: string) {
+  return useSWR<{ knowledge?: AIRunSource[] }>(
+    `/api/v1/ai/runs/${encodeURIComponent(runId)}`,
+    (url: string) => get<{ knowledge?: AIRunSource[] }>(url),
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  )
+}

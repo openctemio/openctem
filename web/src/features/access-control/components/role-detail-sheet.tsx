@@ -41,9 +41,13 @@ import {
   Users,
 } from 'lucide-react'
 import {
+  moduleDisplayName,
   permissionDisplayDescription,
   permissionDisplayName,
+  permissionMatches,
 } from '@/features/access-control/lib/permission-text'
+import { AI_MODULE } from '../lib/ai-permissions'
+import { AIPermissionGroup } from './ai-permission-group'
 import { cn } from '@/lib/utils'
 import {
   DetailHeader,
@@ -319,17 +323,14 @@ export function RoleDetailSheet({
     return groupedPermissions
       .map((module) => ({
         ...module,
-        permissions: module.permissions.filter(
-          (p) =>
-            p.name.toLowerCase().includes(query) ||
-            p.id.toLowerCase().includes(query) ||
-            p.description?.toLowerCase().includes(query)
-        ),
+        permissions: module.permissions.filter((p) => permissionMatches(t, p, query)),
       }))
       .filter(
-        (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)
+        (module) =>
+          module.permissions.length > 0 ||
+          moduleDisplayName(t, module).toLowerCase().includes(query)
       )
-  }, [groupedPermissions, searchQuery])
+  }, [groupedPermissions, searchQuery, t])
 
   // Filtered permission count (based on tenant's modules)
   const filteredPermissionCount = useMemo(() => {
@@ -588,7 +589,9 @@ export function RoleDetailSheet({
                                   isExpanded && 'rotate-90'
                                 )}
                               />
-                              <span className="flex-1 text-sm font-medium">{module.name}</span>
+                              <span className="flex-1 text-sm font-medium">
+                                {moduleDisplayName(t, module)}
+                              </span>
                               <span className="text-xs text-muted-foreground tabular-nums">
                                 {module.permissions.length}
                               </span>
@@ -601,35 +604,43 @@ export function RoleDetailSheet({
                                   {module.description}
                                 </p>
                               )}
-                              <div className="flex flex-wrap gap-1.5">
-                                {module.permissions.map((permission) => {
-                                  const cfg = permissionTypeConfig[permissionKind(permission)]
-                                  return (
-                                    <Tooltip key={permission.id}>
-                                      <TooltipTrigger asChild>
-                                        <span
-                                          tabIndex={0}
-                                          className={cn(
-                                            'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium',
-                                            cfg.chip
+                              {module.id === AI_MODULE ? (
+                                <AIPermissionGroup
+                                  permissions={module.permissions}
+                                  held={role.permissions ?? []}
+                                  roleId={role.id}
+                                />
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {module.permissions.map((permission) => {
+                                    const cfg = permissionTypeConfig[permissionKind(permission)]
+                                    return (
+                                      <Tooltip key={permission.id}>
+                                        <TooltipTrigger asChild>
+                                          <span
+                                            tabIndex={0}
+                                            className={cn(
+                                              'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium',
+                                              cfg.chip
+                                            )}
+                                          >
+                                            <cfg.icon className="h-3 w-3" />
+                                            {permissionDisplayName(t, permission)}
+                                          </span>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top" className="max-w-xs">
+                                          <p className="font-mono text-xs">{permission.id}</p>
+                                          {permission.description && (
+                                            <p className="mt-1 text-xs">
+                                              {permissionDisplayDescription(t, permission)}
+                                            </p>
                                           )}
-                                        >
-                                          <cfg.icon className="h-3 w-3" />
-                                          {permissionDisplayName(t, permission)}
-                                        </span>
-                                      </TooltipTrigger>
-                                      <TooltipContent side="top" className="max-w-xs">
-                                        <p className="font-mono text-xs">{permission.id}</p>
-                                        {permission.description && (
-                                          <p className="mt-1 text-xs">
-                                            {permissionDisplayDescription(t, permission)}
-                                          </p>
-                                        )}
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  )
-                                })}
-                              </div>
+                                        </TooltipContent>
+                                      </Tooltip>
+                                    )
+                                  })}
+                                </div>
+                              )}
                             </div>
                           </CollapsibleContent>
                         </Collapsible>
