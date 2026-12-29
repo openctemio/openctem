@@ -49,6 +49,7 @@ import { exportInventory } from '../../lib/inventory-export'
 import { exportFailedText } from '@/features/shared/lib/export-result'
 import { useInventoryAssetForms } from './inventory-asset-forms'
 import { InventoryAddButton } from './inventory-add-button'
+import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
@@ -116,6 +117,7 @@ import {
 import {
   parseInventoryFilters,
   asksForOutOfScope,
+  WAITING_ATTRIBUTION,
   attributionQuery,
   ATTRIBUTION_FILTER_VALUES,
   serializeInventoryFilters,
@@ -325,7 +327,23 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     }),
     [searchFilters, runFilters.attribution]
   )
-  const { total: providerCount, hasLoaded: providerLoaded } = useAssets(providerOnly)
+  const {
+    total: providerCount,
+    totalCapped: providerCapped,
+    hasLoaded: providerLoaded,
+  } = useAssets(providerOnly)
+  // An unfiltered list that came back empty: do names wait for review? Asked only
+  // then, so a list with rows costs no further request.
+  const onlyDefaults = isInventoryFilterEmpty({ ...filters, types: undefined, subType: undefined })
+  const waitingOnly = useMemo(
+    () => ({
+      ...providerOnly,
+      attribution: WAITING_ATTRIBUTION,
+      skip: providerOnly.skip || !onlyDefaults || isLoading || isError || total > 0,
+    }),
+    [providerOnly, onlyDefaults, isLoading, isError, total]
+  )
+  const { total: waitingNames, hasLoaded: waitingLoaded } = useAssets(waitingOnly)
   // What the list leaves out because it is out of scope: the same request, only
   // those. Not asked for a filter that already decides it.
   const scopeView: OutOfScopeView = filters.outOfScope ?? 'exclude'
@@ -341,6 +359,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   )
   const {
     total: outOfScopeCount,
+    totalCapped: outOfScopeCapped,
     hasLoaded: outOfScopeLoaded,
     outOfScopeReasons,
   } = useAssets(outOfScopeOnly)
@@ -825,7 +844,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
             label: groupReason
               ? t('assetGroups.filterActions.addAllShort', 'Add all matching to group')
               : t('assetGroups.filterActions.addAll', 'Add all {count} matching to group', {
-                  count: formatNumber(total),
+                  count: formatTotal(total, totalCapped, t),
                 }),
             onSelect: () => setGroupDialog('add'),
             disabledReason: groupReason,
@@ -848,17 +867,11 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   ]
 
   // The default list leaves out names awaiting review and names marked not
-  // ours (the locked chip says so). The heading counts every asset of the
-  // view; with no other filter, the difference is exactly what the chip
-  // hides, so the three numbers on the page add up.
+  // ours; the locked chip says so.
   const hideActive = !filters.attribution?.length
   const viewTotal = tab ? (tabTotals?.[tab.id] ?? 0) : (scopeLabel ? typeStats : stats).total
-  const onlyDefaults = isInventoryFilterEmpty({ ...filters, types: undefined, subType: undefined })
   const providerHidden = hideActive && providerLoaded ? providerCount : undefined
-  const hiddenCount =
-    hideActive && onlyDefaults && !isLoading && !statsLoading && !typeStatsLoading
-      ? Math.max(0, viewTotal - total - (providerHidden ?? 0))
-      : undefined
+  const namesWait = hideActive && waitingLoaded && waitingNames > 0
   const showProviderAddresses = () =>
     setFilters({ ...filters, attribution: ['provider_address'], page: 1 })
   const showAllAttributions = () =>
@@ -886,13 +899,33 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
         }
       />
     ) : undefined
+  // Nothing confirmed yet, but names wait for a decision: say so, and lead there.
+  const waitingEmpty =
+    !hiddenEmpty && total === 0 && namesWait ? (
+      <EmptyState
+        icon={EyeOff}
+        data-testid="assets-waiting"
+        title={t('assets.hidden.waitingTitle', 'No confirmed assets yet')}
+        description={t(
+          'assets.hidden.waitingHint',
+          'Names found by discovery wait for your review before they are listed here.'
+        )}
+        action={
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/attack-surface/review">{t('assets.hidden.review', 'Review')}</Link>
+          </Button>
+        }
+      />
+    ) : undefined
   // Nothing in the view at all, and no filter or search: say why it is empty
   // (not "no match"). InventoryNothingYet names the true reason.
   const noneEmpty =
     !hiddenEmpty &&
+    !waitingEmpty &&
     total === 0 &&
     viewTotal === 0 &&
     onlyDefaults &&
+    (!hideActive || waitingLoaded) &&
     !(outOfScopeCount > 0) &&
     !isLoading &&
     !statsLoading &&
@@ -936,10 +969,14 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
       onShow={showProviderAddresses}
       onHide={() => setFilters({ ...filters, attribution: undefined, page: 1 })}
     />
-  ) : !filters.attribution?.length && ((hiddenCount ?? 0) > 0 || (providerHidden ?? 0) > 0) ? (
+  ) : hideActive ? (
     <>
-      <InventoryHiddenChip count={hiddenCount} onShowAll={showAllAttributions} />
-      <InventoryProviderChip count={providerHidden} onShow={showProviderAddresses} />
+      {!noneEmpty && <InventoryHiddenChip onShowAll={showAllAttributions} />}
+      <InventoryProviderChip
+        count={providerHidden}
+        capped={providerCapped}
+        onShow={showProviderAddresses}
+      />
     </>
   ) : undefined
   const outOfScopeHidden = outOfScopeLoaded ? outOfScopeCount : 0
@@ -951,6 +988,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
       <OutOfScopeChip
         view={scopeView}
         hiddenCount={outOfScopeHidden}
+        hiddenCapped={outOfScopeCapped}
         reasons={outOfScopeReasons}
         searching={Boolean(filters.search)}
         onChange={(view) =>
@@ -1082,7 +1120,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                     />
                   ) : undefined
                 }
-                emptyState={mineEmpty ?? hiddenEmpty ?? noneEmpty}
+                emptyState={mineEmpty ?? hiddenEmpty ?? waitingEmpty ?? noneEmpty}
                 onFilterNetwork={filterNetwork}
                 totalCapped={totalCapped}
                 onAssetUpdated={() => void mutate()}
