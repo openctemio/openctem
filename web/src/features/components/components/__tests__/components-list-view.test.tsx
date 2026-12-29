@@ -159,6 +159,19 @@ describe('components list', () => {
     )
   })
 
+  it('never calls a package without findings free of risk', () => {
+    const none = { critical: 0, high: 0, medium: 0, low: 0 }
+    listResponse = {
+      ...listResponse!,
+      data: [pkg({ vulnerabilities: none, kev: 0, risk_score: 0 })],
+      total: 1,
+    }
+    render(<ComponentsListView />)
+    expect(screen.getAllByText('No open findings').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('None known').length).toBeGreaterThan(0)
+    expect(screen.queryByText('No open risk')).toBeNull()
+  })
+
   it('says nothing matches when filters hide everything', () => {
     window.history.replaceState(null, '', '/components?kev=true')
     listResponse = { data: [], total: 0, page: 1, per_page: 25, total_pages: 0, facets: {} }

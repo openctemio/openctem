@@ -12,7 +12,6 @@
   "components.asset.none": "Không có tài sản phù hợp.",
   "components.asset.search": "Tìm tài sản…",
   "components.asset.searchLabel": "Tìm tài sản mà SBOM mô tả",
-  "components.cell.noVulns": "Không có lỗ hổng đang mở",
   "components.chip.asset": "Trên một tài sản",
   "components.chip.ecosystem": "Hệ sinh thái: {values}",
   "components.chip.license": "Giấy phép: {values}",
@@ -421,5 +420,5 @@
   "components.vulns.loadError": "các lỗ hổng",
   "components.vulns.low": "{count} thấp",
   "components.vulns.medium": "{count} trung bình",
-  "components.vulns.none": "Không có"
+  "components.vulns.none": "Không có phát hiện đang mở"
 }

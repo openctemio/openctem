@@ -12,7 +12,6 @@
   "components.asset.none": "No asset matches.",
   "components.asset.search": "Search assets…",
   "components.asset.searchLabel": "Search the asset the SBOM describes",
-  "components.cell.noVulns": "No open vulnerabilities",
   "components.chip.asset": "On one asset",
   "components.chip.ecosystem": "Ecosystem: {values}",
   "components.chip.license": "License: {values}",
@@ -421,5 +420,5 @@
   "components.vulns.loadError": "the vulnerabilities",
   "components.vulns.low": "{count} low",
   "components.vulns.medium": "{count} medium",
-  "components.vulns.none": "None"
+  "components.vulns.none": "No open findings"
 }
