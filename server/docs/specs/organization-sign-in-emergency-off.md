@@ -60,7 +60,9 @@ what it does to people, and nobody in the organization can undo it while it is l
 - **R14.** Directory provisioning pauses while the organization is locked: every request with its
   provisioning token, reading included, is answered 503 with `Retry-After` in the form of the
   provisioning standard, so a healthy directory tries again after unlocking. The same when the
-  lock cannot be read. Other organizations are not affected.
+  lock cannot be read. Other organizations are not affected. The page where the organization
+  manages its provisioning tokens says that it is paused and since when. Administrators read it
+  too, so it has no reason. Tokens and group roles can still be changed.
 - **R15.** Saving a connection, or approving a change, turns it on or off only when that is part
   of the change. A save that was read, or a change that was proposed, before the connection was
   turned off and is written after it leaves it off. The summary an owner reads before approving
@@ -153,6 +155,7 @@ what it does to people, and nobody in the organization can undo it while it is l
 - `GET /api/v1/admin/tenants/{id}/sso/lock`: whether it is locked, when, why and by whom, and
   `turned_on_since` (R16). The
   owners' list of waiting changes has `lock` with when and why, never who.
+- `GET /api/v1/scim-tokens` has `paused_since` while it is locked (R14).
 - Console: "Turn off now" on each connection that is on, the numbers and the choice in the
   dialog, "Locked" with "Unlock" above the connections. "Lock sign-in setup" in the same place
   when no connection is on. The dialogs say that directory provisioning pauses while locked.
@@ -185,7 +188,7 @@ None.
 | R12 | `internal/infra/postgres`: `TestEmergencyOff_SessionOfAnOlderInstance`, `TestEndedByLock_ConfirmsNothing`; `tests/unit`: `TestEndedSession_SigningOutStillCutsItsTokens` |
 | R9 | `internal/infra/postgres`: `TestUnlock_OnlyTheLockItSaw` |
 | R13 | `internal/infra/postgres`: `TestLockByItself`; `internal/app/signinlock`: `TestLockNow_*` |
-| R14 | `internal/infra/http/routes`: `TestLockedOrganization_ProvisioningPauses`; `internal/infra/http/middleware`: `TestSCIMLockGate` |
+| R14 | `internal/infra/http/routes`: `TestLockedOrganization_ProvisioningPauses`; `internal/infra/http/handler`: `TestSCIMTokenHandler_ListSaysProvisioningIsPaused`; `internal/infra/http/middleware`: `TestSCIMLockGate` |
 | R15 | `internal/infra/postgres`: `TestSaveReadBeforeTurnOff_LeavesItOff`; `internal/app/auth`: `TestWaitingChange_LeavesTheConnectionOff`, `TestWaitingSAMLChange_SaysTheConnectionStaysOff` |
 | R16 | `internal/infra/postgres`: `TestLocked_NamesWhatWasTurnedOnSince` |
 | R6, R7, R9 | `internal/infra/postgres`: `TestEmergencyOff_LockedRefusesOwner`, `TestEmergencyOff_LockedRefusesNewConnection` |
@@ -195,4 +198,4 @@ None.
 | R10 | `internal/app/auth`: `TestConnectionChanged_SaysWhyAndHowToGetIn` |
 | R6 | `internal/infra/http/handler`: `TestLocked_AnswersConflict` |
 | R1, R5, R6, R9 | `internal/infra/http/routes`: `TestEmergencyOff_CountsAndDefaultsToLocked` |
-| Console | `turn-off-connection.test.tsx`, `sso-change-approvals.test.tsx` |
+| Console and web | `turn-off-connection.test.tsx`, `sso-change-approvals.test.tsx`, `scim-tokens-page.test.tsx` |

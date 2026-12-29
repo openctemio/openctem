@@ -9,7 +9,7 @@
   turn on a connection, or approve such a change (409 `SSO_LOCKED`). An organization with no
   connection that is on can be locked by itself. Unlocking names the lock it removes.
 - Directory provisioning (SCIM) pauses while an organization is locked: every request is answered
-  503 with `Retry-After`, so the directory tries again after unlocking.
+  503 with `Retry-After`, so the directory tries again after unlocking. The directory sync page says that it is paused.
 - Saving a connection, or approving a waiting change, turns the connection on only when that is part
   of the change. The summary of a waiting SAML change says when the connection stays off.
 - **Upgrade note:** the migration adds the table `tenant_sso_locks` and the empty column

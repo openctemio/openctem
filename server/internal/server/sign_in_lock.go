@@ -24,7 +24,7 @@ func scimLocks(db *postgres.DB) middleware.SCIMLocks {
 
 // wireSignInLock serves turning a sign-in connection off at once and unlocking
 // (docs/specs/organization-sign-in-emergency-off.md), and shows the lock to the
-// owners with the changes that wait for them.
+// owners with the changes that wait for them and on the directory sync page.
 func wireSignInLock(h *routes.Handlers, repos *Repositories, svc *Services, db *postgres.DB, log *logger.Logger) {
 	if db == nil {
 		return
@@ -32,6 +32,9 @@ func wireSignInLock(h *routes.Handlers, repos *Repositories, svc *Services, db *
 	locks := postgres.NewSSOLockRepository(db)
 	if h.SSOChange != nil {
 		h.SSOChange.SetLocks(locks)
+	}
+	if h.SCIMToken != nil {
+		h.SCIMToken.SetLocks(locks)
 	}
 	if repos.Admin == nil {
 		return

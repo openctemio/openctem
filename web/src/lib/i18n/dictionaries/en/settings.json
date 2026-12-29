@@ -1533,6 +1533,8 @@
   "settings.scim.managed.description": "SCIM tokens let your identity provider create and remove accounts in this team. Ask an owner or admin to set it up.",
   "settings.scim.managed.title": "Managed by your team's owners and admins",
   "settings.scim.ownerOnly": "Only the organization owner can generate or revoke SCIM tokens: a token can create, suspend and re-role every member.",
+  "settings.scim.paused": "Directory sync is paused",
+  "settings.scim.pausedWhat": "Since {at}. Your platform administrator has locked sign-in, so no change from your identity provider arrives until it is unlocked. Tokens and group roles can still be changed.",
   "settings.scim.reveal.copyLabel": "Copy token",
   "settings.scim.reveal.description": "This is the only time the full token is shown. Paste it into your identity provider's directory sync settings, then store it securely.",
   "settings.scim.reveal.title": "Copy your SCIM token",

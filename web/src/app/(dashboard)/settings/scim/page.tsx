@@ -16,6 +16,7 @@ import {
   SettingsBlock,
   SettingsSection,
 } from '@/features/shared'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { KeyRound, Plus, Ban, Copy, Check, ShieldCheck, RefreshCw } from 'lucide-react'
+import { KeyRound, Plus, Ban, Copy, Check, ShieldCheck, RefreshCw, PauseCircle } from 'lucide-react'
 import {
   useScimTokens,
   useCreateScimToken,
@@ -57,7 +58,7 @@ import { usePermissions } from '@/lib/permissions'
 import { ScimGroupRoles } from '@/features/scim-tokens/components/scim-group-roles'
 import { useTranslation } from '@/context/i18n-provider'
 import { ExtensionSlot } from '@/lib/extension/slot'
-import { formatDate } from '@/lib/app-locale'
+import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 
 function scimOwnerOnlyReason(tr: ReturnType<typeof useTranslation>['t']): string {
@@ -561,6 +562,19 @@ export default function ScimTokensPage() {
           </div>
         ) : (
           <>
+            {data?.paused_since && (
+              <Alert>
+                <PauseCircle className="size-4" />
+                <AlertTitle>{tr('settings.scim.paused', 'Directory sync is paused')}</AlertTitle>
+                <AlertDescription>
+                  {tr(
+                    'settings.scim.pausedWhat',
+                    'Since {at}. Your platform administrator has locked sign-in, so no change from your identity provider arrives until it is unlocked. Tokens and group roles can still be changed.',
+                    { at: formatDateTime(new Date(data.paused_since)) }
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
             <ScimEndpointCard />
 
             <div>
