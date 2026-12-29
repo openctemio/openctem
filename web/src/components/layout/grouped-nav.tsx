@@ -191,7 +191,7 @@ export function GroupedNav({ sections, activeUrl }: GroupedNavProps) {
                   {section.more?.map((list) => (
                     <Fragment key={list.key}>
                       <li className="flex h-6 items-end ps-3 pe-2 pb-0.5">
-                        <span className="truncate text-xs text-muted-foreground">{list.label}</span>
+                        <span className="truncate text-cap text-muted-foreground">{list.label}</span>
                       </li>
                       {list.items.map(subRow)}
                     </Fragment>
@@ -203,7 +203,7 @@ export function GroupedNav({ sections, activeUrl }: GroupedNavProps) {
                 {section.label &&
                   (section.sub ? (
                     <div className="flex h-6 items-end px-1.5 pb-0.5 group-data-[collapsible=icon]:hidden">
-                      <span className="truncate text-xs text-muted-foreground">
+                      <span className="truncate text-cap text-muted-foreground">
                         {section.label}
                       </span>
                     </div>
