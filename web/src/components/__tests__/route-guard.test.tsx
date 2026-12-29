@@ -83,11 +83,11 @@ describe('RouteGuard', () => {
 
   it('opens Who can use AI with AI triage off, and not without the right', () => {
     state.pathname = '/settings/ai/access'
-    state.permissions = new Set(['team:update'])
+    state.permissions = new Set(['ai_access:manage'])
     const { unmount } = render(<RouteGuard>page</RouteGuard>)
     expect(screen.getByText('page')).toBeInTheDocument()
     unmount()
-    state.permissions = new Set(['settings:read'])
+    state.permissions = new Set(['settings:read', 'team:update'])
     render(<RouteGuard>page</RouteGuard>)
     expect(screen.queryByText('page')).toBeNull()
   })
