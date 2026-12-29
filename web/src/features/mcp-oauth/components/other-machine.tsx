@@ -359,7 +359,7 @@ export function NotTriedElsewhere({
             )}
           </p>
           <Button type="button" size="sm" variant="outline" onClick={onUseTried}>
-            {t('mcp.machine.useClaude', 'Switch to Claude Code')}
+            {t('mcp.machine.useClaude', 'Use Claude Code')}
           </Button>
         </AlertDescription>
       </Alert>

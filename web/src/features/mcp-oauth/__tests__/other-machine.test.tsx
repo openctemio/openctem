@@ -205,7 +205,7 @@ describe('an application we did not try on another machine', () => {
       expect(screen.getByText(`We have not tried ${app} on another machine.`)).toBeVisible()
       expect(screen.queryByRole('button', { name: 'Check that machine' })).toBeNull()
       expect(screen.queryAllByRole('listitem')).toHaveLength(0)
-      await press('Switch to Claude Code')
+      await press('Use Claude Code')
       expect(screen.getByRole('button', { name: 'Check that machine' })).toBeVisible()
     }
   )

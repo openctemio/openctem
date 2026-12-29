@@ -436,7 +436,7 @@
   "mcp.machine.title": "Where does {name} run?",
   "mcp.machine.trust": "Then, on that machine (bash)",
   "mcp.machine.untrusted": "That machine does not trust this installation's certificate yet. Download it to the computer you sit at:",
-  "mcp.machine.useClaude": "Switch to Claude Code",
+  "mcp.machine.useClaude": "Use Claude Code",
   "mcp.machine.useTried": "On that machine, use Claude Code. We ran its steps from start to end.",
   "mcp.myConnections.connect": "Connect an AI app",
   "mcp.myConnections.description": "Applications you allowed to work with this organization’s data as you. They lose access when you disconnect them or when your own access changes.",
