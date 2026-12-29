@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { refreshSession } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { cn } from '@/lib/utils'
 
 import {
   acceptOwnershipTransfer,
@@ -35,11 +36,14 @@ export function OwnershipTransferBanner({
   transfer,
   onChanged,
   reloadAfterAccept = true,
+  className = 'mt-5',
 }: {
   transfer: OwnershipTransfer | null
   onChanged: () => void
   /** Reload the app after accepting so the new role takes effect everywhere. */
   reloadAfterAccept?: boolean
+  /** Its room above: a page that spaces its blocks itself passes none. */
+  className?: string
 }) {
   const { t, locale } = useTranslation()
   const [busy, setBusy] = useState<'accept' | 'decline' | 'cancel' | null>(null)
@@ -92,7 +96,11 @@ export function OwnershipTransferBanner({
 
   return (
     <>
-      <Alert className="mt-5 border-warning/50 bg-warning/10" role="region" aria-live="polite">
+      <Alert
+        className={cn('border-warning/50 bg-warning/10', className)}
+        role="region"
+        aria-live="polite"
+      >
         <Crown className="h-4 w-4 text-warning" aria-hidden />
         <AlertTitle>
           {isNewOwner

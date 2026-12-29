@@ -155,7 +155,7 @@ const statusFilters: { value: StatusFilter; key: string; en: string }[] = [
   { value: 'current', key: 'org.membersPage.filter.current', en: 'Current members' },
   { value: 'active', key: 'org.membersPage.filter.active', en: 'Active' },
   { value: 'suspended', key: 'org.membersPage.filter.suspended', en: 'Disabled' },
-  { value: 'offboarded', key: 'org.membersPage.filter.offboarded', en: 'Offboarded' },
+  { value: 'offboarded', key: 'org.membersPage.filter.offboarded', en: 'Removed' },
   { value: 'all', key: 'org.membersPage.filter.everyone', en: 'Everyone' },
 ]
 
@@ -223,7 +223,7 @@ const getRoleColor = (role: Role) =>
 const MEMBER_STATUS_KEY: Record<string, { key: string; en: string }> = {
   active: { key: 'org.membersPage.filter.active', en: 'Active' },
   suspended: { key: 'org.membersPage.filter.suspended', en: 'Disabled' },
-  offboarded: { key: 'org.membersPage.filter.offboarded', en: 'Offboarded' },
+  offboarded: { key: 'org.membersPage.filter.offboarded', en: 'Removed' },
 }
 
 function MemberStatusBadge({ status, pendingSetup }: { status: string; pendingSetup?: boolean }) {
@@ -921,7 +921,7 @@ export default function UsersPage() {
           route: memberRoute,
         },
         {
-          label: t('org.membersPage.offboard', 'Offboard'),
+          label: t('org.membersPage.offboard', 'Remove'),
           icon: UserMinus,
           onClick: () => undefined,
           disabled: true,
@@ -989,7 +989,7 @@ export default function UsersPage() {
               route: memberRoute,
             },
         {
-          label: t('org.membersPage.offboardEllipsis', 'Offboard...'),
+          label: t('org.membersPage.offboardEllipsis', 'Remove...'),
           icon: UserMinus,
           onClick: () => setOffboardMember(member),
           destructive: true,
@@ -1815,7 +1815,7 @@ export default function UsersPage() {
                     ...(canOffboard
                       ? [
                           {
-                            label: t('org.membersPage.offboardEllipsis', 'Offboard...'),
+                            label: t('org.membersPage.offboardEllipsis', 'Remove...'),
                             icon: UserMinus,
                             destructive: true,
                             separatorBefore: true,
@@ -1999,7 +1999,7 @@ export default function UsersPage() {
         })}
         desc={t(
           'confirm.member.disableDesc',
-          'They lose access at once: sessions end, API keys are suspended, and the scans, report schedules and workflows they own are paused. Their access groups, grants and ownership are kept, so you can re-enable them later. To end access for good, offboard them instead.'
+          'They lose access at once: sessions end, API keys are suspended, and the scans, report schedules and workflows they own are paused. Their access groups, grants and ownership are kept, so you can re-enable them later. To end access for good, remove them instead.'
         )}
         confirmText={
           isSuspending ? (

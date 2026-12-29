@@ -16,6 +16,8 @@ import { ActionMenu } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { usePendingOwnershipTransfer } from '@/features/organization/api/use-ownership-transfer'
+import { OwnershipTransferBanner } from '@/features/organization/components/ownership-transfer-banner'
 import { PageHeader, PageStack } from '@/features/shared'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { ErrorState } from '@/features/shared/components/error-state'
@@ -132,6 +134,9 @@ export function MyWorkPage() {
   const [ownedReady, setOwnedReady] = useState(false)
   if (pageSettled && !ownedReady) setOwnedReady(true)
   const ownedCount = useOwnedAssetCount(ownedReady)
+  // Someone asked this person to become the owner: that is work waiting for
+  // them, and the Members page is not where they look for it.
+  const ownership = usePendingOwnershipTransfer()
 
   const count = (key: string) => viewOf(viewList, key)?.count
   const counts: Record<MyWorkTab, number | undefined> = {
@@ -440,6 +445,14 @@ export function MyWorkPage() {
         <PageHeader title={t('myWork.title')}>
           {ownedCount ? <OwnedAssetsLinkButton count={ownedCount} /> : undefined}
         </PageHeader>
+
+        {ownership.transfer?.viewer === 'new_owner' && (
+          <OwnershipTransferBanner
+            className=""
+            transfer={ownership.transfer}
+            onChanged={() => void ownership.mutate()}
+          />
+        )}
 
         <Tabs value={tab} onValueChange={(v) => setQuery({ tab: v as MyWorkTab })}>
           <TabsList aria-label={t('myWork.tabs.label')}>

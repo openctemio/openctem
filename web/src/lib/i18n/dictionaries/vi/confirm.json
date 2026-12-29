@@ -304,7 +304,7 @@
   "confirm.member.cancelInvite": "Hủy lời mời",
   "confirm.member.cancelInviteDesc": "Liên kết mời sẽ không còn hoạt động. Bạn có thể mời lại địa chỉ này sau.",
   "confirm.member.cancelInviteTitle": "Hủy lời mời gửi tới {email}?",
-  "confirm.member.disableDesc": "Họ mất quyền truy cập ngay lập tức: các phiên kết thúc, khóa API bị tạm ngưng, và các bản quét, lịch báo cáo, quy trình họ sở hữu bị tạm dừng. Nhóm truy cập, quyền được cấp và quyền sở hữu của họ được giữ nguyên nên bạn có thể kích hoạt lại sau. Để chấm dứt quyền truy cập vĩnh viễn, hãy cho họ rời tổ chức (offboard).",
+  "confirm.member.disableDesc": "Họ mất quyền truy cập ngay lập tức: các phiên kết thúc, khóa API bị tạm ngưng, và các bản quét, lịch báo cáo, quy trình họ sở hữu bị tạm dừng. Nhóm truy cập, quyền được cấp và quyền sở hữu của họ được giữ nguyên nên bạn có thể kích hoạt lại sau. Để chấm dứt quyền truy cập vĩnh viễn, hãy cho họ rời tổ chức.",
   "confirm.member.disableTitle": "Vô hiệu hóa {name}?",
   "confirm.member.erase": "Xóa dữ liệu",
   "confirm.member.eraseDesc": "Tên và email của họ được thay bằng một nhãn ẩn danh ở mọi nơi, và thông tin đăng nhập bị xóa. Phát hiện, bình luận và lịch sử kiểm toán được giữ lại, gắn với nhãn ẩn danh. Bạn sẽ được yêu cầu xác minh danh tính.",
