@@ -2,7 +2,7 @@
 
 /**
  * Puts people and groups on the list of who can use AI: search, tick several
- * (a tick stays while the search changes), choose the role. With `recent` it
+ * (a tick stays while the search changes). With `recent` it
  * offers the people who used AI lately, none ticked.
  */
 import { useId, useState } from 'react'
@@ -21,7 +21,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
-import { OptionCards } from '@/components/ui/option-cards'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared/components/empty-state'
@@ -35,12 +34,11 @@ import {
   useAccessCandidates,
   useChangeAccess,
   useRecentAIUsers,
+  type AccessChange,
   type AccessEntry,
-  type AIRole,
 } from '../api/use-ai-access'
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
-import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
-import { AI_ROLES, changedWho, roleHint, roleLabel } from './role-text'
+import { changedWho } from './role-text'
 
 const keyOf = (e: Pick<AccessEntry, 'kind' | 'id'>) => `${e.kind}:${e.id}`
 
@@ -65,11 +63,9 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
   const { t } = useTranslation()
   const facts = useWhoFacts()
   const change = useChangeAccess()
-  const triage = useModuleEnabled('ai_triage')
-  const roleId = useId()
+  const fieldId = useId()
   const [typed, setTyped] = useState('')
   const [chosen, setChosen] = useState<Map<string, AccessEntry>>(new Map())
-  const [role, setRole] = useState<AIRole>('use')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -103,7 +99,10 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
     setBusy(true)
     setError(undefined)
     try {
-      const body = { role, entries: [...chosen.values()].map(({ kind, id }) => ({ kind, id })) }
+      const body: AccessChange = {
+        role: 'use',
+        entries: [...chosen.values()].map(({ kind, id }) => ({ kind, id })),
+      }
       const n = await change(body)
       toast.success(t('aiAccess.added', '{who} added', { who: changedWho(t, body, n) }))
       onClose()
@@ -124,7 +123,7 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
         <DialogDescription className={recent ? undefined : 'sr-only'}>
           {recent
             ? t('aiAccess.add.recentHint', 'Choose who can use it again.')
-            : t('aiAccess.add.hint', 'Choose who can use AI, and how far.')}
+            : t('aiAccess.add.hint', 'Choose who can use AI.')}
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
@@ -179,7 +178,7 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
             ) : (
               shown.map((e) => {
                 const has = e.role !== 'none'
-                const id = `${roleId}-${keyOf(e)}`
+                const id = `${fieldId}-${keyOf(e)}`
                 return (
                   <label
                     key={keyOf(e)}
@@ -218,21 +217,6 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
               })}
             </p>
           )}
-        </div>
-        <div className="space-y-2">
-          <p id={roleId} className="text-body font-medium">
-            {t('aiAccess.col.role', 'AI role')}
-          </p>
-          <OptionCards
-            value={role}
-            onChange={setRole}
-            labelledBy={roleId}
-            options={AI_ROLES.map((r) => ({
-              key: r,
-              label: roleLabel(t, r),
-              hint: roleHint(t, r, triage),
-            }))}
-          />
         </div>
         {[...chosen.values()].some((e) => e.directory) && (
           <p className="text-body text-muted-foreground">
