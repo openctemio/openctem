@@ -51,8 +51,13 @@ export async function readSbomFile(file: File): Promise<unknown> {
   } catch {
     throw new Error('not_json')
   }
-  // The API refuses the same files, but only in English.
-  const { bomFormat, spdxVersion } = (doc ?? {}) as Record<string, unknown>
+  // The API refuses the same files, but only in English. Like the API, the
+  // names are read in any case; the two are tested on the same examples
+  // (server/internal/app/asset/testdata/sbom_formats.json).
+  const fields = doc && typeof doc === 'object' && !Array.isArray(doc) ? Object.entries(doc) : []
+  const field = (name: string): unknown => fields.find(([k]) => k.toLowerCase() === name)?.[1]
+  const bomFormat = field('bomformat')
+  const spdxVersion = field('spdxversion')
   if (typeof bomFormat === 'string' && bomFormat.toLowerCase() === 'cyclonedx') return doc
   if (typeof spdxVersion !== 'string' || !spdxVersion) throw new Error('unknown_format')
   if (!spdxVersion.startsWith('SPDX-2.')) throw new Error('spdx_version')

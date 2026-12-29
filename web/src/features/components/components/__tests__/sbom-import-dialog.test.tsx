@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +15,13 @@ vi.mock('@/features/assets/hooks/use-assets', () => ({
 }))
 
 import { MAX_SBOM_BYTES, readSbomFile, SbomImportDialog } from '../sbom-import-dialog'
+
+const formats = JSON.parse(
+  readFileSync(
+    resolve(__dirname, '../../../../../../server/internal/app/asset/testdata/sbom_formats.json'),
+    'utf8'
+  )
+) as { name: string; body: string; refused: string }[]
 
 const preview: SbomImportResult = {
   dry_run: true,
@@ -97,10 +106,11 @@ describe('SBOM import wizard', () => {
     expect(importSbom).not.toHaveBeenCalled()
   })
 
-  it('reads every format the API takes', async () => {
-    for (const body of ['{"bomFormat":"cyclonedx"}', '{"spdxVersion":"SPDX-2.3"}']) {
-      await expect(readSbomFile(sbomFile(body))).resolves.toBeTruthy()
-    }
+  // The same examples as the API's own test.
+  it.each(formats)('takes or refuses $name as the API does', async ({ body, refused }) => {
+    const read = readSbomFile(sbomFile(body))
+    if (refused) await expect(read).rejects.toThrow(refused)
+    else await expect(read).resolves.toBeTruthy()
   })
 
   it('refuses a file over the size limit without reading it', async () => {
