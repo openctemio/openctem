@@ -4213,6 +4213,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.Session.SetMFAChallengeCleanup(repos.UserMFA)
 	// What ends when an organization starts to require two-factor sign-in.
 	s.Auth.SetMFAAccess(repos.MFAAccess)
+	s.Auth.SetMFAPeople(repos.MFAAccess)
 	// The platform two-factor floor (setting auth.mfa) and the lookup that
 	// tells an administrator by effective grants. Without the settings store
 	// only the organizations' own requirements apply.

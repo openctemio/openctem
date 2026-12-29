@@ -476,7 +476,9 @@ describe('Settings › Sign-in', () => {
       const dialogs = screen.getAllByRole('alertdialog')
       expect(dialogs).toHaveLength(1)
       expect(dialogs[0]).toHaveAccessibleName('Change the sign-in rules?')
-      expect(dialogs[0]).toHaveTextContent(/Stricter.*214 of 299 people.*Weaker.*allowlist is emptied/)
+      expect(dialogs[0]).toHaveTextContent(
+        /Stricter.*214 of 299 people.*Weaker.*allowlist is emptied/
+      )
       expect(dialogs[0]).toHaveTextContent('The owner and administrators are told.')
       await click('Save')
       await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
