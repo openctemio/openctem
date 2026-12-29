@@ -31,11 +31,13 @@ const (
 	leavingKnown = "known"
 )
 
+const googleSignInHost = "accounts.google.com"
+
 // The sign-in pages of Microsoft and Google: no page is shown before them,
 // whoever set the connection up. The host must be equal.
 var leavingExemptHosts = map[string]bool{
 	"login.microsoftonline.com": true,
-	"accounts.google.com":       true,
+	googleSignInHost:            true,
 }
 
 // LeavingPage is what a person sees before the browser goes to a sign-in page
@@ -121,7 +123,7 @@ func (g *LeavingGate) decide(ctx context.Context, c leavingConnection, in Leavin
 	if !ok {
 		return leavingDecision{}, ErrSSOProviderMisconfigured
 	}
-	if scheme == "https" && leavingExemptHosts[host] {
+	if scheme == schemeHTTPS && leavingExemptHosts[host] {
 		return leavingDecision{}, nil
 	}
 	left := g.live(in.Left)
@@ -247,7 +249,7 @@ func (g *LeavingGate) macOf(values ...string) string {
 // another one on the page.
 func leavingHost(target string) (scheme, host string, ok bool) {
 	u, err := url.Parse(target)
-	if err != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+	if err != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != schemeHTTPS && u.Scheme != schemeHTTP) {
 		return "", "", false
 	}
 	host = strings.ToLower(u.Host)
@@ -257,7 +259,7 @@ func leavingHost(target string) (scheme, host string, ok bool) {
 		}
 	}
 	usual := ":443"
-	if u.Scheme == "http" {
+	if u.Scheme == schemeHTTP {
 		usual = ":80"
 	}
 	return u.Scheme, strings.TrimSuffix(host, usual), true

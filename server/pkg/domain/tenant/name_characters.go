@@ -59,7 +59,7 @@ func visibleName(name string) string {
 	var b strings.Builder
 	for i, r := range seen {
 		switch {
-		case isJoiner(r) && !betweenJoiningLetters(seen, i) && !(r == zeroWidthJoiner && betweenEmoji(seen, i)):
+		case isJoiner(r) && !betweenJoiningLetters(seen, i) && (r != zeroWidthJoiner || !betweenEmoji(seen, i)):
 		case isEmojiSelector(r) && !behindEmoji(seen, i):
 		case isMongolianSelector(r) && !unicode.Is(unicode.Mongolian, letterBefore(seen, i)):
 		default:
