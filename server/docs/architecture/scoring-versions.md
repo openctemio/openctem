@@ -134,8 +134,10 @@ changed its settings meanwhile, that pass belongs to the settings change.
 **An ordinary pass** (an event, a settings change, the daily reconcile) reads
 every open finding and starts again from the first when it is cut off. The asset
 started last therefore has the run limit of ten minutes. While it runs, the
-other organizations wait for this server; the next run starts with the asset
-that has waited longest.
+other recalculations on this server wait; the next run starts with the asset
+that has waited longest. Ten minutes are the limit of what an ordinary pass can
+finish: an asset that needs longer starts again on every run. A settings change
+is the slowest case, because it stamps every finding again.
 
 One server at a time recomputes an asset (a session advisory lock). An event
 during a pass queues the asset again, and without the lock a second server could
