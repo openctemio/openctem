@@ -2,7 +2,6 @@
   "app/(dashboard)/(scoping)/business-services/page.tsx": 1,
   "app/(dashboard)/(scoping)/business-units/page.tsx": 1,
   "features/access-control/components/assignment-rules-section.tsx": 1,
-  "features/access-control/components/group-detail-sheet/add-member-dialog.tsx": 1,
   "features/access-control/components/group-detail-sheet/bulk-add-assets-dialog.tsx": 1,
   "features/access-control/components/group-detail-sheet/scope-rule-dialog.tsx": 5,
   "features/ai-triage/components/ai-agent-owner-picker.tsx": 1,

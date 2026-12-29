@@ -1171,7 +1171,7 @@ function ExposureDetailSheet({
             error={historyError}
             onRetry={() => void retryHistory()}
             urlParam={false}
-            emptyTitle="No state changes recorded"
+            emptyTitle={t('exposures.detail.noHistory', 'No state changes recorded')}
           />
         </DetailSection>
       </DetailSections>

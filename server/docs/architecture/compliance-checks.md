@@ -154,6 +154,8 @@ A compliance finding's remediation key is
 control fixes every asset that fails it. A compliance finding never gets an
 `upgrade:` or `sol:` key, and without a benchmark control it gets no key. The
 key reads the control from the finding's check state.
+Accepting the suggestion for such a group creates a remediation action of kind
+`control` and one task per owner, as for any other key.
 
 ## Existing findings: the `compliance-checks` command (shipped)
 

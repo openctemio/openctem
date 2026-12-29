@@ -69,9 +69,10 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                 {/* A link naming another organization of the person
                     (?org=, src/lib/org-link.ts) switches to it first. */}
                 <OrgLinkGate>
+                  {/* Above the guard: a refused page keeps the top bar (menu,
+                      search, account), on a phone the only way on. */}
+                  <DashboardHeader />
                   <RouteGuard>
-                    {/* Global header that handles per-route visibility */}
-                    <DashboardHeader />
                     {/*
                     `flex flex-1 flex-col` propagates the flex context
                     from SidebarInset (which is `flex flex-col flex-1`)

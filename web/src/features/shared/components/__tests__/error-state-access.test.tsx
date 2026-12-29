@@ -37,6 +37,24 @@ describe('ErrorState tells a refusal from a failure', () => {
     ).toBeInTheDocument()
   })
 
+  it('a missing second step is named, with the way to set it up', () => {
+    const err = new ApiClientError(
+      'Your organization requires two-factor authentication. Sign in again to set it up.',
+      'MFA_ENROLLMENT_REQUIRED',
+      403
+    )
+    render(<ErrorState title="the member list" error={err} onRetry={vi.fn()} />)
+    expect(
+      screen.getByText('Turn on two-factor authentication to see the member list')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Set up two-factor' })).toHaveAttribute(
+      'href',
+      '/account/security#two-factor'
+    )
+    expect(screen.queryByText(/do not have access/)).toBeNull()
+    expect(screen.queryByText(/administrator to grant/)).toBeNull()
+  })
+
   it('a failure keeps the message and Retry', () => {
     const err = new ApiClientError('boom', 'INTERNAL_ERROR', 500)
     render(<ErrorState title="program metrics" error={err} onRetry={vi.fn()} />)
@@ -48,6 +66,7 @@ describe('ErrorState tells a refusal from a failure', () => {
     expect(accessStateOf(undefined)).toBeUndefined()
     expect(accessStateOf({ statusCode: 403, code: 'FORBIDDEN' })).toBe('no_access')
     expect(accessStateOf({ statusCode: 403, code: 'MODULE_NOT_ENABLED' })).toBe('module_off')
+    expect(accessStateOf({ statusCode: 403, code: 'MFA_ENROLLMENT_REQUIRED' })).toBe('two_factor')
     expect(accessStateOf({ statusCode: 500 })).toBe('failed')
   })
 })

@@ -467,40 +467,66 @@ func (r *SuppressionRepository) FindMatchingRules(ctx context.Context, tenantID 
 	return matchingRules, nil
 }
 
+// suppressionExpiryBatch is how many due rules ExpireRules reads at a time.
+// A variable so a test can run with more due rules than one batch.
+var suppressionExpiryBatch = 500
+
 // ExpireRules marks approved rules past expires_at as expired and lifts their
 // suppressions, one rule per transaction so one failure does not hold back the
 // rest. A rule whose lift fails stays approved (and inactive by its
 // expires_at) and is retried on the next run.
+//
+// Due rules are read in batches ordered by (expires_at, id), each batch after
+// the last rule of the one before, so the read is bounded and a rule that
+// fails and stays due neither starves the rules behind it nor is tried twice
+// in one run.
 func (r *SuppressionRepository) ExpireRules(ctx context.Context) ([]suppression.ExpiredRule, error) {
-	due, err := r.listDueForExpiry(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	var expired []suppression.ExpiredRule
 	var firstErr error
-	for _, e := range due {
-		done, err := r.expireOne(ctx, e.TenantID, e.ID)
+	var after *suppression.ExpiredRule
+	for {
+		due, err := r.listDueForExpiry(ctx, after, suppressionExpiryBatch)
 		if err != nil {
-			if firstErr == nil {
-				firstErr = err
+			return expired, errors.Join(firstErr, err)
+		}
+		for i := range due {
+			e := due[i]
+			done, err := r.expireOne(ctx, e.TenantID, e.ID)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
 			}
-			continue
+			if done {
+				expired = append(expired, e)
+			}
 		}
-		if done {
-			expired = append(expired, e)
+		if len(due) < suppressionExpiryBatch {
+			return expired, firstErr
 		}
+		last := due[len(due)-1]
+		after = &last
 	}
-	return expired, firstErr
 }
 
-// listDueForExpiry returns the approved rules whose expires_at has passed.
-// This is the system job: it spans tenants, and every rule is then expired and
-// lifted within its own tenant.
-func (r *SuppressionRepository) listDueForExpiry(ctx context.Context) ([]suppression.ExpiredRule, error) {
+// listDueForExpiry returns up to limit approved rules whose expires_at has
+// passed, ordered by (expires_at, id) and starting after the given rule (nil:
+// from the start). This is the system job: it spans tenants, and every rule is
+// then expired and lifted within its own tenant.
+func (r *SuppressionRepository) listDueForExpiry(ctx context.Context, after *suppression.ExpiredRule, limit int) ([]suppression.ExpiredRule, error) {
+	var afterAt *time.Time
+	var afterID *string
+	if after != nil {
+		at, id := after.ExpiresAt, after.ID.String()
+		afterAt, afterID = &at, &id
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, tenant_id, name, expires_at FROM suppression_rules
-		WHERE status = 'approved' AND expires_at IS NOT NULL AND expires_at < NOW()`)
+		WHERE status = 'approved' AND expires_at IS NOT NULL AND expires_at < NOW()
+		  AND ($1::timestamptz IS NULL OR (expires_at, id) > ($1::timestamptz, $2::uuid))
+		ORDER BY expires_at, id
+		LIMIT $3`, afterAt, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list expired suppression rules: %w", err)
 	}
@@ -515,8 +541,10 @@ func (r *SuppressionRepository) listDueForExpiry(ctx context.Context) ([]suppres
 		var err1, err2 error
 		e.ID, err1 = shared.IDFromString(id)
 		e.TenantID, err2 = shared.IDFromString(tid)
-		if err1 != nil || err2 != nil {
-			continue
+		if err := errors.Join(err1, err2); err != nil {
+			// Both are uuid columns; skipping a row here would also move the
+			// batch cursor short and end the run early.
+			return nil, fmt.Errorf("read expired suppression rule: %w", err)
 		}
 		due = append(due, e)
 	}
