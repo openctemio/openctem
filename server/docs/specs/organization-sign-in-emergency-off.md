@@ -62,8 +62,8 @@ what it does to people, and nobody in the organization can undo it while it is l
   provisioning standard, so a healthy directory tries again after unlocking. The same when the
   lock cannot be read. Other organizations are not affected.
 - **R15.** Saving a connection, or approving a change, turns it on or off only when that is part
-  of the change. A save that was read before the connection was turned off and is written
-  after it leaves it off.
+  of the change. A save that was read, or a change that was proposed, before the connection was
+  turned off and is written after it leaves it off.
 - **R16.** The console warns while the organization is locked and has a connection that was turned
   on after it was locked, and names it. Only an API instance of an older version can do that.
 
@@ -125,8 +125,9 @@ what it does to people, and nobody in the organization can undo it while it is l
 ## Data
 
 - New table `tenant_sso_locks`: one row per locked organization, with reason, administrator,
-  time, and the connections that stayed on when it was locked (R16). New column `sessions.idp_connection_id`, empty on existing sessions, which therefore
-  end with any connection of their organization (R3).
+  time, and the connections that stayed on when it was locked (R16). New column
+  `sessions.idp_connection_id`, empty on existing sessions, which therefore end with any
+  connection of their organization (R3).
 - An older server during a rolling update does not know the lock, so it can still let an owner
   turn a connection on, and it writes no connection id on a session: finish the update before
   relying on the lock. Its sessions do not outlive the update (R12); a member who signed in
@@ -184,7 +185,7 @@ None.
 | R9 | `internal/infra/postgres`: `TestUnlock_OnlyTheLockItSaw` |
 | R13 | `internal/infra/postgres`: `TestLockByItself`; `internal/app/signinlock`: `TestLockNow_*` |
 | R14 | `internal/infra/http/routes`: `TestLockedOrganization_ProvisioningPauses`; `internal/infra/http/middleware`: `TestSCIMLockGate` |
-| R15 | `internal/infra/postgres`: `TestSaveReadBeforeTurnOff_LeavesItOff` |
+| R15 | `internal/infra/postgres`: `TestSaveReadBeforeTurnOff_LeavesItOff`; `internal/app/auth`: `TestWaitingChange_LeavesTheConnectionOff` |
 | R16 | `internal/infra/postgres`: `TestLocked_NamesWhatWasTurnedOnSince` |
 | R6, R7, R9 | `internal/infra/postgres`: `TestEmergencyOff_LockedRefusesOwner`, `TestEmergencyOff_LockedRefusesNewConnection` |
 | R7 | `internal/infra/postgres`: `TestLocked_OwnerMayStopRequiring` |
