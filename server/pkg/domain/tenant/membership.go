@@ -29,7 +29,20 @@ type OwnerPresence struct {
 	Any bool
 	// Active is true when at least one owner is active.
 	Active bool
+	// BlockedAt is when the platform last blocked the account of an owner who had
+	// used it; nil when that is OwnerRecoveryAfterBlock ago or longer.
+	BlockedAt *time.Time
 }
+
+// OwnerRecoveryAfterBlock is how long an owner whose account the platform
+// blocked still counts for an owner recovery: the organization needs the time
+// to notice the block and answer it.
+const OwnerRecoveryAfterBlock = 7 * 24 * time.Hour
+
+// ErrOwnerBlockedRecently is returned when an owner recovery is asked for
+// within OwnerRecoveryAfterBlock of the platform blocking an owner, without a
+// second platform owner's approval of exactly this recovery.
+var ErrOwnerBlockedRecently = fmt.Errorf("%w: an owner of this organization was blocked less than 7 days ago", shared.ErrConflict)
 
 // AllSuspended is true when the organization has owners and none is active.
 func (p OwnerPresence) AllSuspended() bool { return p.Any && !p.Active }
@@ -37,12 +50,22 @@ func (p OwnerPresence) AllSuspended() bool { return p.Any && !p.Active }
 // BlocksBootstrap reports whether a platform administrator may NOT create an
 // owner. Without recovery any owner blocks it, suspended included: the
 // organization and its data belong to that owner. With recovery (a super
-// admin's explicit owner recovery) only an active owner blocks it.
+// admin's explicit owner recovery) an active owner blocks it, and one the
+// platform blocked recently (unless a second platform owner approved it, which
+// the caller checks).
 func (p OwnerPresence) BlocksBootstrap(recovery bool) bool {
-	if recovery {
-		return p.Active
+	return p.Refusal(recovery) != nil
+}
+
+// Refusal is why a platform administrator may not create an owner, or nil.
+func (p OwnerPresence) Refusal(recovery bool) error {
+	switch {
+	case !recovery && p.Any, recovery && p.Active:
+		return ErrOrganizationHasOwner
+	case recovery && p.BlockedAt != nil:
+		return ErrOwnerBlockedRecently
 	}
-	return p.Any
+	return nil
 }
 
 // MemberStatus represents the lifecycle state of a membership.

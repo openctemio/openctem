@@ -3,8 +3,11 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -25,7 +28,8 @@ import (
 // ownerPresenceQuery reports whether the organization has any member who is
 // its owner (by membership label or by holding the system owner role), and
 // whether any of them is usable (UsableOwnerExists: active membership and an
-// account that is active and not erased).
+// account that is active and not erased), and when the platform last blocked
+// one of them, within the last $2 seconds.
 var ownerPresenceQuery = `
 	SELECT EXISTS (
 	        SELECT 1 FROM tenant_members m
@@ -34,7 +38,19 @@ var ownerPresenceQuery = `
 	                SELECT 1 FROM v_user_effective_role ver
 	                 WHERE ver.tenant_id = m.tenant_id AND ver.user_id = m.user_id
 	                   AND ver.role = 'owner')),
-	       ` + UsableOwnerExists("$1")
+	       ` + UsableOwnerExists("$1") + `,
+	       (SELECT max(u.blocked_at) FROM tenant_members m
+	          JOIN users u ON u.id = m.user_id
+	          JOIN v_user_effective_role ver ON ver.tenant_id = m.tenant_id AND ver.user_id = m.user_id
+	         WHERE m.tenant_id = $1 AND ver.role = 'owner'
+	           AND COALESCE(m.status, 'active') = 'active'
+	           AND u.blocked_at > now() - make_interval(secs => $2)
+	           AND ` + accountUsedSQL + `)`
+
+// accountUsedSQL says that somebody has used the account u: it has or had a
+// password, or signed in. An account created for a person who never came has
+// not, so blocking it takes nothing from anybody.
+const accountUsedSQL = `(u.password_hash IS NOT NULL OR u.last_login_at IS NOT NULL OR u.erased_at IS NOT NULL)`
 
 type ownerQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -42,7 +58,7 @@ type ownerQuerier interface {
 
 func queryOwnerPresence(ctx context.Context, q ownerQuerier, tenantID string) (tenant.OwnerPresence, error) {
 	var p tenant.OwnerPresence
-	if err := q.QueryRowContext(ctx, ownerPresenceQuery, tenantID).Scan(&p.Any, &p.Active); err != nil {
+	if err := q.QueryRowContext(ctx, ownerPresenceQuery, tenantID, tenant.OwnerRecoveryAfterBlock.Seconds()).Scan(&p.Any, &p.Active, &p.BlockedAt); err != nil {
 		return p, fmt.Errorf("check organization owner: %w", err)
 	}
 	return p, nil
@@ -58,7 +74,41 @@ func (r *TenantRepository) OwnerPresence(ctx context.Context, tenantID shared.ID
 // the matching system owner role, only when the organization has no owner at
 // all, or, with recovery, no active owner. It returns
 // tenant.ErrOrganizationHasOwner otherwise.
-func (r *TenantRepository) CreateFirstOwnerMembership(ctx context.Context, m *tenant.Membership, recovery bool) (err error) {
+func (r *TenantRepository) CreateFirstOwnerMembership(ctx context.Context, m *tenant.Membership, recovery bool) error {
+	return r.createOwnerMembership(ctx, m, recovery, nil)
+}
+
+// CreateApprovedOwnerMembership is CreateFirstOwnerMembership for a recovery a
+// second platform owner approved: a recent block of an owner does not refuse it
+// when approvalID, read under the same lock, is the spent approval of exactly
+// this organization, this new owner's address and this block.
+func (r *TenantRepository) CreateApprovedOwnerMembership(ctx context.Context, m *tenant.Membership, approvalID shared.ID) error {
+	return r.createOwnerMembership(ctx, m, true, &approvalID)
+}
+
+// ownerRecoveryApproved reads the approval in the insert's transaction. The
+// person who approved is another one than who asked, and is a platform owner since before the block.
+func ownerRecoveryApproved(ctx context.Context, tx *sql.Tx, m *tenant.Membership, blockedAt time.Time, approvalID shared.ID) (bool, error) {
+	var email string
+	if err := tx.QueryRowContext(ctx, `SELECT email FROM users WHERE id = $1`, m.UserID().String()).Scan(&email); err != nil {
+		return false, fmt.Errorf("read new owner: %w", err)
+	}
+	var ok bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM admin_approvals ap
+		  JOIN admin_users dec ON dec.id = ap.decided_by
+		 WHERE ap.id = $1 AND ap.action = $2 AND ap.target = $3
+		   AND ap.decision = 'approved' AND ap.consumed_at IS NOT NULL AND ap.expires_at > now()
+		   AND ap.decided_by <> ap.requested_by
+		   AND `+platformOwnerSinceBefore("dec", "$4::timestamptz")+`)`,
+		approvalID.String(), string(admin.ApprovalOwnerRecovery),
+		admin.OwnerRecoveryTarget(m.TenantID(), email, blockedAt), blockedAt).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check owner recovery approval: %w", err)
+	}
+	return ok, nil
+}
+
+func (r *TenantRepository) createOwnerMembership(ctx context.Context, m *tenant.Membership, recovery bool, approvalID *shared.ID) (err error) {
 	if !m.IsOwner() {
 		return fmt.Errorf("%w: first-owner membership must have the owner role", shared.ErrValidation)
 	}
@@ -81,8 +131,19 @@ func (r *TenantRepository) CreateFirstOwnerMembership(ctx context.Context, m *te
 	if err != nil {
 		return err
 	}
-	if presence.BlocksBootstrap(recovery) {
-		err = tenant.ErrOrganizationHasOwner
+	refusal := presence.Refusal(recovery)
+	if approvalID != nil && errors.Is(refusal, tenant.ErrOwnerBlockedRecently) {
+		approved, aerr := ownerRecoveryApproved(ctx, tx, m, *presence.BlockedAt, *approvalID)
+		if aerr != nil {
+			err = aerr
+			return err
+		}
+		if approved {
+			refusal = nil
+		}
+	}
+	if refusal != nil {
+		err = refusal
 		return err
 	}
 
@@ -102,6 +163,19 @@ func (r *TenantRepository) CreateFirstOwnerMembership(ctx context.Context, m *te
 		return fmt.Errorf("failed to commit first owner: %w", err)
 	}
 	return nil
+}
+
+// AnotherMemberUsedAccount reports whether anybody but userID ever used their
+// account as a member of the organization, whatever their membership is now.
+func (r *TenantRepository) AnotherMemberUsedAccount(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	var used bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id
+		 WHERE m.tenant_id = $1 AND m.user_id <> $2 AND `+accountUsedSQL+`)`,
+		tenantID.String(), userID.String()).Scan(&used); err != nil {
+		return false, fmt.Errorf("check organization members: %w", err)
+	}
+	return used, nil
 }
 
 // activeOwnersQuery lists the organization's active owners (same definition as

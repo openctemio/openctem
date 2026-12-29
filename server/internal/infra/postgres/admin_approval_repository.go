@@ -141,6 +141,33 @@ func (r *AdminApprovalRepository) Consume(ctx context.Context, requestedBy share
 	return scanApproval(row)
 }
 
+// platformOwnerSinceBefore says that administrator a is a platform owner who may
+// approve, and was one before the moment at (a parameter): the account is older,
+// and it was not made, reactivated or unmarked as an emergency account since.
+// Every such change asks the approval gate first, which writes the audit row
+// read here.
+func platformOwnerSinceBefore(a, at string) string {
+	return `(` + a + `.is_active AND ` + a + `.role = 'super_admin' AND NOT ` + a + `.is_break_glass
+		AND ` + a + `.created_at < ` + at + `
+		AND NOT EXISTS (
+			SELECT 1 FROM admin_audit_logs l
+			 WHERE l.created_at >= ` + at + `
+			   AND l.action IN ('approval.used', 'approval.single_admin')
+			   AND l.request_body->>'action' = 'admin.grant_super_admin'
+			   AND l.request_body->>'target' = 'admin:' || ` + a + `.id::text))`
+}
+
+// PlatformOwnerSinceBefore reports whether the administrator may approve and was
+// a platform owner before at.
+func (r *AdminApprovalRepository) PlatformOwnerSinceBefore(ctx context.Context, adminID shared.ID, at time.Time) (bool, error) {
+	var ok bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM admin_users a WHERE a.id = $1 AND `+
+		platformOwnerSinceBefore("a", "$2::timestamptz")+`)`, adminID.String(), at).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check approver: %w", err)
+	}
+	return ok, nil
+}
+
 // Release makes a consumed approval usable again.
 func (r *AdminApprovalRepository) Release(ctx context.Context, id shared.ID) error {
 	if _, err := r.db.ExecContext(ctx, `UPDATE admin_approvals SET consumed_at = NULL WHERE id = $1`, id.String()); err != nil {
