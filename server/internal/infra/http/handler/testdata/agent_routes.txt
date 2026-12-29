@@ -536,6 +536,7 @@
 /api/v1/auth/reset-password POST none: account
 /api/v1/auth/saml/{connection}/acs POST none: account
 /api/v1/auth/saml/{connection}/login GET none: account
+/api/v1/auth/saml/{connection}/login POST none: account
 /api/v1/auth/saml/{connection}/metadata GET none: account
 /api/v1/auth/saml/{connection}/test POST none: account
 /api/v1/auth/sso-test/{provider} POST none: account

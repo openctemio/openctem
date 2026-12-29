@@ -111,7 +111,17 @@ export interface UpdateIdentityProviderRequest {
   is_active?: boolean
 }
 
+/** What a person sees before a sign-in page an organization entered itself. */
+export interface SSOLeavingPage {
+  organization: string
+  host: string
+}
+
 export interface SSOAuthorizeResponse {
+  /** Set when that page comes first; no sign-in has started then. */
+  leave?: SSOLeavingPage
+  /** Kept in an HttpOnly cookie and sent back with the callback. */
+  leaving?: string
   authorization_url: string
   state: string
   /** One-time secret kept in an HttpOnly cookie and sent back with the callback. */
@@ -130,6 +140,8 @@ export interface SSOCallbackResponse {
   }
   tenant_id: string
   tenant_slug: string
+  /** The browser's new signed list of addresses that need no page. */
+  left?: string
 }
 
 // ============================================

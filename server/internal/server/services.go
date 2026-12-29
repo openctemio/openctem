@@ -4456,6 +4456,13 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The page before an address an organization entered. No setting lets an
+	// organization enter one, so there is no origin and the page never shows.
+	lk := hmac.New(sha256.New, []byte(cfg.Auth.JWTSecret))
+	lk.Write([]byte("openctem/sso-leaving/v1"))
+	leaving := auth.NewLeavingGate(lk.Sum(nil), nil)
+	s.SSO.SetLeavingGate(leaving)
+	s.SAML.SetLeavingGate(leaving)
 	// The sign-in page lists the organization's SAML connection, and
 	// Require SSO counts it as a usable path.
 	s.SSO.SetSAMLLookup(s.SAML)
