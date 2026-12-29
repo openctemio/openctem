@@ -409,16 +409,25 @@ func answerOf(raw json.RawMessage, id string) (ActResult, error) {
 	if err := json.Unmarshal(raw, &res); err != nil || len(res.Answer) > 0 {
 		return res, err
 	}
-	out := map[string]any{argStatus: res.Outcome, "change_id": id, answerNext: "The full answer was not kept. Read the records again to see what was done; do not repeat the change blindly."}
+	var err error
+	res.Answer, err = outcomeOnly(res, id)
+	return res, err
+}
+
+// outcomeOnly is the answer for a change that ran when its own answer cannot
+// be given. id names it, "" when it was not stored.
+func outcomeOnly(res ActResult, id string) (json.RawMessage, error) {
+	out := map[string]any{argStatus: res.Outcome, answerNext: "The change ran, but its full answer cannot be given. Read the records again to see what was done; do not repeat the change."}
+	if id != "" {
+		out["change_id"] = id
+	}
 	if len(res.Counts) > 0 {
 		out["counts"] = res.Counts
 	}
 	if res.Code != "" {
 		out[fieldCode] = res.Code
 	}
-	var err error
-	res.Answer, err = json.Marshal(out)
-	return res, err
+	return json.Marshal(out)
 }
 
 // runChange runs a change that nobody has to confirm.
@@ -426,7 +435,13 @@ func (h *MCPHandler) runChange(ctx context.Context, tenantID string, tool *mcpTo
 	if p := middleware.GetMCPPrincipal(ctx); tool.carry != nil && p != nil {
 		return h.runAtOnce(ctx, p, tenantID, tool, canonical)
 	}
-	return h.callTool(ctx, tenantID, tool, canonical)
+	text, terr := h.callTool(ctx, tenantID, tool, canonical)
+	if terr != nil && terr.ran {
+		if out, err := outcomeOnly(ActResult{Outcome: outcomeDone}, ""); err == nil {
+			return out, nil
+		}
+	}
+	return text, terr
 }
 
 // runAtOnce is a change of a tool with carry that nobody has to confirm. It
