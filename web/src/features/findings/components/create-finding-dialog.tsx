@@ -225,7 +225,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
       asset: assetId ? null : t('findings.createFinding.assetRequired', 'Please select an asset'),
       severity: severity
         ? null
-        : t('findings.createFinding.severityRequired', 'Please choose a severity'),
+        : t('findings.createFinding.severityRequired', 'The severity is missing'),
       title: title.trim()
         ? null
         : t('findings.createFinding.titleRequired', 'Please enter a title'),

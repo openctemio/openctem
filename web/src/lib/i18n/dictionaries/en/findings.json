@@ -889,7 +889,7 @@
   "findings.createFinding.selectAsset": "Select an asset...",
   "findings.createFinding.selectSeverity": "Choose a severity",
   "findings.createFinding.severity": "Severity",
-  "findings.createFinding.severityRequired": "Please choose a severity",
+  "findings.createFinding.severityRequired": "The severity is missing",
   "findings.createFinding.snippet": "Code snippet",
   "findings.createFinding.snippetPlaceholder": "Paste the vulnerable code snippet...",
   "findings.createFinding.source": "Source",
