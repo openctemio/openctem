@@ -8,4 +8,5 @@
 - When the finding counts do not come in time, `GET /api/v1/me/inbox/summary` answers with the other queues (it
   answered 503 before): the finding queues and `total` are absent and `not_counted` names the queues. The `my_work`
   tool still lists the findings and says they were not counted in time.
-- No migration and no upgrade step. Docs: server/docs/architecture/list-query-contract.md, my-work.md.
+- No migration and no upgrade step.
+- Docs: server/docs/architecture/my-work.md
