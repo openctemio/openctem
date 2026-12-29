@@ -81,8 +81,10 @@ One rule for AI triage, the AI agents and the assistant (`tenant.AITopLevel`):
   `AI_RESTRICTED_NEEDS_OWN_PROVIDER`. A mark that cannot be read is no mark.
 - The choice counts for the connection it was made for (`restricted_for`: source, provider, address and
   model, or the mark). After another one the ceiling in force is `internal` until an administrator chooses
-  `restricted` again, which is a loosening. A new key changes nothing.
-- A run on an AI worker gets what the organization chose: that machine is its own.
+  `restricted` again, which is a loosening. Going back to the earlier connection does not bring the choice
+  back: saving another connection forgets `restricted_for` in the same statement. A new key changes nothing.
+- A run on an AI worker gets what the organization chose: that machine is its own. A stored `restricted`
+  that names no connection (from before the upgrade, or ended) is no choice there either.
 - `restricted` stored for the platform's model without a mark, or from before the mark was needed, does not
   count: `internal` is sent, and the stored value is left as it is. `restricted_ended` says so for every
   stored `restricted` that does not count, `restricted_offered` whether it can be chosen now.
@@ -136,7 +138,8 @@ downgrade and restarts the window.
 - **Cross-tenant reads or writes.** Every query is scoped by `tenant_id`; the tenant comes from the
   token; the sweep reads across organizations but writes one row per organization, conditionally.
 - **Restricted data at another receiver than the chosen one.** The choice names its connection and is
-  compared at every run; saving other connection settings lowers it in the same statement.
+  compared at every run; saving other connection settings ends it in the same statement, for good. A choice
+  written at the same moment for the connection before does not count at the new one.
 - **A stale setting after a change.** Executors read the setting at every run and the AI triage
   worker reads it again before the call; an unreadable setting refuses the run.
 - **Runaway auto-apply.** The downgrade falls back to suggest when people keep overriding results.

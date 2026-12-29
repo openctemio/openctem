@@ -69,18 +69,22 @@ func TestTenantAITopLevel_SaveEndsIt_DB(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			cur, err := repo.Get(ctx, a, tenant.AISettings{})
-			if err != nil {
-				t.Fatal(err)
+			// save changes the connection settings of a and returns where its requests go then.
+			save := func(change func(*tenant.AISettings)) tenant.AIConnection {
+				t.Helper()
+				cur, err := repo.Get(ctx, a, tenant.AISettings{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				next := cur
+				change(&next)
+				if err := repo.Save(ctx, a, next, cur.UpdatedAt); err != nil {
+					t.Fatal(err)
+				}
+				return next.Connection()
 			}
-			next := cur
-			tc.change(&next)
-			later := cur.UpdatedAt.Add(time.Second)
-			next.UpdatedAt = &later
-			if err := repo.Save(ctx, a, next, cur.UpdatedAt); err != nil {
-				t.Fatal(err)
-			}
-			check := func(id shared.ID, want aidom.DataClass, who string) {
+			// check reads what is sent on conn. The stored class is always the chosen one.
+			check := func(id shared.ID, conn tenant.AIConnection, want aidom.DataClass, who string) {
 				t.Helper()
 				pol, err := repo.GetUseCases(ctx, id)
 				if err != nil {
@@ -91,18 +95,56 @@ func TestTenantAITopLevel_SaveEndsIt_DB(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := pol.For(aidom.UseCaseTriage)
-				if got.Ceiling != want || asst.Ceiling != want {
-					t.Errorf("%s: use case %q, assistant %q, want %q", who, got.Ceiling, asst.Ceiling, want)
+				if got.Ceiling != aidom.DataClassRestricted || asst.Ceiling != aidom.DataClassRestricted {
+					t.Errorf("%s: stored for the use case %q, for the assistant %q, want restricted as chosen", who, got.Ceiling, asst.Ceiling)
 				}
-				if top := want == aidom.DataClassRestricted; (got.RestrictedFor != nil) != top || (asst.RestrictedFor != nil) != top {
+				top := want == aidom.DataClassRestricted
+				if (got.RestrictedFor != nil) != top || (asst.RestrictedFor != nil) != top {
 					t.Errorf("%s: chosen for %+v and %+v", who, got.RestrictedFor, asst.RestrictedFor)
+				}
+				got, asst = got.At(conn), asst.At(conn)
+				if got.Ceiling != want || asst.Ceiling != want {
+					t.Errorf("%s: use case sends %q, assistant %q, want %q", who, got.Ceiling, asst.Ceiling, want)
+				}
+				if got.RestrictedEnded == top || asst.RestrictedEnded == top {
+					t.Errorf("%s: the page says it ended: use case %v, assistant %v, want %v", who, got.RestrictedEnded, asst.RestrictedEnded, !top)
 				}
 				if got.Mode != aidom.UseCaseOff || got.MinConfidence != 0.9 || !asst.Enabled || pol.For(aidom.UseCaseSummary).Ceiling != aidom.DataClassPublic {
 					t.Errorf("%s: other settings changed: %+v %+v", who, pol, asst)
 				}
 			}
-			check(a, tc.want, "changed organization")
-			check(b, aidom.DataClassRestricted, "another organization")
+			at := save(tc.change)
+			check(a, at, tc.want, "changed organization")
+			check(b, first.Connection(), aidom.DataClassRestricted, "another organization")
+
+			// Back at the first connection nobody has chosen it again.
+			at = save(func(s *tenant.AISettings) {
+				s.Mode, s.Provider, s.BaseURL, s.ModelOverride = first.Mode, first.Provider, first.BaseURL, first.ModelOverride
+			})
+			check(a, at, tc.want, "back at the first connection")
+			if tc.want == aidom.DataClassRestricted {
+				return
+			}
+
+			// A choice for the first connection that is written just after a change to
+			// another one does not count there, and ends with the way back.
+			at = save(tc.change)
+			late := aidom.DefaultUseCaseSetting()
+			late.Mode, late.MinConfidence, late.Ceiling, late.RestrictedFor = aidom.UseCaseOff, 0.9, aidom.DataClassRestricted, chosen
+			if err := repo.SaveUseCase(ctx, a, aidom.UseCaseTriage, late); err != nil {
+				t.Fatal(err)
+			}
+			pol, err := repo.GetUseCases(ctx, a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := pol.For(aidom.UseCaseTriage).At(at); got.Ceiling != tc.want || !got.RestrictedEnded {
+				t.Errorf("a late choice for the first connection: %+v", got)
+			}
+			at = save(func(s *tenant.AISettings) {
+				s.Mode, s.Provider, s.BaseURL, s.ModelOverride = first.Mode, first.Provider, first.BaseURL, first.ModelOverride
+			})
+			check(a, at, tc.want, "back after a late choice")
 		})
 	}
 }
@@ -132,6 +174,7 @@ func TestTenantAITopLevel_Migration_DB(t *testing.T) {
 	own := add("own", `{"enabled": true, "ceiling": "restricted"}`, top)
 	platform := add("platform", `{"enabled": true, "ceiling": "restricted"}`, `{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.85},
 		"remediation": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.85}, "summary": {"mode": "auto_apply", "ceiling": "restricted", "min_confidence": 0.9}}`)
+	ended := add("own", `{"enabled": true, "ceiling": "restricted"}`, top)
 	low := add("own", `{"ceiling": "internal"}`, `{"triage": {"mode": "suggest", "ceiling": "internal", "min_confidence": 0.85}}`)
 	empty := add("platform", `{}`, `{}`)
 	rows := func() map[shared.ID][2]string {
@@ -198,11 +241,31 @@ func TestTenantAITopLevel_Migration_DB(t *testing.T) {
 			t.Fatal("own provider: restricted counts for another model")
 		}
 
+		if round == 1 {
+			conn := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: "openai_compatible", BaseURL: "https://ai.example.org/v1", Model: "m2"}
+			asst, err := repo.GetAssistant(ctx, ended)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a, u := asst.At(conn).Ceiling, triage(ended).At(conn).Ceiling; a != aidom.DataClassInternal || u != aidom.DataClassInternal || !asst.Enabled {
+				t.Errorf("an ended choice after down and up: assistant %s, use case %s", a, u)
+			}
+		}
 		unmarked([]string{"after the upgrade", "down and up again"}[round])
 		if after[platform] != before[platform] {
 			t.Fatalf("round %d: the choice for the platform's model changed: %s", round, after[platform])
 		}
 		if round == 0 {
+			// A choice that ended with a change of the connection does not come back.
+			cur, err := repo.Get(ctx, ended, tenant.AISettings{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := cur
+			next.ModelOverride = "m2"
+			if err := repo.Save(ctx, ended, next, cur.UpdatedAt); err != nil {
+				t.Fatal(err)
+			}
 			testdb.Migrate(t, raw, dir, v, v, true)
 			if got := rows(); got[own] != before[own] || got[platform] != before[platform] || got[low] != before[low] {
 				t.Fatalf("down: %v, want %v", got, before)
