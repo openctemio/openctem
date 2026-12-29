@@ -1,6 +1,6 @@
 # A team is created with its access
 
-- Status: Building
+- Status: Done
 - Design: [authorization matrix, team access presets](../architecture/authorization-matrix.md#team-access-presets-rfc-127)
 
 ## Problem
@@ -81,6 +81,6 @@ expiry_reason}]` on `POST /api/v1/groups`. The create team form sends `access`.
 | Requirement | Test |
 |---|---|
 | R1, R4 | `routes.TestCreateTeamWithAccess_AdminWhoIsNotOwner`, `_OwnerAndMembers`, `_OneTransaction` |
-| R2, R3 | `routes.TestCreateTeamWithAccess_RefusedWritesNothing`, `routes.TestGroupCreateRoute_AccessAndMembersAreGated` |
+| R2, R3 | `routes.TestCreateTeamWithAccess_RefusedWritesNothing`, `routes.TestCreateTeamWithMembers_AsksWhatAddingThemAsks`, `routes.TestGroupCreateRoute_AccessAndMembersAreGated` |
 | R5 | `routes.TestGroupCreateRoute_AccessAndMembersAreGated`, `unit.TestGroupService*` |
 | R6 | `web/e2e/specs/team-create-access.spec.ts` |

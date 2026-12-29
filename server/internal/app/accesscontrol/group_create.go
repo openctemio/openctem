@@ -39,10 +39,10 @@ func (a *NewTeamAccess) Grants() bool {
 
 // NewTeamMember is a member given when a team is created.
 type NewTeamMember struct {
-	UserID       string     `json:"user_id"`
-	Role         string     `json:"role"`
+	UserID       string     `json:"user_id" validate:"required,uuid"`
+	Role         string     `json:"role" validate:"required,oneof=owner lead member"`
 	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
-	ExpiryReason string     `json:"expiry_reason,omitempty"`
+	ExpiryReason string     `json:"expiry_reason,omitempty" validate:"max=500"`
 }
 
 func (s *GroupService) createGroupWithContents(ctx context.Context, g *groupdom.Group, input CreateGroupInput, creatorUserID shared.ID, actx auditapp.AuditContext) (*groupdom.Group, error) {
@@ -143,6 +143,14 @@ func (s *GroupService) newTeamRoles(ctx context.Context, g *groupdom.Group, a gr
 func (s *GroupService) newTeamMembers(ctx context.Context, g *groupdom.Group, a grantActor, roles []*roledom.Role, in []NewTeamMember, creator shared.ID) ([]*groupdom.Member, error) {
 	if len(in) > MaxNewTeamMembers {
 		return nil, fmt.Errorf("%w: at most %d members when a team is created", shared.ErrValidation, MaxNewTeamMembers)
+	}
+	// AddMember asks for a recent confirmation on the security pool group.
+	// Its other once-per-team check, the right to hand out AI, cannot apply:
+	// a new team's roles are built from presets, which carry no AI level.
+	if len(in) > 0 {
+		if err := s.requireSecurityPoolStepUp(ctx, g, a.id); err != nil {
+			return nil, err
+		}
 	}
 	members := make([]*groupdom.Member, 0, len(in)+1)
 	seen := map[shared.ID]bool{}

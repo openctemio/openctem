@@ -137,6 +137,22 @@ func TestCreateTeamWithAccess_RefusedWritesNothing(t *testing.T) {
 	}
 }
 
+// Members given at creation ask for the confirmation that adding them to the
+// security pool asks. The approval policy names the pool by id, so a new team
+// cannot be it; the lookup here says it is, to prove the call is made.
+func TestCreateTeamWithMembers_AsksWhatAddingThemAsks(t *testing.T) {
+	h := newTeamHarness(t)
+	h.groups.SetSecurityPoolGuard(func(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil })
+	h.groups.SetStepUpGate(denyGate{})
+	_, err := h.createTeam(h.owner, "ct-pool", `,"members":[{"user_id":"`+h.member.String()+`","role":"member"}]`)
+	if !errors.Is(err, errStepUpNeeded) {
+		t.Errorf("members without a confirmation: %v", err)
+	}
+	if n := h.teamsNamed("ct-pool"); n != 0 {
+		t.Errorf("a refused create left %d team(s)", n)
+	}
+}
+
 // A write that fails after the team row (here the second role) leaves nothing.
 func TestCreateTeamWithAccess_OneTransaction(t *testing.T) {
 	h := newTeamHarness(t)

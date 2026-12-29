@@ -145,7 +145,7 @@ type CreateGroupRequest struct {
 	// and, where the organization asks it, a recent confirmation.
 	Access *accesscontrol.NewTeamAccess `json:"access,omitempty"`
 	// Members added in the same step. Needs team:groups:members.
-	Members []accesscontrol.NewTeamMember `json:"members,omitempty" validate:"max=100"`
+	Members []accesscontrol.NewTeamMember `json:"members,omitempty" validate:"max=100,dive"`
 }
 
 // UpdateGroupRequest represents the request to update a group.
@@ -358,7 +358,10 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 
 	g, err := h.service.CreateGroup(ctx, input, userID, actx)
 	if err != nil {
-		h.handleServiceError(w, err)
+		// As when a member is added: name the outside members in the way.
+		if !writeTeamGrantErrorFor(w, r, err) {
+			h.handleServiceError(w, err)
+		}
 		return
 	}
 
