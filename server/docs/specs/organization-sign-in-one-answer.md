@@ -19,9 +19,10 @@ Solved when every such refusal is one answer that tells the person how to go on.
 
 - **R1.** After the identity provider's response is verified, these get the same
   answer: an address without an account, a known person who is not a member, an
-  account with a password, an invited account that cannot be claimed, an account
-  made with another provider, an account bound to another person of the same
-  provider. Membership and a verified domain do not change the answer.
+  account with a password (open, locked, suspended or with an address that was
+  never verified), an invited account that cannot be claimed, an account made with
+  another provider, an account bound to another person of the same provider.
+  Membership and a verified domain do not change the answer.
 - **R2.** OpenID Connect answers `403 ACCOUNT_LINK_REQUIRED`: "You cannot sign in
   this way yet. If you have an account here, sign in with it, then link this
   sign-in under Account > Security. Otherwise ask your administrator." SAML, which
