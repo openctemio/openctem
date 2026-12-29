@@ -13,6 +13,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
+	"github.com/openctemio/openctem/server/internal/app/answerfloor"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/metrics"
 
@@ -151,6 +152,8 @@ type AuthService struct {
 	mfaFloor       MFAFloorSource
 	privilege      PrivilegeSource
 	passwordHasher *password.Hasher
+	// answers is the shortest time of a refused sign-in and of a sign-up.
+	answers *answerfloor.Floor
 	// dummyHash is a hash of a random secret, made once with passwordHasher
 	// (same algorithm and cost as real passwords), for the constant-time
 	// paths: see dummyPasswordHash.
@@ -263,6 +266,7 @@ func NewAuthService(
 		refreshTokenRepo: refreshTokenRepo,
 		tenantRepo:       tenantRepo,
 		passwordHasher:   hasher,
+		answers:          answerfloor.New(answerfloor.SignIn),
 		tokenGenerator:   tokenGen,
 		config:           cfg,
 		logger:           log.With("service", "auth"),

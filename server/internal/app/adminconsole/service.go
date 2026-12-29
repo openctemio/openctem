@@ -26,6 +26,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"github.com/openctemio/openctem/server/internal/app/answerfloor"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -142,6 +143,8 @@ type Service struct {
 	log       *logger.Logger
 	accounts  AccountDirectory
 	now       func() time.Time
+	// answers is the shortest time of a refused sign-in.
+	answers *answerfloor.Floor
 	// enrolIssuer labels new authenticator entries ("" = Issuer).
 	enrolIssuer string
 	// invites delivers a new administrator's set-password link (invitation.go).
@@ -242,6 +245,7 @@ func NewService(
 		accounts:  accounts,
 		log:       log.With("service", "admin_console"),
 		now:       time.Now,
+		answers:   answerfloor.New(answerfloor.SignIn),
 	}
 }
 
