@@ -32,6 +32,10 @@ func (r *fakeFindingRepo) ListOpenByAssetAfter(_ context.Context, tenantID, asse
 	return r.findings, nil
 }
 
+func (r *fakeFindingRepo) ListUnrankedByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, _ int64, limit int) ([]*vulnerability.Finding, error) {
+	return r.ListOpenByAssetAfter(ctx, tenantID, assetID, after, limit)
+}
+
 func (r *fakeFindingRepo) Update(_ context.Context, f *vulnerability.Finding) error {
 	if r.updateErr != nil {
 		return r.updateErr
@@ -79,6 +83,22 @@ type fakeQueue struct {
 	requeued []shared.ID
 	returned []scoring.QueueItem
 	impacts  []scoring.ChangeSummary
+	busy     map[shared.ID]bool // assets another server recomputes
+}
+
+func (q *fakeQueue) LockAsset(_ context.Context, id shared.ID) (func(), bool, error) {
+	return func() {}, !q.busy[id], nil
+}
+
+func (q *fakeQueue) AnyRanked(context.Context, shared.ID, shared.ID, int64, int64) (bool, error) {
+	return false, nil
+}
+
+// recompute runs an ordinary pass of one asset.
+func recompute(r *Reclassifier, tenantID, assetID shared.ID, version int64) (scoring.ChangeImpact, error) {
+	p := &pass{item: scoring.QueueItem{TenantID: tenantID, AssetID: assetID}, version: version}
+	err := r.reclassifyAsset(context.Background(), p)
+	return p.impact, err
 }
 
 func (q *fakeQueue) Claim(_ context.Context, _, _ int) ([]scoring.QueueItem, error) {
@@ -189,7 +209,7 @@ func TestReclassify_ListsOnlyOpenFindings(t *testing.T) {
 	tenantID := shared.NewID()
 	repo := &fakeFindingRepo{}
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
-	if _, _, err := r.reclassifyAsset(context.Background(), tenantID, assetID); err != nil {
+	if _, err := recompute(r, tenantID, assetID, 0); err != nil {
 		t.Fatal(err)
 	}
 	if repo.lastTenant != tenantID || repo.lastAsset != assetID {
@@ -216,7 +236,7 @@ func TestReclassify_ClosedFindingStaysFrozen(t *testing.T) {
 	r.SetSLARecomputer(sla)
 	r.SetQueue(q, fakeVersions{v: 7})
 
-	if _, err := r.reclassifyAndStamp(context.Background(), shared.NewID(), assetID, 7); err != nil {
+	if _, err := recompute(r, shared.NewID(), assetID, 7); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range append(append(cls.seen, sla.applied...), repo.updated...) {
@@ -243,12 +263,12 @@ func TestReclassify_RecomputesSLAAndPersistsChanges(t *testing.T) {
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
 	r.SetSLARecomputer(sla)
 
-	ids, im, err := r.reclassifyAsset(context.Background(), shared.NewID(), assetID)
+	im, err := recompute(r, shared.NewID(), assetID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ids) != 2 || im.Checked != 2 || len(sla.applied) != 2 || len(repo.updated) != 2 {
-		t.Fatalf("ids=%d checked=%d sla=%d updated=%d, want 2 each", len(ids), im.Checked, len(sla.applied), len(repo.updated))
+	if im.Checked != 2 || len(sla.applied) != 2 || len(repo.updated) != 2 {
+		t.Fatalf("checked=%d sla=%d updated=%d, want 2 each", im.Checked, len(sla.applied), len(repo.updated))
 	}
 	// A first classification is not a priority change.
 	if im.Changed != 0 {
@@ -267,7 +287,7 @@ func TestReclassify_UnchangedIsNotRewrittenButStamped(t *testing.T) {
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
 	r.SetQueue(q, fakeVersions{v: 3})
 
-	im, err := r.reclassifyAndStamp(context.Background(), shared.NewID(), assetID, 3)
+	im, err := recompute(r, shared.NewID(), assetID, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,9 +327,9 @@ func TestProcessQueue_FailedPassIsRequeuedAndNotStamped(t *testing.T) {
 
 func TestReclassify_MissingAssetIsASoftMiss(t *testing.T) {
 	r := NewReclassifier(&fakeFindingRepo{}, &fakeAssetRepo{err: shared.ErrNotFound}, &fakeClassifier{}, logger.NewNop())
-	ids, im, err := r.reclassifyAsset(context.Background(), shared.NewID(), shared.NewID())
-	if err != nil || im.Checked != 0 || len(ids) != 0 {
-		t.Fatalf("ids=%v im=%+v err=%v", ids, im, err)
+	im, err := recompute(r, shared.NewID(), shared.NewID(), 0)
+	if err != nil || im.Checked != 0 {
+		t.Fatalf("im=%+v err=%v", im, err)
 	}
 }
 
@@ -425,6 +445,10 @@ func (r *perAssetRepo) ListOpenByAssetAfter(_ context.Context, _, assetID, after
 	return r.byAsset[assetID], nil
 }
 
+func (r *perAssetRepo) ListUnrankedByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, _ int64, limit int) ([]*vulnerability.Finding, error) {
+	return r.ListOpenByAssetAfter(ctx, tenantID, assetID, after, limit)
+}
+
 // classAtSLA records the class each finding had when the SLA step ran.
 type classAtSLA struct {
 	got map[shared.ID]vulnerability.PriorityClass
@@ -472,7 +496,7 @@ func TestReclassify_AppliesPotentialMatchCap(t *testing.T) {
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
 	r.SetSLARecomputer(sla)
 
-	_, impact, err := r.reclassifyAsset(context.Background(), shared.NewID(), assetID)
+	impact, err := recompute(r, shared.NewID(), assetID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +527,7 @@ func TestReclassify_PotentialMatchCapIsStable(t *testing.T) {
 	repo := &fakeFindingRepo{findings: []*vulnerability.Finding{potential}}
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
 	for i := 0; i < 2; i++ {
-		if _, _, err := r.reclassifyAsset(context.Background(), shared.NewID(), assetID); err != nil {
+		if _, err := recompute(r, shared.NewID(), assetID, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

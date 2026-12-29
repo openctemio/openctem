@@ -18,7 +18,7 @@ import sys
 # (module, web feature folders, server app clusters, table regex)
 MODULES = [
     ("Identity: users, sign-in, 2FA, sessions", "auth account", "auth platformmfa platformuser",
-     r"^(users|user_identities|user_mfa.*|sessions|refresh_tokens|personal_organizations|account_deletions|signup_events|idempotency_keys)$"),
+     r"^(users|user_identities|user_mfa.*|sessions|refresh_tokens|personal_organizations|account_deletions|signup_events|refused_sign_ins|idempotency_keys)$"),
     ("Organizations, members, invitations, ownership", "organization tenant", "tenant orgdeletion suspension",
      r"^(tenants|tenant_members|tenant_invitations|organization_.*|tenant_ownership_transfers|tenant_idle_lifecycle|tenant_limits|tenant_feature_denies)$"),
     ("Roles, permissions, groups (teams), data scope", "access-control", "accesscontrol datascope",

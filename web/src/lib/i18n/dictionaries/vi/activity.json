@@ -89,6 +89,8 @@
   "activity.repeatedLast": "{count} lần, lần cuối lúc {time}",
   "activity.trigger.commentsMany": "{count} bình luận",
   "activity.trigger.commentsOne": "{count} bình luận",
+  "activity.trigger.empty": "Chưa có gì.",
+  "activity.trigger.emptyComment": "Chưa có gì. Mở để bình luận.",
   "activity.trigger.eventsMany": "{count} sự kiện",
   "activity.trigger.eventsOne": "{count} sự kiện",
   "activity.trigger.new": "{count} mới",

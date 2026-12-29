@@ -173,9 +173,12 @@ scripts/check-migrations.sh migrations/<version>_<name>.up.sql
 
 **At run time** `openctem-migrate` runs every file with a PostgreSQL
 `lock_timeout` (`-statement-lock-timeout`, default `10s`), so a statement that
-cannot get its lock fails fast. A file that runs as one transaction is tried 3
-times and then left not applied and not dirty; run `up` again when the table is
-less busy. A file that builds or drops an index `CONCURRENTLY` runs without the
+cannot get its lock fails fast. A file that runs as one transaction is tried
+again for 16 minutes (`-busy-table-wait`; a shorter time such as `2m` gives up
+sooner, `0` after 3 tries) and then left not applied and not
+dirty. The default outlasts the longest time limit of the server's own
+statements, which go on in PostgreSQL after a server is stopped; the output names the table and the session that holds it, and `up` runs
+the file again. A file that builds or drops an index `CONCURRENTLY` runs without the
 timeout. Details: [safe-deploy-and-migrations.md](../deployment/safe-deploy-and-migrations.md#the-migration-runner-openctem-migrate).
 
 ## Migration baseline
@@ -428,12 +431,23 @@ Configure via `.env` file or environment:
 
 ### Dirty Database State
 
-When a migration fails, its file is rolled back (one implicit transaction
-unless the file manages its own) and the database is marked dirty at its
-version: every command but `force` refuses, and so does the API. The one
-exception is a lock timeout in a file that runs as one transaction: nothing was
-applied, the database stays clean, and the next `up` runs the file again (see
-"Lock safety").
+A file that runs as one transaction and that PostgreSQL refuses is rolled back
+completely: the database stays clean, and the next `up` runs the file again once
+the cause is gone. The database is marked dirty at a version only when a part of
+its file may have been applied:
+
+- the file commits on its own (a `COMMIT` statement, a `CALL` or a `DO` block
+  with a `COMMIT` inside, `CONCURRENTLY`), or
+- the run was stopped or lost its connection while the file ran, and PostgreSQL
+  could not say that the transaction was aborted.
+
+Then every command but `force` refuses, and so does the API. The error of the
+run that failed says which case it was and which commands end it.
+
+The runner reads the file the way PostgreSQL does: the `END;` of a function body
+or a word in a string or a comment ends no transaction.
+`TestMigrationsWithTheirOwnTransactions` lists every file that controls its own;
+a new one has to be read and added there.
 
 ```bash
 make migrate-status

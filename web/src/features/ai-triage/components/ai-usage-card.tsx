@@ -5,7 +5,9 @@ import { Gauge } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { AccessNotice, ErrorState } from '@/features/shared'
 import { Meter } from '@/features/shared/components/meter'
 
 import type { AIConfig } from '../types/ai-triage.types'
@@ -17,7 +19,17 @@ import { formatNumber } from '@/lib/app-locale'
  * monthly limit is set by the platform administrator; the organization reads
  * it here.
  */
-export function AIUsageCard({ config }: { config?: AIConfig }) {
+export function AIUsageCard({
+  config,
+  isLoading = false,
+  error,
+  onRetry,
+}: {
+  config?: AIConfig
+  isLoading?: boolean
+  error?: unknown
+  onRetry?: () => void
+}) {
   const { t } = useTranslation()
   const limit = config?.monthlyTokenLimit ?? 0
   const used = config?.tokensUsedThisMonth ?? 0
@@ -38,7 +50,22 @@ export function AIUsageCard({ config }: { config?: AIConfig }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {limit > 0 ? (
+        {!config || error ? (
+          error ? (
+            <ErrorState
+              title={t('settings.ai.limits.title', 'Use and limits')}
+              error={error}
+              onRetry={onRetry}
+            />
+          ) : isLoading ? (
+            <Skeleton className="h-6 w-1/2" />
+          ) : (
+            <AccessNotice
+              kind="no_access"
+              title={t('settings.ai.limits.title', 'Use and limits')}
+            />
+          )
+        ) : limit > 0 ? (
           <div className="space-y-2">
             <p className="text-sm">
               {t('settings.ai.usage', 'This month: {used} of {limit} tokens used.', {

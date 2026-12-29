@@ -108,9 +108,10 @@ func (r *FindingRepository) GetCVEExposure(ctx context.Context, q vulnerability.
 	out.Upgrades = vulnerability.UpgradePlan(out.Components, productAssets)
 	out.Findings.WorstPriority = vulnerability.WorstPriorityClass(out.Findings.ByPriority)
 	out.Findings.NotInTask = out.Findings.Active - out.Findings.InTask
-	closed := out.Findings.Total - out.Findings.Active
-	out.Verdict = vulnerability.ExposureVerdict(out.Findings.Active, matched,
-		out.Possible.Assets, out.NotAffected.Assets, closed)
+	// An accepted risk is closed work, but the asset is still affected.
+	affected := out.Findings.Active + out.Findings.ByStatus[string(vulnerability.FindingStatusAccepted)]
+	out.Verdict = vulnerability.ExposureVerdict(affected, matched,
+		out.Possible.Assets, out.NotAffected.Assets, out.Findings.Total-affected)
 	return out, nil
 }
 
@@ -278,8 +279,9 @@ func (r *FindingRepository) cveExposureSources(ctx context.Context, tx *sql.Tx, 
 // cveExposureSoftware fills the possible and not-affected buckets from the
 // software inventory: assets in scope running a product the CVE's ranges
 // name, with no active finding of the CVE. A version the matcher matched
-// counts as confirmed (returned); an unknown or unparseable version as
-// possible; any other version as not affected. One asset lands in one
+// counts as confirmed (returned); an unknown or unparseable version, or one
+// the matcher did not compare yet, as possible; any other version as not
+// affected. Software gone from the asset is left out. One asset lands in one
 // bucket, the strongest.
 func (r *FindingRepository) cveExposureSoftware(ctx context.Context, tx *sql.Tx, q vulnerability.CVEExposureQuery, out *vulnerability.CVEExposure) (int64, error) {
 	w := q.Where
@@ -289,14 +291,16 @@ func (r *FindingRepository) cveExposureSoftware(ctx context.Context, tx *sql.Tx,
 	cte := scopedFindingsCTE(w, vulnerability.OpenStatusSQL("findings.status")+" AND findings.asset_id IS NOT NULL") + `,
 	links AS (
 		SELECT asw.asset_id, p.name,
-			(sv.raw = '' OR sv.normalized IS NULL) AS unknown_version,
+			-- No comparable version, or one the matcher has not compared (again)
+			-- yet: neither proves the asset is not affected.
+			(sv.raw = '' OR sv.normalized IS NULL OR sv.matched_at IS NULL) AS unknown_version,
 			EXISTS (SELECT 1 FROM software_version_vulns m
 				WHERE m.software_version_id = asw.software_version_id AND m.cve_id = $` + strconv.Itoa(cveArg) + `) AS matched
 		FROM asset_software asw
 		JOIN software_versions sv ON sv.id = asw.software_version_id AND (sv.tenant_id IS NULL OR sv.tenant_id = asw.tenant_id)
 		JOIN software_products p ON p.id = asw.product_id AND (p.tenant_id IS NULL OR p.tenant_id = asw.tenant_id)
 		JOIN assets a ON a.tenant_id = asw.tenant_id AND a.id = asw.asset_id AND a.deleted_at IS NULL
-		WHERE asw.tenant_id = $` + strconv.Itoa(tenantArg) + ` AND asw.superseded_at IS NULL
+		WHERE asw.tenant_id = $` + strconv.Itoa(tenantArg) + ` AND asw.superseded_at IS NULL AND asw.gone_at IS NULL
 		  AND asw.version_state = 'established'
 		  AND asw.product_id IN (SELECT va.product_id FROM vulnerability_affected va WHERE va.cve_id = $` + strconv.Itoa(cveArg) + `)
 		  AND asw.asset_id NOT IN (SELECT s.asset_id FROM scoped s)

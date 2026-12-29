@@ -25,6 +25,8 @@ type BusinessUnit struct {
 	findingCount         int
 	avgRiskScore         float64
 	criticalFindingCount int
+	assetsCounted        bool // the asset figures are the reader's, not stored ones
+	findingsCounted      bool // the same for the finding counts
 	tags                 []string
 	createdAt            time.Time
 	updatedAt            time.Time
@@ -136,15 +138,25 @@ func (b *BusinessUnit) UpdateStats(assetCount, findingCount, criticalCount int, 
 	b.updatedAt = time.Now()
 }
 
-// ShowStats replaces the counters for display, without touching updated_at.
-// Used to present counts over a reader's data scope; never persist the unit
-// after calling it.
+// ShowStats replaces the asset figures for display, without touching
+// updated_at. Used to present counts over a reader's data scope; never persist
+// the unit after calling it.
 func (b *BusinessUnit) ShowStats(st Stats) {
-	b.assetCount = st.AssetCount
-	b.findingCount = st.FindingCount
-	b.criticalFindingCount = st.CriticalFindingCount
-	b.avgRiskScore = st.AvgRiskScore
+	b.assetCount, b.avgRiskScore, b.assetsCounted = st.AssetCount, st.AvgRiskScore, true
 }
+
+// ShowFindings is ShowStats for the finding counts.
+func (b *BusinessUnit) ShowFindings(c FindingCounts) {
+	b.findingCount, b.criticalFindingCount, b.findingsCounted = c.Open, c.Critical, true
+}
+
+// AssetsCounted reports whether the asset count and the average risk are
+// figures of this reader. A unit read from storage carries stored counters,
+// which are never shown.
+func (b *BusinessUnit) AssetsCounted() bool { return b.assetsCounted }
+
+// FindingsCounted is AssetsCounted for the finding counts.
+func (b *BusinessUnit) FindingsCounted() bool { return b.findingsCounted }
 
 // HideOwnerEmail blanks the owner email for display, without touching
 // updated_at: a reader without full data access never sees it (personal
@@ -166,6 +178,8 @@ type Filter struct {
 	// reader (the unit or one below it holds an asset in the scope); nil or
 	// an unrestricted scope lists every unit of the tenant.
 	DataScope *shared.DataScope
+	// NamesOnly leaves every figure uncounted.
+	NamesOnly bool
 }
 
 // Repository defines persistence.
@@ -182,16 +196,24 @@ type Repository interface {
 	// RecalculateCounts refreshes the cached asset/finding rollup counters
 	// for a business unit from its current membership.
 	RecalculateCounts(ctx context.Context, tenantID, buID shared.ID) error
-	// ScopedStats returns the rollup counters of the given units counted
-	// over the assets inside scope only (a unit with no in-scope asset has
-	// all-zero stats). It never writes.
+	// ScopedStats returns the asset figures of the given units over the
+	// assets inside scope only (a unit with no in-scope asset has all-zero
+	// stats). It never writes.
 	ScopedStats(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]Stats, error)
+	// ScopedFindingCounts returns the open findings of the given units over
+	// the same assets, as the reader may see them. counted is false when
+	// they are not counted yet: never show that as 0.
+	ScopedFindingCounts(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (counts map[shared.ID]FindingCounts, counted bool, err error)
 }
 
-// Stats are a business unit's rollup counters.
+// Stats are the asset figures of a business unit.
 type Stats struct {
-	AssetCount           int
-	FindingCount         int
-	CriticalFindingCount int
-	AvgRiskScore         float64
+	AssetCount   int
+	AvgRiskScore float64
+}
+
+// FindingCounts are the open findings of a business unit.
+type FindingCounts struct {
+	Open     int
+	Critical int
 }

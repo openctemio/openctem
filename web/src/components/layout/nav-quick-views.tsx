@@ -21,7 +21,8 @@ export interface NavQuickView {
   label: string
   /** The list URL with the list's own params. */
   href: string
-  count: number
+  /** Absent when unknown: no number is shown. */
+  count?: number
   active: boolean
   /** The count is a problem to act on (shown in the error colour when above zero). */
   danger?: boolean
@@ -61,7 +62,7 @@ export function NavQuickViewList({
               onClick={() => setOpenMobile(false)}
             >
               <span className={SUB_LABEL_CLASS}>{v.label}</span>
-              {v.count > 0 && (
+              {v.count !== undefined && v.count > 0 && (
                 <NavCount
                   tone={v.danger ? 'danger' : 'muted'}
                   // The pin shows over the row's end on hover or focus: the

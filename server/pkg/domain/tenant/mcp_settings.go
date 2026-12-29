@@ -20,11 +20,12 @@ const (
 	mcpSettingsDefault = "the platform default"
 )
 
-// mcpScopeRe is the shape of an MCP scope. Which scopes exist is the MCP
+// mcpScopeRe is the shape of an MCP scope: "mcp:" and a word, or two words
+// joined by a dot (mcp:read, mcp:findings.read). Which scopes exist is the MCP
 // authorization server's catalog (pkg/domain/mcpoauth), checked where the
 // policy is written; this package cannot import it (permission imports
 // tenant).
-var mcpScopeRe = regexp.MustCompile(`^mcp:[a-z]+\.[a-z]+$`)
+var mcpScopeRe = regexp.MustCompile(`^mcp:[a-z]+(\.[a-z]+)?$`)
 
 var mcpHostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 

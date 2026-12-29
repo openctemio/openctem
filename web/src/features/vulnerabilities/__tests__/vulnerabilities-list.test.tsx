@@ -204,9 +204,38 @@ describe('VulnerabilitiesList', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows the first-run empty state without filters', async () => {
+  it('offers no scan to a reader who may not create one', async () => {
     api.get.mockResolvedValue(
       page([], { summary: { total: 0, kev: 0, exploit: 0, emerging: 0, past_sla: 0 } })
+    )
+    renderList()
+    expect(await screen.findByText('No vulnerability data yet')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Set up a scan' })).toBeNull()
+  })
+
+  it('says nothing was ever reported, and offers a scan', async () => {
+    perms.granted.add('scans:write')
+    api.get.mockResolvedValue(
+      page([], { summary: { total: 0, kev: 0, exploit: 0, emerging: 0, past_sla: 0 } })
+    )
+    renderList()
+    expect(await screen.findByText('No vulnerability data yet')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'None reported on the assets you can see, which does not mean there are none.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText('No open vulnerabilities on the assets you can see')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Set up a scan' })).toHaveAttribute('href', '/scans')
+  })
+
+  it('shows the first-run empty state without filters when all that was found is closed', async () => {
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve(
+        new URL(url, 'http://x').searchParams.get('state') === 'all'
+          ? page([item()])
+          : page([], { summary: { total: 0, kev: 0, exploit: 0, emerging: 0, past_sla: 0 } })
+      )
     )
     renderList()
     expect(

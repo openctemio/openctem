@@ -70,6 +70,47 @@ func TestSSOProviders_KnownOrgListsProviders(t *testing.T) {
 	}
 }
 
+// The public list names the provider's maker. The name an administrator typed
+// can hold the organization's name, so no stranger reads it; the organization's
+// own members still do (GetProvidersForTenant).
+func TestSSOProviders_PublicListCarriesNoTypedName(t *testing.T) {
+	for provider, want := range map[identityprovider.Provider]string{
+		identityprovider.ProviderEntraID:         "Microsoft",
+		identityprovider.ProviderOkta:            "Okta",
+		identityprovider.ProviderGoogleWorkspace: "Google",
+	} {
+		t.Run(string(provider), func(t *testing.T) {
+			ipRepo := newSSOmockIPRepo()
+			tenantRepo := newSSOmockTenantRepo()
+			tn := createTestTenant("short-name")
+			tenantRepo.addTenant(tn)
+			p := createTestProvider(tn.ID().String(), provider, true)
+			p.SetDisplayName("Example Holdings sign-in")
+			ipRepo.providers[p.ID()] = p
+			svc := newTestSSOService(ipRepo, tenantRepo, newSSOmockUserRepo(), newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
+			h := handler.NewSSOHandler(svc, logger.NewNop())
+
+			rec := getRec(h.ListTenantProviders, "/api/v1/auth/sso/providers?org=short-name", nil)
+			var body struct {
+				Providers []map[string]string `json:"providers"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Providers) != 1 {
+				t.Fatalf("expected one provider, got %s", rec.Body.String())
+			}
+			if got := body.Providers[0]["display_name"]; got != want {
+				t.Errorf("display_name = %q, want %q", got, want)
+			}
+			if bytes.Contains(rec.Body.Bytes(), []byte("Example")) || bytes.Contains(rec.Body.Bytes(), []byte(tn.ID().String())) {
+				t.Errorf("the public list tells the organization's name or id: %s", rec.Body.String())
+			}
+			members, err := svc.GetProvidersForTenant(context.Background(), "short-name")
+			if err != nil || len(members) != 1 || members[0].DisplayName != "Example Holdings sign-in" {
+				t.Errorf("the organization's own list must keep the typed name, got %v %v", members, err)
+			}
+		})
+	}
+}
+
 func TestSSOAuthorize_UnknownOrgLooksLikeMissingProvider(t *testing.T) {
 	h, _ := ssoHandlerFor(t, "known-org")
 	redirect := "&redirect_uri=" + "http%3A%2F%2Flocalhost%3A3000%2Fauth%2Fsso%2Fcallback"

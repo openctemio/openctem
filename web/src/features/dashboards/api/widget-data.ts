@@ -181,6 +181,11 @@ export interface WidgetValue {
     days: number
   }
   previous_reason?: string
+  /**
+   * When the figures were computed, set when the widget could not be computed
+   * since and they are older than the schedule; absent: the dashboard's time.
+   */
+  figures_at?: string
   /** The change of the open count is complete from this time on; absent when it is for the whole period. */
   change_known_since?: string
   scalar?: {

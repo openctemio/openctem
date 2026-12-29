@@ -302,6 +302,12 @@ func classify(r route, exp verdict, variant string, resp response) string {
 		return outInconclusive
 	}
 	denied := s == 401 || s == 403
+	if exp == vNoAI {
+		if s == 403 && resp.Code == codeAIAccessRequired {
+			return outOK
+		}
+		return outWrongAllow
+	}
 	if variant == varCross && r.Method != http.MethodGet && s >= 200 && s < 300 && strings.Contains(r.Path, "{") {
 		return outCrossWrite
 	}
@@ -398,15 +404,31 @@ func (m *matrixRun) runPrincipal(t *testing.T, routes []route, p *principal, wri
 		}
 		m.refreshStepUp(t, p)
 		own, _ := home.fill(r.Path, true)
+		// A finding named by id is looked up before the route's own checks
+		// (the data scope guard: 404), so a refusal by the list of who can
+		// use AI shows only with a finding the principal can see: the scoped
+		// one, for who sees everything or is in its group. The others are
+		// refused as not found.
+		byFinding := exp == vNoAI && strings.HasPrefix(r.Path, "/api/v1/findings/{")
+		if byFinding && !fullScope(p) && !p.inScopeGroup {
+			byFinding, exp, rule = false, vDeny, rule+" (sees no finding)"
+		}
 		if isWrite {
 			own = freshIDs(home, r.Path)
+		}
+		if byFinding {
+			own = paramRe.ReplaceAllString(r.Path, home.get("finding.scoped"))
 		}
 		m.cell(t, r, p, varOwn, own, exp, rule)
 		if other != nil {
 			// Only when some parameter takes a real value of the other
 			// organization (a random id says nothing about isolation).
 			if cross, real := other.fillCross(r.Path); real {
-				m.cell(t, r, p, varCross, cross, crossVerdict(exp), rule+" (other organization's ids)")
+				want := crossVerdict(exp)
+				if byFinding {
+					want = vDeny // another organization's finding is not found
+				}
+				m.cell(t, r, p, varCross, cross, want, rule+" (other organization's ids)")
 			}
 		}
 		if p.scoped && !isWrite && exp == vAllow {

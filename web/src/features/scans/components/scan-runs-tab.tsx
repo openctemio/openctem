@@ -664,7 +664,7 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
         origin: filters.origin,
         sort: filters.sort,
       })
-      if (exportToCsv(all, RUN_EXPORT_FIELDS, 'scan-runs') && capped) {
+      if (exportToCsv(all, RUN_EXPORT_FIELDS, 'scan-runs', t) && capped) {
         toast.info(t('scans.runs.exportedFirst', undefined, { cap: RUN_EXPORT_CAP, total }))
       }
     } catch (err) {

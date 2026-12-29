@@ -91,7 +91,7 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 	if err != nil {
 		return nil, err
 	}
-	// An unreadable policy sends no details either.
+	// An unreadable policy sends no details either, and nothing runs at once.
 	pol, err := s.policy(ctx, tenantID)
 	if err != nil {
 		s.log.Warn("mcp oauth: read policy for the connections", "error", err.Error())
@@ -105,7 +105,7 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 			Scopes: g.Scopes, CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, LastUsedIP: g.LastUsedIP, ExpiresAt: g.ExpiresAt,
 			FullData:       g.FullData,
 			FindingDetails: err == nil && s.detailsAccess(pol, g.Client, tenantID, g.Flow, g.FindingDetails) == DetailsAllowed,
-			Flow:           g.Flow, AsksFirst: g.AsksFirst(),
+			Flow:           g.Flow, AsksFirst: err != nil || g.AsksFirst(allowedScopes(pol, g.Scopes)),
 		})
 	}
 	return out, nil
@@ -201,6 +201,10 @@ func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID sh
 	if !changed {
 		return nil
 	}
+	// The entry says what the application did until now, so under the policy of
+	// now; with an unreadable policy its requests were refused: it asked.
+	pol, perr := s.policy(ctx, tenantID)
+	askedBefore := perr != nil || g.AsksFirst(allowedScopes(pol, g.Scopes))
 	msg := g.Client.Name + " no longer asks before each comment"
 	if ask {
 		msg = g.Client.Name + " asks before each comment"
@@ -211,7 +215,7 @@ func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID sh
 			WithMessage(msg).
 			WithMetadata("client_id", g.Client.ClientID).
 			WithMetadata("user_id", g.UserID.String()).
-			WithMetadata("asked_before", g.AsksFirst()).
+			WithMetadata("asked_before", askedBefore).
 			WithMetadata("ask_first", ask))
 	return nil
 }

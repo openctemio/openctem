@@ -4,11 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -73,8 +78,8 @@ func (f *aiAccessFixture) set(level aiaccess.Level, who ...aiaccess.Subject) {
 func (f *aiAccessFixture) want(who shared.ID, level aiaccess.Level, why string) {
 	f.t.Helper()
 	got, err := f.repo.LevelOf(context.Background(), f.tenant, who)
-	if err != nil || got != level {
-		f.t.Errorf("%s: level %q (%v), want %q", why, got, err, level)
+	if err != nil || got.Level != level {
+		f.t.Errorf("%s: level %q (%v), want %q", why, got.Level, err, level)
 	}
 }
 
@@ -128,8 +133,8 @@ func TestAIAccess_Ways_DB(t *testing.T) {
 	f.want(binh, aiaccess.None, "suspended")
 	f.exec(`UPDATE tenant_members SET status = 'active' WHERE user_id = $1`, binh.String())
 	f.want(binh, aiaccess.Use, "active again")
-	if got, err := f.repo.LevelOf(context.Background(), f.other, binh); err != nil || got != aiaccess.None {
-		t.Errorf("another organization: %q %v", got, err)
+	if got, err := f.repo.LevelOf(context.Background(), f.other, binh); err != nil || got.Level != aiaccess.None {
+		t.Errorf("another organization: %q %v", got.Level, err)
 	}
 	f.exec(`UPDATE users SET kind = 'service', service_tenant_id = $2 WHERE id = $1`, binh.String(), f.tenant.String())
 	f.want(binh, aiaccess.None, "a service account never holds one")
@@ -190,6 +195,83 @@ func TestAIAccess_BesideTheOtherRoles_DB(t *testing.T) {
 		t.Errorf("a person with nothing but an AI role may act: %v %v", may, err)
 	}
 	f.want(an, aiaccess.None, "nothing but an AI role")
+}
+
+// A service account counts by the person accountable for it, and only while that
+// person may act and use AI in the account's own organization.
+func TestAIAccess_ServiceAccountCountsByItsOwner_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	account := func(tenant shared.ID, owner any) shared.ID {
+		id := shared.NewID()
+		f.exec(`INSERT INTO users (id, email, name, kind, service_tenant_id, service_owner_id)
+			VALUES ($1::uuid, 'svc-' || $1::text || '@service-accounts.invalid', 'robot', 'service', $2, $3)`, id.String(), tenant.String(), owner)
+		f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'viewer')`, id.String(), tenant.String())
+		t.Cleanup(func() { _, _ = f.db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, id.String()) })
+		return id
+	}
+	an := f.person(f.tenant, "An")
+	robot := account(f.tenant, an.String())
+	members := func(set string) {
+		f.exec(`UPDATE tenant_members SET `+set+` WHERE user_id = $1 AND tenant_id = $2`, an.String(), f.tenant.String())
+	}
+
+	f.want(robot, aiaccess.None, "owner without a role")
+	if h, err := f.repo.LevelOf(ctx, f.tenant, robot); err != nil || !h.ByOwner {
+		t.Errorf("not named a service account: %+v %v", h, err)
+	}
+	if h, err := f.repo.LevelOf(ctx, f.tenant, an); err != nil || h.ByOwner {
+		t.Errorf("a person named a service account: %+v %v", h, err)
+	}
+	f.set(aiaccess.Use, aiaccess.Person(an))
+	f.want(robot, aiaccess.Use, "owner on the list")
+	f.want(account(f.tenant, nil), aiaccess.None, "nobody is accountable")
+	f.want(account(f.tenant, robot.String()), aiaccess.None, "owned by another service account")
+
+	// Every way the owner stops, read again on each call.
+	members(`status = 'suspended'`)
+	f.want(robot, aiaccess.None, "owner suspended")
+	members(`status = 'active', expires_at = now() - interval '1 minute'`)
+	f.want(robot, aiaccess.None, "membership of the owner ended by its date")
+	members(`expires_at = NULL`)
+	f.want(robot, aiaccess.Use, "owner back")
+	f.exec(`UPDATE users SET status = 'suspended' WHERE id = $1`, an.String())
+	f.want(robot, aiaccess.None, "account of the owner suspended")
+	f.exec(`UPDATE users SET status = 'active' WHERE id = $1`, an.String())
+	f.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, robot.String())
+	f.want(robot, aiaccess.None, "the service account itself is suspended")
+	f.exec(`UPDATE tenant_members SET status = 'active' WHERE user_id = $1`, robot.String())
+
+	// It is no holder: the page counts and offers the person alone.
+	page, err := f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 50})
+	if err != nil || page.Total != 1 || page.People != 1 || page.Entries[0].Subject.ID != an {
+		t.Errorf("the list: %+v %v, want the person alone", page, err)
+	}
+	found, _, err := f.repo.Candidates(ctx, f.tenant, "robot", 50)
+	if err != nil || len(found) != 0 {
+		t.Errorf("a service account can be chosen: %+v %v", found, err)
+	}
+
+	// The same person in the other organization, where they are not on the list.
+	f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, an.String(), f.other.String())
+	there := account(f.other, an.String())
+	for name, who := range map[string]shared.ID{"account there": there, "account of this one": robot} {
+		if h, err := f.repo.LevelOf(ctx, f.other, who); err != nil || h.Level != aiaccess.None {
+			t.Errorf("%s asked in the other organization: %+v %v", name, h, err)
+		}
+	}
+	f.want(there, aiaccess.None, "an account of the other organization")
+	// Now a member of the other organization only.
+	f.exec(`DELETE FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`, an.String(), f.tenant.String())
+	f.want(robot, aiaccess.None, "owner removed: the account still names them")
+
+	binh := f.person(f.tenant, "Binh")
+	f.set(aiaccess.Work, aiaccess.Person(binh))
+	aiAgent := account(f.tenant, binh.String())
+	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, aiAgent.String()) // an AI agent starts without a role
+	f.want(aiAgent, aiaccess.Work, "the level is the owner's")
+	f.exec(`INSERT INTO ai_agents (user_id, tenant_id, attest_due_at) VALUES ($1, $2, now() + interval '1 day')`, aiAgent.String(), f.tenant.String())
+	f.want(aiAgent, aiaccess.None, "the account of an AI agent")
 }
 
 // All or none, and never across organizations.
@@ -385,4 +467,163 @@ func TestAIAccess_UpgradeNotice_DB(t *testing.T) {
 	if told != admin.String() || params != `{"count": 2}` {
 		t.Errorf("told %q with %s, want the administrator %s with 2 people", told, params, admin)
 	}
+}
+
+// connection stores one connected AI application of the person: made and last used
+// that many days ago (used < 0: never), revoked or not.
+func (f *aiAccessFixture) connection(tenant, person shared.ID, made, used int, revoked bool) {
+	f.t.Helper()
+	client := shared.NewID().String()
+	f.exec(`INSERT INTO mcp_oauth_clients (id, client_id, kind, tenant_id, name, redirect_uris)
+		VALUES ($1::uuid, 'client-' || $1::text, 'organization', $2, 'Desk', ARRAY['http://127.0.0.1:33418/callback'])`, client, tenant.String())
+	f.exec(`INSERT INTO mcp_oauth_grants (tenant_id, user_id, client_ref, resource, scopes, created_at, last_used_at, expires_at, revoked_at)
+		VALUES ($1, $2, $3, 'r', ARRAY['mcp:findings.read'], now() - make_interval(days => $4),
+			CASE WHEN $5 >= 0 THEN now() - make_interval(days => $5) END, now() + interval '1 day', CASE WHEN $6 THEN now() END)`,
+		tenant.String(), person.String(), client, made, used, revoked)
+}
+
+// key stores one API key of the person used today, with a call over MCP or not.
+func (f *aiAccessFixture) key(tenant, person shared.ID, overMCP bool) {
+	f.t.Helper()
+	id := shared.NewID().String()
+	f.exec(`INSERT INTO api_keys (id, tenant_id, user_id, name, key_hash, key_prefix, last_used_at)
+		VALUES ($1::uuid, $2, $3, 'key-' || $1::text, 'hash-' || $1::text, 'oct_x', now())`, id, tenant.String(), person.String())
+	if overMCP {
+		f.exec(`INSERT INTO audit_logs (tenant_id, actor_id, action, resource_type, resource_id, result, severity, message, metadata)
+			VALUES ($1, $2, 'mcp.tool_called', 'mcp_tool', 'list_findings', 'success', 'low', 'm', jsonb_build_object('api_key_id', $3::text))`,
+			tenant.String(), person.String(), id)
+	}
+}
+
+// admin is a member who may choose who can use AI.
+func (f *aiAccessFixture) admin(tenant shared.ID, name string) shared.ID {
+	f.t.Helper()
+	id := f.person(tenant, name)
+	f.exec(`UPDATE tenant_members SET role = 'admin' WHERE user_id = $1`, id.String())
+	f.exec(`UPDATE user_roles SET role_id = $2 WHERE user_id = $1`, id.String(), role.AdminRoleID.String())
+	return id
+}
+
+// The people who used an outside AI application lately are offered too: by their
+// connection, or by a key that called MCP, the last user first.
+func TestAIAccess_LatelyOverMCP_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	key, used, unused := f.person(f.tenant, "Key"), f.person(f.tenant, "Used"), f.person(f.tenant, "Never used")
+	old, plain, gone := f.person(f.tenant, "Old"), f.person(f.tenant, "Only REST"), f.person(f.tenant, "Gone")
+	stranger := f.person(f.other, "Stranger")
+	f.key(f.tenant, key, true)
+	f.key(f.tenant, plain, false)
+	f.connection(f.tenant, used, 90, 2, true)
+	f.connection(f.tenant, unused, 5, -1, false)
+	f.connection(f.tenant, old, 60, 31, false)
+	f.connection(f.tenant, gone, 5, 1, false)
+	f.connection(f.other, stranger, 5, 1, false)
+	f.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, gone.String())
+	got, err := f.repo.Lately(context.Background(), f.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(got))
+	for _, e := range got {
+		names = append(names, e.Name)
+	}
+	if want := []string{"Key", "Used", "Never used"}; !slices.Equal(names, want) {
+		t.Errorf("offered %v, want %v", names, want)
+	}
+}
+
+// Organizations whose people used AI only over MCP are told too, each owner and
+// administrator once, whatever ran before; undoing takes back only unread ones.
+func TestAIAccess_UpgradeNoticeOverMCP_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	org := func() shared.ID { return seedTestTenant(ctx, t, f.db) }
+	only, mixed, past, left, has, wrote, others := f.tenant, org(), org(), org(), org(), org(), f.other
+	admins := map[string]shared.ID{}
+	for name, id := range map[string]shared.ID{"only": only, "mixed": mixed, "past": past, "left": left, "has": has, "wrote": wrote, "others": others} {
+		admins[name] = f.admin(id, name)
+	}
+	second := f.admin(only, "second")
+	an := f.person(only, "An")
+	f.connection(only, an, 90, 1, false)
+	f.connection(only, an, 3, -1, false)
+	f.connection(only, f.person(only, "Binh"), 40, 29, true)
+	f.key(only, f.person(only, "Key"), true)
+	asked := f.person(mixed, "Asked")
+	f.question(mixed, asked, "completed", 1)
+	f.connection(mixed, f.person(mixed, "Connected"), 5, 1, false)
+	f.connection(past, f.person(past, "Revoked"), 90, 31, true)
+	f.connection(past, f.person(past, "Never used"), 31, -1, false)
+	gone := f.person(left, "Gone")
+	f.connection(left, gone, 5, 1, false)
+	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, gone.String())
+	f.exec(`DELETE FROM tenant_members WHERE user_id = $1`, gone.String())
+	may := f.person(has, "May")
+	f.connection(has, may, 5, 1, false)
+	if _, err := f.repo.Set(ctx, has, nil, aiaccess.Use, []aiaccess.Subject{aiaccess.Person(may)}); err != nil {
+		t.Fatal(err)
+	}
+	f.key(wrote, f.person(wrote, "Only REST"), false)
+
+	// As the schema owner, like an upgrade.
+	tx, err := testdb.OpenMigrator(t).BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }() // other organizations of this database are told too
+	run := func(name string) {
+		t.Helper()
+		files, err := filepath.Glob("../../../migrations/*_" + name + ".sql")
+		if err != nil || len(files) != 1 {
+			t.Fatalf("the migration %s: %v %v", name, files, err)
+		}
+		text, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, string(text)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// The migration drops it at its commit; here all runs share one transaction.
+		if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS ai_used_over_mcp`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told := func(when string, want map[shared.ID]string) {
+		t.Helper()
+		rows, err := tx.QueryContext(ctx, `SELECT audience_id, message_params ->> 'count' FROM notifications
+			WHERE message_code = 'ai_access.choose' AND tenant_id = ANY ($1::uuid[])`,
+			pq.Array([]string{only.String(), mixed.String(), past.String(), left.String(), has.String(), wrote.String(), others.String()}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		got := map[shared.ID]string{}
+		for rows.Next() {
+			var who, count string
+			if err := rows.Scan(&who, &count); err != nil {
+				t.Fatal(err)
+			}
+			id, _ := shared.IDFromString(who)
+			got[id] += count + " " // twice shows as two numbers
+		}
+		if rows.Err() != nil || !maps.Equal(got, want) {
+			t.Errorf("%s: told %v, want %v (%v)", when, got, want, rows.Err())
+		}
+	}
+	all := map[shared.ID]string{admins["only"]: "3 ", second: "3 ", admins["mixed"]: "1 "}
+	run("ai_access_notice.up")
+	told("the first notice alone", map[shared.ID]string{admins["mixed"]: "1 "})
+	run("ai_access_notice_mcp.up")
+	told("up", all)
+	run("ai_access_notice_mcp.up")
+	told("up twice", all)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO notification_reads (notification_id, user_id)
+		SELECT id, audience_id FROM notifications WHERE audience_id = $1`, second.String()); err != nil {
+		t.Fatal(err)
+	}
+	run("ai_access_notice_mcp.down")
+	told("down keeps what was read and the first notice", map[shared.ID]string{second: "3 ", admins["mixed"]: "1 "})
+	run("ai_access_notice_mcp.up")
+	told("up again", all)
 }

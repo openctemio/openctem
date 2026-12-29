@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tagdom "github.com/openctemio/openctem/server/pkg/domain/tag"
 )
@@ -90,14 +91,17 @@ func (s *AssetService) BulkChangeAssetTags(ctx context.Context, tenantID string,
 		ids = kept
 	}
 
+	// The stored tags of every named asset in one tenant-scoped read (at most
+	// MaxBulkTagAssets ids); an id that does not exist counts as failed.
+	current, err := assetdom.LoadByIDs(ctx, s.repo, parsedTenantID, ids)
+	if err != nil {
+		return nil, err
+	}
 	for _, id := range ids {
-		a, err := s.repo.GetByID(ctx, parsedTenantID, id)
-		if err != nil {
-			if errors.Is(err, shared.ErrNotFound) {
-				result.Failed++
-				continue
-			}
-			return nil, err
+		a := current[id]
+		if a == nil {
+			result.Failed++
+			continue
 		}
 		added, removed := tagdom.Diff(a.Tags(), tagdom.Apply(a.Tags(), change))
 		if len(added)+len(removed) == 0 {

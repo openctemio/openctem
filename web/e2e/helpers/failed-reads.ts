@@ -143,11 +143,6 @@ const SAID_WITHOUT_A_READ: Record<string, RegExp> = {
   // Not about data: who may create organizations here, and "type a host".
   '/settings/tenant/create': /Organizations are created by/,
   '/scans/lookup': /Did this traffic come from our scans/,
-  // It does say that the read failed, in the empty state's block.
-  '/attack-surface/posture': /Could not load the posture/,
-  // This visit's own decisions, counted in the browser. The queue's own count
-  // still says 0 here.
-  '/findings/triage': /"0 (to undo|decided|in the queue)/,
   // How many fields of the form are filled in.
   '/pentest/findings/new': /Ready to submit/,
 }

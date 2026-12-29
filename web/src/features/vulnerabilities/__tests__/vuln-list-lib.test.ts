@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   activeFilterCount,
   buildVulnListQuery,
@@ -80,11 +80,29 @@ describe('row helpers', () => {
   })
 
   it('days to the KEV due date', () => {
-    const now = Date.parse('2026-10-27T12:00:00Z')
-    expect(kevDueDays('2026-11-01T00:00:00Z', now)).toBe(4)
-    expect(kevDueDays('2026-10-20T00:00:00Z', now)).toBeLessThan(0)
+    const now = new Date(2026, 9, 27, 12).getTime()
+    expect(kevDueDays('2026-11-01T00:00:00Z', now)).toBe(5)
+    expect(kevDueDays('2026-10-20T00:00:00Z', now)).toBe(-7)
     expect(kevDueDays(undefined, now)).toBeUndefined()
     expect(kevDueDays('not a date', now)).toBeUndefined()
+  })
+
+  describe.each(['America/Los_Angeles', 'UTC', 'Asia/Ho_Chi_Minh'])('KEV due date in %s', (tz) => {
+    const original = process.env.TZ
+    beforeEach(() => {
+      process.env.TZ = tz
+    })
+    afterEach(() => {
+      if (original === undefined) delete process.env.TZ
+      else process.env.TZ = original
+    })
+
+    it.each([0, 12, 23])('is due today all day, at %i:30', (hour) => {
+      const now = new Date(2026, 10, 1, hour, 30).getTime()
+      expect(kevDueDays('2026-11-01T00:00:00Z', now)).toBe(0)
+      expect(kevDueDays('2026-10-31T00:00:00Z', now)).toBe(-1)
+      expect(kevDueDays('2026-11-02T00:00:00Z', now)).toBe(1)
+    })
   })
 
   it('remediation state', () => {

@@ -26,8 +26,9 @@ import (
 // --- fakes implementing the exported scim interfaces ---
 
 type scimUserStore struct {
-	byEmail map[string]*userdom.User
-	byID    map[shared.ID]*userdom.User
+	byEmail    map[string]*userdom.User
+	byID       map[shared.ID]*userdom.User
+	batchReads int
 }
 
 func (f *scimUserStore) GetByEmail(_ context.Context, email string) (*userdom.User, error) {
@@ -41,6 +42,16 @@ func (f *scimUserStore) GetByID(_ context.Context, id shared.ID) (*userdom.User,
 		return u, nil
 	}
 	return nil, shared.ErrNotFound
+}
+func (f *scimUserStore) GetByIDs(_ context.Context, ids []shared.ID) ([]*userdom.User, error) {
+	f.batchReads++
+	out := make([]*userdom.User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := f.byID[id]; ok {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 func (f *scimUserStore) Create(_ context.Context, u *userdom.User) error {
 	f.byEmail[u.Email()] = u
@@ -309,5 +320,57 @@ func TestSCIM_PatchUser_UnsupportedPath_400(t *testing.T) {
 	w := e.serve(t, e.handler.PatchUser, http.MethodPatch, "/scim/v2/Users/"+uid.String(), body, uid.String(), false)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for unsupported patch path", w.Code)
+	}
+}
+
+// Entra ID sends active as the text "False" or "True" unless the tenant URL
+// carries its compatibility flag. Refusing it would leave a person who was
+// disabled in the directory with access here.
+func TestSCIM_PatchUser_ActiveSentAsText(t *testing.T) {
+	e := newSCIMTestEnv()
+	uid := e.seedMember(t, "text@example.com")
+	patch := func(op map[string]any) int {
+		body, _ := json.Marshal(map[string]any{"Operations": []map[string]any{op}})
+		return e.serve(t, e.handler.PatchUser, http.MethodPatch, "/scim/v2/Users/"+uid.String(), body, uid.String(), false).Code
+	}
+	for _, tc := range []struct {
+		op        map[string]any
+		suspended bool
+	}{
+		{map[string]any{"op": "Replace", "path": "active", "value": "False"}, true},
+		{map[string]any{"op": "Replace", "path": "active", "value": "True"}, false},
+		{map[string]any{"op": "Replace", "value": map[string]any{"active": "false"}}, true},
+		{map[string]any{"op": "Add", "path": "active", "value": "true"}, false},
+	} {
+		if code := patch(tc.op); code != http.StatusOK {
+			t.Fatalf("%v: status = %d, want 200", tc.op, code)
+		}
+		if got := e.members.byUser[uid].IsSuspended(); got != tc.suspended {
+			t.Errorf("%v: suspended = %v, want %v", tc.op, got, tc.suspended)
+		}
+	}
+	// Anything else stays an error and changes nothing.
+	for _, v := range []any{"no", "", 0, nil} {
+		if code := patch(map[string]any{"op": "replace", "path": "active", "value": v}); code != http.StatusBadRequest {
+			t.Errorf("value %v: status = %d, want 400", v, code)
+		}
+	}
+	if e.members.byUser[uid].IsSuspended() {
+		t.Error("a refused value must not change the membership")
+	}
+}
+
+func TestSCIM_ActiveSentAsText_CreateAndReplace(t *testing.T) {
+	e := newSCIMTestEnv()
+	uid := e.seedMember(t, "text2@example.com")
+	body := []byte(`{"userName":"text2@example.com","active":"False"}`)
+	w := e.serve(t, e.handler.ReplaceUser, http.MethodPut, "/scim/v2/Users/"+uid.String(), body, uid.String(), false)
+	if w.Code != http.StatusOK || !e.members.byUser[uid].IsSuspended() {
+		t.Fatalf("PUT active \"False\": status = %d, suspended = %v", w.Code, e.members.byUser[uid].IsSuspended())
+	}
+	w = e.serve(t, e.handler.ReplaceUser, http.MethodPut, "/scim/v2/Users/"+uid.String(),
+		[]byte(`{"userName":"text2@example.com","active":"maybe"}`), uid.String(), false)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("PUT active \"maybe\": status = %d, want 400", w.Code)
 	}
 }
