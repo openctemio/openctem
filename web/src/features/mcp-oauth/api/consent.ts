@@ -36,6 +36,10 @@ export interface ConsentRequest {
   redirect_host: string
   redirect_uri: string
   loopback_only: boolean
+  /** stored, shipped: the publisher could not be read and a copy was used. */
+  document?: 'published' | 'stored' | 'shipped'
+  /** The day the description was read or compared (YYYY-MM-DD). */
+  document_date?: string
   /** Registered by the organization or published on a host it trusts. */
   verified: boolean
   blocked?: ConsentBlocked

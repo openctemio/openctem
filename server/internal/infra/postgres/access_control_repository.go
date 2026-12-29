@@ -2122,6 +2122,33 @@ func (r *AccessControlRepository) FindAssetsByAssetGroupMatch(ctx context.Contex
 	return ids, nil
 }
 
+// ListAssetGroupIDsOfAsset names the asset groups of tenantID the asset is in.
+func (r *AccessControlRepository) ListAssetGroupIDsOfAsset(ctx context.Context, tenantID, assetID shared.ID) ([]shared.ID, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT agm.asset_group_id
+		FROM asset_group_members agm
+		JOIN asset_groups ag ON ag.id = agm.asset_group_id AND ag.tenant_id = $1
+		JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = $1
+		WHERE agm.asset_id = $2`, tenantID.String(), assetID.String())
+	if err != nil {
+		return nil, fmt.Errorf("failed to list asset groups of asset: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []shared.ID
+	for rows.Next() {
+		var id shared.ID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to scan asset group id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate asset groups of asset: %w", err)
+	}
+	return ids, nil
+}
+
 // scanScopeRule scans a single scope rule from a row.
 func (r *AccessControlRepository) scanScopeRule(row *sql.Row) (*accesscontrol.ScopeRule, error) {
 	var (

@@ -23,6 +23,10 @@ import (
 // See docs/authz-audit.md AUTHZ-02. This parses the route source (AST) rather
 // than walking the built router because the source names WHICH gate is applied;
 // the chi middleware chain at runtime only exposes opaque closures.
+//
+// Gated is not enough for a mutating route: one a holder of only `:read`
+// permissions passes must be listed in inHandlerAuthz
+// (route_write_least_privilege_test.go) with the rule really applied.
 
 // gateFuncs are the middleware constructors that constitute an authorization
 // gate. Any of these appearing in a route's middleware args (directly, inside

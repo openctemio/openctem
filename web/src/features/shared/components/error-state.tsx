@@ -72,7 +72,8 @@ function notFoundBack(
  * Rendered as the destructive Alert, the one error surface in the style contract.
  *
  * A refusal is not a failure: a missing permission says so and who can grant
- * it, a switched-off module says that, and neither offers a Retry that cannot
+ * it, a switched-off module says that, a missing two-factor set-up links to it,
+ * and none of them offers a Retry that cannot
  * help or shows the raw API message. A record that is not there (404, the
  * usual case: a detail page opened from an old link) says so in plain words,
  * without a Retry that cannot bring it back or the server's English message.
@@ -118,6 +119,21 @@ export function ErrorState({ title, error, onRetry, back: backProp }: ErrorState
   const requestId = (error as { requestId?: unknown } | undefined)?.requestId
   if (access === 'no_access' || access === 'module_off') {
     return <AccessNotice kind={access} title={title} details={errorDetails(error)} />
+  }
+  if (access === 'two_factor') {
+    return (
+      <AccessNotice
+        kind="two_factor"
+        title={title}
+        actions={
+          <Button asChild size="sm">
+            <Link href="/account/security#two-factor">
+              {t('common.twoFactorSetUp', 'Set up two-factor')}
+            </Link>
+          </Button>
+        }
+      />
+    )
   }
   if ((error as { statusCode?: unknown } | undefined)?.statusCode === 404) {
     const back = notFoundBack(backProp, t)

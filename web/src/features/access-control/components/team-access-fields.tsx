@@ -7,6 +7,7 @@
  * elevated change from anyone but an owner; this only keeps the choices honest.
  */
 
+import { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { DetailFold } from '@/features/shared/components/detail/detail-section-block'
 import type { TeamPresetTemplate, TeamScopeMode } from '../types'
 
 export interface TeamAccessValue {
@@ -76,6 +78,11 @@ export function TeamAccessFields({
   const { t } = useTranslation()
   const elevated = isElevatedChoice(value, templates)
 
+  // Open for a team that has presets. It stays open when the last one is
+  // unticked: the list must not close under the pointer.
+  const [hadPresets, setHadPresets] = useState(value.presets.length > 0)
+  if (!hadPresets && value.presets.length > 0) setHadPresets(true)
+
   function toggle(id: string, on: boolean) {
     const presets = on ? [...value.presets, id] : value.presets.filter((p) => p !== id)
     onChange({ ...value, presets })
@@ -83,65 +90,6 @@ export function TeamAccessFields({
 
   return (
     <div className="space-y-5" data-testid="team-access-fields">
-      <fieldset className="space-y-2" disabled={disabled}>
-        <legend className="text-sm font-medium">
-          {t('org.teamAccess.canDo', 'What members can do')}
-        </legend>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'org.teamAccess.canDoHint',
-            'Pick the kinds of work this team does. Members get everything the presets allow as soon as they join, and lose it when they leave. Choose none to only control which assets they see.'
-          )}
-        </p>
-        {loading ? (
-          <div className="space-y-2" aria-hidden>
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        ) : (
-          <ul className="space-y-1.5">
-            {templates.map((tpl) => {
-              const id = `${idPrefix}-preset-${tpl.id}`
-              return (
-                <li key={tpl.id} className="flex items-start gap-3 rounded-lg border p-3">
-                  <Checkbox
-                    id={id}
-                    checked={value.presets.includes(tpl.id)}
-                    onCheckedChange={(c) => toggle(tpl.id, c === true)}
-                    disabled={
-                      disabled ||
-                      (!!blockFullData &&
-                        tpl.has_full_data_access &&
-                        !value.presets.includes(tpl.id))
-                    }
-                    aria-describedby={
-                      blockFullData && tpl.has_full_data_access ? `${id}-blocked` : undefined
-                    }
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <Label htmlFor={id} className="flex flex-wrap items-center gap-2 font-medium">
-                      {tpl.name}
-                      {tpl.has_full_data_access && (
-                        <Badge variant="outline" className="text-xs">
-                          {t('org.teamAccess.seesAll', 'Sees all assets')}
-                        </Badge>
-                      )}
-                    </Label>
-                    <p className="text-xs text-muted-foreground">{tpl.description}</p>
-                    {blockFullData && tpl.has_full_data_access && (
-                      <p id={`${id}-blocked`} className="text-xs text-muted-foreground">
-                        {blockFullData}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </fieldset>
-
       <fieldset className="space-y-2" disabled={disabled}>
         <legend className="text-sm font-medium">
           {t('org.teamAccess.canSee', 'What members can see')}
@@ -196,6 +144,75 @@ export function TeamAccessFields({
           </div>
         </RadioGroup>
       </fieldset>
+
+      <DetailFold
+        label={t('org.teamAccess.canDo', 'Let the team do more (optional)')}
+        note={
+          value.presets.length > 0
+            ? t('org.teamAccess.chosen', '{count} chosen', { count: value.presets.length })
+            : undefined
+        }
+        defaultOpen={hadPresets}
+      >
+        <fieldset className="space-y-2" disabled={disabled}>
+          <legend className="sr-only">
+            {t('org.teamAccess.canDo', 'Let the team do more (optional)')}
+          </legend>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'org.teamAccess.canDoHint',
+              'Pick the kinds of work this team does. Members get everything the presets allow as soon as they join, and lose it when they leave. Choose none to only control which assets they see.'
+            )}
+          </p>
+          {loading ? (
+            <div className="space-y-2" aria-hidden>
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : (
+            <ul className="space-y-1.5">
+              {templates.map((tpl) => {
+                const id = `${idPrefix}-preset-${tpl.id}`
+                return (
+                  <li key={tpl.id} className="flex items-start gap-3 rounded-lg border p-3">
+                    <Checkbox
+                      id={id}
+                      checked={value.presets.includes(tpl.id)}
+                      onCheckedChange={(c) => toggle(tpl.id, c === true)}
+                      disabled={
+                        disabled ||
+                        (!!blockFullData &&
+                          tpl.has_full_data_access &&
+                          !value.presets.includes(tpl.id))
+                      }
+                      aria-describedby={
+                        blockFullData && tpl.has_full_data_access ? `${id}-blocked` : undefined
+                      }
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <Label htmlFor={id} className="flex flex-wrap items-center gap-2 font-medium">
+                        {tpl.name}
+                        {tpl.has_full_data_access && (
+                          <Badge variant="outline" className="text-xs">
+                            {t('org.teamAccess.seesAll', 'Sees all assets')}
+                          </Badge>
+                        )}
+                      </Label>
+                      <p className="text-xs text-muted-foreground">{tpl.description}</p>
+                      {blockFullData && tpl.has_full_data_access && (
+                        <p id={`${id}-blocked`} className="text-xs text-muted-foreground">
+                          {blockFullData}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </fieldset>
+      </DetailFold>
 
       {elevated && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground" role="note">

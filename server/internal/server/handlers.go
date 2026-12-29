@@ -309,6 +309,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
 	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	adminApprovals.SetOwnerSince(adminApprovalRepo.PlatformOwnerSinceBefore)
+	if svc.UserProvisioning != nil {
+		svc.UserProvisioning.SetOwnerRecoveryApprovals(adminApprovalRepo.HoldOwnerRecovery)
+	}
 	if svc.PrivateDestinations != nil {
 		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
 	}
@@ -1064,7 +1068,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Admin Auth (API Key authentication for Admin UI)
 		AdminAuth: handler.NewAdminAuthHandler(log).WithApprovals(adminApprovalRepo.Waiting),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
-			WithRosterNotifier(adminConsoleSvc).
+			WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithAppBaseURL(cfg.SMTP.BaseURL),
 		AdminOverview: handler.NewAdminOverviewHandler(
@@ -2719,11 +2723,18 @@ func (l ciImageLinker) CreateBatch(ctx context.Context, s []*relationshipdom.Sug
 // findingAccessGuard is the by-id route guard's asserter: assets through the
 // data scope, findings through the finding service, which authorizes a
 // pentest finding by campaign membership (it usually has no inventory
-// asset) and any other finding by the data scope.
+// asset) and any other finding by the data scope. The campaign question the
+// guard asks first is the enforcer's own (embedded).
 type findingAccessGuard struct {
 	middleware.DataScopeAsserter
 	findings *finding.VulnerabilityService
 }
+
+var (
+	_ middleware.DataScopeAsserter    = findingAccessGuard{}
+	_ middleware.TaskWorkAsserter     = findingAccessGuard{}
+	_ middleware.RequestMemoInstaller = findingAccessGuard{}
+)
 
 func (g findingAccessGuard) AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error {
 	return g.findings.AssertFindingAccess(ctx, tenantID, findingID)

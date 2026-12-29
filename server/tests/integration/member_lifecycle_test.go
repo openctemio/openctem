@@ -270,6 +270,43 @@ func TestMemberLifecycle_InactiveAdminActsAsNobody(t *testing.T) {
 	}
 }
 
+// The access report says who sees every asset (a role with full data access,
+// their own or through a team): such a person has no scope rows, so their
+// count alone reads as "sees nothing".
+func TestMemberLifecycle_AccessReportSaysFullData(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := context.Background()
+	tid := f.tenantID.String()
+	full := func(what string) bool {
+		t.Helper()
+		rep, err := f.svc.GetMemberAccessReport(ctx, f.mshipID.String(), f.ownerCtx())
+		if err != nil {
+			t.Fatalf("%s: access report: %v", what, err)
+		}
+		return rep.FullData
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := f.db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("exec: %v", err)
+		}
+	}
+	if full("plain member") {
+		t.Error("a member without a full-data role is reported as seeing every asset")
+	}
+
+	roleID := shared.NewID().String()
+	exec(`INSERT INTO roles (id, tenant_id, slug, name, has_full_data_access) VALUES ($1, $2, 'lc-full', 'LC full', TRUE)`, roleID, tid)
+	exec(`INSERT INTO group_role_bindings (tenant_id, group_id, role_id) VALUES ($1, $2, $3)`, tid, f.groupID.String(), roleID)
+	if !full("through a team") {
+		t.Error("a member of a team with full data access is not reported as seeing every asset")
+	}
+	exec(`UPDATE tenant_members SET status = 'suspended' WHERE id = $1 AND tenant_id = $2`, f.mshipID.String(), tid)
+	if full("disabled") {
+		t.Error("a disabled member is reported as seeing every asset")
+	}
+}
+
 // Offboarding demands a new owner for every category of owned work, refuses
 // a target outside the tenant, then strips access and keeps a tombstone.
 func TestMemberLifecycle_OffboardReassignsStripsAndTombstones(t *testing.T) {

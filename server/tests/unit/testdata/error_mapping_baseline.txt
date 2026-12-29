@@ -13,7 +13,7 @@ echo internal/infra/http/handler/admin_email_handler.go:AdminEmailHandler.Update
 echo internal/infra/http/handler/admin_instance_scan_zone_handler.go:AdminInstanceScanZoneHandler.writeErr 2
 echo internal/infra/http/handler/admin_legal_handler.go:AdminLegalHandler.Update 1
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Create 2
-echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 2
+echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 1
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.SetSSOEnforcement 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestPlatformAI 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.writeSettingError 5
@@ -179,7 +179,6 @@ hand-map internal/infra/http/handler/admin_content_catalog_handler.go:AdminConte
 hand-map internal/infra/http/handler/admin_dedup_handler.go:writeDedupReviewError 2
 hand-map internal/infra/http/handler/admin_instance_scan_zone_handler.go:AdminInstanceScanZoneHandler.writeErr 4
 hand-map internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Create 1
-hand-map internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 2
 hand-map internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Get 1
 hand-map internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.GetSSOEnforcement 1
 hand-map internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.IssueOwnerSetupLink 1

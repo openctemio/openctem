@@ -423,7 +423,6 @@
   "attackSurface.external.errorTitle": "tài sản bên ngoài",
   "attackSurface.external.export": "Xuất",
   "attackSurface.external.exportFailed": "Xuất thất bại",
-  "attackSurface.external.exportStopped": "Việc xuất dừng ở {loaded} trên hơn {cap} tài sản",
   "attackSurface.external.filterRisk": "Lọc theo rủi ro",
   "attackSurface.external.filterType": "Lọc theo loại",
   "attackSurface.external.form.ip": "Địa chỉ IP",
