@@ -158,6 +158,7 @@ func TestMCP_FixApplyAloneMovesNoFinding(t *testing.T) {
 	h := newMCPPermRig(t)
 	h.exec(`UPDATE findings SET status = 'confirmed', assigned_to = $2 WHERE id = $1`, h.findingIn, h.member.String())
 	perms := []string{"findings:read", "findings:fix_apply"}
+	h.handlers.MCP.ListEveryTool()
 	list := h.rpc("tools/list", map[string]any{}, perms...)
 	if !strings.Contains(list, `"get_finding"`) {
 		t.Fatalf("tools/list = %.300s, want the read tools", list)

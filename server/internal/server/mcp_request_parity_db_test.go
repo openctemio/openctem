@@ -17,6 +17,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -56,7 +57,7 @@ func (r *mcpPermRig) person(tenant shared.ID, slug, roleSlug string, scopes ...m
 			p.id.String(), tenant.String(), r.assetIn)
 	}
 	tok, err := r.gen.GenerateTenantScopedAccessToken(p.id.String(), p.id.String()+"@xo.test", "p", r.seedSession(p.id),
-		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: roleSlug}, false, 0, "password")
+		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: roleSlug}, roleSlug == "admin", 0, "password")
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -65,9 +66,15 @@ func (r *mcpPermRig) person(tenant shared.ID, slug, roleSlug string, scopes ...m
 	return p
 }
 
-// connect stores an approved connection and returns its access token.
+// connect stores an approved connection of somebody who can use AI and returns
+// its access token.
 func (r *mcpPermRig) connect(tenant, user shared.ID, scopes ...mcpoauth.Scope) string {
 	r.t.Helper()
+	admin := r.userA
+	if tenant == r.tenantB {
+		admin = r.userB
+	}
+	r.useAI(tenant, admin, aiaccessdom.Use, user)
 	raw := mcpoauth.AccessTokenPrefix + strings.ReplaceAll(r.uid()+r.uid(), "-", "")
 	names := make([]string, len(scopes))
 	for i, sc := range scopes {

@@ -115,10 +115,11 @@ const headerSectionClass =
 /**
  * Footer in sections mode. Phones: full-width stacked buttons, primary on top,
  * at the kit's phone size (36, the height of the fields above them), clear of
- * the home indicator. From `sm`: a right-aligned row.
+ * the home indicator. From `sm`: a right-aligned row, which wraps when the
+ * labels of a language need more than the width.
  */
 const footerSectionClass = cn(
-  'flex shrink-0 flex-col-reverse gap-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:pb-4',
+  'flex shrink-0 flex-col-reverse gap-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:flex-wrap sm:justify-end sm:pb-4',
   SECTION_X
 )
 

@@ -199,7 +199,7 @@ func (h *FindingActionHandler) addTags(ctx context.Context, input *ActionInput) 
 
 		// Merged with the tags as stored at write time (re-read on a lost
 		// race), so a concurrent tag change is kept.
-		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), tagStrings, nil)
+		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), tagStrings, nil, finding.TagsChangedBy{WorkflowID: input.WorkflowID.String()})
 		if err != nil {
 			return nil, fmt.Errorf("failed to add tags to finding: %w", err)
 		}
@@ -238,7 +238,7 @@ func (h *FindingActionHandler) removeTags(ctx context.Context, input *ActionInpu
 			"tags", tagStrings,
 		)
 
-		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), nil, tagStrings)
+		_, err = h.vulnerabilityService.EditFindingTags(ctx, findingID, input.TenantID.String(), nil, tagStrings, finding.TagsChangedBy{WorkflowID: input.WorkflowID.String()})
 		if err != nil {
 			return nil, fmt.Errorf("failed to remove tags from finding: %w", err)
 		}
@@ -680,6 +680,9 @@ func (h *RequestActionHandler) Execute(ctx context.Context, input *ActionInput) 
 		req.ExpiresAt = &end
 	}
 	a, err := h.requests.RequestApproval(ctx, req)
+	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
+		return map[string]any{"finding_id": findingID, "requested": false, "action": string(input.ActionType)}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", input.ActionType, err)
 	}

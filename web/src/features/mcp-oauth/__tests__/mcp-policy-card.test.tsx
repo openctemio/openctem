@@ -77,7 +77,7 @@ describe('MCP policy card', () => {
   it('allows the comment scope by default and stores a narrower choice as listed', async () => {
     renderCard()
     const comment = screen.getByRole('checkbox', {
-      name: /Add comments to findings, each one confirmed by you/,
+      name: /^Add comments to findings\s*Changes data/,
     })
     expect(comment).toBeChecked()
     // Taking the write scope away narrows the policy: it saves without asking.
@@ -90,6 +90,18 @@ describe('MCP policy card', () => {
     ])
   })
 
+  it.each([
+    ['en', 'Add comments to findings', /each one confirmed by you/],
+    ['vi', 'Thêm bình luận vào phát hiện', /mỗi bình luận do bạn xác nhận/],
+  ])(
+    'does not promise that a comment asks, each connection decides (%s)',
+    (locale, text, promise) => {
+      renderCard(locale)
+      expect(screen.getByText(text)).toBeInTheDocument()
+      expect(screen.queryByText(promise)).toBeNull()
+    }
+  )
+
   it('asks before giving a write scope back, and stores every scope as the empty list', async () => {
     render(
       <I18nProvider locale="en">
@@ -100,7 +112,7 @@ describe('MCP policy card', () => {
       </I18nProvider>
     )
     const comment = screen.getByRole('checkbox', {
-      name: /Add comments to findings, each one confirmed by you/,
+      name: /^Add comments to findings\s*Changes data/,
     })
     expect(comment).not.toBeChecked()
     fireEvent.click(comment)
@@ -132,9 +144,9 @@ describe('MCP policy card', () => {
 
   it('describes every write scope without calling it a comment', () => {
     renderCard()
-    expect(
-      screen.getByText(/nothing it writes is saved until a person confirms it/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/it never exceeds that member's own rights/)).toBeInTheDocument()
+    // Some acts run at once, so the card does not promise a confirmation for all.
+    expect(screen.queryByText(/until a person confirms/)).toBeNull()
     expect(screen.queryByText(/each comment waits/)).toBeNull()
   })
 

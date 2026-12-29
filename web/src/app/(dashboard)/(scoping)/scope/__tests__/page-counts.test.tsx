@@ -7,6 +7,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 
 const api = vi.hoisted(() => ({ get: vi.fn() }))
+const mode = vi.hoisted(() => ({ entriesNeedApproval: false }))
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
   get: api.get,
@@ -22,7 +23,7 @@ vi.mock('@/features/scope', () => ({
   ScopeEntryDialog: () => null,
   useScopeAddMode: () => ({
     settings: undefined,
-    entriesNeedApproval: false,
+    entriesNeedApproval: mode.entriesNeedApproval,
     isRequest: false,
     canAdd: true,
   }),
@@ -49,6 +50,7 @@ import ScopePage from '../page'
 type Answer = unknown | Error
 let exclusions: Answer
 beforeEach(() => {
+  mode.entriesNeedApproval = false
   window.history.replaceState(null, '', '/scope?view=out')
   api.get.mockReset().mockImplementation(async (url: string) => {
     if (url.includes('/scope/exclusions')) {
@@ -85,5 +87,25 @@ describe('the count of what is out of scope', () => {
     show()
     await waitFor(() => expect(tile(/^Out of scope/)).toHaveTextContent('Not measured'))
     expect(tile(/^In scope/)).toHaveTextContent('5')
+  })
+})
+
+describe('the count of what waits for approval', () => {
+  it('is blank until both counts are read, not 0', async () => {
+    mode.entriesNeedApproval = true
+    let answer: (v: unknown) => void = () => undefined
+    exclusions = new Promise((resolve) => (answer = resolve))
+    show()
+    await waitFor(() => expect(tile(/^In scope/)).toHaveTextContent('5'))
+    expect(tile(/^Waiting/)).not.toHaveTextContent('0')
+    answer({ data: [], total: 3, status_counts: { active: 1, pending: 2 } })
+    await waitFor(() => expect(tile(/^Waiting/)).toHaveTextContent('2'))
+  })
+
+  it('says so when a count could not be read', async () => {
+    mode.entriesNeedApproval = true
+    exclusions = new Error('unavailable')
+    show()
+    await waitFor(() => expect(tile(/^Waiting/)).toHaveTextContent('Not measured'))
   })
 })

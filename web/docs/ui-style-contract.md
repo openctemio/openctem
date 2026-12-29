@@ -53,7 +53,9 @@ disagree. Change both together.
   dense on a desktop only (`DensityScope touch="default"`): below 768 px it is
   a full-width bottom row of two lines with every control 36 (the count is a
   menu: select the page, select all that match, clear), and the page keeps
-  room for it under the last row (`--bulk-bar-space`).
+  room for it under the last row (`--bulk-bar-space`). The fixed save bar of a
+  phone does the same (`--save-bar-space`): never a spacer where the bar's
+  section stands.
 - Pages do not restyle kit controls: add a variant to the kit instead. Page
   and feature code (`src/app`, `src/features`, `console/src`) composes
   `Button`, `Input`, `SelectTrigger`, `ListSearch`, `TabsTrigger` and `Badge`
@@ -332,7 +334,8 @@ wrapper:
 
 - **`EntryFrame`** (the route group's layout): the brand, `<main>` in one
   column of `max-w-entry` (440px; `max-w-entry-wide`, 640px, for a page that
-  lists things), then one footer line with the legal links that are
+  lists things; one page of a group asks for it with
+  `data-entry-width="wide"`), then one footer line with the legal links that are
   configured, the "powered by" notice and the Language menu. It sets
   `data-control-scale="entry"`: every control is 36px.
 - **`EntryCard`**: the surface (border, radius 8, padding 24, 14px between
@@ -500,7 +503,7 @@ one without (184px and 120px on a phone).
   too (`beforeRows`).
 - **The main button belongs to the section**: a view of the same list keeps it.
 
-Checked by `e2e/specs/sibling-holds-still.spec.ts`: 0px between siblings from the
+Checked by `e2e/specs/sibling-holds-still-*.spec.ts`: 0px between siblings from the
 first frame to the last answer, at 1440, 1024 and 390px, in both languages, with
 answers there, late, empty and failed, and when a notice comes late.
 `e2e/specs/news-holds-still.spec.ts` checks the same rows when the open page reads
@@ -563,9 +566,15 @@ reference.
    `PropertyRow` label and value pairs (a `dl`), separated by a rule, no
    card. The value takes text, links, chips or a control (a status or
    assignee picker). The list follows its own width: one column in a rail,
-   two columns when it sits under the header on a narrower page. Below
+   two columns when it sits under the header on a narrower page. From
+   768 px a label stands on the first line of its value and every value
+   starts at the same edge; a ghost control pulls its own side padding out
+   (`-ms-*`) so its content starts there too. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
-   control in it keeps the line at 44 px), and
+   control in it keeps the line at 44 px); a value that does not fit there
+   on one line stands under its label, from the left. A person's name that ends
+   in an ellipsis stays on its label's line (`cut`). The rule stands between
+   rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.
    Read-only facts inside a panel (a source record, a score table) keep
@@ -575,8 +584,9 @@ reference.
    panel: a section named by its `<h2>` (`text-section`), an optional count
    and mark after the title, controls at the end of the title row, one rule
    between blocks. The same title row heads a table or list inside the
-   panel. `DetailFold` is a closed-by-default line ("Show output", "How
-   this was scored") with a short note saying what it holds.
+   panel, and holds the control that opens a long body ("Show output" on
+   Scanner output). `DetailFold` is a closed-by-default line ("How this was
+   scored") with a short note saying what it holds.
 5. A detail opens over its list as a drawer (`DetailSheet`); a page never
    keeps a permanent side panel beside a list. The drawer and the page
    render the same section components.
@@ -651,7 +661,9 @@ reference.
   ICU plural with a `=0` branch ("no default-branch run failing"), in en
   and vi.
 - Every tile is a link or a filter (or `notMeasured`): a fact with nowhere to
-  go opens the tab that holds it, or is not a tile.
+  go opens the tab that holds it, or is not a tile. The one exception is the
+  report of a single change on a settings page (what a new scoring model moved):
+  its figures stand together, and those with a list behind them link to it.
 - No corner icons, no default trend arrows, no `StatsCard` tile walls.
 - **Phone**: compact tiles on a six-track grid, at most two rows (2 and 4
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
@@ -760,7 +772,8 @@ reference.
   "View findings" from an asset or a scan run) are `<ContextFilterChips>` from
   `@/features/shared`, placed in `toolbarStart` after the search box, never as
   a row of their own above the table (that row pushed the table down when the
-  page opened with the parameter). Each chip shows a human label (resolved
+  page opened with the parameter). Each chip has the look of
+  `RemovableFilterChip` plus an icon, and shows a human label (resolved
   through the tenant-scoped hook; a fixed-width placeholder while loading;
   "Unknown asset" on 404/403) and its X removes only its own parameter. Render
   the same chips in the page's loading skeleton, so they are there from the
@@ -1343,22 +1356,6 @@ and no page rebuilds:
   nested card.
 - Section headings outside cards: `text-base font-semibold`, sentence case.
 
-### Index pages
-
-An index page is an overview of links in groups (the settings overview, a
-section's overview). It sits in the same settings column as every other
-settings page (`SettingsPage`; the frame owns the one width), the groups in
-`IndexGroups` and each group's links in `IndexLinkList`
-(`@/features/shared`, `index-grid.tsx`):
-
-- the groups one under the other, and two side by side once the content is
-  80rem wide (the form column on a wide main area, a 1920 px screen with the
-  sidebar), each as tall as its own links;
-- a group's links in as many columns as fit, at least 14rem each: 1 on a
-  phone, 2 to 3 at 1280 and 1440, 3 to 4 per group at 1920 and up, never
-  three narrow columns beside an empty half of the page;
-- search results and other rows of text keep the reading width.
-
 ### Settings pages
 
 Every settings page is built from the same parts (`@/features/shared`):
@@ -1667,6 +1664,8 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   "Run a scan"). It reaches a kit `Button` written in the action (also inside
   `Can`); a filled button drawn by a component of its own is reported by a
   warning outside production. The table's empty body follows the same rule.
+  Only the button's variant changes with the look; the action stays mounted, so
+  it may own a dialog or a menu ("New schedule" on Reports).
   Three kinds, each worded for its case:
   - **no data yet** (first use): the setup action;
   - **no results** (filters active): "Clear filters"; a list that wants its
@@ -1894,8 +1893,9 @@ The shared pieces are in `src/features/shared/components/forms/`.
   editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
   `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
   open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
-  `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
-  settings form gets the same from `SettingsSaveBar`.
+  `LeaveGuard`: the browser asks on reload or close, and an in-app link or the browser's Back is held until
+  the person chooses. A settings form gets the same from `SettingsSaveBar`. Code that navigates by itself from
+  outside the page (a palette, a shortcut) calls `heldByUnsavedChanges(href)` first.
 
 ### Floating surfaces
 
@@ -1922,8 +1922,10 @@ sites pass nothing for them.
 (`server/docs/specs/popup-motion.md`): menus, popovers, selects and tooltips 150 ms
 in and 100 ms out, dialogs 200 and 140, a side panel from 768 px 280 and 180, any
 other sheet 320 and 200. A backdrop goes with its surface. A closed popup gives the
-focus back without the button's tooltip; code that moves the focus back itself uses
-`returnFocusTo` from `components/ui/focus-return.ts`.
+focus back without the button's tooltip, and leaves the focus alone when the person
+is on something else by then. Code that moves the focus back itself uses
+`returnFocusTo` from `components/ui/focus-return.ts`, and an `onCloseAutoFocus` of its
+own `giveFocusBack`.
 
 **The lower right corner.** One thing floats there: the assistant's button, and
 its window once opened (`features/assistant/components/assistant-corner.tsx`).
@@ -2085,9 +2087,8 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by
   content, §3), card and link grids add columns (`auto-fill` with a minimum
-  track, never a fixed 2 or 3 up), index pages spread their groups (§4,
-  "Index pages"). Only running text keeps the reading measure; a table, a
-  grid or an index is never held in a narrow column with an empty band
+  track, never a fixed 2 or 3 up). Only running text keeps the reading
+  measure; a table or a grid is never held in a narrow column with an empty band
   beside it.
 - Notices take their own room in the page and scroll with it: the shell's
   notices (platform announcement, vulnerability data status, support access)

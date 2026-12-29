@@ -55,7 +55,7 @@ vi.mock('@/components/layout', () => ({
 
 const settings = { backup_contact_email: '', fp_approval: 'all', accept_approval: 'all' }
 
-describe('Settings > Approvals page', () => {
+describe('Settings > Approval rules page', () => {
   beforeEach(() => {
     state.data = settings
     state.error = undefined
@@ -100,7 +100,7 @@ describe('Settings > Approvals page', () => {
     state.data = undefined
     state.error = new Error('boom')
     render(<ApprovalsSettingsPage />)
-    expect(screen.getByText("Couldn't load Approvals")).toBeInTheDocument()
+    expect(screen.getByText("Couldn't load Approval rules")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Change/ })).toBeNull()
   })

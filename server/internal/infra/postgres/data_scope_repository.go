@@ -27,12 +27,14 @@ type DataScopeRepository struct {
 // schedule, a digest, a stored owner): an active member with an active
 // account, before the end of the membership, who holds a role, directly or
 // through a team. A service account may hold none by design (an AI agent
-// never does); its data scope and the platform's checks limit it. $1 is the
+// never does); its data scope and the platform's checks limit it. The role that
+// lets a person use AI is no membership and does not count. $1 is the
 // tenant, $2 the user.
 const personMayActSQL = `principal_is_active($1, $2)
 		  AND EXISTS (SELECT 1 FROM tenant_members m
 		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
-		  AND (EXISTS (SELECT 1 FROM v_user_role_grants ur WHERE ur.tenant_id = $1 AND ur.user_id = $2)
+		  AND (EXISTS (SELECT 1 FROM v_user_role_grants ur JOIN roles ro ON ro.id = ur.role_id AND ro.ai_level IS NULL
+		                   WHERE ur.tenant_id = $1 AND ur.user_id = $2)
 		       OR EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.kind = 'service'))`
 
 // MayActNow reports whether the user may act now (personMayActSQL).

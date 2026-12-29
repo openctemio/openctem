@@ -15,6 +15,7 @@ export const OPTIONAL_COLUMNS = [
   'status',
   'slaStatus',
   'why',
+  'turn',
   'source',
   'createdAt',
 ] as const
@@ -27,8 +28,8 @@ export const LOCKED_COLUMNS = ['title', 'priorityClass'] as const
 /**
  * What the list shows with no choice made: severity, status, due date and the
  * reason beside the always-shown priority and title. The asset is named on the
- * line under the title (`titleTarget`); signals, the scanner and the first-seen
- * date are a choice. The set is the same in every view (the width decides).
+ * line under the title (`titleTarget`); signals, whose turn it
+ * is, the scanner and the first-seen date are a choice. The set is the same in every view (the width decides).
  */
 const BASE_VISIBLE: readonly OptionalColumn[] = ['severity', 'status', 'slaStatus', 'why']
 
@@ -36,7 +37,13 @@ const BASE_VISIBLE: readonly OptionalColumn[] = ['severity', 'status', 'slaStatu
  * The order a narrow frame drops columns in (column priority): the title
  * keeps its room, and severity, which people and their rules speak in, goes last.
  */
-export const FINDINGS_DROP_ORDER = { signals: 1, why: 2, slaStatus: 3, severity: 4 } as const
+export const FINDINGS_DROP_ORDER = {
+  signals: 1,
+  why: 2,
+  turn: 3,
+  slaStatus: 4,
+  severity: 5,
+} as const
 
 /**
  * Signals were always shown before they could be hidden, so a column choice

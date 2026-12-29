@@ -32,6 +32,8 @@ type AISettingsHandler struct {
 	store     AISettingsStore
 	validator *validator.Validator
 	logger    *logger.Logger
+	// followed is SetConfirmFollowers.
+	followed func(ctx context.Context, tenantID shared.ID) (bool, error)
 }
 
 // NewAISettingsHandler builds the handler.
@@ -165,6 +167,9 @@ type TestAIConnectionResponse struct {
 	UsageMissing bool `json:"usage_missing"`
 	// Models are the names the server has for "model".
 	Models []string `json:"models"`
+	// ListDenied: the server refused to list its models to this key. Without it, no
+	// models means that the server has no list.
+	ListDenied bool `json:"list_denied"`
 	// Model is the one that was tested: the server's only one when none was sent.
 	Model string `json:"model"`
 	// Window: fits, too_small or not_checked, for a question as long as a typical
@@ -213,6 +218,8 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
+	case errors.Is(err, tenantai.ErrNeedsAI):
+		writeAIAccessRequired(w)
 	case errors.Is(err, tenantai.ErrAddressRefused):
 		apierror.New(http.StatusBadRequest, aiErrAddressRefusedCode,
 			"This address cannot be used. Check it, or ask the platform administrator to allow it.").WriteJSON(w)
@@ -324,7 +331,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage,
-		Models: nonNil(res.Models), Model: res.Model, Window: res.Window, Format: res.Format})
+		Models: nonNil(res.Models), ListDenied: res.ListDenied, Model: res.Model, Window: res.Window, Format: res.Format})
 }
 
 // AIAutoTriageStore is the organization's automatic AI triage policy

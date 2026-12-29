@@ -131,6 +131,10 @@ var findingMergeRefs = []mergeRef{
 	{table: "remediation_key_exclusions", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"action_key"}}}}, // A lead about the loser is about the survivor (docs/architecture/exploration.md).
 	{table: "exploration_leads", column: "subject_finding_id", tenantCol: "tenant_id"},
+	// The list a scoring change's summary links to follows the finding, so it
+	// names the live one; a change that raised both keeps the survivor's row.
+	{table: "scoring_change_p0_findings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"scoring_change_id"}}}},
 }
 
 // findingMergeKeptRefs reference findings.id and deliberately stay on the

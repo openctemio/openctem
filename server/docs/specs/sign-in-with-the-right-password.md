@@ -66,11 +66,25 @@ Lockout (decision D1)
 - **R12.** Wrong password, locked account and unknown address keep the same answer. For an account, locked and wrong do
   the same work: one check, the same statement on the account's row, one audit entry.
 
+Steady answers
+
+- **R16.** Every refused password sign-in, on `/login` and on the console, answers no sooner than 100 ms after the password
+  check ended: unknown address, no local password, wrong password, locked, not active, and a right password refused later.
+  A sign-up does the same for a new and an existing address. Counting and the audit entry come before the wait, so the
+  next try meets the new count. The wait holds no database connection and ends with the request. A completed sign-in is
+  not delayed. When the database needs longer than that, the difference shows again.
+- **R17.** A sign-up hashes the password exactly once, for a new and an existing address alike. A name with a control
+  character is refused with the same 400 for every address, before the account is looked up; so are the company and the
+  note of a request for access.
+- **R18.** Sign-ups of one address at the same moment make one account and send one mail; every one of them gets the usual
+  answer.
+
 Finding the cause
 
 - **R13.** The service log line of a refused sign-in says why, as a fixed code (`wrong_password`, `account_locked`,
   `unknown_account`, `no_password`), with the account's id when there is one and without the address. The code is in the
-  log only: no API answer and no metric carries it.
+  log only: no answer to the person signing in and no metric carries it. What an administrator reads instead is in
+  [refused sign-ins stay visible](refused-sign-ins-stay-visible.md).
 - **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
   when and why the last counted one happened.
 
@@ -195,6 +209,9 @@ address.
 | R12 | `TestSignInLockout_SameWorkForLockedAndWrong_DB` |
 | R13 | `TestRefusedSignIn_LogsTheReasonWithoutTheAddress_DB` |
 | R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`; `web/console`: `failed-sign-ins.test.tsx` |
+| R16 | `TestHold_*`, `TestRefusedSignIn_SameWorkForEveryAddress_DB`, `TestRefusedSignIn_RightPassword_DB`, `TestRefusedSignIn_AfterTheCheck_DB`, `TestRefusedSignIn_CountedBeforeTheWait_DB`, `TestStart_RefusalAfterTheRightPasswordWaits`, `TestSignInAnswers_PastTheLock_DB` |
+| R17 | `TestSignUp_SameWorkForEveryAddress_DB`, `TestSignUp_ControlCharacterInName_DB`, `TestSignUpAnswers_SameForUnusualFields_DB`, `TestSubmit_Refusals` |
+| R18 | `TestSignUp_AtTheSameMoment_DB`, `TestSignUpAnswers_AtTheSameMoment_DB` |
 
 In a real Chromium, its own password manager log shows which field it takes as the account and which as the new password,
 for each form. The question it then asks the person is drawn by the browser itself and is checked by hand, as are other

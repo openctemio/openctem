@@ -84,6 +84,7 @@ internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement	the cal
 internal/infra/postgres/cve_exposure_repository.go:scopedFindingsCTE	pending: exposures and related objects
 internal/infra/postgres/dashboard_ticket_repository.go:ticketIssues	pending: dashboards and reports
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsWithLocations	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/data_flow_repository.go:DataFlowRepository.moveTraces	write at intake: bound to the organization, on rows the same report just matched, returns nothing
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.replaceOne	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.storedTraceHashes	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingAssetID	the scope effects and previews themselves
@@ -208,8 +209,8 @@ internal/infra/postgres/finding_issue_link_repository.go:FindingIssueLinkReposit
 internal/infra/postgres/finding_issue_link_repository.go:FindingIssueLinkRepository.Unlink	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:carryAliasSightingSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:confirmVersionMatches	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_issue_link_repository.go:linkKeyHoldersSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:linkableSelect	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_issue_link_repository.go:loadHolders	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:makeIssueLink	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_kept_open.go:FindingRepository.KeptOpen	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_kept_open.go:closedDespiteKeptOpenSQL	a check of past closings: asset scope does not change what a rule closed
@@ -227,6 +228,7 @@ internal/infra/postgres/finding_material_change.go:FindingMaterialChangeReposito
 internal/infra/postgres/finding_network_path.go:FindingRepository.NoteAssumedPath	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_network_path.go:FindingRepository.hostScopes	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
+internal/infra/postgres/finding_page_facts.go:FindingRepository.FindingPageFactsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_path_findings.go:FindingRepository.AttackPathFindings	pending: exposures and related objects
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
@@ -293,11 +295,11 @@ internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepos
 internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepository.SLAClock	reads findings somebody already named by id
 internal/infra/postgres/finding_source_records.go:FindingRepository.ListSourceRecords	reads findings somebody already named by id
 internal/infra/postgres/finding_source_records.go:sourceRecordsUpsert	reads findings somebody already named by id
-internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountDuplicatesOfWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
-internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountFacetsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:FindingRepository.countFacets	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
-internal/infra/postgres/finding_spec_repository.go:FindingRepository.ListWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:cappedFacetsSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:findingCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:slaBreakdownSelect	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_taint_source.go:DataFlowRepository.changedTaintSources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.RuleProvenance	keeps records: matches or changes findings by key, shows and counts none
@@ -319,6 +321,8 @@ internal/infra/postgres/ingest_receipt_repository.go:insertDecided	what one repo
 internal/infra/postgres/ingest_receipt_repository.go:insertReceiptActions	what one report or asset record holds
 internal/infra/postgres/ioc_repository.go:IOCRepository.ListMatchesByIOC	pending: notifications and alerts
 internal/infra/postgres/ioc_repository.go:IOCRepository.ListMatchesByTenant	pending: notifications and alerts
+internal/infra/postgres/leaked_clear_fields.go:CountLeakedClearFields	keeps records: counts and encrypts what is stored readable, whatever the scope; lists none
+internal/infra/postgres/leaked_clear_fields.go:selectClearFields	keeps records: counts and encrypts what is stored readable, whatever the scope; lists none
 internal/infra/postgres/license_policy_repository.go:LicensePolicyRepository.LicenseFindings	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/lifecycle_sub_status_repository.go:LifecycleSubStatusRepository.CountFindings	counts what a sub-status holds before it may be archived
 internal/infra/postgres/limits_repository.go:LimitsRepository.Usage	usage against limits counts what is stored
@@ -339,7 +343,7 @@ internal/infra/postgres/program_confidentiality.go:DataScopeRepository.FindingID
 internal/infra/postgres/program_delivery.go:subjectAssetsSQL	decides who may be told about a named finding, not which findings exist
 internal/infra/postgres/provider_address_move_repository.go:findingStatusDigest	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/provider_address_move_repository.go:loadNamesAndLinks	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.AcceptSuggestion	moves or checks findings somebody already picked
+internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.acceptSuggestionOnce	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.OwnsFindingAssets	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_accept_repository.go:unavailableFindingsInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_campaign_repository.go:RemediationCampaignRepository.HasTaskOutsideScope	pending: work queues, scores and asset counts
@@ -381,9 +385,13 @@ internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.Close
 internal/infra/postgres/scope_effects_repository.go:noteKeptOpenOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:scopeInUseSQL	the scope effects and previews themselves
+internal/infra/postgres/scoring_repository.go:ScoringRepository.AnyRanked	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.Claim	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.ClaimDrainedSummaries	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueIntelChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueReconcile	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueTenant	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.RecordImpact	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.RefreshFindingEPSS	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.enqueueFeedExploitationChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/secret_fingerprint_clear.go:ClearLegacySecretFingerprints	keeps records: matches or changes findings by key, shows and counts none

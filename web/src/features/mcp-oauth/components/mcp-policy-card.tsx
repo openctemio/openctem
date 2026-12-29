@@ -56,8 +56,7 @@ export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'
 
 /**
  * What AI assistants may do in the organization and within which limits
- * (RFC-062 §8): on or off, the access members may grant (read, and the
- * write scope that adds person-confirmed comments), connection lifetime,
+ * (RFC-062 §8): on or off, the access members may grant, connection lifetime,
  * proof of possession, API keys and the TLP ceiling. Which applications may
  * connect lives on the Applications tab. Saving needs a recent sign-in (the
  * shared client asks for it).
@@ -65,7 +64,7 @@ export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'
 export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   const { t } = useTranslation()
   const { tlpLabel } = useProfileLabels()
-  const { scopeTitle } = useMcpLabels()
+  const { scopeTitle, scopeLimits } = useMcpLabels()
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -230,7 +229,14 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                     onCheckedChange={(v) => toggleScope(s.scope, v === true)}
                     disabled={disabled}
                   />
-                  {scopeTitle(s.scope, s.title)}
+                  <span className="space-y-1">
+                    <span className="block">{scopeTitle(s.scope, s.title)}</span>
+                    {scopeLimits(s.scope).map((line) => (
+                      <span key={line} className="text-muted-foreground block text-xs">
+                        {line}
+                      </span>
+                    ))}
+                  </span>
                 </label>
               ))}
             </fieldset>
@@ -258,9 +264,14 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                       <span className="text-muted-foreground block text-xs">
                         {t(
                           'mcp.policy.writeHint',
-                          "On by default; untick it to keep assistants from asking. The application asks for it only when it needs it, the member approves it, it acts only within that member's own permissions, and nothing it writes is saved until a person confirms it in {product}."
+                          "Each member allows it when connecting, and it never exceeds that member's own rights."
                         )}
                       </span>
+                      {scopeLimits(s.scope).map((line) => (
+                        <span key={line} className="text-muted-foreground block text-xs">
+                          {line}
+                        </span>
+                      ))}
                     </span>
                   </label>
                 ))}

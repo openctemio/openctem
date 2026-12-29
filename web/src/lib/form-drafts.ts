@@ -20,8 +20,8 @@ export const UNSAVED_TEXT_PREFIX = 'openctem:unsaved-text:'
 
 const DRAFT_KEYS = [PENTEST_FINDING_DRAFT_KEY, PENTEST_TEMPLATE_DRAFT_KEY] as const
 
-/** Removes every autosaved form draft. Never throws. */
-export function clearFormDrafts(): void {
+/** Removes the drafts that do not say whose they are. Never throws. */
+export function clearUnownedDrafts(): void {
   if (typeof window === 'undefined') return
   for (const key of DRAFT_KEYS) {
     try {
@@ -30,6 +30,12 @@ export function clearFormDrafts(): void {
       // Storage unavailable: nothing was saved either.
     }
   }
+}
+
+/** Removes every autosaved form draft. Never throws. */
+export function clearFormDrafts(): void {
+  if (typeof window === 'undefined') return
+  clearUnownedDrafts()
   try {
     const store = window.localStorage
     const keys = Array.from({ length: store.length }, (_, i) => store.key(i) ?? '')

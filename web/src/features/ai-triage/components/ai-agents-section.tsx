@@ -37,7 +37,13 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTenant } from '@/context/tenant-provider'
-import { DataTableRowActions, EmptyState, TonePill, type RowAction } from '@/features/shared'
+import {
+  DataTableRowActions,
+  EmptyState,
+  ErrorState,
+  TonePill,
+  type RowAction,
+} from '@/features/shared'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
@@ -236,8 +242,12 @@ export function AIAgentsSection() {
       <CardContent>
         {aiAgents.isLoading ? (
           <Skeleton className="h-16 w-full" />
-        ) : aiAgents.error ? (
-          <p className="text-sm text-destructive">{getErrorMessage(aiAgents.error)}</p>
+        ) : aiAgents.error && !aiAgents.data ? (
+          <ErrorState
+            title={t('settings.ai.agents.title', 'AI agents')}
+            error={aiAgents.error}
+            onRetry={() => void aiAgents.mutate()}
+          />
         ) : rows.length === 0 ? (
           <EmptyState
             icon={Bot}

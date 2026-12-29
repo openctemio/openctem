@@ -55,6 +55,7 @@ import {
   SENSOR_PROTOCOL_REFUSAL_STATUS,
 } from '@/lib/api/sensor-protocol-guard'
 import { requestAccountToken } from '@/features/auth/lib/account-session'
+import { mfaSetupCookieName, startsAuthenticatorSetup } from '@/features/auth/lib/mfa-setup-cookie'
 import { devLog } from '@/lib/logger'
 import { csrfRejection } from '@/lib/server-auth-cookies'
 import { isRefreshTokenSpent, refreshSessionOnce } from '@/lib/server-refresh'
@@ -62,9 +63,6 @@ import { isRefreshTokenSpent, refreshSessionOnce } from '@/lib/server-refresh'
 const ACCESS_TOKEN_COOKIE = env.auth.cookieName
 const REFRESH_TOKEN_COOKIE = env.auth.refreshCookieName
 const TENANT_COOKIE = env.cookies.tenant
-
-// Switch cooldown is managed by @/lib/api/switch-cooldown
-// imported above as isInSwitchCooldown()
 
 interface RefreshResult {
   accessToken: string
@@ -260,7 +258,7 @@ async function proxyRequest(
   // The organization the page states (src/lib/page-organization.ts): compared
   // with the session, never forwarded and never used to choose one.
   const stated = statedOrganization(request)
-  if (refreshFirst && refreshToken && !isInSwitchCooldown()) {
+  if (refreshFirst && refreshToken && !isInSwitchCooldown(refreshToken)) {
     devLog.log('[Proxy] Access token missing, attempting pre-request refresh...')
     const tenantId = await getTenantId()
     if (organizationMismatch(stated, tenantId)) return organizationMismatchResponse()
@@ -316,6 +314,10 @@ async function proxyRequest(
   }
   if (csrfCookie) {
     cookieParts.push(`csrf_token=${csrfCookie}`)
+  }
+  if (startsAuthenticatorSetup(request.method, path)) {
+    const setup = cookieStore.get(mfaSetupCookieName())?.value
+    if (setup) cookieParts.push(`${mfaSetupCookieName()}=${setup}`)
   }
   if (cookieParts.length > 0) {
     headers.set('Cookie', cookieParts.join('; '))
@@ -384,7 +386,7 @@ async function proxyRequest(
       replayable &&
       refreshToken &&
       !refreshedTokenData &&
-      !isInSwitchCooldown()
+      !isInSwitchCooldown(refreshToken)
     ) {
       devLog.log('[Proxy] Got 401, attempting token refresh and retry...')
       const tenantId = await getTenantId()

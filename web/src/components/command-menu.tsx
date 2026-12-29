@@ -39,7 +39,7 @@ import { groupTitleKey, navItemKey } from '@/components/layout/nav-labels'
 import { sidebarData } from '@/config/sidebar-data'
 import { useFilteredSidebarData } from '@/lib/permissions'
 import { anchorHref, announceSettingsAnchor } from '@/config/settings-search'
-import { useSettingsNav } from '@/hooks/use-settings-nav'
+import { useSettingsHome, useSettingsNav } from '@/hooks/use-settings-nav'
 import { useTranslation } from '@/context/i18n-provider'
 import { commandFilter } from '@/lib/command-filter'
 import { DOCS_URL } from '@/lib/docs-links'
@@ -58,6 +58,7 @@ import {
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
 import { useAssistant } from '@/features/assistant/components/assistant-provider'
 import { useCreateActions } from '@/hooks/use-create-actions'
+import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
 import { scopeCheckHref } from '@/features/scope/lib/scope-check-link'
 import { usePaletteSearch } from '@/features/command-palette/use-palette-search'
 import type { PaletteEntityKind } from '@/features/command-palette/palette-search'
@@ -127,6 +128,7 @@ export function CommandMenu() {
   // Settings pages live in their own nav (the settings rail), not in
   // sidebarData, so index them here or they vanish from search.
   const settingsGroups = useSettingsNav()
+  const settingsHome = useSettingsHome() ?? '/settings'
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const [query, setQuery] = React.useState('')
@@ -231,10 +233,6 @@ export function CommandMenu() {
       label: t('userMenu.accountSettings', 'Account settings'),
       icon: CircleUserRound,
     })
-    index.set('/settings', {
-      label: t('nav.item.organizationSettings', 'Organization settings'),
-      icon: Settings,
-    })
     for (const group of settingsGroups)
       for (const item of group.items)
         if (!index.has(item.url))
@@ -255,7 +253,11 @@ export function CommandMenu() {
     },
     [setOpen]
   )
-  const go = (href: string) => runCommand(() => router.push(href))
+  // A page with unsaved changes asks first (heldByUnsavedChanges).
+  const go = (href: string) =>
+    runCommand(() => {
+      if (!heldByUnsavedChanges(href)) router.push(href)
+    })
 
   const createGroup = commands.length > 0 && (
     <CommandGroup heading={t('nav.palette.group.create', 'Create')}>
@@ -480,29 +482,31 @@ export function CommandMenu() {
         {searching && (
           <CommandGroup heading={t('nav.item.settings', 'Settings')}>
             {/* The two settings areas: the person's account (outside the
-                organization shell) and the organization's overview, which
+                organization shell) and the organization's settings, which
                 the sidebar footer's row opens. */}
             <CommandItem
               value={t('userMenu.accountSettings', 'Account settings')}
               keywords={['Account', 'Profile', 'Password', 'Two-factor', 'Preferences']}
               onSelect={() => {
-                runCommand(() => router.push('/account'))
+                go('/account')
               }}
             >
               <CircleUserRound aria-hidden />
               <span className="truncate">{t('userMenu.accountSettings', 'Account settings')}</span>
             </CommandItem>
             <CommandItem
-              value={t('nav.item.organizationSettings', 'Organization settings')}
-              keywords={['Settings', 'Organization']}
+              value={t('nav.item.settings', 'Settings')}
+              // The entry's former name still finds it.
+              keywords={[
+                'Organization settings',
+                t('nav.item.organizationSettings', 'Organization settings'),
+              ]}
               onSelect={() => {
-                runCommand(() => router.push('/settings'))
+                go(settingsHome)
               }}
             >
               <Settings aria-hidden />
-              <span className="truncate">
-                {t('nav.item.organizationSettings', 'Organization settings')}
-              </span>
+              <span className="truncate">{t('nav.item.settings', 'Settings')}</span>
             </CommandItem>
             {settingsGroups.flatMap((group) =>
               group.items.map((item) => (
@@ -530,7 +534,9 @@ export function CommandMenu() {
                     keywords={[a.title, ...(a.keywords ?? [])]}
                     onSelect={() => {
                       runCommand(() => {
-                        router.push(anchorHref(item.url, a.id))
+                        const href = anchorHref(item.url, a.id)
+                        if (heldByUnsavedChanges(href)) return
+                        router.push(href)
                         announceSettingsAnchor()
                       })
                     }}

@@ -32,7 +32,8 @@ const buSelectCols = `id, tenant_id, name, description, owner_name, owner_email,
 	asset_count, finding_count, avg_risk_score, critical_finding_count,
 	tags, created_at, updated_at`
 
-func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*businessunit.BusinessUnit, error) {
+// scanBU reads one row of buSelectCols, and the columns after them into extra.
+func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error, extra ...any) (*businessunit.BusinessUnit, error) {
 	var (
 		id, tenantID                        string
 		name, desc                          string
@@ -44,10 +45,10 @@ func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*business
 		tags                                pq.StringArray
 		createdAt, updatedAt                time.Time
 	)
-	err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
+	err := scanNullAsZero(scanFunc(scan), append([]any{&id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
 		&criticality, &riskTolerance, &parentID,
 		&assetCount, &findingCount, &avgRisk, &critCount,
-		&tags, &createdAt, &updatedAt)
+		&tags, &createdAt, &updatedAt}, extra...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -158,11 +159,9 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 		where += " AND " + cond
 		args = append(args, scopeArgs...)
 	}
+	// The page carries the total, so what the reader may see is worked out once.
 	var total int
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM business_units "+where, args...).Scan(&total); err != nil {
-		return pagination.Result[*businessunit.BusinessUnit]{}, fmt.Errorf("failed to count: %w", err)
-	}
-	query := "SELECT " + buSelectCols + " FROM business_units " + where +
+	query := "SELECT " + buSelectCols + ", COUNT(*) OVER () FROM business_units " + where +
 		" ORDER BY name" + fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, (page.Page-1)*page.PerPage)
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -171,7 +170,7 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	defer rows.Close()
 	items := make([]*businessunit.BusinessUnit, 0)
 	for rows.Next() {
-		bu, err := r.scanBU(rows.Scan)
+		bu, err := r.scanBU(rows.Scan, &total)
 		if err != nil {
 			return pagination.Result[*businessunit.BusinessUnit]{}, err
 		}
@@ -179,6 +178,12 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	}
 	if err := rows.Err(); err != nil {
 		return pagination.Result[*businessunit.BusinessUnit]{}, err
+	}
+	// A page past the last one has no row to carry the total.
+	if len(items) == 0 && page.Page > 1 {
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM business_units "+where, args...).Scan(&total); err != nil {
+			return pagination.Result[*businessunit.BusinessUnit]{}, fmt.Errorf("failed to count: %w", err)
+		}
 	}
 	return pagination.NewResult(items, int64(total), page), nil
 }
@@ -297,9 +302,12 @@ func (r *BusinessUnitRepository) RemoveAsset(ctx context.Context, tenantID, buID
 	return err
 }
 
+// ListAssetIDs returns every asset the unit reaches, each once: those added to
+// it and those of the asset groups linked to it. Who may change the unit is
+// decided on this list.
 func (r *BusinessUnitRepository) ListAssetIDs(ctx context.Context, tenantID, buID shared.ID) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx,
-		"SELECT asset_id FROM business_unit_assets WHERE tenant_id = $1 AND business_unit_id = $2",
+		"SELECT DISTINCT asset_id FROM business_unit_members WHERE tenant_id = $1 AND business_unit_id = $2",
 		tenantID.String(), buID.String())
 	if err != nil {
 		return nil, err

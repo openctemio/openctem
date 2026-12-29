@@ -97,6 +97,7 @@ type Service struct {
 	policy    OrgPolicy
 	log       *logger.Logger
 	stepUp    shared.RecentAuthGate
+	usesAI    func(ctx context.Context, tenantID, person shared.ID) (bool, error)
 	notifier  LooseningNotifier
 	defaults  func() tenant.AISettings
 	// providers builds the provider of an assistant answer (SetTenantProviders).
@@ -572,6 +573,8 @@ type TestResult struct {
 	Models []string
 	Model  string
 	Window string
+	// ListDenied: see llm.Checked.
+	ListDenied bool
 	// Format is the provider kind that answers at the address, when the chosen one
 	// does not; see llm.Checked.
 	Format string
@@ -720,7 +723,7 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	case err != nil:
 		return TestResult{Code: s.testCode(err, provider, baseURL), Models: got.Models, Format: got.Format}
 	case got.ChooseModel:
-		return TestResult{Code: TestChooseModel, Models: got.Models}
+		return TestResult{Code: TestChooseModel, Models: got.Models, ListDenied: got.ListDenied}
 	}
 	return TestResult{OK: true, Code: TestOK, JSONRefused: got.FormatRefused, NoUsage: got.UsageEstimated,
 		Models: got.Models, Model: got.Model, Window: got.Window}

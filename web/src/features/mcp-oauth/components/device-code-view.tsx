@@ -73,7 +73,7 @@ export function DeviceCodeView() {
               'Your organization does not let a terminal connect: AI assistants are off, or terminal sign-in with a code is. An administrator can turn them on.'
             )}{' '}
             <Link href="/settings/mcp" className="underline underline-offset-4">
-              {t('mcp.device.disabledLink', 'AI assistant settings')}
+              {t('mcp.device.disabledLink', 'Outside AI apps (MCP)')}
             </Link>
           </>
         )

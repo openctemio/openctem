@@ -32,7 +32,7 @@ export function ListCount({
   total,
   capped = false,
   loading = false,
-  failed = false,
+  failed,
   onRetry,
   label,
   className,
@@ -40,7 +40,8 @@ export function ListCount({
   total: number
   capped?: boolean
   loading?: boolean
-  failed?: boolean | 'said-below'
+  /** Required, so that no list shows a failed read as 0. */
+  failed: boolean | 'said-below'
   onRetry?: () => void
   /** "26 findings": read instead of the bare number. */
   label?: string

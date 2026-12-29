@@ -26,12 +26,18 @@ export interface McpConnection {
   expires_at: string
   /** May read all organization data while its person keeps a full-data role. */
   full_data?: boolean
+  /** Reads descriptions, places and evidence of findings now. */
+  finding_details?: boolean
   /** "device": a terminal signed in with a code; "code": through the browser. */
   flow?: 'code' | 'device'
+  /** The application asks its person before each comment. */
+  asks_first?: boolean
 }
 
 interface McpConnectionList {
   data: McpConnection[]
+  /** What the organization lets AI do with a comment; only in a person's own list. */
+  comments?: 'run' | 'ask' | 'never'
 }
 
 export interface McpScopeInfo {
@@ -54,6 +60,12 @@ export interface McpPolicy {
   device_flow_allowed: boolean
   /** Highest TLP of a pentest campaign sent to AI applications (default amber). */
   max_tlp: 'clear' | 'green' | 'amber' | 'amber_strict' | 'red'
+  /**
+   * Verified applications may read descriptions, places and evidence of
+   * findings when their person agrees. Changed only with setFindingDetails.
+   */
+  finding_details?: boolean
+  finding_details_since?: string
   platform_client_hosts: string[]
   available_scopes: McpScopeInfo[]
 }
@@ -115,10 +127,41 @@ export async function scopeMyConnection(id: string): Promise<void> {
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 
+/** Decides whether one of the person's own applications asks before each comment. */
+export async function setAskFirst(id: string, ask: boolean): Promise<void> {
+  const url = `${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/ask-first`
+  await (ask ? post<void>(url) : del<void>(url))
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
 /** Sets any connection of the organization back to its person's data scope. */
 export async function scopeOrgConnection(id: string): Promise<void> {
   await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/scoped`)
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Stops one of the person's own connections from reading details of findings. */
+export async function stopMyDetails(id: string): Promise<void> {
+  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/without-details`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** The same for any connection of the organization (owners and administrators). */
+export async function stopOrgDetails(id: string): Promise<void> {
+  await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/without-details`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Turns on or off that verified applications may read details of findings. */
+export async function setFindingDetails(on: boolean): Promise<McpPolicy> {
+  const url = `${MCP_POLICY_URL}/finding-details`
+  const saved = on ? await post<McpPolicy>(url) : await del<McpPolicy>(url)
+  await Promise.all([
+    globalMutate(MCP_POLICY_URL, saved, { revalidate: false }),
+    globalMutate(MY_CONNECTIONS_URL),
+    globalMutate(ORG_CONNECTIONS_URL),
+  ])
+  return saved
 }
 
 export function useMcpPolicy(enabled: boolean) {
@@ -128,12 +171,34 @@ export function useMcpPolicy(enabled: boolean) {
   )
 }
 
-/** Whether AI applications can connect at all: on or off, readable by every member. */
+/** Which ways to connect work: on or off, readable by every member. */
+export type McpStatus = Pick<
+  McpPolicy,
+  'enabled' | 'api_keys_allowed' | 'device_flow_allowed' | 'require_dpop'
+>
+
 export function useMcpStatus(enabled: boolean) {
   const { currentTenant } = useTenant()
-  return useSWR<{ enabled: boolean }>(
+  return useSWR<McpStatus>(
     currentTenant && enabled ? '/api/v1/mcp-access/status' : null,
-    (url: string) => get<{ enabled: boolean }>(url)
+    (url: string) => get<McpStatus>(url)
+  )
+}
+
+/** What an application the signed-in person connects would read. */
+export interface McpReach {
+  /** Assets of their teams and those they own; absent when not known. */
+  visible_assets?: number
+  /** Their role may allow all organization data when signing in. */
+  full_data: boolean
+}
+
+/** Read only when a person asks how to connect, not with the page. */
+export function useMyReach(enabled: boolean) {
+  const { currentTenant } = useTenant()
+  return useSWR<McpReach>(
+    currentTenant && enabled ? '/api/v1/mcp-access/my-reach' : null,
+    (url: string) => get<McpReach>(url)
   )
 }
 

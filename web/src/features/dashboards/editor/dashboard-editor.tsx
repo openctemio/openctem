@@ -48,12 +48,19 @@ import { ActionMenu } from '@/components/ui/action-menu'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { cn } from '@/lib/utils'
-import type { Dashboard, DashboardKind, DashboardWidget } from '../api/dashboards.types'
+import { LeaveGuard } from '@/features/shared/components/forms'
+import type {
+  Dashboard,
+  DashboardKind,
+  DashboardWidget,
+  UpdateDashboardInput,
+} from '../api/dashboards.types'
 import { updateDashboard, updateOrgDashboard } from '../api/use-dashboards-api'
 import type { DashboardData, WidgetValue } from '../api/widget-data'
 import type { CatalogMetric, WidgetSpec } from '../api/widget-spec'
 import { legacyTileTitle, specOf } from '../api/widget-adapter'
 import { rowsOnView } from '../components/dashboard-view'
+import { SaveConflictDialog, saveConflictOf, type SaveConflict } from '../components/save-conflict'
 import { WidgetView } from '../components/widget-view'
 import {
   colSpanFor,
@@ -81,7 +88,8 @@ type Action = { type: 'set'; layout: EditorWidget[] } | { type: 'undo' } | { typ
 function reducer(h: History<EditorWidget[]>, a: Action): History<EditorWidget[]> {
   switch (a.type) {
     case 'set':
-      return push(h, a.layout)
+      // A step that changes nothing (Left on the first widget) is no step.
+      return sameLayout(a.layout, h.present) ? h : push(h, a.layout)
     case 'undo':
       return undo(h)
     case 'redo':
@@ -111,15 +119,31 @@ function strip(layout: EditorWidget[]): DashboardWidget[] {
   return layout.map(({ uid: _uid, ...w }, i) => ({ ...w, x: 0, y: i }))
 }
 
+function sameLayout(a: EditorWidget[], b: EditorWidget[]): boolean {
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b))
+}
+
 export interface DashboardEditorProps {
   dashboard: Dashboard
   kind: DashboardKind
   data?: DashboardData
-  onExit: (saved: boolean) => void
+  /** `copy`: the person's version was stored as this new dashboard instead. */
+  onExit: (saved: boolean, copy?: Dashboard) => void
+  /** Whether leaving now would lose changes (for ways out that are not links). */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
-export function DashboardEditor({ dashboard, kind, data, onExit }: DashboardEditorProps) {
+export function DashboardEditor({
+  dashboard: opened,
+  kind,
+  data,
+  onExit,
+  onDirtyChange,
+}: DashboardEditorProps) {
   const { t } = useTranslation()
+  // The version this session started from. The page's own copy moves on when
+  // the list is read again; a save must not pass for one made from that.
+  const [dashboard] = useState(opened)
   const cols = normalizeColumns(dashboard.columns)
 
   // Each stored widget keeps its stored figures through moves. Computed once
@@ -145,23 +169,17 @@ export function DashboardEditor({ dashboard, kind, data, onExit }: DashboardEdit
   const [focusUid, setFocusUid] = useState<string | null>(null)
   const cardRefs = useRef(new Map<string, HTMLDivElement>())
 
-  const dirty = history.past.length > 0
+  const dirty = !sameLayout(layout, initial.layout)
   const historyRef = useRef(history)
   useEffect(() => {
     historyRef.current = history
   }, [history])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
-  // Leaving the page with unsaved changes asks the browser to confirm.
-  useEffect(() => {
-    if (!dirty) return
-    const guard = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', guard)
-    return () => window.removeEventListener('beforeunload', guard)
-  }, [dirty])
+  const [conflict, setConflict] = useState<SaveConflict | null>(null)
+
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
+
   const set = useCallback((next: DashboardWidget[], message?: string) => {
     dispatch({ type: 'set', layout: withUids(next) })
     if (message) setAnnouncement(message)
@@ -342,21 +360,24 @@ export function DashboardEditor({ dashboard, kind, data, onExit }: DashboardEdit
     setEditing(null)
   }
 
+  const mine = (): UpdateDashboardInput => ({
+    name: dashboard.name,
+    description: dashboard.description,
+    columns: dashboard.columns,
+    layout: strip(layout),
+  })
   const save = async () => {
     setSaving(true)
     try {
-      const input = {
-        name: dashboard.name,
-        description: dashboard.description,
-        columns: dashboard.columns,
-        layout: strip(layout),
-      }
+      const input = { ...mine(), expected_revision: dashboard.revision }
       if (kind === 'organization') await updateOrgDashboard(dashboard.id, input)
       else await updateDashboard(dashboard.id, input)
       toast.success(t('dashboards.editor.saved', 'Dashboard saved'))
       onExit(true)
     } catch (e) {
-      toast.error(getErrorMessage(e))
+      const why = saveConflictOf(e)
+      if (why) setConflict(why)
+      else toast.error(getErrorMessage(e))
     } finally {
       setSaving(false)
     }
@@ -501,6 +522,14 @@ export function DashboardEditor({ dashboard, kind, data, onExit }: DashboardEdit
           setConfirmDiscard(false)
           onExit(false)
         }}
+      />
+      <LeaveGuard dirty={dirty} />
+      <SaveConflictDialog
+        conflict={conflict}
+        onClose={() => setConflict(null)}
+        mine={mine}
+        onReload={() => onExit(true)}
+        onCopied={(copy) => onExit(true, copy)}
       />
       <WidgetConfigPanel
         spec={editing?.spec ?? null}

@@ -102,7 +102,8 @@ most, and stays out of the way for everything else.
 **What counts as security-sensitive.** A pull request that changes a file
 matched by [`.github/security-paths.yml`](../../../.github/security-paths.yml):
 authentication, sessions and authorization gates (middleware, auth routes and
-handlers, the permission model), tenant isolation and data scope (and the
+handlers, the permission model), organization sign-in (SSO, SAML, SCIM,
+linked accounts, proved domains and the web callbacks), tenant isolation and data scope (and the
 `tenantsql`/`getbyid`/`routeperm` guards), encryption, keys and signatures, the
 sensor protocol (transports, mTLS, ALPN routing in the gateway, pairing), the
 scope gate, web session/CSRF/proxy/header code, upload and download handlers,
@@ -1464,6 +1465,11 @@ the job (`.github/scripts/check_test_skips.py`) unless
 A test whose precondition is missing calls `testneed.Skipf` (or
 `testdb.Skipf` for PostgreSQL and Redis): it skips on your machine and fails
 in CI. See `server/docs/specs/skipped-tests.md`.
+The e2e suite has the same rule: each Web E2E job checks its own results with
+`web/e2e/ci/check-skips.mjs` and fails on a skipped test that
+`web/e2e/ci/skips.txt` does not name with an owner and a reason, and on a
+missing or empty result file. A listed test that ran is a warning: remove its
+line.
 
 **API shard balance.** The full runs record each package's run time
 (`go-durations-*` artifacts merged into `go-durations`, kept 14 days). The next

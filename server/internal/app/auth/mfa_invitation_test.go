@@ -283,7 +283,7 @@ func TestSessionMFAChallenge(t *testing.T) {
 	t.Run("a session from an organization's own IdP is refused and no challenge is issued", func(t *testing.T) {
 		s, mr, rt := challengeFixture(t, true, nil)
 		s.sessionRepo.(*mfaInvSessionRepo).sess.SetIDPTenant(shared.NewID())
-		if _, err := s.SessionMFAChallenge(context.Background(), rt, "", ""); !errors.Is(err, ErrMFAFederatedSession) {
+		if _, err := s.SessionMFAChallenge(context.Background(), rt, "", ""); !errors.Is(err, ErrMFANoOwnSignIn) {
 			t.Fatalf("err = %v", err)
 		}
 		if len(mr.challenges) != 0 {

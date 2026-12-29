@@ -210,4 +210,57 @@ test.describe('Finding detail section headings', { tag: ['@findings'] }, () => {
       }
     })
   }
+
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the line under the status keeps its distance at ${size.width}px`, async ({ page }) => {
+      const f = (await listFindings(page)).find((x) => !TARGET_SOURCES.has(x.source))
+      test.skip(!f, 'Needs a scanner finding')
+      const own = `/api/v1/findings/${f!.id}`
+      const deadline = new Date(Date.now() + 14 * 86_400_000).toISOString()
+      const fields = { status: 'new', turn: 'check', sla_deadline: deadline }
+      await page.route(new RegExp(`${own}(/view)?(\\?.*)?$`), async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const response = await route.fetch()
+        const body = (await response.json()) as { parts?: Record<string, { body?: object }> }
+        const part = body.parts?.[own]
+        if (part) part.body = { ...part.body, ...fields }
+        return route.fulfill({ response, json: body.parts ? body : { ...body, ...fields } })
+      })
+      await page.setViewportSize(size)
+      await page.goto(`/findings/${f!.id}`)
+      const list = page.getByRole('group', { name: 'Properties' }).filter({ visible: true }).first()
+      await expect(list.locator('[data-slot=finding-turn]')).toBeVisible({ timeout: 30_000 })
+
+      // From the last line of words of a row to what comes below it.
+      const gaps = await list.evaluate((el, phone) => {
+        const row = (label: string) =>
+          [...el.querySelectorAll('[data-slot=property-row]')].find(
+            (r) => r.querySelector('dt')?.textContent === label
+          )!
+        const lastLine = (r: Element) => {
+          const range = document.createRange()
+          range.selectNodeContents(r.querySelector('dd')!)
+          return Math.max(
+            ...[...range.getClientRects()].filter((c) => c.height > 0).map((c) => c.bottom)
+          )
+        }
+        const status = row('Status')
+        const sla = row('SLA due')
+        const severity = row('Severity').querySelector('dd button')!
+        const rule = phone ? sla : sla.closest('[data-slot=property-group]')!
+        return {
+          status:
+            (phone ? status : severity).getBoundingClientRect()[phone ? 'bottom' : 'top'] -
+            lastLine(status),
+          sla: rule.getBoundingClientRect().bottom - lastLine(sla),
+        }
+      }, size.width < 768)
+      expect(Math.abs(gaps.status - gaps.sla), JSON.stringify(gaps)).toBeLessThanOrEqual(1.5)
+      expect(gaps.status, 'the line has air below it').toBeGreaterThanOrEqual(6)
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    })
+  }
 })

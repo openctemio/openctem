@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
@@ -21,10 +22,12 @@ import (
 	threatalertapp "github.com/openctemio/openctem/server/internal/app/threatalert"
 	"github.com/openctemio/openctem/server/internal/app/threatresponse"
 
+	refusedsigninapp "github.com/openctemio/openctem/server/internal/app/refusedsignin"
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 
@@ -39,6 +42,7 @@ import (
 	webevidenceapp "github.com/openctemio/openctem/server/internal/app/webevidence"
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
@@ -66,6 +70,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
 	"github.com/openctemio/openctem/server/internal/app/ticketbridge"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeedsources"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 
 	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
@@ -148,6 +153,7 @@ import (
 	scanzoneapp "github.com/openctemio/openctem/server/internal/app/scanzone"
 	"github.com/openctemio/openctem/server/internal/app/scim"
 	"github.com/openctemio/openctem/server/internal/app/scopenames"
+	"github.com/openctemio/openctem/server/internal/app/scopereach"
 	signupapp "github.com/openctemio/openctem/server/internal/app/signup"
 	"github.com/openctemio/openctem/server/internal/app/sla"
 	"github.com/openctemio/openctem/server/internal/app/storagequota"
@@ -756,6 +762,9 @@ type Services struct {
 	// writes and on indirect lists (asset groups, attack surface, exposures,
 	// dashboards, notifications, WebSocket finding channels).
 	DataScope *datascope.Enforcer
+	// AIAgentWork is the work people give to the AI agents they connected; set
+	// with the handlers (it needs the MCP authorization server).
+	AIAgentWork *aiagentworkapp.Service
 
 	// Assets
 	Asset                  *asset.AssetService
@@ -873,7 +882,9 @@ type Services struct {
 	// SensorGrant manages per-sensor grants (RFC-052 §5).
 	SensorGrant *sensorgrant.Service
 	ScanZone    *scanzoneapp.Service
-	ProxyPool   *proxypoolapp.Service
+	// ScopeReach is the sensor of a private range in scope.
+	ScopeReach *scopereach.Service
+	ProxyPool  *proxypoolapp.Service
 	// ToolSource holds the organization keys of third-party tool sources.
 	ToolSource *toolsourceapp.Service
 	// TaskSecrets lists a claimed job's secret refs and answers the sealed
@@ -944,6 +955,8 @@ type Services struct {
 	// Workflows
 	Workflow           *automation.WorkflowService
 	WorkflowDispatcher *automation.WorkflowEventDispatcher
+	// MoveFollowers says what follows the move of a finding.
+	MoveFollowers *moveFollowers
 
 	// AssetDiscoveryNotifier turns newly discovered internet-facing assets into
 	// throttled tenant notifications (in-app + new_asset outbox event).
@@ -1079,6 +1092,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AIAccess is the list of who can use AI.
+	AIAccess *aiaccess.Service
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
 	WorkflowExecutor  *automation.WorkflowExecutor
@@ -1160,6 +1175,9 @@ type Services struct {
 	// PlatformEmail is the platform's SMTP settings, set in the admin console
 	// (RFC-079); its Sender backs Email.
 	PlatformEmail *platformemail.Service
+	// AlertDestinations sends to the platform administrators and knows whether
+	// the messages arrive.
+	AlertDestinations *platformalert.Destinations
 	// Settings moved from the environment into the console (RFC-079): the
 	// CAPTCHA keys, the one-time deployment region, the default storage
 	// quota, the alert webhook and the platform AI provider. SettingRecorder
@@ -1228,6 +1246,9 @@ type Services struct {
 	Assistant *assistantapp.Service
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
+	// RefusedSignIns is what an administrator reads about an address that
+	// cannot sign in.
+	RefusedSignIns *refusedsigninapp.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
 	// GrantProvider answers for grants; nil unless an extension of the
@@ -1867,6 +1888,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CredentialSecrets = credential.NewSecretProtector(s.Encryptor, []byte(cfg.Encryption.Key))
 	s.CredentialImport.SetSecretProtector(s.CredentialSecrets)
 	s.Exposure.SetSecretProtector(s.CredentialSecrets)
+	if deps.DB != nil {
+		s.LeakedSecretPolicy.SetFieldStore(postgres.NewLeakedClearFields(deps.DB, s.CredentialSecrets))
+	}
 	// Whether a secret value is kept at all: the organization's choice, else
 	// the platform default. Without the console settings store nothing is
 	// kept (fail closed).
@@ -1936,7 +1960,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// the underlying chains are cached per tenant by the surface service.
 	var reachOracle *reachabilityOracle
 	if s.AttackSurface != nil {
-		reachOracle = newReachabilityOracle(s.AttackSurface, time.Minute)
+		reachOracle = newReachabilityOracle(s.AttackSurface, time.Minute, log)
 		s.PriorityClassification.SetReachabilityOracle(reachOracle)
 	}
 
@@ -2002,6 +2026,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// bulk-action safety rail. Defaults: 500 rows/request,
 	// 10k rows/tenant/hour. Attached to bulk finding handlers below.
 	s.BulkGuard = finding.NewBulkGuard(finding.BulkGuardConfig{})
+	s.Vulnerability.SetBulkGuard(s.BulkGuard)
 
 	// Initialize Pentest service
 	s.Pentest = compliance.NewPentestService(
@@ -2301,6 +2326,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		llmFactory.SetPlaces(places)
 		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
+		s.AIAccess = aiaccess.NewService(postgres.NewAIAccessRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+		s.AIAccess.SetWork(s.aiQueue)
 		llmFactory.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
@@ -2332,6 +2359,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		s.TenantAI.SetAIUsers(func(ctx context.Context, tenantID, person shared.ID) (bool, error) {
+			l, err := s.AIAccess.LevelOf(ctx, tenantID, person)
+			return l.Covers(aiaccessdom.Use), err
+		})
 		s.AssistantConversations = assistantapp.NewConversationService(repos.AIAssistant, s.Audit, log)
 		if s.Tenant != nil {
 			s.TenantAI.SetLooseningNotifier(s.Tenant)
@@ -2399,7 +2430,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			log.Error("assistant: product help unavailable", "error", helpErr)
 		}
 		s.Assistant = assistantapp.NewService(assistantapp.Deps{
-			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Providers: s.TenantAI, Maskers: s.AIMasking,
+			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Access: s.AIAccess, Providers: s.TenantAI, Maskers: s.AIMasking,
 			Budget: budgetSvc, Runs: assistantRuns, Help: help, Product: brand.Name(), Audit: s.Audit, Log: log,
 		})
 		// Per-use-case settings: off refuses, suggest never applies, the data
@@ -3380,6 +3411,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.Scan.SetProgramRules(s.BountyProgram) // RFC-065 §12
 	}
 	s.ScanZone = scanzoneapp.NewService(repos.ScanZone, s.Audit, log)
+	s.ScanZone.SetReacher(repos.ScanZone)
+	s.ScopeReach = scopereach.NewService(s.ScanZone, postgres.NewScopeSensorChoiceRepository(&postgres.DB{DB: deps.DB}),
+		workrights.New(s.DataScope, repos.Tenant, workflowPermissionReader{roles: repos.Role}, middleware.BindWorkRights), log)
 	if s.ScanWindowResolver != nil {
 		s.ScanWindow = scanwindowapp.NewService(repos.ScanWindowPolicy, repos.ScanWindowPolicy, repos.ScanWindowOverride, s.ScanWindowResolver, log)
 		s.ScanWindow.SetTagRulesInvalidator(s.TagGovernor)
@@ -3525,7 +3559,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		workflowPrincipalContext,
 	)
 
-	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, access: s.AIAccess, findings: repos.Finding}
 	s.AIRequesterRights = requesterRights
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
@@ -3534,6 +3568,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
 		s.AIChecks.SetGroups(checks)
@@ -3636,6 +3671,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
+	s.MoveFollowers = &moveFollowers{tickets: repos.TicketingSyncSettings, automations: s.WorkflowDispatcher,
+		tasksOff: func(ctx context.Context, tenantID shared.ID) bool {
+			return s.Module != nil && s.Module.TenantDisabledModules(ctx, tenantID.String())[moduledom.ModuleRemediation]
+		}}
+	s.FindingActions.SetMoveFollowers(s.MoveFollowers)
 	// A finding held until it reaches its tracker policy's create-from status
 	// gets its issue right after the status change, not at the next release
 	// job run.
@@ -4097,6 +4137,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// auto-resolve when the page drops it. Dispatch is wired with the workers.
 	s.PageMonitor = pagemonapp.NewService(repos.PageMonitor, s.DataScope, log.With("service", "page-monitoring"))
 	s.PageMonitor.SetAlerts(easmExposures, repos.EASMDNS)
+	// The detection rules read each fetched page and script while it is raw.
+	s.PageMonitor.SetContentScanner(s.DetectionRules)
 	s.Ingest.SetWebContentRecorder(s.PageMonitor)
 
 	// A successful scan run fires the `scan_completed` workflow trigger.

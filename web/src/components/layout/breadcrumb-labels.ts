@@ -80,7 +80,7 @@ const PATH_LABELS: Record<string, Named> = {
     key: 'scans.ci.callback.title',
   },
   '/settings/scanning/content': {
-    label: 'Scanner content',
+    label: 'Content freshness',
     key: 'sensors.contentPolicy.page.title',
   },
   '/control-testing': { label: 'Control testing', key: 'validation.controlTesting.title' },

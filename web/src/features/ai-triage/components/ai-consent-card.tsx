@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
+import { ErrorState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
 
@@ -20,6 +21,7 @@ interface AIConsentCardProps {
   settings?: AISettings
   isLoading: boolean
   error?: unknown
+  onRetry?: () => void
   canEdit: boolean
   onSaved: (next: AISettings) => Promise<void>
 }
@@ -35,6 +37,7 @@ export function AIConsentCard({
   settings,
   isLoading,
   error,
+  onRetry,
   canEdit,
   onSaved,
 }: AIConsentCardProps) {
@@ -86,8 +89,12 @@ export function AIConsentCard({
       <CardContent className="space-y-4">
         {isLoading ? (
           <Skeleton className="h-6 w-1/2" />
-        ) : error ? (
-          <p className="text-sm text-destructive">{getErrorMessage(error)}</p>
+        ) : error && !settings ? (
+          <ErrorState
+            title={t('settings.ai.triageTitle', 'AI triage')}
+            error={error}
+            onRetry={onRetry}
+          />
         ) : (
           <div className="flex items-start gap-3">
             <Switch
@@ -127,7 +134,7 @@ export function AIConsentCard({
             <p>
               {t(
                 'settings.ai.dataPolicy',
-                'Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > AI assistants (MCP), Policy), or with AI turned off by its lead, is never sent.'
+                'Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > Outside AI apps (MCP), Policy), or with AI turned off by its lead, is never sent.'
               )}
             </p>
           </CollapsibleContent>

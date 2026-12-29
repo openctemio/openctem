@@ -346,7 +346,8 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/oauth/requests/{id}/allow-publisher` | owner or administrator (`RequireAdmin`) **and** `settings:write` + a recent sign-in; adds the publisher host of that consent request to the caller's organization policy; audited |
 | `GET /api/v1/organization/security-overview` | owner or admin with `settings:read`; the organization comes from the credential; counts and statuses only, no personal data ([security-overview.md](security-overview.md)) |
 | `GET /api/v1/audit-logs/export` | `audit:read` and the list's full-data rule; filters as the list; at most 50,000 rows, one export at a time per person, heavy-read cap; audited `audit_log.exported` |
-| `GET /api/v1/mcp-access/status` | any member; whether AI applications can connect to the organization, on or off, nothing else of the policy |
+| `GET /api/v1/mcp-access/my-reach` | any member; how many assets a connection of theirs would read and whether their own role may allow all organization data; no other person and no organization total |
+| `GET /api/v1/mcp-access/status` | any member; which ways to connect work (at all, API keys, a typed code, DPoP required), on or off, nothing else of the policy |
 | `GET /api/v1/mcp-access/skills` | any member; the skills for AI applications built into the server, the same for every organization |
 | `GET`/`PUT /api/v1/mcp-access/settings` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
 | `GET /api/v1/mcp-access/requests` | `settings:read` (the organization's waiting requests; requester name, no e-mail or IP) |
@@ -354,7 +355,12 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/mcp-access/requests/{id}/deny` | owner or administrator **and** `settings:write` (tightens nothing, no step-up); 404 across organizations; audited |
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
 | `GET`/`DELETE /api/v1/mcp-access/connections` | owner or administrator (`RequireAdmin`) |
-| `GET`/`DELETE /api/v1/mcp-access/my-connections` | any member, own connections only |
+| `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
+| `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
+| `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
+| `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
+| `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
+| `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
 
 #### Components (`/api/v1/components`)
 
@@ -1985,7 +1991,7 @@ only when it touches their scope:
 | Container | Visible to a restricted caller when |
 |---|---|
 | Asset group | one of its live members is in their scope, or an active `asset_group_match` scope rule of an active team they are a current member of names it (an empty group named by the rule stays visible to that team) |
-| Business unit | the unit, or a unit below it in the hierarchy, holds a live asset in their scope; the ancestors of a visible unit are visible, so the tree stays connected |
+| Business unit | the unit, or a unit below it in the hierarchy, holds a live asset in their scope, added to it or through an asset group linked to it; the ancestors of a visible unit are visible, so the tree stays connected |
 | Business service | it links a live asset in their scope |
 
 Anything else is absent from the list, search and stats, the totals count only
@@ -1995,7 +2001,15 @@ write answers 404 the same way, except on a container with no asset at all (one
 the caller just created; for a business unit also no unit below it, since a
 unit's criticality reaches the assets of the units below), which stays
 writable so it can be filled; a business
-unit cannot be placed under a parent the caller cannot see. The owner email of
+unit cannot be placed under a parent the caller cannot see. The business unit
+typed on an asset group links the group only to a unit the caller already sees:
+the link makes the group's assets members of the unit and so shows it, and
+without this rule typing a name would open any unit. A hidden name gives what
+an unknown one gives, the text without a link; an edit that leaves the text
+alone keeps the link. For the same reason the members and the rule of a group
+linked to a unit the caller cannot see are not theirs to change (403, on every
+way of adding assets: by id, a pasted list, a filter or a rule). A caller
+fills an empty unit when they see the units above it. The owner email of
 a group, unit or service is shown only to an owner, administrator or full-data
 reader; a restricted caller's edit keeps the stored value. The predicates live
 in `pkg/filterspec/visibility.go` and are applied in SQL. A member with no
@@ -3032,6 +3046,41 @@ existing members, invitations and defaults do not change.
 
 `TestFixerRoles_AreBounded` pins both permission lists.
 
+## Who can use AI
+
+`internal/app/aiaccess`, spec `docs/specs/ai-access-list.md`. One list for each
+organization says who can use AI. Nobody stands on it until an owner or
+administrator adds them, and **owners and administrators are no exception**: the
+gate reads the role a person holds, never the permission check they pass.
+
+- Two roles of the organization, marked by `roles.ai_level`: `use` (ask, large work,
+  chat, an own AI application) and `work` (also, the AI takes what is assigned to
+  the person). A person or a group holds them (`user_roles`,
+  `group_role_bindings`); the highest of several ways counts. They carry no
+  permission, are no membership by themselves, and are never held by a service
+  account.
+- The gate is `requireAI(aiaccess.Use)` beside the permission checks of every route
+  that makes the AI work, and at the end of the chain of `/api/v1/mcp`. It fails
+  closed: an unreadable list is a 500, no role is `403 AI_ACCESS_REQUIRED`. An API key
+  and a connected application count by the person they belong to, the key of a
+  service account by the person accountable for it (`service_owner_id`), as long as
+  they are an active member with an AI role; that adds no permission and no data.
+  `TestAIAccess_EveryRouteIsDecided` fails when a new route under the AI's paths is
+  not decided. The assistant asks again while an answer is written.
+- Work in the background asks before each run: `aitriage.RequesterRights.UsesAI`,
+  `Holds` for a large check. It is held, not dropped.
+- The roles stand in no role list and are refused by every route that changes roles.
+  Adding a person to a group that holds one, or switching such a group on, needs an
+  owner or administrator with a recent sign-in, like the list itself.
+- The role gives no right on data. Both are asked: the list, and what the person may
+  open and do.
+
+| Route | Who |
+|---|---|
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | owner or administrator, `settings:read` and `members:read` |
+| `PATCH /organization/settings/ai/access` | owner or administrator, `settings:write` and `members:read`, step-up |
+| `GET /me/ai-access` | every member, about themselves |
+
 ## Role templates
 
 The built-in roles (`permission.SystemRoles`) are deliberately few: **owner,
@@ -3132,6 +3181,7 @@ from a custom role to deny that one action.
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
 | `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
+| `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

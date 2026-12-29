@@ -14,6 +14,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
+import { ErrorState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -24,28 +25,10 @@ import {
   type AIMaskingPolicy,
   type AIMaskingUpdate,
 } from '../api/use-ai-masking'
+import { MASKED_KINDS, maskedKindName } from '../lib/setting-words'
 import { AIMaskingPreviewPanel } from './ai-masking-preview'
 import { AIEvidence } from './ai-evidence'
 import { AIRealData } from './ai-real-data'
-
-type T = ReturnType<typeof useTranslation>['t']
-
-const CLASS_FALLBACK: Record<string, { title: string; desc: string }> = {
-  hosts: { title: 'Host names and domains', desc: 'api.example.com becomes api.DOMAIN_x' },
-  ips: {
-    title: 'IP addresses and networks',
-    desc: 'Keeps whether an address is public or private',
-  },
-  emails: { title: 'E-mail addresses', desc: 'Every e-mail address in the text' },
-  users: { title: 'User names', desc: 'The people on the finding and its asset' },
-  url_params: { title: 'URL ids and parameters', desc: 'Keeps the path shape and query keys' },
-  orgs: { title: 'Organization names', desc: 'Your organization’s name and the terms below' },
-  tickets: { title: 'Ticket ids', desc: 'PROJ-123 style ids; CVE and CWE ids stay readable' },
-}
-
-function className(t: T, c: string): string {
-  return t(`settings.ai.masking.class.${c}`, CLASS_FALLBACK[c]?.title ?? c)
-}
 
 export interface Draft {
   masked: Record<string, boolean>
@@ -91,7 +74,7 @@ export function masksLess(saved: AIMaskingPolicy, d: Draft): boolean {
  */
 export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation()
-  const { data, mutate } = useAIMasking(true)
+  const { data, error, mutate } = useAIMasking(true)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [term, setTerm] = useState('')
   const [saving, setSaving] = useState(false)
@@ -106,6 +89,14 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
     return JSON.stringify(bodyOf(draft)) !== JSON.stringify(bodyOf(draftOf(data)))
   }, [data, draft])
 
+  if (error && !data)
+    return (
+      <ErrorState
+        title={t('settings.ai.masking.title', 'Data masking')}
+        error={error}
+        onRetry={() => void mutate()}
+      />
+    )
   if (!data || !draft) return null
 
   const trimmed = term.trim()
@@ -230,13 +221,10 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
                     aria-describedby={`${id}-desc`}
                   />
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <Label htmlFor={id}>{className(t, c.class)}</Label>
-                    {CLASS_FALLBACK[c.class] && (
+                    <Label htmlFor={id}>{maskedKindName(t, c.class)}</Label>
+                    {MASKED_KINDS[c.class] && (
                       <p id={`${id}-desc`} className="text-sm text-muted-foreground">
-                        {t(
-                          `settings.ai.masking.classDesc.${c.class}`,
-                          CLASS_FALLBACK[c.class].desc
-                        )}
+                        {t(`settings.ai.masking.classDesc.${c.class}`, MASKED_KINDS[c.class].desc)}
                       </p>
                     )}
                   </div>

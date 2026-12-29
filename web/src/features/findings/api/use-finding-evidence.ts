@@ -31,6 +31,9 @@ export interface FindingEvidenceNote {
   description: string
   type?: string
   url?: string
+  /** Set on a "file" record. */
+  filename?: string
+  content_type?: string
   created_at: string
   uploaded_by?: string
   /** Display name (or email) of the uploader; may be empty. Prefer over `uploaded_by`. */
@@ -71,6 +74,16 @@ export interface UpdateFindingRemediationInput {
   alternative_fixes?: string[]
   verification_method?: string
   success_criteria?: string
+}
+
+/**
+ * The route also answers with a record per uploaded file. Where the files are
+ * listed themselves, those are left out; a note that could not be read stays.
+ */
+export function isUploadedFileRecord(record: FindingEvidenceNote): boolean {
+  const storedNote =
+    record.content_type === 'application/json' && !!record.filename?.startsWith('evidence-note-')
+  return record.kind === 'file' && !storedNote
 }
 
 // ============================================

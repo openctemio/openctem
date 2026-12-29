@@ -26,6 +26,7 @@ import { ChangePasswordGate } from './change-password-gate'
 import { FactorEnrollmentGate } from './factor-enrollment-gate'
 import { VersionCheckBanner } from './version-check-banner'
 import { FeedFreshnessBanner, FeedFreshnessMark } from './feed-freshness-banner'
+import { AlertsUnreachedBanner, AlertsUnreachedMark } from './alerts-unreached-banner'
 import { ElevationRequestContext } from './elevation-request'
 import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 import { adminLogout, useAdminSession } from '../api/use-admin-session'
@@ -192,6 +193,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                 />
                 <div className={HEADER_ACTIONS_GROUP} data-slot="header-actions">
                   <FeedFreshnessMark />
+                  <AlertsUnreachedMark />
                   <FullscreenToggle />
                   <ThemeSwitch />
                   {/* Read-only or elevated, always in view, one line high. */}
@@ -233,6 +235,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                 )}
                 <VersionCheckBanner />
                 <FeedFreshnessBanner />
+                <AlertsUnreachedBanner />
                 {children}
               </div>
               <AdminStepUpPrompt />

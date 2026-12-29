@@ -16,6 +16,7 @@ import (
 
 	accessrequestapp "github.com/openctemio/openctem/server/internal/app/accessrequest"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
@@ -370,12 +371,13 @@ func run() int {
 		log.Error("failed to initialize email services", "error", err)
 		return 1
 	}
+	services.initAlertDestinations(cfg, repos, log)
 	// Console setting changes are told to every administrator (e-mail and
 	// the alert webhook).
-	services.SettingRecorder.SetNotifier(newAdminNotifier(cfg, repos, services, log))
+	services.SettingRecorder.SetNotifier(adminNotifier(services))
 	// A first-party tool reporting a type its descriptor does not declare is
 	// told to the platform administrators, once per tool, type and version a day.
-	if n := newAdminNotifier(cfg, repos, services, log); n != nil && services.Ingest != nil {
+	if n := adminNotifier(services); n != nil && services.Ingest != nil {
 		services.Ingest.SetMismatchNotifier(n)
 	}
 
@@ -503,7 +505,8 @@ func run() int {
 		services.AccessRequest.SetUserLookup(repos.User)
 		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
-	wireSignupEvents(services, repos, redisClient, cfg, log)
+	wireSignupEvents(services, repos, redisClient, log)
+	wireRefusedSignIns(services, db, cfg, log)
 
 	// ==========================================================================
 	// Handlers
@@ -708,6 +711,9 @@ func run() int {
 				log.Info("leaked credential fingerprints keyed per organization",
 					"rekeyed", rep.Rekeyed, "unrecomputable", rep.Unrecomputable)
 			}
+			logLeakedClearFields(ctx, func(ctx context.Context) (leakedsecretpolicy.ClearFields, error) {
+				return postgres.CountLeakedClearFields(ctx, db.DB)
+			}, leakedClearFieldsCountLimit, log)
 		}()
 
 		// Request/responses recorded before they went through the evidence
@@ -848,6 +854,7 @@ func run() int {
 	// Nothing sends results any more: let their audit events and totals reach the
 	// database, which closes when this function returns.
 	services.Ingest.StopBackground(shutdownCtx)
+	services.RefusedSignIns.Flush(shutdownCtx)
 	if err != nil {
 		log.Error("shutdown error", "error", err)
 		return 1

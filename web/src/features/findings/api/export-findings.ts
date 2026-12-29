@@ -104,6 +104,7 @@ export const FINDINGS_EXPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
   created_at: 'Created',
   updated_at: 'Updated',
   via: 'AI agents',
+  turn: 'Whose turn',
 }
 
 /** One CSV cell: quoted when it holds a comma, a quote or a line break. */
@@ -183,7 +184,15 @@ export async function downloadFindingsExport(
   return { filename, maxRows: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : undefined }
 }
 
-/** True when the list holds more findings than the export could carry. */
-export function exportTruncated(listTotal: number | undefined, maxRows: number | undefined) {
-  return typeof listTotal === 'number' && typeof maxRows === 'number' && listTotal > maxRows
+/**
+ * True when the list holds more findings than the export could carry.
+ * `listCapped`: the list counted only up to `listTotal` and more match.
+ */
+export function exportTruncated(
+  listTotal: number | undefined,
+  maxRows: number | undefined,
+  listCapped = false
+) {
+  if (typeof listTotal !== 'number' || typeof maxRows !== 'number') return false
+  return listCapped ? listTotal >= maxRows : listTotal > maxRows
 }

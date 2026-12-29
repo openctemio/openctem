@@ -224,7 +224,7 @@ func (r *FindingActivityRepository) ListByFinding(
 	}
 
 	// Always order by created_at DESC (newest first)
-	baseQuery += " ORDER BY fa.created_at DESC"
+	baseQuery += " ORDER BY fa.created_at DESC, fa.id DESC"
 
 	// Security: Enforce maximum limit to prevent DoS
 	limit := page.Limit()
@@ -260,6 +260,9 @@ func (r *FindingActivityRepository) ListByFinding(
 		return pagination.Result[*vulnerability.FindingActivity]{}, fmt.Errorf("failed to iterate activities: %w", err)
 	}
 
+	if err := r.nameAsThen(ctx, activities); err != nil {
+		return pagination.Result[*vulnerability.FindingActivity]{}, err
+	}
 	return pagination.NewResult(activities, total, page), nil
 }
 
@@ -305,7 +308,7 @@ func (r *FindingActivityRepository) ListByTenant(
 	}
 
 	// Always order by created_at DESC (newest first)
-	baseQuery += " ORDER BY fa.created_at DESC"
+	baseQuery += " ORDER BY fa.created_at DESC, fa.id DESC"
 
 	// Security: Enforce maximum limit to prevent DoS
 	limit := page.Limit()
@@ -341,7 +344,31 @@ func (r *FindingActivityRepository) ListByTenant(
 		return pagination.Result[*vulnerability.FindingActivity]{}, fmt.Errorf("failed to iterate activities: %w", err)
 	}
 
+	if err := r.nameAsThen(ctx, activities); err != nil {
+		return pagination.Result[*vulnerability.FindingActivity]{}, err
+	}
 	return pagination.NewResult(activities, total, page), nil
+}
+
+// nameAsThen gives each entry of a page the name its actor had when it was
+// written, with one lookup for the page.
+func (r *FindingActivityRepository) nameAsThen(ctx context.Context, page []*vulnerability.FindingActivity) error {
+	people := make([]shared.ID, 0, len(page))
+	for _, a := range page {
+		if id := a.ActorID(); id != nil {
+			people = append(people, *id)
+		}
+	}
+	former, err := readFormerNames(ctx, r.db, people)
+	if err != nil {
+		return err
+	}
+	for _, a := range page {
+		if id := a.ActorID(); id != nil {
+			a.NameActorAs(former.at(*id, a.CreatedAt(), a.ActorName()))
+		}
+	}
+	return nil
 }
 
 // Helper methods

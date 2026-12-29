@@ -6,9 +6,10 @@ package handler
 // A part is read only after the finding itself was read as the caller, and
 // again asks for the permission and module of its own REST route. The parts
 // hold what the platform decided or recorded: states, times, ids and links.
-// Text that people or scanners wrote about the finding (description,
-// evidence, comments, reasons) is not among them; the answer names what it
-// leaves out and links to the page.
+// Text that people or scanners wrote about the finding is not among them:
+// description, place, evidence, comments and history follow the rules of
+// mcp_finding_seen.go. The answer names what it leaves out,
+// with the reason, and links to the page.
 
 import (
 	"context"
@@ -43,10 +44,12 @@ type MCPWorkReaders struct {
 	Tickets   mcpTicketReader
 	Tasks     mcpTaskReader
 	Inbox     mcpInboxReader
+	Changes   mcpChangeReader
 }
 
 type mcpApprovalReader interface {
 	ListFindingApprovals(ctx context.Context, tenantID, findingID string) ([]*vulnerability.Approval, error)
+	GetApprovalWithScope(ctx context.Context, tenantID, approvalID, actingUserID string, isAdmin bool) (*vulnerability.Approval, *vulnerability.Finding, error)
 	ListApprovalQueue(ctx context.Context, in finding.ApprovalQueueInput) (vulnerability.ApprovalPage, error)
 }
 
@@ -56,10 +59,7 @@ type mcpRetestReader interface {
 
 type mcpTicketReader interface {
 	FindingLinks(ctx context.Context, tenantID, findingID shared.ID) ([]*ticketlink.Link, error)
-}
-
-type mcpTaskReader interface {
-	ListTasks(ctx context.Context, in remediationapp.ListTasksInput, page pagination.Pagination) (pagination.Result[*remediationdom.Task], error)
+	TaskLinks(ctx context.Context, tenantID, taskID shared.ID) ([]*ticketlink.Link, error)
 }
 
 // SetWorkReaders enables the parts of get_finding and the queues of my_work.
@@ -92,24 +92,20 @@ var findingParts = []string{ //nolint:gochecknoglobals // fixed list
 const (
 	fieldDescription = "description"
 	msgInvalidTenant = "invalid tenant"
-	// detailsOff is why a finding's words and proof are not sent.
-	detailsOff = "off"
 )
 
-// findingDetails are the names a client may ask for that are never sent.
-var findingDetails = []string{fieldDescription, "location", "evidence", "comments", "history"} //nolint:gochecknoglobals // fixed list
-
-const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline and a link to its page. " +
+const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline, closing reason, scanner, when it was last seen, CWE, " +
+	"CVSS and a link to its page. " +
 	"target is where it can be tested (target_protocol: the scheme or the protocol the scanner named, unknown when it named " +
-	"none); no target when it is in code, not one place on the network, or too long to send whole: ask the person, do not " +
+	"none); with target_incomplete parts of the address are left out: it is not the address to test, ask the person for it; no target when it is in code, not one place on the network, or too long to send whole: ask the person, do not " +
 	"guess. include adds " +
 	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
-	"for and their state), retests, ticket, task (the remediation task). Description, evidence, comments and history are not " +
-	"sent: details_available is false, and console_url opens them for the user."
+	"for and their state), retests, ticket, task (the remediation task). details_available says whether it can also add " +
+	"description, location, evidence, comments and history (who is a number, not a name); left_out names what did not come and why. console_url opens the rest for the user."
 
 const mcpGetFindingSchema = `{"type":"object","properties":{` +
 	`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
-	`"include":{"type":"array","maxItems":6,"items":{"type":"string","enum":["priority","moves","requests","retests","ticket","task"]},"description":"parts to add; none by default"}},` +
+	`"include":{"type":"array","maxItems":11,"items":{"type":"string","enum":["priority","moves","requests","retests","ticket","task","description","location","evidence","comments","history"]},"description":"parts to add, only those you need; none by default"}},` +
 	`"required":["finding_id"]}`
 
 type findingRequestDTO struct {
@@ -181,11 +177,13 @@ type mcpPartList struct {
 	Truncated bool  `json:"truncated,omitempty"`
 }
 
-func partList[T any](rows []T) mcpPartList {
+func partList[T any](rows []T) mcpPartList { return partListOf(rows, maxFindingPartRows) }
+
+func partListOf[T any](rows []T, limit int) mcpPartList {
 	total := int64(len(rows))
-	cut := len(rows) > maxFindingPartRows
+	cut := len(rows) > limit
 	if cut {
-		rows = rows[:maxFindingPartRows]
+		rows = rows[:limit]
 	}
 	if rows == nil {
 		rows = []T{}
@@ -211,14 +209,36 @@ func (h *MCPHandler) findingURL(ctx context.Context, tenantID, findingID string)
 	return h.consoleURL("/findings/"+findingID, tenantID)
 }
 
+// mcpFindingFacts are the facts of one finding beside those of a list row.
+// They are the platform's codes, times and figures and the scanner's name;
+// what is not known is absent.
+type mcpFindingFacts struct {
+	ClosureReason string     `json:"closure_reason,omitempty"`
+	ResolvedAt    *time.Time `json:"resolved_at,omitempty"`
+	LastSeenAt    *time.Time `json:"last_seen_at,omitempty"`
+	Scanner       string     `json:"scanner,omitempty"`
+	CWE           []string   `json:"cwe,omitempty"`
+	CVSSScore     *float64   `json:"cvss_score,omitempty"`
+	CVSSVector    string     `json:"cvss_vector,omitempty"`
+}
+
+func toFindingFacts(f *vulnerability.Finding) mcpFindingFacts {
+	d := mcpFindingFacts{ClosureReason: string(f.ClosureReason()), ResolvedAt: f.ResolvedAt(), Scanner: f.LastSeenTool(),
+		CWE: f.CWEIDs(), CVSSScore: f.CVSSScore(), CVSSVector: f.CVSSVector()}
+	if at := f.LastSeenAt(); !at.IsZero() {
+		d.LastSeenAt = &at
+	}
+	return d
+}
+
 type getFindingArgs struct {
 	FindingID string     `json:"finding_id"`
 	ID        string     `json:"id"`
 	Include   stringList `json:"include"`
 }
 
-// parts returns the parts asked for and the details asked for that are never
-// sent; any other name is refused.
+// parts returns the parts asked for here and the names that findingsAsSeen
+// answers; any other name is refused.
 func (a getFindingArgs) parts() (want map[string]bool, details []string, err error) {
 	want = map[string]bool{}
 	for _, name := range a.Include {
@@ -226,10 +246,10 @@ func (a getFindingArgs) parts() (want map[string]bool, details []string, err err
 		switch {
 		case containsString(findingParts, name):
 			want[name] = true
-		case containsString(findingDetails, name):
+		case detailPart(name):
 			details = append(details, name)
 		default:
-			return nil, nil, toolInputError{"unknown part " + name + "; one of " + strings.Join(findingParts, ", ")}
+			return nil, nil, toolInputError{"unknown part " + name + "; one of " + strings.Join(findingParts, ", ") + ", description, location, evidence, comments, history"}
 		}
 	}
 	return want, details, nil
@@ -240,12 +260,17 @@ func (a getFindingArgs) parts() (want map[string]bool, details []string, err err
 type mcpFindingDetail struct {
 	mcpFindingDTO
 	mcpFindingTarget
+	mcpFindingFacts
 }
 
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	id, err := uuidArg(raw, "finding_id")
+	arg, err := uuidArg(raw, "finding_id")
 	if err != nil {
 		return nil, err
+	}
+	id, err := shared.IDFromString(arg)
+	if err != nil {
+		return nil, errMCPNotFound
 	}
 	var a getFindingArgs
 	if err := parseToolArgs(raw, &a); err != nil {
@@ -255,47 +280,38 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if err != nil {
 		return nil, err
 	}
-	// Scoped read: the caller's data scope and pentest membership apply. No
-	// part is read before it, so a hidden finding answers as a missing one
-	// whatever was asked for.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
+	// No part is read before the finding itself, so a hidden finding answers as
+	// a missing one whatever was asked for.
+	all, _, err := h.seeFindings(ctx, tenantID, []shared.ID{id}, findingAsk{Parts: details})
 	if err != nil {
 		return nil, err
 	}
-	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return nil, err
+	seen, ok := all[id]
+	switch {
+	case !ok:
+		return nil, errMCPNotFound
+	case seen.refused != nil:
+		return nil, seen.refused
+	case seen.wait > 0:
+		return nil, mcpLimitedError{seen.wait}
 	}
-	asset := h.findingAsset(ctx, tenantID, f)
-	name := ""
-	if asset != nil {
-		name = asset.Name()
-	}
-	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, asset)}
-	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
-	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": detailsOff}
-	if len(details) > 0 {
-		meta["left_out"] = details
-	}
-	if len(want) == 0 {
-		return untrustedResult(dto, meta), nil
-	}
-	parts := map[string]any{}
-	for _, name := range findingParts {
-		if !want[name] {
-			continue
+	if len(want) > 0 {
+		parts := map[string]any{}
+		for _, name := range findingParts {
+			if !want[name] {
+				continue
+			}
+			v, err := h.findingPart(ctx, tenantID, seen.finding, name)
+			if err != nil {
+				// The rest of the finding still comes; the failure is named.
+				h.logger.Warn("mcp finding part failed", "part", name, "error", logger.SanitizeError(err))
+				v = mcpSectionError{Error: mcpErrUnavailable, Message: "this part could not be read; it does not mean there is nothing"}
+			}
+			parts[name] = v
 		}
-		v, err := h.findingPart(ctx, tenantID, f, name)
-		if err != nil {
-			// The rest of the finding still comes; the failure is named.
-			h.logger.Warn("mcp finding part failed", "part", name, "error", logger.SanitizeError(err))
-			v = mcpSectionError{Error: mcpErrUnavailable, Message: "this part could not be read; it does not mean there is nothing"}
-		}
-		parts[name] = v
+		seen.Finding["parts"] = parts
 	}
-	return untrustedResult(struct {
-		mcpFindingDetail
-		Parts map[string]any `json:"parts"`
-	}{dto, parts}, meta), nil
+	return untrustedResult(seen.Finding, seen.meta()), nil
 }
 
 var errPartNotAvailable = errors.New("not available on this server")
@@ -308,7 +324,7 @@ func (h *MCPHandler) findingPart(ctx context.Context, tenantID string, f *vulner
 		if err != nil {
 			return nil, err
 		}
-		return platformPriority(*exp), nil
+		return priorityFor(ctx, platformPriority(*exp)), nil
 	case findingPartMoves:
 		moves, _, err := h.findingMoves(ctx, tenantID, f.ID().String())
 		return moves, err
@@ -348,11 +364,7 @@ func (h *MCPHandler) findingPart(ctx context.Context, tenantID string, f *vulner
 		if err != nil {
 			return nil, err
 		}
-		rows := make([]findingTicketDTO, 0, len(list))
-		for _, l := range list {
-			rows = append(rows, findingTicketDTO{Key: l.ExternalKey, URL: l.URL, Status: l.LastStatus, Role: l.Role, SyncError: l.SyncError != ""})
-		}
-		return partList(rows), nil
+		return partList(ticketRows(list)), nil
 	case findingPartTask:
 		if v := h.tasksRefusal(ctx, tenantID); v != nil {
 			return *v, nil
@@ -397,11 +409,19 @@ func (h *MCPHandler) listTasks(ctx context.Context, tid shared.ID, in remediatio
 }
 
 // platformPriority is the explanation without the words of whoever set the
-// class by hand: source "manual", who and when stay.
+// class by hand: source "manual" and when stay.
 func platformPriority(e finding.PriorityExplanation) finding.PriorityExplanation {
 	if e.Override != nil {
 		e.Reason = ""
 	}
 	e.StoredReason = ""
 	return e
+}
+
+func ticketRows(links []*ticketlink.Link) []findingTicketDTO {
+	rows := make([]findingTicketDTO, 0, len(links))
+	for _, l := range links {
+		rows = append(rows, findingTicketDTO{Key: l.ExternalKey, URL: l.URL, Status: l.LastStatus, Role: l.Role, SyncError: l.SyncError != ""})
+	}
+	return rows
 }

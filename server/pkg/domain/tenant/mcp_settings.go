@@ -5,7 +5,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -13,15 +15,17 @@ import (
 const (
 	MaxMCPClientHosts  = 50
 	MaxMCPRefreshDays  = 90
+	maxMCPNoWork       = 500
 	mcpHostMaxLen      = 253
 	mcpSettingsDefault = "the platform default"
 )
 
-// mcpScopeRe is the shape of an MCP scope. Which scopes exist is the MCP
+// mcpScopeRe is the shape of an MCP scope: "mcp:" and a word, or two words
+// joined by a dot (mcp:read, mcp:findings.read). Which scopes exist is the MCP
 // authorization server's catalog (pkg/domain/mcpoauth), checked where the
 // policy is written; this package cannot import it (permission imports
 // tenant).
-var mcpScopeRe = regexp.MustCompile(`^mcp:[a-z]+\.[a-z]+$`)
+var mcpScopeRe = regexp.MustCompile(`^mcp:[a-z]+(\.[a-z]+)?$`)
 
 var mcpHostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
@@ -60,7 +64,31 @@ type MCPSettings struct {
 	// content may be sent to AI applications; "" means amber. A campaign
 	// above it is refused by every MCP pentest tool and prompt.
 	MaxTLP string `json:"max_tlp,omitempty"`
+	// NoWorkClients are the applications (by their id here) people may connect
+	// but not give work to; NoWorkUnverified is the same for every application
+	// nobody vouches for, however often one registers. Empty: every application
+	// that may connect may take the work its person agreed to.
+	NoWorkClients    []string `json:"no_work_clients,omitempty"`
+	NoWorkUnverified bool     `json:"no_work_unverified,omitempty"`
+	// ActsMode and Acts are when AI has to ask its person
+	// (docs/specs/ai-acts.md): the one choice, and the kinds of work set
+	// differently. Empty is the default.
+	ActsMode string            `json:"acts_mode,omitempty"`
+	Acts     map[string]string `json:"acts,omitempty"`
+	// FindingDetails lets verified applications read the description, place
+	// and evidence of findings, on connections approved after it was turned
+	// on. It has its own switch: UpdateMCPSettings never changes it.
+	FindingDetails *MCPFindingDetails `json:"finding_details,omitempty"`
 }
+
+// MCPFindingDetails says that the details switch is on, since when and by whom.
+type MCPFindingDetails struct {
+	At time.Time `json:"at"`
+	By string    `json:"by"`
+}
+
+// AIActs is when AI has to ask in this organization.
+func (s MCPSettings) AIActs() aiact.Settings { return aiact.ParseSettings(s.ActsMode, s.Acts) }
 
 // DefaultMCPMaxTLP is the TLP limit for AI applications when none is set.
 const DefaultMCPMaxTLP = "amber"
@@ -78,6 +106,18 @@ func (s MCPSettings) AIMaxTLP() string {
 
 // Validate checks the policy and normalizes host names to lower case.
 func (s *MCPSettings) Validate() error {
+	if len(s.NoWorkClients) > maxMCPNoWork {
+		return fmt.Errorf("%w: at most %d applications without work", shared.ErrValidation, maxMCPNoWork)
+	}
+	for i, id := range s.NoWorkClients {
+		c, err := shared.IDFromString(id)
+		if err != nil {
+			return fmt.Errorf("%w: an application without work is not a valid id", shared.ErrValidation)
+		}
+		s.NoWorkClients[i] = c.String()
+	}
+	slices.Sort(s.NoWorkClients)
+	s.NoWorkClients = slices.Compact(s.NoWorkClients)
 	if len(s.ClientHosts) > MaxMCPClientHosts {
 		return fmt.Errorf("%w: at most %d client hosts", shared.ErrValidation, MaxMCPClientHosts)
 	}
@@ -102,6 +142,9 @@ func (s *MCPSettings) Validate() error {
 	if s.MaxTLP != "" && !slices.Contains(mcpTLPLevels, s.MaxTLP) {
 		return fmt.Errorf("%w: max_tlp must be one of clear, green, amber, amber_strict, red", shared.ErrValidation)
 	}
+	if err := aiact.ValidateChoice(s.ActsMode, s.Acts); err != nil {
+		return err
+	}
 	if s.RefreshDays < 0 || s.RefreshDays > MaxMCPRefreshDays {
 		return fmt.Errorf("%w: refresh_days must be between 1 and %d (or 0 for %s)", shared.ErrValidation, MaxMCPRefreshDays, mcpSettingsDefault)
 	}
@@ -122,6 +165,14 @@ func (t *Tenant) UpdateMCPSettings(s MCPSettings) error {
 		return err
 	}
 	settings := t.TypedSettings()
+	s.FindingDetails = settings.MCP.FindingDetails
 	settings.MCP = s
+	return t.UpdateSettings(settings)
+}
+
+// SetMCPFindingDetails turns the details switch on (at, by) or, with nil, off.
+func (t *Tenant) SetMCPFindingDetails(d *MCPFindingDetails) error {
+	settings := t.TypedSettings()
+	settings.MCP.FindingDetails = d
 	return t.UpdateSettings(settings)
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -48,6 +49,7 @@ const (
 	mcpErrInternal         = "internal_error"
 	mcpErrResultTooLarge   = "result_too_large"
 	mcpErrConflict         = "conflict"
+	mcpErrRateLimited      = "rate_limited"
 )
 
 // mcpPolicyDecision ends every refusal that comes from a platform policy
@@ -76,6 +78,13 @@ type mcpError struct {
 	Retryable bool   `json:"retryable"`
 }
 
+// Fields that several answers have.
+const (
+	fieldTools         = "tools"
+	fieldName          = "name"
+	fieldFindingStatus = "finding_status"
+)
+
 // classifyMCPError maps an executor error to a safe, typed error. Only
 // messages written for people (input checks, domain validation and role
 // refusals) are passed on; anything else is a generic internal error,
@@ -83,7 +92,12 @@ type mcpError struct {
 func classifyMCPError(err error) mcpError {
 	var ie toolInputError
 	var re mcpRestrictedError
+	var le mcpLimitedError
 	switch {
+	case errors.As(err, &le):
+		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
+	case errors.Is(err, aiagentwork.ErrDescribedTooOften):
+		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):
 		return mcpError{Code: mcpErrInvalidArgument, Message: guardString(ie.msg, mcpMaxShortRunes)}
 	case errors.As(err, &re):

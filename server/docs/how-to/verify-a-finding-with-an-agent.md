@@ -55,7 +55,7 @@ The agent must speak MCP over HTTP and sign in with OAuth (authorization code wi
 
 An administrator registers the agent once:
 
-1. Open **Settings › AI assistants (MCP) › Policy** and check that the server is on. Comments and proposals must be allowed there, or the agent can only read.
+1. Open **Settings › Outside AI apps (MCP) › Policy** and check that the server is on. Comments and proposals must be allowed there, or the agent can only read.
 2. Open **Applications**, section **Registered by your organization**, and select **Register**.
 3. Enter a name and the agent's return address: https, or http on `127.0.0.1`, `[::1]` or `localhost`.
 4. Give the client id (`octc_...`) to whoever runs the agent. It is not a secret.
@@ -73,9 +73,12 @@ Give the agent one finding. It reads it with `get_finding`: title, severity, sta
 
 - `target` is an address (`https://shop.example.com/login`) or a host, with its port when known (`db.example.com:5432`).
 - `target_protocol` is the protocol the scanner reported (`https`, `ssh`), or `unknown`. The agent must not guess it.
+- `target_incomplete` means that parts of the address were left out: a user name and password always, the values after `?` unless
+  you allowed details. It is not the whole address. The agent asks you for it and does not test the shortened one.
 - No `target` means there is nothing to test over the network, as for a finding in code, or that the address is too long to be sent whole. The agent asks you.
 
-The description, the evidence and the comments are not sent. The agent asks you for what is missing.
+The description, the place and the evidence come only when an administrator allowed it under **Policy** and you allowed it for this
+agent when you connected it. Comments marked for your organization only are not sent. The answer says what was left out and why, and the agent asks you for it.
 
 ## 3. Check the scope
 
@@ -116,7 +119,7 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 
 ## Disconnect it
 
-- **You:** **Settings › Connected applications**, **Disconnect**. Its next call fails.
+- **You:** **Settings › My connected AI apps**, **Disconnect**. Its next call fails.
 - **An administrator:** the tab **Connections** for one person's connection, or **Applications**, **Delete**, for all connections of the agent.
 
 Comments and requests it left stay. Every call it made is in the audit log.

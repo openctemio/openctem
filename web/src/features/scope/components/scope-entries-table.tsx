@@ -88,6 +88,7 @@ import {
   scopeTargetTypeLabel,
   storedTypesFor,
 } from './scope-target-type'
+import { ScopeSensorHint } from './scope-sensor-field'
 
 export const SCOPE_PAGE_SIZES = [10, 20, 30, 50, 100]
 
@@ -180,7 +181,7 @@ export function ScopeEntriesTable({
     }),
     [query.search, kind, query.status, provider]
   )
-  const { data, error, isLoading } = useScopeTargetsApi({
+  const { data, error, isLoading, mutate } = useScopeTargetsApi({
     ...listFilters,
     page: query.page,
     per_page: query.perPage,
@@ -405,6 +406,7 @@ export function ScopeEntriesTable({
             </p>
           )}
           <CIEvidence entry={row.original} />
+          <ScopeSensorHint entry={row.original} />
         </div>
       ),
     },
@@ -558,13 +560,16 @@ export function ScopeEntriesTable({
             <Skeleton key={i} className="h-10 w-full" />
           ))}
         </div>
-      ) : !filtersActive && entries.length === 0 && emptyAction ? (
+      ) : !filtersActive && data && entries.length === 0 && emptyAction ? (
         emptyAction
       ) : (
         <div className="space-y-2">
           <DataTable
             columns={columns}
             data={entries}
+            error={!data ? error : undefined}
+            errorTitle={t('scope.entries.errorTitle', 'the scope')}
+            onRetry={() => void mutate()}
             getRowId={(r) => r.id ?? r.pattern ?? ''}
             showSearch={false}
             search={{
@@ -589,6 +594,7 @@ export function ScopeEntriesTable({
                     : coversText(e, t) &&
                       t('scope.col.covers', 'Covers {what}', { what: coversText(e, t) })
                 }
+                note={<ScopeSensorHint entry={e} />}
                 facts={[
                   scopeTargetTypeLabel(e.target_type ?? '', t),
                   ...(e.expires_at ? [expiryText(e.expires_at, undefined, t)] : []),

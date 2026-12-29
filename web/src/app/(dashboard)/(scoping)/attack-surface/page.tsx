@@ -61,6 +61,7 @@ import {
 import { STATS_ATTRIBUTION } from '@/features/attack-surface/lib/external-filters'
 import { AssetPeekLink } from '@/features/assets/components/asset-peek'
 import { SettleGroup, SettleSignal } from '@/features/shared/components/settle-group'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 
 // Each tile and row opens exactly the population it counts, with the
@@ -307,6 +308,8 @@ export default function AttackSurfacePage() {
               <CardContent>
                 {isLoading ? (
                   <ListRowsSkeleton rows={6} />
+                ) : error && !stats ? (
+                  <EmptyCell title={t('common.listCount.failed', 'Could not count')} />
                 ) : breakdown.length === 0 ? (
                   <EmptyState
                     icon={Layers}
@@ -378,6 +381,8 @@ export default function AttackSurfacePage() {
               <CardContent>
                 {isLoading ? (
                   <ListRowsSkeleton rows={5} />
+                ) : error && !stats ? (
+                  <EmptyCell title={t('common.listCount.failed', 'Could not count')} />
                 ) : changes.length === 0 ? (
                   <EmptyState
                     icon={History}

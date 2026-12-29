@@ -129,6 +129,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/administrators/promotions` | `platform.admins.manage` |
 | `POST /api/v1/admin/administrators/promotions` | `platform.admins.manage` |
 | `DELETE /api/v1/admin/administrators/promotions/{id}` | `platform.admins.manage` |
+| `GET /api/v1/admin/alert-destinations/` | `platform.settings.read` |
+| `POST /api/v1/admin/alert-destinations/{id}/seen` | `platform.settings.general.write` |
+| `POST /api/v1/admin/alert-destinations/{id}/test` | `platform.settings.general.write` |
 | `GET /api/v1/admin/announcements/` | `platform.settings.read` |
 | `POST /api/v1/admin/announcements/` | `platform.announcements.write` |
 | `POST /api/v1/admin/announcements/{announcement_id}/cancel` | `platform.announcements.write` |
@@ -241,6 +244,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `PUT /api/v1/admin/settings/feed-relay/` | `platform.settings.general.write` |
 | `GET /api/v1/admin/settings/leaked-secret-storage/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/leaked-secret-storage/` | `platform.settings.general.write` |
+| `GET /api/v1/admin/settings/leaked-secret-storage/clear-fields` | `platform.settings.read` |
+| `POST /api/v1/admin/settings/leaked-secret-storage/encrypt` | `platform.settings.general.write` |
 | `GET /api/v1/admin/settings/legal/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/legal/` | `platform.settings.legal.write` |
 | `GET /api/v1/admin/settings/limits/` | `platform.settings.read` |

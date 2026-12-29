@@ -741,7 +741,11 @@ export default function UsersPage() {
     })
     return map
   }, [members])
-  const { invitations: rawInvitations, mutate: mutateInvitations } = useInvitations(tenantSlug)
+  const {
+    invitations: rawInvitations,
+    error: invitationsError,
+    mutate: mutateInvitations,
+  } = useInvitations(tenantSlug)
 
   // Filter out expired invitations (safety net - API should already filter)
   const invitations = useMemo(() => {
@@ -1494,7 +1498,14 @@ export default function UsersPage() {
 
   // Join requests: the same read the card makes (one request, shared), for the tab count.
   const canManageRequests = isAtLeast('admin')
-  const { requests: joinRequests } = useJoinRequests(canManageRequests)
+  const {
+    requests: joinRequests,
+    error: joinRequestsError,
+    mutate: mutateJoinRequests,
+  } = useJoinRequests(canManageRequests)
+  // A failed read has no count: the tab shows none, never 0.
+  const invitationsFailed = !!invitationsError && rawInvitations.length === 0
+  const requestsFailed = !!joinRequestsError && joinRequests.length === 0
   const tabs: MemberTab[] = [
     'members',
     ...(canSeeInvitations ? (['invitations'] as const) : []),
@@ -1608,7 +1619,7 @@ export default function UsersPage() {
               {canSeeInvitations && (
                 <TabsTrigger value="invitations">
                   {t('org.membersPage.metric.pendingInvites', 'Pending invitations')}
-                  <TabsCount value={invitations.length} />
+                  <TabsCount value={invitationsFailed ? null : invitations.length} />
                 </TabsTrigger>
               )}
               {canManageRequests && (
@@ -1616,7 +1627,13 @@ export default function UsersPage() {
                   {t('org.membersPage.tabs.requests', 'Requests to join')}
                   <TabsCount
                     // The server lists at most 200 waiting requests.
-                    value={joinRequests.length >= 200 ? '200+' : joinRequests.length}
+                    value={
+                      requestsFailed
+                        ? null
+                        : joinRequests.length >= 200
+                          ? '200+'
+                          : joinRequests.length
+                    }
                   />
                 </TabsTrigger>
               )}
@@ -1714,6 +1731,9 @@ export default function UsersPage() {
               <DataTable
                 columns={invitationColumns}
                 data={invitations}
+                error={invitationsFailed ? invitationsError : undefined}
+                errorTitle={t('org.membersPage.invitesErrorTitle', 'the invitations')}
+                onRetry={() => void mutateInvitations()}
                 getRowId={(inv) => inv.id}
                 showSearch={false}
                 showColumnToggle={false}
@@ -1738,7 +1758,13 @@ export default function UsersPage() {
 
           {canManageRequests && (
             <TabsContent value="requests">
-              {joinRequests.length === 0 ? (
+              {requestsFailed ? (
+                <ErrorState
+                  title={t('org.membersPage.requestsErrorTitle', 'the requests to join')}
+                  error={joinRequestsError}
+                  onRetry={() => void mutateJoinRequests()}
+                />
+              ) : joinRequests.length === 0 ? (
                 <EmptyState title={t('org.membersPage.noRequests', 'Nobody is waiting to join.')} />
               ) : (
                 <JoinRequestsCard canManage={canManageRequests} onChanged={refreshData} />

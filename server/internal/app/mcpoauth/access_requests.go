@@ -255,7 +255,7 @@ func (s *Service) notifyAdmins(ctx context.Context, tenantID, requester shared.I
 		s.log.Warn("mcp access request: list admins", "error", err.Error())
 		return
 	}
-	body := fmt.Sprintf("A member asks to connect %s, published by %s. Review it in AI assistants settings.", ar.ClientName, ar.ClientHost)
+	body := fmt.Sprintf("A member asks to connect %s, published by %s. Review it in Settings, Outside AI apps (MCP).", ar.ClientName, ar.ClientHost)
 	for _, a := range admins {
 		if a != requester {
 			s.notify(ctx, tenantID, a, requester,

@@ -58,6 +58,9 @@ const FalsePositiveProposalThreshold = 0.9
 // member who may ask for a triage of this finding, and may they still see it?
 type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+	// UsesAI: the person is on the organization's list of who can use AI now. An
+	// error means unknown, never yes.
+	UsesAI(ctx context.Context, tenantID, person shared.ID) (bool, error)
 }
 
 // personWaits reports whether a person asked for the run and waits for it: by how
@@ -215,6 +218,7 @@ type AITriageService struct {
 	requesterRights    RequesterRights       // rights of the person who asked, now
 	verdicts           VerdictKeeper         // answers of AI checks
 	evidence           EvidenceReader        // what scanners recorded, for AI checks
+	dataFlows          DataFlowReader        // steps of the data flow of a code finding
 	fpProposer         FalsePositiveProposer // records confident false-positive verdicts as pending approvals
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
@@ -267,6 +271,10 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 }
 
 func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (*aimask.Masker, aibundle.Input, error) {
+	// The names in its code are looked up below, so it is read first.
+	if err := s.readDataFlows(ctx, tenantID, f); err != nil {
+		return nil, aibundle.Input{}, err
+	}
 	if s.masking == nil {
 		m, err := aimask.New(key, aimask.FullPolicy())
 		return m, aibundle.Input{}, err
@@ -555,6 +563,10 @@ type TriageResultResponse struct {
 	Look      *LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is.
 	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Automatic: nobody asked. Rule is the automation that did, for readers who may
+	// open it.
+	Automatic bool      `json:"automatic,omitempty"`
+	Rule      *RuleView `json:"rule,omitempty"`
 	// Settings is what the answer was made with, for readers with ai_triage:read.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
@@ -636,8 +648,14 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	if err != nil {
 		return nil, err
 	}
-	s.wake()
 	run := runs[0]
+	if run.InWork {
+		return &TriageResponse{Status: StatusWithAI}, nil
+	}
+	if run.AIAgentOnIt {
+		return nil, ErrAIAgentOnIt
+	}
+	s.wake()
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
 	if !run.Joined {
 		s.announceChanged(tenantID, findingID)
@@ -1564,6 +1582,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int
 }
 
 // BulkTriageJob represents a single job in bulk triage.
@@ -1579,7 +1599,9 @@ const (
 	bulkQueued    = "queued"
 	bulkJoined    = "joined"
 	bulkUnchanged = "unchanged"
-	bulkFailed    = "failed"
+	// StatusWithAI: a large work has the finding; nothing was asked.
+	StatusWithAI = "with_ai"
+	bulkFailed   = "failed"
 )
 
 // RequestBulkTriage queues every finding of a selection that may be sent, or
@@ -1669,6 +1691,15 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 		}
 		s.wake()
 		for _, r := range runs {
+			if r.InWork {
+				response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: r.Finding.String(), Status: StatusWithAI})
+				response.AlreadyWithAI++
+				continue
+			}
+			if r.AIAgentOnIt {
+				refuse(r.Finding.String(), FailAIAgentOnIt)
+				continue
+			}
 			job := BulkTriageJob{FindingID: r.Finding.String(), JobID: r.Run.String(), Status: bulkQueued}
 			if r.Joined {
 				job.Status = bulkJoined
@@ -1952,9 +1983,11 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
+	flowNotes, flowOrders := writeDataFlow(&b, fence, f, m, allow)
 
 	notes, orders := writeEvidence(&b, fence, f, ceiling, m, k.recorded, allow)
-	suspicious = suspicious || orders
+	notes = append(notes, flowNotes...)
+	suspicious = suspicious || orders || flowOrders
 
 	writeContext(&b, f, k, allow, allowID, field, masked)
 
@@ -2379,6 +2412,9 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// YourRole is how far the person who asks may use AI: use, work or none.
+	// Filled in where the person is known.
+	YourRole string `json:"your_role,omitempty"`
 	// BudgetResetsAt is when the monthly budget starts again (nil: none).
 	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
 }

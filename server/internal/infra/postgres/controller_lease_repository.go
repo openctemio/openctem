@@ -41,18 +41,30 @@ var impossibleLeaseSQL = fmt.Sprintf(`(controller_leases.acquired_at > NOW() + i
 	OR controller_leases.expires_at > NOW() + interval '%d seconds')`,
 	int64(shared.ClockTolerance.Seconds()), int64((controllerlease.MaxTTL + shared.ClockTolerance).Seconds()))
 
-// TryAcquire takes name when nobody holds it, the holder's lease expired or
-// the lease is impossible (impossibleLeaseSQL), in one statement: an insert, or
-// an update guarded on the times. Two replicas racing for it: exactly one gets
+// leftoverLeaseSQL is true for the lease of a background controller that ends
+// later than such a lease can (controllerlease.ControllerTTL, plus
+// shared.ClockTolerance). Versions up to v0.37.0 took these leases for a whole
+// interval, up to 24 hours, and a server killed during a run left them behind.
+// Other leases may be taken for longer on purpose and never match.
+var leftoverLeaseSQL = fmt.Sprintf(`(starts_with(controller_leases.name, '%s')
+	AND controller_leases.expires_at > NOW() + interval '%d seconds')`,
+	controllerlease.ControllerPrefix, int64((controllerlease.ControllerTTL + shared.ClockTolerance).Seconds()))
+
+// TryAcquire takes name when nobody holds it, the holder's lease expired, the
+// lease is impossible (impossibleLeaseSQL) or was left by an earlier version
+// (leftoverLeaseSQL), in one statement: an insert, or an update guarded on the
+// times. Two replicas racing for it: exactly one gets
 // a row back. A holder that lost its lease this way is fenced off by the epoch.
 func (r *ControllerLeaseRepository) TryAcquire(ctx context.Context, name, holder string, ttl time.Duration) (controllerlease.Lease, bool, error) {
 	ttl = controllerlease.ClampTTL(ttl)
 	var epoch int64
-	var ahead sql.NullFloat64 // seconds the replaced lease lay in the future, when impossible
+	var ahead sql.NullFloat64 // seconds the replaced lease lay in the future, when impossible or left over
+	var clock sql.NullBool    // it was impossible, not left over
 	err := r.db.QueryRowContext(ctx, `
 		WITH ahead AS (
-			SELECT EXTRACT(EPOCH FROM GREATEST(acquired_at, expires_at) - NOW())::float8 AS secs
-			FROM controller_leases WHERE name = $1 AND `+impossibleLeaseSQL+`
+			SELECT EXTRACT(EPOCH FROM GREATEST(acquired_at, expires_at) - NOW())::float8 AS secs,
+				`+impossibleLeaseSQL+` AS clock
+			FROM controller_leases WHERE name = $1 AND (`+impossibleLeaseSQL+` OR `+leftoverLeaseSQL+`)
 		)
 		INSERT INTO controller_leases (name, holder, epoch, expires_at, acquired_at)
 		VALUES ($1, $2, 1, NOW() + make_interval(secs => $3), NOW())
@@ -61,9 +73,9 @@ func (r *ControllerLeaseRepository) TryAcquire(ctx context.Context, name, holder
 		    epoch = controller_leases.epoch + 1,
 		    expires_at = EXCLUDED.expires_at,
 		    acquired_at = NOW()
-		WHERE controller_leases.expires_at < NOW() OR `+impossibleLeaseSQL+`
-		RETURNING epoch, (SELECT secs FROM ahead)`,
-		name, holder, ttl.Seconds()).Scan(&epoch, &ahead)
+		WHERE controller_leases.expires_at < NOW() OR `+impossibleLeaseSQL+` OR `+leftoverLeaseSQL+`
+		RETURNING epoch, (SELECT secs FROM ahead), (SELECT clock FROM ahead)`,
+		name, holder, ttl.Seconds()).Scan(&epoch, &ahead, &clock)
 	if errors.Is(err, sql.ErrNoRows) {
 		return controllerlease.Lease{}, false, nil
 	}
@@ -71,8 +83,13 @@ func (r *ControllerLeaseRepository) TryAcquire(ctx context.Context, name, holder
 		return controllerlease.Lease{}, false, fmt.Errorf("failed to acquire lease %q: %w", name, err)
 	}
 	if ahead.Valid {
-		slog.WarnContext(ctx, "background job lease lay in the future and was taken over: the server clock ran ahead and was set back",
-			"lease", name, "ahead", time.Duration(ahead.Float64*float64(time.Second)).Round(time.Second).String())
+		left := time.Duration(ahead.Float64 * float64(time.Second)).Round(time.Second).String()
+		if clock.Bool {
+			slog.WarnContext(ctx, "background job lease lay in the future and was taken over: the server clock ran ahead and was set back",
+				"lease", name, "ahead", left)
+		} else {
+			slog.InfoContext(ctx, "background job lease left by an earlier version was taken over", "lease", name, "left", left)
+		}
 	}
 	return controllerlease.Lease{Name: name, Holder: holder, Epoch: epoch}, true, nil
 }
@@ -109,6 +126,16 @@ func (r *ControllerLeaseRepository) Release(ctx context.Context, l controllerlea
 		return fmt.Errorf("failed to release lease %q: %w", l.Name, err)
 	}
 	return nil
+}
+
+// Holder returns who took name last, "" when nobody did.
+func (r *ControllerLeaseRepository) Holder(ctx context.Context, name string) (string, error) {
+	var holder string
+	err := r.db.QueryRowContext(ctx, `SELECT holder FROM controller_leases WHERE name = $1`, name).Scan(&holder)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("failed to read the holder of lease %q: %w", name, err)
+	}
+	return holder, nil
 }
 
 var (

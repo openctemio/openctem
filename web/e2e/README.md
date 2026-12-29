@@ -39,6 +39,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `07-sensor-row-actions.spec.ts` | Sensor list row actions |
 | `08-finding-detail-header.spec.ts` | Finding detail page header |
 | `08-finding-proof-of-fix.spec.ts` | Finding page, Proof of fix: one row per way to prove the fix, each with its own state and actions |
+| `08-finding-property-rows-phone.spec.ts` | Label and value rows on a phone: a value too long for its line stands under its label, from the left |
 | `09-landmarks-and-names.spec.ts` | Page landmarks and accessible names |
 | `10-scan-detail-runs.spec.ts` | Scan detail and its runs |
 | `11-settings-access.spec.ts` | Settings pages respect permissions |
@@ -72,6 +73,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `30-findings-triage-and-views.spec.ts` | Triage button opens triage mode, always-on Priority, columns in the URL |
 | `31-finding-drawer-evidence.spec.ts` | Finding drawer: request and response of the newest detection, match marked, secrets masked |
 | `31-page-rhythm.spec.ts` | Page block gaps are the spacing tokens; metric strip rules |
+| `read-error-is-not-empty-*.spec.ts` | Every page and tab with every read answering 500: no empty state, no tick, no 0 |
 | `32-assets-filters.spec.ts` | Asset Add filter, chips, no eager tag or business-unit load |
 | `32-assets-view-switcher.spec.ts` | List and category switcher on /assets stays at the far right of the title row |
 | `33-ticketing-connection-errors.spec.ts` | A failed ticketing connection is worded from its code, offers the fix, shows no id |
@@ -142,7 +144,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `57-header-right-group.spec.ts` | Top bar, right group: order, size and contrast of its controls |
 | `57-invitation-accept.spec.ts` | Accept lands in the joined organization (own one, none, 390px); accepted link offers Open |
 | `58-phone-bar.spec.ts` | Phone bar and drawer: sizes, order and contrast |
-| `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained (known failures in `sign-in-journeys.known-failures.txt`) |
+| `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained; an authenticator setup keeps its QR code (known failures in `sign-in-journeys.known-failures.txt`) |
 | `sign-in-keeps-typing.spec.ts` | A refused sign-in keeps the focus and selects the password: typing on loses no letter, Enter pressed three times sends one request |
 | `59-table-sticky-header.spec.ts` | Every shared table keeps its column header in view |
 | `60-popup-edge-gutter.spec.ts` | /findings popups at 375-1440px: 16px gutter, by trigger; header More = sheet below 768px |
@@ -158,6 +160,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `63-findings-phone-cards.spec.ts` | Findings on a phone: card order and "Show 25 more" |
 | `64-findings-masked-rows.spec.ts` | A findings row and a phone card never show a secret or an e-mail address in clear |
 | `66-first-sign-in.spec.ts` | First Google sign-in (fake provider): closed sign-up, invitation, member, 2FA organization, password 2FA |
+| `67-organization-sign-in.spec.ts` | Sign-in through the organization's own provider (Google stand-in): first and later, return page, older session, signing in again, several organizations |
 | `66-phone-card-bounds.spec.ts` | Phone cards stay compact whatever the data holds |
 | `72-attack-surface-page-changes.spec.ts` | Page changes: change list, diff sheet with hostile text, watches; desktop and phone |
 | `72-paths-node-lists-count.spec.ts` | Web tab path tree: a node that counts open findings lists them |
@@ -191,16 +194,16 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
-| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
+| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager, out of the way while a phone scrolls; the filter behind an answer opens the same list |
 | `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
-| `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
+| `sibling-holds-still-*.spec.ts` | One file per section. Switching between its pages moves nothing they share: title, main button, tabs, view switch, search row |
 | `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
 | `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
 | `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
+| `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item, a dialog and a drawer |
 | `lost-page-files.spec.ts` | A page whose files are lost, late or replaced by an upgrade works again or says so. `LOST_FILES=all` tries every file instead of a sample (the nightly run does) |
-| `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item and from a dialog |
 | `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
 
 <!-- prettier-ignore-end -->
@@ -369,6 +372,10 @@ Do not use `getByRole('row').nth(1)` for "the first row": an empty table
 renders one full-width "No ... yet" row, which is visible and is not data.
 `dataRows()` / `firstDataRow()` in `helpers/table.ts` match rows with at
 least two cells.
+
+In CI a skip counts as a hole in the suite: `e2e/ci/check-skips.mjs` runs after
+the tests of each job and fails it when a test was skipped that
+`e2e/ci/skips.txt` does not name with an owner and a reason.
 
 For data `e2e/ci/seed.sh` always creates, use `needsSeeded(!!row, 'an asset')`
 from `helpers/seed.ts` instead: it skips locally and fails in CI, where a

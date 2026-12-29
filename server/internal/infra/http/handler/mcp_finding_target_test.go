@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -22,6 +24,13 @@ func (o *oneAsset) GetAsset(context.Context, string, string) (*assetdom.Asset, e
 		return nil, shared.ErrNotFound
 	}
 	return o.asset, nil
+}
+
+func (o *oneAsset) GetAssets(_ context.Context, _ string, ids []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	if o.asset == nil {
+		return nil, shared.ErrNotFound
+	}
+	return map[shared.ID]*assetdom.Asset{ids[0]: o.asset}, nil
 }
 
 // get_finding names where the finding can be tested, or nothing: never a cut
@@ -142,7 +151,7 @@ func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetTy
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := h.toolGetFinding(context.Background(), f.TenantID().String(), args)
+	out, err := h.toolGetFinding(context.WithValue(t.Context(), middleware.PermissionsKey, allReadScopes), f.TenantID().String(), args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,4 +161,41 @@ func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetTy
 		t.Fatalf("answer: %v", out)
 	}
 	return data
+}
+
+// An address follows the switch: user and password never, values and fragment
+// only for a connection that may read the details of the finding.
+func TestMCP_AddressOfAFinding(t *testing.T) {
+	const (
+		stored = "https://webuser:pw77horse@shop.example.com/cart?view=zq81&next#frag9"
+		short  = "https://shop.example.com/cart?view="
+		whole  = "https://shop.example.com/cart?view=zq81&next#frag9"
+	)
+	for _, tc := range []struct {
+		access mcpoauthapp.DetailsAccess
+		source vulnerability.FindingSource
+		want   string
+	}{
+		{mcpoauthapp.DetailsOff, vulnerability.FindingSourceDAST, short},
+		{mcpoauthapp.DetailsNotConsented, vulnerability.FindingSourceDAST, short},
+		{mcpoauthapp.DetailsUnverified, vulnerability.FindingSourceDAST, short},
+		{mcpoauthapp.DetailsAllowed, vulnerability.FindingSourceDAST, whole},
+		{mcpoauthapp.DetailsAllowed, vulnerability.FindingSourcePentest, short},
+	} {
+		h, _, _ := detailsHandler(t, tc.source)
+		f := findingForTarget(t, tc.source, stored, 0, vulnerability.NetworkLocation{})
+		f.SetTitle("Open cart at " + stored)
+		may := h.wholeAddresses(connectionCtx(t, tc.access, allReadScopes), f)
+		target, dto := toFindingTarget(f, nil, may), toFindingDTO(f, "shop.example.com", may)
+		if target.Target != tc.want || !target.TargetIncomplete || target.TargetProtocol != "https" {
+			t.Errorf("%s, %s: target %+v", tc.access, tc.source, target)
+		}
+		if title := "Open cart at " + tc.want; dto.Title != title || dto.DisplayTitle != title+" on "+tc.want {
+			t.Errorf("%s, %s: %q, %q", tc.access, tc.source, dto.Title, dto.DisplayTitle)
+		}
+	}
+	f := findingForTarget(t, vulnerability.FindingSourceDAST, "https://shop.example.com/cart?view=", 0, vulnerability.NetworkLocation{})
+	if got := toFindingTarget(f, nil, false); got.TargetIncomplete || got.Target != f.FilePath() {
+		t.Errorf("nothing was left out: %+v", got)
+	}
 }

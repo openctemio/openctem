@@ -47,14 +47,16 @@ func applyListDefault(a *findingListArgs, includeInformational bool) findingList
 		}
 		return false
 	}
-	if a.State == "" && a.Status == "" && !says(argState, argStatus) {
+	// A turn is never a closed finding's: naming one names the state.
+	turn := a.Turn != ""
+	if a.State == "" && a.Status == "" && !turn && !says(argState, argStatus) {
 		a.State = vulnerability.FindingLensOpen
 	}
 	var d findingListDefault
 	if a.Practice == "" && a.ExclPractice == "" && a.ComplianceRes == "" && !says("practice", practiceCompliance) {
 		a.ExclPractice, d.compliance = practiceCompliance, true
 	}
-	open := strings.EqualFold(a.State, vulnerability.FindingLensOpen) && !includeInformational
+	open := (turn || strings.EqualFold(a.State, vulnerability.FindingLensOpen)) && !includeInformational
 	if a.Severity == "" && a.Informational == nil && !says("severity", "informational") &&
 		(open || strings.EqualFold(a.Status, string(vulnerability.FindingStatusNew))) {
 		no := false
@@ -130,9 +132,9 @@ func (h *MCPHandler) sessionFindingStats(ctx context.Context, tenantID string, _
 const consoleListField = "console_list"
 
 // consoleList is that query, "" when the arguments use the search syntax, which
-// the list has no parameter for.
+// the list has no parameter for, or a saved view, which may be named.
 func consoleList(a findingListArgs) string {
-	if strings.TrimSpace(a.Filter) != "" {
+	if strings.TrimSpace(a.Filter) != "" || strings.TrimSpace(a.View) != "" {
 		return ""
 	}
 	a.Page, a.Limit, a.Sort = 0, 0, ""
@@ -190,9 +192,11 @@ func pageFilter(query string) (string, error) {
 }
 
 // addLeftOut counts what the default left out: the same read, as the same
-// person, with the one condition turned around.
+// person, with the one condition turned around. A count that stopped at
+// 10,000 is named in left_out_capped.
 func (h *MCPHandler) addLeftOut(ctx context.Context, tenantID string, a findingListArgs, d findingListDefault, out map[string]any) error {
 	left := map[string]int64{}
+	var capped []string
 	count := func(kind string, b findingListArgs) error {
 		b.Page, b.Limit = 1, 1
 		res, _, err := h.queryFindings(ctx, tenantID, b)
@@ -200,6 +204,9 @@ func (h *MCPHandler) addLeftOut(ctx context.Context, tenantID string, a findingL
 			return err
 		}
 		left[kind] = res.Total
+		if res.TotalCapped {
+			capped = append(capped, kind)
+		}
 		return nil
 	}
 	if d.compliance {
@@ -225,6 +232,9 @@ func (h *MCPHandler) addLeftOut(ctx context.Context, tenantID string, a findingL
 	}
 	if len(left) > 0 {
 		out["left_out"] = left
+	}
+	if len(capped) > 0 {
+		out["left_out_capped"] = capped
 	}
 	return nil
 }

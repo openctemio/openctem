@@ -8,6 +8,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"strings"
@@ -102,12 +103,19 @@ func (r *ScoringRepository) EnqueueTenant(ctx context.Context, tenantID shared.I
 	return nil
 }
 
+// beforeModelSQL picks, among findings f, the open ones from before the
+// platform model of scoring change c that it has not ranked yet.
+var beforeModelSQL = vulnerability.OpenStatusSQL("f.status") + `
+	AND NOT f.priority_class_override AND f.created_at < c.created_at
+	AND (f.priority_version IS NULL OR f.priority_version < c.id)`
+
 // Claim removes up to limit due rows, oldest first but at most perTenant
 // rows of one tenant, so a tenant with a large backlog (a settings change
 // over a big inventory) cannot starve the others. SKIP LOCKED keeps two
 // replicas from claiming the same asset. A claimed row is deleted: a pass
 // that crashes is healed by the reconcile (the findings keep a stale
-// version).
+// version). A scoring change whose last summary is sent is taken off the item
+// (Closed on a model): what still moves is announced on its own.
 func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]scoring.QueueItem, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -115,7 +123,7 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 	if perTenant <= 0 || perTenant > limit {
 		perTenant = limit
 	}
-	const q = `
+	q := `
 		WITH t AS (
 			SELECT DISTINCT tenant_id FROM finding_priority_queue WHERE enqueued_at <= now()
 		), due AS (
@@ -129,12 +137,22 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			) p
 			ORDER BY p.enqueued_at
 			LIMIT $1
+		), claimed AS (
+			DELETE FROM finding_priority_queue q
+			USING due
+			WHERE q.asset_id = due.asset_id
+			RETURNING q.tenant_id, q.asset_id, q.reason, q.scoring_change_id, q.enqueued_at
 		)
-		DELETE FROM finding_priority_queue q
-		USING due
-		WHERE q.asset_id = due.asset_id
-		RETURNING q.tenant_id, q.asset_id, q.reason, q.scoring_change_id, q.enqueued_at`
-	rows, err := r.db.QueryContext(ctx, q, limit, perTenant)
+		SELECT q.tenant_id, q.asset_id, q.reason,
+			CASE WHEN qi.summaries_sent >= $4 THEN NULL ELSE q.scoring_change_id END,
+			q.enqueued_at, c.id, c.created_at, COALESCE(ci.summaries_sent >= $4, false)
+		FROM claimed q
+		LEFT JOIN scoring_changes c ON c.kind = 'finding_priority' AND c.source = 'platform_model' AND c.model_version = $3
+			AND ((q.reason = '` + scoring.ReasonModelRest + `' AND q.scoring_change_id = c.id)
+				OR EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.asset_id = q.asset_id AND ` + beforeModelSQL + `))
+		LEFT JOIN scoring_change_impacts qi ON qi.tenant_id = q.tenant_id AND qi.scoring_change_id = q.scoring_change_id
+		LEFT JOIN scoring_change_impacts ci ON ci.tenant_id = q.tenant_id AND ci.scoring_change_id = c.id`
+	rows, err := r.db.QueryContext(ctx, q, limit, perTenant, scoring.PriorityModelVersion, scoring.MaxSummaries)
 	if err != nil {
 		return nil, fmt.Errorf("claim finding priority queue: %w", err)
 	}
@@ -145,8 +163,11 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			tid, aid, reason string
 			change           sql.NullInt64
 			at               time.Time
+			model            sql.NullInt64
+			modelAt          sql.NullTime
+			closed           bool
 		)
-		if err := rows.Scan(&tid, &aid, &reason, &change, &at); err != nil {
+		if err := rows.Scan(&tid, &aid, &reason, &change, &at, &model, &modelAt, &closed); err != nil {
 			return nil, fmt.Errorf("scan finding priority queue: %w", err)
 		}
 		tenantID, err := shared.IDFromString(tid)
@@ -161,6 +182,9 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		if change.Valid {
 			v := change.Int64
 			it.ScoringChangeID = &v
+		}
+		if model.Valid {
+			it.Model = &scoring.ModelChange{ID: model.Int64, At: modelAt.Time, Closed: closed}
 		}
 		items = append(items, it)
 	}
@@ -279,6 +303,55 @@ func (r *ScoringRepository) EnqueueReconcile(ctx context.Context, delay time.Dur
 	return total, nil
 }
 
+// LockAsset takes the asset's session advisory lock on a connection of its
+// own. Without it two servers can recompute one asset at once (an event during
+// a pass queues the asset again), and the one that started first writes what it
+// computed from the older asset over the newer result.
+func (r *ScoringRepository) LockAsset(ctx context.Context, assetID shared.ID) (func(), bool, error) {
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("finding priority lock connection: %w", err)
+	}
+	// A connection that may still hold the lock never goes back to the pool.
+	drop := func() {
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		_ = conn.Close()
+	}
+	key := "finding_priority:" + assetID.String()
+	var got bool
+	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, key).Scan(&got); err != nil {
+		drop()
+		return nil, false, fmt.Errorf("lock asset for finding priority: %w", err)
+	}
+	if !got {
+		_ = conn.Close()
+		return nil, false, nil
+	}
+	return func() {
+		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.ExecContext(uctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key); err != nil {
+			drop()
+			return
+		}
+		_ = conn.Close()
+	}, true, nil
+}
+
+// AnyRanked tells whether an open finding of the asset has a version from
+// from on and below before.
+func (r *ScoringRepository) AnyRanked(ctx context.Context, tenantID, assetID shared.ID, from, before int64) (bool, error) {
+	var found bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM findings f
+		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND f.priority_version >= $3 AND f.priority_version < $4
+		  AND `+vulnerability.OpenStatusSQL("f.status")+`)`,
+		tenantID.String(), assetID.String(), from, before).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("ranked findings of an asset: %w", err)
+	}
+	return found, nil
+}
+
 // StampVersion records the version the given open findings of the tenant
 // were computed with. Closed findings are skipped: they stay frozen.
 func (r *ScoringRepository) StampVersion(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID, version int64) error {
@@ -310,9 +383,17 @@ func (r *ScoringRepository) StampVersion(ctx context.Context, tenantID shared.ID
 }
 
 // RecordImpact adds a pass's counts to the change's summary row of the
-// tenant.
+// tenant, and in the same statement the findings it made P0, which the
+// summary links to.
 func (r *ScoringRepository) RecordImpact(ctx context.Context, tenantID shared.ID, changeID int64, im scoring.ChangeImpact) error {
 	const q = `
+		WITH p0 AS (
+			INSERT INTO scoring_change_p0_findings (tenant_id, scoring_change_id, finding_id)
+			SELECT f.tenant_id, c.id, f.id FROM scoring_changes c
+			JOIN findings f ON f.tenant_id = $2 AND f.id = ANY($9::uuid[])
+			WHERE c.id = $1 AND (c.tenant_id = $2 OR c.tenant_id IS NULL)
+			ON CONFLICT DO NOTHING
+		)
 		INSERT INTO scoring_change_impacts (scoring_change_id, tenant_id, findings_checked, findings_changed,
 			findings_raised, raised_to_p0, findings_lowered, deadlines_tightened)
 		SELECT c.id, $2, $3, $4, $5, $6, $7, $8 FROM scoring_changes c
@@ -324,10 +405,15 @@ func (r *ScoringRepository) RecordImpact(ctx context.Context, tenantID shared.ID
 			raised_to_p0 = scoring_change_impacts.raised_to_p0 + EXCLUDED.raised_to_p0,
 			findings_lowered = scoring_change_impacts.findings_lowered + EXCLUDED.findings_lowered,
 			deadlines_tightened = scoring_change_impacts.deadlines_tightened + EXCLUDED.deadlines_tightened,
-			notified_at = NULL,
+			notified_at = CASE WHEN EXCLUDED.findings_changed + EXCLUDED.deadlines_tightened > 0
+				THEN NULL ELSE scoring_change_impacts.notified_at END,
 			updated_at = now()`
+	p0 := make([]string, len(im.P0))
+	for i, id := range im.P0 {
+		p0[i] = id.String()
+	}
 	if _, err := r.db.ExecContext(ctx, q, changeID, tenantID.String(), im.Checked, im.Changed,
-		im.Raised, im.RaisedToP0, im.Lowered, im.DeadlinesTightened); err != nil {
+		im.Raised, im.RaisedToP0, im.Lowered, im.DeadlinesTightened, pq.Array(p0)); err != nil {
 		return fmt.Errorf("record scoring change impact: %w", err)
 	}
 	return nil
@@ -338,21 +424,30 @@ func (r *ScoringRepository) RecordImpact(ctx context.Context, tenantID shared.ID
 // as its send (the outbox insert): a send that fails rolls back to its
 // savepoint, leaving the summary unmarked for a later pass, so a failure
 // never loses a summary. FOR UPDATE SKIP LOCKED keeps two workers from
-// sending the same one. A later pass of the same change (a requeue)
-// re-opens it with its new counts (RecordImpact clears notified_at).
+// sending the same one. A later pass of the same change (a requeue) that
+// moved something re-opens it with its new counts (RecordImpact clears
+// notified_at). The summary of a new priority model also waits for findings
+// that a worker holds or nothing has queued yet, so there is one; an hour
+// after the last count it goes out without the rest. After MaxSummaries the
+// change is closed (Claim).
 func (r *ScoringRepository) ClaimDrainedSummaries(ctx context.Context, limit int, send scoring.SummarySender) (int, error) {
 	if limit <= 0 {
 		limit = 50
 	}
-	const q = `
+	q := `
 		SELECT i.tenant_id, i.scoring_change_id, c.source, c.summary, i.findings_checked, i.findings_changed,
 			i.findings_raised, i.raised_to_p0, i.findings_lowered, i.deadlines_tightened
 		FROM scoring_change_impacts i
 		JOIN scoring_changes c ON c.id = i.scoring_change_id
+		CROSS JOIN LATERAL (SELECT c.source = 'platform_model' AND c.kind = 'finding_priority' AS model) k
 		WHERE i.notified_at IS NULL
-		  AND NOT EXISTS (
-			SELECT 1 FROM finding_priority_queue q
-			WHERE q.tenant_id = i.tenant_id AND q.scoring_change_id = i.scoring_change_id)
+		  AND ((k.model AND i.updated_at < now() - interval '1 hour') OR (
+			NOT EXISTS (
+				SELECT 1 FROM finding_priority_queue q
+				WHERE q.tenant_id = i.tenant_id AND q.scoring_change_id = i.scoring_change_id)
+			AND NOT (k.model AND EXISTS (
+				SELECT 1 FROM findings f JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL
+				WHERE f.tenant_id = i.tenant_id AND ` + beforeModelSQL + `))))
 		ORDER BY i.updated_at
 		LIMIT $1
 		FOR UPDATE OF i SKIP LOCKED`
@@ -377,7 +472,8 @@ func (r *ScoringRepository) ClaimDrainedSummaries(ctx context.Context, limit int
 				}
 			}
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE scoring_change_impacts SET notified_at = now()
+				UPDATE scoring_change_impacts SET notified_at = now(),
+					summaries_sent = summaries_sent + CASE WHEN findings_changed + deadlines_tightened > 0 THEN 1 ELSE 0 END
 				WHERE tenant_id = $1 AND scoring_change_id = $2`, s.TenantID.String(), s.ChangeID); err != nil {
 				return fmt.Errorf("mark scoring change summary notified: %w", err)
 			}
@@ -648,6 +744,10 @@ const epssRefreshBatch = 2000
 // the catalog to find threshold crossings. Closed findings keep the values
 // they had when closed. Returns how many findings were written.
 //
+// The catalog keeps more decimals than the finding column, so the score is
+// rounded to the column's scale before both the comparison and the write; a
+// raw comparison never settles and the batch loop would not end.
+//
 // Only the score is compared and written. The percentile is a rank that moves
 // for almost every CVE on every feed; copying it rewrote nearly every open
 // finding daily. A finding's stored percentile is the one in force when its
@@ -658,17 +758,18 @@ func (r *ScoringRepository) RefreshFindingEPSS(ctx context.Context) (int64, erro
 		return 0, err
 	}
 	q := `
-		UPDATE findings f SET epss_score = s.epss_score
-		FROM (
-			SELECT f2.id, e.epss_score
+		WITH s AS MATERIALIZED (
+			SELECT f2.id, e.epss_score::numeric(6,5) AS epss_score
 			FROM findings f2
 			JOIN epss_scores e ON e.cve_id = f2.cve_id
 			WHERE f2.tenant_id = $1 AND ` + vulnerability.OpenStatusSQL("f2.status") + `
-			  AND f2.epss_score IS DISTINCT FROM e.epss_score
+			  AND f2.epss_score IS DISTINCT FROM e.epss_score::numeric(6,5)
 			ORDER BY f2.id
 			LIMIT $2
 			FOR UPDATE OF f2 SKIP LOCKED
-		) s
+		)
+		UPDATE findings f SET epss_score = s.epss_score
+		FROM s
 		WHERE f.tenant_id = $1 AND f.id = s.id`
 	var total int64
 	for _, tid := range tenants {
@@ -709,4 +810,60 @@ func (r *ScoringRepository) tenantIDs(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("iterate tenants: %w", err)
 	}
 	return tenants, nil
+}
+
+// lastModelChangeAssets bounds the list of assets behind a model change.
+const lastModelChangeAssets = 5
+
+// LastModelChange returns what the newest priority model did to the tenant's
+// open findings, nil when it has not ranked any. The counts are the
+// organization's; only assets in scope are named and counted (nil: all), by the
+// open findings the reader may see.
+func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*scoring.LastModelChange, error) {
+	c := scoring.LastModelChange{Limited: scope != nil}
+	err := r.db.QueryRowContext(ctx, `
+		SELECT c.id, c.created_at, i.notified_at IS NOT NULL, i.findings_checked, i.findings_changed,
+			i.findings_raised, i.raised_to_p0, i.findings_lowered, i.deadlines_tightened
+		FROM scoring_change_impacts i JOIN scoring_changes c ON c.id = i.scoring_change_id
+		WHERE i.tenant_id = $1 AND c.kind = 'finding_priority' AND c.source = 'platform_model' AND c.model_version = $2`,
+		tenantID.String(), scoring.PriorityModelVersion).Scan(&c.ChangeID, &c.At, &c.Finished, &c.Checked, &c.Changed,
+		&c.Raised, &c.RaisedToP0, &c.Lowered, &c.DeadlinesTightened)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil //nolint:nilnil // no change is an answer, not an error
+	}
+	if err != nil {
+		return nil, fmt.Errorf("last model change: %w", err)
+	}
+	cond, args := sqlTrue, []any{tenantID.String(), lastModelChangeAssets}
+	if scope != nil {
+		scoped, scopeArgs := dataScopeCondAt("a.id", scope, 3)
+		cond, args = scoped, append(args, scopeArgs...)
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT a.id, a.name, COALESCE(min(f.priority_class), ''), count(*), a.exposure, count(*) OVER ()
+		FROM assets a JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id AND `+vulnerability.OpenStatusSQL("f.status")+`
+			AND `+findingViewerCond(ctx, "f", "$1", scope)+`
+		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND NOT out_of_scope_hides(a.out_of_scope_kind)
+			AND a.is_internet_accessible AND a.exposure <> 'public' AND `+cond+`
+		GROUP BY a.id, a.name, a.exposure
+		ORDER BY min(f.priority_class) NULLS LAST, count(*) DESC, a.name, a.id
+		LIMIT $2`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("assets of the last model change: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			a  scoring.ModelChangeAsset
+			id string
+		)
+		if err := rows.Scan(&id, &a.Name, &a.Class, &a.OpenFindings, &a.Exposure, &c.AssetsTotal); err != nil {
+			return nil, fmt.Errorf("scan asset of the last model change: %w", err)
+		}
+		if a.ID, err = shared.IDFromString(id); err != nil {
+			return nil, fmt.Errorf("asset of the last model change: %w", err)
+		}
+		c.Assets = append(c.Assets, a)
+	}
+	return &c, rows.Err()
 }

@@ -25,6 +25,7 @@ import { usePlatformUser } from '@console/features/admin-console/api/use-platfor
 import { useAdminAuditLogs } from '@console/features/admin-console/api/use-admin-audit'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { FailedSignIns } from '@console/features/admin-console/components/failed-sign-ins'
+import { SignInAnswer } from '@console/features/admin-console/components/sign-in-answer'
 import { AdminActivityTable } from '@console/features/admin-console/components/admin-activity-table'
 import {
   PlatformUserActions,
@@ -94,6 +95,8 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
                 isSuperAdmin={adminHas(admin, 'platform.users.credentials')}
               />
             )}
+
+            {user.sign_in && !user.erased && <SignInAnswer answer={user.sign_in} />}
 
             <Card>
               <CardContent>

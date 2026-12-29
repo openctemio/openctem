@@ -45,6 +45,8 @@ const CLOSING = new Set([
   'ASSISTANT_OFF',
   'ASSISTANT_NO_MODEL',
   'assistant_off',
+  'AI_ACCESS_REQUIRED',
+  'no_ai_access',
 ])
 
 const problemOf = (err: unknown, gone = false): Problem => {

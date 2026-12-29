@@ -788,10 +788,10 @@ func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Reques
 		TenantID: tenantID, FindingID: findingID, Kind: req.Kind, AIAgentID: aiAgent, TriggeredBy: &viewer,
 		Trigger: aidom.TriggerOnDemand,
 	})
-	switch {
-	case errors.Is(err, aidom.ErrRunInFlight):
-		apierror.New(http.StatusConflict, aiErrRunInFlightCode, "An AI analysis of this finding is already running.").WriteJSON(w)
+	if writeAnalysisTaken(w, err) {
 		return
+	}
+	switch {
 	case errors.Is(err, aidom.ErrAIAgentNotFound) && aiAgent == nil:
 		apierror.New(http.StatusConflict, aiErrNoAIAgentCode, "No active AI agent may read this finding.").WriteJSON(w)
 		return
@@ -810,4 +810,18 @@ func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Reques
 		status = http.StatusAccepted
 	}
 	writeAIJSON(w, status, AIAnalyzeResponse{Run: toAIRun(d.Run), Actions: actions})
+}
+
+// writeAnalysisTaken answers when somebody is on the finding already: a run of the
+// platform, or an AI agent a person connected.
+func writeAnalysisTaken(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, aidom.ErrRunInFlight):
+		apierror.New(http.StatusConflict, aiErrRunInFlightCode, "An AI analysis of this finding is already running.").WriteJSON(w)
+	case errors.Is(err, aidom.ErrAIAgentOnIt):
+		apierror.New(http.StatusConflict, aiErrAIAgentOnIt, "An AI agent is working on this finding now. The finding shows which one and who gave it.").WriteJSON(w)
+	default:
+		return false
+	}
+	return true
 }
