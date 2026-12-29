@@ -42,7 +42,7 @@ import {
   isRequestId,
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
-import { MCP_WORK_SCOPE, MCP_WRITE_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
+import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
@@ -183,11 +183,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
 
   const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
-  // With either scope, what the organization lets run at once does not ask.
-  const changesAtOnce = useMemo(
-    () => grantable.some((s) => s.scope === MCP_WORK_SCOPE || s.scope === MCP_WRITE_SCOPE),
-    [grantable]
-  )
+  const changesAtOnce = useMemo(() => runsChangesAtOnce(grantable.map((s) => s.scope)), [grantable])
 
   if (!validId) {
     return (

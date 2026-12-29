@@ -56,8 +56,7 @@ export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'
 
 /**
  * What AI assistants may do in the organization and within which limits
- * (RFC-062 §8): on or off, the access members may grant (read, and the
- * write scope that adds person-confirmed comments), connection lifetime,
+ * (RFC-062 §8): on or off, the access members may grant, connection lifetime,
  * proof of possession, API keys and the TLP ceiling. Which applications may
  * connect lives on the Applications tab. Saving needs a recent sign-in (the
  * shared client asks for it).
