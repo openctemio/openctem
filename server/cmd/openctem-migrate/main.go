@@ -77,7 +77,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			"the try fails; 0 = wait forever")
 	busyWait := fs.Duration("busy-table-wait", migrate.DefaultBusyTableWait,
 		"how long a migration that runs as one transaction is tried again while a table stays busy, before up gives up "+
-			"and leaves it not applied; 0 = 3 tries")
+			"and leaves it not applied; give a shorter time (such as 2m) to hear of it sooner; 0 = 3 tries")
 	assumeFile := fs.String("assume-applied", "", "file listing the versions the earlier tool applied (one per line), "+
 		"to take over a database no release in released.json matches")
 	fs.Bool("verbose", false, "accepted for compatibility; progress is always printed")

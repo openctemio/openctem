@@ -381,7 +381,8 @@ func TestABusyTableIsWaitedForUntilTheTimeIsUp(t *testing.T) {
 	eq(t, "applied set", applied(t, db), []int64{1, 2})
 }
 
-// The defaults outlast a session of two minutes, and leave a server that still
+// The defaults outlast the longest time limit of the server's own statements
+// (15 minutes: a stopped server leaves its statement running), and leave a server that still
 // runs at least half of the time to use the table.
 func TestTheDefaultWaitOutlastsAReport(t *testing.T) {
 	r := &Runner{}
@@ -395,8 +396,8 @@ func TestTheDefaultWaitOutlastsAReport(t *testing.T) {
 		}
 		waited += pause
 	}
-	if waited < 3*time.Minute || waited > DefaultBusyTableWait+DefaultStatementLockTimeout {
-		t.Errorf("%d tries wait %s in all, want between 3 minutes and %s", tries, waited, DefaultBusyTableWait)
+	if waited <= 15*time.Minute || waited > DefaultBusyTableWait+DefaultStatementLockTimeout {
+		t.Errorf("%d tries wait %s in all, want between 15 minutes and %s", tries, waited, DefaultBusyTableWait)
 	}
 	if r.pause(20) < DefaultStatementLockTimeout || r.pause(1) != time.Second {
 		t.Errorf("pauses from %s to %s", r.pause(1), r.pause(20))
