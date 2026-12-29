@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 
@@ -93,7 +92,8 @@ func (o *reachabilityOracle) entry(ctx context.Context, tenantID shared.ID) (rea
 		e = old
 		e.exp = end.Add(reachabilityPause)
 		if e.shared == nil {
-			e.err = fmt.Errorf("%w: %w", finding.ErrReachabilityPaused, err)
+			// This run returns, and its caller logs, the cause itself.
+			e.err = finding.ErrReachabilityPaused
 		}
 	}
 
