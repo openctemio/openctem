@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -165,7 +166,7 @@ func (n *AdminAlerts) emailAdmins(ctx context.Context, tenantID shared.ID, a Adm
 		body += `<p><a href="` + html.EscapeString(a.EmailLink) + `">` + html.EscapeString(a.EmailLink) + "</a></p>"
 	}
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	go func() {
+	safego.Go(n.log, "mail_ci_admin_alert", func() {
 		defer cancel()
 		// One message per administrator: a shared To list would show every
 		// administrator's address to the others, and one bad address would
@@ -175,7 +176,7 @@ func (n *AdminAlerts) emailAdmins(ctx context.Context, tenantID shared.ID, a Adm
 				n.log.Warn("ci admin alert: e-mail not sent", "error", logger.SanitizeError(err))
 			}
 		}
-	}()
+	})
 }
 
 // adminActorParam is how a notice names the person who acted: their e-mail, or the
