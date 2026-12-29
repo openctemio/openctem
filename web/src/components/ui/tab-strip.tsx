@@ -322,9 +322,11 @@ export function TabStripFrame({
   return (
     <div
       data-slot="tab-strip-frame"
-      // The strip (first child) takes what the shown buttons leave.
+      // The strip (first child) takes what the shown buttons leave. The frame
+      // draws the strip's rule, under the buttons too: the strip's own border
+      // would fade out with its edge fade and leave a gap beside a button.
       className={cn(
-        'relative flex min-w-0 max-w-full items-stretch [&>:first-child]:min-w-0',
+        'relative flex min-w-0 max-w-full items-stretch shadow-[inset_0_-1px_0_var(--border)] [&>:first-child]:min-w-0 [&>:first-child]:border-b-transparent', // design-ok: the strip's 1px rule in the border token, moved to the frame
         className
       )}
     >
@@ -362,10 +364,10 @@ function TabStripScrollButton({ side }: { side: 'start' | 'end' }) {
           : t('common.tabStrip.more', 'Show more tabs')
       }
       className={cn(
-        // In the row beside the strip, with the strip's underline, so the
-        // rule runs on under it. The start button comes after the strip in
-        // the DOM (it reads the strip's marks as a peer) and is drawn first.
-        'hidden w-8 shrink-0 cursor-pointer items-center justify-center border-b text-muted-foreground hover:text-foreground',
+        // In the row beside the strip (the frame's rule runs on under it).
+        // The start button comes after the strip in the DOM (it reads the
+        // strip's marks as a peer) and is drawn first.
+        'hidden w-8 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground',
         side === 'start'
           ? 'order-first pointer-fine:peer-data-[fade-start=true]/strip:flex'
           : 'pointer-fine:peer-data-[fade-end=true]/strip:flex'
