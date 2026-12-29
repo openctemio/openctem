@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -104,6 +105,14 @@ func TestCheckPublicURL(t *testing.T) {
 		if err := CheckPublicURL(raw); (err == nil) != ok {
 			t.Errorf("CheckPublicURL(%q) = %v, want ok=%v", raw, err, ok)
 		}
+	}
+}
+
+// A name in other letters is refused with the form that works.
+func TestCheckPublicURL_SaysHowToWriteAName(t *testing.T) {
+	err := CheckPublicURL("https://b\u00fccher.example.com/")
+	if err == nil || !strings.Contains(err.Error(), "punycode form (xn--") {
+		t.Errorf("%v, want the punycode form named", err)
 	}
 }
 
