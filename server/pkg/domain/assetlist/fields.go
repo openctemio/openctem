@@ -343,8 +343,8 @@ func build(scanned bool) *filterspec.Registry {
 			}},
 		filterspec.Field{Name: "business_unit", Type: filterspec.TypeID, Ops: onlyIn, SQL: colID,
 			Templates: map[filterspec.Op]string{
-				filterspec.OpIn: `EXISTS (SELECT 1 FROM business_unit_assets ba JOIN business_units bu ON bu.id = ba.business_unit_id AND bu.tenant_id = {tenant}
-					WHERE ba.asset_id = a.id AND ba.business_unit_id = ANY({arg}))`,
+				// Added to the unit or through an asset group linked to it.
+				filterspec.OpIn: `a.id IN (SELECT m.asset_id FROM business_unit_members m WHERE m.tenant_id = {tenant} AND m.business_unit_id = ANY({arg}))`,
 			}},
 		filterspec.Field{Name: "asset_group", Type: filterspec.TypeID, Ops: onlyIn, SQL: colID, MaxValues: 20,
 			Templates: map[filterspec.Op]string{

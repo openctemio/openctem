@@ -103,6 +103,46 @@ func TestBusinessUnitVisibleThroughGroup(t *testing.T) {
 	f.wantUnits("after the asset was deleted", f.memberA, false)
 }
 
+// The figures of a unit count its group members, and for a limited person
+// only the assets they may see.
+func TestBusinessUnitFiguresCountGroupMembers(t *testing.T) {
+	f := newUnitFixture(t)
+	f.exec(`INSERT INTO asset_group_members (asset_group_id, asset_id) VALUES ($1, $2)`, f.groupA.String(), f.assetB.String())
+	assets := func(user shared.ID, admin bool, path string) (n int) {
+		t.Helper()
+		status, body := f.do(user, admin, http.MethodGet, path, nil)
+		var one struct {
+			ID     string `json:"id"`
+			Assets int    `json:"asset_count"`
+			Data   []struct {
+				ID     string `json:"id"`
+				Assets int    `json:"asset_count"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(body), &one); err != nil || status != http.StatusOK {
+			t.Fatalf("GET %s = %d (%.200s) %v", path, status, body, err)
+		}
+		if one.ID == f.viaA.String() {
+			return one.Assets
+		}
+		for _, u := range one.Data {
+			if u.ID == f.viaA.String() {
+				return u.Assets
+			}
+		}
+		t.Fatalf("GET %s has no unit: %.300s", path, body)
+		return 0
+	}
+	for _, path := range []string{"/api/v1/business-units?per_page=100", "/api/v1/business-units/" + f.viaA.String()} {
+		if n := assets(f.owner, true, path); n != 2 {
+			t.Errorf("%s: an administrator counts %d assets, want 2", path, n)
+		}
+		if n := assets(f.memberA, false, path); n != 1 {
+			t.Errorf("%s: a limited person counts %d assets, want their own 1", path, n)
+		}
+	}
+}
+
 // A unit whose assets all come through a group is not an empty one: a person
 // who may not see it may not change it by its id either.
 func TestBusinessUnitHiddenGroupUnitIsNotWritable(t *testing.T) {
