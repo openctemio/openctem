@@ -68,7 +68,7 @@ func TestMCP_FindingNamesNobody_Reviewer(t *testing.T) {
 	f.r.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes)
 		VALUES ($1, $2, 'status_changed', 'user', $3, '{"old_status":"new","new_status":"confirmed"}')`, f.r.tenantA.String(), f.finding, f.other.String())
 	f.r.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes)
-		VALUES ($1, $2, 'reviewer_set', 'user', $3, jsonb_build_object('reviewer_id', $3::text, 'reviewer_name', 'Zelda Quorum'))`, f.r.tenantA.String(), f.finding, f.other.String())
+		VALUES ($1, $2, 'reviewer_set', 'user', $3, jsonb_build_object('reviewer_id', $4::text, 'reviewer_name', 'Zelda Quorum'))`, f.r.tenantA.String(), f.finding, f.other.String(), f.other.String())
 	f.say(`"reviewer":"somebody else"`, `"triaged_by":"somebody else"`)
 
 	f.r.exec(`UPDATE findings SET reviewer_id = $2 WHERE id = $1`, f.finding, f.p.id.String())
