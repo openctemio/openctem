@@ -1,6 +1,6 @@
 # Connecting an AI application to an installation inside a network
 
-- Status: Agreed; the first two pull requests (R1 to R15, R17, R20 to R22) are built
+- Status: Agreed; the first two pull requests (R1 to R15, R17, R20 to R22) and R23 to R26 are built
 - Design: [mcp-authorization.md](../architecture/mcp-authorization.md), [RFC-062](../rfcs/RFC-062-mcp-authorization.md) §5
 
 Read against v0.38.0.
@@ -90,6 +90,19 @@ anybody tries.
 - **R22.** The command for Claude Code names what it asks for: `mcp:read` and `mcp:work`. Claude Code otherwise asks for the
   advertised scopes, which only read, and a tool whose scope is missing is not listed, so nothing would ever ask for more.
   `mcp:write` is not asked for. The person decides on the consent page, and the organization's policy still limits it.
+
+**An application on another machine than the browser**
+
+- **R23.** The Connect tab asks where the chosen application runs: this computer, or another machine. The answer changes the
+  steps and is kept in the address of the page. An application that calls from the internet is not asked about. An own AI agent
+  gets the same question.
+- **R24.** Steps for another machine stand only for applications whose sign-in we ran there from start to end. For every
+  other one the page says that it was not tried and names one that was.
+- **R25.** The first step asks the installation from that machine and says what each answer means, with the way to trust the
+  installation's own certificate there. A loopback address says that the other machine has to see the same address. No step
+  switches a protection of the application off.
+- **R26.** "It does not connect?" begins with "You pressed Allow, but the application still waits", which leads to these
+  steps.
 
 **Keeping the copies true**
 
@@ -218,6 +231,7 @@ anybody tries.
 | R7 | `web/src/features/mcp-oauth/__tests__/consent-view.test.tsx` |
 | R20, scenarios 17 and 18 | `internal/app/mcpoauth/cimd_proxy_test.go`; that the proxy is then asked by name, `pkg/httpsec/egress_test.go` |
 | R9 to R15, scenarios 13 to 16 | `web/src/features/mcp-oauth/__tests__/inside-network.test.tsx`, `mcp_settings_device_test.go`, `pkg/domain/mcpoauth/installation_test.go` |
+| R23 to R26 | `web/src/features/mcp-oauth/__tests__/other-machine.test.tsx` |
 | R22 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`; by hand with Claude Code 2.1.358: both given, and reading only where the organization allows no more |
 | R16 | `.github/scripts/tests/test_mcp_documents.sh` |
 | Scenario 1 by hand | Done on 29 December 2026 with Claude Code 2.1.358, `https` and an own certificate authority. Outbound traffic refused: the consent page after 0.5 s. No answer to the look-up or to the connection: 2.5 s at the first sign-in, 0.6 s at the second, with a stored and with a shipped copy. An unknown application is refused after 5 s |

@@ -67,9 +67,6 @@ describe('device code helpers', () => {
   })
   it('builds snippets for this instance with the terminal client id', () => {
     const s = buildSnippets('https://ctem.example/api/v1/mcp')
-    expect(s.sshForward).toContain(
-      `claude mcp add-json openctem '{"type":"http","url":"https://ctem.example/api/v1/mcp","oauth":{"callbackPort":33418,"scopes":"mcp:read mcp:work"}}'`
-    )
     expect(s.deviceBridge).toContain('--device-code')
     expect(s.deviceBridge).toContain(TERMINAL_CLIENT_ID)
     expect(JSON.parse(s.deviceBridgeJson).mcpServers.openctem.args).toContain(

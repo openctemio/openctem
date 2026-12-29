@@ -127,7 +127,7 @@ describe('Outside AI apps (MCP) settings page', () => {
     // No page tabs for a member, only how to connect.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'Where does your AI run?' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'What do you want to connect?' })).toBeInTheDocument()
     expect(screen.queryByText('status strip')).toBeNull()
     expect(
       screen.getByRole('link', { name: /See and disconnect your connected applications/ })
@@ -140,7 +140,7 @@ describe('Outside AI apps (MCP) settings page', () => {
     const notice = screen.getByText('MCP is turned off for this organization')
     expect(screen.getByText(/Ask an owner of the organization/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Turn on in Policy' })).toBeNull()
-    const steps = screen.getByRole('combobox', { name: 'Where does your AI run?' })
+    const steps = screen.getByRole('combobox', { name: 'What do you want to connect?' })
     expect(notice.compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 

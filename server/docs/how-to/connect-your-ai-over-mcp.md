@@ -1,6 +1,6 @@
 # Connect your AI over MCP
 
-Open **Settings, Outside AI apps (MCP)**, tab **Connect**, and answer one question: where does your AI run? The page then shows
+Open **Settings, Outside AI apps (MCP)**, tab **Connect**, and answer one question: what do you want to connect? The page then shows
 only the steps of that answer, with the address of your installation filled in. This page holds the same steps.
 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
@@ -10,10 +10,54 @@ That person must also be on the list **Settings, Who can use AI**. Until an owne
 sign-in page offers no **Allow** and names whom to ask. An application connected before gets no answers
 (`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
 
-## In a ready-made AI application
+## A ready-made AI application
 
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add
 the skills. The page says which applications we have tried.
+
+The page asks where the application runs. On **this computer**, the browser returns to the application by itself. On **another
+machine**, see the next section.
+
+### The application runs on another machine
+
+A virtual machine, a machine you reach over SSH, or a container: the browser on the computer you sit at cannot return the
+sign-in to it. The steps for this were run with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6. For the others, the page
+says that we have not tried them; use Claude Code on that machine.
+
+1. **Check that machine.** On it, run:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code}\n' https://openctem.example.com/.well-known/oauth-protected-resource/api/v1/mcp
+   ```
+
+   `200`: go on. `Could not resolve host`: the machine cannot reach the installation. `SSL certificate problem`: it does not trust
+   your installation's own certificate. Copy it over from the computer you sit at, then name it on that machine and open its
+   terminal again (Codex: `SSL_CERT_FILE`):
+
+   ```sh
+   scp openctem-platform-ca.pem you@that-machine:
+   echo 'export NODE_EXTRA_CA_CERTS=~/openctem-platform-ca.pem' >> ~/.bashrc
+   ```
+2. **Sign in.** It needs a terminal you can type into, such as one opened with `ssh -t` or `docker exec -it`:
+
+   ```sh
+   claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
+   claude mcp login openctem --no-browser
+   ```
+
+   Open the link on the computer you sit at and choose **Allow**. The next page does not load, and that is right. Copy its
+   whole address and paste it into the terminal within 1 minute. Send that address to nobody: it holds your sign-in code.
+
+Codex: `codex mcp login openctem --no-browser --scopes mcp:read,mcp:work`, the same way. It does not show what you paste, and your
+OpenCTEM server must be able to read `chatgpt.com`. OpenCode cannot take a pasted address: connect with
+`ssh -L 19876:127.0.0.1:19876 you@that-machine`, then run `opencode mcp auth openctem` in that session.
+
+Two other ways for Claude Code. Forward the port, then there is nothing to paste: connect with
+`ssh -L 33418:127.0.0.1:33418 you@that-machine` and add `"callbackPort":33418,` in front of `"scopes"`. Or start the bridge
+`mcp-remote`, which signs in with a code; it needs npm and a way to the internet on that machine, and it only reads.
+
+The address of your installation is `http://localhost`? Then it exists only on its own machine. Show it to the other one with
+`ssh -R 8080:127.0.0.1:8080 you@that-machine`, with your port, and keep that session open.
 
 ### Reading only, or also commenting and reporting
 
@@ -50,7 +94,8 @@ It depends on where the application calls from. The browser you sign in with doe
   certificate checking off.
   The tab **Connect** has this as its first step, with the download and the SHA-256 to compare with your administrator.
 - **You opened the page at another address?** The commands hold the public address of the installation. Use that one.
-- **An address without https?** Signing in is off, and the tab says so. Only a job with a key works then.
+- **An address without https?** Signing in is off, and the tab says so. Only a job with a key works then. Put https in front of the installation
+  and change its public address. Switching off the protection of the AI application does not help.
 - **An application that is refused** and is not one of the three below needs a client id: see "The sign-in is refused" in its
   steps.
 - **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.
@@ -63,7 +108,7 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
-## In your own AI agent
+## Your own AI agent
 
 These steps follow what the server does. They have not been tried with a particular AI agent yet.
 
@@ -80,7 +125,7 @@ These steps follow what the server does. They have not been tried with a particu
    assets. This is also true for owners and administrators.
    A person whose role has access to all organization data can instead tick **Allow access to all organization data** when
    signing in. Such a connection lasts at most 7 days and ends after 24 hours without use.
-4. **Sign in.** Start the AI agent and open the link it prints. If your browser is on another machine, bring the sign-in back:
+4. **Sign in.** Start the AI agent and open the link it prints. If it runs on another machine than your browser, bring the sign-in back:
 
    | Way | How |
    |---|---|
@@ -90,7 +135,7 @@ These steps follow what the server does. They have not been tried with a particu
    | Enter a code | The AI agent prints 8 letters, good for 10 minutes. Your organization may have turned this off, and it cannot allow all organization data |
 5. **Check** with **Test connection**.
 
-## In a job without a person
+## A job without a person
 
 1. **Make a key** under this answer. The dialog says how many assets the key will see. The key of a service account
    works only while the person responsible for the account, who created it, may use AI. When they have left, somebody who may use
@@ -113,6 +158,7 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 | You see | What to do |
 |---|---|
+| You pressed **Allow**, but the application still waits, or the browser cannot open a page at `http://localhost` | The application runs on another machine than your browser. See [The application runs on another machine](#the-application-runs-on-another-machine) |
 | A custom connector of Claude does not reach the address, but your browser does | It calls from the internet, on port 443 only. See [Does it need a public address?](#does-it-need-a-public-address) |
 | 404, "There is no MCP server here", or 403, "Cross-origin request refused" | The address is wrong. Use `/api/v1/mcp`, not `/mcp` |
 | The page "Cannot connect the application" | The server cannot read the page on which the publisher describes the application: an administrator registers the application under **Applications**. Or the client id is wrong, or the return address is not the registered one. `127.0.0.1` and `localhost` are two addresses |

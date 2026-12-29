@@ -23,11 +23,19 @@ import {
   type ApplicationId,
 } from '../lib/client-setup'
 import type { Installation } from '../lib/installation'
+import { triedElsewhere } from '../lib/other-machine'
 import { ApplicationList } from './application-list'
 import { ConnectionTest } from './connection-test'
 import { InstallationAddress } from './installation-address'
-import { RegisteredWay, type RegisterAccess } from './registered-way'
-import { RemoteSetup } from './remote-setup'
+import { MachineChoice, useMachine, type Machine } from './machine-choice'
+import {
+  CheckMachine,
+  ForwardSignIn,
+  MachineNotes,
+  NotTriedElsewhere,
+  PasteSignIn,
+} from './other-machine'
+import { RegisteredWay, useRegisteredId, type RegisterAccess } from './registered-way'
 import { Folded, NextButton, Text } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
 import type { TroubleId } from './trouble-list'
@@ -38,6 +46,10 @@ interface ClientSetupProps {
   /** Who may register an application that does not describe itself. */
   access: RegisterAccess
   mcpOff?: boolean
+  /** The organization lets people sign in with a code. */
+  codeAllowed?: boolean
+  /** Counts how often the person was led straight to the sign-in. */
+  signInAgain?: number
   onTrouble?: (id: TroubleId) => void
   /** Stands under the list of applications, on a phone after the steps. */
   children?: ReactNode
@@ -98,11 +110,20 @@ export function ClientSetup({
   installation,
   access,
   mcpOff = false,
+  codeAllowed = true,
+  signInAgain = 0,
   onTrouble,
   children,
 }: ClientSetupProps) {
   const { t } = useTranslation()
   const [id, setId] = useState<ListedId>('claude-code')
+  const [machine, setMachine] = useMachine()
+  // Being led to the sign-in holds until the person chooses something else.
+  const [chosenAt, setChosenAt] = useState(0)
+  const choose = (application: ListedId) => {
+    setId(application)
+    setChosenAt(signInAgain)
+  }
   const nameOf = (a: ListedId) => {
     if (a === 'other') return t('mcp.setup.other', 'Another application')
     if (a === 'claude-app') return t('mcp.setup.claudeApp.name', 'Claude app (web, desktop)')
@@ -119,7 +140,7 @@ export function ClientSetup({
               fromInternet: FROM_INTERNET.includes(a),
             }))}
             value={id}
-            onChange={setId}
+            onChange={choose}
             limit={
               installation.unreachable ??
               (installation.privateCA.length > 0 ? 'certificate' : undefined)
@@ -128,16 +149,39 @@ export function ClientSetup({
         </CardContent>
       </Card>
       <Card className="lg:row-span-2">
-        <CardContent>
-          <ApplicationSteps
-            key={id}
-            id={id}
-            name={nameOf(id)}
-            installation={installation}
-            access={access}
-            mcpOff={mcpOff}
-            onTrouble={onTrouble}
-          />
+        <CardContent className="space-y-6">
+          {!FROM_INTERNET.includes(id) && (
+            <MachineChoice
+              name={nameOf(id)}
+              value={machine}
+              onChange={(m) => {
+                setMachine(m)
+                setChosenAt(signInAgain)
+              }}
+            />
+          )}
+          {machine === 'here' || FROM_INTERNET.includes(id) || triedElsewhere(id) ? (
+            <ApplicationSteps
+              key={`${id} ${machine} ${signInAgain}`}
+              id={id}
+              name={nameOf(id)}
+              machine={machine}
+              installation={installation}
+              access={access}
+              mcpOff={mcpOff}
+              codeAllowed={codeAllowed}
+              startAtSignIn={signInAgain > chosenAt}
+              onTrouble={onTrouble}
+            />
+          ) : (
+            <NotTriedElsewhere
+              name={nameOf(id)}
+              endpoint={installation.endpoint}
+              deviceUrl={installation.deviceUrl}
+              codeAllowed={codeAllowed}
+              onUseTried={() => choose('claude-code')}
+            />
+          )}
         </CardContent>
       </Card>
       {children}
@@ -148,22 +192,35 @@ export function ClientSetup({
 function ApplicationSteps({
   id,
   name,
+  machine,
   installation,
   access,
   mcpOff,
+  codeAllowed = true,
+  startAtSignIn,
   onTrouble,
-}: Omit<ClientSetupProps, 'children'> & { id: ListedId; name: string }) {
+}: Omit<ClientSetupProps, 'children' | 'signInAgain'> & {
+  id: ListedId
+  name: string
+  machine: Machine
+  startAtSignIn: boolean
+}) {
   const { t } = useTranslation()
   const { endpoint, deviceUrl, privateCA } = installation
   const cannotReach = FROM_INTERNET.includes(id) ? installation.unreachable : undefined
   // Trusting a certificate on this computer changes nothing for an application
   // that calls from somewhere else.
-  const trust = privateCA.length > 0 && !FROM_INTERNET.includes(id)
-  const first = trust ? 2 : 1
+  const elsewhere = machine === 'other' && triedElsewhere(id) ? id : undefined
+  const trust = privateCA.length > 0 && !FROM_INTERNET.includes(id) && !elsewhere
+  const first = trust || elsewhere ? 2 : 1
   // Any connection may be another application's: no tick is drawn here. With
   // no step left to do, every step starts folded.
-  const { stepProps, go } = useOpenStep(Array(first + 2).fill(cannotReach !== undefined))
-  const code = buildSetup(endpoint)[id]
+  const { stepProps, go } = useOpenStep(
+    Array(first + 2).fill(cannotReach !== undefined),
+    startAtSignIn ? first : undefined
+  )
+  const registeredId = useRegisteredId(access, id === 'opencode' ? name : undefined)
+  const code = buildSetup(endpoint, registeredId)[id]
   const commands = t('mcp.connect.commands', 'Commands')
   const config = t('mcp.connect.configuration', 'Configuration')
   const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
@@ -276,11 +333,11 @@ function ApplicationSteps({
     'mcp.setup.notTried',
     'These steps follow the documentation of the application. We have not tried them.'
   )
-  if (id === 'opencode') {
+  if (id === 'opencode' || elsewhere) {
     triedText = t(
       'mcp.setup.triedSignIn',
       'We ran these steps with version {version}, with the sign-in.',
-      { version: TRIED_VERSIONS.opencode! }
+      { version: tried! }
     )
   } else if (tried) {
     triedText = t(
@@ -327,6 +384,7 @@ function ApplicationSteps({
         <InstallationAddress installation={installation} />
       )}
       <p className="text-muted-foreground text-xs">{triedText}</p>
+      {elsewhere && <MachineNotes id={elsewhere} address={installation.address} />}
 
       <GuidedSteps className="space-y-4">
         {trust && (
@@ -341,6 +399,18 @@ function ApplicationSteps({
             <NextButton onClick={() => go(2)} />
           </GuidedStep>
         )}
+        {elsewhere && (
+          <GuidedStep
+            as="li"
+            n={1}
+            id="mcp-app-machine"
+            title={t('mcp.machine.check', 'Check that machine')}
+            {...stepProps(1)}
+          >
+            <CheckMachine id={elsewhere} installation={installation} />
+            <NextButton onClick={() => go(2)} />
+          </GuidedStep>
+        )}
         <GuidedStep
           as="li"
           n={first}
@@ -348,16 +418,38 @@ function ApplicationSteps({
           title={t('mcp.setup.connectTitle', 'Connect and sign in')}
           {...stepProps(first)}
         >
-          <Text>{connectText[id]}</Text>
-          {id === 'opencode' && (
-            <SnippetBlock
-              label={t('mcp.own.returnAddress', 'Return address')}
-              code={OPENCODE_RETURN_ADDRESS}
+          {elsewhere === 'claude-code' || elsewhere === 'codex' ? (
+            <PasteSignIn
+              id={elsewhere}
+              endpoint={endpoint}
+              deviceUrl={deviceUrl}
+              codeAllowed={codeAllowed}
             />
+          ) : (
+            <>
+              <Text>
+                {elsewhere
+                  ? t(
+                      'mcp.machine.openCodeConfig',
+                      'On that machine, add this to ~/.config/opencode/opencode.jsonc with your client id in place of CLIENT_ID. OpenCode can only read.'
+                    )
+                  : connectText[id]}
+              </Text>
+              {id === 'opencode' && (
+                <SnippetBlock
+                  label={t('mcp.own.returnAddress', 'Return address')}
+                  code={OPENCODE_RETURN_ADDRESS}
+                />
+              )}
+              {code.config && <SnippetBlock label={config} code={code.config} />}
+              {elsewhere ? (
+                <ForwardSignIn endpoint={endpoint} />
+              ) : (
+                code.connect && <SnippetBlock label={commands} code={code.connect} />
+              )}
+              {!code.connect && !code.config && address}
+            </>
           )}
-          {code.config && <SnippetBlock label={config} code={code.config} />}
-          {code.connect && <SnippetBlock label={commands} code={code.connect} />}
-          {!code.connect && !code.config && address}
           {!SELF_DESCRIBED.includes(id) && (
             <Folded title={t('mcp.setup.gemini.refused', 'The sign-in is refused')}>
               <RegisteredWay
@@ -443,10 +535,6 @@ function ApplicationSteps({
           />
         )}
         {removeByHand[id] && <Text>{removeByHand[id]}</Text>}
-      </Folded>
-
-      <Folded title={t('mcp.setup.remote', 'The application runs on another machine')}>
-        <RemoteSetup endpoint={endpoint} deviceUrl={deviceUrl} />
       </Folded>
     </div>
   )

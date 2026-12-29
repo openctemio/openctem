@@ -14,6 +14,7 @@ import { Text } from './setup-parts'
 import { ValueRows } from './snippet-block'
 
 export type TroubleId =
+  | 'waiting'
   | 'address'
   | 'certificate'
   | 'internet'
@@ -35,6 +36,8 @@ interface TroubleListProps {
   onChange: (open: boolean, entry: TroubleId | null) => void
   /** Opens another tab of the page; absent for a person who has only this one. */
   onOpenTab?: (tab: 'applications' | 'policy') => void
+  /** Shows the sign-in for an application on another machine. */
+  onOtherMachine?: () => void
 }
 
 /**
@@ -48,9 +51,23 @@ export function TroubleList({
   entry,
   onChange,
   onOpenTab,
+  onOtherMachine,
 }: TroubleListProps) {
   const { t } = useTranslation()
   const items: { id: TroubleId; title: string; fix: string; extra?: ReactNode }[] = [
+    {
+      id: 'waiting',
+      title: t('mcp.trouble.waiting', 'You pressed Allow, but the application still waits'),
+      fix: t(
+        'mcp.trouble.waitingFix',
+        'Or the browser says it cannot open a page at http://localhost. The application runs on another machine than your browser, so the sign-in cannot get back to it.'
+      ),
+      extra: onOtherMachine && (
+        <Button type="button" size="sm" onClick={onOtherMachine}>
+          {t('mcp.trouble.waitingLink', 'Steps for another machine')}
+        </Button>
+      ),
+    },
     {
       id: 'address',
       title: t(

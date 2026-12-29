@@ -4,6 +4,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('../api/connections', () => ({
+  useOrgClients: () => ({ data: undefined, isLoading: false }),
+  fetchMyConnections: vi.fn(async () => ({ data: [] })),
+}))
+
 import { ClientSetup } from '../components/client-setup'
 import { describeInstallation } from '../lib/installation'
 import {
@@ -15,7 +20,7 @@ import {
   TRIED_VERSIONS,
   type ApplicationId,
 } from '../lib/client-setup'
-import { buildSnippets } from '../lib/client-snippets'
+import { forwardedSignIn } from '../lib/other-machine'
 
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -118,7 +123,7 @@ describe('Claude Code asks for reading and everyday work', () => {
   })
 
   it('does so too through an SSH connection, with the fixed port', () => {
-    expect(oauthOf(buildSnippets(URL_HERE).sshForward)).toEqual({
+    expect(oauthOf(forwardedSignIn(URL_HERE))).toEqual({
       type: 'http',
       url: URL_HERE,
       oauth: { callbackPort: 33418, scopes: 'mcp:read mcp:work' },

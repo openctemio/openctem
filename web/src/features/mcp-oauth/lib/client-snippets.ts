@@ -1,10 +1,8 @@
 /**
- * Settings for the special sign-in cases (an application on another machine,
+ * Settings for the special sign-in cases (the bridge that signs in with a code,
  * Gemini CLI with a registered id), built for this instance's endpoint. The
  * usual steps per application are in client-setup.ts.
  */
-
-import { claudeCodeSettings } from './client-setup'
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
@@ -15,11 +13,9 @@ export const CALLBACK_PORT = 33418
 const SERVER = 'openctem'
 
 export interface Snippets {
-  claudeCodeRemote: string
   geminiJson: string
   deviceBridge: string
   deviceBridgeJson: string
-  sshForward: string
 }
 
 /** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
@@ -34,7 +30,6 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
     JSON.stringify({ client_id: TERMINAL_CLIENT_ID }),
   ]
   return {
-    claudeCodeRemote: `claude mcp login ${SERVER} --no-browser`,
     geminiJson: json({
       mcpServers: {
         [SERVER]: {
@@ -49,10 +44,5 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
     }),
     deviceBridge: `npx ${bridgeArgs.slice(0, 5).join(' ')} '${bridgeArgs[5]}'`,
     deviceBridgeJson: json({ mcpServers: { [SERVER]: { command: 'npx', args: bridgeArgs } } }),
-    sshForward: [
-      `ssh -L ${CALLBACK_PORT}:127.0.0.1:${CALLBACK_PORT} you@your-server`,
-      `claude mcp add-json ${SERVER} ${claudeCodeSettings(url, { callbackPort: CALLBACK_PORT })}`,
-      `claude mcp login ${SERVER}`,
-    ].join('\n'),
   }
 }

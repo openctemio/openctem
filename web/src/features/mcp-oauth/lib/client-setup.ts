@@ -98,8 +98,8 @@ export const OPENCODE_RETURN_ADDRESS = 'http://127.0.0.1:19876/mcp/oauth/callbac
 
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
-/** The code of every application for the MCP endpoint at url. */
-export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
+/** The code of every application for the MCP endpoint at url; clientId is the one registered for OpenCode. */
+export function buildSetup(url: string, clientId = 'CLIENT_ID'): Record<ApplicationId, SetupCode> {
   const lines = (...l: string[]) => l.join('\n')
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   return {
@@ -160,7 +160,7 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
     },
     opencode: {
       config: json({
-        mcp: { openctem: { type: 'remote', url, oauth: { clientId: 'CLIENT_ID' } } },
+        mcp: { openctem: { type: 'remote', url, oauth: { clientId } } },
       }),
       connect: 'opencode mcp auth openctem',
       skills: COPY_SKILLS,

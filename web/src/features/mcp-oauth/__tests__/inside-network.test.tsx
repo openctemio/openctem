@@ -223,7 +223,7 @@ describe('an address without https', () => {
   it('tells who reads the settings what to change', () => {
     const { unmount } = show(plain, { admin: true })
     expect(screen.getByTestId('mcp-sign-in-off')).toHaveTextContent(
-      'is http://ctem.example.internal. The platform administrator must change it to https.'
+      'must put https in front of OpenCTEM and change the public address to https.'
     )
     unmount()
     show({ address: '', sign_in: 'no_https_address' }, { admin: true, way: 'own' })
