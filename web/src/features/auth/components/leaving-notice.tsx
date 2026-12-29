@@ -30,11 +30,18 @@ export function LeavingNotice({ page, busy, onContinue, onBack }: LeavingNoticeP
     >
       <EntryHeader
         title={t('auth.leave.title', 'You are leaving {product}')}
-        description={t(
-          'auth.leave.body',
-          '{organization} chose this sign-in page. {product} does not run it.',
-          { organization: page.organization }
-        )}
+        description={
+          page.organization
+            ? t(
+                'auth.leave.body',
+                '{organization} chose this sign-in page. {product} does not run it.',
+                { organization: page.organization }
+              )
+            : t(
+                'auth.leave.bodyUnnamed',
+                'An organization chose this sign-in page. {product} does not run it.'
+              )
+        }
       />
       <dl className="flex flex-col gap-1">
         <dt className="text-dense text-muted-foreground">{t('auth.leave.address', 'Address')}</dt>

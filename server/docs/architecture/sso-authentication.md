@@ -221,8 +221,8 @@ Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_rep
 ## The page before an address an organization entered
 
 A connection whose address the organization entered itself does not send the
-browser on at once. The person first sees the organization, the host and a
-Continue button ([spec](../specs/leaving-page.md)). Today only a platform
+browser on at once. The person first sees the host and a Continue button
+([spec](../specs/leaving-page.md)). Today only a platform
 administrator sets addresses up, so no connection is marked and nobody sees the
 page (`LeavingGate` in `internal/app/auth/leaving_page.go` has no origin).
 
@@ -234,10 +234,16 @@ page (`LeavingGate` in `internal/app/auth/leaving_page.go` has no origin).
 Microsoft (`login.microsoftonline.com`) and Google (`accounts.google.com`) go on
 at once. When the server cannot tell who entered an address, it shows the page.
 
+The page never tells a stranger an organization's display name. It shows the
+short name as the person typed it or the link held it, when that is the
+connection's organization, and "An organization" otherwise. Only a browser that
+completed a sign-in to the organization sees the display name.
+
 A browser that signed in after the page skips it for 90 days. The cookie
 `__Host-sso_left` holds up to 8 signed entries, each bound to the organization,
 the connection, the address and the values that decide who can sign in through
-it, so a changed address, client or certificate shows the page again. The key is
+it, so a changed address, client or certificate shows the page again. A second
+signature in each entry proves only the organization, for the name. The key is
 derived from `AUTH_JWT_SECRET` under its own label.
 
 ## Test sign-in

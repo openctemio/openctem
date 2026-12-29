@@ -113,7 +113,11 @@ export interface UpdateIdentityProviderRequest {
 
 /** What a person sees before a sign-in page an organization entered itself. */
 export interface SSOLeavingPage {
-  organization: string
+  /**
+   * The short name the person came with, or the display name in a browser that
+   * signed in to the organization before. Missing when neither is known.
+   */
+  organization?: string
   host: string
 }
 

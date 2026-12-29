@@ -15,6 +15,7 @@ export default async function LeavePage({ searchParams }: LeavePageProps) {
       connection={query.connection}
       reauth={query.reauth === '1'}
       invitation={query.return === 'invitation'}
+      org={typeof query.org === 'string' ? query.org : undefined}
     />
   )
 }

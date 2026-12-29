@@ -34,6 +34,9 @@ func TestSAMLLeavingPage_NoLinkSkipsIt(t *testing.T) {
 		"?reauth=1":                         "/leave?connection=acme&reauth=1",
 		"?return=invitation":                "/leave?connection=acme&return=invitation",
 		"?return=https://evil.example&x=//": "/leave?connection=acme",
+		"?org=acme":                         "/leave?connection=acme&org=acme",
+		"?org=a%26connection%3Db":           "/leave?connection=acme&org=a%26connection%3Db",
+		"?org=" + strings.Repeat("a", 101):  "/leave?connection=acme",
 	} {
 		w := httptest.NewRecorder()
 		h.Login(w, hostileSAMLRequest(t, http.MethodGet, "/api/v1/auth/saml/acme/login"+query, nil))
@@ -56,7 +59,7 @@ func TestSAMLLeavingPage_ContinueStartsTheSignIn(t *testing.T) {
 		return w, res
 	}
 	w, res := post("", `{}`)
-	if res.Leave == nil || res.Leave.Host != "idp.example.org" || res.Leave.Organization != "Acme" || res.URL != "" || len(w.Result().Cookies()) != 0 {
+	if res.Leave == nil || res.Leave.Host != "idp.example.org" || res.Leave.Organization != "" || res.URL != "" || len(w.Result().Cookies()) != 0 {
 		t.Fatalf("before Continue: %d %s", w.Code, w.Body)
 	}
 	if w.Header().Get("Cache-Control") != "no-store" {
@@ -81,6 +84,25 @@ func TestSAMLLeavingPage_ContinueStartsTheSignIn(t *testing.T) {
 	}
 	if !strings.HasSuffix(tracking.Value, samlForcedSuffix+samlInvitationSuffix) {
 		t.Errorf("tracking cookie %q lost the way back", tracking.Value)
+	}
+}
+
+// The answer to a first visit holds no display name, only the short name the
+// person came with, and that only when it is this organization's.
+func TestSAMLLeavingPage_FirstVisitNamesNobody(t *testing.T) {
+	h := samlHandlerWithLeavingPage(t)
+	for query, want := range map[string]string{
+		"": "", "?org=acme": "acme", "?org=globex": "", "?org=no-such-organization": "",
+	} {
+		w := httptest.NewRecorder()
+		h.StartLogin(w, hostileSAMLRequest(t, http.MethodPost, "/api/v1/auth/saml/acme/login"+query, strings.NewReader(`{}`)))
+		var res samlLoginResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || res.Leave == nil {
+			t.Fatalf("%q: %d %s", query, w.Code, w.Body)
+		}
+		if res.Leave.Organization != want || strings.Contains(w.Body.String(), "Acme") {
+			t.Errorf("%q: %s, want the name %q", query, w.Body, want)
+		}
 	}
 }
 

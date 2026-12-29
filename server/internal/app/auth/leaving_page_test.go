@@ -25,7 +25,7 @@ func (f fakeOrigin) AddressEnteredByOrganization(context.Context, shared.ID, str
 var leavingKey = []byte("0123456789abcdef0123456789abcdef")
 
 func leavingConn(target string) leavingConnection {
-	return leavingConnection{tenantID: shared.NewID(), organization: "Example Corp", id: "c-1", target: target, trust: []string{"entity", "cert"}}
+	return leavingConnection{tenantID: shared.NewID(), displayName: "Example Corp", shortName: "acme", id: "c-1", target: target, trust: []string{"entity", "cert"}}
 }
 
 func decideLeaving(t *testing.T, g *LeavingGate, c leavingConnection, in LeavingInput) leavingDecision {
@@ -54,7 +54,7 @@ func TestOwnerProvider_LeavingPage(t *testing.T) {
 			if (d.page != nil) != tc.page {
 				t.Fatalf("page %+v, want one: %v", d.page, tc.page)
 			}
-			if tc.page && (d.page.Organization != "Example Corp" || d.page.Host != "login.example.com:8443" || d.shown != "") {
+			if tc.page && (d.page.Organization != "" || d.page.Host != "login.example.com:8443" || d.shown != "") {
 				t.Fatalf("decision %+v", d)
 			}
 		})
@@ -144,6 +144,61 @@ func TestLeavingPage_SkippedOnlyAfterSuccessAtSameHost(t *testing.T) {
 	}
 }
 
+// A signed-out page never tells an organization's display name. Only a browser
+// that completed a sign-in to the organization sees it.
+func TestLeavingPage_FirstVisitNeverShowsTheDisplayName(t *testing.T) {
+	g := NewLeavingGate(leavingKey, fakeOrigin{entered: true})
+	c := leavingConn("https://login.example.com/a")
+	name := func(c leavingConnection, in LeavingInput) string {
+		t.Helper()
+		d := decideLeaving(t, g, c, in)
+		if d.page == nil {
+			t.Fatal("no page")
+		}
+		return d.page.Organization
+	}
+	for given, want := range map[string]string{
+		"acme": "acme", "Acme": "Acme", // as typed
+		"": "", "globex": "", "Example Corp": "", "acme ": "", "r1.eA.eA": "",
+	} {
+		if got := name(c, LeavingInput{ShortName: given}); got != want {
+			t.Errorf("came with %q: named %q, want %q", given, got, want)
+		}
+	}
+
+	// Continue alone, or a sign-in that did not finish, proves nothing.
+	shown := decideLeaving(t, g, c, LeavingInput{Confirmed: true}).shown
+	if got := name(c, LeavingInput{Left: shown}); got != "" {
+		t.Errorf("before a sign-in: named %q", got)
+	}
+
+	left := g.leftAfter(c, shown)
+	moved := c
+	moved.target, moved.id = "https://login.example.net/", "c-2"
+	if got := name(moved, LeavingInput{Left: left}); got != "Example Corp" {
+		t.Errorf("after a sign-in, new address: named %q", got)
+	}
+	other := moved
+	other.tenantID = shared.NewID()
+	forged := NewLeavingGate([]byte("another key of thirty-two bytes!"), fakeOrigin{entered: true})
+	forgedLeft := forged.leftAfter(c, decideLeaving(t, forged, c, LeavingInput{Confirmed: true}).shown)
+	exp, _, _ := strings.Cut(left, ".")
+	for label, got := range map[string]string{
+		"another organization": name(other, LeavingInput{Left: left}),
+		"forged":               name(moved, LeavingInput{Left: forgedLeft}),
+		"cut":                  name(moved, LeavingInput{Left: left[:len(left)-1]}),
+		"later end":            name(moved, LeavingInput{Left: "9" + exp + left[len(exp):]}),
+	} {
+		if got != "" {
+			t.Errorf("%s: named %q", label, got)
+		}
+	}
+	g.now = func() time.Time { return time.Now().Add(LeftTTL + time.Minute) }
+	if got := name(moved, LeavingInput{Left: left}); got != "" {
+		t.Errorf("after 90 days: named %q", got)
+	}
+}
+
 func TestLeavingPage_CookieIsBoundAndBounded(t *testing.T) {
 	g := NewLeavingGate(leavingKey, fakeOrigin{entered: true})
 	var left string
@@ -158,6 +213,10 @@ func TestLeavingPage_CookieIsBoundAndBounded(t *testing.T) {
 			kept++
 		}
 	}
+	attempt := decideLeaving(t, g, leavingConn("https://login.example.com/"), LeavingInput{Confirmed: true, Left: left}).shown
+	if len(attempt) > maxLeavingValue {
+		t.Errorf("a full list with an attempt is %d bytes, more than %d", len(attempt), maxLeavingValue)
+	}
 	if kept != maxLeftAddresses || decideLeaving(t, g, conns[11], LeavingInput{Left: left}).page != nil {
 		t.Errorf("kept %d, want the last %d", kept, maxLeftAddresses)
 	}
@@ -166,7 +225,7 @@ func TestLeavingPage_CookieIsBoundAndBounded(t *testing.T) {
 	forged := NewLeavingGate([]byte("another key of thirty-two bytes!"), fakeOrigin{entered: true})
 	forgedLeft := forged.leftAfter(c, decideLeaving(t, forged, c, LeavingInput{Confirmed: true}).shown)
 	for name, v := range map[string]string{
-		"another key": forgedLeft, "cut": left[:len(left)-2], "junk": "l.9999999999.AAAA", "huge": strings.Repeat("a", 1<<20), "empty": "",
+		"another key": forgedLeft, "cut": left[:len(left)-46], "junk": "l.9999999999.AAAA", "huge": strings.Repeat("a", 1<<20), "empty": "",
 	} {
 		if decideLeaving(t, g, c, LeavingInput{Left: v}).page == nil {
 			t.Errorf("%s: skipped", name)

@@ -28,6 +28,7 @@ const (
 
 	leavingShown = "shown"
 	leavingLeft  = "left"
+	leavingKnown = "known"
 )
 
 // The sign-in pages of Microsoft and Google: no page is shown before them,
@@ -40,7 +41,10 @@ var leavingExemptHosts = map[string]bool{
 // LeavingPage is what a person sees before the browser goes to a sign-in page
 // an organization entered.
 type LeavingPage struct {
-	Organization string `json:"organization"`
+	// Organization is the short name the person came with, or the display name
+	// in a browser that completed a sign-in to the organization before. Empty
+	// when neither is known: the page then says "an organization".
+	Organization string `json:"organization,omitempty"`
 	Host         string `json:"host"`
 }
 
@@ -51,6 +55,10 @@ type LeavingInput struct {
 	Confirmed bool
 	// Left is the browser's signed list of addresses it signed in through.
 	Left string
+	// ShortName is what the person typed or the link held. It is shown back
+	// only when it is the short name of the connection's organization, so a
+	// link cannot put another organization's name on the page.
+	ShortName string
 }
 
 // AddressOrigin says who entered the address of a connection. An error shows
@@ -76,11 +84,12 @@ func NewLeavingGate(key []byte, origin AddressOrigin) *LeavingGate {
 // leavingConnection is a connection as it stands now. trust holds the values
 // that decide who can sign people in through it; a change shows the page again.
 type leavingConnection struct {
-	tenantID     shared.ID
-	organization string
-	id           string
-	target       string
-	trust        []string
+	tenantID    shared.ID
+	displayName string
+	shortName   string
+	id          string
+	target      string
+	trust       []string
 }
 
 // leavingDecision is the page to show, or nil to go on. shown is then the
@@ -111,7 +120,7 @@ func (g *LeavingGate) decide(ctx context.Context, c leavingConnection, in Leavin
 		}
 	}
 	if !in.Confirmed {
-		return leavingDecision{page: &LeavingPage{Organization: c.organization, Host: host}}, nil
+		return leavingDecision{page: &LeavingPage{Organization: g.nameFor(c, in.ShortName, left), Host: host}}, nil
 	}
 	if len(g.key) == 0 {
 		return leavingDecision{}, nil
@@ -119,6 +128,20 @@ func (g *LeavingGate) decide(ctx context.Context, c leavingConnection, in Leavin
 	// The list goes along, so the answer of a provider can add to it without
 	// reading a second cookie.
 	return leavingDecision{shown: strings.Join(append([]string{g.sign(leavingShown, LeavingAttemptTTL, c)}, left...), "~")}, nil
+}
+
+// nameFor is the organization's name as this browser may see it. A first visit
+// learns nothing it did not bring along.
+func (g *LeavingGate) nameFor(c leavingConnection, given string, left []string) string {
+	for _, entry := range left {
+		if g.knows(entry, c.tenantID) {
+			return c.displayName
+		}
+	}
+	if given != "" && strings.EqualFold(given, c.shortName) {
+		return given
+	}
+	return ""
 }
 
 // leftAfter is the browser's new list after a completed sign-in through c, or
@@ -135,7 +158,7 @@ func (g *LeavingGate) leftAfter(c leavingConnection, shown string) string {
 	if over := len(left) - (maxLeftAddresses - 1); over > 0 {
 		left = left[over:]
 	}
-	return strings.Join(append(append([]string{}, left...), g.sign(leavingLeft, LeftTTL, c)), "~")
+	return strings.Join(append(append([]string{}, left...), g.signLeft(c)), "~")
 }
 
 // live splits a cookie value into the entries that have not expired. Whether
@@ -161,11 +184,29 @@ func (g *LeavingGate) live(value string) []string {
 }
 
 func (g *LeavingGate) valid(entry, kind string, c leavingConnection) bool {
-	exp, mac, ok := strings.Cut(entry, ".")
+	exp, rest, ok := strings.Cut(entry, ".")
 	if !ok || len(g.key) == 0 {
 		return false
 	}
+	mac, _, _ := strings.Cut(rest, ".")
 	return hmac.Equal([]byte(mac), []byte(g.mac(kind, exp, c)))
+}
+
+// knows reports whether entry was given for a completed sign-in to the
+// organization, through whatever connection it had then.
+func (g *LeavingGate) knows(entry string, tenantID shared.ID) bool {
+	parts := strings.Split(entry, ".")
+	return len(parts) == 3 && len(g.key) > 0 &&
+		hmac.Equal([]byte(parts[2]), []byte(g.macOf(leavingKnown, parts[0], tenantID.String())))
+}
+
+// signLeft is the entry of a completed sign-in: one signature for the
+// connection, which skips the page, and one for the organization, which only
+// lets the page show its display name.
+func (g *LeavingGate) signLeft(c leavingConnection) string {
+	entry := g.sign(leavingLeft, LeftTTL, c)
+	exp, _, _ := strings.Cut(entry, ".")
+	return entry + "." + g.macOf(leavingKnown, exp, c.tenantID.String())
 }
 
 func (g *LeavingGate) sign(kind string, ttl time.Duration, c leavingConnection) string {
@@ -173,11 +214,15 @@ func (g *LeavingGate) sign(kind string, ttl time.Duration, c leavingConnection) 
 	return exp + "." + g.mac(kind, exp, c)
 }
 
-// mac covers every value with its length, so no two connections share one.
 func (g *LeavingGate) mac(kind, exp string, c leavingConnection) string {
 	scheme, host, _ := leavingHost(c.target)
+	return g.macOf(append([]string{kind, exp, c.tenantID.String(), c.id, scheme, host}, c.trust...)...)
+}
+
+// macOf covers every value with its length, so no two lists share one.
+func (g *LeavingGate) macOf(values ...string) string {
 	h := hmac.New(sha256.New, g.key)
-	for _, v := range append([]string{kind, exp, c.tenantID.String(), c.id, scheme, host}, c.trust...) {
+	for _, v := range values {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(v)))
 		h.Write(n[:])
@@ -216,14 +261,14 @@ func (s *SAMLService) SetLeavingGate(g *LeavingGate) { s.leaving = g }
 func oidcLeavingConnection(t *tenantdom.Tenant, rp *resolvedProvider) leavingConnection {
 	target, _, _ := rp.provider.AuthEndpoints(rp.tenantIdentifier)
 	return leavingConnection{
-		tenantID: t.ID(), organization: t.Name(), id: rp.id, target: target,
+		tenantID: t.ID(), displayName: t.Name(), shortName: t.Slug(), id: rp.id, target: target,
 		trust: []string{string(rp.provider), rp.clientID, rp.tenantIdentifier},
 	}
 }
 
 func samlLeavingConnection(t *tenantdom.Tenant, p *samldom.SAMLProvider) leavingConnection {
 	return leavingConnection{
-		tenantID: t.ID(), organization: t.Name(), id: p.ID().String(), target: p.IDPSSOURL(),
+		tenantID: t.ID(), displayName: t.Name(), shortName: t.Slug(), id: p.ID().String(), target: p.IDPSSOURL(),
 		trust: []string{p.IDPEntityID(), p.IDPSSOURL(), p.IDPCertificate()},
 	}
 }

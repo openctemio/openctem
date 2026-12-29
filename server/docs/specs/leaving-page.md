@@ -18,7 +18,7 @@ before the first visit.
 ## Requirements
 
 - **R1.** Before a browser goes to an address an organization entered, OpenCTEM shows
-  the organization, the host and a Continue button.
+  the full host and a Continue button, and says that an organization chose the page.
 - **R2.** Connections a platform administrator set up go on at once, as today.
 - **R3.** `https://login.microsoftonline.com` and `https://accounts.google.com` go on at once.
   The host must be equal; an address that only contains or ends with it does not count.
@@ -30,8 +30,12 @@ before the first visit.
   cookie that scripts cannot read.
 - **R7.** Showing the page, or starting and not finishing, does not count. A changed
   address, client, entity or certificate shows the page again, also when the change happens during a sign-in.
-- **R8.** The page names the organization only when the page is needed. An unknown or
-  switched-off connection answers as it does today.
+- **R8.** A first visit never learns an organization's display name, neither in the answer
+  nor on the page. The page shows the short name exactly as the person typed it or the link
+  held it, and only when it is that connection's organization; otherwise it says "An
+  organization". The display name appears only in a browser that has completed a sign-in to
+  that organization (the proof of R6). An unknown short name, and an unknown or switched-off
+  connection, answer as everywhere else.
 - **R9.** An address whose host is not plain ASCII starts no sign-in.
 - **R10.** Signing in again to confirm an action, and returning from an invitation, keep
   working through the page.
@@ -41,7 +45,8 @@ before the first visit.
 1. **First visit** (R1)
    - Given a connection the organization entered at `login.example.com`
    - When a person presses its button
-   - Then the page names the organization and `login.example.com`, and the browser has not contacted that host
+   - Then the page shows the short name they came with and `login.example.com`, the display
+     name is nowhere in the answer, and the browser has not contacted that host
 2. **Second visit** (R6)
    - Given the person continued and signed in
    - When they sign in again within 90 days
@@ -59,6 +64,11 @@ before the first visit.
    - When the connection moves to address B before they return
    - Then nothing is kept for B
 
+6. **A name in a link** (R8)
+   - Given a connection of one organization
+   - When a link starts its sign-in with another organization's short name, or an unknown one
+   - Then both show the same page without a name
+
 ## Permissions and isolation
 
 - Who may do it: anyone who starts a sign-in. No session is needed.
@@ -67,25 +77,30 @@ before the first visit.
 - What could be abused, and what stops it:
   - A link that leads to a copied sign-in page: R1, R3, R5.
   - Planting the cookie: it is signed, bound to one address, and set only in the answer to a completed sign-in.
-  - Reading organization names: a stranger who holds a connection's address learns
-    the name of the organization that entered it, because the page must say who chose the
-    sign-in page. Today's connections name nobody.
+  - Reading organization names: R8. A stranger sees only what they brought. That a
+    connection belongs to a short name is already answered by the public list of an
+    organization's sign-in buttons.
+  - Putting a trusted name on another organization's sign-in page: the server gives a
+    short name back only when it is the connection's own.
 - Audit: none; the sign-in itself is recorded as today.
 
 ## Data
 
 No migration. Two cookies: `sso_leaving` (10 minutes, one attempt) and `sso_left`
-(90 days, at most 8 addresses). An older server ignores them.
+(90 days, at most 8 addresses). An entry of `sso_left` holds two signatures: one for the
+connection, which skips the page, and one for the organization, which only shows its display
+name after the address changed. An older server ignores both cookies.
 
 ## Interface
 
 - `GET /auth/sso/{provider}/authorize` takes `confirmed=true` and the header
-  `X-Sso-Left`. It answers `{"leave":{"organization","host"}}` instead of an address
-  when the page is needed, and starts nothing.
+  `X-Sso-Left`. It answers `{"leave":{"host","organization"}}` instead of an address
+  when the page is needed, and starts nothing. `organization` is missing when R8 gives no name.
 - `POST /auth/saml/{connection}/login` with `{"confirmed":bool}` answers the same `leave`, or
-  `{"url"}`. The existing `GET` sends the browser to `/leave` when the page is needed.
+  `{"url"}`. The existing `GET` sends the browser to `/leave` when the page is needed. Both
+  take `org`, the short name as typed.
 - Page `/leave`: "You are leaving OpenCTEM", "{organization} chose this sign-in page.
-  OpenCTEM does not run it.", the address, "Enter your password there only if this is
+  OpenCTEM does not run it." (or "An organization chose this sign-in page. ..."), the address, "Enter your password there only if this is
   where you normally sign in for work.", "Continue to {host}".
 
 ## Out of scope
@@ -106,4 +121,5 @@ None.
 | R3 | `internal/app/auth`: `TestLeavingPage_OnlyTwoHostsAreExempt` |
 | R6, R7 | `internal/app/auth`: `TestLeavingPage_SkippedOnlyAfterSuccessAtSameHost`, `TestLeavingPage_CookieIsBoundAndBounded` |
 | R5, R8, R10 | `internal/infra/http/handler`: `TestSAMLLeavingPage_*`; `internal/app/auth`: `TestAuthorize_LeavingPageStartsNothing` |
-| R1, R10 | `web`: `leaving-page.test.tsx` |
+| R8 | `internal/app/auth`: `TestLeavingPage_FirstVisitNeverShowsTheDisplayName`; `internal/infra/http/handler`: `TestSAMLLeavingPage_FirstVisitNamesNobody` |
+| R1, R8, R10 | `web`: `leaving-page.test.tsx` |

@@ -14,21 +14,27 @@ export interface SamlLeavingPageProps {
   connection: string
   reauth?: boolean
   invitation?: boolean
+  /** The short name the person typed, for the API to check. Never shown from here. */
+  org?: string
 }
 
 /**
  * The API sends a SAML sign-in here when the organization entered the address
  * itself. The address of this page says only which connection: the API gives
- * the name and the host, and only the request Continue makes goes on.
+ * the host and any name, and only the request Continue makes goes on.
  */
-export function SamlLeavingPage({ connection, reauth, invitation }: SamlLeavingPageProps) {
+export function SamlLeavingPage({ connection, reauth, invitation, org }: SamlLeavingPageProps) {
   const [page, setPage] = useState<SSOLeavingPage | null>(null)
   const [busy, setBusy] = useState(false)
   const asked = useRef(false)
 
   const start = useCallback(
     async (confirmed: boolean) => {
-      const query = [reauth && 'reauth=1', invitation && 'return=invitation']
+      const query = [
+        reauth && 'reauth=1',
+        invitation && 'return=invitation',
+        org && `org=${encodeURIComponent(org)}`,
+      ]
         .filter(Boolean)
         .join('&')
       try {
@@ -47,7 +53,7 @@ export function SamlLeavingPage({ connection, reauth, invitation }: SamlLeavingP
         window.location.replace(loginErrorHref('saml_failed'))
       }
     },
-    [connection, reauth, invitation]
+    [connection, reauth, invitation, org]
   )
 
   useEffect(() => {

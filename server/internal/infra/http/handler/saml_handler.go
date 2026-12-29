@@ -148,6 +148,9 @@ const (
 	leftCookie = "__Host-sso_left"
 )
 
+// maxShortName is more than any organization's short name.
+const maxShortName = 100
+
 // samlLoginResponse answers POST /auth/saml/{connection}/login: the page to
 // show first, or where the browser goes.
 type samlLoginResponse struct {
@@ -169,7 +172,7 @@ func (h *SAMLHandler) beginLogin(w http.ResponseWriter, r *http.Request, confirm
 	if !ok {
 		return samlLoginResponse{}, errSAMLPublicURLUnset
 	}
-	in := auth.LeavingInput{Confirmed: confirmed}
+	in := auth.LeavingInput{Confirmed: confirmed, ShortName: r.URL.Query().Get("org")}
 	if c, err := r.Cookie(leftCookie); err == nil {
 		in.Left = c.Value
 	}
@@ -236,6 +239,10 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if fromInvitation(r) {
 		dest += "&return=invitation"
 	}
+	// What the person typed; the page shows it only when the API gives it back.
+	if org := r.URL.Query().Get("org"); org != "" && len(org) <= maxShortName {
+		dest += "&org=" + url.QueryEscape(org)
+	}
 	http.Redirect(w, r, dest, http.StatusFound)
 }
 
@@ -243,13 +250,14 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 // web's /leave page calls: it answers what the page shows, and after Continue
 // (confirmed) starts the sign-in. The route refuses requests from other sites.
 // @Summary Start a SAML sign-in from the page before it
-// @Description Public, same origin only. Answers leave (the organization and the host) when the organization entered the address and the person has not confirmed it, or url, the identity provider's address, and sets the sign-in's cookies.
+// @Description Public, same origin only. Answers leave (the host, and the organization as this browser may see it) when the organization entered the address and the person has not confirmed it, or url, the identity provider's address, and sets the sign-in's cookies.
 // @Tags Auth
 // @Accept json
 // @Produce json
 // @Param connection path string true "SAML connection address key"
 // @Param reauth query string false "1 asks the identity provider to authenticate again"
 // @Param return query string false "invitation returns to the invitation page"
+// @Param org query string false "The organization's short name as typed; shown back only when it is this connection's"
 // @Param body body samlLoginRequest true "Whether the person pressed Continue"
 // @Success 200 {object} samlLoginResponse
 // @Failure 400 {object} apierror.Error

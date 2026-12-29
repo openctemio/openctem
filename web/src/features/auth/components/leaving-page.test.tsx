@@ -24,7 +24,7 @@ vi.mock('../api/use-auth-providers')
 vi.mock('@/features/sso/api/use-sso-api')
 vi.mock('./turnstile-widget', () => ({ TurnstileWidget: () => null }))
 
-const LEAVE = { organization: 'Example Corp', host: 'login.example.com' }
+const LEAVE = { organization: 'acme', host: 'login.example.com' }
 const assign = vi.fn()
 const replace = vi.fn()
 const realLocation = window.location
@@ -51,7 +51,7 @@ const expectPage = async () => {
     await screen.findByRole('heading', { level: 1, name: 'You are leaving OpenCTEM' })
   ).toBeInTheDocument()
   expect(
-    screen.getByText('Example Corp chose this sign-in page. OpenCTEM does not run it.')
+    screen.getByText('acme chose this sign-in page. OpenCTEM does not run it.')
   ).toBeInTheDocument()
   expect(screen.getByText('login.example.com')).toBeInTheDocument()
   expect(assign).not.toHaveBeenCalled()
@@ -60,7 +60,7 @@ const expectPage = async () => {
 
 describe('leaving for a sign-in page an organization entered', () => {
   it('has English and Vietnamese text and opens without a session', () => {
-    for (const key of ['title', 'body', 'address', 'warning', 'continue']) {
+    for (const key of ['title', 'body', 'bodyUnnamed', 'address', 'warning', 'continue']) {
       expect((en as Record<string, string>)[`auth.leave.${key}`], key).toBeTruthy()
       expect((vi_ as Record<string, string>)[`auth.leave.${key}`], key).toBeTruthy()
     }
@@ -104,6 +104,18 @@ describe('leaving for a sign-in page an organization entered', () => {
     await user.click(screen.getByRole('button', { name: 'Continue to login.example.com' }))
     await waitFor(() => expect(replace).toHaveBeenCalledWith('https://login.example.com/sso'))
     expect(post).toHaveBeenLastCalledWith(address, { confirmed: true })
+  })
+
+  it('names nobody when the API gives no name, whatever the address says', async () => {
+    post.mockResolvedValueOnce({ leave: { host: 'login.example.com' } })
+    const { container } = render(<SamlLeavingPage connection="c1" org="Example Corp" />)
+    expect(
+      await screen.findByText('An organization chose this sign-in page. OpenCTEM does not run it.')
+    ).toBeInTheDocument()
+    expect(post).toHaveBeenCalledWith('/api/v1/auth/saml/c1/login?org=Example%20Corp', {
+      confirmed: false,
+    })
+    expect(container).not.toHaveTextContent('Example Corp')
   })
 
   it('goes to the sign-in page when SAML cannot start, or answers no https address', async () => {

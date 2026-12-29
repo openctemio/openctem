@@ -161,6 +161,8 @@ func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A reference from the e-mail lookup is no short name: it is not shown.
+	given := orgSlug
 	orgSlug = h.ssoService.ResolveOrg(r.Context(), orgSlug)
 
 	redirectURI := r.URL.Query().Get("redirect_uri")
@@ -177,6 +179,7 @@ func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		Leaving: auth.LeavingInput{
 			Confirmed: isTrueParam(r.URL.Query().Get("confirmed")),
 			Left:      r.Header.Get(leftHeader),
+			ShortName: given,
 		},
 	})
 	if err != nil {

@@ -474,7 +474,12 @@ export function LoginForm({
     // confirmed ends here, before leaving.
     if (reauth) await endCurrentSessionAction().catch(() => undefined)
     // A backend address (not a Next.js page): a full-page visit is required.
-    const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
+    const query = [
+      reauth && 'reauth=1',
+      viaInvitation && 'return=invitation',
+      // What the person typed or the link held, never what the e-mail lookup found.
+      orgSlug && `org=${encodeURIComponent(orgSlug)}`,
+    ]
       .filter(Boolean)
       .join('&')
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
