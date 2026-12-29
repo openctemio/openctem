@@ -105,6 +105,29 @@ type Source struct {
 	Bytes            int64
 }
 
+// ForMembers reports a source that people who do not manage knowledge may read when
+// it is open to them: not one marked restricted that names no team.
+func (s *Source) ForMembers() bool {
+	return s.Class != ClassRestricted || s.Visibility == VisibilityTeams
+}
+
+// ForReaders is the source as somebody sees it who only reads what is in use: these
+// documents. Who made and approved it, its teams, and that other texts wait or were
+// refused are left out.
+func (s *Source) ForReaders(inUse []*Document) *Source {
+	out := &Source{
+		ID: s.ID, TenantID: s.TenantID, Name: s.Name, Description: s.Description, Origin: s.Origin, Visibility: s.Visibility,
+		Class: s.Class, Status: s.Status, CreatedAt: s.CreatedAt, UpdatedAt: s.CreatedAt, Documents: len(inUse),
+	}
+	for _, d := range inUse {
+		out.Bytes += int64(d.Bytes)
+		if d.UpdatedAt.After(out.UpdatedAt) {
+			out.UpdatedAt = d.UpdatedAt
+		}
+	}
+	return out
+}
+
 // Document is one version of one document.
 type Document struct {
 	ID               shared.ID
