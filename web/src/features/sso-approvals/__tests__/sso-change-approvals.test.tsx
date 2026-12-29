@@ -41,10 +41,38 @@ describe('Sign-in changes while the organization is locked', () => {
     expect(screen.getByText('Locked by your platform administrator')).toBeInTheDocument()
   })
 
+  it('says that people who leave are not removed meanwhile', () => {
+    render(<SSOChangeApprovals canDecide />)
+    expect(
+      screen.getByText(/People who leave are not removed automatically while sign-in is locked\./)
+    ).toBeInTheDocument()
+  })
+
   it('is silent otherwise', () => {
     state.data = { changes: [change] }
     render(<SSOChangeApprovals canDecide />)
     expect(screen.queryByText('Locked by your platform administrator')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+  })
+})
+
+describe('Sign-in changes that were closed with their connection', () => {
+  const closed = (closed_reason: string) => ({
+    ...change,
+    status: 'superseded',
+    decided_at: '2026-12-29T08:00:00Z',
+    closed_reason,
+  })
+
+  it.each([
+    ['connection_turned_off', /because the connection was turned off/],
+    ['connection_removed', /because the connection was removed/],
+  ])('says why (%s), with nothing to decide', (reason, text) => {
+    state.data = { changes: [], closed: [closed(reason)] }
+    render(<SSOChangeApprovals canDecide />)
+    expect(screen.getByText('Microsoft on')).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nothing to approve')).not.toBeInTheDocument()
   })
 })

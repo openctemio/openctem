@@ -327,6 +327,38 @@ func TestAdminSSOChange_RequiresOwnerApproval_DB(t *testing.T) {
 		}
 	})
 
+	t.Run("a form opened before the connection was turned off leaves it off", func(t *testing.T) {
+		org := newOrg()
+		owner := addMember(org, "owner")
+		_, body := putSAML(org, testCertPEM(t, "on"))
+		if c, b := decide("approve", org, owner, body["id"].(string)); c != http.StatusOK {
+			t.Fatalf("approve: %d (%v)", c, b)
+		}
+		if _, err := raw.Exec(`UPDATE saml_providers SET enabled = false WHERE tenant_id = $1`, org.String()); err != nil {
+			t.Fatal(err)
+		}
+		cert := testCertPEM(t, "renewed")
+		rec := httptest.NewRecorder()
+		samlH.SetConfig(rec, adminReq(http.MethodPut, org, map[string]any{
+			"idp_entity_id": "https://idp.example/entity", "idp_sso_url": "https://idp.example/sso",
+			"idp_certificate": cert, "enabled": true, "enabled_unchanged": true,
+		}, nil))
+		var change SSOChangeResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &change); err != nil || rec.Code != http.StatusAccepted {
+			t.Fatalf("save: %d %s", rec.Code, rec.Body)
+		}
+		if !strings.Contains(change.Summary, "the connection is off and stays off") {
+			t.Errorf("summary %q", change.Summary)
+		}
+		if c, b := decide("approve", org, owner, change.ID); c != http.StatusOK {
+			t.Fatalf("approve: %d (%v)", c, b)
+		}
+		var on bool
+		if err := raw.QueryRow(`SELECT enabled FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&on); err != nil || on || liveCert(org) != cert {
+			t.Errorf("on %v, %v; the new certificate must be saved and the connection stay off", on, err)
+		}
+	})
+
 	t.Run("an expired change cannot be approved", func(t *testing.T) {
 		org := newOrg()
 		owner := addMember(org, "owner")

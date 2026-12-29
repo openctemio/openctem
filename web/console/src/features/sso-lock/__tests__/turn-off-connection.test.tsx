@@ -206,6 +206,34 @@ describe('The lock', () => {
     )
   })
 
+  it('unlocks the lock it was opened for, not one that came after', async () => {
+    const user = userEvent.setup()
+    state.unlock.mockResolvedValue({ locked: false })
+    const { rerender } = notice()
+    await user.click(screen.getByRole('button', { name: 'Unlock' }))
+    // The window got the focus back, and the lock was read again.
+    state.lock = { locked: true, at: '2026-12-28T15:00:00Z', reason: 'locked again' }
+    rerender(
+      <SignInLockNotice
+        tenantId="o1"
+        organization="Example Corp"
+        canManage
+        connectionOn={false}
+        onChanged={vi.fn()}
+      />
+    )
+    await user.type(screen.getByLabelText(/^reason/i), 'The directory is safe')
+    await user.type(screen.getByLabelText(/authenticator/i), '123456')
+    const buttons = screen.getAllByRole('button', { name: 'Unlock' })
+    await user.click(buttons[buttons.length - 1])
+    await waitFor(() =>
+      expect(state.unlock).toHaveBeenCalledWith(
+        'o1',
+        expect.objectContaining({ lockedAt: '2026-12-28T14:05:00.123456Z' })
+      )
+    )
+  })
+
   it('offers nothing to a read-only administrator, and is silent when unlocked', () => {
     const { rerender } = notice(false)
     expect(screen.queryByRole('button', { name: 'Unlock' })).not.toBeInTheDocument()

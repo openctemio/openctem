@@ -1,16 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const state = vi.hoisted(() => ({
   providers: [] as Record<string, unknown>[],
   pending: [] as Record<string, unknown>[],
+  closed: [] as Record<string, unknown>[],
+  update: vi.fn(),
 }))
 const copy = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: copy }))
 vi.mock('@console/features/saml/api/use-saml-config', () => ({
-  usePendingSSOChanges: () => ({ data: { changes: state.pending }, mutate: vi.fn() }),
+  usePendingSSOChanges: () => ({
+    data: { changes: state.pending, closed: state.closed },
+    mutate: vi.fn(),
+  }),
 }))
 vi.mock('@console/features/sso/api/use-org-identity-providers', () => ({
   useOrgIdentityProviders: () => ({
@@ -18,6 +23,9 @@ vi.mock('@console/features/sso/api/use-org-identity-providers', () => ({
     appUrl: 'https://app.example.com',
     mutate: vi.fn(),
   }),
+  createOrgIdentityProvider: vi.fn(),
+  updateOrgIdentityProvider: state.update,
+  deleteOrgIdentityProvider: vi.fn(),
 }))
 
 import { IdentityProvidersPanel } from '@console/features/sso/components/identity-providers-panel'
@@ -38,6 +46,8 @@ const row = (name: RegExp) => screen.getByRole('button', { name })
 beforeEach(() => {
   state.providers = []
   state.pending = []
+  state.closed = []
+  state.update.mockReset().mockResolvedValue({})
   copy.mockClear()
 })
 
@@ -83,5 +93,60 @@ describe("a provider that waits for an owner's approval", () => {
     state.pending = [change({})]
     render(<PendingSSOChangesNotice tenantId="o1" appUrl={appUrl} />)
     expect(screen.queryByRole('button', { name: 'Copy approval link' })).not.toBeInTheDocument()
+  })
+})
+
+describe('a change that was closed with its connection', () => {
+  it.each([
+    ['connection_turned_off', /Closed because the connection was turned off/],
+    ['connection_removed', /Closed because the connection was removed/],
+  ])('tells whoever proposed it why (%s)', (closed_reason, text) => {
+    state.closed = [change({ status: 'superseded', closed_reason })]
+    render(<PendingSSOChangesNotice tenantId="o1" appUrl="https://app.example.com/" />)
+    expect(screen.getByText(/add the Microsoft Entra ID/)).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.queryByText(WAITING)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy approval link' })).not.toBeInTheDocument()
+  })
+})
+
+describe('whether a provider is on', () => {
+  const okta = { id: 'p1', provider: 'okta', is_active: true, display_name: 'Corp', client_id: 'y' }
+  const save = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: /^(Save|Update)/ }))
+    await waitFor(() => expect(state.update).toHaveBeenCalled())
+    return state.update.mock.calls[0][2] as Record<string, unknown>
+  }
+  const open = async () => {
+    state.providers = [okta]
+    const user = userEvent.setup()
+    const view = render(
+      <IdentityProvidersPanel tenantId="o1" organization="Example Corp" canManage />
+    )
+    await user.click(row(/^Okta/))
+    await user.type(screen.getByDisplayValue('Corp'), ' SSO')
+    return { user, ...view }
+  }
+
+  it('is not sent with another change, also when it was turned off meanwhile', async () => {
+    const { user, rerender } = await open()
+    state.providers = [{ ...okta, is_active: false }]
+    rerender(<IdentityProvidersPanel tenantId="o1" organization="Example Corp" canManage />)
+    const sent = await save(user)
+    expect(sent.display_name).toBe('Corp SSO')
+    expect(sent.is_active).toBeUndefined()
+  })
+
+  it('is sent when the switch was changed', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('switch', { name: 'Status' }))
+    expect((await save(user)).is_active).toBe(false)
+  })
+
+  it('is not sent when the switch was changed back', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('switch', { name: 'Status' }))
+    await user.click(screen.getByRole('switch', { name: 'Status' }))
+    expect((await save(user)).is_active).toBeUndefined()
   })
 })

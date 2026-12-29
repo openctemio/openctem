@@ -574,6 +574,22 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     expect(metadata.startSamlTest).not.toHaveBeenCalled()
   })
 
+  it('saving another value leaves whether it is on to the server', async () => {
+    state.saml = { ...complete(), enabled: true }
+    const user = await setup()
+    await user.click(
+      stepOf("Paste Okta's metadata URL").getByRole('button', { name: 'Enter details by hand' })
+    )
+    await user.type(screen.getByLabelText('IdP entity ID (issuer)'), 'x')
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(state.save).toHaveBeenCalled())
+    expect(state.save.mock.calls[0][0]).toMatchObject({ enabled_unchanged: true })
+    state.save.mockClear()
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(state.save).toHaveBeenCalled())
+    expect(state.save.mock.calls[0][0]).toMatchObject({ enabled: false, enabled_unchanged: false })
+  })
+
   it('an http sign-in address: says why, posts nowhere, Turn on without testing stays', async () => {
     state.saml = { ...complete(), idp_sso_url: 'http://idp.corp.example/sso' }
     const user = await setup()
