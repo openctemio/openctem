@@ -65,12 +65,12 @@ var (
 // critical stay as they are (forward only). The threat-intel refresh queues
 // the affected assets for a priority recompute (EnqueueIntelChanges).
 //
-// It works tenant by tenant in small transactions (apply). A tenant that
-// fails keeps what its finished batches wrote and does not stop the others;
+// It works tenant by tenant in small transactions (applyKEVMark). A tenant
+// that fails keeps what its finished batches wrote and does not stop the others;
 // the result is complete either way, and the error names the first failure.
-func (e *KEVEscalator) EscalateKEVFindings(ctx context.Context) (threat.KEVEscalationResult, error) {
+func (r *KEVEscalator) EscalateKEVFindings(ctx context.Context) (threat.KEVEscalationResult, error) {
 	result := threat.KEVEscalationResult{}
-	tenants, err := e.tenantIDs(ctx)
+	tenants, err := r.tenantIDs(ctx)
 	if err != nil {
 		result.LeftUnmarked = threat.LeftUnmarkedUnknown
 		return result, err
@@ -79,8 +79,8 @@ func (e *KEVEscalator) EscalateKEVFindings(ctx context.Context) (threat.KEVEscal
 	var firstErr error
 	for _, tenant := range tenants {
 		// Independent of each other: one that fails does not hold up the other.
-		flagged, err := e.apply(ctx, tenant, kevFlag)
-		unflagged, uerr := e.apply(ctx, tenant, kevUnflag)
+		flagged, err := r.applyKEVMark(ctx, tenant, kevFlag)
+		unflagged, uerr := r.applyKEVMark(ctx, tenant, kevUnflag)
 		if err == nil {
 			err = uerr
 		}
@@ -104,20 +104,20 @@ func (e *KEVEscalator) EscalateKEVFindings(ctx context.Context) (threat.KEVEscal
 		return result, nil
 	}
 	result.FailedTenants = len(failed)
-	result.LeftUnmarked, err = e.countUnmarked(ctx, failed)
+	result.LeftUnmarked, err = r.countUnmarked(ctx, failed)
 	if err != nil {
 		result.LeftUnmarked = threat.LeftUnmarkedUnknown
 	}
 	return result, fmt.Errorf("reconcile known-exploited findings: %d tenants failed, the first: %w", len(failed), firstErr)
 }
 
-// apply writes mark to the tenant's findings that need it and returns how many
-// changed. The findings are read once, without a lock, and written in batches:
+// applyKEVMark writes mark to the tenant's findings that need it and returns
+// how many changed. The findings are read once, without a lock, and written in batches:
 // each batch is its own transaction, locks its rows in the global order
 // (finding_lock_order.go), waits for a busy row instead of leaving it out, and
 // runs again when it loses a write conflict.
-func (e *KEVEscalator) apply(ctx context.Context, tenant shared.ID, mark kevMark) (int, error) {
-	ids, err := e.pending(ctx, tenant, mark)
+func (r *KEVEscalator) applyKEVMark(ctx context.Context, tenant shared.ID, mark kevMark) (int, error) {
+	ids, err := r.pending(ctx, tenant, mark)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", mark.name, err)
 	}
@@ -130,7 +130,7 @@ func (e *KEVEscalator) apply(ctx context.Context, tenant shared.ID, mark kevMark
 		batch := pq.Array(ids[start:min(start+kevMarkBatch, len(ids))])
 		var n int64
 		err := retryWriteConflict(ctx, func() error {
-			res, err := execWithTimeout(ctx, e.db.DB, kevMarkTimeout, q, tenant.String(), batch)
+			res, err := execWithTimeout(ctx, r.db.DB, kevMarkTimeout, q, tenant.String(), batch)
 			if err != nil {
 				return err
 			}
@@ -146,9 +146,9 @@ func (e *KEVEscalator) apply(ctx context.Context, tenant shared.ID, mark kevMark
 }
 
 // pending lists the tenant's findings that need mark, in the global lock order.
-func (e *KEVEscalator) pending(ctx context.Context, tenant shared.ID, mark kevMark) ([]string, error) {
+func (r *KEVEscalator) pending(ctx context.Context, tenant shared.ID, mark kevMark) ([]string, error) {
 	var ids []string
-	err := withStatementTimeout(ctx, e.db.DB, timeoutBatch, func(tx *sql.Tx) error {
+	err := withStatementTimeout(ctx, r.db.DB, timeoutBatch, func(tx *sql.Tx) error {
 		//nolint:gosec // G202: fixed SQL from the two kevMark values above
 		rows, err := tx.QueryContext(ctx, `SELECT f.id::text FROM findings f
 			WHERE f.tenant_id = $1 AND `+mark.where+` ORDER BY f.`+findingLockOrderSQL, tenant.String())
@@ -173,20 +173,20 @@ func (e *KEVEscalator) pending(ctx context.Context, tenant shared.ID, mark kevMa
 
 // countUnmarked counts the open findings of the tenants whose CVE is in KEV
 // and that do not say so.
-func (e *KEVEscalator) countUnmarked(ctx context.Context, tenants []shared.ID) (int, error) {
+func (r *KEVEscalator) countUnmarked(ctx context.Context, tenants []shared.ID) (int, error) {
 	ids := make([]string, 0, len(tenants))
 	for _, t := range tenants {
 		ids = append(ids, t.String())
 	}
 	var n int
 	//nolint:gosec // G202: fixed SQL from kevFlag
-	err := queryRowWithTimeout(ctx, e.db.DB, timeoutBatch, `SELECT COUNT(*) FROM findings f
+	err := queryRowWithTimeout(ctx, r.db.DB, timeoutBatch, `SELECT COUNT(*) FROM findings f
 		WHERE f.tenant_id = ANY($1::uuid[]) AND `+kevFlag.where, []any{pq.Array(ids)}, &n)
 	return n, err
 }
 
-func (e *KEVEscalator) tenantIDs(ctx context.Context) ([]shared.ID, error) {
-	rows, err := e.db.QueryContext(ctx, `SELECT id FROM tenants ORDER BY id`)
+func (r *KEVEscalator) tenantIDs(ctx context.Context) ([]shared.ID, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM tenants ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list tenants for the known-exploited reconcile: %w", err)
 	}

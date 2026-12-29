@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -168,30 +169,26 @@ func TestEscalateKEVFindings_OneFailingTenantDoesNotStopTheOthers_DB(t *testing.
 	}
 	left := bad.finding(ctx, t, "left-"+bad.tenant.String())
 	kevExec(ctx, t, bad.seed, `UPDATE findings SET cve_id = 'CVE-2095-2', is_in_kev = true WHERE id = $1`, left.String())
-	drop := `DROP TRIGGER IF EXISTS trg_test_kev_refuse ON findings; DROP FUNCTION IF EXISTS test_kev_refuse()`
-	t.Cleanup(func() { _, _ = bad.seed.ExecContext(context.Background(), drop) })
-	kevExec(ctx, t, bad.seed, `CREATE FUNCTION test_kev_refuse() RETURNS trigger LANGUAGE plpgsql AS
-		$$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$;
-		CREATE TRIGGER trg_test_kev_refuse BEFORE UPDATE ON findings FOR EACH ROW
-			WHEN (NEW.tenant_id = '`+bad.tenant.String()+`' AND NEW.is_in_kev) EXECUTE FUNCTION test_kev_refuse()`)
 
 	job := NewKEVEscalator(&DB{DB: good.seed})
-	res, err := job.EscalateKEVFindings(ctx)
-	if err == nil {
-		t.Error("the run reports no error")
-	}
-	if n := kevMarked(ctx, t, good); n != 3 {
-		t.Errorf("the other organization: %d findings marked, want 3", n)
-	}
-	if n := kevMarked(ctx, t, bad); n != 0 {
-		t.Errorf("the failing organization: %d findings marked, want 0: the clearing does not depend on the marking", n)
-	}
-	if res.FailedTenants != 1 || res.LeftUnmarked != 3 || !containsTenant(res.Tenants, good.tenant) || !containsTenant(res.Tenants, bad.tenant) {
-		t.Errorf("result = %+v, want 1 failed tenant, 3 findings left and both tenants touched", res)
-	}
+	t.Run("one fails", func(t *testing.T) { // the fault ends with this part
+		testdb.InjectFault(t, ctx, "findings", "UPDATE", "id", bad.ids[0].String())
+		res, err := job.EscalateKEVFindings(ctx)
+		if err == nil {
+			t.Error("the run reports no error")
+		}
+		if n := kevMarked(ctx, t, good); n != 3 {
+			t.Errorf("the other organization: %d findings marked, want 3", n)
+		}
+		if n := kevMarked(ctx, t, bad); n != 0 {
+			t.Errorf("the failing organization: %d findings marked, want 0: the clearing does not depend on the marking", n)
+		}
+		if res.FailedTenants != 1 || res.LeftUnmarked != 3 || !containsTenant(res.Tenants, good.tenant) || !containsTenant(res.Tenants, bad.tenant) {
+			t.Errorf("result = %+v, want 1 failed tenant, 3 findings left and both tenants touched", res)
+		}
+	})
 
-	kevExec(ctx, t, bad.seed, drop)
-	res, err = job.EscalateKEVFindings(ctx)
+	res, err := job.EscalateKEVFindings(ctx)
 	if n := kevMarked(ctx, t, bad); err != nil || n != 3 || res.LeftUnmarked != 0 || res.FailedTenants != 0 {
 		t.Errorf("the next run: %d findings marked, %+v, %v", n, res, err)
 	}
