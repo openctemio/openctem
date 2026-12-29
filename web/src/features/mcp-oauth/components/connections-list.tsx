@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Bot,
   Database,
@@ -50,6 +50,8 @@ interface ConnectionsListProps {
   organizationComments?: 'run' | 'ask' | 'never'
   emptyTitle: string
   emptyDescription: string
+  /** The way to connect one, above the list and in its place when it is empty. */
+  action?: ReactNode
 }
 
 const canComment = (c: McpConnection) =>
@@ -77,6 +79,7 @@ export function ConnectionsList({
   organizationComments = 'run',
   emptyTitle,
   emptyDescription,
+  action,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
   const [pending, setPending] = useState<McpConnection | null>(null)
@@ -103,7 +106,9 @@ export function ConnectionsList({
     )
   }
   if (!connections || connections.length === 0) {
-    return <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} />
+    return (
+      <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} action={action} />
+    )
   }
 
   const stopDetails = async (c: McpConnection) => {
@@ -241,6 +246,7 @@ export function ConnectionsList({
 
   return (
     <>
+      {action && <div className="flex justify-end">{action}</div>}
       <ul className="divide-y rounded-md border">
         {connections.slice(0, shown).map((c) => (
           <li key={c.id} className="flex items-start justify-between gap-3 p-4">

@@ -8,6 +8,7 @@ import {
   setAskFirst,
   useMyConnections,
 } from '@/features/mcp-oauth/api/connections'
+import { useConnectApp } from '@/features/mcp-oauth/components/connect-app-action'
 import { ConnectionsList } from '@/features/mcp-oauth/components/connections-list'
 
 /**
@@ -20,22 +21,27 @@ import { ConnectionsList } from '@/features/mcp-oauth/components/connections-lis
 export default function ConnectedAppsPage() {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useMyConnections()
+  const { action, reason } = useConnectApp()
   return (
-    <ConnectionsList
-      connections={data?.data}
-      isLoading={isLoading}
-      error={error}
-      onRetry={() => void mutate()}
-      onRevoke={revokeMyConnection}
-      onScope={scopeMyConnection}
-      onStopDetails={stopMyDetails}
-      onAskFirst={setAskFirst}
-      organizationComments={data?.comments}
-      emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
-      emptyDescription={t(
-        'mcp.myConnections.empty',
-        'When you connect an AI assistant to {product}, it appears here.'
-      )}
-    />
+    <div className="space-y-4">
+      {reason}
+      <ConnectionsList
+        action={action}
+        connections={data?.data}
+        isLoading={isLoading}
+        error={error}
+        onRetry={() => void mutate()}
+        onRevoke={revokeMyConnection}
+        onScope={scopeMyConnection}
+        onStopDetails={stopMyDetails}
+        onAskFirst={setAskFirst}
+        organizationComments={data?.comments}
+        emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
+        emptyDescription={t(
+          'mcp.myConnections.empty',
+          'When you connect an AI assistant to {product}, it appears here.'
+        )}
+      />
+    </div>
   )
 }
