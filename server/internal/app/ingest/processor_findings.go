@@ -689,13 +689,14 @@ func (p *FindingProcessor) processBatch(
 	// When the producer says it first saw each finding (observation.go).
 	now := time.Now().UTC()
 	// When the file saw each finding (an upload; observation.go).
-	observed := validFindingTimes(validFindings, func(fm findingMeta) (string, *ctis.Finding) {
+	observed := validFindingTimes(ctx, validFindings, func(fm findingMeta) (string, *ctis.Finding) {
 		return fm.fingerprint, &fm.finding
 	}, output.fileObserved)
 
 	// Fingerprints on assets the report may not change (RFC-040 §5.3): a
 	// finding a person resolved there stays resolved.
 	var guardedFingerprints []string
+	_, ranAgain := vulnerability.OldReportSeenAt(ctx)
 	for _, fm := range validFindings {
 		if existsMap[fm.fingerprint] {
 			existingFingerprints = append(existingFingerprints, fm.fingerprint)
@@ -711,6 +712,9 @@ func (p *FindingProcessor) processBatch(
 			if err == nil {
 				applyIdentityToFinding(newData, fm.identity, &fm.finding)
 				newData.ObservedAt(observed[fm.fingerprint])
+				if ranAgain {
+					newData.MarkFromOldReport()
+				}
 				applyReportedFirstSeen(newData, &fm.finding, now)
 				for _, purl := range furtherPackages[fm.fingerprint] {
 					if id, known := p.packageVersion(ctx, tenantID, purl); known {
@@ -1049,12 +1053,22 @@ func (p *FindingProcessor) processBatch(
 		}
 	}
 
+	// What follows keeps the latest sighting's details. A report that failed
+	// and ran again later leaves them alone where a newer scan saw the finding.
+	latest, err := p.latestSightings(ctx, tenantID, validFindings)
+	if err != nil && noteRetryable(output, err) {
+		return fmt.Errorf("read what newer scans saw: %w", err)
+	}
+	if err != nil {
+		p.logger.Error("could not read what newer scans saw; their details stay", "error", err)
+	}
+
 	// Step 7: Scanner output and CVSS vectors (research 24 P0-2), matched by
 	// fingerprint like step 6, so new and re-sighted findings both get the
 	// latest output. Best-effort: a failure here must not fail the ingest.
-	evidence := make([]vulnerability.ScannerEvidenceUpdate, 0, len(validFindings))
-	for i := range validFindings {
-		if u := scannerEvidenceUpdate(validFindings[i].fingerprint, &validFindings[i].finding); !u.IsEmpty() {
+	evidence := make([]vulnerability.ScannerEvidenceUpdate, 0, len(latest))
+	for i := range latest {
+		if u := scannerEvidenceUpdate(latest[i].fingerprint, &latest[i].finding); !u.IsEmpty() {
 			evidence = append(evidence, u)
 		}
 	}
@@ -1065,11 +1079,11 @@ func (p *FindingProcessor) processBatch(
 	// step 4) when the report's trace differs from the stored one. A report
 	// without a trace leaves the stored one alone. Best-effort.
 	traces := make([]vulnerability.FindingTrace, 0)
-	for i := range validFindings {
-		if _, done := traced[validFindings[i].fingerprint]; done {
+	for i := range latest {
+		if _, done := traced[latest[i].fingerprint]; done {
 			continue
 		}
-		if t, ok := reportTrace(report, validFindings[i].fingerprint, &validFindings[i].finding); ok {
+		if t, ok := reportTrace(report, latest[i].fingerprint, &latest[i].finding); ok {
 			traces = append(traces, t)
 		}
 	}
@@ -1079,7 +1093,7 @@ func (p *FindingProcessor) processBatch(
 	// scores, vulnerability ids, source lifecycle, solution, VEX, source
 	// extras, location key), matched by fingerprint like step 7, then the
 	// VEX not_affected statements. Best-effort.
-	interop := make([]vulnerability.InteropUpdate, 0, len(validFindings))
+	interop := make([]vulnerability.InteropUpdate, 0, len(latest))
 	vexSightings := make([]vexSighting, 0)
 	// Step 7d, written with 7b in one statement: what this ingest's source
 	// reported for each finding, kept per source so another source never
@@ -1096,17 +1110,21 @@ func (p *FindingProcessor) processBatch(
 	if report.Tool != nil {
 		reportTool = report.Tool.Name
 	}
+	newest := make(map[string]bool, len(latest))
+	for i := range latest {
+		newest[latest[i].fingerprint] = true
+	}
 	for i := range validFindings {
 		fm := &validFindings[i]
 		u := interopUpdate(fm.fingerprint, &fm.finding)
 		u.Tool = reportTool
-		if !u.Data.IsEmpty() {
+		if !u.Data.IsEmpty() && newest[fm.fingerprint] {
 			interop = append(interop, u)
 		}
 		if f, ok := built[fm.fingerprint]; ok {
 			records = append(records, vulnerability.SourceRecordValuesFrom(f, u.Data, observed[fm.fingerprint]))
 		}
-		if fm.finding.VEX != nil {
+		if fm.finding.VEX != nil && newest[fm.fingerprint] {
 			vexSightings = append(vexSightings, vexSighting{fingerprint: fm.fingerprint, assetID: fm.assetID, finding: &fm.finding})
 		}
 	}
@@ -1115,8 +1133,8 @@ func (p *FindingProcessor) processBatch(
 	// status, endpoint), matched by fingerprint like 7b. Best-effort.
 	refs := webRefsOf(ctx)
 	webLocs := make([]vulnerability.WebLocationUpdate, 0)
-	for i := range validFindings {
-		if u, ok := webLocationUpdate(refs, validFindings[i].fingerprint, &validFindings[i].finding); ok {
+	for i := range latest {
+		if u, ok := webLocationUpdate(refs, latest[i].fingerprint, &latest[i].finding); ok {
 			webLocs = append(webLocs, u)
 		}
 	}
@@ -1137,8 +1155,8 @@ func (p *FindingProcessor) processBatch(
 	// (research/18 O6): its new baseline for retests and later scans. A
 	// record of the sighting, like the enrichment above; it never changes a
 	// finding's status, and a baseline only narrows what later proves a fix.
-	sightings := make([]vulnerability.TemplateSighting, 0, len(validFindings))
-	for _, fm := range validFindings {
+	sightings := make([]vulnerability.TemplateSighting, 0, len(latest))
+	for _, fm := range latest {
 		if prov := sightingProvenance(&fm.finding, report, scope); !prov.Empty() {
 			sightings = append(sightings, vulnerability.TemplateSighting{Fingerprint: fm.fingerprint, Provenance: prov})
 		}
@@ -1149,8 +1167,8 @@ func (p *FindingProcessor) processBatch(
 	// reproduction), masked, its secret values encrypted apart. Best-effort.
 	if p.evidence != nil {
 		dets := make([]evidenceapp.Detection, 0)
-		for i := range validFindings {
-			if d, ok := findingEvidence(validFindings[i].fingerprint, &validFindings[i].finding, report); ok {
+		for i := range latest {
+			if d, ok := findingEvidence(latest[i].fingerprint, &latest[i].finding, report); ok {
 				dets = append(dets, d)
 			}
 		}

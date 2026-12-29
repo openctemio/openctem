@@ -1,0 +1,40 @@
+package ingest
+
+import (
+	"context"
+	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+// seenLaterReader is implemented by the postgres finding repository.
+type seenLaterReader interface {
+	FindingsSeenLater(ctx context.Context, tenantID shared.ID, fingerprints []string, scanID string, at time.Time) (map[string]bool, error)
+}
+
+// latestSightings are the findings whose latest sighting is this report's: all
+// of them, but for a report that failed and ran again later, those no newer
+// scan saw. When that cannot be read, none.
+func (p *FindingProcessor) latestSightings(ctx context.Context, tenantID shared.ID, items []findingMeta) ([]findingMeta, error) {
+	at, ranAgain := vulnerability.OldReportSeenAt(ctx)
+	repo, ok := p.repo.(seenLaterReader)
+	if !ranAgain || !ok || len(items) == 0 {
+		return items, nil
+	}
+	fps := make([]string, 0, len(items))
+	for i := range items {
+		fps = append(fps, items[i].fingerprint)
+	}
+	later, err := repo.FindingsSeenLater(ctx, tenantID, fps, reportIDOf(ctx), at)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]findingMeta, 0, len(items))
+	for i := range items {
+		if !later[items[i].fingerprint] {
+			out = append(out, items[i])
+		}
+	}
+	return out, nil
+}

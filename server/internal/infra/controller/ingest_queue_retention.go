@@ -9,13 +9,16 @@ package controller
 import (
 	"context"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 )
 
 // IngestQueueRetentionInterval is how often the purge runs.
 const IngestQueueRetentionInterval = time.Hour
 
-// IngestQueueRetention is how long finished jobs and reports are kept.
-const IngestQueueRetention = 30 * 24 * time.Hour
+// IngestQueueRetention is how long finished jobs and reports are kept (a failed
+// report: from its first failure).
+const IngestQueueRetention = ingestreport.Retention
 
 const (
 	ingestQueuePurgeBatch      = 5000

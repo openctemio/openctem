@@ -90,6 +90,10 @@ type Report struct {
 	AutoResolved    int
 	AutoResolve     string
 
+	// FailedAt is when the report first could not be saved; it stays when the
+	// report runs again. nil: it never failed.
+	FailedAt *time.Time
+
 	ExpiresAt  time.Time
 	ReceivedAt time.Time
 	UpdatedAt  time.Time
@@ -222,12 +226,18 @@ type Repository interface {
 	Finish(ctx context.Context, id shared.ID, state State, autoResolved int, autoResolve string) error
 
 	// MarkFailed marks a report failed after a segment or its commit
-	// exhausted the worker's retries.
-	MarkFailed(ctx context.Context, id shared.ID) error
+	// exhausted the worker's retries, or the worker refused it, and plans
+	// when the server runs it again (Failure).
+	MarkFailed(ctx context.Context, id shared.ID, f Failure) error
 
-	// Reopen returns a failed report to the state it was in before (queued
-	// when committed, receiving otherwise), for a sensor that re-sends it.
-	Reopen(ctx context.Context, id shared.ID, expiresAt time.Time) error
+	// RunAgain puts a failed report and its unfinished jobs back on the queue
+	// in one step. False when it is not failed (any more), a job of it still
+	// runs, or, for the server's own attempt, it is not due.
+	RunAgain(ctx context.Context, id shared.ID, a Attempt) (bool, error)
+
+	// DueToRunAgain lists at most limit failed reports the server runs again
+	// at now with this version, without those of the skipped organizations.
+	DueToRunAgain(ctx context.Context, now time.Time, version string, skip []shared.ID, limit int) ([]FailedReport, error)
 
 	// ExpireStale marks uncommitted reports past their expiry expired.
 	ExpireStale(ctx context.Context, now time.Time) (int, error)
