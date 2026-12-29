@@ -2197,7 +2197,8 @@ func (s *SSOService) newSAMLIdentity(ctx context.Context, u *userdom.User, t *te
 }
 
 // requireFederatedMembership admits an existing account through t's SAML IdP
-// only when it is a member of t (not offboarded). Fail closed on lookup error.
+// only when it is a member of t (not offboarded, not waiting for approval).
+// Fail closed on lookup error.
 func (s *SSOService) requireFederatedMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant) error {
 	if s.tenantMemberRepo == nil {
 		return nil
@@ -2207,6 +2208,9 @@ func (s *SSOService) requireFederatedMembership(ctx context.Context, u *userdom.
 		s.logger.Warn("federated login refused: user is not a member of the target tenant",
 			"user_id", u.ID().String(), "tenant_id", t.ID().String())
 		return ErrSSOFederatedNotMember
+	}
+	if m.AwaitsApproval() {
+		return ErrSSOAwaitingApproval
 	}
 	return nil
 }

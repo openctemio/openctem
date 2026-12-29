@@ -123,6 +123,24 @@ func TestFederatedAdmission_AllOrNothing(t *testing.T) {
 	}
 }
 
+// A person who waits for approval gets that answer at every sign-in, not only
+// at the first one, and opens no session.
+func TestFederatedAdmission_WaitingPersonSignsInAgain(t *testing.T) {
+	svc, users, members, ids := samlHarness(t, map[string]bool{"contoso.com": true})
+	svc.SetTenantMemberRepo(&oneStepMembers{cbMembers: members, users: users, ids: ids})
+	tn := samlTenant(t, "acme")
+	requireApproval(t, tn)
+	for n := range 3 {
+		_, err := svc.completeFederatedLogin(context.Background(), tn, "alice@contoso.com", "Alice", "viewer", true, federatedBinding{}, samlKey(tn, "nid-1"), "")
+		if !errors.Is(err, ErrSSOAwaitingApproval) {
+			t.Fatalf("sign-in %d: got %v, want waiting for approval", n+1, err)
+		}
+	}
+	if len(users.byEmail) != 1 || len(ids.rows) != 1 || len(members.created) != 1 {
+		t.Fatalf("%d accounts, %d links, %d memberships, want one of each", len(users.byEmail), len(ids.rows), len(members.created))
+	}
+}
+
 // A store that fails is not "not a member": the answer says that something
 // went wrong, and the person is asked nothing about the account.
 func TestFederatedAdmission_StoreFailureIsItsOwnError(t *testing.T) {

@@ -39,7 +39,8 @@ Solved when every such refusal is one answer that tells the person how to go on.
 - **R7.** The organization's own rules are read before anything is stored. A person
   it does not let in is not linked, whatever kind of account they have.
 - **R8.** The account, the link and the membership of an admitted person are stored
-  together or not at all. No free seat leaves no account behind, and the same person
+  together or not at all. Someone who waits for approval gets that answer at every
+  sign-in, over SAML too. No free seat leaves no account behind, and the same person
   gets in once a seat is free.
 
 ## Acceptance scenarios
@@ -141,4 +142,4 @@ Texts in R2. No new page and no setting.
 | R4, R6 | `internal/app/auth` `TestFederatedRefusal_KeepsOtherFailures` |
 | Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |
-| R7, R8 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_DB` |
+| R7, R8 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_WaitingPersonSignsInAgain`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_DB` |
