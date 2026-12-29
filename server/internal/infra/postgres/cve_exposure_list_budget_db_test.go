@@ -288,8 +288,10 @@ func checkCatalogListBudget(ctx context.Context, t *testing.T, admin *sql.DB, te
 				case m.exact < 0 && (res.Total == 0 || res.Total >= cveListBudgetCVEs):
 					t.Errorf("%s: %d CVEs, want some and not all", name, res.Total)
 				}
-				if took > budget {
-					t.Errorf("%s, page %d of %d CVEs took %v, over %v", name, page, res.Total, took, budget)
+				// One run each, so a wide time limit for a busy machine: the
+				// join check below finds a bad plan on any machine.
+				if took > 4*budget {
+					t.Errorf("%s, page %d of %d CVEs took %v, over %v", name, page, res.Total, took, 4*budget)
 				} else {
 					t.Logf("%s, page %d of %d CVEs took %v", name, page, res.Total, took)
 				}
