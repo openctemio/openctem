@@ -119,6 +119,10 @@ func TestSSOProviderList_SaysTheSecretCannotBeRead(t *testing.T) {
 	if got := unreadable(); got != true {
 		t.Errorf("client_secret_unreadable = %v, want true", got)
 	}
+	f.conn.SetClientSecretEncrypted("")
+	if got := unreadable(); got != nil {
+		t.Errorf("no secret is stored, listed with %v", got)
+	}
 }
 
 // The same when it stops being usable while the person is at the provider.
