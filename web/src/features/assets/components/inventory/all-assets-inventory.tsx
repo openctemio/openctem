@@ -905,7 +905,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
         title={t('assets.hidden.waitingTitle', 'No confirmed assets yet')}
         description={t(
           'assets.hidden.waitingHint',
-          'Names found by discovery await review. The ones you confirm are listed here.'
+          'Names found by discovery wait for your review before they are listed here.'
         )}
         action={
           <Button variant="outline" size="sm" asChild>

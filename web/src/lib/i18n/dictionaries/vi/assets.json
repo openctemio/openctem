@@ -629,7 +629,7 @@
   "assets.hidden.review": "Xem xét",
   "assets.hidden.show": "Hiện",
   "assets.hidden.showAll": "Hiện mọi tài sản",
-  "assets.hidden.waitingHint": "Các tên do quá trình khám phá tìm thấy đang chờ xem xét. Những tên bạn xác nhận sẽ có trong danh sách này.",
+  "assets.hidden.waitingHint": "Các tên do quá trình khám phá tìm thấy chờ bạn xem xét trước khi có trong danh sách này.",
   "assets.hidden.waitingTitle": "Chưa có tài sản đã xác nhận",
   "assets.identity.aka": "Còn được biết đến là",
   "assets.identity.first": "Đầu tiên",

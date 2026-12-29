@@ -629,7 +629,7 @@
   "assets.hidden.review": "Review",
   "assets.hidden.show": "Show",
   "assets.hidden.showAll": "Show all assets",
-  "assets.hidden.waitingHint": "Names found by discovery await review. The ones you confirm are listed here.",
+  "assets.hidden.waitingHint": "Names found by discovery wait for your review before they are listed here.",
   "assets.hidden.waitingTitle": "No confirmed assets yet",
   "assets.identity.aka": "Also known as",
   "assets.identity.first": "First",
