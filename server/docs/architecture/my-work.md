@@ -19,7 +19,10 @@ rest of the console, so a count always equals the total of the list it opens.
 
 The quick views (`GET /api/v1/findings/quick-views`) carry each view's
 `params`, the `GET /findings` query string that lists it; the count and the
-list compile the same params in the same caller scope.
+list compile the same params in the same caller scope. My work asks for its own
+views only (`views=`). On a very large organization a count can run out of its
+time: the views then come with their `params` and no `count`, the tabs show no
+number and the list is read as usual.
 
 ## Approval queues
 
@@ -121,6 +124,10 @@ Key files: `internal/app/inbox/service.go`,
   (Awaiting my review without `findings:approve`, My tasks without
   remediation read). The tab is in the URL (`?tab=`); `?due=72h` turns on the
   Due soon chip of Assigned to me.
+- The list is shown whenever the list itself answered; the only error a finding
+  queue shows is its list's own. If the views cannot be read at all, the queue
+  asks with its own built-in params (without the informational filter, so it
+  never hides work).
 - Finding queues list the quick view's own `params` (nearest SLA first on
   Assigned to me); View all opens the same list on Findings; Triage these and
   the header's Triage button open triage mode on the view (Triage needs
