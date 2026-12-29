@@ -34,11 +34,12 @@ func (r *failingScopeRepo) FindingIDsHiddenByCampaign(context.Context, shared.ID
 
 type oneFinding struct {
 	vulnerability.FindingRepository
-	f *vulnerability.Finding
+	f   *vulnerability.Finding
+	err error
 }
 
 func (r oneFinding) GetByID(context.Context, shared.ID, shared.ID) (*vulnerability.Finding, error) {
-	return r.f, nil
+	return r.f, r.err
 }
 
 // A check that cannot be made refuses as "not found", and the log says why.
@@ -71,6 +72,28 @@ func TestFailedAccessCheck_IsLogged(t *testing.T) {
 			if !errors.Is(err, shared.ErrNotFound) || !strings.Contains(out.String(), "cause-7") {
 				t.Errorf("%s, %s: %v, log %q", name, path, err, out.String())
 			}
+		}
+	}
+}
+
+// The by-id guard logs a finding it could not read, not one that is missing.
+func TestAssertFindingAccess_LogsAFailedRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		logged bool
+	}{
+		"failed":  {errors.New("cause-7"), true},
+		"missing": {vulnerability.FindingNotFoundError(shared.NewID()), false},
+	} {
+		var out bytes.Buffer
+		log := logger.New(logger.Config{Level: "warn", Format: "json", Output: &out})
+		s := &VulnerabilityService{findingRepo: oneFinding{err: c.err}, logger: log,
+			dataScope: datascope.New(&failingScopeRepo{}, func(context.Context) datascope.Caller { return datascope.Caller{} }, log)}
+		if err := s.AssertFindingAccess(t.Context(), shared.NewID(), shared.NewID()); !errors.Is(err, shared.ErrNotFound) {
+			t.Errorf("%s: %v, want not found", name, err)
+		}
+		if strings.Contains(out.String(), "cause-7") != c.logged || !c.logged && out.Len() != 0 {
+			t.Errorf("%s: log %q", name, out.String())
 		}
 	}
 }
