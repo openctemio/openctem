@@ -373,6 +373,7 @@ internal/infra/postgres/remediation_task_repository.go:insertMembersInTx	task me
 internal/infra/postgres/remediation_task_repository.go:lockFindingsInTx	task membership: a finding stays a member while its asset is out of scope
 internal/infra/postgres/remediation_task_repository.go:memberCountsSQL	pending: work queues, scores and asset counts
 internal/infra/postgres/remediation_task_repository.go:taskListWhere	pending: work queues, scores and asset counts
+internal/infra/postgres/remediation_task_repository.go:taskVisibleCond	pending: work queues, scores and asset counts
 internal/infra/postgres/repository_extension_repository.go:RepositoryExtensionRepository.selectQuery	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/repository_merge.go:RepositoryMergeRepository.countMoved	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.DecidedRules	pending: work queues, scores and asset counts
