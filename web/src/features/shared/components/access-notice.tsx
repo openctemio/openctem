@@ -1,13 +1,13 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Lock, PackageX } from 'lucide-react'
+import { Lock, PackageX, ShieldAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useTranslation } from '@/context/i18n-provider'
 import { subjectText } from '@/lib/subject-text'
 import { describePermissionDenied } from '@/lib/api/permission-denied'
 
-export type AccessNoticeKind = 'no_access' | 'module_off' | 'module_unavailable'
+export type AccessNoticeKind = 'no_access' | 'module_off' | 'module_unavailable' | 'two_factor'
 
 export interface AccessNoticeProps {
   /** Why the content is not shown. */
@@ -51,7 +51,11 @@ export function AccessNotice({
         })
       : kind === 'module_off'
         ? t('common.moduleOffFor', '{title} is not enabled for this organization', { title })
-        : t('limits.access.unavailableTitle', 'Not available for this organization')
+        : kind === 'two_factor'
+          ? t('common.twoFactorFor', 'Turn on two-factor authentication to see {title}', {
+              title: subjectText(title, locale),
+            })
+          : t('limits.access.unavailableTitle', 'Not available for this organization')
   const body =
     hint ??
     (kind === 'no_access'
@@ -59,11 +63,16 @@ export function AccessNotice({
         t('common.noAccessHint', 'Ask an organization administrator to grant access.'))
       : kind === 'module_off'
         ? t('common.moduleOffHint', 'Ask an organization administrator to enable it.')
-        : t(
-            'limits.access.unavailableHelp',
-            'Contact the administrator of this installation to make it available.'
-          ))
-  const Icon = kind === 'no_access' ? Lock : PackageX
+        : kind === 'two_factor'
+          ? t(
+              'common.twoFactorHint',
+              'Your organization asks for a second step at sign-in. Your access has not changed.'
+            )
+          : t(
+              'limits.access.unavailableHelp',
+              'Contact the administrator of this installation to make it available.'
+            ))
+  const Icon = kind === 'no_access' ? Lock : kind === 'two_factor' ? ShieldAlert : PackageX
   return (
     <Alert className={className} data-slot="access-notice" data-kind={kind}>
       <Icon aria-hidden />

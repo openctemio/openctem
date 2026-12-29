@@ -35,7 +35,7 @@ import {
   type ReactNode,
 } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Boxes, Download, EyeOff, MoreHorizontal, Network, RefreshCw } from 'lucide-react'
+import { Download, EyeOff, MoreHorizontal, Network, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
 import {
@@ -48,7 +48,6 @@ import { propertyLabel } from '@/features/asset-types/lib/property-schema'
 import { exportInventory } from '../../lib/inventory-export'
 import { useInventoryAssetForms } from './inventory-asset-forms'
 import { InventoryAddButton } from './inventory-add-button'
-import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
@@ -142,6 +141,7 @@ import { activeLens, inventoryLenses, lensCounts } from '../../lib/inventory-len
 import { InventoryLensSelect } from './inventory-lens-select'
 import { toSearchFilters } from '../../lib/inventory-search-filters'
 import { MineEmptyState, showsMineEmpty } from './inventory-mine-empty'
+import { InventoryNothingYet } from './inventory-nothing-yet'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 
 // The list's query shape lives in lib so other pages can make the same read.
@@ -884,8 +884,8 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
         }
       />
     ) : undefined
-  // Nothing in the view at all, and no filter or search: the organization
-  // has no such assets yet. Say so (not "no match") and offer the ways in.
+  // Nothing in the view at all, and no filter or search: say why it is empty
+  // (not "no match"). InventoryNothingYet names the true reason.
   const noneEmpty =
     !hiddenEmpty &&
     total === 0 &&
@@ -895,24 +895,10 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     !isLoading &&
     !statsLoading &&
     !typeStatsLoading ? (
-      <EmptyState
-        icon={Boxes}
-        title={t('assets.inv.emptyNoneTitle', 'No assets in this organization yet')}
-        description={t(
-          'assets.inv.emptyNoneHint',
-          'Add an asset, or set up discovery to find the names, addresses and services your organization exposes.'
-        )}
-        action={
-          <div className="flex flex-wrap justify-center gap-2">
-            {canWrite && (
-              <InventoryAddButton registry={registry} view={typeView} onAdd={forms.openCreate} />
-            )}
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/attack-surface">
-                {t('assets.inv.setUpDiscovery', 'Set up discovery')}
-              </Link>
-            </Button>
-          </div>
+      <InventoryNothingYet
+        canWrite={canWrite}
+        addButton={
+          <InventoryAddButton registry={registry} view={typeView} onAdd={forms.openCreate} />
         }
       />
     ) : undefined

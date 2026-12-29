@@ -68,7 +68,9 @@ export function MemberAccessReportView({
           <DetailStatGrid aria-label={t('org.accessReport.summary', 'Access summary')}>
             <DetailStat
               label={t('org.accessReport.visibleAssets', 'Visible assets')}
-              value={report.visible_assets}
+              value={
+                report.full_data ? t('org.accessReport.allAssets', 'All') : report.visible_assets
+              }
               caption={
                 report.status === 'suspended'
                   ? t('org.accessReport.noneWhileDisabled', 'none while disabled')

@@ -1057,7 +1057,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `PATCH /api/v1/tenants/{tenant}` | Team admin+ (a new `slug`: owner only + **step-up**) |
 | `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator** |
 | `POST /api/v1/tenants/{tenant}/members/{id}/suspend` · `/reactivate` | Team admin+; **owner only when the target is an administrator** |
-| `GET /api/v1/tenants/{tenant}/members/{id}/access-report` | Team admin+ (`members:read`): what the member holds and owns |
+| `GET /api/v1/tenants/{tenant}/members/{id}/access-report` | Team admin+ (`members:read`): what the member holds and owns. `full_data` says the member sees every asset, by a role of their own or a team's (`visible_assets` counts scope rows and is then not their reach); false while disabled |
 | `POST /api/v1/tenants/{tenant}/members/{id}/offboard` | Team admin+ (`members:write`); **owner only when the target is an administrator**; reassignment targets must be active members of the same organization |
 | `POST /api/v1/tenants/{tenant}/members/{id}/erase` | **Team owner only**; only after offboarding, and only when no other organization has, had or invited the account (409 `MEMBER_ERASE_NOT_ALLOWED`) |
 | `POST /api/v1/organization/ownership-transfer` | **owner only** (`RequireOwner` + service check) + **step-up**; the new owner is an active person of the same organization with two-factor on, not managed by another organization (RFC-095 §3.5) |

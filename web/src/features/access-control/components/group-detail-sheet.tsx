@@ -332,7 +332,9 @@ export function GroupDetailSheet({
     ? t(`org.teamSheet.type.${groupType}`, GroupTypeConfig[groupType]?.label ?? groupType)
     : undefined
   const memberCount = group?.member_count ?? membersTotalCount ?? 0
-  const assetCount = group?.asset_count ?? assetsTotalCount ?? 0
+  const assetCount = group?.carries_full_data
+    ? t('org.teams.allAssets', 'All')
+    : (group?.asset_count ?? assetsTotalCount ?? 0)
 
   // Members first; the counts are on the tabs, the description in the header.
   const tabs: DetailTab<GroupTab>[] = [
@@ -525,6 +527,7 @@ export function GroupDetailSheet({
               <AssetsTab
                 assets={assets}
                 totalCount={assetsTotalCount}
+                seesAll={group?.carries_full_data}
                 isLoading={assetsLoading}
                 limit={PAGE_SIZE}
                 offset={assetsOffset}
