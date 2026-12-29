@@ -89,6 +89,7 @@
   "errors.RETEST_NO_CHECK_SENSOR": "Không có sensor trực tuyến nào của tổ chức bạn chạy được phép kiểm tra lại tùy chỉnh. Hãy cập nhật một sensor rồi kiểm tra lại.",
   "errors.RETEST_NO_SENSOR": "Không có sensor trực tuyến nào của tổ chức bạn có thể kiểm tra lại phát hiện này.",
   "errors.RETEST_NO_TEMPLATE_SENSOR": "Không có sensor trực tuyến nào có bản phát hành mẫu mà phát hiện này được tìm thấy. Hãy cập nhật mẫu của sensor rồi kiểm tra lại.",
+  "errors.ROLE_TEMPLATE_NOT_OFFERED": "{template} không còn dùng cho vai trò hoặc nhóm mới. Hãy dùng {replacement}.",
   "errors.ROTATION_NOT_STALLED": "Quá trình xoay vòng không bị kẹt.",
   "errors.SAML_METADATA_INVALID": "Không dùng được metadata của nhà cung cấp danh tính. Hãy kiểm tra đó là metadata liên kết SAML của ứng dụng rồi thử lại.",
   "errors.SAML_METADATA_UNREACHABLE": "Địa chỉ metadata không trả về tài liệu. Hãy kiểm tra địa chỉ, hoặc tải tệp metadata lên.",

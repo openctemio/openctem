@@ -134,6 +134,7 @@ func (s *GroupService) teamAccessView(roles []*roledom.Role) TeamAccessView {
 		if st := TemplateStatusOf(r); st != nil {
 			p.CurrentVersion = st.CurrentVersion
 			p.UpdateAvailable = st.UpdateAvailable
+			p.Offered, p.ReplacedBy = st.Offered, st.ReplacedBy
 		}
 		v.Presets = append(v.Presets, p)
 	}
@@ -455,6 +456,13 @@ func (s *GroupService) SetTeamAccess(ctx context.Context, in SetTeamAccessInput,
 		return nil, err
 	}
 	ch, handBound := diffAccess(want, current)
+	// A template that is no longer offered stays on a team that carries it and
+	// is new to no other.
+	for _, spec := range ch.add {
+		if err := requireOffered(spec.templateID); err != nil {
+			return nil, err
+		}
+	}
 	if handBound+len(want) > groupdom.MaxRoleBindingsPerGroup {
 		return nil, groupdom.ErrTooManyBindings
 	}

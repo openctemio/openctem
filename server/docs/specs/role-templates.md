@@ -102,14 +102,19 @@ The work ships in three parts. A pull request says which part it delivers.
   the asset either way.
 - **R16.** People in a team that follows an asset may approve on it when they hold the
   permission and did not ask for it themselves. People in a team that is responsible
-  for it may not.
+  for it may not: the page does not offer them the button and says why, instead of
+  refusing after they confirm.
 - **R17.** Changing the link in an assignment rule also changes the assets that rule
   has already linked, after showing how many. A link made by hand is not changed.
+  "Updated" is shown only when the assets have the new link, and a sync gives the same
+  result.
 - **R18.** Before a change leaves an asset with no responsible team or person, the form
   says how many assets that concerns.
 - **R19.** Changing how a team is linked to assets follows the same rules as changing
   what the team may do, and the audit entry holds the earlier and the new link.
 - **R20.** Existing links are not changed by an upgrade.
+- **R24.** Changing the type of a team changes it, or is refused with the reason. It is
+  never answered as done when nothing changed.
 
 **Part 3: the Executive template**
 
@@ -229,7 +234,7 @@ The work ships in three parts. A pull request says which part it delivers.
 - `GET /api/v1/groups/{groupId}/access` and the `template` part of a role carry `offered`
   and `replaced_by`.
 - Names: Security analyst, Security lead, Risk approver, External tester, Application
-  security engineer, Tester, Bug hunter, Executive, Program owner, Auditor, Scans.
+  security engineer, Tester, Bug hunter, Executive, Program owner, Auditor, Scan operator.
 - Nothing is chosen in advance, neither a template nor what a team sees.
 
 ## Out of scope
@@ -262,4 +267,5 @@ Each test is written first and fails without the change, for the reason given.
 | R13, R14 | web `role-templates.test.ts`, `access-tab` and `create-role-sheet` tests | all 19 are listed, in English |
 | R15, R16, R20 | part 2, `internal/infra/postgres`: approver pool by link | |
 | R17, R18, R19 | part 2, `internal/app/scope` and `internal/infra/http/routes` | |
+| R24 | part 2, `internal/infra/http/routes`: changing a team's type | the answer is 200 and the type stays |
 | R21, R22, R23 | part 3, `pkg/domain/permission` and `internal/infra/http/routes` | |

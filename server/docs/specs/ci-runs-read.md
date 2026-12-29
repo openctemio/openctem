@@ -18,7 +18,7 @@ pipeline of their own repository failed and nothing about how CI is set up.
   Text that a job sends is matched with a fixed list first (table "Text in the answer").
 - **R4.** Findings inside a run need `findings:read`. Without it the person gets the verdict, the counts, and for each reason its kind, severity and count.
 - **R5.** The migration adds the catalog entry only. No role, API key or AI connection changes.
-- **R6.** The Security analyst and Remediation owner templates carry the permission in a new version.
+- **R6.** The Security analyst and Remediation owner templates carry the permission in a new version. The Security lead template has it too, because it holds everything the analyst does ([role templates](role-templates.md)).
 - **R7.** Whoever holds `scans:ci:read` may give the narrow permission.
 - **R8.** On the CI/CD page the person sees the runs only: no tabs, setup, break-glass or links they cannot open. An address of another tab shows the runs.
 - **R9.** The runs on a finding are the runs that reported it. The narrow permission gets only those of the repositories in the person's data scope, also when the person sees the finding through a task. When the scope cannot be checked it gets none.

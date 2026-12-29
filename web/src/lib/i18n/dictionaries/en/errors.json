@@ -89,6 +89,7 @@
   "errors.RETEST_NO_CHECK_SENSOR": "No online sensor of your organization can run custom retest checks. Update a sensor, then retest.",
   "errors.RETEST_NO_SENSOR": "No online sensor of your organization can re-check this finding.",
   "errors.RETEST_NO_TEMPLATE_SENSOR": "No online sensor has the template release this finding was found with. Update the sensor's templates, then retest.",
+  "errors.ROLE_TEMPLATE_NOT_OFFERED": "{template} is no longer offered for a new role or team. Use {replacement} instead.",
   "errors.ROTATION_NOT_STALLED": "The rotation is not stalled.",
   "errors.SAML_METADATA_INVALID": "The identity provider metadata cannot be used. Check that it is the SAML federation metadata of the application, then try again.",
   "errors.SAML_METADATA_UNREACHABLE": "The metadata address did not answer with a document. Check the address, or upload the metadata file instead.",

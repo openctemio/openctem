@@ -19,8 +19,18 @@ const (
 )
 
 // Offered reports whether the template may be chosen for something new.
-func (t RoleTemplate) Offered() bool { return true }
+func (t RoleTemplate) Offered() bool { return t.Group != TemplateRetired }
 
 // ReplacementName is the display name of what replaces a retired template, or
 // "" when nothing does.
-func ReplacementName(RoleTemplate) string { return "" }
+func ReplacementName(t RoleTemplate) string {
+	if r, ok := RoleTemplateByID(t.ReplacedBy); ok {
+		return r.Name
+	}
+	for _, r := range SystemRoles() {
+		if r.Slug == t.ReplacedBy {
+			return r.Name
+		}
+	}
+	return ""
+}
