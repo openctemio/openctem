@@ -31,6 +31,8 @@
   "serverText.ai_check.slow.title": "AI kiểm tra đang chạy chậm lại",
   "serverText.ai_check.trial_waits.body": "Đánh giá các finding này. Sau đó bạn có thể chạy phần còn lại.",
   "serverText.ai_check.trial_waits.title": "Phần chạy thử của AI đang chờ bạn",
+  "serverText.ai_knowledge.members_read.body": "{folders, plural, other {# thư mục}} mở cho mọi thành viên. Hãy xem lại nội dung, hoặc giới hạn thư mục cho nhóm. Thư mục hạn chế không nằm trong số này.",
+  "serverText.ai_knowledge.members_read.title": "Thành viên giờ đọc được tri thức AI",
   "serverText.ai_question.done.body": "AI đồng ý với finding này, hoặc chưa kết luận được.",
   "serverText.ai_question.done.title": "AI đã trả lời câu hỏi của bạn",
   "serverText.ai_question.failed.body": "Mở finding để xem lý do.",

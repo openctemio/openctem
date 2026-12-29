@@ -239,18 +239,18 @@ func decodeKnowledgeBody(w http.ResponseWriter, r *http.Request, limit int64, v 
 // ListSources handles GET /api/v1/ai/knowledge/sources.
 //
 // @Summary      List AI knowledge sources
-// @Description  The organization's knowledge sources for AI agents, with approval state and counts.
+// @Description  The organization's knowledge sources for AI agents, with approval state and counts. Without ai_knowledge:manage: the approved ones open to the caller, with the documents in use.
 // @Tags         AI
 // @Produce      json
 // @Success      200  {object}  AIKnowledgeSourceListResponse
 // @Security     BearerAuth
 // @Router       /ai/knowledge/sources [get]
 func (h *AIKnowledgeHandler) ListSources(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := aiTenantOf(w, r)
+	v, ok := h.viewer(w, r)
 	if !ok {
 		return
 	}
-	list, err := h.svc.ListSources(r.Context(), tenantID)
+	list, err := h.svc.ListSources(r.Context(), v)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -265,6 +265,7 @@ func (h *AIKnowledgeHandler) ListSources(w http.ResponseWriter, r *http.Request)
 // GetSource handles GET /api/v1/ai/knowledge/sources/{id}.
 //
 // @Summary      Get an AI knowledge source
+// @Description  Without ai_knowledge:manage only an approved source open to the caller, with the documents in use; else 404.
 // @Tags         AI
 // @Produce      json
 // @Param        id path string true "Source ID"
@@ -272,7 +273,7 @@ func (h *AIKnowledgeHandler) ListSources(w http.ResponseWriter, r *http.Request)
 // @Security     BearerAuth
 // @Router       /ai/knowledge/sources/{id} [get]
 func (h *AIKnowledgeHandler) GetSource(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := aiTenantOf(w, r)
+	v, ok := h.viewer(w, r)
 	if !ok {
 		return
 	}
@@ -280,11 +281,11 @@ func (h *AIKnowledgeHandler) GetSource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeDetail(w, r, tenantID, id, http.StatusOK)
+	h.writeDetail(w, r, v, id, http.StatusOK)
 }
 
-func (h *AIKnowledgeHandler) writeDetail(w http.ResponseWriter, r *http.Request, tenantID, id shared.ID, status int) {
-	src, docs, err := h.svc.GetSource(r.Context(), tenantID, id)
+func (h *AIKnowledgeHandler) writeDetail(w http.ResponseWriter, r *http.Request, v aiknowledge.Viewer, id shared.ID, status int) {
+	src, docs, err := h.svc.GetSource(r.Context(), v, id)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -335,7 +336,7 @@ func (h *AIKnowledgeHandler) CreateSource(w http.ResponseWriter, r *http.Request
 		h.fail(w, err)
 		return
 	}
-	h.writeDetail(w, r, a.TenantID, src.ID, http.StatusCreated)
+	h.writeDetail(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, src.ID, http.StatusCreated)
 }
 
 // UpdateSource handles PATCH /api/v1/ai/knowledge/sources/{id}.
@@ -367,7 +368,7 @@ func (h *AIKnowledgeHandler) UpdateSource(w http.ResponseWriter, r *http.Request
 		h.fail(w, err)
 		return
 	}
-	h.writeDetail(w, r, a.TenantID, id, http.StatusOK)
+	h.writeDetail(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, id, http.StatusOK)
 }
 
 // DeleteSource handles DELETE /api/v1/ai/knowledge/sources/{id}.
@@ -418,7 +419,7 @@ func (h *AIKnowledgeHandler) ApproveSource(w http.ResponseWriter, r *http.Reques
 		h.fail(w, err)
 		return
 	}
-	h.writeDetail(w, r, a.TenantID, id, http.StatusOK)
+	h.writeDetail(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, id, http.StatusOK)
 }
 
 // RejectSource handles POST /api/v1/ai/knowledge/sources/{id}/reject.
@@ -450,7 +451,7 @@ func (h *AIKnowledgeHandler) RejectSource(w http.ResponseWriter, r *http.Request
 		h.fail(w, err)
 		return
 	}
-	h.writeDetail(w, r, a.TenantID, id, http.StatusOK)
+	h.writeDetail(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, id, http.StatusOK)
 }
 
 // DisableSource handles POST /api/v1/ai/knowledge/sources/{id}/disable.
@@ -476,7 +477,7 @@ func (h *AIKnowledgeHandler) DisableSource(w http.ResponseWriter, r *http.Reques
 		h.fail(w, err)
 		return
 	}
-	h.writeDetail(w, r, a.TenantID, id, http.StatusOK)
+	h.writeDetail(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, id, http.StatusOK)
 }
 
 // AddDocument handles POST /api/v1/ai/knowledge/sources/{id}/documents.

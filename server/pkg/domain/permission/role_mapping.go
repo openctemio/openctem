@@ -206,6 +206,8 @@ var RolePermissions = map[tenant.Role][]Permission{
 		SuppressionsRead,
 		VulnerabilitiesRead,
 		RemediationRead, RemediationWrite,
+		// Knowledge text in use and open to them; managing it is owner/admin only.
+		AIKnowledgeRead,
 		AutomationsRead,
 		// Scans (read + write, no delete)
 		ScansRead, ScansWrite, ScansExecute,
