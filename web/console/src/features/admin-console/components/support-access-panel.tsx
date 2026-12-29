@@ -249,7 +249,7 @@ export function SupportAccessPanel({ canSupport }: { canSupport: boolean }) {
             <ListCount
               total={grants.length}
               loading={isLoading}
-              failed={!!error && 'said-below'}
+              failed={false}
               label={t(
                 'admin.support.grantsTotal',
                 '{count, plural, one {# organization} other {# organizations}}',

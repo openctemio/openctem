@@ -305,6 +305,10 @@ func (m *mockAssetGroupRepo) GetStats(_ context.Context, _ shared.ID, _ *shared.
 func (m *mockAssetGroupRepo) AddAssets(_ context.Context, _ shared.ID, ids []shared.ID) (int, error) {
 	return len(ids), nil
 }
+func (m *mockAssetGroupRepo) UnitLinks(_ context.Context, _, _ shared.ID, _ string, _ *shared.DataScope) (current, named *shared.ID, err error) {
+	return nil, nil, nil
+}
+
 func (m *mockAssetGroupRepo) UnitVisible(_ context.Context, _, _ shared.ID, _ *shared.DataScope) (bool, error) {
 	return true, nil
 }

@@ -69,9 +69,27 @@ describe('useAttentionSummary', () => {
     expect(result.current.counts.relationships).toBeUndefined()
   })
 
+  it('tells an empty inventory from one with everything done', async () => {
+    const zero = Object.fromEntries(Object.keys(SUMMARY).map((k) => [k, { count: 0 }]))
+    api.get.mockResolvedValue({ ...zero, assets: { count: 0 } })
+    const empty = renderHook(() => useAttentionSummary(ALL), { wrapper: wrapper() })
+    await waitFor(() => expect(empty.result.current.withWork).toBe(0))
+    expect(empty.result.current.noAssets).toBe(true)
+
+    api.get.mockResolvedValue({ ...zero, assets: { count: 12 } })
+    const done = renderHook(() => useAttentionSummary(ALL), { wrapper: wrapper() })
+    await waitFor(() => expect(done.result.current.withWork).toBe(0))
+    expect(done.result.current.noAssets).toBe(false)
+  })
+
   it('sends nothing while disabled', () => {
     const { result } = renderHook(() => useAttentionSummary(ALL, false), { wrapper: wrapper() })
-    expect(result.current).toEqual({ counts: {}, withWork: undefined, failed: false })
+    expect(result.current).toEqual({
+      counts: {},
+      withWork: undefined,
+      noAssets: false,
+      failed: false,
+    })
     expect(api.get).not.toHaveBeenCalled()
   })
 

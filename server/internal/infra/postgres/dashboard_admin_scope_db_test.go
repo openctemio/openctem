@@ -41,18 +41,18 @@ func TestDashboard_UnrestrictedScopeKeepsTenantWideFigures(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s scorecard: %v", name, err)
 		}
-		if got := q.DeduplicationRate > 0; got != tc.wantDedup {
+		if got := q.DeduplicationRate != nil; got != tc.wantDedup {
 			t.Errorf("%s: dedup rate %v, reported=%v want %v", name, q.DeduplicationRate, got, tc.wantDedup)
 		}
 		s, err := repo.GetExecutiveSummary(ctx, tenant, tc.scope, tc.scope, 30)
 		if err != nil {
 			t.Fatalf("%s summary: %v", name, err)
 		}
-		if tc.wantDedup && s.RiskScoreChange != 30 {
+		if tc.wantDedup && (s.RiskScoreChange == nil || *s.RiskScoreChange != 30) {
 			t.Errorf("%s: risk score change %v, want 30", name, s.RiskScoreChange)
 		}
-		if !tc.wantDedup && s.RiskScoreChange != 0 {
-			t.Errorf("%s: risk score change %v, want 0", name, s.RiskScoreChange)
+		if !tc.wantDedup && s.RiskScoreChange != nil {
+			t.Errorf("%s: risk score change %v, want none", name, s.RiskScoreChange)
 		}
 	}
 }

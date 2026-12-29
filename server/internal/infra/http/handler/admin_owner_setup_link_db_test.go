@@ -124,6 +124,47 @@ func TestAdminOwnerSetupLink_NoEmail_DB(t *testing.T) {
 		return authSvc.ResetPassword(context.Background(), auth.ResetPasswordInput{Token: token, NewPassword: "Correct-Horse-Battery-9"})
 	}
 
+	// addMember puts another person in the organization; used says that they
+	// set a password.
+	addMember := func(orgID, status string, used bool) {
+		t.Helper()
+		uid := uuid.NewString()
+		var hash any
+		if used {
+			hash = "x"
+		}
+		if _, err := raw.ExecContext(context.Background(), `INSERT INTO users (id, email, name, status, auth_provider, password_hash) VALUES ($1, $2, 'M', 'active', 'local', $3)`,
+			uid, uid+"@it.test", hash); err != nil {
+			t.Fatalf("seed member: %v", err)
+		}
+		if _, err := raw.ExecContext(context.Background(), `INSERT INTO tenant_members (id, tenant_id, user_id, role, status) VALUES ($1, $2, $3, 'member', $4)`,
+			uuid.NewString(), orgID, uid, status); err != nil {
+			t.Fatalf("seed membership: %v", err)
+		}
+	}
+
+	t.Run("an organization other people have used: 409, the stored link unchanged", func(t *testing.T) {
+		id := org()
+		userID, first := firstOwner(id)
+		addMember(id, "active", true)
+		rec := call(newHandler(false), userID, body(id))
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ORGANIZATION_IN_USE") || strings.Contains(rec.Body.String(), "setup_token") {
+			t.Fatalf("status %d (%s), want 409 ORGANIZATION_IN_USE and no link", rec.Code, rec.Body.String())
+		}
+		if err := setPassword(first); err != nil {
+			t.Fatalf("a refused call revoked the link: %v", err)
+		}
+	})
+
+	t.Run("a member who never came does not stop a new link", func(t *testing.T) {
+		id := org()
+		userID, _ := firstOwner(id)
+		addMember(id, "active", false)
+		if rec := call(newHandler(false), userID, body(id)); rec.Code != http.StatusOK {
+			t.Fatalf("status %d (%s), want 200", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("email off: a new link once, the old one revoked, the new one works once", func(t *testing.T) {
 		id := org()
 		userID, first := firstOwner(id)

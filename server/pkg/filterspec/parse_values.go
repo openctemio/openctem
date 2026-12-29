@@ -46,6 +46,8 @@ type Options struct {
 	// then an unknown param (400 in strict mode). A route that never had
 	// the old names sets it, so no deprecation window opens on it.
 	NoAliases bool
+	// Cursor: the endpoint takes page.cursor in a document.
+	Cursor bool
 }
 
 func (o Options) now() time.Time {

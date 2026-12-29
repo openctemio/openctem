@@ -246,8 +246,8 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		_ = cw.Write([]string{"metric", "value"})
 		rows := [][2]string{
 			{"period", summary.Period},
-			{"risk_score_current", formatFloat(summary.RiskScoreCurrent)},
-			{"risk_score_change", formatFloat(summary.RiskScoreChange)},
+			{"risk_score_current", formatOptFloat(summary.RiskScoreCurrent)},
+			{"risk_score_change", formatOptFloat(summary.RiskScoreChange)},
 			{"findings_total", strconv.Itoa(summary.FindingsTotal)},
 			{"findings_resolved_period", strconv.Itoa(summary.FindingsResolved)},
 			{"findings_new_period", strconv.Itoa(summary.FindingsNew)},
@@ -266,7 +266,7 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 			{"crown_jewels_at_risk", strconv.Itoa(summary.CrownJewelsAtRisk)},
 			{"crown_jewels_designated", strconv.Itoa(summary.CrownJewelsDesignated)},
 			{"regression_count", strconv.Itoa(summary.RegressionCount)},
-			{"regression_rate_pct", formatFloat(summary.RegressionRatePct)},
+			{"regression_rate_pct", formatOptFloat(summary.RegressionRatePct)},
 		}
 		// User-controlled values (period string, asset/finding text in
 		// top_risks) flow through sanitizeCSVRow to defuse

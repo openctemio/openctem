@@ -2057,6 +2057,8 @@
   "findings.priorityReason.severityReachabilityNoData": "Mức {severity}; chưa rõ có tiếp cận được không (tài sản chưa có dữ liệu phơi nhiễm hay đường tấn công)",
   "findings.priorityReason.severityReachabilityUnknown": "Mức {severity}; chưa rõ có tiếp cận được không",
   "findings.priorityReason.severityReachable": "Mức {severity}, tiếp cận được",
+  "findings.priorityReason.sharedHosting": "Khớp theo phiên bản trên máy chủ dùng chung của nhà cung cấp: nhà cung cấp là bên phải sửa",
+  "findings.priorityReason.versionMatchCap": "Chỉ khớp theo phiên bản, chưa được xác nhận: giữ ở P2 cho đến khi một lượt quét xác nhận",
   "findings.proof.addCheckTitle": "Gắn một mẫu nuclei hoặc một phép kiểm tra HTTP để kiểm tra lại phát hiện này",
   "findings.proof.checkAwaitsApproval": "Phép kiểm tra lại {name} đang chờ người thứ hai phê duyệt.",
   "findings.proof.checklistProgress": "Đang thực hiện: {done}/{total}",

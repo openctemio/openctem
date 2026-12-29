@@ -20,6 +20,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
@@ -111,6 +113,11 @@ type Service struct {
 	audit          AuditLogger
 	log            *logger.Logger
 	now            func() time.Time
+	// shipped are the copies of documents this release carries; reads and
+	// unread keep the publishers from being asked too often.
+	shipped map[string]*mcpoauth.Client
+	reads   singleflight.Group
+	unread  unreadPublishers
 }
 
 // Config wires the service.
@@ -171,8 +178,13 @@ func NewService(c Config) (*Service, error) {
 	if c.Repository == nil || c.Members == nil || c.Permissions == nil || c.Logger == nil {
 		return nil, errors.New("mcpoauth: repository, membership, permissions and logger are required")
 	}
+	shipped, err := shippedDocuments()
+	if err != nil {
+		return nil, err
+	}
 	return &Service{
-		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
+		shipped: shipped,
+		repo:    c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
 		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
@@ -241,10 +253,11 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 		}
 	}
 	clientID := q.Get("client_id")
-	client, pending, err := s.resolveClient(ctx, clientID)
+	resolved, err := s.resolveClient(ctx, clientID)
 	if err != nil {
 		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_client", "unknown or unusable client"), DocumentUnread: errors.Is(err, errDocumentUnread)}
 	}
+	client := resolved.client
 	redirectURI := q.Get("redirect_uri")
 	if !mcpoauth.MatchRedirectURI(client.RedirectURIs, redirectURI) {
 		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_request", "redirect_uri is not registered for this client")}
@@ -288,7 +301,8 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	req := &mcpoauth.AuthRequest{
 		ID:            shared.NewID(),
 		Client:        *client,
-		ClientPending: pending,
+		ClientPending: resolved.pending,
+		Document:      resolved.document,
 		RedirectURI:   redirectURI,
 		State:         state,
 		CodeChallenge: q.Get("code_challenge"),
@@ -352,6 +366,11 @@ type ConsentView struct {
 	RedirectURI  string
 	RedirectHost string
 	LoopbackOnly bool
+	// Document is where the description of the application came from, and
+	// DocumentDate the day it was read or compared; empty for a registered
+	// application.
+	Document     mcpoauth.DocumentSource
+	DocumentDate time.Time
 	// Verified: registered by the organization or the platform, or
 	// published on a host the organization or the platform lists.
 	Verified bool
@@ -427,6 +446,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 		ExpiresAt:    req.ExpiresAt,
 		Verified:     s.verifiedClient(pol, req.Client, tenantID),
 		Blocked:      s.blockedReason(pol, req.Client, tenantID),
+	}
+	if view.Document = req.Document; view.Document != "" && req.Client.FetchedAt != nil {
+		view.DocumentDate = *req.Client.FetchedAt
 	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
 	view.FullDataAvailable = s.holdsFullData(ctx, tenantID, userID, all)
@@ -613,7 +635,9 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		if uerr != nil {
 			return "", fmt.Errorf("store mcp client: %w", uerr)
 		}
-		if stored.BlockedAt != nil {
+		// The store keeps a document read later than the one of this request;
+		// the return address must be in that one too.
+		if stored.BlockedAt != nil || !mcpoauth.MatchRedirectURI(stored.RedirectURIs, req.RedirectURI) {
 			return "", ErrConsentUnavailable
 		}
 		req.Client = *stored
@@ -638,7 +662,7 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		}
 	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-		deviceAuditMetadata(auditapp.NewSuccessEvent(auditdom.ActionMCPClientAuthorized, auditdom.ResourceTypeMCPGrant, req.ID.String()).
+		approvalMetadata(auditapp.NewSuccessEvent(auditdom.ActionMCPClientAuthorized, auditdom.ResourceTypeMCPGrant, req.ID.String()).
 			WithResourceName(req.Client.Name).
 			WithMessage("MCP client authorized: "+req.Client.Name).
 			WithMetadata("client_id", req.Client.ClientID).
@@ -663,6 +687,15 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		return "", nil
 	}
 	return withQuery(req.RedirectURI, map[string]string{"code": code, "state": req.State, "iss": s.endpoints.Issuer}), nil
+}
+
+// approvalMetadata adds how the request came and where the description of the
+// application came from.
+func approvalMetadata(e auditapp.AuditEvent, req *mcpoauth.AuthRequest) auditapp.AuditEvent {
+	if req.Document != "" {
+		e = e.WithMetadata("document", string(req.Document))
+	}
+	return deviceAuditMetadata(e, req)
 }
 
 // Deny records the person's refusal and returns the URL the browser goes to.
@@ -1137,7 +1170,8 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		deviceRefused(pol, grant.Flow) || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) {
 		return nil, ErrInvalidToken
 	}
-	scopePerms := mcpoauth.Permissions(allowedScopes(pol, grant.Scopes))
+	allowed := allowedScopes(pol, grant.Scopes)
+	scopePerms := mcpoauth.Permissions(allowed)
 	effective := scopePerms
 	if !all {
 		effective = intersect(scopePerms, held)
@@ -1161,7 +1195,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		Held:        held,
 		FullData:    fullData,
 		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
-		RunsAtOnce:  !grant.AsksFirst(),
+		RunsAtOnce:  !grant.AsksFirst(allowed),
 		Flow:        grant.Flow,
 	}, nil
 }

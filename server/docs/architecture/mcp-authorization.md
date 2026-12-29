@@ -91,7 +91,7 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
 | `mcp:tasks.read` | `findings:remediation:read` (the tasks tools); a grant made before this scope existed does not include it |
-| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` (below) |
+| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` or `mcp:write`; the person's own choice for the connection wins (below) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
 | `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
@@ -161,14 +161,33 @@ final redirect address back when the client offers that.
 
 - **Client ID Metadata Document**: a `client_id` that is an `https` URL with
   a path (no user info, query, fragment or dot segments). The document is
-  fetched through `pkg/httpsec` (special-use addresses refused before the
-  lookup and again at connection time), without following redirects, 5 KB
+  fetched through `pkg/httpsec` (special names, and names with a private or
+  special answer, refused before a connection or a proxy is asked), without
+  following redirects, 5 KB
   and 5 seconds at most, cached for `max-age` bounded to 5 minutes..24 hours
   (default 1 hour), errors never cached. It must repeat the URL as
   `client_id`, name the client, list 1..20 redirect URIs (`https`, or `http`
   on loopback) and be a public client (no secret, `token_endpoint_auth_method`
   absent or `none`). The name is cleaned of control and bidirectional
   characters. The stored copy is in `mcp_oauth_clients`. A fetched document is stored there only when a signed-in person approves the consent (migration `mcp_oauth_pending_client`); until then it is kept on the authorization request (`pending_client`).
+- **A publisher this server cannot read** ([spec](../specs/mcp-inside-a-network.md)):
+  an installation inside a network connects well-known applications with a copy
+  of their document. The published document always comes first. Only when nothing
+  of the publisher comes through (no address, no connection, a time-out, a
+  certificate that does not verify, 401, 403, 407, 408, 429, 5xx, a redirect, a
+  page that is not a JSON object) the more recent of two copies serves: the
+  stored one, at most 90 days after this server read it, or the one shipped in
+  `internal/app/mcpoauth/documents/`. 404, 410 and a document that fails the
+  checks are final. A name that leads to a private address uses the shipped copy
+  only. With a copy a person waits 2 seconds at most, and the publisher is asked
+  again after 5 minutes. A copy approves nothing: the publisher's approval, the
+  policy, the blocked mark and the return address are checked as always. The
+  consent page names the day of the copy, the audit entry `mcp_grant.authorized`
+  has `document` (`published`, `stored`, `shipped`), and a document read later is
+  never replaced by a copy.
+  401 and 403 count as not read because blocking proxies answer that way. So a
+  publisher who withdraws a document must answer 404 or 410; otherwise the
+  platform operator blocks the application here.
 - **Organization clients** (`octc_…`): an owner or administrator registers
   them under Settings, Outside AI apps (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,
@@ -281,7 +300,7 @@ organization settings (`tenant.MCPSettings`), audited as
 | `finding_details` | off | on: verified applications may read descriptions, places and evidence of findings when their person agrees ([details of a finding](mcp-server.md#details-of-a-finding)). Own address and second factor; saving the policy never changes it |
 | `any_client` | off | off: only verified applications. Verified = registered by this organization (or by the platform operator), or a metadata document whose host is in `client_hosts` or in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. On: any application, unverified ones marked |
 | `client_hosts` | none | host names (no scheme, path or wildcard), at most 50 |
-| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is never granted by default: the application asks for it by name and the member approves it. Whether a write waits for a confirmation is decided by "When an application has to ask" below |
+| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A wide scope in the list (`mcp:read`, `mcp:write`, `mcp:work`) goes on carrying what a narrower one names, so taking only the narrower one away changes nothing for a connection that has the wide one; the card shows those boxes ticked and locked while the wide one is ticked, and saving keeps the list's own entries. A write scope is never granted by default: the application asks for it by name and the member approves it. Whether a write waits for a confirmation is decided by "When an application has to ask" below |
 | `api_keys_allowed` | on | off: `oct_` keys are `403` on the MCP endpoint (`middleware.MCPKeyPolicyGate`); still valid on the REST API |
 | `refresh_days` | 90 | a connection ends this many days after the person approved it |
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
@@ -298,7 +317,8 @@ The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
 than `refresh_days` or now outside the policy is revoked) and on every MCP
 request (a token of a blocked application stops working; scopes the policy no
-longer allows stop counting). Another organization's registered application
+longer allows stop counting, both for what the connection may do and for
+running without asking; the connections page shows the same). Another organization's registered application
 is never usable. A policy that cannot be read refuses the request.
 
 ## Access requests (shipped)
@@ -398,7 +418,7 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` still allowed by the organization policy does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
 | Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
