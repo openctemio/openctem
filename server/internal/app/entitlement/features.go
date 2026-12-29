@@ -334,7 +334,7 @@ func (s *Service) PutDeny(ctx context.Context, actor *admin.AdminUser, tenantID 
 	if err != nil {
 		return err
 	}
-	after := platformchange.Values{"available": false}
+	after := platformchange.Values{valueAvailable: false}
 	if in.ExpiresAt != nil {
 		after["until"] = in.ExpiresAt.UTC().Format(time.RFC3339)
 	}
@@ -366,7 +366,7 @@ func (s *Service) DeleteDeny(ctx context.Context, actor *admin.AdminUser, tenant
 		return shared.ErrNotFound
 	}
 	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "feature." + feature, Name: "Feature: " + feature,
-		Before: before, After: platformchange.Values{"available": !otherwise.denied}, Reason: reason}, func() error {
+		Before: before, After: platformchange.Values{valueAvailable: !otherwise.denied}, Reason: reason}, func() error {
 		return s.withGrace(ctx, tenantID, func() error {
 			return s.repo.DeleteDeny(ctx, tenantID, feature, limits.OriginOperator)
 		})
@@ -384,12 +384,15 @@ type withoutOperator struct {
 	denied bool // a source denies the feature too
 }
 
+// valueAvailable names, in the organization's log, whether it may use a feature.
+const valueAvailable = "available"
+
 // featureValues returns whether the organization may use the feature now, and
 // what holds without the administrator's deny.
 func (s *Service) featureValues(ctx context.Context, tenantID shared.ID, feature string) (platformchange.Values, withoutOperator, error) {
 	var out withoutOperator
 	now := s.now()
-	v := platformchange.Values{"available": true}
+	v := platformchange.Values{valueAvailable: true}
 	for _, src := range s.sources {
 		list, err := src.Denies(ctx, tenantID)
 		if err != nil {
@@ -397,7 +400,7 @@ func (s *Service) featureValues(ctx context.Context, tenantID shared.ID, feature
 		}
 		for _, d := range list {
 			if d.TenantID == tenantID && d.Feature == feature && d.Active(now) {
-				out.denied, v["available"] = true, false
+				out.denied, v[valueAvailable] = true, false
 			}
 		}
 	}
@@ -411,7 +414,7 @@ func (s *Service) featureValues(ctx context.Context, tenantID shared.ID, feature
 		}
 		out.set = true
 		if d.Active(now) {
-			v["available"] = false
+			v[valueAvailable] = false
 			if d.ExpiresAt != nil && !out.denied {
 				v["until"] = d.ExpiresAt.UTC().Format(time.RFC3339)
 			}
