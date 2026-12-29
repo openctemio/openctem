@@ -187,19 +187,42 @@ type DeniedFeature struct {
 	ReadOnlyUntil *time.Time `json:"read_only_until,omitempty"`
 }
 
-// stored returns every active limit of the organization: the operator's
-// rows and the configured sources'. For a key the operator's row wins.
-func (s *Service) stored(ctx context.Context, tenantID shared.ID) (map[limits.Key]limits.Limit, error) {
-	now := s.now()
+// limitRows are the organization's limits in the order they win: the
+// configured sources', then the operator's.
+type limitRows []limits.Limit
+
+// at returns the limit of each key that applies at t. The one place that
+// decides it (docs/specs/temporary-limits.md).
+func (rows limitRows) at(t time.Time) map[limits.Key]limits.Limit {
 	out := map[limits.Key]limits.Limit{}
+	for _, r := range rows {
+		if l, ok := r.At(t); ok {
+			out[l.Key] = l
+		}
+	}
+	return out
+}
+
+// stored returns the limits that apply to the organization now.
+func (s *Service) stored(ctx context.Context, tenantID shared.ID) (map[limits.Key]limits.Limit, error) {
+	rows, err := s.rows(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return rows.at(s.now()), nil
+}
+
+// rows reads every limit of the organization, ended ones too.
+func (s *Service) rows(ctx context.Context, tenantID shared.ID) (limitRows, error) {
+	var out limitRows
 	for _, src := range s.sources {
 		list, err := src.Limits(ctx, tenantID)
 		if err != nil {
 			return nil, err
 		}
 		for _, l := range list {
-			if l.TenantID == tenantID && l.Key.PerOrganization() && l.Active(now) {
-				out[l.Key] = l
+			if l.TenantID == tenantID && l.Key.PerOrganization() {
+				out = append(out, l)
 			}
 		}
 	}
@@ -208,8 +231,8 @@ func (s *Service) stored(ctx context.Context, tenantID shared.ID) (map[limits.Ke
 		return nil, err
 	}
 	for _, l := range ops {
-		if l.Key.PerOrganization() && l.Active(now) {
-			out[l.Key] = l
+		if l.Key.PerOrganization() {
+			out = append(out, l)
 		}
 	}
 	return out, nil
@@ -217,9 +240,14 @@ func (s *Service) stored(ctx context.Context, tenantID shared.ID) (map[limits.Ke
 
 // limitsOf returns the organization's effective limits, without usage.
 func (s *Service) limitsOf(ctx context.Context, tenantID shared.ID) ([]limits.Effective, error) {
-	byKey, err := s.stored(ctx, tenantID)
+	rows, err := s.rows(ctx, tenantID)
 	if err != nil {
 		return nil, err
+	}
+	byKey := rows.at(s.now())
+	unknown := map[limits.Key]bool{}
+	for _, l := range rows {
+		unknown[l.Key] = unknown[l.Key] || l.PreviousUnknown
 	}
 	out := make([]limits.Effective, 0, len(limits.Keys))
 	for _, k := range limits.Keys {
@@ -229,7 +257,15 @@ func (s *Service) limitsOf(ctx context.Context, tenantID shared.ID) ([]limits.Ef
 		e := limits.Effective{Key: k, Limit: limits.Unlimited}
 		if l, ok := byKey[k]; ok {
 			e.Limit, e.Origin, e.ExpiresAt, e.Reason = l.Value, l.Origin, l.ExpiresAt, l.Reason
+			if l.ExpiresAt != nil && !unknown[k] {
+				after := limits.Unlimited
+				if next, ok := rows.at(*l.ExpiresAt)[k]; ok {
+					after = next.Value
+				}
+				e.LimitAfter = &after
+			}
 		}
+		e.LimitAfterUnknown = unknown[k]
 		out = append(out, e)
 	}
 	return out, nil
@@ -429,6 +465,9 @@ type LimitInput struct {
 	Value     int
 	Reason    string
 	ExpiresAt *time.Time
+	// After is the limit from ExpiresAt on (limits.Unlimited for none); nil
+	// keeps the one that was set before. Only with ExpiresAt.
+	After *int
 }
 
 // ValidReason reports a non-blank reason of at most 500 characters.
@@ -442,102 +481,166 @@ func ValidReason(reason string) bool {
 func (s *Service) PutLimit(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, in LimitInput, ip, ua string) error {
 	now := s.now().UTC()
 	if actor == nil || !in.Key.PerOrganization() || in.Value < limits.Unlimited || !ValidReason(in.Reason) ||
-		(in.ExpiresAt != nil && !in.ExpiresAt.After(now)) {
+		(in.ExpiresAt != nil && !in.ExpiresAt.After(now)) ||
+		(in.After != nil && (in.ExpiresAt == nil || *in.After < limits.Unlimited)) {
 		return limits.ErrInvalid
 	}
 	reason := strings.TrimSpace(in.Reason)
 	id := actor.ID()
 	l := limits.Limit{TenantID: tenantID, Key: in.Key, Value: in.Value, Origin: limits.OriginOperator,
 		Reason: reason, ExpiresAt: in.ExpiresAt, SetBy: &id, SetAt: now}
-	before, _, err := s.limitValues(ctx, tenantID, in.Key)
+	if in.After != nil {
+		l.Previous = &limits.Previous{Value: *in.After, Reason: reason, SetBy: &id, SetAt: now}
+	}
+	rows, err := s.rows(ctx, tenantID)
 	if err != nil {
 		return err
 	}
 	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "limit." + string(in.Key), Name: limitName(in.Key),
-		Before: before, After: limitValues(in.Value, in.ExpiresAt), Reason: reason},
+		Before: rows.logged(in.Key, now), After: rows.with(l).logged(in.Key, now), Reason: reason},
 		func() error { return s.repo.SetLimit(ctx, l) }); err != nil {
 		return err
 	}
 	body := map[string]any{"key": string(in.Key), "value": in.Value, "reason": reason}
 	if in.ExpiresAt != nil {
 		body["expires_at"] = in.ExpiresAt.UTC().Format(time.RFC3339)
+		if e, ok := s.limitNow(ctx, tenantID, in.Key); ok && e.LimitAfter != nil {
+			body["limit_after"] = *e.LimitAfter
+		}
 	}
 	s.writeAudit(ctx, actor, ActionLimitSet, &tenantID, "tenant", body, ip, ua)
 	return nil
 }
 
-// DeleteLimit removes one operator limit (audited).
+// limitNow reads one limit for the audit entry; false when it cannot be read.
+func (s *Service) limitNow(ctx context.Context, tenantID shared.ID, key limits.Key) (limits.Effective, bool) {
+	list, err := s.limitsOf(ctx, tenantID)
+	if err != nil {
+		s.log.Warn("read the limit for the audit entry", "key", string(key), "error", err)
+		return limits.Effective{}, false
+	}
+	for _, e := range list {
+		if e.Key == key {
+			return e, true
+		}
+	}
+	return limits.Effective{}, false
+}
+
+// maxWithoutPrevious bounds the list of limits to settle.
+const maxWithoutPrevious = 500
+
+// WithoutPrevious lists the temporary limits, of every organization, whose
+// earlier limit was lost before it was kept, and how many there are. The
+// caller checked a platform administrator.
+func (s *Service) WithoutPrevious(ctx context.Context) ([]limits.WithoutPrevious, int, error) {
+	return s.repo.ListWithoutPrevious(ctx, s.now().UTC(), maxWithoutPrevious)
+}
+
+// DeleteLimit removes one operator limit (audited). A temporary one gives way
+// to the limit it replaced.
 func (s *Service) DeleteLimit(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, key limits.Key, ip, ua string) error {
 	if actor == nil || !key.PerOrganization() {
 		return limits.ErrInvalid
 	}
-	before, set, err := s.limitValues(ctx, tenantID, key)
+	rows, err := s.rows(ctx, tenantID)
 	if err != nil {
 		return err
 	}
-	if !set {
+	now := s.now().UTC()
+	left, found := rows.without(key, now)
+	if !found {
 		return shared.ErrNotFound
 	}
-	after, err := s.sourceLimit(ctx, tenantID, key)
-	if err != nil {
-		return err
-	}
 	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "limit." + string(key), Name: limitName(key),
-		Before: before, After: limitValues(after, nil)},
-		func() error { return s.repo.DeleteLimit(ctx, tenantID, key, limits.OriginOperator) }); err != nil {
+		Before: rows.logged(key, now), After: left.logged(key, now)},
+		func() error { return s.repo.DeleteLimit(ctx, tenantID, key, limits.OriginOperator, now) }); err != nil {
 		return err
 	}
-	s.writeAudit(ctx, actor, ActionLimitRemoved, &tenantID, "tenant", map[string]any{"key": string(key)}, ip, ua)
+	body := map[string]any{"key": string(key)}
+	if e, ok := s.limitNow(ctx, tenantID, key); ok {
+		body["limit_after"] = e.Limit
+	}
+	s.writeAudit(ctx, actor, ActionLimitRemoved, &tenantID, "tenant", body, ip, ua)
 	return nil
 }
 
 func limitName(key limits.Key) string { return "Limit: " + strings.ReplaceAll(string(key), "_", " ") }
 
-// limitValues are a limit as the organization's log shows it.
-func limitValues(value int, until *time.Time) platformchange.Values {
-	v := platformchange.Values{"limit": value}
-	if value == limits.Unlimited {
-		v["limit"] = "unlimited"
+func isOperators(l limits.Limit, key limits.Key) bool {
+	return l.Origin == limits.OriginOperator && l.Key == key
+}
+
+// with returns the rows after an administrator sets l. A temporary limit keeps
+// the one it replaces, as the table does (migration temporary_limits_keep_base).
+func (rows limitRows) with(l limits.Limit) limitRows {
+	out := limitRows{}
+	for _, r := range rows {
+		if !isOperators(r, l.Key) {
+			out = append(out, r)
+			continue
+		}
+		if l.ExpiresAt == nil || l.Previous != nil {
+			continue
+		}
+		l.Previous, l.PreviousUnknown = r.Previous, r.PreviousUnknown
+		if r.ExpiresAt == nil {
+			l.Previous = &limits.Previous{Value: r.Value, Reason: r.Reason, SetBy: r.SetBy, SetAt: r.SetAt}
+		}
 	}
-	if until != nil {
-		v["until"] = until.UTC().Format(time.RFC3339)
+	return append(out, l)
+}
+
+// without returns the rows after an administrator removes their limit of key at
+// t, and whether there is one. A temporary limit gives way to the one it replaced.
+func (rows limitRows) without(key limits.Key, t time.Time) (limitRows, bool) {
+	out, found := limitRows{}, false
+	for _, r := range rows {
+		if !isOperators(r, key) {
+			out = append(out, r)
+			continue
+		}
+		found = true
+		if r.ExpiresAt != nil && r.Active(t) && r.Previous != nil {
+			back, _ := r.At(*r.ExpiresAt)
+			out = append(out, back)
+		}
+	}
+	return out, found
+}
+
+// logged is the limit of key that applies at t as the organization's log shows
+// it: with an end date also the limit after it, when that is known. Never the
+// reason, which may be from before the organization could read it.
+func (rows limitRows) logged(key limits.Key, t time.Time) platformchange.Values {
+	shown := func(v int) any {
+		if v == limits.Unlimited {
+			return "unlimited"
+		}
+		return v
+	}
+	l, ok := rows.at(t)[key]
+	if !ok {
+		return platformchange.Values{"limit": shown(limits.Unlimited)}
+	}
+	v := platformchange.Values{"limit": shown(l.Value)}
+	if l.ExpiresAt != nil {
+		v["until"] = l.ExpiresAt.UTC().Format(time.RFC3339)
+		if !rows.previousUnknown(key) {
+			after := limits.Unlimited
+			if next, ok := rows.at(*l.ExpiresAt)[key]; ok {
+				after = next.Value
+			}
+			v["limit_after"] = shown(after)
+		}
 	}
 	return v
 }
 
-// limitValues returns the limit that applies now, and whether an
-// administrator's row exists (one whose end date has passed too).
-func (s *Service) limitValues(ctx context.Context, tenantID shared.ID, key limits.Key) (platformchange.Values, bool, error) {
-	byKey, err := s.stored(ctx, tenantID)
-	if err != nil {
-		return nil, false, err
-	}
-	v := limitValues(limits.Unlimited, nil)
-	if l, ok := byKey[key]; ok {
-		v = limitValues(l.Value, l.ExpiresAt)
-	}
-	ops, err := s.repo.ListLimits(ctx, tenantID, limits.OriginOperator)
-	if err != nil {
-		return nil, false, err
-	}
-	return v, slices.ContainsFunc(ops, func(l limits.Limit) bool { return l.Key == key }), nil
-}
-
-// sourceLimit is the limit without the administrator's row.
-func (s *Service) sourceLimit(ctx context.Context, tenantID shared.ID, key limits.Key) (int, error) {
-	value, now := limits.Unlimited, s.now()
-	for _, src := range s.sources {
-		list, err := src.Limits(ctx, tenantID)
-		if err != nil {
-			return 0, err
-		}
-		for _, l := range list {
-			if l.TenantID == tenantID && l.Key == key && l.Active(now) {
-				value = l.Value
-			}
-		}
-	}
-	return value, nil
+// previousUnknown reports a temporary limit of key stored before the one it
+// replaced was kept.
+func (rows limitRows) previousUnknown(key limits.Key) bool {
+	return slices.ContainsFunc(rows, func(l limits.Limit) bool { return l.Key == key && l.PreviousUnknown })
 }
 
 func (s *Service) writeAudit(ctx context.Context, actor *admin.AdminUser, action string, id *shared.ID, resource string, body map[string]any, ip, ua string) {

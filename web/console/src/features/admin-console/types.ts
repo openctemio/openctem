@@ -423,6 +423,25 @@ export interface PlatformUserListItem {
 /** A page of the Users list with the count of each state under the search. */
 export interface PlatformUserList extends Paged<PlatformUserListItem> {
   counts: Partial<Record<PlatformUserState, number>>
+  /** Set when the search is one whole email address. */
+  sign_in?: SignInAnswerData
+}
+
+/** Why one address cannot sign in (server/docs/specs/refused-sign-ins-stay-visible.md). */
+export interface SignInAnswerData {
+  cause: string
+  /** There may be an account this administrator may not see. */
+  may_be_hidden: boolean
+  account_id?: string
+  auth_provider?: string
+  locked_until?: string
+  last_failure_at?: string
+  email_delivery: boolean
+  /** Tries that left nothing on an account, latest first. */
+  refused: { reason: string; tries: number; first_at?: string; last_at?: string }[]
+  records_available: boolean
+  records_complete: boolean
+  kept_days: number
 }
 
 export interface AdminAuditEntry {
@@ -569,6 +588,7 @@ export interface PlatformUser {
 export interface PlatformUserDetail extends PlatformUser {
   /** The server can send email. False: copy a reset link, mark email verified. */
   email_delivery?: boolean
+  sign_in?: SignInAnswerData
   membership_list: {
     tenant_id: string
     tenant_name: string
@@ -642,6 +662,7 @@ export type AdminApprovalAction =
   | 'signup.open'
   | 'audit_chain.rebaseline'
   | 'organization.purge'
+  | 'organization.recover_owner'
   | 'user.reset_mfa'
   | 'admin.promote_super_admin'
   | 'private_networks.open'

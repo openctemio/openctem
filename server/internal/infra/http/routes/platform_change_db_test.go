@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
@@ -221,6 +223,54 @@ func TestPlatformChange_WrittenToOrganizationLog_DB(t *testing.T) {
 	}
 	if theirs := read(other); strings.Contains(theirs, "platform.setting_changed") || strings.Contains(theirs, org) || len(g.rows(other)) != 0 {
 		t.Errorf("another organization reads %s", theirs)
+	}
+}
+
+// A temporary limit in the organization's log says what follows it, and removing
+// it says which limit is back, not "unlimited".
+func TestPlatformChange_TemporaryLimitSaysWhatFollows_DB(t *testing.T) {
+	g := newChangeHarness(t)
+	org := g.organization(0)
+	base := "/api/v1/admin/tenants/" + org + "/limits/assets"
+	until := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Second).Format(time.RFC3339)
+	type values map[string]any
+	limit := func(v any) values { return values{"limit": v} }
+	temporary := func(v, after any) values { return values{"limit": v, "until": until, "limit_after": after} }
+	put := func(v int, more map[string]any) map[string]any {
+		b := map[string]any{"value": v, "reason": "trial"}
+		for k, x := range more {
+			b[k] = x
+		}
+		return b
+	}
+	ends := map[string]any{"expires_at": until}
+	for _, c := range []struct {
+		name          string
+		method        string
+		body          map[string]any
+		before, after values
+	}{
+		{"temporary over nothing", http.MethodPut, put(100, ends), limit("unlimited"), temporary(100., "unlimited")},
+		{"remove it", http.MethodDelete, nil, temporary(100., "unlimited"), limit("unlimited")},
+		{"base", http.MethodPut, put(5000, nil), limit("unlimited"), limit(5000.)},
+		{"temporary over the base", http.MethodPut, put(9000, ends), limit(5000.), temporary(9000., 5000.)},
+		{"second temporary", http.MethodPut, put(7000, ends), temporary(9000., 5000.), temporary(7000., 5000.)},
+		{"another limit afterwards", http.MethodPut, put(7000, map[string]any{"expires_at": until, "limit_after": 6000}), temporary(7000., 5000.), temporary(7000., 6000.)},
+		{"remove the temporary", http.MethodDelete, nil, temporary(7000., 6000.), limit(6000.)},
+		{"remove the base", http.MethodDelete, nil, limit(6000.), limit("unlimited")},
+	} {
+		if code, body := g.ops.do(c.method, base, c.body, true); code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.name, code, body)
+		}
+		rows := g.rows(org)
+		var ch struct{ Before, After values }
+		if err := json.Unmarshal([]byte(rows[len(rows)-1].changes), &ch); err != nil {
+			t.Fatal(err)
+		}
+		delete(ch.After, "reason")
+		if !reflect.DeepEqual(ch.Before, c.before) || !reflect.DeepEqual(ch.After, c.after) {
+			t.Errorf("%s: %v to %v, want %v to %v", c.name, ch.Before, ch.After, c.before, c.after)
+		}
 	}
 }
 

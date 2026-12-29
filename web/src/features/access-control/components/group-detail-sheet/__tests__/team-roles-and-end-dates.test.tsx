@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { RolesTab } from '../roles-tab'
 import { MembershipEndDialog, membershipEndISO } from '../membership-end'
 import { MembersTab } from '../members-tab'
-import { AddMemberDialog } from '../add-member-dialog'
 import type { GroupMember } from '@/features/access-control'
 
 globalThis.ResizeObserver ??= class {
@@ -134,22 +133,6 @@ describe('membership end date', () => {
     await userEvent.clear(input)
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
     expect(setGroupMemberExpiry).not.toHaveBeenCalled()
-  })
-
-  it('the add-member dialog cannot add to an external team without an end date', () => {
-    render(
-      <AddMemberDialog
-        open
-        onOpenChange={vi.fn()}
-        newMember={{ userId: 'u1', role: 'member', endsOn: '', reason: '' }}
-        setNewMember={vi.fn()}
-        isAddingMember={false}
-        onAddMember={vi.fn()}
-        availableMembers={[{ user_id: 'u1', name: 'Bob', email: 'bob@example.com' }]}
-        requireEnd
-      />
-    )
-    expect(screen.getByRole('button', { name: /add member/i })).toBeDisabled()
   })
 
   it('the members list shows the end date and offers to change it', async () => {

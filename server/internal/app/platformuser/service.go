@@ -39,6 +39,9 @@ var (
 	// own mailbox is the way (a link shown to an administrator is only for
 	// servers that cannot send mail).
 	ErrEmailAvailable = errors.New("email is configured on this installation")
+	// ErrEmailOffRecently: email was turned off less than ResetLinkAfterEmailOff
+	// ago.
+	ErrEmailOffRecently = fmt.Errorf("%w: email was turned off less than 7 days ago; turn it on again and send the reset email, or wait until 7 days have passed", shared.ErrConflict)
 	// ErrMFANotEnabled: the account has no second factor to reset.
 	ErrMFANotEnabled = fmt.Errorf("%w: the account has no two-factor authentication to reset", shared.ErrConflict)
 )
@@ -93,7 +96,10 @@ type Service struct {
 	adminAudit AdminAudit
 	// mfa resets a second factor (SetMFAResetter).
 	mfa MFAResetter
-	log *logger.Logger
+	// emailOff tells whether email was turned off within a time
+	// (SetEmailOffCheck).
+	emailOff EmailOffCheck
+	log      *logger.Logger
 }
 
 // NewService creates the service. Any dependency may be nil; the action that
@@ -157,7 +163,7 @@ func (s *Service) SendPasswordReset(ctx context.Context, id shared.ID) error {
 	if s.mailer == nil || !s.mailer.IsConfigured() || s.resets == nil {
 		return ErrEmailUnavailable
 	}
-	res, err := s.resets.ForgotPassword(ctx, auth.ForgotPasswordInput{Email: u.Email()})
+	res, err := s.resets.ForgotPassword(ctx, auth.ForgotPasswordInput{Email: u.Email(), ByAdministrator: true})
 	if err != nil {
 		return fmt.Errorf("issue reset: %w", err)
 	}
@@ -201,10 +207,22 @@ const ResetLinkTTL = time.Hour
 // SetMFAResetter wires the console two-factor reset.
 func (s *Service) SetMFAResetter(m MFAResetter) { s.mfa = m }
 
+// ResetLinkAfterEmailOff is how long after email was turned off no reset link
+// is shown. The link is for installations that run without email, not for a
+// pause in it.
+const ResetLinkAfterEmailOff = 7 * 24 * time.Hour
+
+// EmailOffCheck reports whether email is off and was turned off less than d ago.
+type EmailOffCheck func(ctx context.Context, d time.Duration) (bool, error)
+
+// SetEmailOffCheck wires the check of IssueResetLink.
+func (s *Service) SetEmailOffCheck(c EmailOffCheck) { s.emailOff = c }
+
 // IssueResetLink issues a one-hour password reset token for a local account
 // and returns it for the administrator to hand over. Only on an installation
 // that cannot send email (ErrEmailAvailable otherwise: the account's own
-// mailbox is the way). The token is a bearer secret: only its hash is stored,
+// mailbox is the way), and not within ResetLinkAfterEmailOff of email being
+// turned off (ErrEmailOffRecently). The token is a bearer secret: only its hash is stored,
 // the caller shows it once and nothing here logs it. Following the link does
 // not bypass the account's second factor.
 func (s *Service) IssueResetLink(ctx context.Context, id shared.ID) (token, email string, expires time.Time, err error) {
@@ -217,6 +235,15 @@ func (s *Service) IssueResetLink(ctx context.Context, id shared.ID) (token, emai
 	}
 	if s.mailer != nil && s.mailer.IsConfigured() {
 		return "", "", time.Time{}, ErrEmailAvailable
+	}
+	if s.emailOff != nil {
+		recent, err := s.emailOff(ctx, ResetLinkAfterEmailOff)
+		if err != nil {
+			return "", "", time.Time{}, fmt.Errorf("check when email was turned off: %w", err)
+		}
+		if recent {
+			return "", "", time.Time{}, ErrEmailOffRecently
+		}
 	}
 	token, err = password.GenerateResetToken()
 	if err != nil {

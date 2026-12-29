@@ -15,6 +15,7 @@
     - ServiceKeyCreatorController
     - AccessRequestRetentionController
     - SignupEventRetentionController
+    - RefusedSignInRetentionController
     - SAMLCertExpiryController
     - SSOSecretExpiryController
     - RoleSyncController

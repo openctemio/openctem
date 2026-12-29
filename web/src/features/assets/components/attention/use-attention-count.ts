@@ -59,6 +59,8 @@ export function useAttentionSummary(
   counts: Partial<Record<AttentionReasonDef['id'], AttentionCountInfo>>
   /** Reasons with at least one item; `undefined` until the summary is known. */
   withWork: number | undefined
+  /** The reader has no asset to check: counts at 0 are not work done. */
+  noAssets: boolean
   /** The read failed and no earlier answer is known. */
   failed: boolean
 } {
@@ -67,7 +69,8 @@ export function useAttentionSummary(
     cacheOnly ? null : (url: string) => get<AttentionSummaryResponse>(url),
     cacheOnly ? NO_REVALIDATE : { revalidateOnFocus: false }
   )
-  if (!enabled || !data) return { counts: {}, withWork: undefined, failed: !!error }
+  if (!enabled || !data)
+    return { counts: {}, withWork: undefined, noAssets: false, failed: !!error }
   const counts: Partial<Record<AttentionReasonDef['id'], AttentionCountInfo>> = {}
   let withWork = 0
   for (const id of ATTENTION_REASON_IDS) {
@@ -76,7 +79,7 @@ export function useAttentionSummary(
     counts[id] = { count: c.count ?? 0, capped: c.capped === true }
     if ((c.count ?? 0) > 0) withWork += 1
   }
-  return { counts, withWork, failed: false }
+  return { counts, withWork, noAssets: data.assets?.count === 0, failed: false }
 }
 
 /**

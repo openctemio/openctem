@@ -96,21 +96,18 @@ func (w *IntelSweeper) Run(ctx context.Context, feed string, changed, synced boo
 	// never rewritten, the exploitation floor carries KEV into priority.
 	if sweep && w.escalator != nil {
 		res, err := w.escalator.EscalateKEVFindings(ctx)
-		if err != nil {
-			w.logger.Warn("KEV auto-escalation failed", "error", err)
-			sweepOK = false
-		} else if res.Flagged > 0 || res.Unflagged > 0 {
-			w.logger.Info("KEV reconciliation completed",
-				"findings_flagged", res.Flagged,
-				"findings_unflagged", res.Unflagged,
-				"tenants_touched", len(res.Tenants),
-			)
-			processed += res.Flagged + res.Unflagged
-		}
+		processed += res.Flagged + res.Unflagged
+		w.logKEVRun(res, err)
+		sweepOK = sweepOK && err == nil
 	}
 
-	if sweep && sweepOK {
-		w.lastSweep = time.Now()
+	// A sweep that failed is due again on the next run, also when the feed did
+	// not change until then.
+	if sweep {
+		w.lastSweep = time.Time{}
+		if sweepOK {
+			w.lastSweep = time.Now()
+		}
 	}
 
 	// The event log compares the stored catalog with what it saw before,
@@ -127,4 +124,24 @@ func (w *IntelSweeper) Run(ctx context.Context, feed string, changed, synced boo
 		}
 	}
 	return processed
+}
+
+// logKEVRun writes the one line a KEV reconciliation ends with.
+func (w *IntelSweeper) logKEVRun(res threat.KEVEscalationResult, err error) {
+	var left any = res.LeftUnmarked
+	if res.LeftUnmarked == threat.LeftUnmarkedUnknown {
+		left = "unknown"
+	}
+	fields := []any{
+		"findings_flagged", res.Flagged,
+		"findings_unflagged", res.Unflagged,
+		"tenants_touched", len(res.Tenants),
+		"findings_left_unmarked", left,
+	}
+	if err != nil {
+		w.logger.Warn("KEV reconciliation did not finish; the next run tries again",
+			append(fields, "tenants_failed", res.FailedTenants, "error", err)...)
+		return
+	}
+	w.logger.Info("KEV reconciliation completed", fields...)
 }

@@ -191,6 +191,37 @@ describe('EASMPosture', () => {
     )
   })
 
+  it('a failed read is an error with Retry, and the retry shows the grade', async () => {
+    api.get.mockRejectedValue(new Error('boom'))
+    wrap(<EASMPosture />)
+    expect(await screen.findByText("Couldn't load the security grade")).toBeInTheDocument()
+    api.get.mockResolvedValue(body())
+    await userEvent.click(screen.getByRole('button', { name: /Retry|Try again/ }))
+    expect(await screen.findByRole('button', { name: 'Recalculate now' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['page', EASMPosture],
+    ['card', EASMPostureCard],
+  ])('a refresh that fails keeps the grade on the %s', async (_, View) => {
+    const cache = new Map()
+    const ui = () => (
+      <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
+        <View />
+      </SWRConfig>
+    )
+    const first = render(ui())
+    await waitFor(() => expect(screen.getAllByText('B').length).toBeGreaterThan(0))
+    first.unmount()
+    api.get.mockClear()
+    api.get.mockRejectedValue(new Error('boom'))
+    render(ui())
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getAllByText('B').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/load the (posture|security grade)/)).toBeNull()
+  })
+
   it('maps a 429 on Recalculate now to its own message', async () => {
     api.post.mockRejectedValue({ statusCode: 429 })
     wrap(<EASMPosture />)

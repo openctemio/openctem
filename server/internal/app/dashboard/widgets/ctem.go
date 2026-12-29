@@ -271,10 +271,19 @@ func (s *Service) ctemLoop(ctx context.Context, v *WidgetValue, scope dashboard.
 
 	// Prioritize: open P0, and open KEV findings.
 	p0Drill := drillHref(dashboard.WidgetFilter{PriorityClass: []string{"P0"}})
-	prioritize := StageValue{Key: StagePrioritize, Unit: UnitCount, Value: f64(p0), State: openCountState(p0), Drill: p0Drill,
+	prioritize := StageValue{Key: StagePrioritize, Unit: UnitCount, Value: f64(p0), State: prioritizeState(p0, kev), Drill: p0Drill,
 		Detail: &StageDetail{Key: "kev", Value: kev, Drill: drillHref(dashboard.WidgetFilter{KEV: &kevTrue})}}
 	if p0 > 0 {
 		prioritize.Flag = FlagExploitableNow
+	} else if kev == 0 {
+		has, err := s.hasFindings(ctx, scope)
+		if err != nil {
+			return err
+		}
+		if !has {
+			// No finding was ever known: 0 open P0 is not "on track".
+			prioritize = StageValue{Key: StagePrioritize, Unit: UnitCount, Drill: p0Drill, State: StageNotMeasured, Reason: ReasonNoFindings}
+		}
 	}
 	stages = append(stages, prioritize)
 
@@ -398,6 +407,16 @@ func openCountState(n int64) string {
 		return StageWarn
 	}
 	return StageGood
+}
+
+// prioritizeState is the state of the open P0 findings, but never good while a
+// known-exploited finding is open. Those alone are not off track either: their
+// class below P0 was worked out from what is known about the asset.
+func prioritizeState(p0, kev int64) string {
+	if p0 == 0 && kev > 0 {
+		return StageWarn
+	}
+	return openCountState(p0)
 }
 
 // focusOf picks the stage with the largest gap: the first off track, else

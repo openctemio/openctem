@@ -89,6 +89,8 @@
   "activity.repeatedLast": "{count, plural, one {# time} other {# times}}, the last at {time}",
   "activity.trigger.commentsMany": "{count, plural, one {# comment} other {# comments}}",
   "activity.trigger.commentsOne": "{count} comment",
+  "activity.trigger.empty": "Nothing yet.",
+  "activity.trigger.emptyComment": "Nothing yet. Open to comment.",
   "activity.trigger.eventsMany": "{count, plural, one {# event} other {# events}}",
   "activity.trigger.eventsOne": "{count} event",
   "activity.trigger.new": "{count} new",

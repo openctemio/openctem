@@ -22,6 +22,7 @@ var auditLogReaders = map[string]struct { //nolint:gochecknoglobals // test tabl
 	"internal/infra/postgres/security_overview_repository.go": {1, "ReadableActor(", "who last changed a security setting"},
 	"internal/infra/postgres/audit_retention_repository.go":   {3, "", "the archive and the chain, on the server only"},
 	"internal/infra/postgres/approver_change.go":              {1, "", "the time of an entry"},
+	"internal/infra/postgres/ai_access_repository.go":         {1, "", "when a member's API key was last used; reads no actor of an entry"},
 	"internal/infra/postgres/sensor_upgrade_check.go":         {1, "", "a count for the upgrade"},
 	"internal/infra/postgres/ci_coverage_repository.go":       {3, "", "refused pipeline tokens, which no administrator writes"},
 	"cmd/chainaudit/main.go":                                  {1, "", "checks the chain, on the server only"},

@@ -90,7 +90,14 @@ export function ExecutiveSummarySection() {
             {
               key: 'risk',
               label: t('reports.executive.risk', 'Risk score'),
-              value: summary ? formatRiskScore(summary.risk_score_current) : '—',
+              value:
+                summary?.risk_score_current != null
+                  ? formatRiskScore(summary.risk_score_current)
+                  : '—',
+              hint:
+                summary && summary.risk_score_current === null
+                  ? t('insights.notMeasured.noScan', 'No asset was scanned yet')
+                  : undefined,
               href: DRILL.open,
             },
             {

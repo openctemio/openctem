@@ -25,7 +25,6 @@
   "features/access-control/components/group-detail-sheet/bulk-add-assets-dialog.tsx": 1,
   "features/access-control/components/group-detail-sheet/scope-rules-tab.tsx": 2,
   "features/ai-triage/components/ai-agents-section.tsx": 1,
-  "features/ai-triage/components/ai-status-strip.tsx": 1,
   "features/ai-triage/components/triage-result-card.tsx": 1,
   "features/asset-lifecycle/components/dry-run-dialog.tsx": 1,
   "features/assets/components/asset-freshness-section.tsx": 1,

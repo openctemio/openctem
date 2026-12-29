@@ -14,6 +14,8 @@ notices that something stopped working and cannot see what changed, when or why.
 - **R1.** A change by a platform administrator to one organization's limits,
   modules, monthly AI use, shared sensors or scan approval is one entry in that
   organization's audit log, with the value before, the value after and the time.
+  A [temporary limit](temporary-limits.md) also says its end date and the limit
+  after it; removing one says which limit is back.
 - **R2.** The entry holds the reason given with that change. A reason written
   before the upgrade never reaches the organization, also not through the
   console filling it in again.

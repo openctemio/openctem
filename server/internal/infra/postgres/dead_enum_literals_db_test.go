@@ -39,7 +39,7 @@ func TestDataQualityScorecard_MedianLastSeenCountsInternetExposedAssets(t *testi
 	if err != nil {
 		t.Fatalf("GetDataQualityScorecard: %v", err)
 	}
-	if math.Abs(sc.MedianLastSeenDays-20) > 0.01 {
-		t.Fatalf("MedianLastSeenDays = %.3f, want 20 (median of internet-exposed assets)", sc.MedianLastSeenDays)
+	if sc.MedianLastSeenDays == nil || math.Abs(*sc.MedianLastSeenDays-20) > 0.01 {
+		t.Fatalf("MedianLastSeenDays = %v, want 20 (median of internet-exposed assets)", sc.MedianLastSeenDays)
 	}
 }
