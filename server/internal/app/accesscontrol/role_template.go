@@ -31,8 +31,16 @@ type TemplateStatus struct {
 	UpdateAvailable bool
 	// Retired: the template is no longer in the catalog; the role stays as is.
 	Retired bool
-	Diff    permission.TemplateDiff
+	// Offered: the template may be chosen for something new. A role made from
+	// one that is not stays as it is; ReplacedBy says what to use instead.
+	Offered    bool
+	ReplacedBy string
+	Diff       permission.TemplateDiff
 }
+
+// ErrTemplateNotOffered refuses starting something new from a template that is
+// kept only for the roles and teams made from it.
+var ErrTemplateNotOffered = fmt.Errorf("%w: this template is no longer offered", shared.ErrValidation)
 
 // TemplateStatusOf returns the template status of a role, or nil for a role
 // not created from a template.

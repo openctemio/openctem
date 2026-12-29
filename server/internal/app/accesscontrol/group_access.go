@@ -87,6 +87,10 @@ type TeamPresetView struct {
 	UpdateAvailable   bool
 	Privileged        bool
 	HasFullDataAccess bool
+	// Offered: the template may be given to another team; ReplacedBy says what
+	// to use instead when it may not.
+	Offered    bool
+	ReplacedBy string
 }
 
 // TeamAccessView is the access a team carries.

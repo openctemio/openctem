@@ -28,6 +28,11 @@ type RoleTemplate struct {
 	// such a role, with step-up; keep it to people who must see everything.
 	HasFullDataAccess bool
 	Permissions       []Permission
+	// Group says where the template is offered.
+	Group TemplateGroup
+	// ReplacedBy is what to use instead of a template that is not offered: a
+	// template id, or the slug of a built-in role. Empty for an offered one.
+	ReplacedBy string
 }
 
 // readCore is what every template that works with the program reads.
