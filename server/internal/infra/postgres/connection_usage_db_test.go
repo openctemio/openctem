@@ -171,12 +171,15 @@ func TestConnectionUsage_EveryMix(t *testing.T) {
 	all := memberWays{role: "owner", password: true, twoFactor: true, directory: true, google: true, viaSAML: true}
 	f.exec(t, `UPDATE users SET status = 'suspended' WHERE id = $1`, f.member(t, all).String())
 	f.exec(t, `UPDATE tenant_members SET expires_at = now() - interval '1 hour' WHERE user_id = $1`, f.member(t, all).String())
-	// The role comes from the roles a person holds, not from the label beside them.
-	labelled := memberWays{password: true, twoFactor: true, directory: true}
-	f.exec(t, `INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001')`,
-		f.member(t, labelled).String(), f.tenant.String())
-	labelled.role = "owner"
-	people = append(people, person{memberWays: labelled})
+	// The role comes from the roles a person holds: two roles are still one
+	// owner, and an owner's membership without the owner role is none.
+	ways := memberWays{role: "owner", password: true, twoFactor: true, directory: true}
+	f.exec(t, `INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000002')`,
+		f.member(t, ways).String(), f.tenant.String())
+	people = append(people, person{memberWays: ways})
+	f.exec(t, `DELETE FROM user_roles WHERE user_id = $1`, f.member(t, ways).String())
+	ways.role = "member"
+	people = append(people, person{memberWays: ways})
 
 	for mix := range 1 << 5 {
 		on := func(bit int) bool { return mix&(1<<bit) != 0 }
