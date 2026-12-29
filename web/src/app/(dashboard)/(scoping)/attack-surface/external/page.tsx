@@ -542,10 +542,10 @@ export default function ExternalSurfacePage() {
 
   const handleExport = async () => {
     try {
-      const { assets: all, limited } = await fetchAllAssets(listFilters)
+      const { assets: all, limited, textOrder } = await fetchAllAssets(listFilters)
       if (limited) toast.warning(exportLimitedText(t, all.length))
       exportToCsv(
-        sortLikeList(all, LIST_SORT),
+        sortLikeList(all, LIST_SORT, textOrder),
         [
           { header: t('attackSurface.external.csv.name', 'Name'), accessor: (a) => a.name },
           { header: t('attackSurface.external.csv.type', 'Type'), accessor: (a) => a.type },

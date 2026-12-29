@@ -17,9 +17,10 @@ file ended there, and nothing said so.
 - **R4.** When a page cannot be read, no file is saved. The message says at which row of how
   many it stopped; a total that stopped counting reads "10,000+".
 - **R5.** The rows are sorted by the same fields and directions as the list on screen, equal rows
-  by id. The browser sorts them, because they are read by id (R2). Text follows the rules of a
-  language, as the database does, but its exact rules depend on how the database was set up: names
-  with upper case, accents or punctuation may stand a little differently from the list.
+  by id. The browser sorts them, because they are read by id (R2). How text sorts depends on how
+  the database was set up, so the first page read by id says it (`text_order`): `bytes`, as with
+  the PostgreSQL image we ship, gives exactly the list's order; with `language` a name with
+  punctuation may still stand a little differently.
 
 ## Out of scope
 
