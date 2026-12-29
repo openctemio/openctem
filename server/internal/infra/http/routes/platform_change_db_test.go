@@ -113,6 +113,9 @@ func (g *changeHarness) rows(org string) []changeRow {
 		}
 		out = append(out, r)
 	}
+	if err := rows.Err(); err != nil {
+		g.t.Fatal(err)
+	}
 	return out
 }
 
