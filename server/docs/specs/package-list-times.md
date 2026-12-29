@@ -54,13 +54,16 @@ one, and when nothing is called gone without a list that can prove it.
   any more, for any source: the complete list may have named the package. When a
   complete list removes it, only complete lists newer than that one stop being
   proof. The removal of a development package proves nothing, because a scan
-  setting can leave these out.
+  setting can leave these out. Every reader that calls a package gone also
+  checks that `complete_observed_at` is later than the finding's last sighting: a
+  package can have been seen after the complete list without a list that says so.
 - **R10.** A partial list removes only packages its own source listed. A list
   that only adds packages moves no time.
-- **R11.** Merging assets keeps, per source and file, the newest value of each
-  time. A complete time is kept only if all packages of its list come along.
-  Restoring an asset that was removed brings both times back, without the proof
-  when a package could not come back.
+- **R11.** Merging assets keeps, per source and file, the newest stated time and
+  the newest import. The complete times of all of them are withdrawn: one asset
+  may have lost a package after the other's complete list. The next complete list
+  proves again. Restoring an asset that was removed brings both times back,
+  without the proof when a package could not come back.
 - **R12.** The person who imports an SBOM reads in the result when the list was
   made, or that the file does not say, and that a file which does not say that
   it is complete cannot prove that something is gone.
@@ -173,7 +176,7 @@ else is partial.
 | R7, R9 | `_SourcesAreOrderedOnTheirOwn_DB`, `_RemovalWithdrawsForeignProof_DB`, `_IncompleteRemovalLeavesNoProof_DB`, `_DevelopmentPackagesAreNoProof_DB` |
 | R8 | `_CompleteIsTheOnlyProof_DB`; `TestParseSBOM_Complete`; `TestCompletePackageLists` |
 | R10 | `_PartialList_DB`, `_AdditionsMoveNoTime_DB` |
-| R11 | `_Merge_DB`, `_MergeKnownBeatsNone_DB`, `_MergeWithoutItsPackagesIsNoProof_DB`, `_DeleteAndRestore_DB`, `_RestoreWithAHoleIsNoProof_DB` |
+| R11 | `_Merge_DB`, `_MergeKnownBeatsNone_DB`, `_MergeLeavesNoProof_DB`, `_DeleteAndRestore_DB`, `_RestoreWithAHoleIsNoProof_DB` |
 | R4, findings | `tests/integration` `TestSensorInventoryFollowsDefaultBranch`, "an older report leaves the list alone and closes nothing" |
 | R13 | `TestPackageListTimes_Preview_DB`; `TestImportSBOM_OlderListIsSaidInThePreview` |
 | R12 | `TestImportSBOM_StatedTimeAndCompleteness`; web `sbom-import-dialog.test.tsx` |

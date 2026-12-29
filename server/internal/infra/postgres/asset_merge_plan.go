@@ -330,7 +330,6 @@ func mergeAssetReferences(ctx context.Context, tx *sql.Tx, tenantID, reviewID, k
 	if err := rekeyMergedExposures(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
 		return err
 	}
-	// Before the package links move: a complete list must keep its packages.
 	if err := mergePackageLists(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
 		return err
 	}

@@ -251,36 +251,23 @@ func prunePackageLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, snap
 }
 
 // mergePackageLists gives the kept asset the lists of the merged ones. Each
-// time keeps its own newest value; a complete one counts only when every
-// package of its list comes along under its source. Runs before the package
-// links move: a package both assets have stays with the kept asset's source.
+// time keeps its newest value, without the proof: one asset may have lost a
+// package after the other's complete list. The next complete list proves again.
 func mergePackageLists(ctx context.Context, tx *sql.Tx, tenantID, keepID string, mergeIDs []string) error {
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE asset_package_lists l SET complete_observed_at = NULL
-		WHERE l.tenant_id = $1 AND l.asset_id = ANY($3::uuid[]) AND l.complete_observed_at IS NOT NULL
-		  AND EXISTS (
-			SELECT 1 FROM asset_software m
-			JOIN asset_software o ON o.tenant_id = m.tenant_id AND o.software_version_id = m.software_version_id
-			 AND o.location = m.location AND o.asset_id <> m.asset_id
-			 AND (o.asset_id = $2 OR o.asset_id = ANY($3::uuid[]))
-			 AND o.channel IS DISTINCT FROM m.channel
-			WHERE m.tenant_id = l.tenant_id AND m.asset_id = l.asset_id AND m.location = l.location
-			  AND m.channel = l.channel)`,
-		tenantID, keepID, pq.Array(mergeIDs)); err != nil {
+		UPDATE asset_package_lists SET complete_observed_at = NULL
+		WHERE tenant_id = $1 AND asset_id = $2 AND complete_observed_at IS NOT NULL`, tenantID, keepID); err != nil {
 		return fmt.Errorf("merge package lists: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
 		WITH moved AS (
 			DELETE FROM asset_package_lists WHERE tenant_id = $1::uuid AND asset_id = ANY($3::uuid[])
-			RETURNING channel, location, observed_at, complete_observed_at, imported_at, packages)
-		INSERT INTO asset_package_lists AS l (tenant_id, asset_id, channel, location,
-			observed_at, complete_observed_at, imported_at, packages)
-		SELECT $1::uuid, $2::uuid, channel, location,
-		       max(observed_at), max(complete_observed_at), max(imported_at), max(packages)
+			RETURNING channel, location, observed_at, imported_at, packages)
+		INSERT INTO asset_package_lists AS l (tenant_id, asset_id, channel, location, observed_at, imported_at, packages)
+		SELECT $1::uuid, $2::uuid, channel, location, max(observed_at), max(imported_at), max(packages)
 		FROM moved GROUP BY channel, location ORDER BY channel, location
 		ON CONFLICT (tenant_id, asset_id, channel, location) DO UPDATE SET
 			observed_at = GREATEST(l.observed_at, EXCLUDED.observed_at),
-			complete_observed_at = GREATEST(l.complete_observed_at, EXCLUDED.complete_observed_at),
 			imported_at = GREATEST(l.imported_at, EXCLUDED.imported_at),
 			packages = GREATEST(l.packages, EXCLUDED.packages)`,
 		tenantID, keepID, pq.Array(mergeIDs)); err != nil {

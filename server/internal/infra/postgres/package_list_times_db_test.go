@@ -458,7 +458,7 @@ func TestPackageListTimes_Merge_DB(t *testing.T) {
 	other := seedTestAsset(context.Background(), t, x.db, x.tenant)
 	// Only on the merged asset: moves.
 	x.writeTo(other, list{channel: software.ChannelSensor, at: x.day(-3), complete: true, names: []string{"extra"}})
-	// Same source and file on both: each time keeps its own newest value.
+	// Same source and file on both: the newest time stays.
 	x.write(list{at: x.day(-5), complete: true, names: []string{"app", "old"}})
 	x.writeTo(other, list{at: x.day(-9), complete: true, names: []string{"app"}})
 	x.writeTo(other, list{at: x.day(-1), names: []string{"app", "new"}})
@@ -466,8 +466,8 @@ func TestPackageListTimes_Merge_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.wantNames("merged", "app", "extra", "new", "old")
-	x.wantTimes("merged", software.ChannelSBOMUpload, x.day(-1), x.day(-5))
-	x.wantTimes("moved", software.ChannelSensor, x.day(-3), x.day(-3))
+	x.wantTimes("merged", software.ChannelSBOMUpload, x.day(-1), noTime)
+	x.wantTimes("moved", software.ChannelSensor, x.day(-3), noTime)
 	if _, _, ok := x.times(other, software.ChannelSBOMUpload); ok {
 		t.Fatal("the merged asset still has a list")
 	}
@@ -487,22 +487,27 @@ func TestPackageListTimes_MergeKnownBeatsNone_DB(t *testing.T) {
 		if err := mergeInTx(t, x.db, x.tenant, x.asset, other); err != nil {
 			t.Fatal(err)
 		}
-		x.wantTimes(fmt.Sprintf("kept asset dated: %v", keepDated), software.ChannelSBOMUpload, x.day(-2), x.day(-2))
+		x.wantTimes(fmt.Sprintf("kept asset dated: %v", keepDated), software.ChannelSBOMUpload, x.day(-2), noTime)
 	}
 }
 
-// A package both assets have from different sources stays with the kept
-// asset's source: the merged list lost it and proves nothing.
-func TestPackageListTimes_MergeWithoutItsPackagesIsNoProof_DB(t *testing.T) {
+// One asset lost a package after the other's complete list: neither asset's
+// complete time may look like the proof after the merge.
+func TestPackageListTimes_MergeLeavesNoProof_DB(t *testing.T) {
 	x := newListFixture(t)
 	other := seedTestAsset(context.Background(), t, x.db, x.tenant)
-	x.write(list{channel: software.ChannelCI, partial: true, at: x.day(-4), names: []string{"vuln"}})
-	x.writeTo(other, list{channel: software.ChannelSensor, at: x.day(-1), complete: true, names: []string{"app", "vuln"}})
+	x.write(list{at: x.day(-3), names: []string{"app", "old"}})
+	x.write(list{at: x.day(-2), names: []string{"app"}})
+	x.write(list{channel: software.ChannelSensor, at: x.day(-1), complete: true, names: []string{"app"}})
+	x.writeTo(other, list{at: x.day(-5), complete: true, names: []string{"app"}})
 	if err := mergeInTx(t, x.db, x.tenant, x.asset, other); err != nil {
 		t.Fatal(err)
 	}
-	x.wantNames("merged", "app", "vuln")
-	x.wantTimes("merged", software.ChannelSensor, x.day(-1), noTime)
+	x.wantNames("merged", "app")
+	x.wantTimes("the merged asset's list", software.ChannelSBOMUpload, x.day(-2), noTime)
+	x.wantTimes("the kept asset's list", software.ChannelSensor, x.day(-1), noTime)
+	x.write(list{at: x.now, complete: true, names: []string{"app"}})
+	x.wantTimes("the next complete list", software.ChannelSBOMUpload, x.now, x.now)
 }
 
 // An import that arrives while its asset is merged waits for the merge, whose
