@@ -220,7 +220,6 @@
   "exposures.export.col.summary": "Tóm tắt",
   "exposures.export.col.title": "Tiêu đề",
   "exposures.export.failed": "Không thể xuất danh sách phơi nhiễm",
-  "exposures.export.truncated": "Chỉ xuất {count} phơi nhiễm đầu tiên. Hãy thu hẹp bộ lọc để xuất phần còn lại.",
   "exposures.filter.chip": "{field}: {value}",
   "exposures.filter.clear": "Xóa",
   "exposures.filter.remove": "Bỏ bộ lọc {filter}",

@@ -495,7 +495,8 @@ export default function CompliancePage() {
             accessor: (f) => f.stats?.NotApplicable ?? 0,
           },
         ],
-        'compliance-frameworks'
+        'compliance-frameworks',
+        t
       )
       return
     }
@@ -537,7 +538,8 @@ export default function CompliancePage() {
           accessor: (r) => r.findingCount,
         },
       ],
-      'compliance-controls'
+      'compliance-controls',
+      t
     )
   }
 

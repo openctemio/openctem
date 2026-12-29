@@ -26,6 +26,7 @@ import { CreateTaskFromQueryDialog } from '@/features/remediation-hub/components
 import { taskQueryApi } from '@/features/remediation-hub/api/use-task-query'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
+import { exportLimitedText } from '@/features/shared/lib/export-result'
 import { vulnActionsApi, type VulnRetestResult, type VulnSelection } from '../../api/vuln-actions'
 
 /** Findings filters a task query can carry (the list's own params are not findings filters). */
@@ -149,9 +150,13 @@ export function useVulnActions(onDone?: () => void) {
       setBusy(true)
       try {
         const res = await vulnActionsApi.exportCsv(params, cveIds)
-        toast.success(t('vulnPage.actions.export.done', 'Export downloaded'), {
-          description: res.filename,
-        })
+        if (res.full) {
+          toast.warning(exportLimitedText(t, res.maxRows ?? 0), { description: res.filename })
+        } else {
+          toast.success(t('vulnPage.actions.export.done', 'Export downloaded'), {
+            description: res.filename,
+          })
+        }
       } catch (err) {
         toast.error(
           getErrorMessage(

@@ -258,6 +258,9 @@ func build(scanned bool) *filterspec.Registry {
 		}
 		nf := *f
 		switch nf.Name {
+		case "id":
+			// The order of a walk over every asset: it never changes.
+			nf.Sortable = true
 		case "name":
 			nf.Ops = []filterspec.Op{filterspec.OpIn, filterspec.OpNotIn, filterspec.OpContains}
 			nf.Normalize = filterspec.NormalizeGlob

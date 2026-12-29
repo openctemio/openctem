@@ -272,9 +272,14 @@ that reads another table pins the caller's tenant.
   `min_risk_score`, `tags` with `tags_mode=all`, ...) are aliases until
   2026-12-20 (`Deprecation`, `Sunset`, `Warning`).
 - Counts stop at 10,000: `total` is exact up to it, and above it
-  `total_capped` is true. Offsets stop at 10,000 too; `cursor` (empty for the
+  `total_capped` is true. Offsets and `total_pages` stop at 10,000 too, so
+  they never prove that a list was read to its end. `cursor` (empty for the
   first page) pages in `last_seen desc, id desc` order with `next_cursor` and
-  no depth limit. A cursor carries a position only, never a tenant or scope.
+  no depth limit; the last page carries no `next_cursor`. An asset seen again
+  during the walk moves in that order. With `sort=-id` the cursor pages by id,
+  which never changes: a walk then holds every asset once, whatever is added,
+  deleted or seen meanwhile. `POST /assets/search` takes the same position as
+  `page.cursor`. A cursor carries a position only, never a tenant or scope.
 - `network` (the /24 of IPv4, the /64 of IPv6, `asset_ip_network`, index
   `idx_assets_ip_network`), `port` and `service` (open ports,
   [asset-ports.md](asset-ports.md)) filter the IP addresses tab. Every

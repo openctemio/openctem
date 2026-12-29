@@ -220,7 +220,6 @@
   "exposures.export.col.summary": "Summary",
   "exposures.export.col.title": "Title",
   "exposures.export.failed": "Could not export the exposures",
-  "exposures.export.truncated": "Export limited to the first {count, plural, one {# exposure} other {# exposures}}. Refine the filters to export the rest.",
   "exposures.filter.chip": "{field}: {value}",
   "exposures.filter.clear": "Clear",
   "exposures.filter.remove": "Remove filter {filter}",
