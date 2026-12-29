@@ -47,6 +47,10 @@ Clients:
   administrator set (the platform AI endpoint). The never-reachable list
   (hard-blocked ranges and platform services) still applies. Never for an
   organization's value.
+- `PublicOnlyHTTPClient`: public addresses over https, whatever the
+  installation opened, and no redirects. For the address of a sign-in provider
+  that an organization enters itself. `CheckPublicURL` checks the shape of such
+  an address without a lookup.
 - `SafeDialContext` and `ResolveSafeHost`: the same checks for transports that
   are not plain HTTP (SMTP, a custom TLS client).
 
@@ -174,7 +178,7 @@ password.
 |---|---|
 | Before a request goes to a proxy: a dangerous name or a blocked address literal is refused; the name is resolved locally and any blocked answer refuses it | the proxy must never be a way into a range the direct dial refuses (metadata, loopback, platform services, closed private ranges) |
 | A private address, or a name with a private local answer (a range the installation opened), goes direct | internal services never leave through the proxy, and need no Reach directly entry |
-| A name the server cannot resolve goes to the proxy only for a platform-chosen client, or when it is a known public service of the class (`httpsec.KnownServices`) or on the administrator's list of names the proxy may look up; otherwise it is refused as unresolvable (`ProxyLookupError`, which an organization sees as "does not resolve") | the proxy may resolve names inside networks the server cannot see; an organization member must not reach them through a name only the proxy knows |
+| A name the server cannot resolve goes to the proxy only for a platform-chosen client, or when it is a known public service of the class (`httpsec.KnownServices`) or on the administrator's list of names the proxy may look up (that list does not count for `PublicOnlyHTTPClient`); otherwise it is refused as unresolvable (`ProxyLookupError`, which an organization sees as "does not resolve") | the proxy may resolve names inside networks the server cannot see; an organization member must not reach them through a name only the proxy knows |
 | A name the server resolves to public addresses is pinned: the proxy is asked to connect to the first checked address (`CONNECT 203.0.113.10:443`, SOCKS5 by address), never to the name; TLS server name, certificate check and the `Host` header keep the name. Only the allowed unresolvable names above go to the proxy by name | the proxy cannot resolve a tenant-chosen name (webhook, tracker, import URL) again to an internal address (rebinding, split-horizon DNS) and so bypass the guard |
 | Every proxied request is a tunnel (CONNECT), plain `http://` destinations too; the proxy must allow CONNECT to the destination port | one pinned path; no absolute-form request the proxy would resolve itself |
 | Reach directly entries (host, `.suffix`, address, CIDR) and loopback names take the guarded direct dial | internal mirrors and services |
@@ -215,6 +219,8 @@ reason in `server/scripts/security-lint.sh`.
   audit, refresh on every server).
 - `server/pkg/httpsec/egress.go`, `egress_transport.go`, `egress_status.go`: outbound routes, the
   proxy decision and per-class status; `feed_proxy.go`: `FeedHTTPClient` and the legacy feed proxy.
+- `server/pkg/httpsec/public_only.go`: the client for an address an
+  organization enters for its sign-in provider.
 - `server/pkg/httpsec/bypass_test.go`: the bypass suite (address spellings, host
   spellings, schemes, redirects, proxy environment, error text).
 - `server/internal/infra/fetchers/git_snapshot.go`: rule-source fetches.
