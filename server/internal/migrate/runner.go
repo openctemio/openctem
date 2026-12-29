@@ -51,6 +51,9 @@ const (
 
 	// lockNotAvailable is the SQLSTATE of a lock_timeout.
 	lockNotAvailable = "55P03"
+
+	// queryCanceled is the SQLSTATE of a statement ended by a cancel request.
+	queryCanceled = "57014"
 )
 
 // ErrLockTimeout: another run held the migration lock for the whole wait.
@@ -540,7 +543,7 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 		case commits != "":
 			return &unprovenError{commits: commits, err: err}
 		case !rolledBack(err):
-			if r.clearIfAborted(ctx, conn, t, version, saw.xid) {
+			if r.clearIfAborted(ctx, conn, t, version, saw.xid, isCanceled(err)) {
 				return &RolledBackError{Stem: stem, Err: err}
 			}
 			return &unprovenError{err: err}
@@ -603,6 +606,15 @@ func rolledBack(err error) bool {
 		return false
 	}
 	return true
+}
+
+// isCanceled reports whether PostgreSQL answered that it canceled the
+// statement. For a file sent as one transaction that means it was rolled back:
+// after the commit there is nothing left to cancel. It is kept apart from
+// rolledBack because the connection of a stopped run is not usable any more.
+func isCanceled(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && string(pqErr.Code) == queryCanceled
 }
 
 // leaveClean clears the dirty flag after an index build that stopped: up can

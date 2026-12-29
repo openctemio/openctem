@@ -113,6 +113,26 @@ describe('Activity sheet in Vietnamese', () => {
     expect(shown).toContain('Hỗ trợ Markdown')
   })
 
+  it.each([
+    [true, 'Chưa có gì. Mở để bình luận.'],
+    [false, 'Chưa có gì.'],
+  ])('the closed trigger with nothing yet (composer: %s) is Vietnamese', (composer, text) => {
+    window.history.replaceState(null, '', '/findings/f1')
+    render(
+      <I18nProvider locale="vi">
+        <EntityActivity
+          entityKey="finding:f2"
+          subject="x"
+          items={[]}
+          composer={composer ? { onSend: vi.fn() } : undefined}
+        />
+      </I18nProvider>
+    )
+    const shown = everythingShown(document.body)
+    expect(shown).toContain(text)
+    expect(shown).not.toContain('Nothing yet')
+  })
+
   it('names the empty views and the date in Vietnamese', () => {
     render(
       <I18nProvider locale="vi">

@@ -95,6 +95,10 @@ Migration `003360_import_mappings`:
   organization.
 - A new version bumps `latest_version` with a compare-and-set in the same
   transaction, so two concurrent saves cannot take one number.
+- When the row of `latest_version` is missing, `GET /import-mappings/{id}`
+  still returns the mapping with `latest_missing: true` and the newest stored
+  version (or none). A version asked for by number stays 404, and the next
+  save continues the numbering as a confirmed identity change.
 
 ## Permissions
 

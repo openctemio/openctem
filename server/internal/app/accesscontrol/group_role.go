@@ -135,12 +135,17 @@ func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Gro
 	if err != nil || len(roles) == 0 {
 		return false, err
 	}
+	return true, s.checkRoleMembership(ctx, g, roles, userID, actorID, adding)
+}
+
+// checkRoleMembership is checkMembershipGrant for a team that carries roles.
+func (s *GroupService) checkRoleMembership(ctx context.Context, g *groupdom.Group, roles []*roledom.Role, userID shared.ID, actorID string, adding bool) error {
 	a, err := s.roles.loadGrantActor(ctx, asRoleID(g.TenantID()), actorID)
 	if err != nil {
-		return true, err
+		return err
 	}
 	if adding && !a.system && !a.owner && a.id == userID.String() {
-		return true, ErrSelfJoinRoleTeam
+		return ErrSelfJoinRoleTeam
 	}
 	privileged, managedPrivileged, fullData := false, false, false
 	for _, r := range roles {
@@ -149,7 +154,7 @@ func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Gro
 			check = a.mayRevoke
 		}
 		if err := check(r); err != nil {
-			return true, err
+			return err
 		}
 		switch {
 		case isPrivileged(r) && r.IsManaged():
@@ -161,24 +166,24 @@ func (s *GroupService) checkMembershipGrant(ctx context.Context, g *groupdom.Gro
 	}
 	if privileged {
 		if err := s.requireOwnerStepUp(ctx, a); err != nil {
-			return true, err
+			return err
 		}
 	}
 	// A team with elevated access from its access settings: the people in it
 	// are managed with the members permission, which a team lead lacks.
 	if managedPrivileged && !a.system && !a.owner && !a.perms[string(permission.MembersWrite)] {
-		return true, ErrPrivilegedTeamNeedsMembersManage
+		return ErrPrivilegedTeamNeedsMembersManage
 	}
 	if adding && fullData {
 		external, err := s.bindings.IsExternalMember(ctx, g.TenantID(), userID)
 		if err != nil {
-			return true, err
+			return err
 		}
 		if external {
-			return true, &OutsideMembersError{Members: []groupdom.OutsideMember{{UserID: userID}}}
+			return &OutsideMembersError{Members: []groupdom.OutsideMember{{UserID: userID}}}
 		}
 	}
-	return true, nil
+	return nil
 }
 
 // ErrTeamGivesAI refuses adding somebody to a team that gives AI, or switching it

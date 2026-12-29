@@ -3778,6 +3778,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.AssignmentRule.SetTagRulesInvalidator(s.TagGovernor)
 	s.ScopeRule.SetTagRulesInvalidator(s.TagGovernor)
 	s.ScopeRule.SetAssetGroupValidator(repos.AccessControl)
+	s.ScopeRule.SetAssetGroupReader(repos.AccessControl)
 	s.ScopeRule.SetScopeDelegationCap(s.DataScope)
 
 	// Wire scope rule hooks for real-time evaluation

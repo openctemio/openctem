@@ -12,7 +12,9 @@ import { toSearchFilters as pageToSearchFilters } from '../../components/invento
 import { parseInventoryFilters, type InventoryFilters } from '../inventory-url'
 import { TABS_LENS, withTab } from '../inventory-tabs'
 
-const fetchAllAssets = vi.hoisted(() => vi.fn(async (_f?: Record<string, unknown>) => []))
+const fetchAllAssets = vi.hoisted(() =>
+  vi.fn(async (_f?: Record<string, unknown>) => ({ assets: [], limited: false }))
+)
 vi.mock('../../hooks/use-assets', async (orig) => ({
   ...(await orig<object>()),
   fetchAllAssets: (f?: Record<string, unknown>) => fetchAllAssets(f),
@@ -158,7 +160,11 @@ describe('filters in the asset list address', () => {
   })
 
   it('health and owner_confirmation reach the export', async () => {
-    await exportInventory(read(parse('health=missing_link&owner_confirmation=due')), null)
+    await exportInventory(
+      read(parse('health=missing_link&owner_confirmation=due')),
+      null,
+      (_k, text = '') => text
+    )
     expect(fetchAllAssets).toHaveBeenCalledOnce()
     expect(fetchAllAssets.mock.calls[0][0]).toMatchObject({
       health: 'missing_link',

@@ -31,6 +31,10 @@ func NewGroupRepository(db *DB) *GroupRepository {
 
 // Create persists a new group.
 func (r *GroupRepository) Create(ctx context.Context, g *group.Group) error {
+	return insertGroup(ctx, r.db, g)
+}
+
+func insertGroup(ctx context.Context, db execer, g *group.Group) error {
 	settings, err := json.Marshal(g.Settings())
 	if err != nil {
 		return fmt.Errorf("failed to marshal settings: %w", err)
@@ -63,7 +67,7 @@ func (r *GroupRepository) Create(ctx context.Context, g *group.Group) error {
 		externalSource = sql.NullString{String: g.ExternalSource().String(), Valid: true}
 	}
 
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = db.ExecContext(ctx, query,
 		g.ID().String(),
 		g.TenantID().String(),
 		g.Name(),
@@ -311,6 +315,10 @@ func (r *GroupRepository) GetByExternalID(ctx context.Context, tenantID shared.I
 
 // AddMember adds a member to a group.
 func (r *GroupRepository) AddMember(ctx context.Context, member *group.Member) error {
+	return insertGroupMember(ctx, r.db, member)
+}
+
+func insertGroupMember(ctx context.Context, db execer, member *group.Member) error {
 	query := `
 		INSERT INTO group_members (group_id, user_id, role, joined_at, added_by, expires_at, expiry_reason)
 		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''))
@@ -321,7 +329,7 @@ func (r *GroupRepository) AddMember(ctx context.Context, member *group.Member) e
 		addedBy = sql.NullString{String: member.AddedBy().String(), Valid: true}
 	}
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := db.ExecContext(ctx, query,
 		member.GroupID().String(),
 		member.UserID().String(),
 		member.Role().String(),

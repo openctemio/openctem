@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -73,6 +74,9 @@ type RoleBindingRepository interface {
 	MayGiveAI(ctx context.Context, tenantID, groupID, actorID shared.ID, person *shared.ID) error
 	BindRole(ctx context.Context, tenantID, groupID, roleID shared.ID, createdBy *shared.ID) error
 	UnbindRole(ctx context.Context, tenantID, groupID, roleID shared.ID) error
+	// CreateGroupWithContents writes a new team, its managed roles with their
+	// bindings, and its first members in one transaction.
+	CreateGroupWithContents(ctx context.Context, g *Group, members []*Member, roles []*role.Role, createdBy *shared.ID) error
 	// ListActiveMemberIDs returns the members whose membership has not
 	// ended: the users holding the team's roles.
 	ListActiveMemberIDs(ctx context.Context, tenantID, groupID shared.ID) ([]shared.ID, error)
