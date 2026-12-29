@@ -84,11 +84,10 @@ func (r *AssetLastScanRepository) NeverScannedInUnits(ctx context.Context, tenan
 // neverScannedParents starts the arguments of neverScanned: the tenant, and
 // the groups or units it is limited to, if any.
 func neverScannedParents(tenantID shared.ID, ids []shared.ID, parent string) ([]any, string) {
-	args := []any{tenantID.String()}
 	if len(ids) == 0 {
-		return args, ""
+		return []any{tenantID.String()}, ""
 	}
-	return append(args, pq.Array(sharedIDStrings(ids))), " AND " + parent + " = ANY($2::uuid[])"
+	return []any{tenantID.String(), pq.Array(sharedIDStrings(ids))}, " AND " + parent + " = ANY($2::uuid[])"
 }
 
 // neverScanned counts per parent the members that match cond, which holds the

@@ -72,8 +72,10 @@ members, each asset once. The rule of a smart
 asset group that names a unit matches the direct links only: through its own
 link a group would keep its assets for ever. Scan windows and CI gate policies
 of a unit, and the counters stored on `business_units`, use the direct links
-only too. No page or API answer shows those counters; the figures are counted
-when they are asked for.
+only too. No page or API answer shows those counters. Assets and risk are counted
+when they are asked for; findings come from the dashboard facts and are "Not
+counted yet" where neither the facts nor a cheap live count exist
+([spec](../specs/business-unit-figures.md)).
 
 ## Where it feeds
 

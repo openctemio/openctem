@@ -10,7 +10,7 @@ import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from '@/context/i18n-provider'
-import { useBusinessUnits } from '@/features/business-units/api/use-business-units'
+import { useBusinessUnitNames } from '@/features/business-units/api/use-business-units'
 import { cn } from '@/lib/utils'
 
 interface BusinessUnitFieldProps {
@@ -31,7 +31,7 @@ export function BusinessUnitField({
   max = 8,
 }: BusinessUnitFieldProps) {
   const { t } = useTranslation()
-  const { data, isLoading, error } = useBusinessUnits()
+  const { data, isLoading, error } = useBusinessUnitNames()
   const units = (data?.data ?? []).map((u) => u.name)
   const shown = units.slice(0, max)
   const isUnit = units.includes(value)

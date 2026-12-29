@@ -20,11 +20,16 @@ import (
 // BusinessUnitRepository implements businessunit.Repository.
 type BusinessUnitRepository struct {
 	db *DB
+	// maxLiveFindings is how many findings an organization may have for its
+	// units to be counted live while the dashboard facts are not built.
+	maxLiveFindings int
 }
+
+const maxLiveUnitFindings = 50_000
 
 // NewBusinessUnitRepository creates a new repository.
 func NewBusinessUnitRepository(db *DB) *BusinessUnitRepository {
-	return &BusinessUnitRepository{db: db}
+	return &BusinessUnitRepository{db: db, maxLiveFindings: maxLiveUnitFindings}
 }
 
 const buSelectCols = `id, tenant_id, name, description, owner_name, owner_email,
@@ -229,29 +234,6 @@ func scopedMemberSQL(scope *shared.DataScope, first int) (string, []any) {
 	return memberOfSQL(`SELECT v.id FROM assets v WHERE v.tenant_id = $1 AND ` + cond), args
 }
 
-// unitStatsSQL counts, per unit of $2, its members that match cond, their
-// average risk and their open findings: the dashboard population (open, not
-// held, findingExcl: no program-only asset, the viewer's pentest visibility,
-// no compliance check).
-func unitStatsSQL(ctx context.Context, cond string) string {
-	return `
-		SELECT bua.business_unit_id,
-		       COUNT(*) AS assets,
-		       COALESCE(AVG(a.risk_score), 0) AS risk,
-		       COALESCE(SUM(fc.open_count), 0) AS open_count,
-		       COALESCE(SUM(fc.critical_count), 0) AS critical_count
-		  FROM ` + unitMembersSQL(` AND bua.business_unit_id = ANY($2::uuid[])`+cond) + ` bua
-		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL` + programAssetExcl(ctx, "a.") + `
-		  LEFT JOIN LATERAL (
-		        SELECT COUNT(*) AS open_count,
-		               COUNT(*) FILTER (WHERE f.severity = 'critical') AS critical_count
-		          FROM findings f
-		         WHERE f.asset_id = bua.asset_id AND f.tenant_id = $1 AND NOT f.branch_only
-		           AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + findingExcl(ctx, "f.asset_id") + `
-		  ) fc ON TRUE
-		 GROUP BY bua.business_unit_id`
-}
-
 // RecalculateCounts refreshes the cached rollup counters for a business unit
 // from its current membership (asset_count, finding_count, critical_finding_count,
 // avg_risk_score).
@@ -288,24 +270,26 @@ func (r *BusinessUnitRepository) RecalculateCounts(ctx context.Context, tenantID
 	return nil
 }
 
-// ScopedStats computes the rollup counters of the given units live, over the
-// assets in scope (nil scope: every asset of the unit, those of its asset
-// groups included). Every reader gets these: the stored counters are
-// refreshed only when an asset joins or leaves the unit and after a rescore,
-// and cover the assets added directly only.
+// ScopedStats counts the assets of the given units and averages their risk
+// now, over the assets in scope (nil scope: every asset of the unit, those of
+// its asset groups included). The counters stored on business_units are never
+// shown: they cover the assets added directly only.
 func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]businessunit.Stats, error) {
 	out := make(map[shared.ID]businessunit.Stats, len(buIDs))
 	if len(buIDs) == 0 {
 		return out, nil
 	}
-	ids := make([]string, len(buIDs))
-	for i, id := range buIDs {
-		ids[i] = id.String()
+	for _, id := range buIDs {
 		out[id] = businessunit.Stats{}
 	}
 	cond, scopeArgs := scopedMemberSQL(scope, 3)
-	args := append([]any{tenantID.String(), pq.Array(ids)}, scopeArgs...)
-	rows, err := r.db.QueryContext(ctx, unitStatsSQL(ctx, cond), args...)
+	args := append([]any{tenantID.String(), pq.Array(sharedIDStrings(buIDs))}, scopeArgs...)
+	//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT bua.business_unit_id, COUNT(*), COALESCE(AVG(a.risk_score), 0)
+		  FROM `+unitMembersSQL(` AND bua.business_unit_id = ANY($2::uuid[])`+cond)+` bua
+		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL`+programAssetExcl(ctx, "a.")+`
+		 GROUP BY bua.business_unit_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("scoped business unit stats: %w", err)
 	}
@@ -313,7 +297,7 @@ func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID share
 	for rows.Next() {
 		var raw string
 		var st businessunit.Stats
-		if err := rows.Scan(&raw, &st.AssetCount, &st.AvgRiskScore, &st.FindingCount, &st.CriticalFindingCount); err != nil {
+		if err := rows.Scan(&raw, &st.AssetCount, &st.AvgRiskScore); err != nil {
 			return nil, err
 		}
 		id, perr := shared.IDFromString(raw)
@@ -323,6 +307,67 @@ func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID share
 		out[id] = st
 	}
 	return out, rows.Err()
+}
+
+// ScopedFindingCounts counts the open findings of the given units over the
+// assets in scope, from the dashboard facts: per asset and not per finding, so
+// a unit with millions of findings costs what its assets cost, and the numbers
+// are the dashboards'. Before the facts are built a small organization is
+// counted live by the same rules; for a larger one counted is false.
+func (r *BusinessUnitRepository) ScopedFindingCounts(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (counts map[shared.ID]businessunit.FindingCounts, counted bool, err error) {
+	out := make(map[shared.ID]businessunit.FindingCounts, len(buIDs))
+	if len(buIDs) == 0 {
+		return out, true, nil
+	}
+	var built, small bool
+	if err := r.db.QueryRowContext(ctx, `SELECT s.built, CASE WHEN s.built THEN false
+		ELSE NOT EXISTS (SELECT 1 FROM findings WHERE tenant_id = $1 OFFSET $2) END
+		FROM (SELECT `+factsBuiltSQL+` AS built) s`,
+		tenantID.String(), r.maxLiveFindings).Scan(&built, &small); err != nil {
+		return nil, false, fmt.Errorf("read dashboard fact status: %w", err)
+	}
+	if !built && !small {
+		return out, false, nil
+	}
+	for _, id := range buIDs {
+		out[id] = businessunit.FindingCounts{}
+	}
+	cond, scopeArgs := scopedMemberSQL(scope, 3)
+	args := append([]any{tenantID.String(), pq.Array(sharedIDStrings(buIDs))}, scopeArgs...)
+	members := unitMembersSQL(` AND bua.business_unit_id = ANY($2::uuid[])`+cond) + ` bua
+		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL` + programAssetExcl(ctx, "a.")
+	query := `
+		SELECT bua.business_unit_id, SUM(s.finding_count), COALESCE(SUM(s.finding_count) FILTER (WHERE s.severity = 'critical'), 0)
+		  FROM ` + members + `
+		  JOIN dash_asset_state s ON s.tenant_id = $1 AND s.asset_id = bua.asset_id AND s.lens = 'open' AND ` + factViewerCond(ctx, "s", "$1", scope) + `
+		 GROUP BY 1`
+	if !built {
+		query = `
+		SELECT bua.business_unit_id, COUNT(*), COUNT(*) FILTER (WHERE f.severity = 'critical')
+		  FROM ` + members + `
+		  JOIN findings f ON f.asset_id = bua.asset_id AND f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope
+		   AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + notComplianceExcl("f") + `
+		   AND ` + findingViewerCond(ctx, "f", "$1", scope) + `
+		 GROUP BY 1`
+	}
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("count the findings of business units: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var raw string
+		var c businessunit.FindingCounts
+		if err := rows.Scan(&raw, &c.Open, &c.Critical); err != nil {
+			return nil, false, fmt.Errorf("count the findings of business units: %w", err)
+		}
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			return nil, false, fmt.Errorf("count the findings of business units: %w", err)
+		}
+		out[id] = c
+	}
+	return out, true, rows.Err()
 }
 
 func (r *BusinessUnitRepository) RemoveAsset(ctx context.Context, tenantID, buID, assetID shared.ID) error {

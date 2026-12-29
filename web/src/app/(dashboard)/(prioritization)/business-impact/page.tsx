@@ -38,6 +38,16 @@ import { ASSET_CRITICALITY_LEVELS, CRITICALITY_LABELS } from '@/lib/criticality'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
+/** A count nobody made yet: never shown as 0. */
+function NotCounted() {
+  const { t } = useTranslation()
+  return (
+    <span className="text-sm text-muted-foreground">
+      {t('prioritization.businessImpact.notCounted', 'Not counted yet')}
+    </span>
+  )
+}
+
 function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
   return [
     {
@@ -86,6 +96,7 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       ),
       cell: ({ row }) => {
         const n = row.original.critical_finding_count
+        if (n === null) return <NotCounted />
         return (
           <span className={n > 0 ? 'font-medium tabular-nums text-destructive' : 'tabular-nums'}>
             {n}
@@ -101,7 +112,12 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
           title={t('prioritization.businessImpact.col.findings', 'Findings')}
         />
       ),
-      cell: ({ row }) => <span className="tabular-nums">{row.original.finding_count}</span>,
+      cell: ({ row }) =>
+        row.original.finding_count === null ? (
+          <NotCounted />
+        ) : (
+          <span className="tabular-nums">{row.original.finding_count}</span>
+        ),
     },
     {
       accessorKey: 'avg_risk_score',

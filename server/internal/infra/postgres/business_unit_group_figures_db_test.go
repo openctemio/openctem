@@ -71,7 +71,7 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 	join(g1, oa)
 	seedGroupFinding(ctx, t, raw, other, oa, "CVE-2099-6004", "critical", nil)
 
-	live := func(scope *shared.DataScope) businessunit.Stats {
+	live := func(scope *shared.DataScope) unitFigures {
 		t.Helper()
 		m, err := repo.ScopedStats(ctx, tenant, []shared.ID{bu, obu}, scope)
 		if err != nil {
@@ -80,7 +80,11 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 		if m[obu] != (businessunit.Stats{}) {
 			t.Errorf("a unit of another organization has figures: %+v", m[obu])
 		}
-		return m[bu]
+		c, counted, err := repo.ScopedFindingCounts(ctx, tenant, []shared.ID{bu, obu}, scope)
+		if err != nil || !counted || c[obu] != (businessunit.FindingCounts{}) {
+			t.Fatalf("finding counts: %+v counted=%v %v", c, counted, err)
+		}
+		return unitFigures{m[bu].AssetCount, c[bu].Open, c[bu].Critical, m[bu].AvgRiskScore}
 	}
 	listed := func() int {
 		t.Helper()
@@ -104,8 +108,7 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 	}
 	same := func(name string, want unitFigures) {
 		t.Helper()
-		st := live(nil)
-		if got := (unitFigures{st.AssetCount, st.FindingCount, st.CriticalFindingCount, st.AvgRiskScore}); got != want {
+		if got := live(nil); got != want {
 			t.Errorf("%s: the unit shows %+v, want %+v", name, got, want)
 		}
 		if n := listed(); n != want.assets {
@@ -147,7 +150,7 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 		exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id) VALUES ($1, $2, $3)`, reader.String(), tenant.String(), id.String())
 	}
 	scope := &shared.DataScope{TenantID: tenant, UserID: reader}
-	if st := live(scope); st != (businessunit.Stats{AssetCount: 2, FindingCount: 1, AvgRiskScore: 35}) {
+	if st := live(scope); st != (unitFigures{assets: 2, open: 1, risk: 35}) {
 		t.Errorf("a limited reader sees %+v, want only their own two assets", st)
 	}
 	for _, ids := range [][]shared.ID{{bu}, nil} {
@@ -159,8 +162,8 @@ func TestBusinessUnitFigures_ThroughGroups_DB(t *testing.T) {
 		t.Errorf("the facet for a limited reader: %v %v, want 2", f.ByBusinessUnit, err)
 	}
 	// Someone limited only by private programs sees all three here.
-	if st := live(&shared.DataScope{TenantID: tenant, UserID: reader, Unrestricted: true}); st.AssetCount != 3 {
-		t.Errorf("a reader of everything but private programs counts %d assets, want 3", st.AssetCount)
+	if st := live(&shared.DataScope{TenantID: tenant, UserID: reader, Unrestricted: true}); st.assets != 3 {
+		t.Errorf("a reader of everything but private programs counts %d assets, want 3", st.assets)
 	}
 
 	// Taken away again, one way after the other.

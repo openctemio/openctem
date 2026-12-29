@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 
 import BusinessImpactPage from '../page'
 
@@ -39,7 +39,18 @@ const unit = (id: string, name: string, assets: number, risk: number) => ({
 })
 vi.mock('@/features/business-units/api/use-business-units', () => ({
   useBusinessUnits: () => ({
-    data: { data: [unit('b1', 'Payments', 3, 72), unit('b2', 'Legal', 0, 0)], total: 2 },
+    data: {
+      data: [
+        unit('b1', 'Payments', 3, 72),
+        unit('b2', 'Legal', 0, 0),
+        {
+          ...unit('b3', 'Logistics', 4, 0),
+          finding_count: null,
+          critical_finding_count: null,
+        },
+      ],
+      total: 3,
+    },
     isLoading: false,
   }),
 }))
@@ -56,5 +67,13 @@ describe('Business impact counts', () => {
   it('says a unit has no assets instead of "no open risk"', () => {
     render(<BusinessImpactPage />)
     expect(screen.getAllByTitle(/No assets are assigned to this unit/)).toHaveLength(1)
+  })
+
+  it('says a count nobody made is not counted, never 0', () => {
+    render(<BusinessImpactPage />)
+    const row = screen.getByText('Logistics').closest('tr')!
+    expect(within(row).getAllByText('Not counted yet')).toHaveLength(2)
+    expect(within(row).getByText('Not known yet')).toBeInTheDocument()
+    expect(within(row).queryByText('0')).toBeNull()
   })
 })
