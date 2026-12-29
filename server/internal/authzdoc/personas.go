@@ -34,13 +34,20 @@ type TeamPattern struct {
 	Expiring  bool     `json:"expiring,omitempty"` // memberships should carry an end date
 }
 
+// Roles recommended to several personas.
+const (
+	analystTemplate = "security-analyst"
+	testerTemplate  = "validation-engineer"
+	fixLeadRole     = "fix_lead"
+)
+
 // TeamPatterns, in display order.
 var TeamPatterns = []TeamPattern{
 	{
 		ID: "security-operations", Name: "Security operations", GroupType: "security_team",
 		Purpose: "The central security team that triages and validates across the program scope.",
 		Assets:  "A scope rule on the asset groups (or tags) that make up the current CTEM scope.",
-		Roles:   []string{"security-analyst", "vulnerability-manager"},
+		Roles:   []string{analystTemplate, "vulnerability-manager"},
 	},
 	{
 		ID: "business-unit", Name: "Business unit: <name>", GroupType: "department",
@@ -52,7 +59,7 @@ var TeamPatterns = []TeamPattern{
 		ID: "product-team", Name: "Product: <name>", GroupType: "team",
 		Purpose: "A product's engineers: its repositories, services and hosts.",
 		Assets:  "The product's asset group, or a scope rule on its tag; repositories by owner.",
-		Roles:   []string{"fixer", "fix_lead", "appsec-engineer"},
+		Roles:   []string{"fixer", fixLeadRole, "appsec-engineer"},
 	},
 	{
 		ID: "platform-infrastructure", Name: "Infrastructure: <domain>", GroupType: "team",
@@ -64,7 +71,7 @@ var TeamPatterns = []TeamPattern{
 		ID: "validation", Name: "Validation and red team", GroupType: "security_team",
 		Purpose: "Internal testers who prove exploitability on the prioritized exposures.",
 		Assets:  "The assets in the current validation scope (an asset group refreshed each cycle).",
-		Roles:   []string{"validation-engineer"},
+		Roles:   []string{testerTemplate},
 	},
 	{
 		ID: "engagement", Name: "Engagement: <vendor> <dates>", GroupType: "external",
@@ -133,10 +140,10 @@ var Personas = []Persona{
 		MustNot:   []string{"widen scope and approve the same change", "approve their own risk requests"},
 	},
 	{
-		ID: "security-analyst", Name: "Security analyst", Group: "Security program",
+		ID: analystTemplate, Name: "Security analyst", Group: "Security program",
 		Goal:      "Triages findings and exposures, assigns owners, verifies fixes.",
 		Stages:    []string{StageDiscovery, StagePrioritization, StageMobilization},
-		Roles:     []string{"security-analyst"},
+		Roles:     []string{analystTemplate},
 		Team:      "security-operations",
 		DataScope: "The program scope, through the security operations team.",
 		Access:    "Permanent.",
@@ -156,7 +163,7 @@ var Personas = []Persona{
 		ID: "threat-intel", Name: "Threat intelligence analyst", Group: "Security program",
 		Goal:      "Keeps attacker profiles and threat intel current; records leaked credentials and lookalike domains.",
 		Stages:    []string{StageDiscovery, StagePrioritization},
-		Roles:     []string{"security-analyst"},
+		Roles:     []string{analystTemplate},
 		Team:      "security-operations",
 		DataScope: "The program scope; external exposures.",
 		Access:    "Permanent.",
@@ -166,7 +173,7 @@ var Personas = []Persona{
 		ID: "brand-protection", Name: "Brand protection or legal", Group: "Security program",
 		Goal:      "Acts on lookalike domains and brand impersonation (takedowns).",
 		Stages:    []string{StageDiscovery, StageMobilization},
-		Roles:     []string{"security-analyst"},
+		Roles:     []string{analystTemplate},
 		Team:      "security-operations",
 		DataScope: "Domain assets and their exposures.",
 		Access:    "Permanent.",
@@ -186,7 +193,7 @@ var Personas = []Persona{
 		ID: "cloud-security", Name: "Cloud security engineer", Group: "Security program",
 		Goal:      "Triages cloud exposures and runs scans of cloud accounts.",
 		Stages:    []string{StageDiscovery, StagePrioritization},
-		Roles:     []string{"security-analyst", "scan-operator"},
+		Roles:     []string{analystTemplate, "scan-operator"},
 		Team:      "platform-infrastructure",
 		DataScope: "The cloud accounts and their resources.",
 		Access:    "Permanent.",
@@ -196,7 +203,7 @@ var Personas = []Persona{
 		ID: "red-team", Name: "Red team or internal penetration tester", Group: "Security program",
 		Goal:      "Proves exploitability and attack paths on prioritized exposures.",
 		Stages:    []string{StageValidation},
-		Roles:     []string{"validation-engineer"},
+		Roles:     []string{testerTemplate},
 		Team:      "validation",
 		DataScope: "The current validation scope.",
 		Access:    "Permanent; campaign membership per engagement.",
@@ -206,7 +213,7 @@ var Personas = []Persona{
 		ID: "validation-lead", Name: "Penetration testing or red team lead", Group: "Security program",
 		Goal:      "Plans engagements: methodology checklists and emulated attacker profiles; leads campaigns. Engagement scope and authorization letters stay with whoever owns scope.",
 		Stages:    []string{StageScoping, StageValidation},
-		Roles:     []string{"validation-engineer"},
+		Roles:     []string{testerTemplate},
 		Team:      "validation",
 		DataScope: "The current validation scope.",
 		Access:    "Permanent; campaign lead per engagement.",
@@ -216,7 +223,7 @@ var Personas = []Persona{
 		ID: "bas-engineer", Name: "Breach and attack simulation engineer", Group: "Security program",
 		Goal:      "Runs simulations and control tests; checks that detections fire.",
 		Stages:    []string{StageValidation},
-		Roles:     []string{"validation-engineer"},
+		Roles:     []string{testerTemplate},
 		Team:      "validation",
 		DataScope: "The assets the simulations target.",
 		Access:    "Permanent.",
@@ -226,7 +233,7 @@ var Personas = []Persona{
 		ID: "detection-engineer", Name: "Detection engineer or SOC analyst", Group: "Security program",
 		Goal:      "Follows exposures on critical assets and tunes detections for them; comments on findings.",
 		Stages:    []string{StageValidation, StageMobilization},
-		Roles:     []string{"security-analyst"},
+		Roles:     []string{analystTemplate},
 		Team:      "security-operations",
 		DataScope: "The program scope.",
 		Access:    "Permanent.",
@@ -277,7 +284,7 @@ var Personas = []Persona{
 		ID: "engineering-manager", Name: "Engineering manager", Group: "Owners and fixers",
 		Goal:      "Plans remediation work for a team and follows its SLA.",
 		Stages:    []string{StageMobilization},
-		Roles:     []string{"fix_lead"},
+		Roles:     []string{fixLeadRole},
 		Team:      "product-team",
 		DataScope: "Their product's assets.",
 		Access:    "Permanent.",
@@ -287,7 +294,7 @@ var Personas = []Persona{
 		ID: "security-champion", Name: "Security champion", Group: "Owners and fixers",
 		Goal:      "The security point of contact in a product team: plans the team's remediation tasks and assigns findings in the team.",
 		Stages:    []string{StageMobilization},
-		Roles:     []string{"fix_lead"},
+		Roles:     []string{fixLeadRole},
 		Team:      "product-team",
 		DataScope: "Their product's repositories and services.",
 		Access:    "Permanent.",
@@ -356,7 +363,7 @@ var Personas = []Persona{
 		ID: "mssp-analyst", Name: "Managed security service analyst", Group: "External people",
 		Goal:      "Operates the program for a customer organization.",
 		Stages:    []string{StageDiscovery, StagePrioritization, StageValidation, StageMobilization},
-		Roles:     []string{"security-analyst"},
+		Roles:     []string{analystTemplate},
 		Team:      "security-operations",
 		DataScope: "The customer's program scope.",
 		Access:    "An external membership in each customer organization (managed by the provider's own organization, which the customer trusts), never a cross-tenant account.",

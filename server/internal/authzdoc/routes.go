@@ -87,7 +87,7 @@ var otherGateFuncs = map[string]string{
 	"RequireMinTenantRole":    "team_role",
 }
 
-var roleRank = map[string]int{"viewer": 1, "fixer": 2, "fix_lead": 3, "member": 4, "admin": 5, "owner": 6}
+var roleRank = map[string]int{"viewer": 1, "fixer": 2, fixLeadRole: 3, "member": 4, "admin": 5, "owner": 6}
 
 func higherRole(a, b string) string {
 	if roleRank[b] > roleRank[a] {

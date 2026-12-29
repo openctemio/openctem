@@ -18,6 +18,12 @@ const (
 	TemplateRetired TemplateGroup = "retired"
 )
 
+// What replaces more than one retired template.
+const (
+	analystTemplate = "security-analyst"
+	viewerSlug      = "viewer"
+)
+
 // Offered reports whether the template may be chosen for something new.
 func (t RoleTemplate) Offered() bool { return t.Group != TemplateRetired }
 

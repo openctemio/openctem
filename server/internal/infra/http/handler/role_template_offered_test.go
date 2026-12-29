@@ -38,7 +38,7 @@ func TestTemplateNotOffered_NamesTheReplacement(t *testing.T) {
 // The catalog says of every template whether it is offered and what replaces it.
 func TestListRoleTemplates_SaysWhatIsOffered(t *testing.T) {
 	rec := httptest.NewRecorder()
-	(&RoleHandler{logger: logger.NewNop()}).ListRoleTemplates(rec, httptest.NewRequest(http.MethodGet, "/api/v1/roles/templates", nil))
+	(&RoleHandler{logger: logger.NewNop()}).ListRoleTemplates(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/roles/templates", nil))
 	var body RoleTemplateListResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)

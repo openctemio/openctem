@@ -95,14 +95,14 @@ var analystWork = []Permission{
 // save its access.
 var roleTemplates = []RoleTemplate{
 	{
-		ID:      "security-analyst",
+		ID:      analystTemplate,
 		Version: 8,
 		Group:   TemplateFirst,
 		Name:    "Security analyst",
 		Description: "Triages findings and exposures, assigns them, plans remediation tasks and verifies fixes. " +
 			"Keeps threat intelligence and leaked credentials current. May ask for a risk to be accepted " +
 			"but never accepts one, and does not run scans.",
-		Personas:    []string{"Security operations analyst", "Exposure triage analyst", "Threat intelligence analyst", "Bug-bounty program triager", "Detection engineer"},
+		Personas:    []string{"Security operations analyst", "Exposure triage analyst", "Threat intelligence analyst", "Bug-bounty program triager", "SOC or blue team analyst"},
 		Permissions: join(readCore, analystWork),
 	},
 	{
@@ -288,7 +288,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "bounty-triager",
 		Version: 1,
-		Group:   TemplateRetired, ReplacedBy: "security-analyst",
+		Group:   TemplateRetired, ReplacedBy: analystTemplate,
 		Name: "Bug-bounty triager",
 		Description: "Triages what researchers report: validates, de-duplicates, sets severity and " +
 			"status, assigns and comments. Never approves risk acceptance or suppressions and never " +
@@ -302,7 +302,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "threat-intel-analyst",
 		Version: 2,
-		Group:   TemplateRetired, ReplacedBy: "security-analyst",
+		Group:   TemplateRetired, ReplacedBy: analystTemplate,
 		Name: "Threat intelligence analyst",
 		Description: "Maintains attacker profiles, threat actors and indicators, and records external " +
 			"exposures such as leaked credentials and lookalike domains.",
@@ -316,7 +316,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "detection-engineer",
 		Version: 2,
-		Group:   TemplateRetired, ReplacedBy: "security-analyst",
+		Group:   TemplateRetired, ReplacedBy: analystTemplate,
 		Name: "Detection engineer",
 		Description: "Turns validation results into defenses: reads simulations, control tests and the " +
 			"campaigns they observe, and records compensating controls and their test results. Does not " +
@@ -343,7 +343,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "ci-integrator",
 		Version: 2,
-		Group:   TemplateRetired, ReplacedBy: "viewer",
+		Group:   TemplateRetired, ReplacedBy: viewerSlug,
 		Name: "CI integrator",
 		Description: "Keeps pipelines connected to the CI gate: reads CI runs, their gate results, " +
 			"code host connections and scan profiles to troubleshoot an integration. Gate policies and " +
@@ -359,7 +359,7 @@ var roleTemplates = []RoleTemplate{
 	{
 		ID:      "sensor-operator",
 		Version: 1,
-		Group:   TemplateRetired, ReplacedBy: "viewer",
+		Group:   TemplateRetired, ReplacedBy: viewerSlug,
 		Name: "Sensor operator",
 		Description: "Watches the sensor fleet: sensor health, scan zones and the commands queued to sensors, and " +
 			"may ask a sensor for a health check. Restarts, updates, pairing, keys and zones stay with " +
