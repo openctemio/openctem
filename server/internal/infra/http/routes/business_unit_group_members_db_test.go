@@ -5,16 +5,20 @@ package routes
 // follows both.
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/businessunit"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -43,8 +47,15 @@ func newUnitFixture(t *testing.T) *unitFixture {
 	h.exec(`INSERT INTO asset_group_members (asset_group_id, asset_id) VALUES ($1, $2), ($3, $4)`,
 		f.groupA.String(), h.assetA.String(), f.groupB.String(), h.assetB.String())
 
+	f.serve(postgres.NewBusinessUnitRepository(&postgres.DB{DB: h.db}))
+	return f
+}
+
+// serve starts the server the fixture's requests go to, with the units in repo.
+func (f *unitFixture) serve(repo businessunit.Repository) {
+	h, t := f.dsHarness, f.t
 	db := &postgres.DB{DB: h.db}
-	svc := asset.NewBusinessUnitService(postgres.NewBusinessUnitRepository(db), postgres.NewAssetRepository(db), logger.NewNop())
+	svc := asset.NewBusinessUnitService(repo, postgres.NewAssetRepository(db), logger.NewNop())
 	svc.SetDataScope(h.enforcer)
 	svc.SetNeverScanned(postgres.NewAssetLastScanRepository(db))
 	router := infrahttp.NewChiRouter()
@@ -56,7 +67,6 @@ func newUnitFixture(t *testing.T) *unitFixture {
 	srv := httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(srv.Close)
 	h.srv = srv
-	return f
 }
 
 func (f *unitFixture) wantUnits(who string, user shared.ID, admin bool, want ...string) {
@@ -101,6 +111,122 @@ func TestBusinessUnitVisibleThroughGroup(t *testing.T) {
 	f.wantUnits("after it came back", f.memberA, false, "grp-parent", "grp-viaA")
 	f.exec(`UPDATE assets SET deleted_at = now() WHERE id = $1`, f.assetA.String())
 	f.wantUnits("after the asset was deleted", f.memberA, false)
+}
+
+// The figures of a unit count its group members, and for a limited person
+// only the assets they may see.
+func TestBusinessUnitFiguresCountGroupMembers(t *testing.T) {
+	f := newUnitFixture(t)
+	f.exec(`INSERT INTO asset_group_members (asset_group_id, asset_id) VALUES ($1, $2)`, f.groupA.String(), f.assetB.String())
+	assets := func(user shared.ID, admin bool, path string) (n int) {
+		t.Helper()
+		status, body := f.do(user, admin, http.MethodGet, path, nil)
+		var one struct {
+			ID     string `json:"id"`
+			Assets int    `json:"asset_count"`
+			Data   []struct {
+				ID     string `json:"id"`
+				Assets int    `json:"asset_count"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(body), &one); err != nil || status != http.StatusOK {
+			t.Fatalf("GET %s = %d (%.200s) %v", path, status, body, err)
+		}
+		if one.ID == f.viaA.String() {
+			return one.Assets
+		}
+		for _, u := range one.Data {
+			if u.ID == f.viaA.String() {
+				return u.Assets
+			}
+		}
+		t.Fatalf("GET %s has no unit: %.300s", path, body)
+		return 0
+	}
+	for _, path := range []string{"/api/v1/business-units?per_page=100", "/api/v1/business-units/" + f.viaA.String()} {
+		if n := assets(f.owner, true, path); n != 2 {
+			t.Errorf("%s: an administrator counts %d assets, want 2", path, n)
+		}
+		if n := assets(f.memberA, false, path); n != 1 {
+			t.Errorf("%s: a limited person counts %d assets, want their own 1", path, n)
+		}
+	}
+}
+
+// brokenCounts cannot read the finding counts, or takes too long to.
+type brokenCounts struct {
+	*postgres.BusinessUnitRepository
+	hang bool
+}
+
+func (b brokenCounts) ScopedFindingCounts(ctx context.Context, _ shared.ID, _ []shared.ID, _ *shared.DataScope) (map[shared.ID]businessunit.FindingCounts, bool, error) {
+	if b.hang {
+		<-ctx.Done()
+		return nil, false, ctx.Err()
+	}
+	return nil, false, errors.New("no counts")
+}
+
+// Names, owners and asset figures arrive whatever happens to the finding
+// counts, a count nobody made is null and never 0, and a list for names only
+// asks for no figure.
+func TestBusinessUnitList_FiguresNeverBlockTheNames(t *testing.T) {
+	f := newUnitFixture(t)
+	f.exec(`UPDATE business_units SET owner_name = 'Pat Example', owner_email = 'pat@example.com' WHERE id = $1`, f.viaA.String())
+	get := func(user shared.ID, admin bool, query string) map[string]map[string]any {
+		t.Helper()
+		status, body := f.do(user, admin, http.MethodGet, "/api/v1/business-units?per_page=100"+query, nil)
+		var out struct {
+			Data []map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(body), &out); err != nil || status != http.StatusOK {
+			t.Fatalf("list %q = %d (%.200s) %v", query, status, body, err)
+		}
+		units := map[string]map[string]any{}
+		for _, u := range out.Data {
+			units[u["id"].(string)] = u
+		}
+		return units
+	}
+	want := func(what string, unit map[string]any, assets, findings any) {
+		t.Helper()
+		if unit["owner_name"] != "Pat Example" && unit["name"] == "grp-viaA" {
+			t.Errorf("%s: no owner in %v", what, unit)
+		}
+		for key, v := range map[string]any{"asset_count": assets, "finding_count": findings, "critical_finding_count": findings} {
+			if got, sent := unit[key]; !sent || got != v {
+				t.Errorf("%s: %s = %v (sent %v), want %v", what, key, got, sent, v)
+			}
+		}
+	}
+	units := get(f.owner, true, "")
+	want("counted", units[f.other.String()], 0.0, 0.0)
+	if n, ok := units[f.viaA.String()]["finding_count"].(float64); !ok {
+		t.Errorf("the findings of a small organization are not counted: %v", n)
+	}
+
+	names := get(f.memberA, false, "&figures=none")
+	want("names only", names[f.viaA.String()], nil, nil)
+	if names[f.viaA.String()]["avg_risk_score"] != nil || names[f.viaA.String()]["owner_email"] != nil {
+		t.Errorf("a limited person's list of names has a figure or an e-mail address: %v", names[f.viaA.String()])
+	}
+	if len(names) != 2 {
+		t.Errorf("a limited person's list of names has %d units, want 2", len(names))
+	}
+	if status, _ := f.do(f.owner, true, http.MethodGet, "/api/v1/business-units?figures=some", nil); status != http.StatusBadRequest {
+		t.Errorf("figures=some = %d, want 400", status)
+	}
+
+	for _, hang := range []bool{false, true} {
+		f.serve(brokenCounts{postgres.NewBusinessUnitRepository(&postgres.DB{DB: f.db}), hang})
+		start := time.Now()
+		units = get(f.owner, true, "")
+		if took := time.Since(start); took > 10*time.Second {
+			t.Errorf("the list waited %s for the counts", took)
+		}
+		want("counts not read", units[f.viaA.String()], 1.0, nil)
+		want("counts not read, no assets", units[f.other.String()], 0.0, 0.0)
+	}
 }
 
 // A unit whose assets all come through a group is not an empty one: a person

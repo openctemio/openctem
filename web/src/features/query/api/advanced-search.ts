@@ -78,11 +78,12 @@ export async function advancedDocument(
 export async function fetchAdvanced<T>(url: string, spec: AdvancedSearchSpec): Promise<T> {
   const { document, url: u } = await advancedDocument(url, spec)
   const sort = u.searchParams.get('sort')
+  const cursor = u.searchParams.get('cursor')
   const page = Number(u.searchParams.get('page') ?? '1') || 1
   const perPage = Number(u.searchParams.get('per_page') ?? String(spec.defaultPerPage ?? 20)) || 20
   return post<T>(spec.searchPath, {
     ...document,
     ...(sort ? { sort: sort.split(',') } : {}),
-    page: { page, per_page: perPage },
+    page: cursor === null ? { page, per_page: perPage } : { cursor, per_page: perPage },
   })
 }

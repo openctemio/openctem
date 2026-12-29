@@ -178,6 +178,9 @@ func (r *AssetRepository) GetByIDs(ctx context.Context, tenantID shared.ID, ids 
 	return result, nil
 }
 
+// The batch read every caller of asset.LoadByIDs relies on.
+var _ asset.BatchReader = (*AssetRepository)(nil)
+
 // GetByIDsFollowingMerges is GetByID for many ids at once, keyed by the id
 // asked for: an id of an asset merged into another gives the surviving asset.
 // Everything stays inside the tenant, and a deleted asset is not returned.
@@ -1712,7 +1715,10 @@ func (r *AssetRepository) buildWhereClause(filter asset.Filter) (string, []any) 
 		}
 	}
 
-	// Business unit membership filter (business_unit_assets join).
+	// Assets added to a business unit. The rules of smart asset groups are the
+	// reader: an asset a unit has only through a group does not match, or a
+	// group linked to the unit its rule names would keep its own assets for
+	// ever. The asset list (assetlist field business_unit) has them all.
 	if len(filter.BusinessUnitIDs) > 0 {
 		placeholders := make([]string, len(filter.BusinessUnitIDs))
 		for i, id := range filter.BusinessUnitIDs {
@@ -3054,7 +3060,7 @@ SELECT category, key, value FROM (
   FROM filtered f GROUP BY 2
   UNION ALL
   SELECT 'business_unit', ba.business_unit_id::text, COUNT(*)::float8
-  FROM filtered f JOIN business_unit_assets ba ON ba.asset_id = f.id
+  FROM `+unitMembersSQL(memberOfSQL("SELECT id FROM filtered"))+` ba
   GROUP BY ba.business_unit_id
 ) sub
 `, filterClause)

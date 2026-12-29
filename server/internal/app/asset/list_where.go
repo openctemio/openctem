@@ -31,6 +31,7 @@ type ListQuery struct {
 	// Properties are the attribute filters of the properties param.
 	Properties map[string][]string
 	Keyset     bool
+	KeysetByID bool
 	After      *assetdom.Cursor
 }
 
@@ -52,7 +53,7 @@ func (s *AssetService) ListAssetsWhere(ctx context.Context, c ListCaller, q List
 	// and the sort compiled above.
 	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{UserID: listViewerID(c), Admin: c.IsAdmin})
 	return lister.ListWhere(ctx, assetdom.WhereQuery{
-		Where: w, Properties: q.Properties, Page: q.Spec.Page, PerPage: q.Spec.PerPage, Keyset: q.Keyset, After: q.After,
+		Where: w, Properties: q.Properties, Page: q.Spec.Page, PerPage: q.Spec.PerPage, Keyset: q.Keyset, KeysetByID: q.KeysetByID, After: q.After,
 	})
 }
 

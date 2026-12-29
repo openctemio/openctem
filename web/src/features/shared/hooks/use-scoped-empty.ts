@@ -29,7 +29,7 @@ export function useDataReach(enabled = true): DataReach | undefined {
   return groups.groups.length === 0 ? 'no_team' : 'team'
 }
 
-export type ScopedEmptyThing = 'findings' | 'imports' | 'components'
+export type ScopedEmptyThing = 'findings' | 'imports' | 'components' | 'assets'
 
 /**
  * The empty-state words for a person whose reach is narrower than the
@@ -42,6 +42,18 @@ export function useScopedEmptyText(
   reach: DataReach | undefined
 ): { title: string; description: string } | undefined {
   const { t } = useTranslation()
+  if (thing === 'assets' && (reach === 'no_team' || reach === 'team')) {
+    // One text for both: a person can also be given an asset directly, so
+    // "you have no team" is not the reason by itself.
+    return {
+      title: t('common.scopedEmpty.assetsTitle', 'You cannot see any assets yet'),
+      description: t(
+        'common.scopedEmpty.assets',
+        'Your organization has not shared any assets with you. Ask an organization administrator to add you to a team that sees them.'
+      ),
+    }
+  }
+  if (thing === 'assets') return undefined
   if (reach === 'no_team') {
     const description = {
       findings: t(
