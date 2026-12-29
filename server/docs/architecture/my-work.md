@@ -95,8 +95,10 @@ one call, for the sidebar's Inbox count and the tab counts:
 - **Cost.** At most four count statements plus the scope lookup, the same
   number whatever the data size (`TestReadQueryBudget` holds the route to its
   entry in `testdata/read_budget.json`). The route runs under the heavy-read
-  limiter like the quick views; a finding count past its 5 s limit answers
-  503. The response is `Cache-Control: no-store`: the count changes after
+  limiter like the quick views; a finding count past its 5 s limit leaves
+  the finding queues (`assigned`, `team`, `due_soon`, `expiring`) and `total`
+  out and names them in `not_counted`; the other queues are counted as usual,
+  and `my_work` says they were not counted in time. The response is `Cache-Control: no-store`: the count changes after
   each decision and a shared browser must never show one person's counts to
   the next.
 
