@@ -15,10 +15,20 @@ interface EmptyStateProps {
   /** One line: why it is empty or what to do next. */
   description?: ReactNode
   /**
-   * At most one next step (a kit Button or a link). Leave it out when the
-   * page header already shows the same action: one button per job.
+   * At most one next step (a kit Button or a link). When the text names a
+   * step, the step is here: the person never reads "Create a team" without a
+   * way to do it. Hide it from someone who may not take it, or pass it
+   * disabled with the reason (`Can mode="disable"`, `GatedButton`).
    */
   action?: ReactNode
+  /**
+   * The action is also the page header's main action. Below this width the
+   * header draws it as an icon only (`sm`, the `PageHeader` default, or `md`
+   * for a button with `iconOnlyBelow="md"`), so the empty state shows it
+   * there with its label; from that width on the header's labelled button is
+   * the one button for the job and the empty state leaves it out.
+   */
+  headerIconBelow?: 'sm' | 'md'
   /**
    * Draw a bordered box (default true). Inside another card, table or list
    * frame the box drops its own border and background, so it never nests.
@@ -58,6 +68,7 @@ export function EmptyState({
   filtered = false,
   onClearFilters,
   className,
+  headerIconBelow,
   'data-testid': testId,
 }: EmptyStateProps) {
   if (filtered) {
@@ -69,6 +80,9 @@ export function EmptyState({
       title={title}
       description={description}
       action={action}
+      actionClassName={
+        headerIconBelow === 'md' ? 'md:hidden' : headerIconBelow === 'sm' ? 'sm:hidden' : undefined
+      }
       card={card}
       className={className}
       testId={testId}
@@ -132,6 +146,7 @@ function EmptyBlock({
   title,
   description,
   action,
+  actionClassName,
   card,
   className,
   testId,
@@ -141,6 +156,8 @@ function EmptyBlock({
   title: string
   description?: ReactNode
   action?: ReactNode
+  /** Where the action shows (`headerIconBelow`). */
+  actionClassName?: string
   card: boolean
   className?: string
   testId?: string
@@ -159,7 +176,11 @@ function EmptyBlock({
       {Icon && <Icon aria-hidden className="mb-1 size-6 shrink-0 text-muted-foreground" />}
       <p className="text-body font-medium text-balance">{title}</p>
       {description && <p className="text-body text-muted-foreground text-pretty">{description}</p>}
-      {action && <OneFilledAction className="mt-3">{action}</OneFilledAction>}
+      {action && (
+        <OneFilledAction data-slot="empty-state-action" className={cn('mt-3', actionClassName)}>
+          {action}
+        </OneFilledAction>
+      )}
     </div>
   )
 }

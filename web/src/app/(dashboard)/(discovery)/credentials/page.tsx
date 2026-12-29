@@ -47,6 +47,10 @@ import {
 } from '@/features/assets'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import Link from '@/components/link'
+import { IMPORT_ACTION } from '@/features/dashboards/metrics'
+import { openFormHref } from '@/lib/open-form'
+import { safeInternalHref } from '@/lib/safe-href'
 import { Badge } from '@/components/ui/badge'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -62,6 +66,7 @@ import {
   Layers,
   MoreHorizontal,
   RefreshCw,
+  FileUp,
 } from 'lucide-react'
 import type { Asset } from '@/features/assets'
 import type { CredentialLeakRow } from '@/features/credentials/lib'
@@ -255,6 +260,9 @@ export default function CredentialsPage() {
 
   const [selectedCredential, setSelectedCredential] = useState<CredentialLeakRow | null>(null)
   const { can } = usePermissions()
+  // Leaks arrive through import: the empty list offers it to who may import
+  // (the gate of the Create menu's Import results).
+  const canImport = IMPORT_ACTION.needs.every((p) => can(p))
   const canResolve = can(Permission.CredentialsWrite)
 
   const { setFilter, setSearch } = list
@@ -824,6 +832,18 @@ export default function CredentialsPage() {
             'credentials.empty.none',
             'Leaked credentials appear here once imported or discovered.'
           )}
+          action={
+            canImport ? (
+              <Button asChild size="sm">
+                <Link
+                  href={safeInternalHref(openFormHref(IMPORT_ACTION.path, 'import')) ?? '/findings'}
+                >
+                  <FileUp aria-hidden />
+                  {t(IMPORT_ACTION.labelKey, IMPORT_ACTION.fallback)}
+                </Link>
+              </Button>
+            ) : undefined
+          }
         />
       ),
       noMatch: {
