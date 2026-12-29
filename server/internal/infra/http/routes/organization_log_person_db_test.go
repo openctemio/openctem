@@ -50,7 +50,7 @@ func TestOrganizationLog_NamesNoAdministrator_DB(t *testing.T) {
 
 	stored := func() (out string) {
 		t.Helper()
-		if err := h.db.QueryRow(`SELECT string_agg(a::text, '|' ORDER BY a.id) FROM audit_logs a WHERE tenant_id = $1 AND message LIKE '%' || $2`,
+		if err := h.db.QueryRowContext(t.Context(), `SELECT string_agg(a::text, '|' ORDER BY a.id) FROM audit_logs a WHERE tenant_id = $1 AND message LIKE '%' || $2`,
 			org, marker).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
