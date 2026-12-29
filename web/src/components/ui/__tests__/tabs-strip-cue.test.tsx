@@ -4,8 +4,8 @@
  * strip's fade marks). The buttons are pointer conveniences: hidden from
  * assistive technology and out of the tab order.
  */
-import { afterEach, describe, expect, it } from 'vitest'
-import { render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render } from '@testing-library/react'
 import { Tabs, TabsList, TabsTrigger } from '../tabs'
 
 const proto = HTMLElement.prototype
@@ -61,6 +61,23 @@ describe('tab strip on a desktop', () => {
       expect(b).toHaveClass('size-8', 'self-center')
     }
     expect(frame).toHaveClass('flex')
+  })
+
+  it('takes input on the strip itself for the user’s, bubbling or not', () => {
+    layout(300, 500)
+    const { container } = strip()
+    const list = container.querySelector<HTMLElement>('[data-slot="tabs-list"]')!
+    // The current tab is out of view: a scroll nobody made brings it back.
+    const tab = list.querySelector<HTMLElement>('[data-state="active"]')!
+    tab.getBoundingClientRect = () => new DOMRect(-200, 0, 60, 40)
+    const scrollBy = vi.spyOn(list, 'scrollBy').mockImplementation(() => {})
+    fireEvent.scroll(list)
+    expect(scrollBy).toHaveBeenCalled()
+    scrollBy.mockClear()
+    // A swipe: the frame hears it even from an event that does not bubble.
+    list.dispatchEvent(new Event('touchstart'))
+    fireEvent.scroll(list)
+    expect(scrollBy).not.toHaveBeenCalled()
   })
 
   it('drops the icons while the tabs do not fit with them', () => {

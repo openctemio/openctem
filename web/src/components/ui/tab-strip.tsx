@@ -120,7 +120,8 @@ export function useTabStripScroll(
       userUntil = Date.now() + 1500
     }
     // The frame's scroll buttons sit beside the strip, not in it: a press on
-    // them is the user's too.
+    // them is the user's too. Heard on the way down (capture), so input on the
+    // strip reaches the frame whether or not the event bubbles.
     const userTarget = el.closest<HTMLElement>('[data-slot="tab-strip-frame"]') ?? el
     const onScroll = () => {
       if (Date.now() < userUntil) {
@@ -134,7 +135,8 @@ export function useTabStripScroll(
       }
     }
     const userEvents = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin'] as const
-    for (const type of userEvents) userTarget.addEventListener(type, byUser, { passive: true })
+    for (const type of userEvents)
+      userTarget.addEventListener(type, byUser, { capture: true, passive: true })
     el.addEventListener('scroll', onScroll, { passive: true })
     // A page shown again from the back-forward cache keeps its old scroll.
     const onPageShow = (e: PageTransitionEvent) => {
@@ -202,7 +204,7 @@ export function useTabStripScroll(
     })
     return () => {
       delete el.dataset.tabStrip
-      for (const type of userEvents) userTarget.removeEventListener(type, byUser)
+      for (const type of userEvents) userTarget.removeEventListener(type, byUser, { capture: true })
       el.removeEventListener('scroll', onScroll)
       window.removeEventListener('pageshow', onPageShow)
       ro?.disconnect()
