@@ -285,6 +285,8 @@ func (h *SSOChangeHandler) writeDecideError(w http.ResponseWriter, err error) {
 		apierror.Conflict("This SSO change was already decided or replaced by a newer one").WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrAlreadyExists):
 		apierror.Conflict("An identity provider of this type already exists for this organization").WriteJSON(w)
+	case errors.Is(err, identityproviderdom.ErrLastConnection):
+		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrNotFound):
 		apierror.Conflict("The identity provider this change updates no longer exists").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation), errors.Is(err, identityproviderdom.ErrInvalidConfig):

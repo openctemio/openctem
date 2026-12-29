@@ -68,6 +68,7 @@
   "errors.INVALID_INCLUDE": "Tham số include không hợp lệ.",
   "errors.INVALID_QUERY": "Truy vấn không hợp lệ.",
   "errors.KIND_NOT_AGREED": "Bạn chưa đồng ý giao loại việc này cho AI agent này.",
+  "errors.LAST_SSO_CONNECTION": "Đây là kết nối cuối cùng. Không có nó, thành viên không vào được. Hãy tắt \"Bắt buộc đăng nhập một lần\" trước. Chưa có gì thay đổi.",
   "errors.LEAVE_NEEDS_REASSIGNMENT": "Bạn vẫn đang phụ trách công việc trong tổ chức này. Hãy nhờ quản trị viên cho bạn rời đi và giao lại công việc đó.",
   "errors.MEMBER_ERASE_NOT_ALLOWED": "Tổ chức của bạn không thể xóa tài khoản này. Cần cho người đó thôi việc trước, và tài khoản không thuộc, chưa từng thuộc và không được mời vào tổ chức nào khác. Người đó có thể tự xóa tài khoản trong phần cài đặt tài khoản.",
   "errors.MFA_ENROLLMENT_REQUIRED": "Tổ chức của bạn yêu cầu xác thực hai lớp. Đăng nhập lại để thiết lập.",

@@ -68,6 +68,7 @@
   "errors.INVALID_INCLUDE": "The include parameter is not valid.",
   "errors.INVALID_QUERY": "The query is not valid.",
   "errors.KIND_NOT_AGREED": "You have not agreed to give this kind of work to this AI agent.",
+  "errors.LAST_SSO_CONNECTION": "This is the last connection. Without it, members could not get in. Turn off \"Require single sign-on\" first. Nothing changed.",
   "errors.LEAVE_NEEDS_REASSIGNMENT": "You still own work in this organization. Ask an administrator to offboard you and reassign it.",
   "errors.MEMBER_ERASE_NOT_ALLOWED": "Your organization cannot erase this account. It must be offboarded first, and no other organization may have, have had or have invited it. The person can delete the account themselves in their account settings.",
   "errors.MFA_ENROLLMENT_REQUIRED": "Your organization requires two-factor authentication. Sign in again to set it up.",
