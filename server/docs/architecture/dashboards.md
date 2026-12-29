@@ -174,6 +174,24 @@ and the audience; a viewer gets 403, a dashboard outside the audience 404).
 A copy of a template stores the template's name and description in the
 viewer's language and opens on the dashboard.
 
+The form copies what it opens with, so it waits for a fresh read. A dashboard
+that is not there, a refusal and a failed read each say so, with Back. "New
+dashboard" opens the same form (`/dashboards?new=1`); nothing is stored until
+it is saved.
+
+### Two editors of one dashboard
+
+Spec: [dashboard-two-editors.md](../specs/dashboard-two-editors.md). A save
+replaces the whole dashboard, so it names the version it started from. Every
+dashboard the API returns has a `revision`, a hash of its name, description,
+columns and layout (`pkg/domain/dashboard/revision.go`; a new default, order,
+schedule or audience does not change it). `PUT` takes it back as
+`expected_revision` and compares it on the locked row: another content is
+answered with 409 `DASHBOARD_CHANGED` and nothing is stored. The web always sends
+it, from the copy the editor or the form opened with, and then offers to load
+the newer version or to save the person's own as a copy
+(`components/save-conflict.tsx`). Left out, the save replaces what is stored.
+
 ### Planned
 
 - The organization management section on `/dashboards` (create, order,
@@ -1239,6 +1257,8 @@ every 30 s for one tenant). Instead:
    in `dash_dirty_parked` (tenant, asset, attempts, reason, parked and retry
    times). The queue skips the asset's marks and the rest drains. Nothing is
    dropped: the marks stay in `dash_dirty_assets`.
+   The findings without an asset have one mark of their own (the all-zero id),
+   parked and retried like any other.
 3. The reconcile controller retries each due parked asset on its own
    (`dash_process_parked`, up to 2 minutes, at most half of its tick). On
    success the marks are processed and the asset is unparked; when it stops
@@ -1530,7 +1550,7 @@ widget kit's frame, with its own error boundary.
   (name with the default star, widgets, columns, last change; the name and
   the row open the dashboard, the row menu holds Customize, Edit details,
   Set as my default and Delete; a failed read shows the error state with
-  Retry), with New dashboard (blank) in the header and the templates below
+  Retry, on `/` too), with New dashboard (blank) in the header and the templates below
   it. "Use template" copies one into a personal dashboard; the copy is a
   stored dashboard like any other. Stored
   dashboards are never rearranged when a template changes: copies get the
@@ -1591,7 +1611,10 @@ widget kit's frame, with its own error boundary.
     rows), Enter to configure, D to duplicate and Delete to remove (with
     Undo). Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo and redo within the session;
     every change is announced to screen readers. Save stores the layout;
-    Cancel drops the session.
+    Cancel drops the session. Every way out with unsaved changes asks first:
+    Cancel, a link, the browser's Back, closing the tab (the shared
+    `LeaveGuard`), and choosing another dashboard. The editor keeps the copy
+    it opened with, whatever another tab does meanwhile.
   - Each widget's header holds only the drag handle, the title (truncated,
     full name on hover), Configure and a More menu with Move earlier / later,
     Narrower / Wider, Shorter / Taller, Duplicate and, after a separator,

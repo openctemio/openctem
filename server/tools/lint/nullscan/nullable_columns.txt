@@ -2176,6 +2176,7 @@ sessions.idp_sid
 sessions.idp_sub
 sessions.idp_tenant_id
 sessions.ip_address
+sessions.own_factor_at
 sessions.step_up_at
 sessions.step_up_spent_at
 sessions.user_agent
@@ -2475,6 +2476,7 @@ user_mfa.pending_secret_encrypted
 user_mfa.secret_encrypted
 user_mfa_challenges.consumed_at
 user_mfa_challenges.ip_address
+user_mfa_challenges.session_id
 user_mfa_challenges.user_agent
 user_mfa_recovery_codes.used_at
 user_roles.assigned_by

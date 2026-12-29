@@ -37,10 +37,18 @@ const (
 	// PurposeEnroll: an organization the user belongs to requires 2FA and the
 	// user has not enrolled yet; the challenge only allows enrolling.
 	PurposeEnroll Purpose = "enroll"
+	// PurposeVerifySession: PurposeVerify for a person already signed in
+	// through an organization's identity provider (Challenge.SessionID). The
+	// new session keeps that provider's binding. It is a purpose of its own so
+	// that a server that does not know the binding refuses the challenge
+	// instead of opening a session without it. Clients see PurposeVerify.
+	PurposeVerifySession Purpose = "verify_session"
 )
 
 // IsValid reports whether p is a known purpose.
-func (p Purpose) IsValid() bool { return p == PurposeVerify || p == PurposeEnroll }
+func (p Purpose) IsValid() bool {
+	return p == PurposeVerify || p == PurposeEnroll || p == PurposeVerifySession
+}
 
 var (
 	// ErrFactorNotFound: the user has no second-factor row.
@@ -100,6 +108,8 @@ type Challenge struct {
 	ExpiresAt  time.Time
 	ConsumedAt *time.Time
 	CreatedAt  time.Time
+	// SessionID is the session the step continues (PurposeVerifySession only).
+	SessionID shared.ID
 }
 
 // Usable reports whether the challenge can still be presented at now.

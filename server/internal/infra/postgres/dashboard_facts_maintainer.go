@@ -70,7 +70,8 @@ func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID sh
 }
 
 // OldestDirtyAsset is the asset of the oldest unparked mark of a lane: what a
-// claim of one row takes.
+// claim of one row takes. It can be DashboardNoAssetID, the mark of the findings
+// without an asset; ok alone says whether there is a mark.
 func (r *DashboardFactsRepository) OldestDirtyAsset(ctx context.Context, tenantID shared.ID, c dashboardfact.DirtyClaim) (shared.ID, bool, error) {
 	if err := requireFactTenant(tenantID); err != nil {
 		return shared.ID{}, false, err
@@ -93,11 +94,11 @@ func (r *DashboardFactsRepository) OldestDirtyAsset(ctx context.Context, tenantI
 	return asset, err == nil, err
 }
 
-// ParkDirty parks assetID of the tenant's queue, or with a zero assetID the
-// asset of the oldest unparked mark (what a claim of one row takes): its
-// marks wait outside the queue until the returned retry time, which doubles
-// with every attempt (dash_park_dirty). ok is false when there was nothing
-// to park.
+// ParkDirty parks assetID of the tenant's queue: its marks wait outside the
+// queue until the returned retry time, which doubles with every attempt
+// (dash_park_dirty). The asset is always the one named, DashboardNoAssetID
+// included: the caller knows which claim stopped, and the oldest mark of the
+// tenant may be of another lane.
 func (r *DashboardFactsRepository) ParkDirty(ctx context.Context, tenantID, assetID shared.ID, reason string) (p dashboardfact.ParkedAsset, ok bool, err error) {
 	if err := requireFactTenant(tenantID); err != nil {
 		return p, false, err
@@ -105,14 +106,10 @@ func (r *DashboardFactsRepository) ParkDirty(ctx context.Context, tenantID, asse
 	if reason != dashboardfact.BoundStatementTimeout && reason != dashboardfact.BoundLockTimeout {
 		return p, false, fmt.Errorf("%w: unknown park reason", shared.ErrValidation)
 	}
-	var asset any
-	if !assetID.IsZero() {
-		asset = assetID.String()
-	}
 	var id string
 	err = r.db.QueryRowContext(ctx,
 		`SELECT asset_id, attempts, retry_after FROM dash_park_dirty($1, $2, $3)`,
-		tenantID.String(), asset, reason).Scan(&id, &p.Attempts, &p.RetryAfter)
+		tenantID.String(), assetID.String(), reason).Scan(&id, &p.Attempts, &p.RetryAfter)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
 	}
@@ -156,15 +153,13 @@ func (r *DashboardFactsRepository) ParkedDueForPlatform(ctx context.Context, lim
 	return out, rows.Err()
 }
 
-// ProcessParked processes every mark of one parked asset and unparks it in
+// ProcessParked processes every mark of one parked asset (DashboardNoAssetID:
+// of the findings without one) and unparks it in
 // one transaction (dash_process_parked), bounded like ProcessDirty. It
 // returns the marks processed.
 func (r *DashboardFactsRepository) ProcessParked(ctx context.Context, tenantID, assetID shared.ID, bound time.Duration) (int, error) {
 	if err := requireFactTenant(tenantID); err != nil {
 		return 0, err
-	}
-	if assetID.IsZero() {
-		return 0, fmt.Errorf("%w: asset id is required", shared.ErrValidation)
 	}
 	var claimed, changed int
 	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {

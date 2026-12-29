@@ -9,6 +9,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -112,5 +113,66 @@ func TestSessionRepository_IDPTenantRoundTrip(t *testing.T) {
 	}
 	if !got.IDPTenantID().IsZero() {
 		t.Fatalf("issuer should be cleared with the organization, got %s", got.IDPTenantID())
+	}
+}
+
+// The proof of the account's own second factor, and the step that asks for it
+// tied to its session, survive a write and read; the step ends with the session.
+func TestSessionOwnFactor_RoundTrip_DB(t *testing.T) {
+	dbURL := testdb.URL()
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set; skipping DB-backed test")
+	}
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+	userID := shared.NewID()
+	mustExec(t, db, `INSERT INTO users (id, email, name) VALUES ($1,$2,$3)`,
+		userID.String(), "own-"+userID.String()[24:]+"@example.com", "Own Factor")
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id=$1`, userID.String()) })
+
+	sessions := NewSessionRepository(db)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	for name, want := range map[string]time.Time{"proven": at, "not proven": {}} {
+		s, err := session.NewWithID(shared.NewID(), userID, "tok-"+name, "", "", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetOwnFactorAt(want)
+		if err := sessions.Create(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		got, err := sessions.GetByID(ctx, s.ID())
+		if err != nil || !got.OwnFactorAt().Equal(want) {
+			t.Fatalf("%s: own factor at %v, want %v (%v)", name, got.OwnFactorAt(), want, err)
+		}
+
+		steps := NewUserMFARepository(&DB{DB: db})
+		c := &mfa.Challenge{ID: shared.NewID(), UserID: userID, TokenHash: "hash-" + s.ID().String(),
+			Purpose: mfa.PurposeVerifySession, SessionID: s.ID(), ExpiresAt: at.Add(time.Minute), CreatedAt: at}
+		if err := steps.CreateChallenge(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		back, err := steps.GetChallengeByTokenHash(ctx, c.TokenHash)
+		if err != nil || back.SessionID != s.ID() || back.Purpose != mfa.PurposeVerifySession {
+			t.Fatalf("challenge = %+v, %v", back, err)
+		}
+		// A step without its session, or a plain step with one, is refused.
+		bad := *c
+		bad.ID, bad.TokenHash, bad.SessionID = shared.NewID(), "a-"+c.TokenHash, shared.ID{}
+		if steps.CreateChallenge(ctx, &bad) == nil {
+			t.Fatal("a session step without a session must be refused")
+		}
+		bad.ID, bad.TokenHash, bad.Purpose, bad.SessionID = shared.NewID(), "b-"+c.TokenHash, mfa.PurposeVerify, s.ID()
+		if steps.CreateChallenge(ctx, &bad) == nil {
+			t.Fatal("a plain step must not name a session")
+		}
+		mustExec(t, db, `DELETE FROM sessions WHERE id=$1`, s.ID().String())
+		if _, err := steps.GetChallengeByTokenHash(ctx, c.TokenHash); err == nil {
+			t.Fatal("the step must end with its session")
+		}
 	}
 }

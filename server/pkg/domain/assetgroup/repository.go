@@ -56,6 +56,10 @@ type Repository interface {
 	// tenant are written; it returns how many of assetIDs are such assets.
 	AddAssets(ctx context.Context, groupID shared.ID, assetIDs []shared.ID) (int, error)
 
+	// UnitVisible reports whether the business unit the group is linked to is
+	// visible in scope; true for a group without one.
+	UnitVisible(ctx context.Context, tenantID, groupID shared.ID, scope *shared.DataScope) (bool, error)
+
 	// FilterTenantAssetIDs returns the subset of assetIDs that are assets of
 	// tenantID.
 	FilterTenantAssetIDs(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) ([]shared.ID, error)

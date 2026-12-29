@@ -236,16 +236,8 @@ export async function handleSSOCallback(
       })
     }
 
-    // Store tenant info for auto-selection
-    if (data.tenant_slug) {
-      cookieStore.set(env.cookies.tenant, data.tenant_slug, {
-        httpOnly: false,
-        secure: process.env.SECURE_COOKIES !== 'false',
-        sameSite: 'lax',
-        maxAge: 30 * 24 * 60 * 60, // 30 days
-        path: '/',
-      })
-    }
+    // No organization cookie: this token has none. /auth/continue opens the
+    // organization and sets the cookie together with its token.
 
     return {
       success: true,

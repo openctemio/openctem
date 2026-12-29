@@ -39,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -123,6 +124,9 @@ var (
 	// identity provider cannot start our second-factor step: that provider
 	// owns the second factor.
 	ErrMFAFederatedSession = errors.New("this session was started through an organization's identity provider; sign in with your password to set up two-factor authentication")
+	// ErrMFANoOwnSignIn: as ErrMFAFederatedSession, for an account that has no
+	// password either. The person cannot set up a second factor alone.
+	ErrMFANoOwnSignIn = errors.New("this account signs in only through its organization's identity provider and has no second factor")
 	// ErrReauthRequired: an enrollment challenge was asked for with a session
 	// that was not signed in recently. Binding a first authenticator is
 	// account takeover if a stolen refresh token alone could do it, so the
@@ -294,30 +298,27 @@ func (s *AuthService) issueEnrollChallenge(ctx context.Context, userID shared.ID
 }
 
 func (s *AuthService) issueMFAChallenge(ctx context.Context, userID shared.ID, purpose mfa.Purpose, ip, ua string) (*MFAChallengeInfo, error) {
+	return s.issueChallenge(ctx, &mfa.Challenge{UserID: userID, Purpose: purpose, IPAddress: ip, UserAgent: ua})
+}
+
+// issueChallenge stores c under a new token and returns the token once.
+func (s *AuthService) issueChallenge(ctx context.Context, c *mfa.Challenge) (*MFAChallengeInfo, error) {
 	token, err := password.GenerateSecureToken(32)
 	if err != nil {
 		return nil, fmt.Errorf("generate mfa challenge: %w", err)
 	}
 	now := time.Now().UTC()
-	c := &mfa.Challenge{
-		ID:        shared.NewID(),
-		UserID:    userID,
-		TokenHash: crypto.HashToken(token),
-		Purpose:   purpose,
-		IPAddress: ip,
-		UserAgent: ua,
-		ExpiresAt: now.Add(mfa.ChallengeTTL),
-		CreatedAt: now,
-	}
+	c.ID, c.TokenHash = shared.NewID(), crypto.HashToken(token)
+	c.CreatedAt, c.ExpiresAt = now, now.Add(mfa.ChallengeTTL)
 	if err := s.mfaRepo.CreateChallenge(ctx, c); err != nil {
 		return nil, err
 	}
-	return &MFAChallengeInfo{Token: token, Purpose: purpose, ExpiresAt: c.ExpiresAt}, nil
+	return &MFAChallengeInfo{Token: token, Purpose: c.Purpose, ExpiresAt: c.ExpiresAt}, nil
 }
 
 // openChallenge loads a challenge for the given step, checks the account can
 // still sign in, and counts the attempt.
-func (s *AuthService) openChallenge(ctx context.Context, token string, purpose mfa.Purpose) (*mfa.Challenge, *userdom.User, error) {
+func (s *AuthService) openChallenge(ctx context.Context, token string, purposes ...mfa.Purpose) (*mfa.Challenge, *userdom.User, error) {
 	if !s.mfaEnabled() {
 		return nil, nil, ErrMFAUnavailable
 	}
@@ -331,7 +332,7 @@ func (s *AuthService) openChallenge(ctx context.Context, token string, purpose m
 		}
 		return nil, nil, err
 	}
-	if c.Purpose != purpose || !c.Usable(time.Now()) {
+	if !slices.Contains(purposes, c.Purpose) || !c.Usable(time.Now()) {
 		return nil, nil, ErrMFAChallengeInvalid
 	}
 	u, err := s.userRepo.GetByID(ctx, c.UserID)
@@ -390,7 +391,7 @@ func (s *AuthService) recordAccountCodeFailure(ctx context.Context, actx auditap
 // VerifyMFALogin completes a login that needed a second factor. On success it
 // returns the same result a password-only login would have.
 func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) (*LoginResult, error) {
-	c, u, err := s.openChallenge(ctx, input.Token, mfa.PurposeVerify)
+	c, u, err := s.openChallenge(ctx, input.Token, mfa.PurposeVerify, mfa.PurposeVerifySession)
 	if err != nil {
 		return nil, err
 	}
@@ -431,6 +432,12 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	if !consumed {
 		return nil, ErrMFAChallengeInvalid
 	}
+	var continued *sessiondom.Session
+	if c.Purpose == mfa.PurposeVerifySession {
+		if continued, err = s.continuedSession(ctx, c); err != nil {
+			return nil, err
+		}
+	}
 
 	actx := auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}
 	if method == "recovery_code" {
@@ -444,7 +451,10 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	}
 
 	s.recordLoginSuccess(ctx, u)
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent)
+	if continued != nil {
+		return s.continueWithOwnFactor(ctx, u, continued, method, input.IPAddress, input.UserAgent)
+	}
+	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 }
 
 // BeginMFAEnrollmentFromChallenge issues a secret to a user who was sent to
@@ -496,7 +506,7 @@ func (s *AuthService) CompleteMFAEnrollmentFromChallenge(ctx context.Context, in
 	s.secondFactorTurnedOn(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}, u, shared.ID{}, "organization_policy")
 
 	s.recordLoginSuccess(ctx, u)
-	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent)
+	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -824,8 +834,8 @@ func (s *AuthService) tenantNeedsSecondFactor(ctx context.Context, t *tenantdom.
 // AcceptInvitationWithRefreshToken does; the token is not spent. A user without an enabled factor gets an enrollment challenge, a
 // user who has one gets a verify challenge. Enrollment needs a recent sign-in
 // (sessionEnrollFreshness, else ErrReauthRequired); a verify challenge does
-// not. A session issued by an organization's own identity provider is
-// refused (that provider owns the second factor); a social sign-in is not.
+// not. A session issued by an organization's own identity provider may only
+// verify (organizationSessionChallenge); a social sign-in may do both.
 func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip, ua string) (*MFAChallengeInfo, error) {
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
@@ -855,13 +865,6 @@ func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip,
 	if !sess.IsActive() {
 		return nil, sessiondom.ErrSessionExpired
 	}
-	// A session an organization's own identity provider issued leaves the
-	// second factor to that provider. A social sign-in (no issuing
-	// organization) is a first factor like a password: it may enroll and
-	// verify our second step, which opens a new session that went through it.
-	if sess.AuthMethod().IsFederated() && !sess.IDPTenantID().IsZero() {
-		return nil, ErrMFAFederatedSession
-	}
 	userID, err := shared.IDFromString(claims.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("invalid user id in token: %w", err)
@@ -876,6 +879,12 @@ func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip,
 	if !u.IsActive() {
 		return nil, ErrAccountSuspended
 	}
+	if sess.AuthMethod().IsFederated() && !sess.IDPTenantID().IsZero() {
+		return s.organizationSessionChallenge(ctx, sess, u, ip, ua)
+	}
+	// A social sign-in (no issuing organization) is a first factor like a
+	// password: it may enroll and verify our second step, which opens a new
+	// session that went through it.
 	// The in-place step is for social-provider sessions only, named by the
 	// account's provider kind rather than by the absence of an issuing
 	// organization: a federated session recorded without one (before the

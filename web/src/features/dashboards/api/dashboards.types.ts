@@ -51,6 +51,8 @@ export interface Dashboard {
   audience?: DashboardAudienceEntry[]
   created_at?: string
   updated_at?: string
+  /** Names the stored content; sent back as `expected_revision` on a save. */
+  revision?: string
 }
 
 /** The outcome of offering the exposure flow panel on a dashboard. */
@@ -87,4 +89,9 @@ export interface UpdateDashboardInput {
   description?: string
   columns?: number
   layout: DashboardWidget[]
+  /**
+   * The `revision` the person's copy was read with. When the dashboard was saved
+   * again since, the server stores nothing and answers 409 DASHBOARD_CHANGED.
+   */
+  expected_revision?: string
 }

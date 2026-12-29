@@ -97,7 +97,7 @@ function AlertDialogContent({
           MODAL_SIZE[size],
           layout.sections
             ? 'flex flex-col gap-0 overflow-hidden p-0'
-            : 'grid gap-4 overflow-x-hidden overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6',
+            : 'grid grid-cols-1 gap-4 overflow-x-hidden overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6',
           className
         )}
         onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
@@ -140,7 +140,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
       className={cn(
         layout?.sections
           ? footerSectionClass
-          : 'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+          : 'flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end',
         className
       )}
       {...props}

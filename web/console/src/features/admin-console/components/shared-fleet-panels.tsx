@@ -314,7 +314,6 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
           isLoading={fleet.isLoading && !fleet.data}
           showSearch={false}
           showSelectionCount={false}
-          showPagination={false}
           // A phone card with fixed slots, not the automatic label/value card.
           mobileRow={(s) => <SharedFleetMobileCard sensor={s} actions={fleetMenu(s)} />}
           emptyState={{

@@ -49,7 +49,7 @@ func TestUserDashboard_DuplicateNameIsConflict_DB(t *testing.T) {
 	if err := second.Update("Ops", "", 0, nil); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if err := repo.Update(ctx, second); !errors.Is(err, shared.ErrConflict) {
+	if err := repo.Update(ctx, second, ""); !errors.Is(err, shared.ErrConflict) {
 		t.Fatalf("rename onto a taken name: %v, want ErrConflict", err)
 	}
 }
