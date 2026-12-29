@@ -1,15 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-
-vi.mock('@/context/i18n-provider', () => ({
-  useTranslation: () => ({
-    t: (_key: string, text: string, vars: Record<string, unknown> = {}) =>
-      text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k])),
-  }),
-}))
+import type { ReactNode } from 'react'
+import { describe, expect, it } from 'vitest'
+import { render as rtlRender, screen } from '@testing-library/react'
+import { I18nProvider } from '@/context/i18n-provider'
 
 import type { UpgradeAdvice as Advice } from '../../api/types'
 import { UpgradeAdvice } from '../upgrade-advice'
+
+// The real messages: a count of one and of several read differently.
+const render = (ui: ReactNode, locale: 'en' | 'vi' = 'en') =>
+  rtlRender(<I18nProvider locale={locale}>{ui}</I18nProvider>)
 
 const advice = (over: Partial<Advice>): Advice => ({
   version: '2.17.1',
@@ -46,6 +45,11 @@ describe('UpgradeAdvice', () => {
   it('says "all" only when the server says complete', () => {
     render(<UpgradeAdvice advice={advice({ complete: true, fixes: 3 })} />)
     expect(screen.getByText('fixes all 3 open vulnerabilities')).toBeInTheDocument()
+  })
+
+  it('names a single open vulnerability in the singular', () => {
+    render(<UpgradeAdvice advice={advice({ complete: true, open: 1, fixes: 1 })} />)
+    expect(screen.getByText('fixes the open vulnerability')).toBeInTheDocument()
   })
 
   it('says why when no version can be advised', () => {
