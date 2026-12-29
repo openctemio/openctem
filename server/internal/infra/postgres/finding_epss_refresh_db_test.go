@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 // A daily EPSS feed moves the percentile of almost every CVE but the score of
@@ -62,5 +63,37 @@ func TestRefreshFindingEPSS_WritesOnScoreChangeOnly(t *testing.T) {
 	}
 	if again, _, _ := xmin(moved); again != movedXmin {
 		t.Fatalf("second run rewrote an up-to-date finding: xmin %s -> %s", movedXmin, again)
+	}
+}
+
+// The catalog keeps six decimals and the finding column five. A full batch of
+// scores that differ only in the sixth must be written once, and the refresh
+// must end.
+func TestRefreshFindingEPSS_EndsOnSixDecimalScores(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	repo := NewScoringRepository(&DB{DB: db})
+
+	tenant := seedTestTenant(ctx, t, db)
+	asset := seedOwnedAsset(ctx, t, db, tenant, nil)
+	const cve = "CVE-2099-91003"
+	seedEPSS(ctx, t, db, cve, 0.123456)
+	if _, err := db.ExecContext(ctx, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, cve_id)
+		SELECT gen_random_uuid(), $1, $2, 'sca', 'epss-test', 'm', 'high', gen_random_uuid()::text, 'new', $3
+		FROM generate_series(1, $4::int)`, tenant.String(), asset.String(), cve, epssRefreshBatch); err != nil {
+		t.Fatal(err)
+	}
+
+	bounded, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	if _, err := repo.RefreshFindingEPSS(bounded); err != nil {
+		t.Fatalf("refresh did not end: %v", err)
+	}
+	var off int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM findings WHERE tenant_id = $1 AND epss_score IS DISTINCT FROM 0.12346`, tenant.String()).Scan(&off); err != nil {
+		t.Fatal(err)
+	}
+	if off != 0 {
+		t.Fatalf("%d findings do not hold the rounded score", off)
 	}
 }

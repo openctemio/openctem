@@ -506,6 +506,7 @@ func run() int {
 		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
 	wireSignupEvents(services, repos, redisClient, log)
+	wireRefusedSignIns(services, db, cfg, log)
 
 	// ==========================================================================
 	// Handlers
@@ -853,6 +854,7 @@ func run() int {
 	// Nothing sends results any more: let their audit events and totals reach the
 	// database, which closes when this function returns.
 	services.Ingest.StopBackground(shutdownCtx)
+	services.RefusedSignIns.Flush(shutdownCtx)
 	if err != nil {
 		log.Error("shutdown error", "error", err)
 		return 1

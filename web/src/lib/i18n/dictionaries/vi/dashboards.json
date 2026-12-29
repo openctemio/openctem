@@ -239,6 +239,7 @@
   "dashboards.loop.flag.none_run_yet": "Chưa chạy lần nào",
   "dashboards.loop.flag.on_track": "Đúng tiến độ",
   "dashboards.loop.reason.no_denominator": "Không có phát hiện đang mở nào có SLA",
+  "dashboards.loop.reason.no_findings": "Chưa có phát hiện để xếp ưu tiên",
   "dashboards.loop.reason.no_tracked_assets": "Không có tài sản quét được trong phạm vi của bạn",
   "dashboards.loop.reason.nothing_to_validate": "Không có phát hiện đang mở để xác thực",
   "dashboards.loop.stage.discovery": "Khám phá",

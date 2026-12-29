@@ -57,7 +57,14 @@ export function useSupportGrants(enabled: boolean) {
     fetcher,
     { revalidateOnFocus: true }
   )
-  return { grants: data?.data ?? [], error, isLoading: enabled && isLoading, mutate }
+  return {
+    grants: data?.data ?? [],
+    /** The list was read at least once: a failed refresh keeps it. */
+    loaded: !!data,
+    error,
+    isLoading: enabled && isLoading,
+    mutate,
+  }
 }
 
 export function createSupportGrant(input: SupportGrantInput) {

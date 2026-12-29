@@ -166,6 +166,54 @@ func TestAdminChangePendingOwnerEmail_DB(t *testing.T) {
 		return e
 	}
 
+	// addMember puts another person in the organization; used says that they
+	// set a password.
+	addMember := func(orgID, status string, used bool) {
+		t.Helper()
+		uid := uuid.NewString()
+		var hash any
+		if used {
+			hash = "x"
+		}
+		if _, err := raw.ExecContext(context.Background(), `INSERT INTO users (id, email, name, status, auth_provider, password_hash) VALUES ($1, $2, 'M', 'active', 'local', $3)`,
+			uid, uid+"@it.test", hash); err != nil {
+			t.Fatalf("seed member: %v", err)
+		}
+		if _, err := raw.ExecContext(context.Background(), `INSERT INTO tenant_members (id, tenant_id, user_id, role, status) VALUES ($1, $2, $3, 'member', $4)`,
+			uuid.NewString(), orgID, uid, status); err != nil {
+			t.Fatalf("seed membership: %v", err)
+		}
+	}
+
+	t.Run("an organization other people have used: 409, nothing changed", func(t *testing.T) {
+		for _, status := range []string{"active", "suspended"} {
+			id, oldAddr := org(), addr()
+			userID, first := firstOwner(id, oldAddr)
+			addMember(id, status, true)
+			for name, h := range map[string]*AdminOrganizationHandler{"email off": newHandler(&recordingMailer{}), "email on": newHandler(&recordingMailer{deliverable: true})} {
+				rec := call(h, userID, body(id, addr()))
+				if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ORGANIZATION_IN_USE") {
+					t.Errorf("%s member, %s: status %d (%s), want 409 ORGANIZATION_IN_USE", status, name, rec.Code, rec.Body.String())
+				}
+			}
+			if got := emailOf(userID); got != oldAddr {
+				t.Errorf("%s member: email changed to %q", status, got)
+			}
+			if err := setPassword(first); err != nil {
+				t.Errorf("%s member: a refused call revoked the link: %v", status, err)
+			}
+		}
+	})
+
+	t.Run("a member who never came does not stop the correction", func(t *testing.T) {
+		id := org()
+		userID, _ := firstOwner(id, addr())
+		addMember(id, "active", false)
+		if rec := call(newHandler(&recordingMailer{}), userID, body(id, addr())); rec.Code != http.StatusOK {
+			t.Fatalf("status %d (%s), want 200", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("email off: new address, new link once, every earlier link and invitation revoked", func(t *testing.T) {
 		id, oldAddr, newAddr := org(), addr(), addr()
 		userID, first := firstOwner(id, oldAddr)

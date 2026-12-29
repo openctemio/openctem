@@ -187,7 +187,14 @@ export function ProgramHealthView() {
   }, [riskTrend, summary])
   // The dashboard's own net change for the same period. The stored days are not
   // subtracted: they were counted by the rule of their day.
-  const trendDelta = summary?.open_change ?? null
+  // With no finding ever, "no change" is not a trend.
+  const noFindings =
+    !!summary &&
+    summary.findings_total === 0 &&
+    summary.findings_resolved_period === 0 &&
+    !summary.findings_new_period &&
+    !summary.open_change
+  const trendDelta = noFindings ? null : (summary?.open_change ?? null)
 
   const windowLabel = t(`insights.period.window.d${period}`, `${period} days`)
 
@@ -226,12 +233,8 @@ export function ProgramHealthView() {
     const dgValidated = validation?.downgrade_validated
     const dgPct = validation?.downgrade_pct
     const dgStatus = downgradeState(dgPct, dgValidated)
-    const dgDisplay =
-      dgValidated === undefined
-        ? null
-        : dgValidated <= 0
-          ? t('insights.programHealth.downgradeNone', '0% (no validations yet)')
-          : fmtPct(dgPct, locale)
+    // With nothing validated there is no rate: not measured, never 0%.
+    const dgDisplay = (dgValidated ?? 0) > 0 ? fmtPct(dgPct, locale) : null
 
     const reopenPct = summary?.regression_rate_pct
     const rediscovered = summary?.regression_count
@@ -431,15 +434,17 @@ export function ProgramHealthView() {
             href: PROGRAM_HEALTH_LINKS.open,
           }
     )
-    // With no validation yet there is no rate to show: the tile says it is
-    // not measured (the act list keeps "0% (no validations yet)").
     strip.push(
-      dgDisplay === null || (dgValidated ?? 0) <= 0
+      dgDisplay === null
         ? {
             key: 'downgrade',
             label: t('insights.programHealth.downgrade', 'Findings ranked lower after validation'),
             value: notMeasuredNode,
             notMeasured: true,
+            hint:
+              dgValidated === 0
+                ? t('insights.notMeasured.noneValidated', 'No finding was validated yet')
+                : undefined,
           }
         : {
             key: 'downgrade',

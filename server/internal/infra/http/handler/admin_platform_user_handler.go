@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
+	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
@@ -42,6 +43,8 @@ func adminIsSuper(r *http.Request) bool {
 type PlatformUserDirectoryReader interface {
 	List(ctx context.Context, f postgres.PlatformUserFilter, limit, offset int) ([]postgres.PlatformUserSummary, int, map[string]int, error)
 	Get(ctx context.Context, id shared.ID) (*postgres.PlatformUserDetail, error)
+	// ByAddress returns the account of a whole address, or shared.ErrNotFound.
+	ByAddress(ctx context.Context, address string) (*postgres.PlatformUserSummary, error)
 }
 
 // AdminPlatformUserHandler serves Console > Users (RFC-022): find
@@ -58,7 +61,9 @@ type AdminPlatformUserHandler struct {
 	// linkBase is the web app's base URL, for the links an administrator
 	// copies.
 	linkBase string
-	logger   *logger.Logger
+	// refused reads the record of refused sign-ins (nil: not available).
+	refused RefusedSignInReader
+	logger  *logger.Logger
 }
 
 // WithApprovals wires the second-approval gate of the two-factor reset.
@@ -149,6 +154,9 @@ type AdminPlatformUserListResponse struct {
 	PerPage    int                         `json:"per_page"`
 	TotalPages int                         `json:"total_pages"`
 	Counts     map[string]int              `json:"counts"`
+	// SignIn is why the address cannot sign in, when the search is one whole
+	// email address.
+	SignIn *AdminSignInAnswer `json:"sign_in,omitempty"`
 }
 
 func toPlatformUserListItem(s postgres.PlatformUserSummary, now time.Time) AdminPlatformUserListItem {
@@ -196,7 +204,9 @@ type AdminPlatformUserDetailResponse struct {
 	AdminPlatformUserResponse
 	// EmailDelivery: the server can send email. False: the console offers a
 	// copied reset link and "mark verified" instead of the email actions.
-	EmailDelivery  bool                          `json:"email_delivery"`
+	EmailDelivery bool `json:"email_delivery"`
+	// SignIn is why the account cannot sign in, with its refused tries.
+	SignIn         *AdminSignInAnswer            `json:"sign_in,omitempty"`
 	MembershipList []AdminPlatformUserMembership `json:"membership_list"`
 	Identities     []AdminPlatformUserIdentity   `json:"identities"`
 	Sessions       []AdminPlatformUserSession    `json:"sessions"`
@@ -224,7 +234,7 @@ func toPlatformUserResponse(s postgres.PlatformUserSummary, now time.Time) Admin
 // List handles GET /api/v1/admin/platform-users.
 //
 // @Summary      Browse and find accounts across organizations (platform admin)
-// @Description  Accounts newest first, filtered by state (all, active, unverified, locked, blocked, mfa_off, platform_admins) and optionally by q: part of an email or name (at least 3 characters) or a whole id. Returns the count of each state under the search. Account-level facts only (no name in the list, no organization data). ops_admin or super_admin; every view is audited.
+// @Description  Accounts newest first, filtered by state (all, active, unverified, locked, blocked, mfa_off, platform_admins) and optionally by q: part of an email or name (at least 3 characters) or a whole id. Returns the count of each state under the search and, when q is one whole email address, why that address cannot sign in (sign_in). Account-level facts only (no name in the list, no organization data). ops_admin or super_admin; every view is audited.
 // @Tags         Admin
 // @Produce      json
 // @Param        q         query  string  false  "Email, name or id (3+ characters)"
@@ -268,6 +278,14 @@ func (h *AdminPlatformUserHandler) List(w http.ResponseWriter, r *http.Request) 
 	for _, s := range rows {
 		resp.Data = append(resp.Data, toPlatformUserListItem(s, now))
 	}
+	if address, whole := refusedsignin.WholeAddress(q); whole {
+		resp.SignIn, err = h.signInByAddress(r, address, now)
+		if err != nil {
+			h.logger.Error("find the account of an address", "error", logger.SanitizeError(err))
+			apierror.InternalServerError("could not list accounts").WriteJSON(w)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -302,7 +320,7 @@ func platformUserID(w http.ResponseWriter, r *http.Request) (shared.ID, bool) {
 // Get handles GET /api/v1/admin/platform-users/{user_id}.
 //
 // @Summary      One account across organizations (platform admin)
-// @Description  The account, the organizations it belongs to, its federated identities and its active sessions. ops_admin and above; audited. An account linked to a platform administrator is 404 below super_admin.
+// @Description  The account, the organizations it belongs to, its federated identities, its active sessions and why it cannot sign in (sign_in). ops_admin and above; audited. An account linked to a platform administrator is 404 below super_admin.
 // @Tags         Admin
 // @Produce      json
 // @Param        user_id path  string  true  "User ID"
@@ -330,9 +348,11 @@ func (h *AdminPlatformUserHandler) Get(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("user").WriteJSON(w)
 		return
 	}
+	now := time.Now()
 	resp := AdminPlatformUserDetailResponse{
 		EmailDelivery:             h.emailDelivery != nil && h.emailDelivery(),
-		AdminPlatformUserResponse: toPlatformUserResponse(d.PlatformUserSummary, time.Now()),
+		SignIn:                    h.signInAnswer(r.Context(), d.Email, &d.PlatformUserSummary, now),
+		AdminPlatformUserResponse: toPlatformUserResponse(d.PlatformUserSummary, now),
 		MembershipList:            make([]AdminPlatformUserMembership, 0, len(d.Memberships)),
 		Identities:                make([]AdminPlatformUserIdentity, 0, len(d.Identities)),
 		Sessions:                  make([]AdminPlatformUserSession, 0, len(d.Sessions)),
@@ -477,7 +497,7 @@ type AdminPlatformUserResetLinkResponse struct {
 // IssueResetLink handles POST /api/v1/admin/platform-users/{user_id}/reset-link.
 //
 // @Summary      Copy a password reset link (platform admin)
-// @Description  For an installation that cannot send email: issues a one-hour reset link for a local account and returns it once; the previous reset link stops working. The link is a bearer secret (shown once, never logged, never cached): hand it to the account's owner over a channel you trust. Following it does not bypass the account's two-factor authentication. 409 EMAIL_AVAILABLE when email works (use the email action). super_admin, fresh step-up, reason required, audited.
+// @Description  For an installation that cannot send email: issues a one-hour reset link for a local account and returns it once; the previous reset link stops working. The link is a bearer secret (shown once, never logged, never cached): hand it to the account's owner over a channel you trust. Following it does not bypass the account's two-factor authentication. 409 EMAIL_AVAILABLE when email works (use the email action), and 409 for 7 days after email was turned off. super_admin, fresh step-up, reason required, audited.
 // @Tags         Admin
 // @Accept       json
 // @Produce      json

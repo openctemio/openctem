@@ -108,6 +108,13 @@ happened), block reason, memberships and sessions are on the account's page,
 whose viewing is audited ([a person cannot sign in](../how-to/a-person-cannot-sign-in.md)). Every list view writes an admin audit row
 (`platform_user.list`, with the state, search and page).
 
+When the search is one whole email address, the list answer also carries `sign_in`: why this address cannot sign in. The
+account's page carries the same. The cause comes from the account as it is now; the refused tries that leave nothing on an
+account come from `refused_sign_ins`, a small table with a keyed hash of the address, a row per address, reason and UTC
+day, a daily cap and 30 days of rows ([spec](../specs/refused-sign-ins-stay-visible.md)). A sign-in only notes the try in
+memory (`internal/app/refusedsignin`); it is written a few seconds later, and at a stop. No organization route reads it.
+The Users page shows it in a box above the table, and the account's page above the details.
+
 ### Accounts on a server that cannot send email
 
 `GET /api/v1/auth/providers` reports `email_delivery` (SMTP is configured).
@@ -120,9 +127,9 @@ admin audit row:
 
 | Action | Route | Rules |
 |---|---|---|
-| Copy reset link | `POST /api/v1/admin/platform-users/{id}/reset-link` | local accounts only; refused (`EMAIL_AVAILABLE`) while email works; one-hour link, returned once with `Cache-Control: no-store`, stored only as a hash, never written to the audit row or the logs; a new link replaces the old one; following it does not bypass the account's second factor |
+| Copy reset link | `POST /api/v1/admin/platform-users/{id}/reset-link` | local accounts only; refused (`EMAIL_AVAILABLE`) while email works, and for 7 days after email was turned off (409); one-hour link, returned once with `Cache-Control: no-store`, stored only as a hash, never written to the audit row or the logs; a new link replaces the old one; following it does not bypass the account's second factor |
 | Mark email verified | `POST .../mark-verified` | unverified local accounts, only while email does not work |
-| New setup link (organization Users tab) | `POST /api/v1/admin/platform-users/{id}/setup-link` with `organization_id` | ops_admin and up (`platform.tenants.owner_bootstrap`, the permission that created that owner), fresh step-up; only an organization's new owner who never set a password and belongs to no other organization (404 for another organization's account); 24-hour set-password link returned once as `setup_url`, `no-store`, stored only as a hash, never in the audit row or the logs; a new link replaces the old one; refused (`EMAIL_AVAILABLE`) while email works ([ownership invitations](organization-ownership-invitations.md#running-without-email)) |
+| New setup link (organization Users tab) | `POST /api/v1/admin/platform-users/{id}/setup-link` with `organization_id` | ops_admin and up (`platform.tenants.owner_bootstrap`, the permission that created that owner), fresh step-up; only an organization's new owner who never set a password and belongs to no other organization (404 for another organization's account), while nobody else has used the organization (409 `ORGANIZATION_IN_USE`); 24-hour set-password link returned once as `setup_url`, `no-store`, stored only as a hash, never in the audit row or the logs; a new link replaces the old one; refused (`EMAIL_AVAILABLE`) while email works ([ownership invitations](organization-ownership-invitations.md#running-without-email)) |
 | Reset two-factor | `POST .../mfa/reset` | needs a second super admin's approval of that exact account (four-eyes, `user.reset_mfa`); removes the factor and recovery codes, ends every session, tells the user by email when email works; platform administrator accounts are refused |
 
 The link is a bearer secret: hand it over on a channel you trust. Organization
@@ -449,6 +456,7 @@ Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md
 | Reset another administrator's console second factor | always (their next sign-in enrolls a new factor) |
 | Open sign-up | the stored sign-up policy opens wider than before |
 | Re-sign an organization's audit chain | always |
+| Restore an owner within 7 days of blocking one | an owner recovery of an organization when the platform blocked one of its owners, who had used the account, in the last 7 days (`organization.recover_owner`; the target is the organization, the new owner's address and the time of the block). Only somebody who was a platform owner before the block can approve, and it is the one action that never runs alone: when nobody can approve, it is refused until the 7 days have passed |
 | Reset a user's two-factor authentication | always (`user.reset_mfa`, target `user:<id>`; a person who lost their device and codes) |
 
 How it works for the administrators:

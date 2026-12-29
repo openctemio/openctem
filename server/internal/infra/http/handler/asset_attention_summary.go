@@ -64,6 +64,9 @@ type AttentionSummaryResponse struct {
 	// inventory health figure; the inventory list filtered by status, not
 	// a queue reason).
 	NotSeenLately AttentionCountResponse `json:"not_seen_lately"`
+	// Assets is every asset the caller can see: at 0, a reason at 0 means
+	// there is nothing to check yet, not that the work is done.
+	Assets AttentionCountResponse `json:"assets"`
 	// Relationships is left out when the relationships module is off.
 	Relationships *AttentionCountResponse `json:"relationships,omitempty"`
 	// Duplicates is the pending duplicate reviews the review page lists.
@@ -104,6 +107,7 @@ func (h *AssetHandler) AttentionSummary(w http.ResponseWriter, r *http.Request) 
 		MissingDetails: one("missing_details"), MissingLink: one("missing_link"),
 		OwnerNotConfirmed: one("owner_not_confirmed"),
 		NotSeenLately:     one(assetapp.NotSeenLatelyID),
+		Assets:            one(assetapp.AllAssetsID),
 	}
 	if h.attentionSuggestions != nil && (h.attentionModules == nil || h.attentionModules.IsReadable(ctx, tenantID, moduledom.ModuleRelationships)) {
 		n, err := h.attentionSuggestions.CountPending(ctx, tenantID)

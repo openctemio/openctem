@@ -76,6 +76,9 @@ const (
 	ReasonAttribution   = "attribution"
 	ReasonAITriage      = "ai_triage"
 	ReasonReconcile     = "reconcile"
+	// ReasonModelRest: a pass of a new platform model that did not reach the
+	// end of the asset; the next one reads only what is left.
+	ReasonModelRest = "model_rest"
 )
 
 // QueueItem is one claimed asset of the finding-priority queue.
@@ -87,7 +90,8 @@ type QueueItem struct {
 	// EnqueuedAt is when the asset was queued: its place in the queue.
 	EnqueuedAt time.Time
 	// Model is set when the asset has an open finding from before this
-	// build's model that the model has not ranked yet, whatever queued it.
+	// build's model that the model has not ranked yet, whatever queued it, and
+	// on a row its own unfinished pass put back (ReasonModelRest).
 	Model *ModelChange
 }
 
@@ -190,6 +194,12 @@ type PriorityQueue interface {
 	// findings: those with a stale or missing version now, the others after
 	// delay (a safety net for inputs no trigger watches).
 	EnqueueReconcile(ctx context.Context, delay time.Duration) (int64, error)
+	// LockAsset keeps other servers from recomputing the asset until release
+	// is called. ok is false when one of them does so now.
+	LockAsset(ctx context.Context, assetID shared.ID) (release func(), ok bool, err error)
+	// AnyRanked tells whether an open finding of the asset has a version from
+	// from on and below before.
+	AnyRanked(ctx context.Context, tenantID, assetID shared.ID, from, before int64) (bool, error)
 	// StampVersion records the version the given open findings were computed
 	// with. Closed findings are never stamped (they stay frozen).
 	StampVersion(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID, version int64) error

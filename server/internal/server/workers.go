@@ -660,6 +660,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.SignupEvents, log.With("controller", "signup-event-retention")))
 	}
 
+	// Refused sign-ins are kept 30 days.
+	if svc.RefusedSignIns != nil {
+		w.ControllerManager.Register(controller.NewRefusedSignInRetentionController(
+			svc.RefusedSignIns, log.With("controller", "refused-sign-in-retention")))
+	}
+
 	// Domain re-verify sweep (SSO P1): periodically re-checks verified domains;
 	// a domain whose TXT record vanished is downgraded to failed (fail-closed),
 	// so a lapsed/hijacked domain loses SSO JIT authority.

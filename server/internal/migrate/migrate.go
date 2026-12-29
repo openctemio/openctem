@@ -140,7 +140,7 @@ func (e ErrDirty) Error() string {
 	}
 	if e.Index != "" {
 		return fmt.Sprintf("migration %d was cut off while it built the index %s, and the database is marked dirty: "+
-			"run `openctem-migrate up` again, it starts this migration over; nothing was changed", e.Version, e.Index)
+			"run `openctem-migrate up` again, it finishes this migration by itself; nothing was changed", e.Version, e.Index)
 	}
 	return fmt.Sprintf("migration %d failed midway and the database is marked dirty: check what it changed, "+
 		"then run `openctem-migrate force %d` if it is complete, or undo its partial changes and run "+

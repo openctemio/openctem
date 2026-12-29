@@ -53,13 +53,13 @@ export function useNextGradeSentence() {
 
 export function EASMPostureCard() {
   const { t } = useTranslation()
-  const { posture, error, isLoading } = usePosture()
+  const { posture, isLoading } = usePosture()
   const next = useNextGradeSentence()
 
   let body: React.ReactNode
   if (isLoading && !posture) {
     body = <Skeleton className="h-28 w-full" />
-  } else if (error || !posture) {
+  } else if (!posture) {
     body = (
       <p className="text-sm text-muted-foreground">
         {t('attackSurface.posture.loadFailed', 'Could not load the posture.')}

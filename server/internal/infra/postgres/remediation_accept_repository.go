@@ -22,7 +22,17 @@ import (
 )
 
 // AcceptSuggestion stores an accept plan.
-func (r *RemediationSuggestionRepository) AcceptSuggestion(ctx context.Context, plan remediation.AcceptPlan) (*remediation.AcceptResult, error) {
+func (r *RemediationSuggestionRepository) AcceptSuggestion(ctx context.Context, plan remediation.AcceptPlan) (res *remediation.AcceptResult, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		res, err = r.acceptSuggestionOnce(ctx, plan)
+		return err
+	})
+	return res, err
+}
+
+// acceptSuggestionOnce is one run of AcceptSuggestion. It may set the ids of
+// the plan's new tasks; a second run uses the same ids.
+func (r *RemediationSuggestionRepository) acceptSuggestionOnce(ctx context.Context, plan remediation.AcceptPlan) (*remediation.AcceptResult, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin accept: %w", err)
@@ -291,7 +301,16 @@ func (r *RemediationSuggestionRepository) JoinResponseTask(ctx context.Context, 
 	return r.autoJoin(ctx, tenantID, actionID, taskID, findingIDs, false)
 }
 
-func (r *RemediationSuggestionRepository) autoJoin(ctx context.Context, tenantID, actionID, taskID shared.ID, findingIDs []shared.ID, needRule bool) (int, error) {
+func (r *RemediationSuggestionRepository) autoJoin(ctx context.Context, tenantID, actionID, taskID shared.ID, findingIDs []shared.ID, needRule bool) (joined int, err error) {
+	err = retryWriteConflict(ctx, func() (err error) {
+		joined, err = r.autoJoinOnce(ctx, tenantID, actionID, taskID, findingIDs, needRule)
+		return err
+	})
+	return joined, err
+}
+
+// autoJoinOnce is one run of autoJoin.
+func (r *RemediationSuggestionRepository) autoJoinOnce(ctx context.Context, tenantID, actionID, taskID shared.ID, findingIDs []shared.ID, needRule bool) (int, error) {
 	if len(findingIDs) == 0 {
 		return 0, nil
 	}

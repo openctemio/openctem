@@ -127,8 +127,11 @@ type Service struct {
 	users   UserNamer
 	// networks describes a private networks target (optional).
 	networks func(ctx context.Context, ranges []string) string
-	log      *logger.Logger
-	now      func() time.Time
+	// ownerSince reports whether an administrator was a platform owner before a
+	// moment (SetOwnerSince).
+	ownerSince OwnerSinceFunc
+	log        *logger.Logger
+	now        func() time.Time
 }
 
 // NewService creates the service. audit is required: an approval step that
@@ -151,6 +154,46 @@ func (s *Service) SetUserNamer(u UserNamer) { s.users = u }
 // target stays the plain list of ranges.
 func (s *Service) SetNetworksDescriber(f func(ctx context.Context, ranges []string) string) {
 	s.networks = f
+}
+
+// OwnerSinceFunc reports whether an administrator may approve and was a platform
+// owner before at.
+type OwnerSinceFunc func(ctx context.Context, adminID shared.ID, at time.Time) (bool, error)
+
+// SetOwnerSince wires the check of who may approve an owner recovery. Without
+// it nobody may.
+func (s *Service) SetOwnerSince(f OwnerSinceFunc) { s.ownerSince = f }
+
+// mayApprove reports whether administrator id may approve action on target. An
+// owner recovery after a block takes somebody who was a platform owner before
+// the block: one added afterwards may be the asker's own second account.
+func (s *Service) mayApprove(ctx context.Context, id shared.ID, action admin.ApprovalAction, target string) (bool, error) {
+	if action != admin.ApprovalOwnerRecovery {
+		return true, nil
+	}
+	_, _, blockedAt, ok := admin.ParseOwnerRecoveryTarget(target)
+	if !ok || s.ownerSince == nil {
+		return false, nil
+	}
+	return s.ownerSince(ctx, id, blockedAt)
+}
+
+// Approvable reports whether somebody other than actor can approve action on
+// target now. It consumes nothing.
+func (s *Service) Approvable(ctx context.Context, actor *admin.AdminUser, action admin.ApprovalAction, target string) (bool, error) {
+	active, err := s.admins.ListActive(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list administrators: %w", err)
+	}
+	for _, a := range active {
+		if !eligible(a) || (actor != nil && a.ID() == actor.ID()) {
+			continue
+		}
+		if ok, err := s.mayApprove(ctx, a.ID(), action, target); err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
 }
 
 // SetClock replaces the clock (tests).
@@ -301,6 +344,15 @@ func (s *Service) Approve(ctx context.Context, actor *admin.AdminUser, id shared
 	if !eligible(actor) {
 		return nil, admin.ErrApproverNotEligible
 	}
+	cur, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if ok, err := s.mayApprove(ctx, actor.ID(), cur.Action, cur.Target); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, admin.ErrApproverTooNew
+	}
 	return s.decide(ctx, actor, id, admin.DecisionApproved, note, client)
 }
 
@@ -428,6 +480,15 @@ func (s *Service) label(ctx context.Context, target string) string {
 		}
 		return ""
 	}
+	if tenantID, email, _, ok := admin.ParseOwnerRecoveryTarget(target); ok {
+		name := tenantID.String()
+		if s.tenants != nil {
+			if n, err := s.tenants.TenantName(ctx, tenantID); err == nil {
+				name = n
+			}
+		}
+		return fmt.Sprintf("%s as the new owner of %s", email, name)
+	}
 	id, ok := admin.TargetID(target)
 	if !ok {
 		return ""
@@ -486,6 +547,8 @@ func describe(a admin.ApprovalAction) string {
 		return "open private network ranges to every organization's connections"
 	case admin.ApprovalPlatformRoleAssign:
 		return "give an administrator a platform role"
+	case admin.ApprovalOwnerRecovery:
+		return "restore an owner of an organization within 7 days of blocking one"
 	case admin.ApprovalSecondApprovalOff:
 		return "stop asking for a second approval of private network ranges and platform roles"
 	}
