@@ -724,6 +724,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.SavedView != nil {
 			mcpHandler.SetSavedViews(svc.SavedView)
 		}
+		mcpHandler.SetReads(newMCPReads(svc, repos))
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that

@@ -11,6 +11,11 @@
 'use server'
 
 import { cookies } from 'next/headers'
+import {
+  MAX_MFA_SETUP_TOKEN_LENGTH,
+  MFA_SETUP_MAX_AGE_SECONDS,
+  mfaSetupCookieName,
+} from '@/features/auth/lib/mfa-setup-cookie'
 import { MFA_CHALLENGE_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { redirect } from 'next/navigation'
 
@@ -779,8 +784,10 @@ export async function startSessionMfaAction(): Promise<SessionMfaStart> {
 }
 
 /**
- * Forced enrollment (the organization requires 2FA): get a new secret for the
- * authenticator app.
+ * Forced enrollment (the organization requires 2FA): get the secret for the
+ * authenticator app. The setup token stays between this server and the
+ * browser's httpOnly cookie: with it the same browser gets the same secret
+ * again after a page load or a new sign-in. The page never sees it.
  */
 export async function startMfaEnrollmentAction(): Promise<MfaEnrollmentStart> {
   const token = await readMfaChallenge()
@@ -788,10 +795,27 @@ export async function startMfaEnrollmentAction(): Promise<MfaEnrollmentStart> {
     return { success: false, code: 'MFA_CHALLENGE_INVALID', error: MFA_EXPIRED_MESSAGE }
   }
   try {
-    const data = await backendFetch<{ secret: string; otpauth_uri: string }>(
-      authEndpoints.mfaEnrollStart(),
-      { method: 'POST', body: JSON.stringify({ mfa_token: token }) }
-    )
+    const known = (await cookies()).get(mfaSetupCookieName())?.value
+    const data = await backendFetch<{
+      secret: string
+      otpauth_uri: string
+      setup_token?: string
+    }>(authEndpoints.mfaEnrollStart(), {
+      method: 'POST',
+      body: JSON.stringify({
+        mfa_token: token,
+        ...(known && known.length <= MAX_MFA_SETUP_TOKEN_LENGTH ? { setup_token: known } : {}),
+      }),
+    })
+    if (data.setup_token && data.setup_token.length <= MAX_MFA_SETUP_TOKEN_LENGTH) {
+      await setServerCookie(mfaSetupCookieName(), data.setup_token, {
+        httpOnly: true,
+        secure: process.env.SECURE_COOKIES !== 'false',
+        sameSite: 'strict',
+        maxAge: MFA_SETUP_MAX_AGE_SECONDS,
+        path: '/',
+      })
+    }
     return { success: true, secret: data.secret, otpauthUri: data.otpauth_uri }
   } catch (error) {
     return {
@@ -827,6 +851,15 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
       }
     )
     await removeServerCookie(MFA_CHALLENGE_COOKIE)
+    // Set to expire with its own attributes: browsers ignore a `__Host-`
+    // cookie, even an expired one, without Secure and Path=/.
+    ;(await cookies()).set(mfaSetupCookieName(), '', {
+      httpOnly: true,
+      secure: process.env.SECURE_COOKIES !== 'false',
+      sameSite: 'strict',
+      maxAge: 0,
+      path: '/',
+    })
     const recoveryCodes = data.recovery_codes ?? []
     const pending: PendingLogin = {
       rt: refreshToken || data.refresh_token || '',

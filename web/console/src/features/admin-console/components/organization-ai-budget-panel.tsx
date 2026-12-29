@@ -122,7 +122,10 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
           </div>
         ) : (
           <p className="text-body text-muted-foreground">
-            {t('limits.console.org.needsOps', 'Changing a limit needs an operations admin.')}
+            {t(
+              'limits.console.org.needsOps',
+              'Changing a limit needs a role that includes it. Elevate first.'
+            )}
           </p>
         )}
       </CardContent>

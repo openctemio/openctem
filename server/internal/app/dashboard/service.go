@@ -103,6 +103,10 @@ type CreateInput struct {
 	Description string
 	Columns     int
 	Widgets     []domain.Widget
+	// ExpectedRevision (on a replace) is the revision the caller read. When
+	// the stored dashboard has another one the save is refused with
+	// domain.ErrChanged. Empty: replace whatever is stored.
+	ExpectedRevision string
 }
 
 // ScheduleInput is a refresh schedule to set.
@@ -174,7 +178,7 @@ func (s *Service) Update(ctx context.Context, tenantID, userID, id string, in Cr
 	if err := d.Update(in.Name, in.Description, in.Columns, in.Widgets); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Update(ctx, d); err != nil {
+	if err := s.repo.Update(ctx, d, in.ExpectedRevision); err != nil {
 		return nil, err
 	}
 	return d, nil
@@ -399,7 +403,7 @@ func (s *Service) UpdateOrg(ctx context.Context, c Caller, id string, in CreateI
 	if err := d.Update(in.Name, in.Description, in.Columns, in.Widgets); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Update(ctx, d); err != nil {
+	if err := s.repo.Update(ctx, d, in.ExpectedRevision); err != nil {
 		return nil, err
 	}
 	after := map[string]any{"name": d.Name(), "description": d.Description(), "columns": d.Columns(), "widgets": len(d.Widgets())}

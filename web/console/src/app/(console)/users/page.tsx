@@ -188,6 +188,7 @@ export default function AdminUsersPage() {
                 <ListCount
                   total={total}
                   loading={!data}
+                  failed={!!error && 'said-below'}
                   label={t(
                     'admin.users.total',
                     '{count, plural, one {# account} other {# accounts}}',

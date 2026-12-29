@@ -99,7 +99,7 @@ describe('OrganizationAIBudgetPanel', () => {
     state.data = budget
     rerender(<OrganizationAIBudgetPanel tenantId="t-1" canManage={false} />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.getByText(/needs an operations admin/)).toBeInTheDocument()
+    expect(screen.getByText(/needs a role that includes/)).toBeInTheDocument()
   })
 
   it('keeps the dialog open and says why when saving fails', async () => {

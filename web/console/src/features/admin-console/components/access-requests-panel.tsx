@@ -102,7 +102,9 @@ function ApproveDialog({
           email: request.email ?? '',
         })
       )
-      if (res.owner_setup?.setup_token) {
+      // A link to hand over, or an email that failed: the administrator must
+      // know before the dialog closes, the owner cannot sign in otherwise.
+      if (res.owner_setup?.setup_token || res.owner_setup?.email_failed) {
         setResult(res)
       } else {
         onDone()
@@ -128,10 +130,16 @@ function ApproveDialog({
                 {t('admin.accessRequestsPanel.organizationCreated', 'Organization created')}
               </DialogTitle>
               <DialogDescription>
-                {t(
-                  'admin.accessRequestsPanel.emailCouldNotBeSent',
-                  'Email could not be sent. Give the owner this one-time link.'
-                )}
+                {result.owner_setup.setup_token
+                  ? t(
+                      'admin.accessRequestsPanel.emailCouldNotBeSent',
+                      'Email could not be sent. Give the owner this one-time link.'
+                    )
+                  : t(
+                      'admin.createOrganizationDialog.accountCreatedForOwner',
+                      'An account was created for the owner, {owner}. They sign in after setting a password.',
+                      { owner: request?.email ?? '' }
+                    )}
               </DialogDescription>
             </DialogHeader>
             <DialogBody>

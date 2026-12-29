@@ -40,21 +40,33 @@ function isFilledVariant(variant: unknown): boolean {
   return variant === undefined || variant === null || variant === 'default' || variant === 'signal'
 }
 
-/** The action tree with every filled kit Button drawn as an outline one. */
-function subdue(node: React.ReactNode): React.ReactNode {
-  return React.Children.map(node, (child) => {
-    if (!React.isValidElement<{ variant?: unknown; children?: React.ReactNode }>(child)) {
-      return child
-    }
-    if (child.type === Button || child.type === GatedButton) {
-      return isFilledVariant(child.props.variant)
-        ? React.cloneElement(child, { variant: 'outline' })
-        : child
-    }
-    const inner = child.props.children
-    if (inner === undefined || typeof inner === 'function') return child
-    return React.cloneElement(child, undefined, subdue(inner))
-  })
+/**
+ * The action tree, with every filled kit Button drawn as an outline one while
+ * `subdued`. The tree has the same shape and the same keys in both looks:
+ * only a button's `variant` differs. A different shape would make React mount
+ * the action again and lose its state, for example a dialog it just opened.
+ */
+function draw(node: React.ReactNode, subdued: boolean): React.ReactNode {
+  // One child stays one child: an `asChild` trigger takes exactly one, and a
+  // component may read its text or its render function.
+  if (React.isValidElement<DrawnProps>(node)) return drawElement(node, subdued)
+  if (!Array.isArray(node)) return node
+  return React.Children.map(node, (child) =>
+    React.isValidElement<DrawnProps>(child) ? drawElement(child, subdued) : child
+  )
+}
+
+type DrawnProps = { variant?: unknown; children?: React.ReactNode }
+
+function drawElement(element: React.ReactElement<DrawnProps>, subdued: boolean): React.ReactNode {
+  if (element.type === Button || element.type === GatedButton) {
+    return subdued && isFilledVariant(element.props.variant)
+      ? React.cloneElement(element, { variant: 'outline' })
+      : element
+  }
+  const inner = element.props.children
+  if (inner === undefined) return element
+  return React.cloneElement(element, undefined, draw(inner, subdued))
 }
 
 export function OneFilledAction({ children, ...props }: React.ComponentProps<'div'>) {
@@ -94,7 +106,7 @@ export function OneFilledAction({ children, ...props }: React.ComponentProps<'di
 
   return (
     <div ref={ref} {...props}>
-      {subdued ? subdue(children) : children}
+      {draw(children, subdued)}
     </div>
   )
 }

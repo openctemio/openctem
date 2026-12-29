@@ -176,6 +176,7 @@ export function AssetsQueue({
     <>
       <DecisionQueueHeader
         count={firstLoad || error ? undefined : total}
+        failed={!!error}
         capped={totalCapped}
         actions={actions}
       />

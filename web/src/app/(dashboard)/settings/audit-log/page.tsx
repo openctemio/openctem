@@ -509,6 +509,7 @@ export default function AuditLogPage() {
       <ListCount
         total={total}
         loading={isLoading}
+        failed={isError && 'said-below'}
         label={countLabel}
         className="hidden sm:inline-flex"
       />

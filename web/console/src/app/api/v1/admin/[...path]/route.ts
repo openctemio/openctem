@@ -8,7 +8,8 @@
  *   tenant token would fail as a bad key and hide the admin session. This proxy
  *   never forwards tenant credentials.
  * - Admin auth is a server-side session in the `admin_session` cookie (plus
- *   `admin_mfa` during login, `admin_idp` during an identity-provider sign-in,
+ *   `admin_mfa` during login, `admin_mfa_setup` while an authenticator is being
+ *   set up, `admin_idp` during an identity-provider sign-in,
  *   and `admin_csrf`, HttpOnly like the session). Only those cookies
  *   are forwarded, and the backend's Set-Cookie headers are passed back so the
  *   browser stores them under the same paths.
@@ -27,7 +28,15 @@ import { CONSOLE_CSRF_COOKIE } from '@console/lib/csrf-cookie'
 
 export const dynamic = 'force-dynamic'
 
-const ADMIN_COOKIES = ['admin_session', 'admin_mfa', 'admin_csrf', 'admin_idp'] as const
+const ADMIN_COOKIES = [
+  'admin_session',
+  'admin_mfa',
+  'admin_csrf',
+  'admin_idp',
+  // Which browser was shown the secret of an unfinished authenticator setup.
+  '__Host-admin_mfa_setup',
+  'admin_mfa_setup',
+] as const
 /**
  * x-admin-step-up: the fresh authenticator code of a protected action.
  * x-admin-background: a read the console made on its own, which the API does

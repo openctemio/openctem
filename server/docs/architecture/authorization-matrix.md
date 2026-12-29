@@ -1993,7 +1993,7 @@ only when it touches their scope:
 | Container | Visible to a restricted caller when |
 |---|---|
 | Asset group | one of its live members is in their scope, or an active `asset_group_match` scope rule of an active team they are a current member of names it (an empty group named by the rule stays visible to that team) |
-| Business unit | the unit, or a unit below it in the hierarchy, holds a live asset in their scope; the ancestors of a visible unit are visible, so the tree stays connected |
+| Business unit | the unit, or a unit below it in the hierarchy, holds a live asset in their scope, added to it or through an asset group linked to it; the ancestors of a visible unit are visible, so the tree stays connected |
 | Business service | it links a live asset in their scope |
 
 Anything else is absent from the list, search and stats, the totals count only
@@ -2003,7 +2003,15 @@ write answers 404 the same way, except on a container with no asset at all (one
 the caller just created; for a business unit also no unit below it, since a
 unit's criticality reaches the assets of the units below), which stays
 writable so it can be filled; a business
-unit cannot be placed under a parent the caller cannot see. The owner email of
+unit cannot be placed under a parent the caller cannot see. The business unit
+typed on an asset group links the group only to a unit the caller already sees:
+the link makes the group's assets members of the unit and so shows it, and
+without this rule typing a name would open any unit. A hidden name gives what
+an unknown one gives, the text without a link; an edit that leaves the text
+alone keeps the link. For the same reason the members and the rule of a group
+linked to a unit the caller cannot see are not theirs to change (403, on every
+way of adding assets: by id, a pasted list, a filter or a rule). A caller
+fills an empty unit when they see the units above it. The owner email of
 a group, unit or service is shown only to an owner, administrator or full-data
 reader; a restricted caller's edit keeps the stored value. The predicates live
 in `pkg/filterspec/visibility.go` and are applied in SQL. A member with no

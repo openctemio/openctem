@@ -866,13 +866,13 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *Logi
 	// Reset failed login attempts on successful login
 	s.recordLoginSuccess(ctx, u)
 
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent)
+	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 }
 
 // completeLogin opens the session for an authenticated user (password, or
 // password plus second factor) and returns the global refresh token and the
 // user's memberships.
-func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string) (*LoginResult, error) {
+func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string, prepare func(*sessiondom.Session)) (*LoginResult, error) {
 	// Backstop for the second-factor steps: no session for a break-glass account.
 	if refuseBreakGlass(ctx, s.breakGlassGate, s.logger, u, "login_completion") {
 		return nil, ErrInvalidCredentials
@@ -970,6 +970,9 @@ func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddr
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
+	if prepare != nil {
+		prepare(sess)
+	}
 	if err := s.sessionRepo.Create(ctx, sess); err != nil {
 		return nil, fmt.Errorf("failed to save session: %w", err)
 	}

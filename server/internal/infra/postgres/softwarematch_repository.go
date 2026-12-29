@@ -266,8 +266,9 @@ func (r *SoftwareMatchRepository) QueueAllTenantsWithSoftware(ctx context.Contex
 // DequeueTenants (see softwarematch.Store).
 func (r *SoftwareMatchRepository) DequeueTenants(ctx context.Context, limit int) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		DELETE FROM vuln_match_queue WHERE tenant_id IN (
+		WITH due AS MATERIALIZED (
 			SELECT tenant_id FROM vuln_match_queue ORDER BY queued_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+		DELETE FROM vuln_match_queue WHERE tenant_id IN (SELECT tenant_id FROM due)
 		RETURNING tenant_id::text`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("dequeue tenants: %w", err)

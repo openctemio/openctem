@@ -829,6 +829,7 @@ dash_fact_status.reconciled_at
 dash_fact_status.run_cursor
 dash_fact_status.run_kind
 dash_fact_status.run_started_at
+dash_open_day.oldest_open_days
 dash_snapshots.failed_at
 dash_snapshots.last_error
 dash_snapshots.next_refresh_at
@@ -1485,6 +1486,7 @@ mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
 mcp_oauth_grants.revoked_reason
+mcp_oauth_grants.wide_read
 mcp_oauth_requests.approved_at
 mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
@@ -1498,6 +1500,7 @@ mcp_oauth_requests.pending_client
 mcp_oauth_requests.tenant_id
 mcp_oauth_requests.user_code_hash
 mcp_oauth_requests.user_id
+mcp_oauth_requests.wide_read
 mcp_oauth_tokens.used_at
 modules.created_at
 modules.description
@@ -2173,6 +2176,7 @@ sessions.idp_sid
 sessions.idp_sub
 sessions.idp_tenant_id
 sessions.ip_address
+sessions.own_factor_at
 sessions.step_up_at
 sessions.step_up_spent_at
 sessions.user_agent
@@ -2472,6 +2476,7 @@ user_mfa.pending_secret_encrypted
 user_mfa.secret_encrypted
 user_mfa_challenges.consumed_at
 user_mfa_challenges.ip_address
+user_mfa_challenges.session_id
 user_mfa_challenges.user_agent
 user_mfa_recovery_codes.used_at
 user_roles.assigned_by
