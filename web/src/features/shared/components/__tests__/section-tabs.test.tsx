@@ -26,7 +26,11 @@ describe('SectionTabs', () => {
     expect(nav).toHaveClass('overflow-x-auto')
     expect(nav).toHaveAttribute('data-tab-strip')
     expect(screen.queryByText('More')).toBeNull()
-    expect(nav).toHaveAttribute('data-slot', 'page-tabs')
+    // The same frame as in-page tabs: scroll buttons at a cut edge on a mouse.
+    const frame = nav.closest('[data-slot="tab-strip-frame"]')
+    expect(frame).not.toBeNull()
+    expect(frame?.querySelectorAll('[data-strip-scroll]')).toHaveLength(2)
+    expect(frame?.parentElement).toHaveAttribute('data-slot', 'page-tabs')
     expect(screen.getAllByRole('link')).toHaveLength(3)
   })
 

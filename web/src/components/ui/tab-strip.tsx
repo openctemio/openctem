@@ -299,14 +299,17 @@ export function useStripIconFold(ref: React.RefObject<HTMLElement | null>) {
 }
 
 /**
- * The frame of a tab strip that may scroll: the strip, then two scroll
+ * The frame of every tab strip that may scroll (in-page `TabsList`, route
+ * `SectionTabs`, wizard steps, section jump rows): the strip, then two scroll
  * buttons at its edges. On a fine pointer (a mouse or trackpad, where a
  * sideways swipe is not obvious) an edge with hidden tabs shows a chevron
- * button over its fade; a click scrolls the strip by most of its width. On
- * touch the edge fade alone is the cue and the row is swiped. The buttons
- * are pointer conveniences only (keyboard users move with the arrow keys,
- * which keep the focused tab in view), so they are hidden from assistive
- * technology and out of the tab order.
+ * button beside the strip; a click scrolls the strip by most of its width.
+ * The buttons sit in the row, not over the strip, so the strip narrows by
+ * their width and a button never covers a tab. On touch the edge fade alone is
+ * the cue and the row is swiped. The buttons are pointer conveniences only
+ * (keyboard users move with the arrow keys, which keep the focused tab in
+ * view), so they are hidden from assistive technology and out of the tab
+ * order.
  */
 export function TabStripFrame({
   children,
@@ -317,7 +320,14 @@ export function TabStripFrame({
   className?: string
 }) {
   return (
-    <div data-slot="tab-strip-frame" className={cn('relative min-w-0 max-w-full', className)}>
+    <div
+      data-slot="tab-strip-frame"
+      // The strip (first child) takes what the shown buttons leave.
+      className={cn(
+        'relative flex min-w-0 max-w-full items-stretch [&>:first-child]:min-w-0',
+        className
+      )}
+    >
       {children}
       <TabStripScrollButton side="start" />
       <TabStripScrollButton side="end" />
@@ -352,10 +362,13 @@ function TabStripScrollButton({ side }: { side: 'start' | 'end' }) {
           : t('common.tabStrip.more', 'Show more tabs')
       }
       className={cn(
-        'absolute top-1 z-10 hidden size-8 cursor-pointer items-center justify-center rounded-md bg-background text-muted-foreground hover:text-foreground',
+        // In the row beside the strip, with the strip's underline, so the
+        // rule runs on under it. The start button comes after the strip in
+        // the DOM (it reads the strip's marks as a peer) and is drawn first.
+        'hidden w-8 shrink-0 cursor-pointer items-center justify-center border-b text-muted-foreground hover:text-foreground',
         side === 'start'
-          ? 'start-0 pointer-fine:peer-data-[fade-start=true]/strip:flex'
-          : 'end-0 pointer-fine:peer-data-[fade-end=true]/strip:flex'
+          ? 'order-first pointer-fine:peer-data-[fade-start=true]/strip:flex'
+          : 'pointer-fine:peer-data-[fade-end=true]/strip:flex'
       )}
     >
       <Icon className="size-4 rtl:rotate-180" />

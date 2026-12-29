@@ -51,7 +51,9 @@ describe('PageStack', () => {
       'sm:[&>[data-slot=page-header]:has(+[data-slot=page-tabs])_[data-slot=page-header-description]>div]:min-h-[2lh]'
     )
     const header = stack.firstElementChild as HTMLElement
-    const tabs = screen.getByRole('navigation', { name: 'Scans sections' })
+    const tabs = screen
+      .getByRole('navigation', { name: 'Scans sections' })
+      .closest('[data-slot=page-tabs]')
     expect(header).toHaveAttribute('data-slot', 'page-header')
     expect(tabs).toHaveAttribute('data-slot', 'page-tabs')
     expect(header.nextElementSibling).toBe(tabs)

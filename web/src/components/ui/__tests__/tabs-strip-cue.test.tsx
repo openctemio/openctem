@@ -53,7 +53,11 @@ describe('tab strip on a desktop', () => {
       expect(b).toHaveAttribute('tabindex', '-1')
       // Shown only on a fine pointer, by the strip's fade mark of that edge.
       expect(b?.className).toContain(`pointer-fine:peer-data-[fade-${side}=true]/strip:flex`)
+      // Beside the strip in the frame's row, never laid over it: a shown
+      // button narrows the strip instead of covering its last tab.
+      expect(b?.className).not.toMatch(/\babsolute\b/)
     }
+    expect(frame).toHaveClass('flex')
   })
 
   it('drops the icons while the tabs do not fit with them', () => {

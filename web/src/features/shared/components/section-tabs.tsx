@@ -4,7 +4,13 @@ import * as React from 'react'
 import type { LucideIcon } from 'lucide-react'
 import Link from '@/components/link'
 import { usePathname } from 'next/navigation'
-import { TAB_CLASS, TAB_STRIP_CLASS, TabsCount, useTabStripScroll } from '@/components/ui/tab-strip'
+import {
+  TAB_CLASS,
+  TAB_STRIP_CLASS,
+  TabStripFrame,
+  TabsCount,
+  useTabStripScroll,
+} from '@/components/ui/tab-strip'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -56,6 +62,12 @@ interface SectionTabsProps {
    * (WCAG 2.5.3 label in name), so this is never an `aria-label`.
    */
   countUnits?: Readonly<Record<string, string | undefined>>
+  /**
+   * A dot after a tab's label for something on that page that needs the
+   * person's attention, keyed by href; the value is what screen readers hear
+   * ("Two-factor authentication is off"). No entry, or `undefined`, no dot.
+   */
+  marks?: Readonly<Record<string, string | undefined>>
 }
 
 /** An icon and its gap to the label (16px + `gap-1.5`), in px. */
@@ -120,8 +132,10 @@ function useKeptScroll(ref: React.RefObject<HTMLElement | null>, key: string, ic
  *
  * Tabs that do not fit drop their icons first, then the strip becomes one
  * swipe row (the shared `TAB_STRIP_CLASS` + `useTabStripScroll`): an edge
- * with hidden tabs fades, and the current tab is scrolled into view. Tabs are
- * never wrapped, cut or folded into a menu; labels are always whole.
+ * with hidden tabs fades, and the current tab is scrolled into view. The strip
+ * sits in the same `TabStripFrame` as in-page `Tabs`, so on a mouse or
+ * trackpad a cut edge also shows its scroll button. Tabs are never wrapped,
+ * cut or folded into a menu; labels are always whole.
  */
 export function SectionTabs({
   tabs,
@@ -129,6 +143,7 @@ export function SectionTabs({
   label = 'Sections',
   counts,
   countUnits,
+  marks,
 }: SectionTabsProps) {
   const pathname = usePathname()
   const { t } = useTranslation()
@@ -198,46 +213,66 @@ export function SectionTabs({
     )
   }
 
+  const mark = (tab: SectionTab, spoken: boolean) => {
+    const words = marks?.[tab.href]
+    if (!words) return null
+    return (
+      <>
+        <span
+          aria-hidden
+          data-slot="tab-mark"
+          className="size-2 shrink-0 rounded-full bg-warning"
+        />
+        {spoken && <span className="sr-only">{words}</span>}
+      </>
+    )
+  }
+
   return (
     // data-slot: a `PageStack` places the strip (16px under the page header,
     // 20px above the next block); the strip has no margin of its own.
-    <nav
-      ref={navRef}
-      aria-label={label}
-      data-slot="page-tabs"
-      data-icons={icons ? 'true' : 'false'}
-      className={cn(TAB_STRIP_CLASS, 'relative', className)}
-    >
-      {tabs.map((tab) => {
-        const Icon = icons ? tab.icon : undefined
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            aria-current={tab.href === active ? 'page' : undefined}
-            className={TAB_CLASS}
-          >
-            {Icon && <Icon aria-hidden data-slot="tab-icon" />}
-            {text(tab)}
-            {count(tab)}
-          </Link>
-        )
-      })}
-      {/* Zero-size copy of every tab (no icons), measured to decide whether
+    <div data-slot="page-tabs" className={cn('min-w-0', className)}>
+      <TabStripFrame>
+        <nav
+          ref={navRef}
+          aria-label={label}
+          data-icons={icons ? 'true' : 'false'}
+          className={cn(TAB_STRIP_CLASS, 'relative')}
+        >
+          {tabs.map((tab) => {
+            const Icon = icons ? tab.icon : undefined
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-current={tab.href === active ? 'page' : undefined}
+                className={TAB_CLASS}
+              >
+                {Icon && <Icon aria-hidden data-slot="tab-icon" />}
+                {text(tab)}
+                {count(tab)}
+                {mark(tab, true)}
+              </Link>
+            )
+          })}
+          {/* Zero-size copy of every tab (no icons), measured to decide whether
           the icons fit. Hidden from assistive technology and pointer. */}
-      <div
-        ref={measureRef}
-        aria-hidden
-        inert
-        className="pointer-events-none invisible absolute start-0 top-0 flex h-0 w-0 overflow-hidden whitespace-nowrap"
-      >
-        {tabs.map((tab) => (
-          <span key={tab.href} data-measure="tab" className={TAB_CLASS}>
-            {text(tab)}
-            {count(tab)}
-          </span>
-        ))}
-      </div>
-    </nav>
+          <div
+            ref={measureRef}
+            aria-hidden
+            inert
+            className="pointer-events-none invisible absolute start-0 top-0 flex h-0 w-0 overflow-hidden whitespace-nowrap"
+          >
+            {tabs.map((tab) => (
+              <span key={tab.href} data-measure="tab" className={TAB_CLASS}>
+                {text(tab)}
+                {count(tab)}
+                {mark(tab, false)}
+              </span>
+            ))}
+          </div>
+        </nav>
+      </TabStripFrame>
+    </div>
   )
 }

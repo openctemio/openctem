@@ -266,7 +266,7 @@ export function ComponentDetailView({ id }: { id: string }) {
         <MetricStrip loading={isLoading && !pkg} items={metrics} />
 
         <Tabs value={tab} onValueChange={setTabParam}>
-          <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+          <TabsList>
             <TabsTrigger value="versions">{t('components.tab.versions', 'Versions')}</TabsTrigger>
             <TabsTrigger value="assets">{t('components.tab.assets', 'Where used')}</TabsTrigger>
             <TabsTrigger value="vulnerabilities">

@@ -609,7 +609,7 @@ export function SupportSessionView({
       </div>
       <div className="p-4">
         <Tabs defaultValue="overview">
-          <TabsList className="max-w-full overflow-x-auto">
+          <TabsList>
             <TabsTrigger value="overview">
               {t('admin.support.tab.overview', 'Overview')}
             </TabsTrigger>
