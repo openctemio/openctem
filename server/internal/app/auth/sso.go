@@ -460,6 +460,7 @@ func redirectURIMatches(parsed *url.URL, allowed string) bool {
 // DB path decrypts it; the env path carries it directly), so downstream code
 // never decrypts again.
 type resolvedProvider struct {
+	id               string // the connection
 	provider         identityproviderdom.Provider
 	displayName      string
 	clientID         string
@@ -506,6 +507,7 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 			return nil, ErrSSODecryptionFailed
 		}
 		return &resolvedProvider{
+			id:               ip.ID(),
 			provider:         ip.Provider(),
 			displayName:      ip.DisplayName(),
 			clientID:         ip.ClientID(),
@@ -711,7 +713,11 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 	// Capture the IdP session binding from the verified id_token so
 	// an OIDC Back-Channel Logout can later revoke this exact session. issuer/sid/
 	// sub come ONLY from the signature-verified id_token, never the userinfo body.
-	fed := federatedBinding{issuer: claims.Issuer, sid: claims.SID, sub: claims.Subject, mfa: oidcMFAEvidence(claims)}
+	connection, err := shared.IDFromString(rp.id)
+	if err != nil {
+		return nil, fmt.Errorf("parse sign-in connection: %w", err)
+	}
+	fed := federatedBinding{issuer: claims.Issuer, sid: claims.SID, sub: claims.Subject, mfa: oidcMFAEvidence(claims), connection: connection}
 	if claims.AuthTime != nil {
 		fed.authTime = claims.AuthTime.Time
 	}
@@ -1839,6 +1845,8 @@ type federatedBinding struct {
 	// mfa: the provider proved a second factor for this sign-in (OIDC amr
 	// "mfa", SAML multi-factor AuthnContext). Recorded on the session.
 	mfa bool
+	// connection is the organization's connection the person came through.
+	connection shared.ID
 }
 
 // freshAuthMaxAge is how old the provider's authentication may be when a
@@ -1885,6 +1893,7 @@ func (s *SSOService) createSession(ctx context.Context, u *userdom.User, authMet
 	}
 	newSession.SetAuthMethod(authMethod)
 	newSession.SetIDPTenant(idpTenant)
+	newSession.SetIDPConnection(fed.connection)
 	newSession.SetMFAEvidence(fed.mfa)
 
 	// Persist the IdP session binding (issuer/sid/sub) so an OIDC Back-Channel
@@ -1895,6 +1904,11 @@ func (s *SSOService) createSession(ctx context.Context, u *userdom.User, authMet
 	}
 
 	if err := s.sessionRepo.Create(ctx, newSession); err != nil {
+		// Turned off while the person was at the provider: the same answer as
+		// starting to sign in now.
+		if errors.Is(err, sessiondom.ErrConnectionOff) {
+			return nil, ErrSSOProviderInactive
+		}
 		return nil, fmt.Errorf("save session: %w", err)
 	}
 	runSignInHook(ctx, s.onSignIn, u.ID())
@@ -2240,7 +2254,7 @@ func (s *SSOService) federatedSessionResult(ctx context.Context, u *userdom.User
 	if err := s.recordOrganizationSignIn(ctx, u, t); err != nil {
 		return nil, err
 	}
-	sessionResult, err := s.createSession(ctx, u, sessiondom.AuthMethodSAML, t.ID(), federatedBinding{authTime: fed.authTime, mfa: fed.mfa})
+	sessionResult, err := s.createSession(ctx, u, sessiondom.AuthMethodSAML, t.ID(), federatedBinding{authTime: fed.authTime, mfa: fed.mfa, connection: fed.connection})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -29,8 +31,17 @@ type SSOChangeHandler struct {
 	audit *auditsvc.AuditService
 	// platform is the administrators' audit log (optional).
 	platform admin.AuditLogRepository
+	locks    SignInLocks
 	logger   *logger.Logger
 }
+
+// SignInLocks reads whether an organization's sign-in connections are locked.
+type SignInLocks interface {
+	Get(ctx context.Context, tenantID shared.ID) (*ssolock.Lock, error)
+}
+
+// SetLocks also says, with the changes, whether approving one is locked.
+func (h *SSOChangeHandler) SetLocks(l SignInLocks) { h.locks = l }
 
 // NewSSOChangeHandler creates the handler.
 func NewSSOChangeHandler(svc *auth.SSOChangeService, auditSvc *auditsvc.AuditService, log *logger.Logger) *SSOChangeHandler {
@@ -91,6 +102,16 @@ type SSOChangeResponse struct {
 // SSOChangeListResponse lists SSO changes, newest first.
 type SSOChangeListResponse struct {
 	Changes []SSOChangeResponse `json:"changes"`
+	// Lock is set while a platform administrator keeps the sign-in connections
+	// locked: no change of a connection can be approved.
+	Lock *SSOChangeLock `json:"lock,omitempty"`
+}
+
+// SSOChangeLock is why and since when the sign-in connections are locked. It does
+// not say which administrator did it.
+type SSOChangeLock struct {
+	At     string `json:"at"`
+	Reason string `json:"reason"`
 }
 
 func toSSOChangeResponse(c *ssochange.Change) SSOChangeResponse {
@@ -137,6 +158,17 @@ func (h *SSOChangeHandler) writeList(w http.ResponseWriter, r *http.Request, ten
 	out := SSOChangeListResponse{Changes: make([]SSOChangeResponse, 0, len(changes))}
 	for _, c := range changes {
 		out.Changes = append(out.Changes, toSSOChangeResponse(c))
+	}
+	if h.locks != nil {
+		lock, err := h.locks.Get(r.Context(), tenantID)
+		if err != nil {
+			h.logger.Error("read the sign-in lock failed", "error", err)
+			apierror.InternalServerError("failed to list SSO changes").WriteJSON(w)
+			return
+		}
+		if lock != nil {
+			out.Lock = &SSOChangeLock{At: lock.LockedAt.UTC().Format(time.RFC3339), Reason: lock.Reason}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -287,6 +319,8 @@ func (h *SSOChangeHandler) writeDecideError(w http.ResponseWriter, err error) {
 		apierror.Conflict("An identity provider of this type already exists for this organization").WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrLastConnection):
 		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+	case errors.Is(err, ssolock.ErrLocked):
+		apierror.FromCode(apierror.CodeSSOLocked).WriteJSON(w)
 	case errors.Is(err, identityproviderdom.ErrNotFound):
 		apierror.Conflict("The identity provider this change updates no longer exists").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation), errors.Is(err, identityproviderdom.ErrInvalidConfig):

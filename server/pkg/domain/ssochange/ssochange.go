@@ -102,6 +102,9 @@ type OwnerContact struct {
 	UserID shared.ID
 	Email  string
 	Name   string
+	// CanUsePassword: the owner gets in to the organization with a password now
+	// (one is set and, when single sign-on is required, two-factor is on).
+	CanUsePassword bool
 }
 
 // LiveWrite is the live-config write an approval performs. Exactly one field

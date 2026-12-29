@@ -2171,6 +2171,7 @@ sensors.total_findings
 sensors.total_scans
 sensors.version
 sessions.device_fingerprint
+sessions.idp_connection_id
 sessions.idp_issuer
 sessions.idp_sid
 sessions.idp_sub

@@ -22,7 +22,8 @@ func NewConnectionUsageRepository(db *DB) *ConnectionUsageRepository {
 var _ identityprovider.UsageReader = (*ConnectionUsageRepository)(nil)
 
 // connectionUsageSQL: $1 organization, $2 connection, $3 to $5 whether the
-// Google, Microsoft and GitHub sign-ins are on.
+// Google, Microsoft and GitHub sign-ins are on, $6 to count as if single sign-on
+// were not required.
 //
 // conn holds the organization's own connections with the issuers whose
 // identities each accepts. The two sides err the same way, towards counting
@@ -63,12 +64,13 @@ WITH conn AS (
 	 WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
 ), way AS (
 	SELECT is_owner, through,
-	       another OR (own AND (NOT o.required OR (is_owner AND two_factor))) AS other
+	       another OR (own AND (NOT o.required OR $6 OR (is_owner AND two_factor))) AS other
 	  FROM member, (SELECT COALESCE((settings -> 'security' ->> 'sso_enforced')::boolean, FALSE) AS required
 	                  FROM tenants WHERE id = $1) o
 )
 SELECT EXISTS (SELECT 1 FROM conn WHERE id = $2), COUNT(*), COUNT(*) FILTER (WHERE through),
-       COUNT(*) FILTER (WHERE through AND NOT other), COUNT(*) FILTER (WHERE is_owner AND other)
+       COUNT(*) FILTER (WHERE through AND NOT other), COUNT(*) FILTER (WHERE is_owner AND other), COUNT(*) FILTER (WHERE is_owner),
+       COALESCE((SELECT (settings -> 'security' ->> 'sso_enforced')::boolean FROM tenants WHERE id = $1), FALSE)
   FROM way`
 
 // ConnectionUsage implements identityprovider.UsageReader.
@@ -82,8 +84,8 @@ func (r *ConnectionUsageRepository) ConnectionUsage(ctx context.Context, q ident
 		u     identityprovider.ConnectionUsage
 	)
 	if err := r.db.QueryRowContext(ctx, connectionUsageSQL, q.TenantID.String(), id.String(),
-		q.SocialGoogle, q.SocialMicrosoft, q.SocialGitHub).
-		Scan(&found, &u.Members, &u.CanSignIn, &u.MayLoseAccess, &u.OwnersStillIn); err != nil {
+		q.SocialGoogle, q.SocialMicrosoft, q.SocialGitHub, q.AsIfNotRequired).
+		Scan(&found, &u.Members, &u.CanSignIn, &u.MayLoseAccess, &u.OwnersStillIn, &u.Owners, &u.Required); err != nil {
 		return identityprovider.ConnectionUsage{}, fmt.Errorf("count connection usage: %w", err)
 	}
 	if !found {

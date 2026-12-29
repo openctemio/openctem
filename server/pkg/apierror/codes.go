@@ -53,6 +53,7 @@ var registry = map[Code]Spec{
 	CodeFullDataAccessRequired:  {http.StatusForbidden, "This changes findings of the whole organization, so it needs a role with access to all data."},
 	CodeSourceNotRestorable:     {http.StatusConflict, "This source is not retired any more. Reload to see its current state."},
 	CodeLastSSOConnection:       {http.StatusConflict, "This is the last connection. Without it, members could not get in. Turn off \"Require single sign-on\" first. Nothing changed."},
+	CodeSSOLocked:               {http.StatusConflict, "The platform administrator locked the sign-in connections of this organization. Nothing changed."},
 	CodeAssetGroupInUse:         {http.StatusConflict, "Scans use this asset group. Remove the group from those scans, or delete them, then delete the group."},
 	CodeScanProfileInUse:        {http.StatusConflict, "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile."},
 	CodeScanWorkflowInUse:       {http.StatusConflict, "Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow."},

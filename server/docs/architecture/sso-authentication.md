@@ -775,6 +775,22 @@ people acting at once cannot get past it. An organization that already has no
 working connection can still correct or remove what it has. Spec:
 [organization-connection-removal.md](../specs/organization-connection-removal.md).
 
+**Turning a connection off at once.** A platform administrator can stop one
+connection without an owner (`internal/app/signinlock`,
+`POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off`):
+a reason and a code entered for this act. In one transaction the connection goes
+off, the sessions it started end with their refresh tokens, and the organization is
+locked (`tenant_sso_locks`) unless the request says otherwise. It works for the last
+connection too. `sessions.idp_connection_id` says which connection started a session;
+a session of the organization's sign-on without one ends as well. A sign-in in
+progress opens no session: writing a session checks, under a lock shared with turning
+off, that its connection is on. While an organization is locked, adding, changing
+or turning on a connection, approving such a change, and turning the requirement on
+answer 409 `SSO_LOCKED` for everybody, until `POST .../sso/unlock`. Removing a
+connection and turning the requirement off still work. API keys and connected AI
+applications are not affected. Every active owner is told, with the reason. Spec:
+[organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md).
+
 **Verified-domain precondition** (research/232 D11): turning enforcement on
 (off → on, today from the platform console,
 `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement`) also needs at least one

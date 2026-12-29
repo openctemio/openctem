@@ -1,5 +1,7 @@
 /** SAML 2.0 SP configuration (RFC-009) — mirrors the API samlConfigView. */
 export interface SamlConfig {
+  /** The connection; read-only, absent before the first save. */
+  id?: string
   idp_entity_id: string
   idp_sso_url: string
   idp_certificate: string

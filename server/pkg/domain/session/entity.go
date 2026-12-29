@@ -32,6 +32,10 @@ type Session struct {
 	// sessions created before it was recorded. Only that organization treats
 	// the session as an SSO sign-in (see AuthMethodFor).
 	idpTenantID shared.ID
+	// idpConnectionID is the sign-in connection of idpTenantID that started this
+	// session: turning it off ends the session. Zero when none did, or when the
+	// session was created before it was recorded.
+	idpConnectionID shared.ID
 	// mfaEvidence: the identity provider proved a second factor for this
 	// sign-in (OIDC amr/acr, SAML AuthnContext). False when it did not say.
 	mfaEvidence bool
@@ -58,12 +62,13 @@ func (s *Session) OwnFactorAt() time.Time { return s.ownFactorAt }
 func (s *Session) SetOwnFactorAt(at time.Time) { s.ownFactorAt = at }
 
 // ContinueFederation makes s the continuation of from, the same sign-in at the
-// same identity provider: method, issuing organization, the provider's session
+// same identity provider: method, issuing organization and connection, the provider's session
 // for its logout, and its proof of a second factor. It is as old as from and
 // ends when from would.
 func (s *Session) ContinueFederation(from *Session) {
 	s.authMethod = from.authMethod
 	s.idpTenantID = from.idpTenantID
+	s.idpConnectionID = from.idpConnectionID
 	s.idpIssuer, s.idpSID, s.idpSub = from.idpIssuer, from.idpSID, from.idpSub
 	s.mfaEvidence = from.mfaEvidence
 	s.createdAt = from.createdAt
@@ -257,6 +262,13 @@ func (s *Session) SetIDPTenant(tenantID shared.ID) {
 // IDPTenantID returns the organization whose identity provider issued this
 // session, or the zero ID when no organization did.
 func (s *Session) IDPTenantID() shared.ID { return s.idpTenantID }
+
+// SetIDPConnection records the sign-in connection of the IDPTenant that started
+// this session, before it is persisted.
+func (s *Session) SetIDPConnection(connectionID shared.ID) { s.idpConnectionID = connectionID }
+
+// IDPConnectionID returns it; zero when unknown or when no connection did.
+func (s *Session) IDPConnectionID() shared.ID { return s.idpConnectionID }
 
 // FederatedFor reports whether this session is an SSO sign-in OF the given
 // organization: federated AND issued by that organization's own identity

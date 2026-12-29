@@ -292,6 +292,12 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/openapi.yaml":                                         platformauthz.ConsoleRead,
 	"GET /api/v1/admin/docs":                                                 platformauthz.ConsoleRead,
 
+	// Turning a sign-in connection off at once.
+	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               platformauthz.TenantsSSOWrite,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": platformauthz.TenantsSSOWrite,
+
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": platformauthz.TenantsSSOWrite,

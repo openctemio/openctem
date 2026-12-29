@@ -14,7 +14,7 @@ import (
 
 const sessionColumns = `id, user_id, access_token_hash, ip_address, user_agent,
 	device_fingerprint, expires_at, last_activity_at, status, auth_method,
-	idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at`
+	idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at, idp_connection_id`
 
 // SessionRepository implements session.Repository using PostgreSQL.
 type SessionRepository struct {
@@ -26,16 +26,32 @@ func NewSessionRepository(db *sql.DB) *SessionRepository {
 	return &SessionRepository{db: db}
 }
 
-// Create creates a new session.
+// Create creates a new session. A session that names the sign-in connection it
+// came through is written only while that connection is on, or refused with
+// session.ErrConnectionOff: turning the connection off at the same moment
+// either ends the session or prevents it.
 func (r *SessionRepository) Create(ctx context.Context, s *session.Session) error {
+	if s.IDPConnectionID().IsZero() {
+		return insertSession(ctx, r.db, s)
+	}
+	return (&DB{DB: r.db}).Transaction(ctx, func(tx *sql.Tx) error {
+		if err := holdConnectionOn(ctx, tx, s); err != nil {
+			return err
+		}
+		return insertSession(ctx, tx, s)
+	})
+}
+
+func insertSession(ctx context.Context, exec executor, s *session.Session) error {
 	query := `
 		INSERT INTO sessions (
 			id, user_id, access_token_hash, ip_address, user_agent,
 			device_fingerprint, expires_at, last_activity_at, status, auth_method,
-			idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`
+			idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at,
+			idp_connection_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := exec.ExecContext(ctx, query,
 		s.ID().String(),
 		s.UserID().String(),
 		s.AccessTokenHash(),
@@ -54,6 +70,7 @@ func (r *SessionRepository) Create(ctx context.Context, s *session.Session) erro
 		s.UpdatedAt(),
 		s.MFAEvidence(),
 		sql.NullTime{Time: s.OwnFactorAt(), Valid: !s.OwnFactorAt().IsZero()},
+		nullIDValue(s.IDPConnectionID()),
 	)
 	if err != nil {
 		return err
@@ -108,7 +125,8 @@ func (r *SessionRepository) GetActiveByUserID(ctx context.Context, userID shared
 	return sessions, nil
 }
 
-// Update updates an existing session.
+// Update updates an existing session. One that was ended meanwhile stays ended:
+// saving the activity of a copy read before that is ErrSessionNotFound.
 func (r *SessionRepository) Update(ctx context.Context, s *session.Session) error {
 	query := `
 		UPDATE sessions SET
@@ -120,7 +138,7 @@ func (r *SessionRepository) Update(ctx context.Context, s *session.Session) erro
 			last_activity_at = $7,
 			status = $8,
 			updated_at = $9
-		WHERE id = $1`
+		WHERE id = $1 AND (status = 'active' OR NOT $10::boolean)`
 
 	result, err := r.db.ExecContext(ctx, query,
 		s.ID().String(),
@@ -132,6 +150,7 @@ func (r *SessionRepository) Update(ctx context.Context, s *session.Session) erro
 		s.LastActivityAt(),
 		s.Status().String(),
 		s.UpdatedAt(),
+		s.Status() == session.StatusActive,
 	)
 	if err != nil {
 		return err
@@ -305,6 +324,7 @@ func (r *SessionRepository) scanSession(row *sql.Row) (*session.Session, error) 
 		&fields.updatedAt,
 		&fields.mfaEvidence,
 		&fields.ownFactorAt,
+		&fields.idpConnectionID,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -338,6 +358,7 @@ func (r *SessionRepository) scanSessionFromRows(rows *sql.Rows) (*session.Sessio
 		&fields.updatedAt,
 		&fields.mfaEvidence,
 		&fields.ownFactorAt,
+		&fields.idpConnectionID,
 	)
 	if err != nil {
 		return nil, err
@@ -368,6 +389,9 @@ func (r *SessionRepository) reconstructSession(f sessionScanFields) *session.Ses
 	if f.idpTenantID.Valid {
 		sess.SetIDPTenant(shared.IDFromUUID(f.idpTenantID.UUID))
 	}
+	if f.idpConnectionID.Valid {
+		sess.SetIDPConnection(shared.IDFromUUID(f.idpConnectionID.UUID))
+	}
 	sess.SetMFAEvidence(f.mfaEvidence)
 	sess.SetOwnFactorAt(f.ownFactorAt.Time)
 	return sess
@@ -393,6 +417,7 @@ type sessionScanFields struct {
 	updatedAt         time.Time
 	mfaEvidence       bool
 	ownFactorAt       sql.NullTime
+	idpConnectionID   uuid.NullUUID
 }
 
 // MarkStepUp records that userID re-authenticated at `at` inside sessionID

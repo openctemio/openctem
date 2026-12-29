@@ -29,6 +29,12 @@ const state = vi.hoisted(() => ({
   save: vi.fn(),
 }))
 
+vi.mock('@console/features/sso-lock/api/use-sign-in-lock', () => ({
+  useSignInLock: () => ({ data: { locked: false }, mutate: vi.fn() }),
+  useTurnOffPreview: () => ({ data: undefined }),
+  turnOffConnection: vi.fn(),
+  unlockSignIn: vi.fn(),
+}))
 vi.mock('@console/features/saml/api/use-saml-config', () => ({
   useSamlConfig: () => ({ data: state.saml, error: undefined, isLoading: false, mutate: vi.fn() }),
   useSpMetadata: () => ({ data: state.sp, isLoading: false, mutate: state.loadSp }),

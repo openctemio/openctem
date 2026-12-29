@@ -427,7 +427,7 @@ func (s *SAMLService) ACS(ctx context.Context, key, baseURL string, r *http.Requ
 			"connection", cfg.ID().String())
 	}
 	return s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
-		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion)},
+		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion), connection: cfg.ID()},
 		identity, legacySubject)
 }
 

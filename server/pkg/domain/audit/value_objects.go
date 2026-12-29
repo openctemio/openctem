@@ -645,6 +645,10 @@ const (
 	// ActionSSOOwnerSetupChanged: the platform administrator changed whether
 	// owners may set up their organization's sign-in.
 	ActionSSOOwnerSetupChanged Action = "sso.owner_setup_changed"
+	// A platform administrator turned a sign-in connection off at once, or let
+	// the owners change connections again.
+	ActionSSOConnectionTurnedOff Action = "sso.connection_turned_off"
+	ActionSSOUnlocked            Action = "sso.unlocked"
 	// Trusted organizations (RFC-058): recorded in both organizations' logs.
 	ActionSSOTrustRequested Action = "sso.trust_requested"
 	ActionSSOTrustAccepted  Action = "sso.trust_accepted"
@@ -1098,6 +1102,7 @@ func (a Action) IsValid() bool {
 		ActionSSOVerifiedDomainJITChanged, ActionSSOVerifiedDomainSignupPolicyChanged,
 		ActionMemberJoinedByDomain, ActionJoinRequestCreated, ActionJoinRequestApproved, ActionJoinRequestRejected,
 		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
 		ActionSCIMGroupMappingsUpdated,
 		ActionCapabilityCreated, ActionCapabilityUpdated, ActionCapabilityDeleted,
@@ -1317,6 +1322,7 @@ func (a Action) Category() string {
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOBreakGlassUsed,
 		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
 		ActionSCIMGroupMappingsUpdated:
 		return "sso"
@@ -1511,6 +1517,7 @@ func SeverityForAction(a Action) Severity {
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged,
 		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOUnlocked,
 		ActionSCIMGroupMappingsUpdated,
 		ActionUserSuspended, ActionUserDeactivated,
 		ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,

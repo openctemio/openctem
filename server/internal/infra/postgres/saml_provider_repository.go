@@ -109,10 +109,13 @@ func (r *SAMLProviderRepository) ReserveConnectionID(ctx context.Context, tenant
 
 // Upsert inserts or replaces the tenant's SAML config (one per tenant). It
 // refuses with identityprovider.ErrLastConnection to stop the last working
-// connection while the organization requires single sign-on.
+// connection while the organization requires single sign-on, and with
+// ssolock.ErrLocked while its sign-in is locked.
 func (r *SAMLProviderRepository) Upsert(ctx context.Context, p *samlprovider.SAMLProvider) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		return keepLastConnection(ctx, tx, p.TenantID().String(), func() error { return upsertSAMLProvider(ctx, tx, p) })
+		return keepLastConnection(ctx, tx, p.TenantID().String(), unlessLocked(ctx, tx, p.TenantID().String(), func() error {
+			return upsertSAMLProvider(ctx, tx, p)
+		}))
 	})
 }
 

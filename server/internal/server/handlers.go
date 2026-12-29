@@ -1373,6 +1373,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.OrganizationGate != nil {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
+	wireSignInLock(&handlers, repos, svc, deps.DB, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)

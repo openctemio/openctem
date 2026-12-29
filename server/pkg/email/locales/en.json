@@ -160,5 +160,10 @@
   "aiCheck.stands_still.first_500": "The first 500 findings are done. Look at them, then continue.",
   "aiCheck.stands_still.not_opened": "Nobody has opened this check for 3 days. It goes on when a person continues it.",
   "aiCheck.counts": "Findings with an answer: {0} of {1}",
-  "aiCheck.button": "Open the check"
+  "aiCheck.button": "Open the check",
+  "notice.ssoConnection.stopped": "The sign-in connection {0} was turned off.",
+  "notice.ssoConnection.stopped_locked": "The sign-in connection {0} was turned off. Nobody in the organization can add or turn on a connection until the platform administrator unlocks it.",
+  "notice.ssoConnection.unlocked": "Owners can change the sign-in connections again. Every connection that was turned off stays off until an owner turns it on.",
+  "notice.ssoConnection.reason": "Reason: {0}.",
+  "notice.ssoConnection.password": "You can still sign in with your email and password."
 }

@@ -1681,6 +1681,8 @@
   "settings.ssoApprovals.kind.idpCreate": "New identity provider",
   "settings.ssoApprovals.kind.idpUpdate": "Identity provider change",
   "settings.ssoApprovals.kind.samlConfig": "SAML configuration",
+  "settings.ssoApprovals.locked": "Locked by your platform administrator",
+  "settings.ssoApprovals.lockedWhat": "Since {at}. Nobody can add, change or turn on a sign-in connection until it is unlocked. Reason: {reason}",
   "settings.ssoApprovals.ownersOnly": "Owners only",
   "settings.ssoApprovals.ownersOnlyDescription": "SSO changes proposed by the platform administrator are approved or rejected by an owner of this organization.",
   "settings.ssoApprovals.payload": "Proposed configuration",

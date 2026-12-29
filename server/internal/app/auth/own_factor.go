@@ -85,6 +85,10 @@ func (s *AuthService) continueWithOwnFactor(ctx context.Context, u *userdom.User
 		next.ContinueFederation(from)
 		next.SetOwnFactorAt(time.Now().UTC())
 	})
+	if errors.Is(err, sessiondom.ErrConnectionOff) {
+		// Turned off meanwhile: the person signs in again.
+		return nil, ErrMFAChallengeInvalid
+	}
 	if err != nil {
 		return nil, err
 	}

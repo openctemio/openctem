@@ -1519,6 +1519,8 @@ and certificates are never logged — an IdP update records
 | `GET /api/v1/admin/tenants/{tenantId}/sso/{saml,identity-providers,verified-domains,enforcement}` | any admin |
 | `PUT/POST/PATCH/DELETE` on those SSO resources, and `PUT .../sso/enforcement` | **super_admin** + **step-up** (audited). SAML `PUT` and identity-provider `POST`/`PUT` on an organization **with an owner** only store a pending change (202) that an owner must approve; see below |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | any admin (what is waiting for the owner) |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/lock`, `GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | any admin (whether sign-in is locked; what turning a connection off would mean, in numbers) |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off`, `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | **super_admin** + **fresh step-up**, `reason` required. Takes effect without an owner; **critical** admin audit plus an entry with the reason in the organization's own log; every owner is told. 404 for another organization's connection. See "Turning a connection off at once" in `sso-authentication.md` |
 
 Verifying an SSO domain reads other organizations' rows for the same domain
 (`ListSSOClaims`): an SSO domain is claimed by one organization platform-wide

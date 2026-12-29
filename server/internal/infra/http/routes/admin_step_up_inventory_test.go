@@ -124,6 +124,10 @@ var adminWriteInventory = map[string]struct {
 	"PUT /api/v1/admin/tenants/{tenantId}/idle/policy":                       {stepUpRoute, "can put an organization in read-only mode"},
 	"POST /api/v1/admin/access-requests/{id}/reject":                         {routine, "refuses a request; nothing is created"},
 
+	// Turning a sign-in connection off at once.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               {stepUpRoute, "lets owners change sign-in connections again; fresh code, reason, critical audit"},
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": {stepUpRoute, "ends sessions and stops a sign-in connection; fresh code, reason, critical audit"},
+
 	// Platform settings and trust.
 	"PUT /api/v1/admin/settings/signup/":                                     {stepUpRoute, "sign-up mode"},
 	"PUT /api/v1/admin/settings/email/":                                      {stepUpRoute, "platform mail relay: receives password-reset mail (fresh)"},
@@ -332,6 +336,8 @@ func TestFactorRoutesDemandFreshStepUp(t *testing.T) {
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/users", "organization.owner_create"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/suspend", "organization.suspend"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/unsuspend", "organization.unsuspend"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/sso/unlock", "organization.sso_unlock"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/sso/connections/" + shared.NewID().String() + "/turn-off", "organization.sso_turn_off"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/purge", "organization.purge"},
 		// Account credentials: a reset link handed to the administrator, an
 		// email marked verified without the person, a second factor removed.

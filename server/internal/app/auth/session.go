@@ -204,6 +204,14 @@ func (s *SessionService) RevokeSession(ctx context.Context, userID, sessionID st
 	return nil
 }
 
+// SessionsRevoked stops the access tokens of sessions that were ended in the
+// database, now instead of when they expire.
+func (s *SessionService) SessionsRevoked(ctx context.Context, sessionIDs []string) {
+	for _, id := range sessionIDs {
+		markSessionRevoked(ctx, s.revocations, s.revocationTTL, id, s.logger.Error)
+	}
+}
+
 // SetSessionsRevokedHooks wires the hook list shared with AuthService.
 func (s *SessionService) SetSessionsRevokedHooks(h *SessionsRevokedHooks) { s.recovery = h }
 

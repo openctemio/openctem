@@ -135,6 +135,27 @@ func TestEmergencyOff_EndsItsSessionsOnly(t *testing.T) {
 	}
 }
 
+// Keeping a session alive with a copy read before it ended does not bring it back.
+func TestEmergencyOff_ActivityDoesNotReviveASession(t *testing.T) {
+	ctx := context.Background()
+	f := newConnectionFixture(t, "off-revive")
+	ip := f.addOIDC(t, connectionTestDirectory)
+	id := f.open(t, f.federated(t, f.owner, ip.ID()))
+	sessions := NewSessionRepository(f.db)
+	stale, err := sessions.GetByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.turnOff(t, ip.ID(), false)
+	stale.UpdateActivity()
+	if err := sessions.Update(ctx, stale); !errors.Is(err, session.ErrSessionNotFound) {
+		t.Errorf("%v, want ErrSessionNotFound", err)
+	}
+	if n := f.alive(t, id); n != 0 {
+		t.Errorf("%d still work", n)
+	}
+}
+
 // The last connection, SAML, while single sign-on is required: the rule that
 // keeps the last one does not hold up the platform administrator.
 func TestEmergencyOff_LastConnectionWhileRequired(t *testing.T) {

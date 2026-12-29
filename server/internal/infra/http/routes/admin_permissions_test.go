@@ -188,6 +188,10 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/version-check/enabled":                                    admin.AdminRoleSuperAdmin,
+
+	// Turning a sign-in connection off at once.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": admin.AdminRoleSuperAdmin,
 }
 
 type fixedPlatformRoles []platformauthz.RoleKey

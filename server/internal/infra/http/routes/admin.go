@@ -692,6 +692,17 @@ func registerAdminRoutes(
 				r.POST("/{tenantId}/purge", h.AdminSuspension.PurgeOrganization, freshStepUp("organization.purge"), scope)
 			}
 
+			// Turn a sign-in connection off at once and keep it off
+			// (docs/specs/organization-sign-in-emergency-off.md): no owner
+			// approves, a code entered for this act, a reason; the service writes
+			// both audit logs.
+			if h.AdminSignInLock != nil {
+				r.GET("/{tenantId}/sso/lock", h.AdminSignInLock.GetLock, read...)
+				r.POST("/{tenantId}/sso/unlock", h.AdminSignInLock.Unlock, freshStepUp("organization.sso_unlock"), scope)
+				r.GET("/{tenantId}/sso/connections/{connection_id}/turn-off", h.AdminSignInLock.PreviewTurnOff, read...)
+				r.POST("/{tenantId}/sso/connections/{connection_id}/turn-off", h.AdminSignInLock.TurnOff, freshStepUp("organization.sso_turn_off"), scope)
+			}
+
 			r.GET("/{tenantId}/sso/enforcement", h.AdminOrganization.GetSSOEnforcement)
 			r.PUT("/{tenantId}/sso/enforcement", h.AdminOrganization.SetSSOEnforcement,
 				with([]Middleware{ssoStepUp}, audit("organization.sso_enforcement"))...)

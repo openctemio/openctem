@@ -398,3 +398,9 @@ R3 POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}
 R3 GET /api/v2/sensor/content/packs/{digest}/files/{sha256}
 R3 PUT /api/v2/sensor/feed-relay-rounds/{round_id}/files/{name}
+R3 GET /api/v1/admin/tenants/{tenantId}/sso/lock
+R3 POST /api/v1/admin/tenants/{tenantId}/sso/unlock
+R3 GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
+R3 POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
+R8 GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off
+R8 POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off

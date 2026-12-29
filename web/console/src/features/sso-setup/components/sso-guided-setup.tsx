@@ -59,6 +59,7 @@ import {
   type SSOMethod,
 } from '../lib/sso-setup'
 import { useStepStateLabel } from './step-state-label'
+import { SignInLockNotice } from '@console/features/sso-lock/components/sign-in-lock-notice'
 
 interface SSOGuidedSetupProps {
   org: AdminOrganization
@@ -126,6 +127,12 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
           )}
         </p>
       )}
+      <SignInLockNotice
+        tenantId={org.id}
+        organization={org.name}
+        canManage={canManage}
+        onChanged={onChanged}
+      />
       <PendingSSOChangesNotice tenantId={org.id} appUrl={appUrl || sp?.base_url} />
       <Card>
         <CardHeader>
@@ -172,6 +179,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
               {isSamlMethod(method) ? (
                 <SamlConfigForm
                   tenantId={org.id}
+                  organization={org.name}
                   tenantSlug={org.slug}
                   vendor={method}
                   canManage={canManage}
@@ -182,6 +190,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
               ) : (
                 <OidcStep
                   tenantId={org.id}
+                  organization={org.name}
                   canManage={canManage}
                   ownerCount={org.owner_count}
                   onChanged={onChanged}
@@ -275,7 +284,12 @@ function OidcStep({
             'An owner of the organization approves the change before it takes effect.'
           )}
       </p>
-      <IdentityProvidersPanel tenantId={tenantId} canManage={canManage} onChanged={onChanged} />
+      <IdentityProvidersPanel
+        tenantId={tenantId}
+        organization={organization}
+        canManage={canManage}
+        onChanged={onChanged}
+      />
     </GuidedStep>
   )
 }

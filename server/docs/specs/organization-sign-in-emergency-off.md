@@ -99,7 +99,7 @@ what it does to people, and nobody in the organization can undo it while it is l
 
 ## Interface
 
-- `GET /api/v1/admin/tenants/{id}/sso/connections/{connectionId}/turn-off`: the numbers, with
+- `GET /api/v1/admin/tenants/{id}/sso/connections/{connection_id}/turn-off`: the numbers, with
   `?stop_requiring=true` for R8.
 - `POST` on the same address: `reason`, `locked` (missing means true), `stop_requiring`.
 - `POST /api/v1/admin/tenants/{id}/sso/unlock`: `reason`.

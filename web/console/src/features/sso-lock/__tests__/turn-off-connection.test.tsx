@@ -98,7 +98,9 @@ describe('Turn off a sign-in connection', () => {
     state.preview.mockImplementation((_t: string, _c: string, stop: boolean) => ({
       data: answer({
         required: true,
-        numbers: numbers(stop ? { may_lose_access: 1 } : { may_lose_access: 42, owners_still_in: 0 }),
+        numbers: numbers(
+          stop ? { may_lose_access: 1 } : { may_lose_access: 42, owners_still_in: 0 }
+        ),
       }),
     }))
     const { user, dialog } = await openDialog()
@@ -131,7 +133,10 @@ describe('Turn off a sign-in connection', () => {
     const { user } = await openDialog()
     await submit(user)
     await waitFor(() =>
-      expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('still required'), expect.anything())
+      expect(toast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('still required'),
+        expect.anything()
+      )
     )
   })
 })

@@ -95,7 +95,7 @@ func TestConnectionUsage_OwnOrganizationOnly(t *testing.T) {
 	both := other.member(t, memberWays{directory: true, viaSAML: true})
 	f.join(t, both, memberWays{})
 
-	want := identityprovider.ConnectionUsage{Members: 10, CanSignIn: 6, MayLoseAccess: 4, OwnersStillIn: 1}
+	want := identityprovider.ConnectionUsage{Members: 10, CanSignIn: 6, MayLoseAccess: 4, OwnersStillIn: 1, Owners: 3}
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("Google sign-in off: %+v, want %+v", got, want)
 	}
@@ -124,9 +124,15 @@ func TestConnectionUsage_WhenRequired(t *testing.T) {
 	f.member(t, memberWays{directory: true, password: true, twoFactor: true})
 	f.member(t, memberWays{role: "owner", directory: true, password: true})
 	f.member(t, memberWays{role: "owner", directory: true, password: true, twoFactor: true})
-	want := identityprovider.ConnectionUsage{Members: 5, CanSignIn: 3, MayLoseAccess: 2, OwnersStillIn: 1}
+	want := identityprovider.ConnectionUsage{Members: 5, CanSignIn: 3, MayLoseAccess: 2, OwnersStillIn: 1, Owners: 3, Required: true}
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("%+v, want %+v", got, want)
+	}
+	// As if it were not required, a member's password and an owner's are a way in.
+	free := want
+	free.MayLoseAccess, free.OwnersStillIn = 0, 2
+	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID(), AsIfNotRequired: true}); got != free {
+		t.Errorf("as if not required: %+v, want %+v", got, free)
 	}
 	// Another connection that is turned off is no other way.
 	f.addSAML(t)
@@ -160,7 +166,7 @@ func TestConnectionUsage_TenThousandMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("10,000 members counted in %s", time.Since(start))
-	if want := (identityprovider.ConnectionUsage{Members: 10002, CanSignIn: 10000, MayLoseAccess: 5000}); got != want {
+	if want := (identityprovider.ConnectionUsage{Members: 10002, CanSignIn: 10000, MayLoseAccess: 5000, Owners: 1}); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 }

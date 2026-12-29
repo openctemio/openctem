@@ -35,8 +35,14 @@ const ipSelectFields = `
 	created_at, updated_at, created_by, client_secret_expires_on
 `
 
+// Create saves a new connection. It refuses with ssolock.ErrLocked while the
+// organization's sign-in is locked, as Update does.
 func (r *IdentityProviderRepository) Create(ctx context.Context, ip *identityprovider.IdentityProvider) error {
-	return createIdentityProvider(ctx, r.db, ip)
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		return keepLastConnection(ctx, tx, ip.TenantID(), unlessLocked(ctx, tx, ip.TenantID(), func() error {
+			return createIdentityProvider(ctx, tx, ip)
+		}))
+	})
 }
 
 // createIdentityProvider is Create on any executor (see upsertSAMLProvider).
@@ -87,7 +93,9 @@ func (r *IdentityProviderRepository) GetByTenantAndProvider(ctx context.Context,
 // connection while the organization requires single sign-on.
 func (r *IdentityProviderRepository) Update(ctx context.Context, ip *identityprovider.IdentityProvider) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		return keepLastConnection(ctx, tx, ip.TenantID(), func() error { return updateIdentityProvider(ctx, tx, ip) })
+		return keepLastConnection(ctx, tx, ip.TenantID(), unlessLocked(ctx, tx, ip.TenantID(), func() error {
+			return updateIdentityProvider(ctx, tx, ip)
+		}))
 	})
 }
 

@@ -44,7 +44,7 @@ beforeEach(() => {
 describe("a provider that waits for an owner's approval", () => {
   it('says so, never "Not set up"', () => {
     state.pending = [change({})]
-    render(<IdentityProvidersPanel tenantId="o1" canManage />)
+    render(<IdentityProvidersPanel tenantId="o1" organization="Example Corp" canManage />)
     expect(row(/^Microsoft Entra ID/)).toHaveTextContent(WAITING)
     expect(row(/^Microsoft Entra ID/)).not.toHaveTextContent('Not set up')
     expect(row(/^Okta/)).toHaveTextContent('Not set up')
@@ -56,7 +56,7 @@ describe("a provider that waits for an owner's approval", () => {
       { id: 'p1', provider: 'okta', is_active: true, display_name: 'x', client_id: 'y' },
     ]
     state.pending = [change({ kind: 'idp_update', payload: { target_provider: 'okta' } })]
-    render(<IdentityProvidersPanel tenantId="o1" canManage />)
+    render(<IdentityProvidersPanel tenantId="o1" organization="Example Corp" canManage />)
     expect(row(/^Okta/)).toHaveTextContent('Active')
     expect(row(/^Okta/)).toHaveTextContent(WAITING)
   })
@@ -65,7 +65,7 @@ describe("a provider that waits for an owner's approval", () => {
     'a change %s does not wait',
     (status) => {
       state.pending = [change({ status })]
-      render(<IdentityProvidersPanel tenantId="o1" canManage />)
+      render(<IdentityProvidersPanel tenantId="o1" organization="Example Corp" canManage />)
       expect(row(/^Microsoft Entra ID/)).toHaveTextContent('Not set up')
     }
   )

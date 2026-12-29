@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -314,6 +315,8 @@ func (h *SAMLHandler) Metadata(w http.ResponseWriter, r *http.Request) {
 
 // samlConfigView is the admin read/write shape (the IdP certificate is public).
 type samlConfigView struct {
+	// ID is the connection (read-only).
+	ID             string   `json:"id"`
 	IDPEntityID    string   `json:"idp_entity_id"`
 	IDPSSOURL      string   `json:"idp_sso_url"`
 	IDPCertificate string   `json:"idp_certificate"`
@@ -332,6 +335,7 @@ type samlConfigView struct {
 
 func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
 	v := samlConfigView{
+		ID:             p.ID().String(),
 		IDPEntityID:    p.IDPEntityID(),
 		IDPSSOURL:      p.IDPSSOURL(),
 		IDPCertificate: p.IDPCertificate(),
@@ -460,6 +464,10 @@ func (h *SAMLHandler) writeSetError(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, identityprovider.ErrLastConnection) {
 		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+		return
+	}
+	if errors.Is(err, ssolock.ErrLocked) {
+		apierror.FromCode(apierror.CodeSSOLocked).WriteJSON(w)
 		return
 	}
 	if errors.Is(err, shared.ErrValidation) {

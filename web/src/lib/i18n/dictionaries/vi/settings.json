@@ -1681,6 +1681,8 @@
   "settings.ssoApprovals.kind.idpCreate": "Nhà cung cấp danh tính mới",
   "settings.ssoApprovals.kind.idpUpdate": "Thay đổi nhà cung cấp danh tính",
   "settings.ssoApprovals.kind.samlConfig": "Cấu hình SAML",
+  "settings.ssoApprovals.locked": "Quản trị viên nền tảng đang khóa",
+  "settings.ssoApprovals.lockedWhat": "Từ {at}. Không ai thêm, đổi hay bật được kết nối đăng nhập cho tới khi được mở khóa. Lý do: {reason}",
   "settings.ssoApprovals.ownersOnly": "Chỉ dành cho chủ sở hữu",
   "settings.ssoApprovals.ownersOnlyDescription": "Các thay đổi SSO do quản trị viên nền tảng đề xuất do chủ sở hữu của tổ chức này phê duyệt hoặc từ chối.",
   "settings.ssoApprovals.payload": "Cấu hình được đề xuất",

@@ -68,6 +68,7 @@ import {
   vendorUploadsMetadata,
 } from '@console/features/sso-setup/components/saml-vendor-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
+import { TurnOffConnectionAction } from '@console/features/sso-lock/components/turn-off-connection'
 import { useStepStateLabel } from '@console/features/sso-setup/components/step-state-label'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -77,6 +78,8 @@ export const SSO_WRITE = 'platform.tenants.sso.write'
 interface SamlConfigFormProps {
   /** Organization being configured. */
   tenantId: string
+  /** The organization's name. */
+  organization: string
   /** Organization slug: the removal confirmation asks for it. */
   tenantSlug: string
   /** The identity provider: picks the instructions of steps 1 and 2. */
@@ -110,6 +113,7 @@ function hostOf(address: string): string {
  */
 export function SamlConfigForm({
   tenantId,
+  organization,
   tenantSlug,
   vendor,
   canManage,
@@ -862,6 +866,18 @@ export function SamlConfigForm({
                   >
                     {t('admin.ssoSetup.enable.turnOff', 'Turn off')}
                   </Button>
+                  {data?.id && (
+                    <TurnOffConnectionAction
+                      tenantId={tenantId}
+                      organization={organization}
+                      connectionId={data.id}
+                      label="SAML"
+                      onDone={() => {
+                        void mutate()
+                        onChanged?.()
+                      }}
+                    />
+                  )}
                 </>
               ) : tested ? (
                 <Button onClick={() => void handleSave(true)} disabled={isSaving}>

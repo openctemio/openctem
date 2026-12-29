@@ -28,6 +28,7 @@ import { EntraDirectoryField } from './entra-directory-field'
 import { OidcSignInTest } from './oidc-sign-in-test'
 import { ProviderSetupGuide } from './provider-setup-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
+import { TurnOffConnectionAction } from '@console/features/sso-lock/components/turn-off-connection'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { pendingProviders } from '@console/features/sso-setup/lib/sso-setup'
@@ -57,6 +58,8 @@ function parseDomains(text: string): string[] {
 interface IdentityProvidersPanelProps {
   /** Organization being configured. */
   tenantId: string
+  /** The organization's name. */
+  organization: string
   /** False for a read-only administrator: saved values are shown as text. */
   canManage: boolean
   /** Called after a provider is saved or removed. */
@@ -70,6 +73,7 @@ interface IdentityProvidersPanelProps {
  */
 export function IdentityProvidersPanel({
   tenantId,
+  organization,
   canManage,
   onChanged,
 }: IdentityProvidersPanelProps) {
@@ -570,7 +574,7 @@ export function IdentityProvidersPanel({
                     )}
 
                     {canManage && (
-                      <div className="flex items-center justify-between pt-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                         {isConfigured ? (
                           <Button
                             variant="ghost"
@@ -583,6 +587,18 @@ export function IdentityProvidersPanel({
                           </Button>
                         ) : (
                           <div />
+                        )}
+                        {isConfigured && existing.is_active && (
+                          <TurnOffConnectionAction
+                            tenantId={tenantId}
+                            organization={organization}
+                            connectionId={existing.id}
+                            label={getProviderLabel(existing.provider)}
+                            onDone={() => {
+                              void mutateIdPs()
+                              onChanged?.()
+                            }}
+                          />
                         )}
                         <Button
                           size="sm"
