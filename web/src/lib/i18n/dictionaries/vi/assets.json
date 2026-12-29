@@ -18,6 +18,8 @@
   "assets.attention.back": "Cần chú ý",
   "assets.attention.empty": "Không có gì cần xử lý ở đây",
   "assets.attention.emptyHint": "Mọi tài sản bạn thấy đều đã đủ mục này.",
+  "assets.attention.noAssets": "Chưa có tài sản để kiểm tra",
+  "assets.attention.noAssetsHint": "Khi có tài sản, những tài sản cần bạn xử lý sẽ hiện ở đây.",
   "assets.attention.openInInventory": "Mở trong kho tài sản",
   "assets.attention.reasons": "Lý do",
   "assets.attention.summary": "{count, plural, other {# lý do cần xử lý}}",

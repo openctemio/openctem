@@ -209,8 +209,8 @@ internal/infra/postgres/finding_issue_link_repository.go:FindingIssueLinkReposit
 internal/infra/postgres/finding_issue_link_repository.go:FindingIssueLinkRepository.Unlink	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:carryAliasSightingSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:confirmVersionMatches	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_issue_link_repository.go:linkKeyHoldersSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:linkableSelect	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_issue_link_repository.go:loadHolders	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:makeIssueLink	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_kept_open.go:FindingRepository.KeptOpen	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_kept_open.go:closedDespiteKeptOpenSQL	a check of past closings: asset scope does not change what a rule closed
@@ -343,7 +343,7 @@ internal/infra/postgres/program_confidentiality.go:DataScopeRepository.FindingID
 internal/infra/postgres/program_delivery.go:subjectAssetsSQL	decides who may be told about a named finding, not which findings exist
 internal/infra/postgres/provider_address_move_repository.go:findingStatusDigest	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/provider_address_move_repository.go:loadNamesAndLinks	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.AcceptSuggestion	moves or checks findings somebody already picked
+internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.acceptSuggestionOnce	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_accept_repository.go:RemediationSuggestionRepository.OwnsFindingAssets	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_accept_repository.go:unavailableFindingsInTx	moves or checks findings somebody already picked
 internal/infra/postgres/remediation_campaign_repository.go:RemediationCampaignRepository.HasTaskOutsideScope	pending: work queues, scores and asset counts
@@ -385,6 +385,7 @@ internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.Close
 internal/infra/postgres/scope_effects_repository.go:noteKeptOpenOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:scopeInUseSQL	the scope effects and previews themselves
+internal/infra/postgres/scoring_repository.go:ScoringRepository.AnyRanked	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.Claim	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.ClaimDrainedSummaries	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueIntelChanges	keeps records: matches or changes findings by key, shows and counts none

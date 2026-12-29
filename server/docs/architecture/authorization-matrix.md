@@ -3063,7 +3063,9 @@ gate reads the role a person holds, never the permission check they pass.
 - The gate is `requireAI(aiaccess.Use)` beside the permission checks of every route
   that makes the AI work, and at the end of the chain of `/api/v1/mcp`. It fails
   closed: an unreadable list is a 500, no role is `403 AI_ACCESS_REQUIRED`. An API key
-  and a connected application count by the person they belong to.
+  and a connected application count by the person they belong to, the key of a
+  service account by the person accountable for it (`service_owner_id`), as long as
+  they are an active member with an AI role; that adds no permission and no data.
   `TestAIAccess_EveryRouteIsDecided` fails when a new route under the AI's paths is
   not decided. The assistant asks again while an answer is written.
 - Work in the background asks before each run: `aitriage.RequesterRights.UsesAI`,

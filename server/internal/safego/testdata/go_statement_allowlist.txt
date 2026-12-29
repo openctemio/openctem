@@ -34,7 +34,6 @@ internal/app/security_validator.go:NewSecurityValidator 1 background capability 
 internal/app/security_validator.go:SecurityValidator.getCapabilities 1 background capability refresh; a later change uses safego.Go
 internal/app/template/validator.go:isRegexSafe 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
 internal/infra/controller/controller.go:Manager.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
-internal/infra/controller/controller.go:Manager.holdLease 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/infra/controller/ingest_worker.go:IngestWorkerController.Reconcile 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/infra/controller/ingest_worker.go:IngestWorkerController.processOne 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
 internal/infra/fetchers/git_snapshot.go:cloneSized 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error

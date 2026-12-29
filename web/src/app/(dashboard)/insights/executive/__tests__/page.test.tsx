@@ -73,6 +73,29 @@ describe('ExecutiveSummaryPage', () => {
     expect(screen.getByText('Of 5 marked as crown jewels')).toBeInTheDocument()
   })
 
+  it('says not measured, never 0, when nothing was scanned or assigned', () => {
+    summary = {
+      ...idle,
+      data: { ...baseSummary, risk_score_current: null, risk_score_change: null },
+    }
+    process = {
+      ...idle,
+      data: {
+        approval_avg_hours: null,
+        approval_count: 0,
+        stale_assets: 0,
+        stale_assets_pct: null,
+        findings_without_owner: 0,
+        avg_time_to_assign_hours: null,
+      },
+    }
+    render(<ExecutiveSummaryPage />)
+    expect(screen.getByText('No asset was scanned yet')).toBeInTheDocument()
+    expect(screen.getByText('No assets you can see yet')).toBeInTheDocument()
+    expect(screen.getByText('No finding was assigned yet')).toBeInTheDocument()
+    expect(screen.queryByText(/0\.0|0m|0% of/)).toBeNull()
+  })
+
   it('labels the fixed-window sections', () => {
     process = {
       ...idle,
