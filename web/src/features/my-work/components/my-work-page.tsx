@@ -82,8 +82,7 @@ export function MyWorkPage() {
   const canSeeTasks = hasPermission(Permission.RemediationRead)
   // A checklist row is work to record: it needs both permissions.
   const canRecordChecklists =
-    hasPermission(Permission.PentestCampaignsRead) &&
-    hasPermission(Permission.PentestFindingsWrite)
+    hasPermission(Permission.PentestCampaignsRead) && hasPermission(Permission.PentestFindingsWrite)
   const canTriage = hasPermission(Permission.FindingsStatus)
   const canSeeApprovalRules = hasPermission(Permission.SettingsRead)
 

@@ -1176,6 +1176,7 @@
 /api/v1/me/dashboards/{id}/share POST none: account
 /api/v1/me/event-types GET none: account
 /api/v1/me/groups GET none: account
+/api/v1/me/inbox/checklists GET none: page
 /api/v1/me/inbox/summary GET none: page
 /api/v1/me/memberships/{id}/leave POST none: account
 /api/v1/me/modules GET none: account
