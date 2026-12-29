@@ -29,6 +29,11 @@ func TestDescribeInstallation(t *testing.T) {
 		"http://localhost:3000":          {Address: "http://localhost:3000", Internal: true, SignIn: true},
 		"http://ctem.example.internal":   {Address: "http://ctem.example.internal", Internal: true},
 		"https://u:p@ctem.example.com/a": {Address: "https://ctem.example.com"},
+		// Only the origin leaves: no user info, path or query, and no IPv6 zone,
+		// which names a network interface of the server.
+		"http://u:p@ctem.example.internal/a?b=c": {Address: "http://ctem.example.internal", Internal: true},
+		"https://[fe80::1%25eth0]:8443":          {Address: "https://[fe80::1]:8443", Internal: true},
+		"http://[fe80::1%25eth0]":                {Address: "http://[fe80::1]", Internal: true},
 	} {
 		if got := DescribeInstallation(in); got != want {
 			t.Errorf("DescribeInstallation(%q) = %+v, want %+v", in, got, want)
