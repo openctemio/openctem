@@ -177,10 +177,10 @@ func (r *CTEMCycleRepository) Activate(
 			id.String(), tenantID.String())
 	}
 	if err != nil {
-		return c, 0, fmt.Errorf("%w: %w", ctemcycle.ErrScopeSnapshot, err)
+		return c, 0, errors.Join(ctemcycle.ErrScopeSnapshot, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return c, 0, fmt.Errorf("%w: commit: %w", ctemcycle.ErrScopeSnapshot, err)
+		return c, 0, errors.Join(ctemcycle.ErrScopeSnapshot, err)
 	}
 	n, _ := result.RowsAffected()
 	return c, n, nil

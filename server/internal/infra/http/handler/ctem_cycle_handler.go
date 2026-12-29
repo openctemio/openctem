@@ -678,7 +678,7 @@ func notInStatus(msg string) func(http.ResponseWriter) {
 // the needed status) is the 400 msg, anything else goes through the shared
 // error mapping.
 func (h *CTEMCycleHandler) writeStatusErr(w http.ResponseWriter, err error, msg string) {
-	if errors.Is(err, shared.ErrNotFound) {
+	if errors.Is(err, shared.ErrNotFound) { //errmap:ok a state change has always answered a missing cycle with this 400 sentence
 		apierror.BadRequest(msg).WriteJSON(w)
 		return
 	}
