@@ -2679,8 +2679,13 @@ func (s *SSOService) ListProviders(ctx context.Context, tenantID string) ([]*ide
 
 // ClientSecretUnreadable reports whether the stored client secret cannot be
 // decrypted: nobody can sign in through the provider until it is entered again.
+// It is false when no secret is stored.
 func (s *SSOService) ClientSecretUnreadable(ip *identityproviderdom.IdentityProvider) bool {
-	_, err := s.encryptor.DecryptString(ip.ClientSecretEncrypted())
+	stored := ip.ClientSecretEncrypted()
+	if stored == "" {
+		return false
+	}
+	_, err := s.encryptor.DecryptString(stored)
 	return err != nil
 }
 
