@@ -72,6 +72,12 @@ export function claudeCodeSettings(url: string, oauth: { callbackPort?: number }
   return `'${JSON.stringify({ type: 'http', url, oauth: { ...oauth, scopes: ASKED_SCOPES.join(' ') } })}'`
 }
 
+/**
+ * Where OpenCode waits for the end of the sign-in. It signs in only with an id
+ * that the organization registered with this address.
+ */
+export const OPENCODE_RETURN_ADDRESS = 'http://127.0.0.1:19876/mcp/oauth/callback'
+
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
 /** The code of every application for the MCP endpoint at url. */
@@ -135,7 +141,10 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
       removeConnection: 'gemini mcp remove --scope user openctem',
     },
     opencode: {
-      connect: lines(`opencode mcp add openctem --url ${url}`, 'opencode mcp auth openctem'),
+      config: json({
+        mcp: { openctem: { type: 'remote', url, oauth: { clientId: 'CLIENT_ID' } } },
+      }),
+      connect: 'opencode mcp auth openctem',
       skills: COPY_SKILLS,
       removeConnection: 'opencode mcp logout openctem',
     },

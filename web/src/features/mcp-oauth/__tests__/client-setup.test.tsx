@@ -9,6 +9,7 @@ import {
   APPLICATION_IDS,
   APPLICATION_NAMES,
   buildSetup,
+  OPENCODE_RETURN_ADDRESS,
   SKILL_NAMES,
   TRIED_VERSIONS,
   type ApplicationId,
@@ -120,6 +121,36 @@ describe('Claude Code asks for reading and everyday work', () => {
     expect(
       screen.getByText(/it shows what the application may do, and you allow it or not/)
     ).toBeInTheDocument()
+  })
+})
+
+describe('OpenCode signs in with an id that an administrator registered', () => {
+  it('puts the id into its settings before it signs in', () => {
+    const { config, connect } = buildSetup(URL_HERE).opencode
+    expect(JSON.parse(config!)).toEqual({
+      mcp: { openctem: { type: 'remote', url: URL_HERE, oauth: { clientId: 'CLIENT_ID' } } },
+    })
+    // "mcp add" writes an entry without the id, and its sign-in is refused.
+    expect(connect).toBe('opencode mcp auth openctem')
+  })
+
+  it('says who registers it, with which address, and that it only reads', async () => {
+    show()
+    await pick('OpenCode')
+    expect(screen.getByText(/ask an administrator to register OpenCode/)).toBeInTheDocument()
+    expect(screen.getByText(OPENCODE_RETURN_ADDRESS)).toBeInTheDocument()
+    expect(screen.getByText(/OpenCode can only read/)).toBeInTheDocument()
+    expect(screen.getByText(/with version 1\.19\.6, with the sign-in/)).toBeInTheDocument()
+    const [settings, command] = ['"clientId"', 'opencode mcp auth'].map((s) =>
+      screen.getByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(s))
+    )
+    expect(
+      settings.compareDocumentPosition(command) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('gives the same address in the README', () => {
+    expect(section('OpenCode')).toContain(OPENCODE_RETURN_ADDRESS)
   })
 })
 
