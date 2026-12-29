@@ -789,14 +789,33 @@ func (h *CompensatingControlHandler) LinkFindings(w http.ResponseWriter, r *http
 		apierror.BadRequest("finding_ids must be UUIDs").WriteJSON(w)
 		return
 	}
+	// One id that is no finding of the organization refuses the whole request,
+	// in the same words as one the caller may not open.
+	var unknown bool
+	if err := h.db.QueryRowContext(r.Context(),
+		`SELECT EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS asked(id)
+		   WHERE NOT EXISTS (SELECT 1 FROM findings f WHERE f.id = asked.id AND f.tenant_id = $2))`,
+		pq.Array(idStrings(findingIDs)), tenantID,
+	).Scan(&unknown); err != nil {
+		h.logger.Error("compensating control find findings", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
+	}
+	if unknown {
+		apierror.NotFound("finding not found").WriteJSON(w)
+		return
+	}
 	if h.dataScope != nil {
 		tid, _ := shared.IDFromString(tenantID)
 		scope, err := h.dataScope.Resolve(r.Context(), tid)
 		if err == nil {
-			var admit func(shared.ID) bool
+			var admit, opens func(shared.ID) bool
 			if admit, err = h.dataScope.FilterFindings(r.Context(), scope, findingIDs); err == nil {
+				opens, err = h.dataScope.FilterFindingCampaigns(r.Context(), tid, findingIDs)
+			}
+			if err == nil {
 				for _, f := range findingIDs {
-					if !admit(f) {
+					if !admit(f) || !opens(f) {
 						apierror.NotFound("finding not found").WriteJSON(w)
 						return
 					}
