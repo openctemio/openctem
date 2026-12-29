@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/group"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -107,6 +108,37 @@ func (r *GroupRoleBindingRepository) BindRole(ctx context.Context, tenantID, gro
 	default:
 		return fmt.Errorf("bind role: %w", err)
 	}
+}
+
+// CreateGroupWithContents writes a new team, its managed roles with their
+// bindings, and its first members in one transaction.
+func (r *GroupRoleBindingRepository) CreateGroupWithContents(ctx context.Context, g *group.Group, members []*group.Member, roles []*role.Role, createdBy *shared.ID) error {
+	var by sql.NullString
+	if createdBy != nil {
+		by = sql.NullString{String: createdBy.String(), Valid: true}
+	}
+	roleRepo := &RoleRepository{db: r.db}
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := insertGroup(ctx, tx, g); err != nil {
+			return err
+		}
+		for _, ro := range roles {
+			if err := roleRepo.insertRole(ctx, tx, ro); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO group_role_bindings (tenant_id, group_id, role_id, created_by) VALUES ($1, $2, $3, $4)`,
+				g.TenantID().String(), g.ID().String(), ro.ID().String(), by); err != nil {
+				return fmt.Errorf("bind role: %w", err)
+			}
+		}
+		for _, m := range members {
+			if err := insertGroupMember(ctx, tx, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // UnbindRole removes a binding.

@@ -81,6 +81,17 @@ describe('RouteGuard', () => {
     expect(banner).toHaveTextContent(/export/)
   })
 
+  it('opens Who can use AI with AI triage off, and not without the right', () => {
+    state.pathname = '/settings/ai/access'
+    state.permissions = new Set(['team:update'])
+    const { unmount } = render(<RouteGuard>page</RouteGuard>)
+    expect(screen.getByText('page')).toBeInTheDocument()
+    unmount()
+    state.permissions = new Set(['settings:read'])
+    render(<RouteGuard>page</RouteGuard>)
+    expect(screen.queryByText('page')).toBeNull()
+  })
+
   it('shows no banner on a module that is not in grace', () => {
     state.permissions = new Set(['sensors:read'])
     state.moduleIds = ['sensors']

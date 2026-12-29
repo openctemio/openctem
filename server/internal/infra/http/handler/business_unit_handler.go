@@ -40,6 +40,14 @@ func (h *BusinessUnitHandler) List(w http.ResponseWriter, r *http.Request) {
 	if q := r.URL.Query().Get("search"); q != "" {
 		filter.Search = &q
 	}
+	switch v := r.URL.Query().Get("figures"); v {
+	case "":
+	case unitFiguresNone:
+		filter.NamesOnly = true
+	default:
+		apierror.BadRequest("figures must be none or absent").WriteJSON(w)
+		return
+	}
 
 	result, err := h.service.List(r.Context(), tenantID, filter, page)
 	if err != nil {
@@ -210,19 +218,24 @@ type CreateBURequest struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// unitFiguresNone is the "figures" parameter of a list without any figure.
+const unitFiguresNone = "none"
+
 type BUResponse struct {
-	ID                   string    `json:"id"`
-	Name                 string    `json:"name"`
-	Description          string    `json:"description"`
-	OwnerName            string    `json:"owner_name,omitempty"`
-	OwnerEmail           string    `json:"owner_email,omitempty"`
-	Criticality          string    `json:"criticality"`
-	RiskTolerance        string    `json:"risk_tolerance"`
-	ParentID             *string   `json:"parent_id"`
-	AssetCount           int       `json:"asset_count"`
-	FindingCount         int       `json:"finding_count"`
-	AvgRiskScore         float64   `json:"avg_risk_score"`
-	CriticalFindingCount int       `json:"critical_finding_count"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Description   string  `json:"description"`
+	OwnerName     string  `json:"owner_name,omitempty"`
+	OwnerEmail    string  `json:"owner_email,omitempty"`
+	Criticality   string  `json:"criticality"`
+	RiskTolerance string  `json:"risk_tolerance"`
+	ParentID      *string `json:"parent_id"`
+	// Null when not counted: every figure with figures=none, the finding
+	// counts also while they are not counted yet or could not be read.
+	AssetCount           *int      `json:"asset_count"`
+	FindingCount         *int      `json:"finding_count"`
+	AvgRiskScore         *float64  `json:"avg_risk_score"`
+	CriticalFindingCount *int      `json:"critical_finding_count"`
 	Tags                 []string  `json:"tags"`
 	CreatedAt            time.Time `json:"created_at"`
 	UpdatedAt            time.Time `json:"updated_at"`
@@ -234,13 +247,20 @@ func toBUResp(bu *businessunit.BusinessUnit) BUResponse {
 		s := pid.String()
 		parentID = &s
 	}
-	return BUResponse{
+	resp := BUResponse{
 		ID: bu.ID().String(), Name: bu.Name(), Description: bu.Description(),
 		OwnerName: bu.OwnerName(), OwnerEmail: bu.OwnerEmail(),
 		Criticality: bu.Criticality().String(), RiskTolerance: bu.RiskTolerance().String(),
-		ParentID:   parentID,
-		AssetCount: bu.AssetCount(), FindingCount: bu.FindingCount(),
-		AvgRiskScore: bu.AvgRiskScore(), CriticalFindingCount: bu.CriticalFindingCount(),
-		Tags: bu.Tags(), CreatedAt: bu.CreatedAt(), UpdatedAt: bu.UpdatedAt(),
+		ParentID: parentID,
+		Tags:     bu.Tags(), CreatedAt: bu.CreatedAt(), UpdatedAt: bu.UpdatedAt(),
 	}
+	if bu.AssetsCounted() {
+		n, risk := bu.AssetCount(), bu.AvgRiskScore()
+		resp.AssetCount, resp.AvgRiskScore = &n, &risk
+	}
+	if bu.FindingsCounted() {
+		open, critical := bu.FindingCount(), bu.CriticalFindingCount()
+		resp.FindingCount, resp.CriticalFindingCount = &open, &critical
+	}
+	return resp
 }

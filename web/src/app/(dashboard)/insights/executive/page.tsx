@@ -197,13 +197,19 @@ export default function ExecutiveSummaryPage() {
         {
           key: 'risk',
           label: t('insights.executive.risk', 'Risk score'),
-          value: formatRiskScore(summary.risk_score_current),
+          value:
+            summary.risk_score_current === null
+              ? notMeasuredLabel
+              : formatRiskScore(summary.risk_score_current),
+          notMeasured: summary.risk_score_current === null,
           hint:
-            riskChange !== 0
-              ? t('insights.executive.vsPrevious', '{change} vs previous period', {
-                  change: `${riskChange > 0 ? '+' : ''}${riskChange.toFixed(1)}`,
-                })
-              : undefined,
+            summary.risk_score_current === null
+              ? t('insights.notMeasured.noScan', 'No asset was scanned yet')
+              : riskChange !== 0
+                ? t('insights.executive.vsPrevious', '{change} vs previous period', {
+                    change: `${riskChange > 0 ? '+' : ''}${riskChange.toFixed(1)}`,
+                  })
+                : undefined,
           href: DRILL.open,
         },
         {
@@ -464,10 +470,16 @@ export default function ExecutiveSummaryPage() {
                   key: 'stale',
                   notMeasuredLabel,
                   label: t('insights.executive.stale', 'Stale assets'),
-                  value: formatCount(processMetrics.stale_assets, locale),
-                  caption: t('insights.executive.ofInventory', '{pct} of inventory', {
-                    pct: formatPct(processMetrics.stale_assets_pct, { locale }),
-                  }),
+                  value:
+                    processMetrics.stale_assets_pct === null
+                      ? null
+                      : formatCount(processMetrics.stale_assets, locale),
+                  caption:
+                    processMetrics.stale_assets_pct === null
+                      ? t('insights.notMeasured.noAssets', 'No assets you can see yet')
+                      : t('insights.executive.ofInventory', '{pct} of inventory', {
+                          pct: formatPct(processMetrics.stale_assets_pct, { locale }),
+                        }),
                 },
                 {
                   key: 'no-owner',
@@ -483,11 +495,17 @@ export default function ExecutiveSummaryPage() {
                   key: 'assign',
                   notMeasuredLabel,
                   label: t('insights.executive.timeToAssign', 'Average time to assign'),
-                  value: formatHours(processMetrics.avg_time_to_assign_hours),
-                  caption: t(
-                    'insights.executive.timeToAssignHint',
-                    'From finding creation to owner assignment'
-                  ),
+                  value:
+                    processMetrics.avg_time_to_assign_hours === null
+                      ? null
+                      : formatHours(processMetrics.avg_time_to_assign_hours),
+                  caption:
+                    processMetrics.avg_time_to_assign_hours === null
+                      ? t('insights.notMeasured.noneAssigned', 'No finding was assigned yet')
+                      : t(
+                          'insights.executive.timeToAssignHint',
+                          'From finding creation to owner assignment'
+                        ),
                 },
               ]}
             />

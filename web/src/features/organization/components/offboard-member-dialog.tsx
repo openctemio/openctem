@@ -110,7 +110,7 @@ export function OffboardMemberDialog({
       toast.success(
         t(
           'org.lifecycle.offboarded',
-          '{name} offboarded: {keys, plural, one {# key} other {# keys}} revoked, {serviceKeys, plural, one {# service account key} other {# service account keys}} revoked, {groups, plural, one {# group} other {# groups}} removed',
+          '{name} removed: {keys, plural, one {# key} other {# keys}} revoked, {serviceKeys, plural, one {# service account key} other {# service account keys}} revoked, {groups, plural, one {# group} other {# groups}} removed',
           {
             name,
             keys: res.revoked_keys,
@@ -131,7 +131,7 @@ export function OffboardMemberDialog({
         void reloadReport()
       } else {
         toast.error(
-          getErrorMessage(error, t('org.lifecycle.offboardFailed', 'Could not offboard member'))
+          getErrorMessage(error, t('org.lifecycle.offboardFailed', 'Could not remove the member'))
         )
       }
     } finally {
@@ -144,7 +144,7 @@ export function OffboardMemberDialog({
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>
-            {t('org.lifecycle.offboardTitle', 'Offboard {name}?', { name })}
+            {t('org.lifecycle.offboardTitle', 'Remove {name} from the organization?', { name })}
           </DialogTitle>
           <DialogDescription>
             {t(
@@ -251,7 +251,7 @@ export function OffboardMemberDialog({
             ) : (
               <UserMinus className="h-4 w-4" />
             )}
-            {t('org.lifecycle.offboardButton', 'Offboard {name}', { name })}
+            {t('org.lifecycle.offboardButton', 'Remove {name}', { name })}
           </Button>
         </DialogFooter>
       </DialogContent>

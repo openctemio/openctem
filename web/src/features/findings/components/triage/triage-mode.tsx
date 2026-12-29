@@ -812,13 +812,15 @@ export function TriageMode() {
             busy={busy}
             queueOpen={queueOpen}
             hasQueue={showQueue}
+            queueFailed={queueFailed}
             onUndo={() => onAction('undo')}
             onQueue={() => onAction('queue')}
             onHelp={() => onAction('help')}
             onExit={() => onAction('exit')}
           />
         </PageHeader>
-        <TriageStatusLine queueLabel={queueLabel} progress={progress} />
+        {/* How long the queue is and how far along is not known when it could not be read. */}
+        {!queueFailed && <TriageStatusLine queueLabel={queueLabel} progress={progress} />}
         <div
           ref={centreRef}
           tabIndex={-1}

@@ -305,10 +305,12 @@ func (b *builder) short(name, s string, limit int) string {
 	return safetext.Truncate(s, limit)
 }
 
-// clean removes secrets and personal data, and the form of Markdown links: an
-// application that draws one would call the server it names.
+// clean removes secrets, passwords written in words and personal data, and the
+// form of Markdown links: an application that draws one would call the server
+// it names.
 func clean(s string) string {
-	return strings.ReplaceAll(safetext.MaskPersonal(safetext.RedactSecrets(s)), "](", "] (")
+	s = aievidence.MaskSpoken(safetext.MaskPersonal(safetext.RedactSecrets(s)))
+	return strings.ReplaceAll(s, "](", "] (")
 }
 
 var addressRE = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"'` + "`" + `]+`)

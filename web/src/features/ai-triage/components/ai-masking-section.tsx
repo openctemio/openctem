@@ -14,6 +14,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
+import { ErrorState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -73,7 +74,7 @@ export function masksLess(saved: AIMaskingPolicy, d: Draft): boolean {
  */
 export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation()
-  const { data, mutate } = useAIMasking(true)
+  const { data, error, mutate } = useAIMasking(true)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [term, setTerm] = useState('')
   const [saving, setSaving] = useState(false)
@@ -88,6 +89,14 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
     return JSON.stringify(bodyOf(draft)) !== JSON.stringify(bodyOf(draftOf(data)))
   }, [data, draft])
 
+  if (error && !data)
+    return (
+      <ErrorState
+        title={t('settings.ai.masking.title', 'Data masking')}
+        error={error}
+        onRetry={() => void mutate()}
+      />
+    )
   if (!data || !draft) return null
 
   const trimmed = term.trim()

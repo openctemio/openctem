@@ -174,8 +174,10 @@ scripts/check-migrations.sh migrations/<version>_<name>.up.sql
 **At run time** `openctem-migrate` runs every file with a PostgreSQL
 `lock_timeout` (`-statement-lock-timeout`, default `10s`), so a statement that
 cannot get its lock fails fast. A file that runs as one transaction is tried
-again for 4 minutes (`-busy-table-wait`) and then left not applied and not
-dirty; the output names the table and the session that holds it, and `up` runs
+again for 16 minutes (`-busy-table-wait`; a shorter time such as `2m` gives up
+sooner, `0` after 3 tries) and then left not applied and not
+dirty. The default outlasts the longest time limit of the server's own
+statements, which go on in PostgreSQL after a server is stopped; the output names the table and the session that holds it, and `up` runs
 the file again. A file that builds or drops an index `CONCURRENTLY` runs without the
 timeout. Details: [safe-deploy-and-migrations.md](../deployment/safe-deploy-and-migrations.md#the-migration-runner-openctem-migrate).
 

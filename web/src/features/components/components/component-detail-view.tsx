@@ -360,25 +360,8 @@ function VersionsTable({
         meta: { kind: 'text' },
         header: t('components.col.upgrade', 'Upgrade to'),
         enableSorting: false,
-        cell: ({ row }) => {
-          const up = row.original.upgrade
-          if (!up) return <EmptyCell />
-          return (
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              <code className="font-mono text-sm">{up.version}</code>
-              {up.breaking && (
-                <SignalChip icon={AlertTriangle}>
-                  {t('components.upgrade.breaking', 'Major version')}
-                </SignalChip>
-              )}
-              {!up.complete && (
-                <span className="text-xs text-muted-foreground">
-                  {t('components.upgrade.partial', 'fixes some findings')}
-                </span>
-              )}
-            </span>
-          )
-        },
+        cell: ({ row }) =>
+          row.original.upgrade ? <UpgradeValue upgrade={row.original.upgrade} /> : <EmptyCell />,
       },
       {
         id: 'license',
@@ -467,7 +450,10 @@ function VersionsTable({
                 {
                   key: 'upgrade',
                   label: t('components.col.upgrade', 'Upgrade to'),
-                  value: <code className="font-mono">{v.upgrade.version}</code>,
+                  // The same value as the table cell: the version, "Major
+                  // version" and "fixes some findings" are facts the phone
+                  // keeps too.
+                  value: <UpgradeValue upgrade={v.upgrade} />,
                 },
               ]
             : []),
@@ -494,6 +480,26 @@ function VersionsTable({
       showColumnToggle={false}
       pageSize={25}
     />
+  )
+}
+
+/** The upgrade a version can take: its version, a major-version mark and whether it fixes every finding. */
+function UpgradeValue({ upgrade }: { upgrade: NonNullable<ComponentVersion['upgrade']> }) {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <code className="font-mono text-sm">{upgrade.version}</code>
+      {upgrade.breaking && (
+        <SignalChip icon={AlertTriangle}>
+          {t('components.upgrade.breaking', 'Major version')}
+        </SignalChip>
+      )}
+      {!upgrade.complete && (
+        <span className="text-xs text-muted-foreground">
+          {t('components.upgrade.partial', 'fixes some findings')}
+        </span>
+      )}
+    </span>
   )
 }
 
