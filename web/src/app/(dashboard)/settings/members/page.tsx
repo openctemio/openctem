@@ -1999,7 +1999,7 @@ export default function UsersPage() {
         })}
         desc={t(
           'confirm.member.disableDesc',
-          'They lose access at once and their schedules and workflows pause; you can enable them again later.'
+          'They lose access at once, and their API keys, schedules and workflows stop; you can enable them again later.'
         )}
         confirmText={
           isSuspending ? (
