@@ -219,6 +219,34 @@ an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,
 `internal/infra/http/handler/sso_change_handler.go`.
 
+## The page before an address an organization entered
+
+A connection whose address the organization entered itself does not send the
+browser on at once. The person first sees the host and a Continue button
+([spec](../specs/leaving-page.md)). Today only a platform
+administrator sets addresses up, so no connection is marked and nobody sees the
+page (`LeavingGate` in `internal/app/auth/leaving_page.go` has no origin).
+
+| Sign-in | How the page comes first | How Continue goes on |
+|---|---|---|
+| OpenID Connect | `GET /auth/sso/{provider}/authorize` answers `leave` and starts nothing; the sign-in form shows the page | the web's server asks again with `confirmed=true` |
+| SAML | `GET /auth/saml/{connection}/login` sends the browser to `/leave` | `POST` to the same address, refused from other sites |
+
+Microsoft (`login.microsoftonline.com`) and Google (`accounts.google.com`) go on
+at once. When the server cannot tell who entered an address, it shows the page.
+
+The page never tells a stranger an organization's display name. It shows the
+short name as the person typed it or the link held it, when that is the
+connection's organization, and "An organization" otherwise. Only a browser that
+completed a sign-in to the organization sees the display name.
+
+A browser that signed in after the page skips it for 90 days. The cookie
+`__Host-sso_left` holds up to 8 signed entries, each bound to the organization,
+the connection, the address and the values that decide who can sign in through
+it, so a changed address, client or certificate shows the page again. A second
+signature in each entry proves only the organization, for the name. The key is
+derived from `AUTH_JWT_SECRET` under its own label.
+
 ## Test sign-in
 
 A platform administrator proves that an identity provider's values work before

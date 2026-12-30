@@ -22,13 +22,24 @@ import { env } from '@/lib/env'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { bindingCookieName, bindingCookieOptions } from '@/features/auth/lib/browser-binding'
 import { endApiSession } from '@/features/auth/lib/end-session'
-import { SSO_LINK_INTENT_COOKIE, SSO_REAUTH_COOKIE } from '@/features/auth/lib/oauth-cookies'
+import {
+  LEFT_COOKIE_MAX_AGE,
+  SSO_LINK_INTENT_COOKIE,
+  SSO_REAUTH_COOKIE,
+  leavingCookieName,
+  leftCookieName,
+} from '@/features/auth/lib/oauth-cookies'
 import { setServerCookie } from '@/lib/cookies-server'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { isAllowedValue, sanitizeLogValue } from '@/lib/log-sanitize'
 
 import type { AuthSuccessResponse, AuthErrorResponse } from '@/features/auth/schemas/auth.schema'
-import type { SSOAuthorizeResponse, SSOCallbackResponse, SSOProviderType } from '../types/sso.types'
+import type {
+  SSOAuthorizeResponse,
+  SSOCallbackResponse,
+  SSOLeavingPage,
+  SSOProviderType,
+} from '../types/sso.types'
 
 // ============================================
 // HELPERS
@@ -69,14 +80,20 @@ async function backendFetch<T>(endpoint: string, options: RequestInit = {}): Pro
 // ============================================
 
 /**
- * Get SSO authorization URL for a tenant's identity provider
+ * Get SSO authorization URL for a tenant's identity provider, or the page to
+ * show first (`leave`; no sign-in has started then). `confirmed` says the
+ * person pressed Continue on it.
  */
 export async function getSSOAuthorizeUrl(
   provider: SSOProviderType,
   orgSlug: string,
   redirectTo?: string,
-  reauth = false
-): Promise<AuthSuccessResponse<{ authorizationUrl: string; state: string }> | AuthErrorResponse> {
+  reauth = false,
+  confirmed = false
+): Promise<
+  | AuthSuccessResponse<{ authorizationUrl: string; state: string; leave?: SSOLeavingPage }>
+  | AuthErrorResponse
+> {
   if (!isAllowedValue(SSO_PROVIDER_TYPES, provider)) return UNSUPPORTED_PROVIDER
 
   try {
@@ -95,13 +112,19 @@ export async function getSSOAuthorizeUrl(
       params.set('reauth', 'true')
     }
 
+    if (confirmed) params.set('confirmed', 'true')
+
+    const cookieStore = await cookies()
+    const left = cookieStore.get(leftCookieName())?.value
     const data = await backendFetch<SSOAuthorizeResponse>(
       `/api/v1/auth/sso/${provider}/authorize?${params.toString()}`,
-      { method: 'GET' }
+      { method: 'GET', ...(left && { headers: { 'X-Sso-Left': left } }) }
     )
+    if (data.leave) {
+      return { success: true, data: { authorizationUrl: '', state: '', leave: data.leave } }
+    }
 
     // Store state in cookie for CSRF verification
-    const cookieStore = await cookies()
     cookieStore.set('sso_state', data.state, {
       httpOnly: true,
       secure: process.env.SECURE_COOKIES !== 'false',
@@ -112,6 +135,9 @@ export async function getSSOAuthorizeUrl(
 
     // Browser binding: the API refuses the callback without this secret.
     cookieStore.set(bindingCookieName('sso'), data.browser_binding, bindingCookieOptions())
+    if (data.leaving) {
+      cookieStore.set(leavingCookieName(), data.leaving, bindingCookieOptions())
+    } else cookieStore.delete(leavingCookieName())
     // A sign-in, not a link: drop a link intent left by an abandoned link.
     cookieStore.delete(SSO_LINK_INTENT_COOKIE)
     if (reauth) cookieStore.set(SSO_REAUTH_COOKIE, '1', bindingCookieOptions())
@@ -180,6 +206,8 @@ export async function handleSSOCallback(
     const browserBinding = cookieStore.get(bindingName)?.value
     cookieStore.delete('sso_state')
     cookieStore.delete(bindingName)
+    const leaving = cookieStore.get(leavingCookieName())?.value
+    cookieStore.delete(leavingCookieName())
     cookieStore.delete('sso_redirect')
     const reauth = cookieStore.get(SSO_REAUTH_COOKIE)?.value === '1'
     cookieStore.delete(SSO_REAUTH_COOKIE)
@@ -210,6 +238,7 @@ export async function handleSSOCallback(
         state,
         redirect_uri: frontendCallbackUrl,
         browser_binding: browserBinding,
+        ...(leaving && { leaving }),
       }),
     })
 
@@ -233,6 +262,14 @@ export async function handleSSOCallback(
         sameSite: 'lax',
         maxAge: 7 * 24 * 60 * 60, // 7 days
         path: '/',
+      })
+    }
+
+    // Signed in through an address the page was shown for: skip it next time.
+    if (data.left) {
+      cookieStore.set(leftCookieName(), data.left, {
+        ...bindingCookieOptions(),
+        maxAge: LEFT_COOKIE_MAX_AGE,
       })
     }
 
@@ -260,15 +297,18 @@ export async function handleSSOCallback(
 
 /**
  * Start an SSO sign-in and return the identity provider URL for the client to
- * navigate to (see initiateSocialLogin for why this does not redirect()).
+ * navigate to (see initiateSocialLogin for why this does not redirect()), or
+ * the page to show before it.
  */
 export async function initiateSSOLogin(
   provider: SSOProviderType,
   orgSlug: string,
   redirectTo?: string,
-  reauth = false
-): Promise<{ ok: true; url: string } | { ok: false }> {
-  const result = await getSSOAuthorizeUrl(provider, orgSlug, redirectTo, reauth)
+  reauth = false,
+  confirmed = false
+): Promise<{ ok: true; url: string } | { ok: true; leave: SSOLeavingPage } | { ok: false }> {
+  const result = await getSSOAuthorizeUrl(provider, orgSlug, redirectTo, reauth, confirmed)
   if (!result.success) return { ok: false }
+  if (result.data.leave) return { ok: true, leave: result.data.leave }
   return { ok: true, url: result.data.authorizationUrl }
 }

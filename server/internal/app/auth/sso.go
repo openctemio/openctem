@@ -108,6 +108,8 @@ const tokenTypeBearer = "Bearer"
 
 // SSOService handles per-tenant SSO authentication.
 type SSOService struct {
+	leaving *LeavingGate // nil shows no page (SetLeavingGate)
+
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
 	// onSignIn runs after a sign-in created a session (signin_hook.go).
@@ -386,6 +388,7 @@ type SSOAuthorizeInput struct {
 	// re-authentication): prompt=login and max_age=0, and the callback
 	// refuses an id_token whose auth_time is not fresh.
 	ForceReauth bool
+	Leaving     LeavingInput
 }
 
 // SSOAuthorizeResult is the result of generating an SSO authorization URL.
@@ -396,6 +399,12 @@ type SSOAuthorizeResult struct {
 	// flow. The caller keeps it in an HttpOnly cookie and sends it back with
 	// the callback; the API refuses a callback without it. Never log it.
 	BrowserBinding string `json:"browser_binding"`
+	// Leave is set, and everything else empty, when the person first has to
+	// see where the browser goes. No sign-in has started then.
+	Leave *LeavingPage `json:"leave,omitempty"`
+	// Leaving is set when that page was shown: the caller keeps it in an
+	// HttpOnly cookie and sends it back with the callback.
+	Leaving string `json:"leaving,omitempty"`
 }
 
 // validateRedirectURI pins the caller-supplied redirect_uri to the configured
@@ -469,6 +478,7 @@ func redirectURIMatches(parsed *url.URL, allowed string) bool {
 // DB path decrypts it; the env path carries it directly), so downstream code
 // never decrypts again.
 type resolvedProvider struct {
+	id               string
 	provider         identityproviderdom.Provider
 	displayName      string
 	clientID         string
@@ -518,6 +528,7 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 			return nil, ErrSSODecryptionFailed
 		}
 		return &resolvedProvider{
+			id:               ip.ID(),
 			provider:         ip.Provider(),
 			displayName:      ip.DisplayName(),
 			clientID:         ip.ClientID(),
@@ -566,6 +577,20 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 		return nil, err
 	}
 
+	return s.authorizeWith(ctx, t, rp, input)
+}
+
+// authorizeWith starts the sign-in through rp, unless the page before an
+// address the organization entered has to be shown first.
+func (s *SSOService) authorizeWith(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider, input SSOAuthorizeInput) (*SSOAuthorizeResult, error) {
+	leaving, err := s.leaving.decide(ctx, oidcLeavingConnection(t, rp), input.Leaving)
+	if err != nil {
+		return nil, err
+	}
+	if leaving.page != nil {
+		return &SSOAuthorizeResult{Leave: leaving.page}, nil
+	}
+
 	// Create the server-side single-use state record (nonce, PKCE verifier,
 	// browser binding hash) and its opaque handle — see generateState.
 	state, nonce, codeChallenge, binding, err := s.generateState(ctx, input.OrgSlug, input.Provider, input.RedirectURI, input.ForceReauth)
@@ -577,7 +602,7 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 	if err != nil {
 		return nil, err
 	}
-	return &SSOAuthorizeResult{AuthorizationURL: authURL, State: state, BrowserBinding: binding}, nil
+	return &SSOAuthorizeResult{AuthorizationURL: authURL, State: state, BrowserBinding: binding, Leaving: leaving.shown}, nil
 }
 
 // providerAuthorizationURL is the provider's authorization request, the same
@@ -643,6 +668,8 @@ type SSOCallbackInput struct {
 	// BrowserBinding is the secret returned by the authorize call to the
 	// browser that started this flow.
 	BrowserBinding string
+	// Leaving is what the authorize call returned as leaving, if anything.
+	Leaving string
 }
 
 // SSOCallbackResult is the result of a successful SSO callback.
@@ -654,6 +681,8 @@ type SSOCallbackResult struct {
 	User         *userdom.User `json:"user"`
 	TenantID     string        `json:"tenant_id"`
 	TenantSlug   string        `json:"tenant_slug"`
+	// Left is the browser's new list of addresses that need no page, or "".
+	Left string `json:"left,omitempty"`
 }
 
 // HandleCallback handles the SSO OAuth callback.
@@ -742,6 +771,7 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		User:         u,
 		TenantID:     t.ID().String(),
 		TenantSlug:   t.Slug(),
+		Left:         s.leaving.leftAfter(oidcLeavingConnection(t, rp), input.Leaving),
 	}, nil
 }
 
