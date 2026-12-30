@@ -92,7 +92,7 @@ func TestScopesFor(t *testing.T) {
 	}
 	// findings:write comes only with the scopes that file and withdraw
 	// requests another person decides (mcp_registry_test pins the tools that
-	// need it). Severity and deleting come with "Work for you" alone.
+	// need it). Deleting comes with "Work for you" alone.
 	requests := []Scope{ScopeFindingsPropose, ScopeWork, ScopeWrite}
 	if got := ScopesFor(string(permission.FindingsWrite)); !reflect.DeepEqual(got, requests) || !IsWrite(got[0]) || !IsWrite(got[1]) {
 		t.Fatalf("ScopesFor(findings:write) = %v, want %v", got, requests)
@@ -108,7 +108,7 @@ func TestScopesFor(t *testing.T) {
 	if got := ScopesFor(string(permission.PentestFindingsWrite)); !reflect.DeepEqual(got, []Scope{ScopePentestDraft, ScopeWrite}) {
 		t.Fatalf("ScopesFor(pentest:findings:write) = %v, want the draft and the write scope", got)
 	}
-	for _, p := range []permission.Permission{permission.FindingsSeverity, permission.PentestFindingsDelete} {
+	for _, p := range []permission.Permission{permission.FindingsDelete, permission.PentestFindingsDelete} {
 		if got := ScopesFor(string(p)); !reflect.DeepEqual(got, []Scope{ScopeWrite}) {
 			t.Fatalf("ScopesFor(%s) = %v, want the write scope only", p, got)
 		}
@@ -135,6 +135,7 @@ func TestNewEndpoints(t *testing.T) {
 		t.Fatalf("loopback IP http refused: %v", err)
 	}
 	for _, bad := range []string{
+		"https://[fe80::1%25eth0]",
 		"", "openctem.example", "http://openctem.example", "ftp://openctem.example",
 		"https://openctem.example/app", "https://openctem.example?x=1", "https://openctem.example#f",
 		"https://user:pw@openctem.example",

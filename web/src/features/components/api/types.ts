@@ -31,7 +31,7 @@ export interface ComponentPackage {
   vulnerabilities: SeverityCounts
   /** The findings behind them. */
   open_findings: number
-  /** Open licence findings, in none of the other figures. */
+  /** Open license findings, in none of the other figures. */
   license_violations: number
   kev: number
   fix_available: boolean

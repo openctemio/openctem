@@ -85,10 +85,10 @@ func TestComponentCounts_OneNumberEverywhere(t *testing.T) {
 		name                                            string
 		viewer                                          shared.FindingViewer
 		scope                                           *shared.DataScope
-		findings, vulns, chips, notInUse, licence, rows int
+		findings, vulns, chips, notInUse, license, rows int
 	}{
-		{name: "an administrator", viewer: shared.FindingViewer{Admin: true}, findings: 5, vulns: 4, chips: 3, notInUse: 1, licence: 1, rows: 5},
-		{name: "somebody outside the campaign", viewer: shared.FindingViewer{UserID: shared.NewID()}, findings: 4, vulns: 3, chips: 2, notInUse: 1, licence: 1, rows: 4},
+		{name: "an administrator", viewer: shared.FindingViewer{Admin: true}, findings: 5, vulns: 4, chips: 3, notInUse: 1, license: 1, rows: 5},
+		{name: "somebody outside the campaign", viewer: shared.FindingViewer{UserID: shared.NewID()}, findings: 4, vulns: 3, chips: 2, notInUse: 1, license: 1, rows: 4},
 		{
 			name: "a person who sees one asset", viewer: shared.FindingViewer{UserID: user},
 			scope: &shared.DataScope{TenantID: tenant, UserID: user}, findings: 2, vulns: 2, chips: 1, rows: 2,
@@ -107,8 +107,8 @@ func TestComponentCounts_OneNumberEverywhere(t *testing.T) {
 			if n := total(list.Data[0].Vulnerabilities); n != c.chips {
 				t.Errorf("severities add up to %d, want %d", n, c.chips)
 			}
-			if n := list.Data[0].LicenseViolations; n != c.licence {
-				t.Errorf("licence violations = %d, want %d", n, c.licence)
+			if n := list.Data[0].LicenseViolations; n != c.license {
+				t.Errorf("license violations = %d, want %d", n, c.license)
 			}
 			detail, err := repo.GetPackage(ctx, tenant, productID, c.scope)
 			if err != nil {
@@ -173,7 +173,7 @@ func TestComponentCounts_OneNumberEverywhere(t *testing.T) {
 				t.Errorf("SBOM export = %+v, %v, want one package with %d vulnerabilities", sbom, err, c.vulns)
 			}
 			sum, err := repo.Summary(ctx, filter)
-			if err != nil || sum.VulnerablePackages != 1 || sum.LicenseViolations == nil || *sum.LicenseViolations != c.licence {
+			if err != nil || sum.VulnerablePackages != 1 || sum.LicenseViolations == nil || *sum.LicenseViolations != c.license {
 				t.Errorf("summary = %+v, %v", sum, err)
 			}
 		})

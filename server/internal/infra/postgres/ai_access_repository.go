@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/lib/pq"
 
@@ -25,25 +26,42 @@ func NewAIAccessRepository(db *DB) *AIAccessRepository { return &AIAccessReposit
 
 var _ aiaccess.Repository = (*AIAccessRepository)(nil)
 
-// LevelOf implements aiaccess.Repository.
-func (r *AIAccessRepository) LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error) {
-	var l string
-	err := r.db.QueryRowContext(ctx, `
+// aiAccessLevelSQL is the level of $2 in the tenant $1, and whether $2 is a
+// service account. SECURITY: such an account counts by its owner, who must be a
+// person who may act in this tenant now: leaving it does not clear
+// service_owner_id.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiAccessLevelSQL = `
+	SELECT COALESCE((
 		SELECT ro.ai_level
 		FROM v_user_role_grants v
 		JOIN roles ro ON ro.id = v.role_id AND ro.tenant_id = v.tenant_id
-		WHERE v.tenant_id = $1 AND v.user_id = $2 AND ro.ai_level IS NOT NULL
-		  AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.kind <> 'service')
-		  AND `+personMayActSQL+`
+		WHERE v.tenant_id = $1 AND v.user_id = who.id AND ro.ai_level IS NOT NULL
+		  AND EXISTS (SELECT 1 FROM users p WHERE p.id = who.id AND p.kind <> 'service')
+		  AND ` + strings.ReplaceAll(personMayActSQL, "$2", "who.id") + `
 		ORDER BY (ro.ai_level = 'work') DESC
-		LIMIT 1`, tenant.String(), person.String()).Scan(&l)
+		LIMIT 1), ''), who.service
+	FROM (
+		SELECT a.kind = 'service' AS service,
+		       CASE WHEN a.kind <> 'service' THEN a.id
+		            WHEN a.service_tenant_id = $1 AND principal_is_active($1, a.id)
+		                 AND NOT EXISTS (SELECT 1 FROM ai_agents g WHERE g.user_id = a.id) THEN a.service_owner_id
+		       END AS id
+		FROM users a WHERE a.id = $2
+	) who`
+
+// LevelOf implements aiaccess.Repository.
+func (r *AIAccessRepository) LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Held, error) {
+	var h aiaccess.Held
+	err := r.db.QueryRowContext(ctx, aiAccessLevelSQL, tenant.String(), person.String()).Scan(&h.Level, &h.ByOwner)
 	if errors.Is(err, sql.ErrNoRows) {
-		return aiaccess.None, nil
+		return aiaccess.Held{}, nil
 	}
 	if err != nil {
-		return aiaccess.None, fmt.Errorf("read who can use AI: %w", err)
+		return aiaccess.Held{}, fmt.Errorf("read who can use AI: %w", err)
 	}
-	return aiaccess.Level(l), nil
+	return h, nil
 }
 
 // Givers implements aiaccess.Repository.
@@ -92,18 +110,46 @@ const aiAccessLinesSQL = `
 		WHERE ur.tenant_id = $1 AND $3 IN ('', 'person') AND ($2 = '' OR u.name ILIKE $2 OR u.email ILIKE $2)
 	), found AS (SELECT * FROM lines WHERE $4 = '' OR level = $4)`
 
+// The sets of people of the tenant $1 the counts below put together. Each is read
+// once and they meet as sets, so that a count takes time by the number of people
+// whatever the statistics of the tables say. Asked person by person, a planner
+// without fresh statistics reads every group membership again for each of them.
+
+// aiAccessActingSQL is everybody who may act now. The account is read by its id
+// alone: joined, its status could be the way in, once more for every member.
+const aiAccessActingSQL = `(
+	SELECT m.user_id FROM tenant_members m
+	WHERE m.tenant_id = $1 AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > now())
+	  AND (SELECT u.status = 'active' AND u.kind <> 'service' FROM users u WHERE u.id = m.user_id))`
+
+// aiGiversSQL is everybody whose role in the tenant $1 lets them give findings to
+// AI, on the list or not: owners, administrators and who holds the permission.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiGiversSQL = `(
+	SELECT a.user_id FROM ` + aiAccessAdminsSQL + ` a
+	UNION
+	SELECT v.user_id FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
+	WHERE v.tenant_id = $1 AND rp.permission_id = 'ai_triage:trigger')`
+
+// aiListedSQL is everybody of the tenant $1 who is on the list, by any way.
+const aiListedSQL = `(
+	SELECT l.user_id FROM v_user_role_grants l JOIN roles ro ON ro.id = l.role_id AND ro.ai_level IS NOT NULL
+	WHERE l.tenant_id = $1)`
+
 // aiAccessPeopleSQL counts who can use AI now, each person once, by the rule of
 // LevelOf.
 const aiAccessPeopleSQL = `
-	SELECT count(DISTINCT v.user_id)
-	FROM v_user_role_grants v
-	JOIN roles ro ON ro.id = v.role_id AND ro.tenant_id = v.tenant_id AND ro.ai_level IS NOT NULL
-	JOIN tenant_members m ON m.tenant_id = v.tenant_id AND m.user_id = v.user_id AND m.status = 'active'
-		AND (m.expires_at IS NULL OR m.expires_at > now())
-	JOIN users u ON u.id = v.user_id AND u.status = 'active' AND u.kind <> 'service'
-	WHERE v.tenant_id = $1
-	  AND EXISTS (SELECT 1 FROM v_user_role_grants o JOIN roles oro ON oro.id = o.role_id AND oro.ai_level IS NULL
-	              WHERE o.tenant_id = v.tenant_id AND o.user_id = v.user_id)`
+	SELECT count(*) FROM (` + aiListedSQL + ` INTERSECT ` + aiAccessActingSQL + ` INTERSECT (
+		SELECT o.user_id FROM v_user_role_grants o JOIN roles oro ON oro.id = o.role_id AND oro.ai_level IS NULL
+		WHERE o.tenant_id = $1)) x`
+
+// aiAccessMissingSQL counts the people whose role lets them give findings to AI
+// and who are not on the list.
+//
+//nolint:gochecknoglobals // a statement put together once
+var aiAccessMissingSQL = `
+	SELECT count(*) FROM (` + aiGiversSQL + ` INTERSECT ` + aiAccessActingSQL + ` EXCEPT ` + aiListedSQL + `) x`
 
 func aiAccessArgs(tenant shared.ID, f aiaccess.Filter) []any {
 	words := ""
@@ -123,6 +169,9 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 	if err := r.db.QueryRowContext(ctx, aiAccessPeopleSQL, tenant.String()).Scan(&page.People); err != nil {
 		return aiaccess.Page{}, fmt.Errorf("count the people who can use AI: %w", err)
 	}
+	if err := r.db.QueryRowContext(ctx, aiAccessMissingSQL, tenant.String()).Scan(&page.Missing); err != nil {
+		return aiaccess.Page{}, fmt.Errorf("count who is missing on the list: %w", err)
+	}
 	if page.Total == 0 {
 		return page, nil
 	}
@@ -132,7 +181,8 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 		       CASE WHEN p.kind = 'group' THEN (
 		            SELECT count(*) FROM group_members gm
 		            JOIN tenant_members m ON m.user_id = gm.user_id AND m.tenant_id = $1 AND m.status = 'active'
-		            WHERE gm.group_id = p.id AND (gm.expires_at IS NULL OR gm.expires_at > now())) ELSE 0 END
+		            WHERE gm.group_id = p.id AND (gm.expires_at IS NULL OR gm.expires_at > now())) ELSE 0 END,
+		       p.kind = 'person' AND p.id IN (SELECT user_id FROM `+aiGiversSQL+` g)
 		FROM (SELECT * FROM found ORDER BY kind, lower(name), id LIMIT $5 OFFSET $6) p
 		ORDER BY p.kind, lower(p.name), p.id`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
@@ -143,7 +193,7 @@ func (r *AIAccessRepository) List(ctx context.Context, tenant shared.ID, f aiacc
 	for rows.Next() {
 		var e aiaccess.Entry
 		var kind, id, level string
-		if err := rows.Scan(&kind, &id, &e.Name, &e.Email, &e.Avatar, &e.Active, &level, &e.External, &e.Directory, &e.AddedAt, &e.AddedBy, &e.Members); err != nil {
+		if err := rows.Scan(&kind, &id, &e.Name, &e.Email, &e.Avatar, &e.Active, &level, &e.External, &e.Directory, &e.AddedAt, &e.AddedBy, &e.Members, &e.GivesFindings); err != nil {
 			return aiaccess.Page{}, fmt.Errorf("read who can use AI: %w", err)
 		}
 		sid, err := shared.IDFromString(id)
@@ -407,6 +457,11 @@ func (r *AIAccessRepository) Set(ctx context.Context, tenant shared.ID, by *shar
 	role, err := aiRole(ctx, tx, tenant, level)
 	if err != nil {
 		return nil, err
+	}
+	if by != nil {
+		if err := aiAccessMayChange(ctx, tx, tenant, *by, level, ids[aiaccess.KindPerson], ids[aiaccess.KindGroup]); err != nil {
+			return nil, err
+		}
 	}
 	var actor sql.NullString
 	if by != nil {

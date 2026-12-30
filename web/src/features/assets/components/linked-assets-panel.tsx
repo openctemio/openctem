@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DetailSheetFooter, EmptyState, ErrorState } from '@/features/shared'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { LinkAssetsDialog } from './link-assets-dialog'
 
@@ -29,6 +30,8 @@ export interface LinkedAssetsPanelProps {
   onRetry?: () => void
   /** How many are linked in all, when `items` is only the first page. */
   total?: number
+  /** More than `total` are linked: the count stopped there. */
+  totalCapped?: boolean
   /** The inventory filtered to these assets, for "View all". */
   viewAllHref?: string
   /** Whether the user may link and unlink (the write permission). */
@@ -56,6 +59,7 @@ export function LinkedAssetsPanel({
   error,
   onRetry,
   total,
+  totalCapped,
   viewAllHref,
   canEdit,
   onLink,
@@ -106,7 +110,9 @@ export function LinkedAssetsPanel({
             ? t('common.loading', 'Loading…')
             : count === 1
               ? t('assets.linkedPanel.countOne', '1 asset linked')
-              : t('assets.linkedPanel.countMany', '{count} assets linked', { count })}
+              : t('assets.linkedPanel.countMany', '{count} assets linked', {
+                  count: formatTotal(count, totalCapped, t),
+                })}
         </p>
         {linkButton}
       </div>
@@ -180,7 +186,9 @@ export function LinkedAssetsPanel({
         <DetailSheetFooter>
           <Button asChild variant="outline" className="w-full">
             <Link href={viewAllHref}>
-              {t('assets.linkedPanel.viewAll', 'View all {total} in the inventory', { total })}
+              {t('assets.linkedPanel.viewAll', 'View all {total} in the inventory', {
+                total: formatTotal(total, totalCapped, t),
+              })}
             </Link>
           </Button>
         </DetailSheetFooter>

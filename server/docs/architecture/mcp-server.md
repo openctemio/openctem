@@ -9,11 +9,11 @@ OpenCTEM exposes a **Model Context Protocol** server so an AI client (a
 desktop or IDE assistant, or any MCP host) can read an organization's CTEM
 data and the pentest campaigns of the signed-in person, and draft report
 sections from them. It reuses the tenant-scoped read services: no new data
-path. Five tools write. `add_finding_comment` and `withdraw_request` run at once
+path. Six tools write. `add_finding_comment` and `withdraw_request` run at once
 or after the person confirms the exact action in the web UI: the person decides
 that for each application, within what the organization allows
 ([ai-acts.md](../specs/ai-acts.md)); a comment that a pentest client reads
-always asks. `report_fix` always asks. `propose_finding_status` and
+always asks. `report_fix` and `update_findings` always ask. `propose_finding_status` and
 `draft_pentest_finding` create a proposal that another person decides. None of
 them runs with an API key.
 
@@ -59,7 +59,8 @@ tenant-scoped `oct_` API key (below) — never the browser JWT chain.
 After that the person the key or the connection belongs to must be on the
 [list of who can use AI](authorization-matrix.md#who-can-use-ai): otherwise every
 call, `initialize` included, is `403 AI_ACCESS_REQUIRED`. The connection stays and
-works again once they are. The list applies with the module AI triage off too; the
+works again once they are. The key of a service account counts by the person who created the
+account. The list applies with the module AI triage off too; the
 Connect tab and the consent page tell a person who is not on it. A key without an owning user is always refused.
 
 Mint a key with the existing JWT-gated CRUD: `POST /api/v1/api-keys` (returns the
@@ -92,10 +93,10 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `list_tasks` | `findings:remediation:read` (remediation module) | remediation tasks, soonest deadline first, paged: `assignee` (`me` by default with the caller's groups, or `all`), `state` (unfinished by default), `overdue`, `search`; `hidden_findings` counts what the caller may not see |
 | `get_task` (`task_id`) | `findings:remediation:read` (remediation module; its findings also `findings:read`) | one task with its tickets and its findings, paged. Description and notes are named in `left_out` |
 | `get_status` (`kind`, `id`) | `findings:read` | what became of a decision request (`request`) or of a confirmation of this connection (`confirmation`), with `poll_after_seconds` |
-| `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
+| `finding_stats` | `findings:read` | over the findings list's compiled filter. Open findings only: `open`, `open_by_severity` (adds up to `open`), `kev_open`, `epss_high_open`, `sla_breached`. Every state, closed included: `total`, `by_severity_all_states` and `by_status` (each adds up to `total`). `resolved` is status resolved only. `info` is informational, severity `none` included |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
-| `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes; `status`, `finding_id` and `pending_request` (a request that waits for its decision; until then no other can be made) beside it |
+| `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes (`missing_permission`: the person lacks the right; `connection_lacks_right`, `organization_limits_ai`, `only_on_the_page`: the person has it and may use it at `console_url`); `status`, `finding_id` and `pending_request` (a request that waits for its decision; until then no other can be made) beside it |
 | `check_scope` (`target`, `intensity`, `program_id`) | `attack_surface:scope:read` | whether the target may be tested at that intensity: `allowed`, `passive_only` or `refused` with reason codes ([RFC-062 §10b](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_exposure_chains` | `attack_surface:paths:read` | shortest attack paths to KEV/crown-jewel assets; summary with directly exposed (length 0) and multi-hop counts, `relationship_note` when no asset relationships can build a longer path |
 | `list_remediation_groups` | `findings:read` | solution families, most findings first, paged |
@@ -104,7 +105,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `get_asset` (`asset_id` or exact `name`) | `assets:read` | the asset page: `sections` overview, findings (open by severity, top 10 by priority), coverage, ports, lineage, changes, owners, technologies; each section is its REST endpoint's own response, and a section the caller may not read carries only an error code |
 | `compliance_posture` | `compliance:frameworks:read` | framework/control posture |
 | `list_campaigns` | `pentest:campaigns:read` | the person's campaigns, newest first: role, phase, TLP, dates, counts, next action; `phase`, `role`, `search`, `include_archived` filters, paged |
-| `my_work` (`since`, `changes_after`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). `not_included` names parts the connection may not read; `cursor` goes back as `since`; `changes` are the person's findings on which something happened ([read.md](mcp-tools/read.md)) |
+| `my_work` (`since`, `changes_after`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). `not_included` names parts the connection may not read, and its note which of them the person may read themselves; `cursor` goes back as `since`; `changes` are the person's findings on which something happened ([read.md](mcp-tools/read.md)) |
 | `get_campaign` (`campaign_id`) | `pentest:campaigns:read` | campaign context: scope, rules of engagement, methodology, objectives, team (names and roles), TLP, phase |
 | `list_campaign_findings` | `pentest:findings:read` | a campaign's findings with report fields; `severity`, `status`, `search` filters and `page`/`limit` paging |
 | `get_pentest_finding` (`finding_id`) | `pentest:findings:read` | one pentest finding; evidence as counts only |
@@ -113,9 +114,10 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
 | `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)) |
 | `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). The person always confirms it on a page that shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
+| `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms one finding as real, or starts work on it (`finding_ids`, `status`, `reason`). The person always confirms it on a page ([R8d](../specs/ai-acts.md)). Needs a connection with `mcp:write` or `mcp:findings.work` |
 | `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
-| `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
+| `get_guide` (`name`, `file`) | none | the guides (the skills below), one guide, or one of the files it names; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
@@ -427,22 +429,36 @@ Short instructions in the open Agent Skills format
 how to use these tools together. They are text: they hold no credential, grant nothing, and every
 limit on this page applies to a call whether the application read a skill or not.
 `TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
-fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
-renamed tool or field changes the skill in the same pull request. Rules and format:
-[spec](../specs/agent-skills.md).
+fails when a skill names a tool, an argument, a value or a result field that does not exist, or a
+tool that changes data without saying so.
+
+The skills are written in a repository of their own. The folder here is a copy of one commit of it,
+named in `internal/app/skillpack/pack.lock.json`; `scripts/skills_manifest.py --check` fails when the
+copy was changed. To rename a tool or a field:
+
+1. Change it here and export the new contract, in `server/`:
+   `SKILL_CONTRACT_OUT=/tmp/openctem-tools.json go test ./internal/infra/http/handler/ -run TestSkillContract`.
+2. Put the file into `contracts/` of the skills, correct the texts and commit there.
+3. Take that commit in the same pull request as the rename:
+   `python3 scripts/skills_manifest.py --from <clone of the skills>`.
+
+Rules and format: [spec](../specs/agent-skills.md).
 
 An application gets them in three ways, all from the same files, which are built into the server
 (`internal/app/skillpack`):
 
 - **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
-- **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
-  some applications show the model only the first 512 characters.
+- **Read when needed.** The tool `get_guide`: the instructions first, then only the files that the
+  work needs, one call each. The server's `instructions` name it first, because
+  some applications show the model only the first 512 characters. The same 512 characters say that
+  a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
 - **As prompts** with the names of the skills, for applications that show prompts to the person.
 
 A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
 result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
-has no exported field, and `trustedGuide` compares the result with the package. Everything else,
+has no exported field, and `trustedGuide` compares the result with the package, the name of the file
+included. Everything else,
 also a field with the same name, is cut and cleaned as before.
 
 ## Security model (the key invariants)
@@ -554,7 +570,9 @@ every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
 by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
-the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret gives its place only.
+the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
+gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
+recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 

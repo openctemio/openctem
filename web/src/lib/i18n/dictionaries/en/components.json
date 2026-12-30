@@ -146,7 +146,7 @@
   "components.kpi.vulnerable": "Vulnerable",
   "components.license.label": "licenses",
   "components.license.unknown": "Unknown",
-  "components.license.violation": "Against licence rules",
+  "components.license.violation": "Against license rules",
   "components.list.noun": "packages",
   "components.list.refresh": "Refresh",
   "components.list.refreshing": "Refreshing components",

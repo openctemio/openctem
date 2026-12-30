@@ -208,7 +208,7 @@ func newVisFixture(t *testing.T) *visFixture {
 	f.groupSvc.SetDataScope(enf)
 	f.unitSvc = assetapp.NewBusinessUnitService(postgres.NewBusinessUnitRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
 	f.unitSvc.SetDataScope(enf)
-	f.serviceH = handler.NewBusinessServiceHandler(db, logger.NewNop()).WithDataScope(enf)
+	f.serviceH = handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(pg), logger.NewNop()).WithDataScope(enf)
 	f.enf = enf
 	return f
 }
@@ -419,7 +419,7 @@ func TestVisibility_WritesFollowVisibility(t *testing.T) {
 
 	_, err := f.groupSvc.UpdateAssetGroup(ctx, tenant.String(), f.groups["Corporate IT"], assetapp.UpdateAssetGroupInput{Name: &name})
 	assertVisible(t, "ck updates Corporate IT group", false, err)
-	if _, err := f.groupSvc.DeleteAssetGroup(ctx, tenant.String(), f.groups["Corporate IT"]); !errors.Is(err, shared.ErrNotFound) {
+	if _, err := f.groupSvc.DeleteAssetGroup(ctx, tenant.String(), f.groups["Corporate IT"], true); !errors.Is(err, shared.ErrNotFound) {
 		t.Errorf("ck deletes Corporate IT group: %v, want not found", err)
 	}
 	if _, err := f.groupSvc.UpdateAssetGroup(ctx, tenant.String(), f.groups["Fresh"], assetapp.UpdateAssetGroupInput{Name: &name}); err != nil {

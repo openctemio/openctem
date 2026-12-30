@@ -57,8 +57,9 @@ function afterClosing(run: () => void) {
 
 /**
  * Whether the assistant's window is open, for its button, the command menu and
- * the window itself. While it is not set up, only somebody who may set it up
- * sees it, with the way to the settings.
+ * the window itself. While the assistant is not switched on or no AI provider
+ * is set up, nobody has it, administrators included: they set it up in the
+ * settings.
  */
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const { data: status } = useAssistantStatus()
@@ -66,7 +67,6 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const available =
     status?.enabled === true ||
     status?.reason === 'budget' ||
-    status?.offer_setup === true ||
     // Taken off the list while the window is open: it stays and says why, until closed.
     (wanted && status?.reason === 'no_ai_access')
   const [subject, setSubject] = useState<About | null>(null)

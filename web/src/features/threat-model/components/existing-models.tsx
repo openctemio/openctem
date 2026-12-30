@@ -4,7 +4,7 @@ import { Tag } from '@/components/ui/tag'
 import { useTranslation } from '@/context/i18n-provider'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { EmptyState } from '@/features/shared'
+import { EmptyState, NameAndChips } from '@/features/shared'
 import { cn } from '@/lib/utils'
 import { ChevronRight, ScanSearch } from 'lucide-react'
 import type { ThreatModelSummary } from '../types'
@@ -49,33 +49,47 @@ export function ExistingModels({ models, selectedId, onOpen }: ExistingModelsPro
                       selectedId === m.id && 'bg-muted'
                     )}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{m.name}</p>
-                      <p className="text-muted-foreground text-xs">
-                        {t('threatModel.generatedWithVersion', 'Generated {date}, {version}', {
-                          date: formatDateTime(m.generated_at, locale),
-                          version: m.technique_dataset_version,
-                        })}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
-                      {m.threats_open > 0 && (
-                        <Tag
-                          label={t('threatModel.existing.open', '{n} open', { n: m.threats_open })}
-                        />
-                      )}
-                      <Badge variant="secondary">
-                        {t(
-                          'threatModel.existing.threats',
-                          '{n, plural, one {# threat} other {# threats}}',
-                          { n: m.threats_total }
-                        )}
-                      </Badge>
-                      <span className="text-muted-foreground w-24 text-end text-sm tabular-nums">
-                        {t('threatModel.existing.covered', '{pct}% covered', { pct: coverage })}
-                      </span>
-                      <ChevronRight className="text-muted-foreground h-4 w-4" />
-                    </div>
+                    {/* The counts follow the name while it fits beside them and
+                        move under it otherwise: the name is never cut for them. */}
+                    <NameAndChips
+                      className="flex-1"
+                      chipsAtEnd
+                      name={
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{m.name}</p>
+                          <p className="text-muted-foreground text-xs">
+                            {t('threatModel.generatedWithVersion', 'Generated {date}, {version}', {
+                              date: formatDateTime(m.generated_at, locale),
+                              version: m.technique_dataset_version,
+                            })}
+                          </p>
+                        </div>
+                      }
+                      chips={
+                        <>
+                          {m.threats_open > 0 && (
+                            <Tag
+                              label={t('threatModel.existing.open', '{n} open', {
+                                n: m.threats_open,
+                              })}
+                            />
+                          )}
+                          <Badge variant="secondary">
+                            {t(
+                              'threatModel.existing.threats',
+                              '{n, plural, one {# threat} other {# threats}}',
+                              { n: m.threats_total }
+                            )}
+                          </Badge>
+                          <span className="text-muted-foreground min-w-24 text-end text-sm whitespace-nowrap tabular-nums">
+                            {t('threatModel.existing.covered', '{pct}% covered', {
+                              pct: coverage,
+                            })}
+                          </span>
+                        </>
+                      }
+                    />
+                    <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0" />
                   </button>
                 </li>
               )

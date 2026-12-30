@@ -40,7 +40,7 @@ type Package struct {
 	// OpenFindings counts the findings behind them.
 	OpenVulnerabilities int `json:"open_vulnerabilities"`
 	OpenFindings        int `json:"open_findings"`
-	// LicenseViolations: open licence findings; not in Vulnerabilities.
+	// LicenseViolations: open license findings; not in Vulnerabilities.
 	LicenseViolations int       `json:"license_violations"`
 	FirstSeenAt       time.Time `json:"first_seen_at"`
 	LastSeenAt        time.Time `json:"last_seen_at"`

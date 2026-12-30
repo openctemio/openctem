@@ -98,7 +98,7 @@ export function VulnChips({
   if (item.license_violations)
     items.push({
       key: 'license',
-      text: t('components.license.violation', 'Against licence rules'),
+      text: t('components.license.violation', 'Against license rules'),
       node: <LicenseViolationChip count={item.license_violations} />,
     })
   return (
@@ -181,13 +181,13 @@ export function componentVulnWords(
   return words
 }
 
-/** The package breaks the organization's licence rules. */
+/** The package breaks the organization's license rules. */
 export function LicenseViolationChip({ count }: { count: number }) {
   const { t } = useTranslation()
   if (!count) return null
   return (
     <SignalChip icon={Scale}>
-      {t('components.license.violation', 'Against licence rules')}
+      {t('components.license.violation', 'Against license rules')}
     </SignalChip>
   )
 }

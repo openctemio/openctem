@@ -55,14 +55,19 @@ const packageVulnKeySQL = `COALESCE(NULLIF(upper(v.cve_id), ''), NULLIF(upper(f.
 // asset of the organization.
 const linkAssetJoin = `JOIN assets a ON a.id = s.asset_id AND a.tenant_id IS NOT DISTINCT FROM s.tenant_id AND a.deleted_at IS NULL`
 
-// findingsOnLinksSQL are the findings f of a SELECT whose asset uses their
-// version by a package link of the CTE links (asset_id, version_id). An inner
-// join would be read link by link when the database has no statistics, as right
-// after a large import: every link times every finding of the organization. A
-// full join is always hashed or sorted; COALESCE and OFFSET 0 keep the planner
-// from turning it back into an inner one.
+// packageFindingCols are the columns of a finding a package page may read: what
+// names, rates and counts a vulnerability, never the code or text of a finding.
+const packageFindingCols = `f.id, f.tenant_id, f.asset_id, f.component_id, f.vulnerability_id, f.cve_id, f.rule_id,
+	f.finding_type, f.severity, f.is_in_kev, f.epss_score, f.metadata, f.remediation`
+
+// findingsOnLinksSQL are the findings f of a SELECT of packageFindingCols whose
+// asset uses their version by a package link of the CTE links (asset_id,
+// version_id). An inner join would be read link by link when the database has
+// no statistics, as right after a large import: every link times every finding
+// of the organization. A full join is always hashed or sorted; COALESCE and
+// OFFSET 0 keep the planner from turning it back into an inner one.
 func findingsOnLinksSQL(findings string) string {
-	return `(SELECT f.* FROM (SELECT DISTINCT asset_id, version_id, true AS used FROM links) used
+	return `(SELECT ` + packageFindingCols + ` FROM (SELECT DISTINCT asset_id, version_id, true AS used FROM links) used
 		FULL JOIN (` + findings + `) f ON f.asset_id = used.asset_id AND f.component_id = used.version_id
 		WHERE COALESCE(used.used AND f.id IS NOT NULL, false) OFFSET 0) f`
 }
@@ -123,7 +128,7 @@ func openFixesByVersion(ctx context.Context, q groupQuerier, tenantID, productID
 		)
 		SELECT f.component_id::text, `+packageVulnKeySQL+` AS vuln,
 		       `+packageVulnFixesSQL+`
-		FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+`
+		FROM `+findingsOnLinksSQL(`SELECT `+packageFindingCols+` FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+`
 			AND `+packageVulnCond(ctx, "f", tenant, scope))+`
 		LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 		GROUP BY 1, 2

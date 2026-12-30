@@ -17,9 +17,10 @@ export interface BusinessUnit {
   // Same-tenant business-unit id, or null when top-level. Send "" to clear.
   parent_id: string | null
   asset_count: number
-  finding_count: number
+  /** Null: not counted yet, or it could not be read. Never show that as 0. */
+  finding_count: number | null
   avg_risk_score: number
-  critical_finding_count: number
+  critical_finding_count: number | null
   tags: string[]
   created_at: string
   updated_at: string
@@ -33,6 +34,19 @@ export function useBusinessUnits(search?: string, enabled = true) {
   return useRegisterPages<BusinessUnit>(
     enabled ? `/api/v1/business-units?${params.toString()}` : null
   )
+}
+
+/**
+ * Id, name and owner of every unit, without figures: for pickers and labels,
+ * which must not wait for counts.
+ */
+export function useBusinessUnitNames(enabled = true) {
+  return useRegisterPages<
+    Omit<
+      BusinessUnit,
+      'asset_count' | 'finding_count' | 'avg_risk_score' | 'critical_finding_count'
+    >
+  >(enabled ? '/api/v1/business-units?per_page=100&figures=none' : null)
 }
 
 export function useCreateBusinessUnit() {

@@ -20,6 +20,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
@@ -111,6 +113,11 @@ type Service struct {
 	audit          AuditLogger
 	log            *logger.Logger
 	now            func() time.Time
+	// shipped are the copies of documents this release carries; reads and
+	// unread keep the publishers from being asked too often.
+	shipped map[string]*mcpoauth.Client
+	reads   singleflight.Group
+	unread  unreadPublishers
 }
 
 // Config wires the service.
@@ -171,8 +178,13 @@ func NewService(c Config) (*Service, error) {
 	if c.Repository == nil || c.Members == nil || c.Permissions == nil || c.Logger == nil {
 		return nil, errors.New("mcpoauth: repository, membership, permissions and logger are required")
 	}
+	shipped, err := shippedDocuments()
+	if err != nil {
+		return nil, err
+	}
 	return &Service{
-		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
+		shipped: shipped,
+		repo:    c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
 		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
@@ -241,10 +253,11 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 		}
 	}
 	clientID := q.Get("client_id")
-	client, pending, err := s.resolveClient(ctx, clientID)
+	resolved, err := s.resolveClient(ctx, clientID)
 	if err != nil {
 		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_client", "unknown or unusable client"), DocumentUnread: errors.Is(err, errDocumentUnread)}
 	}
+	client := resolved.client
 	redirectURI := q.Get("redirect_uri")
 	if !mcpoauth.MatchRedirectURI(client.RedirectURIs, redirectURI) {
 		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_request", "redirect_uri is not registered for this client")}
@@ -277,18 +290,22 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	if q.Get("prompt") == "none" {
 		return fail("consent_required", "consent is required")
 	}
-	scopes, perr := mcpoauth.ParseScopes(q.Get("scope"))
+	// offline_access asks for a refresh token, which every connection gets:
+	// dropped, not refused.
+	asked := slices.DeleteFunc(strings.Fields(q.Get("scope")), func(s string) bool { return s == "offline_access" })
+	scopes, perr := mcpoauth.ParseScopes(strings.Join(asked, " "))
 	if perr != nil {
 		return fail("invalid_scope", "unknown scope")
 	}
 	if len(scopes) == 0 {
-		scopes = mcpoauth.ReadScopes()
+		scopes = mcpoauth.OfferedScopes()
 	}
 	now := s.now()
 	req := &mcpoauth.AuthRequest{
 		ID:            shared.NewID(),
 		Client:        *client,
-		ClientPending: pending,
+		ClientPending: resolved.pending,
+		Document:      resolved.document,
 		RedirectURI:   redirectURI,
 		State:         state,
 		CodeChallenge: q.Get("code_challenge"),
@@ -352,6 +369,11 @@ type ConsentView struct {
 	RedirectURI  string
 	RedirectHost string
 	LoopbackOnly bool
+	// Document is where the description of the application came from, and
+	// DocumentDate the day it was read or compared; empty for a registered
+	// application.
+	Document     mcpoauth.DocumentSource
+	DocumentDate time.Time
 	// Verified: registered by the organization or the platform, or
 	// published on a host the organization or the platform lists.
 	Verified bool
@@ -376,6 +398,11 @@ type ConsentView struct {
 	// how that choice starts.
 	WideReadAvailable bool
 	WideRead          bool
+	// AccessLevels are the person's choices of how much the application may
+	// do, and AccessLevel is where the choice starts; both empty when there is
+	// nothing to choose.
+	AccessLevels []AccessLevelView
+	AccessLevel  AccessLevel
 	// Work is the work the person could give the application, with what is
 	// ticked; nil when they cannot give it any.
 	Work      *aiagentwork.Connection
@@ -428,6 +455,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 		Verified:     s.verifiedClient(pol, req.Client, tenantID),
 		Blocked:      s.blockedReason(pol, req.Client, tenantID),
 	}
+	if view.Document = req.Document; view.Document != "" && req.Client.FetchedAt != nil {
+		view.DocumentDate = *req.Client.FetchedAt
+	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
 	view.FullDataAvailable = s.holdsFullData(ctx, tenantID, userID, all)
 	view.FindingDetailsAvailable = !s.detailsUnder(pol, req.Client, tenantID, req.Flow).IsZero()
@@ -450,6 +480,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	}
 	if err := s.consentWideRead(ctx, view, tenantID, userID); err != nil {
 		return nil, err
+	}
+	if levels := accessLevels(pol, req.Scopes, all, held); len(levels) > 1 {
+		view.AccessLevels, view.AccessLevel = levels, startLevel(levels, view.Verified)
 	}
 	return view, nil
 }
@@ -590,7 +623,20 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", err
 	}
-	granted := grantable(allowedScopes(pol, req.Scopes), takesWork, all, held)
+	if !choice.Level.takesWork() {
+		// SECURITY: nothing but reading, whatever was agreed before. That
+		// agreement stays stored for the application's other connections; kinds
+		// ticked beside this level are not stored, and taking all away is.
+		takesWork = false
+		if len(ticked) > 0 {
+			ticked = nil
+		}
+	}
+	from, err := scopesOfLevel(pol, req.Scopes, all, held, choice.Level)
+	if err != nil {
+		return "", err
+	}
+	granted := grantable(from, takesWork, all, held)
 	granted, allowed.WideRead = chosenWideRead(granted, choice.WideRead)
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant
@@ -613,7 +659,9 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		if uerr != nil {
 			return "", fmt.Errorf("store mcp client: %w", uerr)
 		}
-		if stored.BlockedAt != nil {
+		// The store keeps a document read later than the one of this request;
+		// the return address must be in that one too.
+		if stored.BlockedAt != nil || !mcpoauth.MatchRedirectURI(stored.RedirectURIs, req.RedirectURI) {
 			return "", ErrConsentUnavailable
 		}
 		req.Client = *stored
@@ -638,7 +686,7 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		}
 	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-		deviceAuditMetadata(auditapp.NewSuccessEvent(auditdom.ActionMCPClientAuthorized, auditdom.ResourceTypeMCPGrant, req.ID.String()).
+		approvalMetadata(auditapp.NewSuccessEvent(auditdom.ActionMCPClientAuthorized, auditdom.ResourceTypeMCPGrant, req.ID.String()).
 			WithResourceName(req.Client.Name).
 			WithMessage("MCP client authorized: "+req.Client.Name).
 			WithMetadata("client_id", req.Client.ClientID).
@@ -663,6 +711,15 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 		return "", nil
 	}
 	return withQuery(req.RedirectURI, map[string]string{"code": code, "state": req.State, "iss": s.endpoints.Issuer}), nil
+}
+
+// approvalMetadata adds how the request came and where the description of the
+// application came from.
+func approvalMetadata(e auditapp.AuditEvent, req *mcpoauth.AuthRequest) auditapp.AuditEvent {
+	if req.Document != "" {
+		e = e.WithMetadata("document", string(req.Document))
+	}
+	return deviceAuditMetadata(e, req)
 }
 
 // Deny records the person's refusal and returns the URL the browser goes to.
@@ -834,7 +891,8 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 	if err != nil {
 		return nil, oauthErr("server_error", "try again")
 	}
-	if err := s.repo.RedeemRequest(ctx, req.ID, grant, tokens...); err != nil {
+	replaced, err := s.repo.RedeemRequest(ctx, req.ID, grant, tokens...)
+	if err != nil {
 		if errors.Is(err, mcpoauth.ErrCodeReused) {
 			// Lost a race with another presentation of the same code.
 			if first, gerr := s.repo.GetRequest(ctx, req.ID); gerr == nil && first.Status == mcpoauth.RequestRedeemed {
@@ -857,6 +915,14 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 			WithMetadata("scopes", mcpoauth.Join(grant.Scopes)).
 			WithMetadata("full_data", grant.FullData).
 			WithMetadata("flow", string(grant.Flow)))
+	for _, old := range replaced {
+		s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
+			auditapp.NewSuccessEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeMCPGrant, old.String()).
+				WithResourceName(grant.Client.Name).
+				WithMessage("MCP connection ended: "+grant.Client.Name+" connected again").
+				WithMetadata("client_id", grant.Client.ClientID).
+				WithMetadata("reason", mcpoauth.RevokedReplaced))
+	}
 	return resp, nil
 }
 

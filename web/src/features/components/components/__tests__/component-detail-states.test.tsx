@@ -213,7 +213,7 @@ describe('component detail states', () => {
     expect(screen.getByRole('button', { name: said })).toBeInTheDocument()
     expect(screen.getAllByText(said)).toHaveLength(2)
     expect(screen.getByText('GHSA-1')).toBeInTheDocument()
-    expect(screen.getByText('Against licence rules')).toBeInTheDocument()
+    expect(screen.getByText('Against license rules')).toBeInTheDocument()
     pkg.not_in_use_findings = 0
     pkg.license_violations = 0
   })

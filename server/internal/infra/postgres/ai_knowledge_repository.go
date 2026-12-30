@@ -601,7 +601,8 @@ func (r *AIKnowledgeRepository) RunExcerptOrdinals(ctx context.Context, tenantID
 	return out, rows.Err()
 }
 
-// Citations lists a run's excerpts as the viewer may see them.
+// Citations lists a run's excerpts as the viewer may see them. A folder is named to
+// those who may read it (aiknowledge.Source.ForMembers).
 func (r *AIKnowledgeRepository) Citations(ctx context.Context, tenantID, runID, viewer shared.ID, viewerAll bool,
 ) ([]aiknowledge.Citation, aiknowledge.RetrievalMode, error) {
 	var mode sql.NullString
@@ -615,7 +616,7 @@ func (r *AIKnowledgeRepository) Citations(ctx context.Context, tenantID, runID, 
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT k.ordinal, k.document_id, k.source_id, k.version_digest, k.score, k.cited,
 		       s.id IS NOT NULL AND d.id IS NOT NULL AS present,
-		       COALESCE(s.visibility = 'organization' OR $4 OR `+fmt.Sprintf(knowledgeTeamMemberSQL, "$3")+`, false) AS visible,
+		       COALESCE((s.visibility = 'organization' AND s.data_class = 'internal') OR $4 OR `+fmt.Sprintf(knowledgeTeamMemberSQL, "$3")+`, false) AS visible,
 		       COALESCE(s.name, ''), COALESCE(d.title, ''), COALESCE(c.title, '')
 		FROM ai_run_knowledge k
 		LEFT JOIN ai_knowledge_documents d ON d.id = k.document_id AND d.tenant_id = k.tenant_id

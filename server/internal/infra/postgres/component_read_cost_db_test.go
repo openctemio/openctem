@@ -86,7 +86,7 @@ func TestComponentPages_RowsRead(t *testing.T) {
 				}},
 			} {
 				t.Run(r.name, func(t *testing.T) {
-					atMostRowsRead(ctx, t, db, r.limit, tables, func(tx *sql.Tx) error {
+					atMostRowsRead(ctx, t, r.limit, tables, func(tx *sql.Tx) error {
 						ok, err := r.read(tx)
 						if err == nil && !ok {
 							t.Error("wrong answer")

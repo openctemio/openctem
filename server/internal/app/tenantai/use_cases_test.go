@@ -3,6 +3,7 @@ package tenantai
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -40,15 +42,18 @@ func (r *useCaseRepo) GetUseCases(_ context.Context, tid shared.ID) (aidom.UseCa
 	return out, nil
 }
 
-func (r *useCaseRepo) SaveUseCase(_ context.Context, tid shared.ID, uc aidom.UseCase, s aidom.UseCaseSetting) error {
+func (r *useCaseRepo) SaveUseCase(_ context.Context, tid shared.ID, uc aidom.UseCase, before, s aidom.UseCaseSetting) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.racing || !reflect.DeepEqual(r.uc[tid].For(uc), before) {
+		return false, nil
+	}
 	if r.uc[tid] == nil {
 		r.uc[tid] = aidom.UseCasePolicy{}
 	}
 	r.uc[tid][uc] = s
 	r.saves++
-	return nil
+	return true, nil
 }
 
 func (r *useCaseRepo) DowngradeUseCase(_ context.Context, tid shared.ID, uc aidom.UseCase, expected, next aidom.UseCaseSetting) (bool, error) {
@@ -151,18 +156,21 @@ func TestSaveUseCase_LooseningNeedsStepUp(t *testing.T) {
 	ctx := context.Background()
 
 	gate.err = errStepUp
-	_, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, actx)
+	_, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, errStepUp)
-	_, err = svc.SaveUseCase(ctx, tid.String(), "summary", UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.85}, actx)
+	own := repo.rows[tid]
+	own.Mode = tenant.AIModeBYOK // where restricted is offered
+	repo.rows[tid] = own
+	_, err = svc.SaveUseCase(ctx, tid.String(), "summary", UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, errStepUp)
 	require.Zero(t, repo.saves, "a refused loosening writes nothing")
 
 	// No actor: refused even with a gate that would pass.
 	gate.err = nil
-	_, err = svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, auditapp.AuditContext{})
+	_, err = svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, auditapp.AuditContext{}, ailimit.MayLoosen)
 	require.ErrorIs(t, err, ErrNoActor)
 
-	v, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, actx)
+	v, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	require.Equal(t, []string{aidom.LoosenAutoApplyOn}, v.Loosened)
 	require.NotNil(t, v.AutoApplySince)
@@ -173,7 +181,7 @@ func TestSaveUseCase_LooseningNeedsStepUp(t *testing.T) {
 
 	// Tightening: no step-up asked even when the gate refuses.
 	gate.err, gate.calls = errStepUp, 0
-	v, err = svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "off", Ceiling: "public", MinConfidence: 0.9}, actx)
+	v, err = svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "off", Ceiling: "public", MinConfidence: 0.9}, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	require.Empty(t, v.Loosened)
 	require.Zero(t, gate.calls)
@@ -194,7 +202,7 @@ func TestSaveUseCase_Validation(t *testing.T) {
 		{"triage", UseCaseInput{Mode: "suggest", Ceiling: "internal", MinConfidence: 0.3}},
 	}
 	for _, b := range bad {
-		_, err := svc.SaveUseCase(ctx, tid.String(), b.uc, b.in, actx)
+		_, err := svc.SaveUseCase(ctx, tid.String(), b.uc, b.in, actx, ailimit.MayLoosen)
 		require.ErrorIs(t, err, shared.ErrValidation, "%+v", b)
 	}
 	require.Zero(t, repo.saves)
@@ -206,9 +214,9 @@ func TestUseCases_TenantIsolation(t *testing.T) {
 	ctx := context.Background()
 	b := shared.NewID()
 	repo.rows[b] = repo.rows[a]
-	_, err := svc.SaveUseCase(ctx, a.String(), "triage", UseCaseInput{Mode: "off", Ceiling: "public", MinConfidence: 0.85}, actx)
+	_, err := svc.SaveUseCase(ctx, a.String(), "triage", UseCaseInput{Mode: "off", Ceiling: "public", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
-	got, err := svc.UseCaseSetting(ctx, b, aidom.UseCaseTriage)
+	got, err := svc.UseCaseSetting(ctx, b, aidom.UseCaseTriage, tenant.AIConnection{ID: tenant.AIConnectionPlatform})
 	require.NoError(t, err)
 	require.Equal(t, aidom.DefaultUseCaseSetting(), got)
 }
@@ -219,7 +227,7 @@ func TestUseCases_TenantIsolation(t *testing.T) {
 func TestSweepUseCaseDowngrades(t *testing.T) {
 	svc, repo, _, _, tid := newUseCaseHarness(t)
 	ctx := context.Background()
-	_, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.85}, actx)
+	_, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	since := *repo.uc[tid][aidom.UseCaseTriage].AutoApplySince
 
@@ -246,7 +254,7 @@ func TestSweepUseCaseDowngrades(t *testing.T) {
 	require.Equal(t, 2, got.DowngradeOverrides)
 	require.Nil(t, got.AutoApplySince)
 
-	v, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.85}, actx)
+	v, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	require.Nil(t, v.DowngradedAt, "turning auto-apply back on clears the downgrade")
 	require.Equal(t, []string{aidom.LoosenAutoApplyOn}, v.Loosened)

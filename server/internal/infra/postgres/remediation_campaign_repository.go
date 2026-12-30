@@ -18,6 +18,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -157,16 +158,19 @@ func campaignVisibleCond(v remediation.CampaignViewer, args []any) (string, []an
 		return sqlTrue, args
 	}
 	conds := make([]string, 0, 3)
+	// Without a person on the caller, no pentest finding counts.
+	pentest := "vf.source <> 'pentest'"
 	if v.UserID != nil {
 		args = append(args, v.UserID.String())
 		p := fmt.Sprintf("$%d", len(args))
 		conds = append(conds, "c.created_by = "+p, "c.assigned_to = "+p)
+		pentest = vulnerability.FindingMemberVisibilitySQL("vf", "c.tenant_id", p)
 	}
 	scopeCond, args := dataScopeCond("vf.asset_id", v.Scope, args)
 	conds = append(conds, `EXISTS (SELECT 1 FROM remediation_tasks vt
 		JOIN remediation_task_members vm ON vm.tenant_id = vt.tenant_id AND vm.task_id = vt.id AND vm.left_at IS NULL
 		JOIN findings vf ON vf.tenant_id = vm.tenant_id AND vf.id = vm.finding_id
-		WHERE vt.tenant_id = c.tenant_id AND vt.campaign_id = c.id AND `+scopeCond+`)`)
+		WHERE vt.tenant_id = c.tenant_id AND vt.campaign_id = c.id AND `+scopeCond+` AND `+pentest+`)`)
 	return "(" + strings.Join(conds, " OR ") + ")", args
 }
 
@@ -278,13 +282,15 @@ func (r *RemediationCampaignRepository) Visible(ctx context.Context, tenantID, i
 }
 
 // HasTaskOutsideScope reports whether a task of the campaign has a finding
-// outside the scope.
+// outside the scope, or a pentest finding the finding viewer on ctx may not
+// open.
 func (r *RemediationCampaignRepository) HasTaskOutsideScope(ctx context.Context, tenantID, id shared.ID, scope *shared.DataScope) (bool, error) {
 	if scope == nil {
 		return false, nil
 	}
 	args := []any{tenantID.String(), id.String()}
 	cond, args := dataScopeCond("f.asset_id", scope, args)
+	cond = "(" + cond + " AND " + pentestVisibilityCond(ctx, "f", "t.tenant_id") + ")"
 	var out bool
 	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM remediation_tasks t
 		JOIN remediation_task_members m ON m.tenant_id = t.tenant_id AND m.task_id = t.id AND m.left_at IS NULL
@@ -295,40 +301,51 @@ func (r *RemediationCampaignRepository) HasTaskOutsideScope(ctx context.Context,
 	return out, nil
 }
 
-// Summaries derives each campaign's summary from its tasks (archived tasks
-// left out), counting only the findings in the scope. A task is visible when
-// it has a finding in the scope, or, for a reader who is not restricted, when
-// it has no active member at all (a canceled task released them).
+// Summaries derives each campaign's summary from its tasks. A task counts as
+// visible exactly when the task list would list it for the same reader
+// (taskVisibleCond: data scope and pentest member rule of the finding viewer
+// on ctx), so Tasks + ArchivedTasks equals the total of the campaign's task
+// list. Archived tasks are counted apart and left out of every other figure.
+// The finding counts cover the visible tasks' members the reader may see, as
+// the task counters do (memberCounts).
 func (r *RemediationCampaignRepository) Summaries(ctx context.Context, tenantID shared.ID, ids []shared.ID, scope *shared.DataScope) (map[shared.ID]remediation.CampaignSummary, error) {
 	out := make(map[shared.ID]remediation.CampaignSummary, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
-	args := []any{tenantID.String(), pq.Array(rtIDStrings(ids)), closedStatusArray(), scope.Restricted()}
-	sc, args := dataScopeCond("f.asset_id", scope, args)
+	args := []any{tenantID.String(), pq.Array(rtIDStrings(ids)), closedStatusArray()}
+	vis, args := taskVisibleCond(scope, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), args)
+	sc, args := taskViewScopeCond("f.asset_id", "f.id", scope, args)
+	if fv := pentestVisibilityCond(ctx, "f", "$1"); fv != sqlTrue {
+		sc = "(" + sc + " AND " + fv + ")"
+	}
 	q := `
 		SELECT x.campaign_id,
-		       COUNT(*) FILTER (WHERE x.visible),
+		       COUNT(*) FILTER (WHERE x.visible AND x.state <> 'archived'),
 		       COUNT(*) FILTER (WHERE x.visible AND x.state IN ` + liveTaskStatesSQL + `),
 		       COUNT(*) FILTER (WHERE x.visible AND x.state = 'done'),
 		       COUNT(*) FILTER (WHERE x.visible AND x.state IN ` + liveTaskStatesSQL + ` AND x.late),
 		       COUNT(*) FILTER (WHERE NOT x.visible),
-		       COALESCE(SUM(x.prim) FILTER (WHERE x.visible), 0),
-		       COALESCE(SUM(x.closed) FILTER (WHERE x.visible), 0),
-		       COALESCE(SUM(x.verified) FILTER (WHERE x.visible), 0)
+		       COUNT(*) FILTER (WHERE x.visible AND x.state = 'archived'),
+		       COALESCE(SUM(x.prim) FILTER (WHERE x.visible AND x.state <> 'archived'), 0),
+		       COALESCE(SUM(x.closed) FILTER (WHERE x.visible AND x.state <> 'archived'), 0),
+		       COALESCE(SUM(x.verified) FILTER (WHERE x.visible AND x.state <> 'archived'), 0)
 		FROM (
-			SELECT t.campaign_id, t.state,
-			       (COUNT(m.id) FILTER (WHERE ` + sc + `) > 0 OR (NOT $4 AND COUNT(m.id) = 0)) AS visible,
+			SELECT t.campaign_id, t.state, t.visible,
 			       COUNT(m.id) FILTER (WHERE m.role = 'primary' AND ` + sc + `) AS prim,
 			       COUNT(m.id) FILTER (WHERE m.role = 'primary' AND ` + sc + ` AND f.status = ANY($3::text[])) AS closed,
 			       COUNT(m.id) FILTER (WHERE m.role = 'primary' AND ` + sc + ` AND ` + verifiedFixedSQL + `) AS verified,
 			       (COALESCE(bool_or(m.role = 'primary' AND ` + sc + ` AND f.status <> ALL($3::text[]) AND f.sla_deadline < now()), false)
 			        OR (t.deadline_source IN ('manual', 'campaign') AND t.deadline < now())) AS late
-			FROM remediation_tasks t
+			FROM (
+				SELECT t.id, t.tenant_id, t.campaign_id, t.state, t.deadline_source, t.deadline,
+				       ` + vis + ` AS visible
+				FROM remediation_tasks t
+				WHERE t.tenant_id = $1 AND t.campaign_id = ANY($2::uuid[])
+			) t
 			LEFT JOIN remediation_task_members m ON m.tenant_id = t.tenant_id AND m.task_id = t.id AND m.left_at IS NULL
 			LEFT JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id
-			WHERE t.tenant_id = $1 AND t.campaign_id = ANY($2::uuid[]) AND t.state <> 'archived'
-			GROUP BY t.campaign_id, t.id, t.state, t.deadline_source, t.deadline
+			GROUP BY t.campaign_id, t.id, t.state, t.deadline_source, t.deadline, t.visible
 		) x
 		GROUP BY x.campaign_id`
 	rows, err := r.db.QueryContext(ctx, q, args...)
@@ -341,7 +358,7 @@ func (r *RemediationCampaignRepository) Summaries(ctx context.Context, tenantID 
 			id shared.ID
 			s  remediation.CampaignSummary
 		)
-		if err := rows.Scan(&id, &s.Tasks, &s.LiveTasks, &s.DoneTasks, &s.OverdueTasks, &s.HiddenTasks,
+		if err := rows.Scan(&id, &s.Tasks, &s.LiveTasks, &s.DoneTasks, &s.OverdueTasks, &s.HiddenTasks, &s.ArchivedTasks,
 			&s.Findings, &s.ClosedFindings, &s.VerifiedFindings); err != nil {
 			return nil, fmt.Errorf("summarize campaigns: %w", err)
 		}

@@ -169,6 +169,10 @@ type WidgetValue struct {
 	// day on which reopened and held findings were not yet recorded: the change
 	// is complete from this time on.
 	ChangeKnownSince *time.Time `json:"change_known_since,omitempty"`
+	// FiguresAt is when the figures were computed, set when the widget could
+	// not be computed since and they are older than the refresh schedule;
+	// absent when they are of the dashboard's computed_at.
+	FiguresAt *time.Time `json:"figures_at,omitempty"`
 	// changesFrom is the first day of the daily flow the figure was built from.
 	changesFrom time.Time
 
@@ -689,8 +693,15 @@ func (s *Service) count(ctx context.Context, v *WidgetValue, f dashboard.WidgetF
 	if err != nil {
 		return err
 	}
+	return s.countRows(ctx, v, rowsNow, f, gb, win, compare, limit, scope)
+}
+
+// countRows shapes counts already read. A scalar (no group-by) sums the rows,
+// however they were grouped.
+func (s *Service) countRows(ctx context.Context, v *WidgetValue, rowsNow []dashboard.CountRow, f dashboard.WidgetFilter, gb []dashboard.Dimension, win Window, compare bool, limit int, scope dashboard.ReadScope) error {
 	traceable := historyCompatible(f, gb)
 	var days []dashboard.DayRow
+	var err error
 	// The history traces a scalar (sparkline, previous) or one group-by
 	// (previous); a matrix shows the current counts only.
 	if traceable && (len(gb) == 0 || (compare && len(gb) == 1)) {

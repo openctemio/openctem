@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/entitlement"
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -189,11 +190,14 @@ type SetLimitRequest struct {
 	Value     int        `json:"value"`
 	Reason    string     `json:"reason"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// LimitAfter applies from expires_at on (-1: unlimited). Without it the
+	// limit that was set before applies again. Only with expires_at.
+	LimitAfter *int `json:"limit_after,omitempty"`
 }
 
 // SetTenantLimit sets one limit for one organization (ops_admin+, audited).
 // @Summary      Set a limit for an organization (platform admin)
-// @Description  A reason is required; an expiry is optional and must be in the future. -1 is unlimited. Lowering a limit never removes anything: only new additions are refused.
+// @Description  A reason is required; an expiry is optional and must be in the future. After it the limit that was set before applies again, or limit_after when given. -1 is unlimited. Lowering a limit never removes anything: only new additions are refused.
 // @Tags         Admin Organizations
 // @Accept       json
 // @Produce      json
@@ -218,11 +222,14 @@ func (h *LimitsHandler) SetTenantLimit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.svc.PutLimit(r.Context(), actor, id, entitlement.LimitInput{
-		Key: limits.Key(r.PathValue("key")), Value: req.Value, Reason: req.Reason, ExpiresAt: req.ExpiresAt,
+		Key: limits.Key(r.PathValue("key")), Value: req.Value, Reason: req.Reason, ExpiresAt: req.ExpiresAt, After: req.LimitAfter,
 	}, middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
 		if errors.Is(err, limits.ErrInvalid) {
-			apierror.BadRequest("Give a known limit, a value of -1 (unlimited) or more, a reason (up to 500 characters) and, if any, a future expiry").WriteJSON(w)
+			apierror.BadRequest("Give a known limit, a value of -1 (unlimited) or more, a reason (up to 500 characters) and, if any, a future expiry; a limit for afterwards needs an expiry").WriteJSON(w)
+			return
+		}
+		if writeNotRecorded(w, err) {
 			return
 		}
 		h.logger.Error("set organization limit", "error", err)
@@ -232,9 +239,35 @@ func (h *LimitsHandler) SetTenantLimit(w http.ResponseWriter, r *http.Request) {
 	h.writeAdminSummary(w, r, id)
 }
 
+// LimitsWithoutPreviousResponse lists the temporary limits to settle.
+type LimitsWithoutPreviousResponse struct {
+	Limits []limits.WithoutPrevious `json:"limits"`
+	// Total counts all of them; limits holds the first 500.
+	Total int `json:"total"`
+}
+
+// ListLimitsWithoutPrevious lists the temporary limits whose earlier limit is
+// not known (any admin).
+// @Summary      List temporary limits whose earlier limit is not known (platform admin)
+// @Description  Temporary limits stored before the earlier limit was kept. When one ends, no limit set by an administrator applies. Setting a limit without an expiry, or with limit_after, settles it and takes it off the list.
+// @Tags         Admin Organizations
+// @Produce      json
+// @Success      200  {object}  LimitsWithoutPreviousResponse
+// @Router       /admin/limits/without-previous [get]
+func (h *LimitsHandler) ListLimitsWithoutPrevious(w http.ResponseWriter, r *http.Request) {
+	list, total, err := h.svc.WithoutPrevious(r.Context())
+	if err != nil {
+		h.logger.Error("list limits without a previous one", "error", err)
+		apierror.InternalServerError("could not read the limits").WriteJSON(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, LimitsWithoutPreviousResponse{Limits: list, Total: total})
+}
+
 // DeleteTenantLimit removes one limit an administrator set (ops_admin+,
 // audited).
 // @Summary      Remove a limit of an organization (platform admin)
+// @Description  A temporary limit that still applies gives way to the limit that was set before it, if there was one.
 // @Tags         Admin Organizations
 // @Produce      json
 // @Param        tenantId  path  string  true  "Organization ID"
@@ -257,6 +290,7 @@ func (h *LimitsHandler) DeleteTenantLimit(w http.ResponseWriter, r *http.Request
 			apierror.BadRequest("unknown limit").WriteJSON(w)
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("Limit").WriteJSON(w)
+		case writeNotRecorded(w, err):
 		default:
 			h.logger.Error("delete organization limit", "error", err)
 			apierror.InternalServerError("could not remove the limit").WriteJSON(w)
@@ -351,6 +385,9 @@ func (h *LimitsHandler) SetModuleDeny(w http.ResponseWriter, r *http.Request) {
 			apierror.BadRequest(featureDenyInvalid).WriteJSON(w)
 			return
 		}
+		if writeNotRecorded(w, err) {
+			return
+		}
 		h.logger.Error("set feature deny", "error", err)
 		apierror.InternalServerError("could not deny the module").WriteJSON(w)
 		return
@@ -398,6 +435,7 @@ func (h *LimitsHandler) DeleteModuleDeny(w http.ResponseWriter, r *http.Request)
 			apierror.BadRequest("unknown module").WriteJSON(w)
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("Module deny").WriteJSON(w)
+		case writeNotRecorded(w, err):
 		default:
 			h.logger.Error("delete feature deny", "error", err)
 			apierror.InternalServerError("could not allow the module").WriteJSON(w)
@@ -415,6 +453,10 @@ type OrganizationLimit struct {
 	Used      int        `json:"used"`
 	OverLimit bool       `json:"over_limit"`
 	Uncounted bool       `json:"uncounted,omitempty"`
+	// ExpiresAt: a temporary limit applies until then, LimitAfter from then on
+	// (-1: unlimited; absent when it is not known).
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	LimitAfter *int       `json:"limit_after,omitempty"`
 }
 
 // OrganizationDeniedFeature is one feature not available to the organization.
@@ -461,7 +503,8 @@ func (h *LimitsHandler) GetOwnLimits(w http.ResponseWriter, r *http.Request) {
 		Limits: []OrganizationLimit{}, Denied: []OrganizationDeniedFeature{}}
 	for _, e := range sum.Limits {
 		if e.Limit != limits.Unlimited {
-			resp.Limits = append(resp.Limits, OrganizationLimit{Key: e.Key, Limit: e.Limit, Used: e.Used, OverLimit: e.OverLimit, Uncounted: e.Uncounted})
+			resp.Limits = append(resp.Limits, OrganizationLimit{Key: e.Key, Limit: e.Limit, Used: e.Used, OverLimit: e.OverLimit, Uncounted: e.Uncounted,
+				ExpiresAt: e.ExpiresAt, LimitAfter: e.LimitAfter})
 		}
 	}
 	for _, d := range sum.Denied {
@@ -471,6 +514,16 @@ func (h *LimitsHandler) GetOwnLimits(w http.ResponseWriter, r *http.Request) {
 		resp.AccountPortalURL = h.portalURL
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// writeNotRecorded answers a change that was not made because the organization's
+// audit log could not be written.
+func writeNotRecorded(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, platformchange.ErrNotRecorded) {
+		return false
+	}
+	apierror.ServiceUnavailable("The change was not made: it could not be written to the organization's audit log. Try again later.").WriteJSON(w)
+	return true
 }
 
 // WriteLimitError answers an addition refused by a limit: 403 LIMIT_REACHED

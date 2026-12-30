@@ -88,7 +88,7 @@ func TestListVersions_UpgradeAdvice(t *testing.T) {
 		"a closed finding": func() {
 			find(finding{tenant: tenant, asset: asset, cve: "CVE-2030-0005", status: "resolved", fixed: `["2.99.0"]`})
 		},
-		"a licence finding": func() {
+		"a license finding": func() {
 			find(finding{tenant: tenant, asset: asset, ftype: "license", fixed: `["2.99.0"]`})
 		},
 		"a held finding": func() {

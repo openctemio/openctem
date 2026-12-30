@@ -141,3 +141,36 @@ func TestPermissionCache_LoaderRacingARevocationCannotResurrectIt(t *testing.T) 
 		})
 	}
 }
+
+// Right after an upgrade nobody works with the set cached by the release before
+// it: a permission the upgrade gave counts at once, not after the cache's five minutes.
+func TestPermissionCache_SetFromBeforeAnUpgradeIsNotRead(t *testing.T) {
+	rc := raceRedis(t)
+	ctx, log := context.Background(), logger.NewNop()
+	tenantID, userID := uuid.NewString(), uuid.NewString()
+	before, err := redis.NewCache[[]string](rc, "user_perms", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := before.Set(ctx, tenantID+":"+userID+":v0", []string{"settings:read"}); err != nil {
+		t.Fatal(err)
+	}
+	repo := &gatedRoleRepo{perms: []string{"settings:read", "ai_settings:read"}}
+	cache, err := accesscontrol.NewPermissionCacheService(rc, repo, accesscontrol.NewPermissionVersionService(rc, log), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]func(context.Context, string, string) ([]string, error){
+		"fallback": cache.GetPermissionsWithFallback, "plain": cache.GetPermissions,
+	} {
+		if got, err := read(ctx, tenantID, userID); err != nil || !slices.Contains(got, "ai_settings:read") {
+			t.Errorf("%s: %v, %v: the set from before the upgrade", name, got, err)
+		}
+	}
+	// What the release itself cached still goes with the organization's.
+	cache.InvalidateForTenant(ctx, tenantID)
+	repo.set("settings:read")
+	if got, err := cache.GetPermissions(ctx, tenantID, userID); err != nil || slices.Contains(got, "ai_settings:read") {
+		t.Errorf("after the organization's sets were dropped: %v, %v", got, err)
+	}
+}

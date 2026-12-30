@@ -12,8 +12,10 @@ import (
 )
 
 type fakeUserStore struct {
-	byEmail map[string]*userdom.User
-	byID    map[shared.ID]*userdom.User
+	byEmail     map[string]*userdom.User
+	byID        map[shared.ID]*userdom.User
+	singleReads int
+	batchReads  int
 }
 
 func newFakeUserStore() *fakeUserStore {
@@ -26,10 +28,21 @@ func (f *fakeUserStore) GetByEmail(_ context.Context, email string) (*userdom.Us
 	return nil, shared.ErrNotFound
 }
 func (f *fakeUserStore) GetByID(_ context.Context, id shared.ID) (*userdom.User, error) {
+	f.singleReads++
 	if u, ok := f.byID[id]; ok {
 		return u, nil
 	}
 	return nil, shared.ErrNotFound
+}
+func (f *fakeUserStore) GetByIDs(_ context.Context, ids []shared.ID) ([]*userdom.User, error) {
+	f.batchReads++
+	out := make([]*userdom.User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := f.byID[id]; ok {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 func (f *fakeUserStore) Create(_ context.Context, u *userdom.User) error {
 	f.byEmail[u.Email()] = u

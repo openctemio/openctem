@@ -18,6 +18,10 @@ import (
 // ErrRequired refuses somebody who is not on the list of who can use AI.
 var ErrRequired = fmt.Errorf("%w: you are not on the list of people who can use AI in this organization", shared.ErrForbidden)
 
+// ErrOwnerRequired is ErrRequired for a service account: the person accountable
+// for it is not on the list, or not a member any more.
+var ErrOwnerRequired = fmt.Errorf("%w: a service account counts by the person responsible for it", ErrRequired)
+
 var errNotWired = errors.New("the list of who can use AI is not available")
 
 // MovedError refuses a change of everything a search finds when that is no
@@ -67,23 +71,31 @@ func (s *Service) SetWork(w Work) { s.work = w }
 // SECURITY: it reads the list, never the permission check, which owners and
 // administrators pass. A list that cannot be read refuses.
 func (s *Service) Require(ctx context.Context, tenant, person shared.ID, need aiaccess.Level) error {
-	l, err := s.LevelOf(ctx, tenant, person)
-	if err != nil {
+	h, err := s.held(ctx, tenant, person)
+	switch {
+	case err != nil:
 		return err
+	case h.Level.Covers(need):
+		return nil
+	case h.ByOwner:
+		return ErrOwnerRequired
 	}
-	if !l.Covers(need) {
-		return ErrRequired
-	}
-	return nil
+	return ErrRequired
 }
 
-// LevelOf is how far the person may use AI now.
+// LevelOf is how far the person may use AI now; for a service account, how far
+// the person accountable for it may.
 func (s *Service) LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error) {
+	h, err := s.held(ctx, tenant, person)
+	return h.Level, err
+}
+
+func (s *Service) held(ctx context.Context, tenant, person shared.ID) (aiaccess.Held, error) {
 	if s == nil || s.repo == nil {
-		return aiaccess.None, errNotWired
+		return aiaccess.Held{}, errNotWired
 	}
 	if person.IsZero() {
-		return aiaccess.None, nil
+		return aiaccess.Held{}, nil
 	}
 	return s.repo.LevelOf(ctx, tenant, person)
 }
@@ -124,7 +136,8 @@ type ChangeInput struct {
 }
 
 // Change applies the input, all or none, and returns how many changed. The
-// caller has checked that the person may write the organization's settings.
+// caller has checked the permission; what somebody who is no owner or administrator
+// may change with it, the repository checks where it writes.
 func (s *Service) Change(ctx context.Context, actx auditapp.AuditContext, in ChangeInput) (int, error) {
 	tenant, err := shared.IDFromString(actx.TenantID)
 	if err != nil {

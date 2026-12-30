@@ -6,6 +6,7 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"sync"
 	"testing"
 	"time"
@@ -85,8 +86,8 @@ type engineRig struct {
 	asked  bool // a small question was asked in this step
 }
 
-func newEngineRig(t *testing.T) *engineRig {
-	g := newCheckRig(t)
+func newEngineRig(t *testing.T, on ...*sql.DB) *engineRig {
+	g := newCheckRig(t, on...)
 	w := &checkWorld{gone: map[shared.ID]bool{}, closed: map[shared.ID]bool{}, changed: map[shared.ID]bool{}, kinds: map[shared.ID]string{},
 		leftOut: map[shared.ID]string{}, same: map[shared.ID]string{}, ground: map[shared.ID]aicheck.NoGround{}, place: aicheckapp.Place{Connection: g.conn, Fingerprint: "one"}, now: time.Now().Truncate(time.Microsecond)} // as the database keeps it
 	e := aicheckapp.NewEngine(g.checks, w, w, w, logger.NewNop())

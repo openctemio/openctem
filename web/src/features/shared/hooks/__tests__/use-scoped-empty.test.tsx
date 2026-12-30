@@ -66,6 +66,14 @@ describe('data reach of an empty list', () => {
     expect(text?.title).toBe('No packages on what is shared with you')
   })
 
+  it('the empty exposures list names what is shared, and nothing to a full reach', () => {
+    for (const reach of ['no_team', 'team'] as const) {
+      const text = renderHook(() => useScopedEmptyText('exposures', reach)).result.current
+      expect(text?.title).toBe('No exposures on assets you see')
+    }
+    expect(renderHook(() => useScopedEmptyText('exposures', 'full')).result.current).toBeUndefined()
+  })
+
   it('a full-data role, or an unknown reach, keeps the normal empty state', () => {
     state.roles = [{ has_full_data_access: true }]
     expect(renderHook(() => useDataReach()).result.current).toBe('full')

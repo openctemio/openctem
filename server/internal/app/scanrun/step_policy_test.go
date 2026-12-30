@@ -305,7 +305,17 @@ func TestCollapseRegistrable(t *testing.T) {
 	}
 }
 
-type stepGateStub struct{ reason string }
+type stepGateStub struct {
+	reason string
+	sensor *scanapp.StepSkip // the skip of a step no sensor could take
+}
+
+func (g stepGateStub) StepSensorSkip(context.Context, shared.ID, *shared.ID, string, *scanworkflow.Step) (scanapp.StepSkip, bool) {
+	if g.sensor == nil {
+		return scanapp.StepSkip{}, false
+	}
+	return *g.sensor, true
+}
 
 func (g stepGateStub) StepSkipReason(context.Context, shared.ID, *scanworkflow.Step) string {
 	return g.reason
@@ -335,5 +345,30 @@ func TestStepGate_SkipsScreenshotStepWhenOff(t *testing.T) {
 	}
 	if len(cmds.created) != 1 {
 		t.Fatalf("switch on: commands %d (a = %s %q)", len(cmds.created), store.rows["a"].Status, store.rows["a"].ErrorMessage)
+	}
+}
+
+// A step whose job no sensor of the organization could ever take is skipped
+// when its turn comes: no command exists, so the run does not wait for its
+// deadline.
+func TestStepSensors_SkipsStepNoSensorCouldTake(t *testing.T) {
+	s, run, tpl, store, cmds := policyFixture("resolve.dns", scanworkflow.DepthStandard, scanworkflow.RunPolicy{})
+	s.SetStepGate(stepGateStub{sensor: &scanapp.StepSkip{Code: scanrun.FailureNoSensorForTool, Reason: "skipped: no sensor can run resolve.dns with dnsx"}})
+	if err := s.scheduleRunnableSteps(context.Background(), run, tpl); err != nil {
+		t.Fatal(err)
+	}
+	a := store.rows["a"]
+	if len(cmds.created) != 0 || a.Status != scanrun.StepRunStatusSkipped || a.ErrorCode != scanrun.FailureNoSensorForTool ||
+		!strings.Contains(a.SkipReason, "no sensor can run resolve.dns") {
+		t.Fatalf("commands %d, a = %s %s (%q)", len(cmds.created), a.Status, a.ErrorCode, a.SkipReason)
+	}
+
+	s, run, tpl, _, cmds = policyFixture("resolve.dns", scanworkflow.DepthStandard, scanworkflow.RunPolicy{})
+	s.SetStepGate(stepGateStub{})
+	if err := s.scheduleRunnableSteps(context.Background(), run, tpl); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmds.created) != 1 {
+		t.Fatalf("a sensor can take it: commands %d, want 1", len(cmds.created))
 	}
 }

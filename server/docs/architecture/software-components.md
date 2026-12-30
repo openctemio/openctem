@@ -123,7 +123,7 @@ tenant:
   vulnerabilities tab, graph, SBOM export) uses one condition,
   `packageVulnCond`: an open finding of type vulnerability, not held for
   checking, not only on a side branch, not on an out-of-scope asset, visible to
-  the caller, on an asset that still has the version. Licence violations and
+  the caller, on an asset that still has the version. License violations and
   findings on assets that no longer have the package are shown as their own
   figures ([spec](../specs/component-vulnerability-counts.md));
 - the package list groups the in-scope links by product, joins those findings

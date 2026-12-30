@@ -50,12 +50,11 @@ const (
 type Reason string
 
 const (
-	ReasonSecretFinding Reason = "secret_finding"
-	ReasonNotShared     Reason = "not_shared"
-	ReasonLogin         Reason = "login"
-	ReasonUnsafe        Reason = "unsafe"
-	ReasonCut           Reason = "cut"
-	ReasonNone          Reason = "none"
+	ReasonNotShared Reason = "not_shared"
+	ReasonLogin     Reason = "login"
+	ReasonUnsafe    Reason = "unsafe"
+	ReasonCut       Reason = "cut"
+	ReasonNone      Reason = "none"
 	// ReasonOtherPage: the recorded request is for another page.
 	ReasonOtherPage Reason = "other_page"
 )
@@ -90,6 +89,9 @@ type Details struct {
 	ClosingNote string    `json:"closing_note,omitempty"`
 	Location    *Location `json:"location,omitempty"`
 	Evidence    *Texts    `json:"evidence,omitempty"`
+	// Secret takes the place of Evidence for a leaked secret.
+	// The guard of every answer empties a field whose name ends in "secret".
+	Secret *Secret `json:"leak,omitempty"`
 	// Comments and History are the newest ones, oldest first. The totals are
 	// there when there are more.
 	Comments      []Comment `json:"comments,omitempty"`
@@ -120,6 +122,11 @@ func (d Details) Sent() []string {
 		add("output", e.Output != "")
 		add("package", e.Package != "")
 		add("code", e.Code != "")
+	}
+	if s := d.Secret; s != nil {
+		add("leak", true)
+		add(secretMatch, s.Match != "")
+		add(secretLines, s.Lines != "")
 	}
 	add("comments", len(d.Comments) > 0)
 	add("history", len(d.History) > 0)
@@ -169,7 +176,7 @@ func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, p
 }
 
 func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk) Details {
-	b := &builder{}
+	b := newBuilder(f)
 	for _, p := range parts {
 		switch {
 		case !Shared(f):
@@ -178,8 +185,10 @@ func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence,
 			b.d.Location = b.location(f)
 		case p == PartHistory:
 			b.history(said.steps[f.ID()])
-		case leakedSecret(f):
-			b.leave(string(p), ReasonSecretFinding)
+		case p == PartEvidence && b.about != nil:
+			b.secret(f)
+		case b.about != nil && !recognizable(f):
+			b.leave(string(p), ReasonNotLocated)
 		case p == PartDescription:
 			b.d.Description = b.prose("description", f.Description())
 			b.d.Advice = b.prose("advice", f.Recommendation())
@@ -218,7 +227,7 @@ var kinds = map[vulnerability.FindingSource]kind{
 	vulnerability.FindingSourceSCA:       {shared: true, pack: true},
 	vulnerability.FindingSourceSCATool:   {shared: true, pack: true},
 	vulnerability.FindingSourceContainer: {shared: true, pack: true},
-	// The place only, see leakedSecret.
+	// Not the recorded texts, see builder.secret.
 	vulnerability.FindingSourceSecret: {shared: true},
 
 	vulnerability.FindingSourceCSPM:     everything,
@@ -246,7 +255,8 @@ func Shared(f *vulnerability.Finding) bool {
 	return f.PentestCampaignID() == nil && kinds[f.Source()].shared
 }
 
-// leakedSecret: its lines and the texts about it hold the secret.
+// leakedSecret: its lines and the texts about it can hold the secret; secret.go
+// decides what of them leaves.
 func leakedSecret(f *vulnerability.Finding) bool {
 	return f.Source() == vulnerability.FindingSourceSecret || f.FindingType() == vulnerability.FindingTypeSecret || f.SecretType() != ""
 }
@@ -257,24 +267,43 @@ func ProseLeaves(f *vulnerability.Finding) Reason {
 	switch {
 	case !Shared(f):
 		return ReasonNotShared
-	case leakedSecret(f):
-		return ReasonSecretFinding
+	case leakedSecret(f) && !recognizable(f):
+		return ReasonNotLocated
 	}
 	return ""
 }
 
-// CleanProse cleans such a text as Read cleans the description, and reports
-// whether it looks like orders to an AI.
-func CleanProse(s string) (text string, suspicious bool) {
-	b := &builder{}
+// CleanProse cleans such a text about f as Read cleans the description, and
+// reports whether it looks like orders to an AI.
+func CleanProse(f *vulnerability.Finding, s string) (text string, suspicious bool) {
+	b := newBuilder(f)
 	text = b.prose("text", s)
 	return text, len(b.d.Suspicious) > 0
 }
 
-type builder struct{ d Details }
+type builder struct {
+	d Details
+	// about is the finding when it is a leaked secret: words that could be its
+	// value go from every text (secretWords).
+	about *vulnerability.Finding
+}
+
+func newBuilder(f *vulnerability.Finding) *builder {
+	b := &builder{}
+	if leakedSecret(f) {
+		b.about = f
+	}
+	return b
+}
 
 func (b *builder) leave(part string, r Reason) {
 	b.d.LeftOut = append(b.d.LeftOut, LeftOut{Part: part, Reason: r})
+}
+
+func (b *builder) leaveOnce(part string, r Reason) {
+	if !slices.Contains(b.d.LeftOut, LeftOut{Part: part, Reason: r}) {
+		b.leave(part, r)
+	}
 }
 
 func (b *builder) suspect(name string, yes bool) {
@@ -290,6 +319,15 @@ func (b *builder) prose(name, s string) string {
 
 func (b *builder) cleaned(name, s string) string {
 	b.suspect(name, aiprompt.Clean(s).Suspicious)
+	if b.about != nil {
+		words, hid, ok := secretWords(b.about, s)
+		if !ok {
+			b.leaveOnce(name, ReasonNotLocated)
+		} else if hid {
+			b.leaveOnce(name, ReasonWordsHidden)
+		}
+		s = words
+	}
 	seen, _ := safetext.CleanForModel(s)
 	return strings.TrimSpace(clean(InText(seen, false)))
 }
@@ -299,16 +337,16 @@ func (b *builder) short(name, s string, limit int) string {
 	if utf8.RuneCountInString(s) <= limit {
 		return s
 	}
-	if cut := (LeftOut{Part: name, Reason: ReasonCut}); !slices.Contains(b.d.LeftOut, cut) {
-		b.d.LeftOut = append(b.d.LeftOut, cut)
-	}
+	b.leaveOnce(name, ReasonCut)
 	return safetext.Truncate(s, limit)
 }
 
-// clean removes secrets and personal data, and the form of Markdown links: an
-// application that draws one would call the server it names.
+// clean removes secrets, passwords written in words and personal data, and the
+// form of Markdown links: an application that draws one would call the server
+// it names.
 func clean(s string) string {
-	return strings.ReplaceAll(safetext.MaskPersonal(safetext.RedactSecrets(s)), "](", "] (")
+	s = aievidence.MaskSpoken(safetext.MaskPersonal(safetext.RedactSecrets(s)))
+	return strings.ReplaceAll(s, "](", "] (")
 }
 
 var addressRE = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"'` + "`" + `]+`)
@@ -354,6 +392,9 @@ func InText(s string, whole bool) string {
 func (b *builder) location(f *vulnerability.Finding) *Location {
 	path, _ := safetext.CleanForModel(f.FilePath())
 	path = strings.TrimSpace(path)
+	if b.about != nil {
+		path = secretPath(f)
+	}
 	if path == "" {
 		b.leave(string(PartLocation), ReasonNone)
 		return nil

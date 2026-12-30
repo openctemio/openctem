@@ -167,17 +167,37 @@ describe('who can use AI', () => {
     })
   })
 
-  it('a role chosen in the row counts at once and can be undone', async () => {
+  // The server keeps a second role that nothing reads yet (specs/ai-access-list.md, R1).
+  it('offers no role that does nothing, and leaves a stored one as it is', async () => {
+    list([person('p', { role: 'work' }), group('g')])
+    candidates = [person('q', { role: 'none' })]
+    show()
+    await screen.findByText('Person p')
+    expect(screen.queryByText(/work by itself/i)).toBeNull()
+    expect(screen.queryByText('AI role')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /AI role/ })).toBeNull()
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Person p/ }))
+    expect(await screen.findByRole('button', { name: 'Remove' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Change AI role' })).toBeNull()
+    await press('Add people or groups')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    expect(within(dialog).queryByText(/work by itself/i)).toBeNull()
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: /Person q/ }))
+    await press('Add 1', dialog)
+    expect(patch).toHaveBeenCalledTimes(1)
+    expect(patch).toHaveBeenCalledWith(LIST, {
+      role: 'use',
+      entries: [{ kind: 'person', id: 'q' }],
+    })
+  })
+
+  it('a link that filters by the hidden role shows the whole list', async () => {
+    window.history.replaceState(null, '', '/settings/ai/access?role=work')
     list([person('p')])
     show()
-    await userEvent.click(await screen.findByRole('combobox', { name: 'AI role of Person p' }))
-    await userEvent.click(await screen.findByRole('option', { name: 'Takes work by itself' }))
-    const entries = [{ kind: 'person', id: 'p' }]
-    await waitFor(() => expect(success).toHaveBeenCalled())
-    expect(success.mock.calls[0][0]).toBe('AI role changed for 1 person')
-    expect(patch).toHaveBeenLastCalledWith(LIST, { role: 'work', entries })
-    success.mock.calls[0][1].action.onClick()
-    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(LIST, { role: 'use', entries }))
+    await screen.findByText('Person p')
+    expect(get.mock.calls.some(([url]) => String(url).includes('role='))).toBe(false)
   })
 
   it('everything the search finds: sends the search and the number, not the rows', async () => {

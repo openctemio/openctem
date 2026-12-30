@@ -92,8 +92,8 @@ var packageSeverityCond = map[string]string{
 }
 
 // packagesCTE builds the CTEs every list, facet and summary query reads:
-// links (filtered package links), vf (open vulnerabilities and licence
-// violations on those links, told apart by licence) and
+// links (filtered package links), vf (open vulnerabilities and license
+// violations on those links, told apart by license) and
 // pkgs (one row per package with its aggregates and product filters).
 func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string {
 	tenant := args.add(f.TenantID.String())
@@ -177,9 +177,9 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 			WHERE s.tenant_id = ` + tenant + ` AND s.source = 'package' AND s.superseded_at IS NULL` + link.String() + `
 		), vf AS (
 			SELECT sv.product_id, f.component_id AS version_id, ` + packageVulnKeySQL + ` AS vuln, ` + packageSeverityRankSQL + ` AS sev,
-			       f.finding_type = '` + string(vulnerability.FindingTypeLicense) + `' AS licence,
+			       f.finding_type = '` + string(vulnerability.FindingTypeLicense) + `' AS license,
 			       ` + pkgKEVExpr + ` AS kev, ` + pkgFixExpr + ` AS fix, ` + pkgRiskExpr + ` AS risk
-			FROM ` + findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND f.component_id IS NOT NULL
+			FROM ` + findingsOnLinksSQL(`SELECT `+packageFindingCols+` FROM findings f WHERE f.tenant_id = `+tenant+` AND f.component_id IS NOT NULL
 				AND `+openPackageFindingCond(ctx, "f", tenant, f.Scope, vulnerability.FindingTypeVulnerability, vulnerability.FindingTypeLicense)+vfAsset) + `
 			JOIN software_versions sv ON sv.id = f.component_id
 			JOIN assets a ON a.id = f.asset_id
@@ -196,20 +196,20 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 		), pv AS (
 			-- One row per vulnerability of a package, on however many assets,
 			-- with the worst severity its findings have.
-			SELECT product_id, licence, min(sev) AS sev, bool_or(kev) AS kev, bool_or(fix) AS fix, max(risk) AS risk,
+			SELECT product_id, license, min(sev) AS sev, bool_or(kev) AS kev, bool_or(fix) AS fix, max(risk) AS risk,
 			       count(*) AS findings
-			FROM vf GROUP BY product_id, licence, vuln
+			FROM vf GROUP BY product_id, license, vuln
 		), pf AS (
 			SELECT product_id,
-			       count(*) FILTER (WHERE NOT licence AND sev = 1) AS critical,
-			       count(*) FILTER (WHERE NOT licence AND sev = 2) AS high,
-			       count(*) FILTER (WHERE NOT licence AND sev = 3) AS medium,
-			       count(*) FILTER (WHERE NOT licence AND sev = 4) AS low,
-			       count(*) FILTER (WHERE NOT licence AND kev) AS kev, bool_or(fix) FILTER (WHERE NOT licence) AS fix,
-			       max(risk) FILTER (WHERE NOT licence) AS risk,
-			       count(*) FILTER (WHERE NOT licence) AS open_vulns,
-			       COALESCE(sum(findings) FILTER (WHERE NOT licence), 0) AS open_findings,
-			       COALESCE(sum(findings) FILTER (WHERE licence), 0) AS licence_violations
+			       count(*) FILTER (WHERE NOT license AND sev = 1) AS critical,
+			       count(*) FILTER (WHERE NOT license AND sev = 2) AS high,
+			       count(*) FILTER (WHERE NOT license AND sev = 3) AS medium,
+			       count(*) FILTER (WHERE NOT license AND sev = 4) AS low,
+			       count(*) FILTER (WHERE NOT license AND kev) AS kev, bool_or(fix) FILTER (WHERE NOT license) AS fix,
+			       max(risk) FILTER (WHERE NOT license) AS risk,
+			       count(*) FILTER (WHERE NOT license) AS open_vulns,
+			       COALESCE(sum(findings) FILTER (WHERE NOT license), 0) AS open_findings,
+			       COALESCE(sum(findings) FILTER (WHERE license), 0) AS license_violations
 			FROM pv GROUP BY product_id
 		), pkgs AS (
 			SELECT p.id, p.name, COALESCE(p.purl_namespace, '') AS namespace, p.purl_type, p.purl_name,
@@ -219,7 +219,7 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 			       COALESCE(pf.medium, 0) AS medium, COALESCE(pf.low, 0) AS low,
 			       COALESCE(pf.kev, 0) AS kev, COALESCE(pf.fix, false) AS fix, COALESCE(pf.risk, 0) AS risk,
 			       COALESCE(pf.open_vulns, 0) AS open_vulns, COALESCE(pf.open_findings, 0) AS open_findings,
-			       COALESCE(pf.licence_violations, 0) AS licence_violations
+			       COALESCE(pf.license_violations, 0) AS license_violations
 			FROM pl
 			JOIN software_products p ON p.id = pl.product_id AND (p.tenant_id IS NULL OR p.tenant_id = ` + tenant + `)
 			LEFT JOIN plic ON plic.product_id = pl.product_id
@@ -303,7 +303,7 @@ func listPackages(ctx context.Context, q groupQuerier, f component.Filter, page 
 	limit, offset := args.add(page.Limit()), args.add(page.Offset())
 	rows, err := q.QueryContext(ctx, cte+`
 		SELECT id, name, namespace, purl_type, purl_name, versions, assets, direct_links, transitive_links,
-		       critical, high, medium, low, kev, fix, licenses, risk, open_vulns, open_findings, licence_violations, first_seen_at, last_seen_at
+		       critical, high, medium, low, kev, fix, licenses, risk, open_vulns, open_findings, license_violations, first_seen_at, last_seen_at
 		FROM pkgs ORDER BY `+packageOrder(f.Sort)+` LIMIT `+limit+` OFFSET `+offset, args.vals...)
 	if err != nil {
 		return empty, fmt.Errorf("list packages: %w", err)
@@ -457,7 +457,7 @@ func (r *ComponentRepository) Summary(ctx context.Context, f component.Filter) (
 		       count(*) FILTER (WHERE open_vulns > 0),
 		       count(*) FILTER (WHERE kev > 0),
 		       count(*) FILTER (WHERE fix),
-		       count(*) FILTER (WHERE licence_violations > 0)
+		       count(*) FILTER (WHERE license_violations > 0)
 		FROM pkgs`, args.vals...).Scan(&s.Packages, &s.Versions, &s.Assets, &s.VulnerablePackages, &s.KEVPackages, &s.FixablePackages, &s.LicenseViolations)
 	if err != nil {
 		return s, componentTimeout(ctx, fmt.Errorf("component summary: %w", err))
@@ -476,7 +476,7 @@ func getPackage(ctx context.Context, q groupQuerier, tenantID, productID shared.
 	id := args.add(productID.String())
 	row := q.QueryRowContext(ctx, cte+`
 		SELECT pkgs.id, pkgs.name, pkgs.namespace, pkgs.purl_type, pkgs.purl_name, versions, assets, direct_links,
-		       transitive_links, critical, high, medium, low, kev, fix, licenses, risk, open_vulns, open_findings, licence_violations, first_seen_at, last_seen_at,
+		       transitive_links, critical, high, medium, low, kev, fix, licenses, risk, open_vulns, open_findings, license_violations, first_seen_at, last_seen_at,
 		       p.tenant_id IS NULL, COALESCE(p.description, ''), COALESCE(p.homepage, '')
 		FROM pkgs JOIN software_products p ON p.id = pkgs.id
 		WHERE pkgs.id = `+id, args.vals...)
@@ -546,7 +546,7 @@ func listVersions(ctx context.Context, q groupQuerier, tenantID, productID share
 		), vf AS (
 			SELECT f.component_id AS version_id, `+packageVulnKeySQL+` AS vuln, `+packageSeverityRankSQL+` AS sev, `+pkgKEVExpr+` AS kev,
 			       COALESCE(v.fixed_versions, '{}'::text[]) AS fixed
-			FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+`
+			FROM `+findingsOnLinksSQL(`SELECT `+packageFindingCols+` FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+`
 				AND `+packageVulnCond(ctx, "f", tenant, scope))+`
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 		), vv AS (
@@ -651,7 +651,7 @@ func (r *ComponentRepository) listUsages(ctx context.Context, where string, args
 	empty := pagination.NewResult([]component.Usage{}, 0, page)
 	var total int64
 	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM asset_software s
-		` + linkAssetJoin + `
+		`+linkAssetJoin+`
 		JOIN software_versions sv ON sv.id = s.software_version_id `+where, args.vals...).Scan(&total); err != nil {
 		return empty, fmt.Errorf("count package usages: %w", err)
 	}
@@ -1020,11 +1020,11 @@ func listSBOMEntries(ctx context.Context, q groupQuerier, tenantID shared.ID, as
 		WITH links AS (
 			SELECT s.asset_id, s.product_id, s.software_version_id AS version_id, s.licenses
 			FROM asset_software s
-			` + linkAssetJoin + `
+			`+linkAssetJoin+`
 			`+where+`
 		), vulns AS (
 			SELECT f.component_id AS version_id, count(DISTINCT `+packageVulnKeySQL+`) AS n
-			FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND f.component_id IS NOT NULL
+			FROM `+findingsOnLinksSQL(`SELECT `+packageFindingCols+` FROM findings f WHERE f.tenant_id = `+tenant+` AND f.component_id IS NOT NULL
 				AND `+packageVulnCond(ctx, "f", tenant, scope)+ofAsset)+`
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 			GROUP BY 1

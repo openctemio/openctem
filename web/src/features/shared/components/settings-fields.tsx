@@ -139,6 +139,7 @@ export function SettingsRow({
       </div>
       {children && (
         <div
+          data-slot="settings-row-action"
           className={cn(
             'flex min-w-0 flex-wrap items-center gap-2',
             besideOnPhone && 'max-w-full shrink-0',

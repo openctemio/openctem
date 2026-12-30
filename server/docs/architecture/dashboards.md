@@ -394,7 +394,9 @@ computed for the read's scope and stored in the snapshot.
 
 - Each stage has a state (`good`, `warn`, `crit`, `not_measured`):
   coverage shares are good from 80 %, need attention from 40 %; open P0 is
-  good at 0, off track from 5; within SLA is good from 90 %, needs attention
+  off track from 5 and needs attention from 1; with no open P0 the Prioritize
+  stage still needs attention while a known-exploited (KEV) finding is open,
+  and is good only with neither; within SLA is good from 90 %, needs attention
   from 70 %. `focus` is the stage with the largest gap (the first off track,
   else the first that needs attention); the web marks it as the current step.
 - `crown_jewels.exposed` counts crown jewels with an open finding of the
@@ -548,7 +550,7 @@ reduced motion) and marks the change. Every figure is a link of at least
 44 px on a phone. Part-to-whole bars are `stacked-bar.tsx`; a test keeps
 the kit to one component per pattern (`shared-patterns.test.ts`).
 
-### Story widgets: levers, weekly brief, KPI strip
+### Story widgets: levers, weekly brief, key figures
 
 Three metrics tell the dashboard's story above the fold. Like every widget
 they are computed by the refresher into the snapshot (never on open), read
@@ -582,10 +584,13 @@ total). Code: `internal/app/dashboard/widgets/levers.go`, `brief.go`,
   and past their SLA (or the KEV open count when there are none); `quiet` when
   nothing applies. No generated text.
 - **`exposure.kpis`** (shape `kpis`, viz `kpi`): P0-P1 open, KEV open, within
-  SLA, median time to fix and discovery coverage in one strip, each computed
+  SLA, median time to fix and discovery coverage in one card, each computed
   by the same code path as its single-figure metric; a figure that cannot be
-  measured is `not_measured` with its reason, never 0. Rendered with the
-  shared `MetricStrip`.
+  measured is `not_measured` with its reason, never 0. A tile may carry
+  `parts`: P0 and P1 (one grouped read of the same facts, so they add up to
+  the tile), the findings past their SLA and the assets without a scan in the
+  coverage window. The card leads with a tile that has a split and shows past
+  SLA as a count.
 
 Permissions on a personal read: the widgets need `findings:read`; without
 `assets:read` the parts read from the coverage ledger are removed on the way
@@ -978,6 +983,14 @@ and `last_refresh_error`.
   minutes. Manual and paused dashboards are never refreshed on a schedule.
   Refresh-now records older than a day and personal snapshots nobody opened
   for 14 days are pruned (recomputed on the next open).
+- **A widget that fails** (`snapshot_keep.go`) keeps its last figure; the others get their new one.
+  The figure comes only from the stored snapshot of the same tenant, owner, kind and `scope_key`, and
+  only for the same question (widget type and config: moving or resizing a widget keeps it). Its time
+  is sent as `figures_at` once it is older than the refresh schedule, and the card shows it. Without
+  an earlier figure the widget is `error`, as before. When no widget could be computed, `computed_at`
+  stays the time of the figures. The dashboard is computed again after 5 minutes, then 10, 20 and 40,
+  at most an hour, plus up to a quarter at random, never later than its schedule. Page views read the
+  stored result and compute nothing. A manual or paused dashboard is not tried again by itself.
 - **Personal snapshots** are computed for the owner as they are now: in a
   request from the caller's data scope; in the refresher from the owner's
   membership (administrator and owner from the role, scope through
@@ -1009,7 +1022,9 @@ and `last_refresh_error`.
   `dashboard_snapshot_hardening_db_test.go` (one refresh in flight per
   dashboard, refund, preview limit, pentest findings without a campaign in
   the trends); `dashboard_snapshot_migrations_db_test.go` (member removal
-  trigger, the all-f campaign id and the rebuild request, up and down).
+  trigger, the all-f campaign id and the rebuild request, up and down);
+  `snapshot_keep_test.go` (a failed widget keeps its figure, its time, the
+  retry distance, no computation on page views, never across scopes).
 
 ## Fact layer
 
@@ -1740,7 +1755,8 @@ Rules every visualization follows:
   `aria-describedby` while open) gives the title, two or three figures, the
   definition and a link to the same list as the figure; Escape, moving the
   pointer out or moving focus out closes it; the second tap on touch follows
-  the link. A healthy source's wire carries a travelling light (a short
+  the link. A healthy source's wire, and every outcome wire with a figure,
+  carries a travelling light (a short
   bright dash, a CSS animation of `stroke-dashoffset` only, so no layout per
   frame); its speed follows the findings received on a log scale
   (`flowDuration`, 3.2 s per cycle for the smallest to 1.1 s for the
@@ -1781,7 +1797,7 @@ its ends sit side by side, and the rows it joins exist before it is measured.
 |---|---|---|
 | narrow, under 660 px | one column in reading order: the first three sources and "N more", the received to actionable figures, the ring (at most 18 rem, 78 % of the width), the stages (three then two per row under 420 px, five in a row above), the outcomes; no wires | under 560 px: sources, then the summary; the health note under each source's name; no wires |
 | mid, 660 to 899 px | the first three sources in one row above; the core (figures, ring, stages) beside the outcomes, wires from the ring to the outcomes | from 560 px (`INTAKE_SIDE`, a full-width card in a 1024 px window): the source rows in a dashed frame at a fixed 20 rem at the left edge, so each row (kind icon, name, kind chip, figure, bar) is one unit and its figure never drifts from its name; the summary in a dashed frame at the right edge (`clamp(13rem, 22cqi, 18rem)`); the curves take every pixel between (`minmax(2.5rem, 1fr)`) and grow with the card |
-| wide, 900 px and more (a full-width card from a 1280 px window with the sidebar open) | three columns that fill the card: sources in a thin dashed frame (`border-border-strong`, `rounded-lg`, `p-1.5`) flush with the left padding at a reading width (`clamp(16rem, 24cqi, 19rem)`, so a source's name, kind and figure fit and its status wraps under it, never cut off), outcomes in the same dashed frame flush with the right padding (`clamp(13rem, 17cqi, 16rem)`), each outcome a box with its label above its figure (the phone's tile), the core taking every pixel between (`minmax(0, 1fr)`); the rings grow with the core and the wires span the rest, from the sources frame to the outer ring and from the ring to the outcomes frame | same as mid |
+| wide, 900 px and more (a full-width card from a 1280 px window with the sidebar open) | three columns that fill the card: sources flush with the left padding at a reading width (`clamp(16rem, 24cqi, 19rem)`, so a source's name, kind and figure fit and its status wraps under it, never cut off), outcomes flush with the right padding (`clamp(13rem, 17cqi, 16rem)`), each source row and each outcome framed on its own by the logo corners (a bracket in the strong border colour top left and bottom right on the card surface, corners rounded like the buttons, `framed-figure.ts`, on every band; while something is overdue, Past SLA is mirrored, top right and bottom left, red like its number; the ring has no frame), an outcome's label above its figure, the core taking every pixel between (`minmax(0, 1fr)`); the rings grow with the core and the wires span the rest, from each source's frame to the outer ring and from the ring to each outcome's frame | same as mid |
 
 The rings are `clamp(15rem, min(100% - 6rem, 34cqi), 30rem)` from the mid
 band (at least 6 rem left in the core for the wires; about 310 px in a

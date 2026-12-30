@@ -182,7 +182,14 @@ pass. A refusal of the whole batch by the trigger that means the same thing
 (a sensor went offline between the check and the trigger) pauses the
 capability with the mapped reason and retries after 30 minutes; any other
 refusal of the whole batch (about its targets) blocks the batch's pairs
-with the code. Coverage triggers never record blocked runs. The checks read
+with the code. A start that fails for any other reason (a database error, a
+run that failed while its tasks were written) backs the batch's pairs off as
+`not_dispatched`: again after 1 h, doubled per failure, at most the cadence or a
+day. It is not an attempt, so it uses none of the daily budget. When the database
+itself is down, the back-off cannot be written either: the pairs stay due and the
+next pass tries again, so only a partial failure costs the hour. When the scope
+check cannot be read before a run exists, the pairs stay due and the next pass asks again.
+Coverage triggers never record blocked runs. The checks read
 only the organization's own catalog, sensors and scope entries; a reason
 never names another organization's sensor. Readiness only narrows: a ready
 capability still passes every trigger and claim-time check.
@@ -197,13 +204,17 @@ becomes `not_applicable` like any other.
 
 **Batches fill a task.** A capability's due batch starts when it fills one
 task of the capability's default tool (the stage's chunk size, 25 when the
-tool takes no list), or when its oldest due pair has waited a tenth of the
-cadence, at most 6 h (2.4 h for daily DNS, 6 h for HTTP, ports and
+tool takes no list), when it holds a pair never tried before (a new asset's
+first check starts on the next pass), or when its oldest due pair has waited a
+tenth of the cadence, at most 6 h (2.4 h for daily DNS, 6 h for HTTP, ports and
 templates). Until then the pairs stay `due` and the batch collects the
 pairs that fall due meanwhile. The jitter spreads re-due times over a tenth
 of the cadence, so pairs settled together come due inside that window and
-one run carries them, instead of one small run per coalescing window. The
-1 h coalescing window stays: once a batch starts it also takes pairs due
+one run carries them, instead of one small run per coalescing window. New
+assets do not start a run each: a capability has one active run at a time, so
+what arrives meanwhile shares the next run, within the daily budget. A pair the
+gate refused before it ever ran waits for a batch like any other. The 1 h
+coalescing window stays: once a batch starts it also takes pairs due
 within the hour. The wait only delays coverage work: excluding an asset
 still stops it at the claim-time check, and a scan a person starts is not
 batched. When the daily budget leaves fewer pairs than a task, a batch of

@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/group"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
-	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // validFindingPriorities are the allowed values for SetFindingPriority option.
@@ -70,13 +69,14 @@ func validateAssignmentOptions(opts accesscontrol.AssignmentOptions) error {
 
 // RuleService handles assignment rule business operations.
 type RuleService struct {
-	tagRules         TagRulesInvalidator
-	acRepo           accesscontrol.Repository
-	groupRepo        group.Repository
-	assignmentEngine *Engine
-	findingRepo      vulnerability.FindingRepository
-	dataScope        *datascope.Enforcer
-	logger           *logger.Logger
+	tagRules   TagRulesInvalidator
+	acRepo     accesscontrol.Repository
+	groupRepo  group.Repository
+	findings   RuleTestFindings
+	testLimits testLimits
+	testing    sync.Map // who has a rule test running
+	dataScope  *datascope.Enforcer
+	logger     *logger.Logger
 }
 
 // NewRuleService creates a new RuleService.
@@ -86,24 +86,20 @@ func NewRuleService(
 	log *logger.Logger,
 ) *RuleService {
 	return &RuleService{
-		acRepo:    acRepo,
-		groupRepo: groupRepo,
-		logger:    log.With("service", "assignment_rule"),
+		acRepo:     acRepo,
+		groupRepo:  groupRepo,
+		testLimits: defaultTestLimits,
+		logger:     log.With("service", "assignment_rule"),
 	}
-}
-
-// SetAssignmentEngine sets the assignment engine for TestRule evaluation.
-func (s *RuleService) SetAssignmentEngine(engine *Engine) {
-	s.assignmentEngine = engine
 }
 
 // SetDataScope wires the data-scope enforcer TestRule reads findings
 // through.
 func (s *RuleService) SetDataScope(e *datascope.Enforcer) { s.dataScope = e }
 
-// SetFindingRepository sets the finding repository for TestRule evaluation.
-func (s *RuleService) SetFindingRepository(repo vulnerability.FindingRepository) {
-	s.findingRepo = repo
+// SetFindingRepository sets the reader TestRule looks at findings through.
+func (s *RuleService) SetFindingRepository(repo RuleTestFindings) {
+	s.findings = repo
 }
 
 // CreateRuleInput represents the input for creating an assignment rule.
@@ -372,104 +368,6 @@ func (s *RuleService) ListRules(ctx context.Context, input ListRulesInput) (*Lis
 		Rules:      rules,
 		TotalCount: count,
 	}, nil
-}
-
-// TestRuleResult represents the result of testing a rule against existing findings.
-type TestRuleResult struct {
-	RuleID           string                   `json:"rule_id"`
-	RuleName         string                   `json:"rule_name"`
-	MatchingFindings int64                    `json:"matching_findings"`
-	TargetGroupID    string                   `json:"target_group_id"`
-	SampleFindings   []TestRuleFindingSummary `json:"sample_findings,omitempty"`
-}
-
-// TestRuleFindingSummary represents a finding matched during rule testing.
-type TestRuleFindingSummary struct {
-	ID       string `json:"id"`
-	Severity string `json:"severity"`
-	Source   string `json:"source"`
-	ToolName string `json:"tool_name"`
-	Message  string `json:"message"`
-}
-
-// TestRule evaluates a rule against recent findings (dry run).
-// If assignmentEngine and findingRepo are configured, it fetches recent findings
-// and evaluates the rule conditions against them.
-func (s *RuleService) TestRule(ctx context.Context, tenantIDStr, ruleID string) (*TestRuleResult, error) {
-	tenantID, err := shared.IDFromString(tenantIDStr)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
-	}
-
-	id, err := shared.IDFromString(ruleID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid rule id format", shared.ErrValidation)
-	}
-
-	rule, err := s.acRepo.GetAssignmentRule(ctx, tenantID, id)
-	if err != nil {
-		return nil, err
-	}
-
-	result := &TestRuleResult{
-		RuleID:        rule.ID().String(),
-		RuleName:      rule.Name(),
-		TargetGroupID: rule.TargetGroupID().String(),
-	}
-
-	// If engine and finding repo are available, evaluate against real findings
-	if s.assignmentEngine != nil && s.findingRepo != nil {
-		const sampleLimit = 500
-		// The samples and the count are findings the caller may see: their
-		// data scope (an administrator still does not see a private
-		// program's findings) and the pentest campaign membership rule. An
-		// unwired enforcer refuses (fail closed).
-		scope, err := s.dataScope.ResolveStrict(ctx, tenantID)
-		if err != nil {
-			return nil, fmt.Errorf("resolve data scope: %w", err)
-		}
-		filter := vulnerability.NewFindingFilter().WithTenantID(tenantID).WithDataScope(scope)
-		if c := s.dataScope.CallerOf(ctx); !c.IsAdmin && c.UserID != "" {
-			if uid, perr := shared.IDFromString(c.UserID); perr == nil {
-				filter = filter.WithPentestMemberOrNonPentest(uid)
-			}
-		}
-		page := pagination.New(1, sampleLimit)
-		opts := vulnerability.NewFindingListOptions()
-
-		findingResult, err := s.findingRepo.List(ctx, filter, opts, page)
-		if err != nil {
-			s.logger.Warn("failed to list findings for rule test", "error", err)
-			return result, nil
-		}
-
-		var matchCount int64
-		samples := make([]TestRuleFindingSummary, 0, 5)
-		for _, f := range findingResult.Data {
-			if s.assignmentEngine.MatchesConditions(rule.Conditions(), f, s.assignmentEngine.FactsFor(ctx, tenantID, f)) {
-				matchCount++
-				if len(samples) < 5 {
-					msg := f.Message()
-					runes := []rune(msg)
-					if len(runes) > 100 {
-						msg = string(runes[:100]) + "..."
-					}
-					samples = append(samples, TestRuleFindingSummary{
-						ID:       f.ID().String(),
-						Severity: f.Severity().String(),
-						Source:   f.Source().String(),
-						ToolName: f.ToolName(),
-						Message:  msg,
-					})
-				}
-			}
-		}
-
-		result.MatchingFindings = matchCount
-		result.SampleFindings = samples
-	}
-
-	return result, nil
 }
 
 // TagRulesInvalidator is told when a rule that decides which asset tags are

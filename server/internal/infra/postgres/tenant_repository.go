@@ -159,6 +159,10 @@ func (r *TenantRepository) UpdateProfile(ctx context.Context, t *tenant.Tenant) 
 // sections never overwrite each other and a writer whose snapshot is stale
 // loses instead of reverting the newer value. jsonb equality is semantic
 // (key order and number formatting do not matter).
+//
+// Turning on the single sign-on requirement needs a working connection in the
+// same transaction, so nobody removes the last one meanwhile
+// (keepLastConnection).
 func (r *TenantRepository) UpdateSettingsSection(
 	ctx context.Context, id shared.ID, section string, expected any, expectedPresent bool, next any,
 ) error {
@@ -185,13 +189,31 @@ func (r *TenantRepository) UpdateSettingsSection(
 		WHERE id = $1
 		  AND (COALESCE(settings, '{}'::jsonb) -> $2::text) IS NOT DISTINCT FROM $3::jsonb
 	`
-	result, err := r.db.ExecContext(ctx, query, id.String(), section, expectedJSON, string(nextJSON))
+	expectedText, _ := expectedJSON.(string)
+	turnsOnSSO := section == "security" && requiresSSO(string(nextJSON)) && !requiresSSO(expectedText)
+	var rows int64
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, query, id.String(), section, expectedJSON, string(nextJSON))
+		if err != nil {
+			return fmt.Errorf("failed to update settings section %s: %w", section, err)
+		}
+		if rows, err = result.RowsAffected(); err != nil {
+			return fmt.Errorf("rows affected: %w", err)
+		}
+		if rows != 1 || !turnsOnSSO {
+			return nil
+		}
+		working, err := workingConnections(ctx, tx, id.String())
+		if err != nil {
+			return err
+		}
+		if working == 0 {
+			return fmt.Errorf("%w: cannot enforce SSO until an active SSO identity provider is configured", shared.ErrValidation)
+		}
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("failed to update settings section %s: %w", section, err)
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("rows affected: %w", err)
+		return err
 	}
 	if rows == 1 {
 		return nil
@@ -213,6 +235,14 @@ func (r *TenantRepository) UpdateSettingsSection(
 		_ = json.Unmarshal(current, &cur)
 	}
 	return &tenant.SettingsConflictError{Section: section, ETag: tenant.SectionETag(cur), Current: cur}
+}
+
+// requiresSSO reads the single sign-on requirement from a security section.
+func requiresSSO(sectionJSON string) bool {
+	var sec struct {
+		SSOEnforced bool `json:"sso_enforced"`
+	}
+	return json.Unmarshal([]byte(sectionJSON), &sec) == nil && sec.SSOEnforced
 }
 
 // Delete removes a tenant. It takes the organization's lock first, so no
@@ -333,14 +363,13 @@ func (r *TenantRepository) CreateMembership(ctx context.Context, m *tenant.Membe
 	return insertMembership(ctx, r.db, m)
 }
 
-// membershipExecer runs the membership inserts on the pool or in a
-// transaction.
-type membershipExecer interface {
+// rowExecer runs an insert on the pool or in a transaction.
+type rowExecer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // insertMembership inserts the membership row and its system role.
-func insertMembership(ctx context.Context, db membershipExecer, m *tenant.Membership) error {
+func insertMembership(ctx context.Context, db rowExecer, m *tenant.Membership) error {
 	// Insert into tenant_members with role. The offboarded tombstone of a
 	// person who left is reused for a re-join (member lifecycle): it is
 	// re-activated with the new id, role and inviter, and starts from zero
