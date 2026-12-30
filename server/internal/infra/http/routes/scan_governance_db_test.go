@@ -87,3 +87,44 @@ func TestScanGovernanceSettings_Routes_DB(t *testing.T) {
 		t.Fatalf("stricter than the least mode: %v", st)
 	}
 }
+
+// An organization the platform used to keep off: its settings say when the
+// owner's choice applies; only its owner applies it now; another held
+// organization stays held.
+func TestScanApprovalHold_OwnerAppliesTheChoiceNow_DB(t *testing.T) {
+	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
+		log := logger.NewNop()
+		ts := tenantapp.NewTenantService(postgres.NewTenantRepository(db), log,
+			tenantapp.WithTenantAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log)))
+		pol := scanpolicy.NewService(postgres.NewScanPolicyRepository(db), nil, nil, nil, nil, log)
+		pol.SetSettings(ts)
+		hs.ScanGovernance = handler.NewScanGovernanceHandler(scangov.NewService(pol, ts, log), log)
+	}
+	t.Cleanup(func() { changeAuditExtraHandlers = nil })
+	h := newChangeAuditHarness(t)
+	org, other := h.tenant(), h.tenant()
+	owner, admin, otherOwner := h.member(org, "owner"), h.member(org, "admin"), h.member(other, "owner")
+	const base = "/api/v1/organization/settings/scan-governance"
+	for _, o := range []string{owner, otherOwner} {
+		h.expect(o, http.MethodPut, base+"/mode", `{"mode":"strict","reason":"audit"}`, http.StatusOK)
+	}
+	h.exec(`UPDATE tenants SET scan_approval_policy = 'off', scan_approval_held_until = now() + interval '14 days' WHERE id IN ($1, $2)`, org, other)
+
+	held := func(token string) map[string]any {
+		t.Helper()
+		st := settingsOf(t, h.expect(token, http.MethodGet, base, "", http.StatusOK))
+		if st["mode"] != "off" || st["organization_mode"] != "strict" || st["choice_applies_at"] == nil {
+			t.Fatalf("held: %v", st)
+		}
+		return st
+	}
+	held(owner)
+	h.expect(admin, http.MethodPut, base+"/mode", `{"mode":"strict","reason":"now"}`, http.StatusForbidden)
+	held(owner)
+
+	st := settingsOf(t, h.expect(owner, http.MethodPut, base+"/mode", `{"mode":"strict","reason":"now"}`, http.StatusOK))
+	if st["mode"] != "strict" || st["source"] != "organization" || st["choice_applies_at"] != nil {
+		t.Fatalf("the owner's choice did not apply: %v", st)
+	}
+	held(otherOwner)
+}

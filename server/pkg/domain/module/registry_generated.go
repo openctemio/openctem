@@ -482,7 +482,7 @@ var Registry = []Definition{
 		Category:    "settings", DisplayOrder: 63, Release: ReleaseStatusReleased,
 		Core:       true,
 		Permission: "team:groups:read",
-		Jobs:       []string{"ScopeReconciliationController", "ScopeAttestationController", "ScopeEffectsController", "ScopePendingController"},
+		Jobs:       []string{"ScopeReconciliationController", "ScopeAttestationController", "ScopeEffectsController", "ScopePendingController", "ScanApprovalHoldController"},
 	},
 	{
 		ID: ModuleRoles, Slug: "roles", Name: "Roles",

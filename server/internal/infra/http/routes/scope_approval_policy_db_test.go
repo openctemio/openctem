@@ -92,16 +92,16 @@ func TestScopeApprovalPolicy_TenantView_DB(t *testing.T) {
 		t.Fatalf("Strict: a member's exclusion took effect without review: %v", excl)
 	}
 
-	// The platform forces Off: the override wins over the owner's Strict.
+	// A stored value that used to force Off does not lower the owner's Strict.
 	h.exec(`UPDATE tenants SET scan_approval_policy = 'off' WHERE id = $1`, org)
 	st = settingsOf(t, h.expect(member, http.MethodGet, "/api/v1/scope/settings", "", http.StatusOK))
-	if p, _ := st["approval_policy"].(map[string]any); p["scan_approval"] != "off" || p["source"] != "platform" {
-		t.Fatalf("forced off: %v", st["approval_policy"])
+	if p, _ := st["approval_policy"].(map[string]any); p["scan_approval"] != "strict" || p["source"] != "organization" {
+		t.Fatalf("a stored off lowered Strict: %v", st["approval_policy"])
 	}
 	e = settingsOf(t, h.expect(admin, http.MethodPost, "/api/v1/scope/targets",
 		`{"target_type":"domain","pattern":"*.forced.example.com"}`, http.StatusCreated))
-	if e["status"] != "active" {
-		t.Fatalf("forced off: %v", e)
+	if e["status"] != "pending" {
+		t.Fatalf("a stored off let a widening through: %v", e)
 	}
 
 	// The other organization keeps its own mode (Off) and is not forced.

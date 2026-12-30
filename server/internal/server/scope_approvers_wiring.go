@@ -114,6 +114,7 @@ func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeA
 		// dispatch gate reads the mode, and a mode change that crosses
 		// Strict is recorded with the job signer's ledger.
 		svc.ScanPolicy.SetTierCeilings(svc.Scope)
+		wireScanApprovalHold(svc, repos)
 		if svc.ActiveGate != nil {
 			svc.ActiveGate.SetTierPolicy(svc.ScanPolicy)
 			// Unclassified assets (RFC-054 §16): the organization's setting,
@@ -149,6 +150,34 @@ func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeA
 	if svc.Audit != nil {
 		svc.Scope.SetAuditor(svc.Audit)
 	}
+}
+
+// wireScanApprovalHold tells the owners of organizations whose scan approval
+// the platform kept off when their own choice applies again.
+func wireScanApprovalHold(svc *Services, repos *Repositories) {
+	if svc.Notification == nil || svc.Audit == nil || repos.Tenant == nil {
+		return
+	}
+	var mail scanpolicy.HoldMailer
+	if svc.Email != nil {
+		mail = scanApprovalHoldMailer{email: svc.Email, tenants: repos.Tenant}
+	}
+	svc.ScanPolicy.SetHoldNotices(repos.Tenant, svc.Notification, mail, svc.Audit)
+}
+
+// scanApprovalHoldMailer names the organization in the email: an owner may own
+// several.
+type scanApprovalHoldMailer struct {
+	email   *auth.EmailService
+	tenants *postgres.TenantRepository
+}
+
+func (m scanApprovalHoldMailer) NotifyScanApprovalHold(ctx context.Context, tenantID shared.ID, to, name string, mode scangov.Mode, until time.Time, last bool) {
+	t, err := m.tenants.GetByID(ctx, tenantID)
+	if err != nil || t == nil {
+		return // the in-app notice was delivered
+	}
+	m.email.NotifyScanApprovalHold(ctx, to, name, t.Name(), mode, until, last)
 }
 
 // scopePolicyMailer emails the other platform administrators when the scan

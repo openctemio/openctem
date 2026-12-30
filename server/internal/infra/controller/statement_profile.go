@@ -93,6 +93,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"ScopeJoinController":                 SQLBatched,
 	"AssetGroupRulesController":           SQLBatched, // id pages of 1000 per statement; one transaction per group result
 	"ScopePendingController":              SQLBatched,
+	"ScanApprovalHoldController":          SQLBatched, // one organization per statement
 	"ScopeAttestationController":          SQLBatched,
 	"ReportFileMigrationController":       SQLBatched,
 	"RemediationProgressController":       SQLBatched,

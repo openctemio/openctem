@@ -2350,6 +2350,7 @@ tenants.deletion_requested_by
 tenants.description
 tenants.logo_url
 tenants.region
+tenants.scan_approval_held_until
 tenants.scan_approval_policy
 tenants.shared_sensors_access
 tenants.suspended_at
