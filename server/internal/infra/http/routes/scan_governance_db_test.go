@@ -69,14 +69,21 @@ func TestScanGovernanceSettings_Routes_DB(t *testing.T) {
 		t.Fatalf("another organization saw the settings: %v", st)
 	}
 
-	// The platform forces Off: the owner cannot choose another mode.
+	// The value that used to force Off is still stored: the owner's choice holds.
 	h.exec(`UPDATE tenants SET scan_approval_policy = 'off' WHERE id = $1`, org)
 	st = settingsOf(t, h.expect(owner, http.MethodGet, base, "", http.StatusOK))
-	if st["mode"] != "off" || st["source"] != "platform" || st["organization_mode"] != "strict" {
-		t.Fatalf("forced off: %v", st)
+	if st["mode"] != "strict" || st["source"] != "organization" || st["platform_policy"] != "tenant_controlled" {
+		t.Fatalf("a stored off lowered the owner's choice: %v", st)
 	}
-	code, resp := h.do(owner, http.MethodPut, base+"/mode", `{"mode":"on","reason":"x"}`)
+
+	// The platform sets at least On: Off is refused, Strict stays open.
+	h.exec(`UPDATE tenants SET scan_approval_policy = 'on' WHERE id = $1`, org)
+	code, resp := h.do(owner, http.MethodPut, base+"/mode", `{"mode":"off","reason":"x"}`)
 	if code != http.StatusForbidden || !jsonHas(resp, "code", "SCAN_APPROVAL_FORCED") {
-		t.Fatalf("a forced mode was changed: %d %s", code, resp)
+		t.Fatalf("the owner went below the least mode: %d %s", code, resp)
+	}
+	st = settingsOf(t, h.expect(owner, http.MethodPut, base+"/mode", `{"mode":"strict","reason":"audit"}`, http.StatusOK))
+	if st["mode"] != "strict" {
+		t.Fatalf("stricter than the least mode: %v", st)
 	}
 }
