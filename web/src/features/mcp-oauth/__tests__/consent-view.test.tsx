@@ -100,6 +100,83 @@ describe('ConsentView', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  describe('how much it may do', () => {
+    const scope = (name: string, granted = true) => ({
+      scope: name,
+      title: name,
+      write: name !== 'mcp:read',
+      granted,
+      not_allowed: !granted,
+    })
+    const levels = [
+      { level: 'all', scopes: ['mcp:read', 'mcp:write'] },
+      { level: 'findings', scopes: ['mcp:findings.work', 'mcp:read', 'mcp:work'] },
+      { level: 'propose', scopes: ['mcp:read', 'mcp:work'] },
+      { level: 'read', scopes: ['mcp:read'] },
+    ]
+    const serve = (more: object) =>
+      fetchFn.mockImplementation(async (input: RequestInfo | URL) =>
+        String(input).endsWith('/approve')
+          ? new Response(JSON.stringify({ redirect_to: 'http://127.0.0.1:33418/callback?code=c' }))
+          : new Response(
+              JSON.stringify({ ...consent, scopes: [scope('mcp:read'), scope('mcp:write')], ...more })
+            )
+      )
+    const sent = () => {
+      const call = fetchFn.mock.calls.find(([u]) => String(u).endsWith('/approve'))
+      return JSON.parse(String(call?.[1]?.body ?? '{}'))
+    }
+
+    it('starts at whatever the person may do, and says what still waits', async () => {
+      serve({ access_levels: levels, access_level: 'all' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      const all = await screen.findByRole('radio', { name: 'Do whatever you may do' })
+      expect(all).toBeChecked()
+      expect(screen.getByText(/Deleting, scanning, sending data out/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      await waitFor(() => expect(assign).toHaveBeenCalled())
+      expect(sent().access_level).toBe('all')
+    })
+
+    it('shows what the chosen level gives, and sends it', async () => {
+      serve({ access_levels: levels, access_level: 'all' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      fireEvent.click(await screen.findByRole('radio', { name: 'Read only' }))
+      expect(screen.queryByText(/Deleting, scanning, sending data out/)).toBeNull()
+      expect(screen.queryByText('Changes data')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      await waitFor(() => expect(assign).toHaveBeenCalled())
+      expect(sent().access_level).toBe('read')
+    })
+
+    it('starts at reading for an application nobody vouches for, and says why', async () => {
+      serve({ verified: false, access_levels: levels, access_level: 'read' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByRole('radio', { name: 'Read only' })).toBeChecked()
+      expect(screen.getByText(/starts at Read only/)).toBeInTheDocument()
+    })
+
+    it('keeps in view what the organization does not allow', async () => {
+      serve({
+        scopes: [scope('mcp:read'), scope('mcp:write', false)],
+        access_levels: levels.slice(2),
+        access_level: 'propose',
+      })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(
+        await screen.findByRole('radio', { name: 'Read, comment and propose' })
+      ).toBeChecked()
+      expect(screen.getByText('(not allowed by your organization)')).toBeInTheDocument()
+    })
+
+    it('asks nothing where there is nothing to choose', async () => {
+      serve({ scopes: [scope('mcp:read')] })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      await screen.findByRole('button', { name: 'Allow' })
+      expect(screen.queryByRole('radio')).toBeNull()
+    })
+  })
+
   it('names the application, its host, the return host, the organization and the access', async () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText('Connect Desk Assistant to OpenCTEM?')).toBeInTheDocument()
