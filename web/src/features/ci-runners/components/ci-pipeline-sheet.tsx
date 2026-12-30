@@ -35,6 +35,7 @@ import {
   DetailTabs,
   EmptyState,
   ErrorState,
+  NameAndChips,
   RelativeTime,
   StackedCell,
 } from '@/features/shared'
@@ -353,29 +354,38 @@ function Branches({ p }: { p: CIPipelineDetail }) {
       aria-label={t('scans.ci.sheet.branches', 'Branches')}
     >
       {branches.map((b) => (
-        <li key={b.branch} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
-          <StackedCell
-            truncate
-            primary={
-              <span>
-                {b.branch || t('scans.ci.sheet.tag', '(tag)')}
-                {b.is_default_branch && (
-                  <span className="ms-1.5 text-xs text-muted-foreground">
-                    {t('scans.ci.sheet.default', 'default')}
+        <li key={b.branch} className="px-3 py-2.5 text-sm">
+          {/* The verdict and time follow the branch while it fits beside them
+              and move under it otherwise: the branch is never cut for them. */}
+          <NameAndChips
+            chipsAtEnd
+            name={
+              <StackedCell
+                truncate
+                primary={
+                  <span>
+                    {b.branch || t('scans.ci.sheet.tag', '(tag)')}
+                    {b.is_default_branch && (
+                      <span className="ms-1.5 text-xs text-muted-foreground">
+                        {t('scans.ci.sheet.default', 'default')}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
+                }
+                secondary={
+                  b.runs === 1
+                    ? t('scans.ci.sheet.oneRun', '1 run')
+                    : t('scans.ci.sheet.runsCount', '{count} runs', { count: b.runs ?? 0 })
+                }
+              />
             }
-            secondary={
-              b.runs === 1
-                ? t('scans.ci.sheet.oneRun', '1 run')
-                : t('scans.ci.sheet.runsCount', '{count} runs', { count: b.runs ?? 0 })
+            chips={
+              <>
+                {b.last_verdict && <VerdictBadge verdict={b.last_verdict} />}
+                <RelativeTime date={b.last_run_at} className="text-xs" />
+              </>
             }
           />
-          <span className="flex shrink-0 items-center gap-3">
-            {b.last_verdict && <VerdictBadge verdict={b.last_verdict} />}
-            <RelativeTime date={b.last_run_at} className="text-xs" />
-          </span>
         </li>
       ))}
     </ul>

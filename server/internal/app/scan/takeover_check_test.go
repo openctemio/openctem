@@ -27,6 +27,11 @@ func TestStepCommandPayload_TakeoverCheckRunsTakeoverTemplatesOnly(t *testing.T)
 	assert.Equal(t, "nuclei", p["scanner"])
 	_, named := p[PayloadKeyCapability]
 	assert.False(t, named, "a takeover job must run as a nuclei job")
+	// The sensor is asked for what nuclei reports; the job says which
+	// capability its results answer. The step keeps its own.
+	assert.Equal(t, []string{"vuln.templates"}, p["required_capabilities"])
+	assert.Equal(t, "check.takeover@1", p["step_capability"])
+	assert.Equal(t, []string{"check.takeover"}, step.Capabilities)
 	assert.Equal(t, []any{"cve", "exposure"}, step.Config["tags"], "the step's config is not changed in place")
 
 	vt := &scanworkflow.Step{ID: shared.NewID(), StepKey: "templates", Capabilities: []string{"vuln.templates"},
@@ -36,6 +41,8 @@ func TestStepCommandPayload_TakeoverCheckRunsTakeoverTemplatesOnly(t *testing.T)
 	cfg, _ = p[scanworkflow.PayloadKeyConfig].(map[string]any)
 	assert.Equal(t, []string{"cve"}, cfg["tags"])
 	assert.Equal(t, "vuln.templates@1", p[PayloadKeyCapability])
+	assert.Equal(t, []string{"vuln.templates"}, p["required_capabilities"])
+	assert.NotContains(t, p, "step_capability")
 }
 
 // The takeover check step is ready wherever a sensor runs nuclei, and

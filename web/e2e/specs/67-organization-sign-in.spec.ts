@@ -291,6 +291,14 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     )
   }
 
+  test('waiting for a code costs no test time', async () => {
+    // Shorter than the wait for the next code window in most of its 30 seconds.
+    test.setTimeout(10_000)
+    const secret = 'JBSWY3DPEHPK3PXP'
+    const first = await totp(secret)
+    expect(await totp(secret)).not.toBe(first)
+  })
+
   test('a member asked for a second factor types the code of their own', async ({ page }) => {
     const who = `factor@${domain}`
     const { owner } = await ownerSession(env)

@@ -14,7 +14,7 @@
  */
 import { createHmac, randomBytes, randomInt } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import type { BrowserContext, Page, Response } from '@playwright/test'
+import { test, type BrowserContext, type Page, type Response } from '@playwright/test'
 
 export type JourneyEnv = {
   api: string
@@ -127,6 +127,20 @@ function base32(secret: string): Buffer {
 
 const usedCodes = new Map<string, string>()
 
+/**
+ * Gives the running test back the time it is about to spend waiting: the next
+ * code comes with the next 30 second window, whatever the test does.
+ */
+function allowForWait(ms: number) {
+  try {
+    const info = test.info()
+    // 0 means no limit; adding to it would set one.
+    if (info.timeout > 0) info.setTimeout(info.timeout + ms)
+  } catch {
+    // Not inside a test (a worker fixture has its own timeout).
+  }
+}
+
 /** A 6-digit code for the secret the server has not seen yet (codes are single use). */
 export async function totp(secret: string): Promise<string> {
   for (let i = 0; i < 40; i++) {
@@ -140,6 +154,7 @@ export async function totp(secret: string): Promise<string> {
       usedCodes.set(secret, code)
       return code
     }
+    allowForWait(1000)
     await new Promise((r) => setTimeout(r, 1000))
   }
   throw new Error('no fresh TOTP code within 40 s')

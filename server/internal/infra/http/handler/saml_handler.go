@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
@@ -446,6 +447,10 @@ func (h *SAMLHandler) writeSetError(w http.ResponseWriter, err error) {
 	if WriteFeatureDenied(w, err) {
 		return
 	}
+	if errors.Is(err, identityprovider.ErrLastConnection) {
+		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+		return
+	}
 	if errors.Is(err, shared.ErrValidation) {
 		apierror.BadRequest("invalid SAML configuration").WriteJSON(w)
 		return
@@ -469,6 +474,10 @@ func (h *SAMLHandler) DeleteConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteConfig(r.Context(), tenantID); err != nil {
+		if errors.Is(err, identityprovider.ErrLastConnection) {
+			apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+			return
+		}
 		h.logger.Error("delete saml config failed", "error", err)
 		apierror.InternalServerError("failed to delete SAML configuration").WriteJSON(w)
 		return

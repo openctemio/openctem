@@ -107,9 +107,13 @@ func (r *SAMLProviderRepository) ReserveConnectionID(ctx context.Context, tenant
 	return shared.IDFromString(idStr)
 }
 
-// Upsert inserts or replaces the tenant's SAML config (one per tenant).
+// Upsert inserts or replaces the tenant's SAML config (one per tenant). It
+// refuses with identityprovider.ErrLastConnection to stop the last working
+// connection while the organization requires single sign-on.
 func (r *SAMLProviderRepository) Upsert(ctx context.Context, p *samlprovider.SAMLProvider) error {
-	return upsertSAMLProvider(ctx, r.db, p)
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		return keepLastConnection(ctx, tx, p.TenantID().String(), func() error { return upsertSAMLProvider(ctx, tx, p) })
+	})
 }
 
 // upsertSAMLProvider is Upsert on any executor, so an approved pending SSO
@@ -153,23 +157,20 @@ func upsertSAMLProvider(ctx context.Context, exec executor, p *samlprovider.SAML
 
 // Delete removes the tenant's configuration and its reserved connection id
 // in one transaction, so the address is retired and the next configuration
-// gets a new one; a failure leaves both as they were.
+// gets a new one; a failure leaves both as they were. It refuses the last
+// working connection as Upsert does.
 func (r *SAMLProviderRepository) Delete(ctx context.Context, tenantID shared.ID) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("delete saml provider: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM saml_providers WHERE tenant_id = $1`, tenantID.String()); err != nil {
-		return fmt.Errorf("delete saml provider: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM saml_connection_ids WHERE tenant_id = $1`, tenantID.String()); err != nil {
-		return fmt.Errorf("delete saml connection id: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("delete saml provider: %w", err)
-	}
-	return nil
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		return keepLastConnection(ctx, tx, tenantID.String(), func() error {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM saml_providers WHERE tenant_id = $1`, tenantID.String()); err != nil {
+				return fmt.Errorf("delete saml provider: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM saml_connection_ids WHERE tenant_id = $1`, tenantID.String()); err != nil {
+				return fmt.Errorf("delete saml connection id: %w", err)
+			}
+			return nil
+		})
+	})
 }
 
 // ListEnabledCertificates returns the IdP certificate of every enabled SAML

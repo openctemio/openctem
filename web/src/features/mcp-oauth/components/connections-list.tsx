@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Bot,
   Database,
@@ -50,6 +50,8 @@ interface ConnectionsListProps {
   organizationComments?: 'run' | 'ask' | 'never'
   emptyTitle: string
   emptyDescription: string
+  /** The next step the empty text names (how to connect one). */
+  emptyAction?: ReactNode
 }
 
 const canComment = (c: McpConnection) =>
@@ -77,6 +79,7 @@ export function ConnectionsList({
   organizationComments = 'run',
   emptyTitle,
   emptyDescription,
+  emptyAction,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
   const [pending, setPending] = useState<McpConnection | null>(null)
@@ -103,7 +106,14 @@ export function ConnectionsList({
     )
   }
   if (!connections || connections.length === 0) {
-    return <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} />
+    return (
+      <EmptyState
+        icon={Bot}
+        title={emptyTitle}
+        description={emptyDescription}
+        action={emptyAction}
+      />
+    )
   }
 
   const stopDetails = async (c: McpConnection) => {

@@ -269,7 +269,7 @@ func (s *AITriageService) DescribeForCheck(ctx context.Context, tenantID shared.
 	if err != nil {
 		return nil, err
 	}
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, settings.Connection())
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +402,7 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 	case err != nil:
 		return p, err
 	}
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, a.settings.Connection())
 	if err != nil {
 		return p, err
 	}

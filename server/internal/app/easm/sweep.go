@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/easmdns"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -65,8 +66,10 @@ func NewSweepService(ct SweepCT, dns SweepDNS, limiter RunNowLimiter, log *logge
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &SweepService{ct: ct, dns: dns, limiter: limiter, logger: log.With("service", "easm_sweep"),
-		run: func(f func()) { go f() }, now: time.Now}
+	s := &SweepService{ct: ct, dns: dns, limiter: limiter, logger: log.With("service", "easm_sweep"),
+		now: time.Now}
+	s.run = func(f func()) { safego.Go(s.logger, "easm_sweep", f) }
+	return s
 }
 
 // SweepTicket says a sweep started and when the next run-now is allowed.
