@@ -72,11 +72,19 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
-### Which organization it works in
+## If you belong to several organizations
 
-A connection works in one organization. The application is told its name when it connects and with every answer, whatever
-you called the connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the
-connection may change data.
+One connection reaches one organization. The page that asks you to allow the application shows which one. Check the
+name, or choose another, before you press Allow. An organization that needs its own sign-in or two-factor says so on
+that page. On the page that takes a terminal's code, choose the organization before you enter the code.
+
+The application is told the organization's name when it connects and with every answer, whatever you called the
+connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the connection
+may change data.
+
+Claude and Cursor accept an address only once, so they can hold one organization at a time. To change it, disconnect
+the application and connect again. Do not add the same address under two names in Claude Code: some versions mix the
+two up.
 
 ## In your own AI agent
 
