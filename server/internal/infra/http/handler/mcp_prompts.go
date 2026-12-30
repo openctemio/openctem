@@ -313,7 +313,7 @@ func (h *MCPHandler) promptExecSummary(ctx context.Context, tenantID string, arg
 		if len(top) == cap(top) {
 			break
 		}
-		top = append(top, map[string]any{"title": findingdetails.Title(f, f.Title(), false), paramSeverity: string(f.Severity()), argStatus: string(f.Status())})
+		top = append(top, map[string]any{recordTitleField: findingdetails.Title(f, f.Title(), false), paramSeverity: string(f.Severity()), argStatus: string(f.Status())})
 	}
 	data, err := dataMessage("pentest campaign context and the delivered report's finding statistics", map[string]any{
 		"campaign":     toCampaignDTO(campaign, members, role),
@@ -425,7 +425,7 @@ func (h *MCPHandler) promptRemediationGuidance(ctx context.Context, tenantID str
 		cwe = cwes[0]
 	}
 	data, err := dataMessage("finding remediation context (terse remediation + classification)", map[string]any{
-		"title":                findingdetails.Title(f, f.Title(), false),
+		recordTitleField:       findingdetails.Title(f, f.Title(), false),
 		"severity":             string(f.Severity()),
 		"cwe":                  cwe,
 		"owasp_category":       metaStr(meta, "owasp_category"),
