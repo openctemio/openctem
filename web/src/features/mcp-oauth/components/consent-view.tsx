@@ -20,22 +20,15 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { useTenant } from '@/context/tenant-provider'
 import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
 import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { ErrorState } from '@/features/shared/components/error-state'
-import {
-  type ChooserNote,
-  OrganizationChooser,
-} from '@/features/tenant/components/organization-chooser'
-import { rememberLastOrganization } from '@/features/tenant/lib/last-organization'
+import { OrganizationChooser } from '@/features/tenant/components/organization-chooser'
 import { refreshSession } from '@/lib/api/client'
 import { isOrganizationMismatch } from '@/lib/api/organization-mismatch'
 import { notifyTenantChanged, tenantChangedTo } from '@/lib/tenant-epoch'
 import { KeyValueList } from '@/features/shared/components/text-layout'
-
-import { membershipStep } from '@/features/account/lib/membership-step'
 
 import { allowPublisher, requestPublisherAccess } from '../api/access-requests'
 import {
@@ -49,6 +42,7 @@ import {
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
+import { useOrganizationChoice } from '../lib/use-organization-choice'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { AccessChoice, requestAtLevel } from './access-choice'
@@ -72,7 +66,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
   const { clientKind, blockedMessage } = useMcpLabels()
   const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
-  const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
+  const { currentTenant, tenantId, tenants, isSwitching, refused, notes, choose } =
+    useOrganizationChoice(() => {
+      setError(null)
+      setMovedElsewhere(false)
+    })
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -87,19 +85,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
-  // The organization that would not open, and why: said on the page.
-  const [refused, setRefused] = useState<{ id: string; code?: string } | null>(null)
-  const [notes, setNotes] = useState<Record<string, ChooserNote>>({})
   // Another tab changed the organization between showing it and Allow.
   const [movedElsewhere, setMovedElsewhere] = useState(false)
 
-  const tenantId = currentTenant?.id ?? null
   const validId = isRequestId(requestId)
   const unavailable = t('mcp.consent.unavailable', 'This request is no longer available.')
-
-  useEffect(() => {
-    loadTenants()
-  }, [loadTenants])
 
   // Read the request in the session's current organization; again after a
   // switch, since what is granted depends on the organization.
@@ -202,22 +192,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       setError(getErrorMessage(e, t('mcp.consent.allowFailed', 'Could not approve the publisher.')))
     } finally {
       setAllowing(false)
-    }
-  }
-
-  const choose = async (id: string) => {
-    setRefused(null)
-    setError(null)
-    setMovedElsewhere(false)
-    if (id === tenantId) return
-    try {
-      await switchTeam(id, { keepLocation: true })
-      rememberLastOrganization(id)
-    } catch (e: unknown) {
-      const code = (e as { code?: string }).code
-      setRefused({ id, code })
-      const note = noteFor(code)
-      if (note) setNotes((n) => ({ ...n, [id]: note }))
     }
   }
 
@@ -647,13 +621,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
 }
 
 /** What the chooser says about an organization that refused with this code. */
-function noteFor(code: string | undefined): ChooserNote | null {
-  const step = membershipStep(code)
-  if (step === 'single_sign_on') return 'sso'
-  if (step === 'two_factor_setup' || step === 'two_factor_sign_in') return 'mfa'
-  return null
-}
-
 /**
  * Where a terminal sign-in came from: the address and program that asked,
  * when, and whether this browser is on the same address. A request made

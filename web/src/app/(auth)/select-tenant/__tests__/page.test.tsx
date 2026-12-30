@@ -98,10 +98,7 @@ describe('SelectTenantPage reached on the way somewhere', () => {
   })
 
   it.each([
-    [
-      '?next=%2Foauth%2Fconsent%3Frequest%3Dabc',
-      '/oauth/consent?request=abc',
-    ],
+    ['?next=%2Foauth%2Fconsent%3Frequest%3Dabc', '/oauth/consent?request=abc'],
     ['?next=https%3A%2F%2Fevil.example%2Fx', '/'],
     ['?next=%2F%2Fevil.example', '/'],
     ['', '/'],
