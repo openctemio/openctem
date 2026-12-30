@@ -374,6 +374,15 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
 | `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
 
+**Changes made through an application.** A permission says what a connection may
+hold; `aiact.DecideAct` then says whether an act runs, asks the person or is not
+possible ([ai-acts.md](../specs/ai-acts.md)). It never adds a right. Each
+connection has a change mode, `page` today for every one of them: no route,
+page or tool sets another. Under any mode a fixed list stays on our page or is
+never possible: members, roles, sign-in, settings, integrations, automations,
+sensors, service accounts, keys, secrets, approvals, export, deletes that cannot
+be brought back and changes of what is scanned.
+
 #### Components (`/api/v1/components`)
 
 | Endpoint | Permission Required |
