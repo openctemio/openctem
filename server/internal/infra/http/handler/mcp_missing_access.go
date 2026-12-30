@@ -120,7 +120,8 @@ func connectAgain(ctx context.Context, write bool, perms ...string) string {
 // caller may not use needs: permissions that are all needed, "a or b" where
 // one of two is enough. write says that the call changes something.
 func sayMissing(ctx context.Context, write bool, needs ...string) string {
-	worst, names, perms := missingNothing, []string{}, []string{}
+	worst := missingNothing
+	names, perms := make([]string, 0, len(needs)), make([]string, 0, len(needs))
 	for _, need := range needs {
 		either := strings.Split(need, eitherPermission)
 		m := whatIsMissingOfAny(ctx, either...)
@@ -128,7 +129,7 @@ func sayMissing(ctx context.Context, write bool, needs ...string) string {
 		case m == missingNothing, d < 0:
 			continue
 		case d > 0:
-			worst, names, perms = m, nil, nil
+			worst, names, perms = m, names[:0], perms[:0]
 		}
 		names, perms = append(names, need), append(perms, either...)
 	}
@@ -167,6 +168,7 @@ const (
 	blockConnectionLacksRight = "connection_lacks_right"
 	blockOrganizationLimitsAI = "organization_limits_ai"
 	blockPageOnly             = "only_on_the_page"
+	blockParamMessage         = "message"
 )
 
 // sayWhoLacks corrects the moves the transition engine refused for want of a
@@ -194,7 +196,7 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 			case missingPageOnly:
 				b.Code = blockPageOnly
 			}
-			b.Params = map[string]string{"permission": perm, "message": sayMissing(ctx, true, need)}
+			b.Params = map[string]string{"permission": perm, blockParamMessage: sayMissing(ctx, true, need)}
 			moves[i].Blocked[j] = b
 		}
 	}
