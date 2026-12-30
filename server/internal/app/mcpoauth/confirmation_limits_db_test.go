@@ -111,14 +111,14 @@ func (a asker) decide(c *mcpoauth.PendingConfirmation, approve bool) {
 // Only what the person did not approve counts for the hour: one who presses yes
 // each time goes on working.
 func TestConfirmations_HourLimit(t *testing.T) {
-	h := newHarness(t)
 	for name, unanswered := range map[string]func(asker, *mcpoauth.PendingConfirmation){
 		"denied": func(a asker, c *mcpoauth.PendingConfirmation) { a.decide(c, false) },
-		"expired": func(_ asker, c *mcpoauth.PendingConfirmation) {
-			h.exec(`UPDATE mcp_action_confirmations SET expires_at = now() - interval '1 second' WHERE id = $1`, c.ID)
+		"expired": func(a asker, c *mcpoauth.PendingConfirmation) {
+			a.h.exec(`UPDATE mcp_action_confirmations SET expires_at = now() - interval '1 second' WHERE id = $1`, c.ID)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
 			a := h.asker(h.member(h.tenant, "owner"), h.tenant)
 			for i := range mcpoauthdom.MaxConfirmationsPerHour + 5 {
 				c := a.must(1)
