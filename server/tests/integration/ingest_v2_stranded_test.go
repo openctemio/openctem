@@ -78,7 +78,8 @@ func TestIngestV2_ReportOfADeadJobIsFailedAfterARestart(t *testing.T) {
 }
 
 // A report left behind more than 30 days ago is failed and its step told, and
-// it is not saved late: its time is over (R2 of
+// it is not saved late: its time is over. Its data stays 30 days from then: the
+// cleanup of the same start does not take it (R2 of
 // docs/specs/failed-report-runs-again.md).
 func TestIngestV2_ReportLeftBehindLongAgoIsNotSaved(t *testing.T) {
 	r := newV2Rig(t, ingest.DefaultBlindingGuard())
@@ -114,5 +115,26 @@ func TestIngestV2_ReportLeftBehindLongAgoIsNotSaved(t *testing.T) {
 	}
 	if open != 0 || r.countFindings(tn, "") != 0 {
 		t.Errorf("%d jobs wait and %d findings were saved, want none", open, r.countFindings(tn, ""))
+	}
+	data := func() (n int) {
+		t.Helper()
+		if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM ingest_jobs WHERE ingest_report_id = $1 AND segment_seq = 0 AND octet_length(payload) > 0`,
+			rep.ID.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if data() != 1 {
+		t.Fatal("the data of the report went with the first cleanup")
+	}
+	sqlExec(t, r.db, `UPDATE ingest_reports SET stranded_at = now() - interval '29 days' WHERE id = $1`, rep.ID.String())
+	r.proc = r.newProc()
+	if r.proc.Housekeep(ctx); data() != 1 {
+		t.Error("the data is gone 29 days after the report was marked")
+	}
+	sqlExec(t, r.db, `UPDATE ingest_reports SET stranded_at = now() - interval '31 days' WHERE id = $1`, rep.ID.String())
+	r.proc = r.newProc()
+	if r.proc.Housekeep(ctx); data() != 0 {
+		t.Error("the data is still there 31 days after the report was marked")
 	}
 }

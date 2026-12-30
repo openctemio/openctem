@@ -16,7 +16,8 @@ repaired later.
   server version that has not tried it. Then it waits for a person.
 - **R2.** A failed report and its sealed data are kept 30 days from its first failure. Running it again does not extend
   that. The two cleanups of the queue use the same 30 days, and the server never starts an attempt of its own after
-  them. A report left behind by a stopped server failed when it last changed, not when that was noticed.
+  them. A report left behind by a stopped server failed when it last changed, so the server does not run an old one
+  again; the report and its data are kept 30 days from when it was marked failed.
 - **R3.** Every run goes through the checks of a new delivery: the sensor is still trusted and still holds the command,
   the scope, the limits, the queue limit of the organization. While the queue is full the report waits.
 - **R4.** A report that was refused, because its sensor is not trusted or no longer holds the run, is not run again by
@@ -65,7 +66,7 @@ repaired later.
 
 - Migrations: five columns on `ingest_reports` (`failed_at`, `fail_reason`, `redrive_count`, `redrive_at`,
   `tried_versions`), nullable or with a constant default, no table rewrite; one partial index over the failed reports,
-  built without blocking writes.
+  built without blocking writes. A nullable column `stranded_at`: when a report left behind was marked.
 - Existing data: a report that failed before the upgrade and is still kept runs once after it, unless it was refused. It
   is kept 30 days from its last change.
 - Size: failed and expired reports, and finished jobs without a report, are kept 30 days instead of 7. Jobs that were
@@ -82,7 +83,7 @@ repaired later.
 | Requirement | Test |
 |---|---|
 | R1, R4 | `postgres`: `TestFailedReportRunsAgain_Plan_DB`, `TestFailedReportRunsAgain_WhoIsDue_DB` |
-| R2 | `postgres`: `TestFailedReportRunsAgain_Kept_DB`, `TestFailedReportRunsAgain_UntilItIsNoLongerKept_DB`, `TestStrandedReports_LeftBehindLongAgo_DB`; `integration`: `TestIngestV2_ReportLeftBehindLongAgoIsNotSaved` |
+| R2 | `postgres`: `TestFailedReportRunsAgain_Kept_DB`, `TestFailedReportRunsAgain_UntilItIsNoLongerKept_DB`, `TestStrandedReports_LeftBehindLongAgo_DB`, `TestStrandedReports_KeptFromWhenMarked_DB`; `integration`: `TestIngestV2_ReportLeftBehindLongAgoIsNotSaved` |
 | R8 | `postgres`: `TestFailedReportRunsAgain_InOneStep_DB`; `ingest`: `TestV2Replay_FailedReportIsAdmitted` |
 | R3, scenario 4 | `ingest`: `TestRunFailedAgain_OneFullOrganizationDoesNotHoldUpTheOthers` |
 | R3, R4, scenario 3 | `integration`: `TestIngestV2_FailedReportRunsAgain_RevokedSensor`; `ingest`: `TestV2Process_DroppedReportKeepsItsPayload` |

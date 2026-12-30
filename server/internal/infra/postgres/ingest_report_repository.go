@@ -240,8 +240,15 @@ func reportFailedSetSQL(at string) string {
 		tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END`
 }
 
-// reportKeptSQL says whether a report that first failed at failedAt is still
-// kept at now (ingestreport.Retention): from then on the cleanups delete it.
+// failedKeptSinceSQL is when the 30 days a failed report is kept start: its
+// first failure. A report left behind by a stopped server (FailStranded) failed
+// when it last changed, which nobody was told; it is kept from when it was
+// marked, so its data never goes with the look that finds it.
+const failedKeptSinceSQL = `COALESCE(stranded_at, failed_at, updated_at)`
+
+// reportKeptSQL says whether a report that first failed at failedAt is within
+// its 30 days at now (ingestreport.Retention): from then on the server does not
+// run it again by itself.
 func reportKeptSQL(failedAt, now string) string {
 	return fmt.Sprintf(`%s >= %s - interval '%d seconds'`, failedAt, now, int64(ingestreport.Retention/time.Second))
 }
@@ -347,7 +354,7 @@ func (r *IngestReportRepository) ExpireStale(ctx context.Context, now time.Time)
 // (RFC-026 staging): it empties the segment payloads of expired reports
 // (expired by their window or abandoned by the sensor: nothing reads them
 // again), and deletes, at most batch rows each, the reports that expired or
-// first failed before before (their jobs cascade) and the finished jobs
+// failed before before (failedKeptSinceSQL; their jobs cascade) and the finished jobs
 // without a report last changed before it. Completed reports are kept: coverage and CI
 // coverage read them.
 func (r *IngestReportRepository) PurgeStaging(ctx context.Context, before time.Time, batch int) (ingestreport.StagingPurge, error) {
@@ -369,7 +376,7 @@ func (r *IngestReportRepository) PurgeStaging(ctx context.Context, before time.T
 		DELETE FROM ingest_reports WHERE id IN (
 			SELECT id FROM ingest_reports
 			WHERE (state = 'expired' AND updated_at < $1)
-				OR (state = 'failed' AND COALESCE(failed_at, updated_at) < $1)
+				OR (state = 'failed' AND `+failedKeptSinceSQL+` < $1)
 			LIMIT $2)`, before, batch)
 	if err != nil {
 		return out, fmt.Errorf("delete stale ingest reports: %w", err)

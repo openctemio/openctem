@@ -1388,6 +1388,7 @@ ingest_reports.late_lease_epoch
 ingest_reports.redrive_at
 ingest_reports.scan_zone_id
 ingest_reports.segment_count
+ingest_reports.stranded_at
 instance_enrollment_tokens.created_by
 instance_enrollment_tokens.used_at
 instance_enrollment_tokens.used_from

@@ -152,3 +152,69 @@ func TestFailedReportRunsAgain_UntilItIsNoLongerKept_DB(t *testing.T) {
 		}
 	}
 }
+
+// The data of a report left behind long ago is kept 30 days from when it was
+// marked, by both cleanups, also when it ran and failed again in between. A
+// report that failed the normal way goes 30 days after its first failure.
+func TestStrandedReports_KeptFromWhenMarked_DB(t *testing.T) {
+	r := newRunAgainRig(t)
+	ctx := context.Background()
+	const idle = 10 * time.Minute
+	failed := ingestreport.Failure{Reason: ingestreport.FailNotSaved, Version: "v1"}
+	jobs := NewIngestJobRepository(&DB{DB: r.db})
+	// Far in the past, so nothing else in the database is old enough.
+	marked := time.Date(2001, 2, 1, 0, 0, 0, 0, time.UTC)
+	withData := func(id shared.ID) bool {
+		var n int
+		if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM ingest_reports ir JOIN ingest_jobs j ON j.ingest_report_id = ir.id
+			WHERE ir.id = $1 AND j.segment_seq = 0 AND octet_length(j.payload) > 0`, id.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+	for name, purge := range map[string]func(before time.Time) error{
+		"staging": func(before time.Time) error { _, err := r.reports.PurgeStaging(ctx, before, 100); return err },
+		"queue": func(before time.Time) error {
+			_, err := jobs.PurgeFinishedReportsForPlatform(ctx, before, 100)
+			return err
+		},
+	} {
+		stranded, normal := r.report("queued", "dead", "completed"), r.report("queued", "dead", "completed")
+		hopExec(t, r.db, `UPDATE ingest_reports SET updated_at = $2 WHERE id = $1`, stranded, marked.Add(-31*24*time.Hour))
+		if ok, err := r.reports.FailStranded(ctx, r.failed(stranded), idle, failed); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		r.fail(normal, ingestreport.FailNotSaved, "v1")
+		hopExec(t, r.db, `UPDATE ingest_reports SET failed_at = $2 WHERE id = $1`, normal, marked.Add(-31*24*time.Hour))
+		var fresh bool
+		if err := r.db.QueryRowContext(ctx, `SELECT stranded_at > now() - interval '1 hour' FROM ingest_reports WHERE id = $1`, stranded.String()).Scan(&fresh); err != nil || !fresh {
+			t.Fatalf("%s: marked now: %v %v", name, fresh, err)
+		}
+		hopExec(t, r.db, `UPDATE ingest_reports SET stranded_at = $2 WHERE id = $1`, stranded, marked)
+		// The first cleanup, right after it was marked.
+		if err := purge(marked.Add(-ingestreport.Retention)); err != nil {
+			t.Fatal(err)
+		}
+		if !withData(stranded) || withData(normal) {
+			t.Errorf("%s: data after the first cleanup: left behind %v, failed the normal way %v; want true and false", name, withData(stranded), withData(normal))
+		}
+		// The sensor sends it again, and it fails again.
+		if ok, err := r.reports.RunAgain(ctx, r.failed(stranded), ingestreport.Attempt{Now: time.Now(), ExpiresAt: time.Now(), Version: "v1"}); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		hopExec(t, r.db, `UPDATE ingest_jobs SET status = 'dead' WHERE ingest_report_id = $1 AND status = 'pending'`, stranded)
+		r.fail(stranded, ingestreport.FailNotSaved, "v1")
+		if err := purge(marked); err != nil {
+			t.Fatal(err)
+		}
+		if !withData(stranded) {
+			t.Errorf("%s: gone before its 30 days", name)
+		}
+		if err := purge(marked.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if withData(stranded) {
+			t.Errorf("%s: kept after its 30 days", name)
+		}
+	}
+}
