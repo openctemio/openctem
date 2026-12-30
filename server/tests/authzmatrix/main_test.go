@@ -50,7 +50,9 @@ func getWorld(t *testing.T) *world {
 	t.Helper()
 	base, dsn := os.Getenv("MATRIX_API"), os.Getenv("MATRIX_DATABASE_URL")
 	if base == "" || dsn == "" {
-		t.Skip("MATRIX_API and MATRIX_DATABASE_URL not set (run server/tests/authzmatrix/ci/run.sh)")
+		// The build tag asks for this suite: without a stack nothing is
+		// checked, which must not read as a pass.
+		t.Fatal("MATRIX_API and MATRIX_DATABASE_URL not set (run server/tests/authzmatrix/ci/run.sh, or make authz-matrix)")
 	}
 	worldOnce.Do(func() {
 		db, err := sql.Open("postgres", dsn)
