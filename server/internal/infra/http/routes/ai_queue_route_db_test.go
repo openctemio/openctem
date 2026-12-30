@@ -31,6 +31,7 @@ func TestAIQueueRoutes_WhoMayDoWhat_DB(t *testing.T) {
 		q = postgres.NewAIWorkQueue(db)
 		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
 			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		svc.SetDataScope(reachScopes(db))
 		svc.SetAISettingsRepository(postgres.NewTenantAISettingsRepository(db))
 		svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		svc.SetQueue(q, func() {})
@@ -133,6 +134,7 @@ func TestAIQueueRoutes_OthersOnTheConnection_DB(t *testing.T) {
 		q = postgres.NewAIWorkQueue(db)
 		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
 			postgres.NewTenantRepository(db), nil, noModel{}, config.AITriageConfig{}, log)
+		svc.SetDataScope(reachScopes(db))
 		svc.SetAISettingsRepository(postgres.NewTenantAISettingsRepository(db))
 		svc.SetQueue(q, func() {})
 		hs.AITriage = handler.NewAITriageHandler(svc, log)
@@ -188,6 +190,7 @@ func TestAITriageRoute_LastAnswer_DB(t *testing.T) {
 		log := logger.NewNop()
 		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
 			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		svc.SetDataScope(reachScopes(db))
 		hs.AITriage = handler.NewAITriageHandler(svc, log)
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })

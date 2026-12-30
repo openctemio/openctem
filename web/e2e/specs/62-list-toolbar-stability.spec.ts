@@ -10,7 +10,7 @@ import {
   headerHoldsStill,
   oneOverflowMenu,
   pagingHoldsStill,
-  quickViewPinNeverCoversTheCount,
+  pinNeverCoversTheCount,
   saysItsCountOnce,
 } from '../helpers/list-toolbar-stability'
 
@@ -19,7 +19,7 @@ test.describe('Findings list header', { tag: ['@findings'] }, () => {
   pagingHoldsStill('/findings')
   saysItsCountOnce('/findings')
   changedViewSaysSo()
-  quickViewPinNeverCoversTheCount()
+  pinNeverCoversTheCount()
   oneOverflowMenu()
   benchmarksNeverMoveTheHeader()
 })

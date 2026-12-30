@@ -456,6 +456,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'integration.disconnected': 'Integration disconnected, history kept',
+  'platform.setting_changed': 'Setting changed by a platform administrator',
 }
 
 /**

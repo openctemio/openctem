@@ -87,6 +87,96 @@ function staticPagesUnder(prefix: string): string[] {
   return out.filter((u) => u === prefix || u.startsWith(`${prefix}/`))
 }
 
+// The open group already gives the noun, so the folding menu drops it from a
+// page's name: id -> English, Vietnamese. Every other page keeps its title.
+const SHORT_NAMES: Record<string, [string, string]> = {
+  membership: ['Role', 'Vai trò'],
+  'connected-apps': ['AI apps', 'Ứng dụng AI'],
+  limits: ['Limits', 'Giới hạn'],
+  approvals: ['Approvals', 'Phê duyệt'],
+  ai: ['General', 'Chung'],
+  aiAccess: ['Who can use', 'Ai được dùng'],
+  'ai-actions': ['When to ask', 'Khi nào phải hỏi'],
+  mcp: ['Outside apps (MCP)', 'Ứng dụng ngoài (MCP)'],
+  scim: ['Sync (SCIM)', 'Đồng bộ (SCIM)'],
+  'security-overview': ['Overview', 'Tổng quan'],
+  'audit-log': ['Audit log', 'Nhật ký'],
+  'finding-lifecycle': ['Lifecycle', 'Vòng đời'],
+  'leaked-credentials': ['Leaked credentials', 'Thông tin bị lộ'],
+  'sla-policies': ['SLA', 'SLA'],
+  'pentest-methodology': ['Pentest', 'Pentest'],
+  'license-policy': ['Licenses', 'Giấy phép'],
+  'scope-policy': ['Scope', 'Phạm vi'],
+  'scan-approval': ['Approval', 'Phê duyệt'],
+  'scan-windows': ['Time windows', 'Khung giờ'],
+  'sensor-safety': ['Sensor safety', 'An toàn sensor'],
+  'scan-identification': ['Identification', 'Nhận diện'],
+  'scan-profiles': ['Profiles', 'Hồ sơ'],
+  'tool-defaults': ['Defaults', 'Mặc định'],
+  capabilities: ['Capabilities', 'Khả năng'],
+  'source-credentials': ['Template credentials', 'Đăng nhập nguồn mẫu'],
+  'all-integrations': ['All', 'Tất cả'],
+  'source-control': ['Source control', 'Mã nguồn'],
+  'vulnerability-scanners': ['Scanners', 'Trình quét'],
+  ticketing: ['Ticketing', 'Phiếu'],
+  'import-mappings': ['Imports', 'Nhập dữ liệu'],
+}
+
+/** What fits one line of a sub row in the 256 px menu, in characters. */
+const ONE_LINE = 24
+
+describe('short menu names', () => {
+  const dicts = { en, vi } as unknown as Record<'en' | 'vi', Record<string, string>>
+  const name = (lang: 'en' | 'vi', id: string) =>
+    dicts[lang][`settings.menu.${id}`] ?? dicts[lang][`settings.item.${id}`]
+
+  it('are the agreed ones in en and vi', () => {
+    for (const item of settingsNavItems) {
+      const [english, vietnamese] = SHORT_NAMES[item.id] ?? [
+        item.title,
+        dicts.vi[`settings.item.${item.id}`],
+      ]
+      expect(name('en', item.id), item.id).toBe(english)
+      expect(name('vi', item.id), item.id).toBe(vietnamese)
+      expect(item.menuTitle ?? item.title, item.id).toBe(english)
+    }
+  })
+
+  it('leave no menu string without a short name in the config', () => {
+    const short = settingsNavItems.filter((i) => i.menuTitle).map((i) => `settings.menu.${i.id}`)
+    for (const dict of [dicts.en, dicts.vi])
+      expect(
+        Object.keys(dict)
+          .filter((k) => k.startsWith('settings.menu.'))
+          .sort()
+      ).toEqual(short.sort())
+  })
+
+  it.each(['en', 'vi'] as const)('are unique within a group and fit one line (%s)', (lang) => {
+    for (const group of settingsNav) {
+      const names = group.items.map((i) => name(lang, i.id))
+      expect(new Set(names).size, `${group.id}: ${names.join(', ')}`).toBe(names.length)
+      for (const n of names) expect(n.normalize('NFC').length, n).toBeLessThanOrEqual(ONE_LINE)
+    }
+  })
+
+  it('name the groups in one or two words where one is enough', () => {
+    for (const [id, english, vietnamese] of [
+      ['membership', 'You', 'Của tôi'],
+      ['access', 'People', 'Người dùng'],
+      ['oversight', 'Security', 'Bảo mật'],
+    ]) {
+      expect(dicts.en[`settings.group.${id}`]).toBe(english)
+      expect(dicts.vi[`settings.group.${id}`]).toBe(vietnamese)
+    }
+  })
+})
+
+const mainMenuFindingsIcon = (
+  sidebarData.navGroups.flatMap((g) => g.items).find((i) => 'url' in i && i.url === '/findings')!
+    .icon as { displayName?: string }
+).displayName
+
 const isMembership = (url: string) => url === '/settings/me' || url.startsWith('/settings/me/')
 const isAccountArea = (url: string) => url === '/account' || url.startsWith('/account/')
 
@@ -103,6 +193,21 @@ describe('settings nav config', () => {
       'scanning',
       'tools',
       'integrations',
+    ])
+  })
+
+  it('gives every group its icon, and keeps the groups of a cluster together', () => {
+    expect(settingsNav.map((g) => [g.id, g.icon?.displayName, g.cluster])).toEqual([
+      ['membership', 'CircleUserRound', 'you'],
+      ['organization', 'Building2', 'organization'],
+      ['ai', 'Sparkles', 'organization'],
+      ['access', 'Users', 'organization'],
+      ['oversight', 'LockKeyhole', 'organization'],
+      // The icon the main menu uses for Findings.
+      ['findings', mainMenuFindingsIcon, 'work'],
+      ['scanning', 'Radar', 'work'],
+      ['tools', 'Wrench', 'platform'],
+      ['integrations', 'Puzzle', 'platform'],
     ])
   })
 

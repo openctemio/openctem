@@ -140,6 +140,7 @@ func (b *Bell) Tell(ctx context.Context, tenant, check shared.ID, n News) {
 		if err := b.inApp.Notify(ctx, notification.NotificationParams{
 			TenantID: tenant, Audience: notification.AudienceUser, AudienceID: &p, NotificationType: notification.TypeSystemAlert,
 			Severity: w.severity, Title: w.title, Body: w.body, Message: w.msg, ResourceType: "ai_check", ResourceID: &check,
+			URL: "/ai-work/" + check.String(),
 		}); err != nil {
 			b.log.Warn("AI check notice", "check_id", check.String(), "error", logger.SanitizeError(err))
 		}

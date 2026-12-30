@@ -114,8 +114,10 @@ func TestAIAccessRoutes_DB(t *testing.T) {
 		auditSvc := auditapp.NewAuditService(postgres.NewAuditRepository(db), log)
 		access := aiaccessapp.NewService(postgres.NewAIAccessRepository(db), auditSvc, log)
 		hs.AIAccess = handler.NewAIAccessHandler(access, log)
-		hs.AITriage = handler.NewAITriageHandler(aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
-			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log), log)
+		triage := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
+			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		triage.SetDataScope(reachScopes(db))
+		hs.AITriage = handler.NewAITriageHandler(triage, log)
 		hs.AITriage.SetAccess(access)
 		hs.AICheck, hs.AIAnalysis, hs.Assistant = &handler.AICheckHandler{}, &handler.AIAnalysisHandler{}, &handler.AssistantHandler{}
 		hs.Assistant.SetAnswers(struct{ handler.AssistantAnswers }{}, &handler.MCPHandler{})

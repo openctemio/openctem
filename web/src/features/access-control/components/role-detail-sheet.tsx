@@ -829,12 +829,12 @@ export function RoleDetailSheet({
           isTeamRole
             ? t('confirm.role.demoteTitle', 'Change {name} from {role} to {to}?', {
                 name: pendingRemove ? pendingRemove.name || pendingRemove.email || '' : '',
-                role: role.name,
+                role: roleDisplayName(t, role),
                 to: demoteLabel,
               })
             : t('confirm.role.removeMemberTitle', 'Remove {name} from the role {role}?', {
                 name: pendingRemove ? pendingRemove.name || pendingRemove.email || '' : '',
-                role: role.name,
+                role: roleDisplayName(t, role),
               })
         }
         desc={
@@ -842,7 +842,7 @@ export function RoleDetailSheet({
             ? t(
                 'confirm.role.demoteDesc',
                 'This changes their role in the organization. They lose what the {role} role grants at once. You can promote them again on the Members page.',
-                { role: role.name }
+                { role: roleDisplayName(t, role) }
               )
             : t(
                 'confirm.role.removeMemberDesc',

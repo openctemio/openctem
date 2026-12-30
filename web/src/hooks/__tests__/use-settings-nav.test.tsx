@@ -43,6 +43,7 @@ vi.mock('@/context/i18n-provider', () => ({
   useTranslation: () => ({ t: (_k: string, fallback: string) => fallback }),
 }))
 
+import { searchSettings } from '@/config/settings-search'
 import { useSettingsHome, useSettingsNav } from '../use-settings-nav'
 import { Permission } from '@/lib/permissions'
 
@@ -61,9 +62,26 @@ beforeEach(() => {
 })
 
 describe('useSettingsNav', () => {
-  it('a user with no permissions sees only You in this organization', () => {
+  it('a user with no permissions sees only their own pages', () => {
     expect(groupIds()).toEqual(['membership'])
     expect(ids()).toEqual(['membership', 'my-notifications', 'activity', 'connected-apps'])
+  })
+
+  it('lets search find a page by its menu name and its group by the former name', () => {
+    state.perms = new Set([Permission.ScansRead, Permission.MembersRead])
+    const groups = renderHook(() => useSettingsNav()).result.current
+    const found = (query: string) =>
+      searchSettings(
+        groups.flatMap((g) => g.items),
+        query
+      ).map((r) => r.itemId)
+    // New words (the menu name) and old ones (the page's title).
+    expect(found('time windows')).toContain('scan-windows')
+    expect(found('scan windows')).toContain('scan-windows')
+    expect(found('people and access')).toContain('members')
+    expect(found('you in this organization')).toContain('membership')
+    expect(groups[0].items[0].menuLabel).toBe('Role')
+    expect(groups[0].items[0].label).toBe('Membership')
   })
 
   it('shows an item only with the permission its route needs', () => {

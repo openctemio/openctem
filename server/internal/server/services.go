@@ -139,6 +139,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformcaptcha"
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/internal/app/platformemail"
 	"github.com/openctemio/openctem/server/internal/app/platformmfa"
 	"github.com/openctemio/openctem/server/internal/app/platformsociallogin"
@@ -1254,6 +1255,8 @@ type Services struct {
 	RefusedSignIns *refusedsigninapp.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
+	// PlatformChanges writes an administrator's change to the organization's log.
+	PlatformChanges *platformchange.Recorder
 	// GrantProvider answers for grants; nil unless an extension of the
 	// build provides one.
 	GrantProvider limits.GrantProvider
@@ -1380,6 +1383,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// invitations are checked where the rows are inserted. No source beyond
 	// the operator's own rows unless the internal API is on.
 	s.Entitlement = entitlementapp.NewService(repos.Limits, repos.AdminAuditLog, log)
+	// What an administrator changes for an organization goes to its own log.
+	s.PlatformChanges = platformchange.NewRecorder(s.Audit, log)
+	s.Entitlement.SetPlatformChanges(s.PlatformChanges)
 	// Grants (off unless granted) come only from an extension of the
 	// build; the default build has none.
 	s.ExtensionHost = extensionhost.Host{
@@ -3848,8 +3854,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationGroup = remediation.NewGroupService(repos.FindingRemediationKey, s.Vulnerability, s.BulkGuard, log)
 	s.RemediationGroup.SetDataScope(s.DataScope)
 
-	// Wire engine and finding repo to assignment rule service for TestRule
-	s.AssignmentRule.SetAssignmentEngine(assignmentEngine)
+	// The findings a rule is tried on (TestRule)
 	s.AssignmentRule.SetFindingRepository(repos.Finding)
 	s.AssignmentRule.SetDataScope(s.DataScope)
 

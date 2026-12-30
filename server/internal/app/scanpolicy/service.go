@@ -8,9 +8,9 @@
 // wanted; forcing On or Strict adds them. Either is an operator's explicit
 // choice: super_admin with a fresh console authenticator code (checked by
 // the handler) and a reason, written to the admin audit log at critical
-// severity, the other platform administrators emailed and the
-// organization's administrators told in-app. No tenant route reads the
-// override's history or writes it. Reads fail closed: an unreadable policy
+// severity, the other platform administrators emailed, and the
+// organization told in-app and in its own audit log, with the reason and
+// without the administrator's name. No tenant route writes the override. Reads fail closed: an unreadable policy
 // or setting is an error, which the callers treat as the strictest answer
 // (scope entries keep their approvals; a scan run is refused).
 package scanpolicy
@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -109,6 +110,10 @@ type Service struct {
 	optOut   SharedSensorsOptOut
 	log      *logger.Logger
 
+	// changes writes an administrator's change for one organization to that
+	// organization's own log.
+	changes *platformchange.Recorder
+
 	// managed is MANAGED_SERVICE: it changes the default of the proof
 	// requirement, never a stored value (docs/rfcs/RFC-100-shared-sensors.md
 	// §6).
@@ -152,6 +157,10 @@ func (s *Service) SetManagedService(managed bool) {
 	s.managed = managed
 	s.proofCached, s.zonesCached = nil, nil
 }
+
+// SetPlatformChanges writes what an administrator changes for one organization to
+// that organization's own audit log, before the change is made.
+func (s *Service) SetPlatformChanges(r *platformchange.Recorder) { s.changes = r }
 
 // SetSettings wires the organization settings the effective mode reads.
 // Without it every organization is Off unless the policy forces a mode.
@@ -342,7 +351,11 @@ func (s *Service) UpdateOverride(ctx context.Context, tenantID shared.ID, p *sca
 		return err
 	}
 	next, _ := scangov.Effective(chosen, nextPolicy)
-	if err := s.commitCeilings(ctx, tenantID, prevMode, next, func() error { return s.repo.SetOverride(ctx, tenantID, p) }); err != nil {
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "scan_approval", Name: "Scan approval",
+		Before: platformchange.Values{"set_by_platform": policyText(prev), "in_effect": describeMode(prevMode)},
+		After:  platformchange.Values{"set_by_platform": policyText(p), "in_effect": describeMode(next)}, Reason: c.Reason}, func() error {
+		return s.commitCeilings(ctx, tenantID, prevMode, next, func() error { return s.repo.SetOverride(ctx, tenantID, p) })
+	}); err != nil {
 		return err
 	}
 	s.record(ctx, c, ActionTenantOverrides, &tenantID, policyText(prev), policyText(p))

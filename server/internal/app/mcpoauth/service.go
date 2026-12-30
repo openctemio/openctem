@@ -290,12 +290,15 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	if q.Get("prompt") == "none" {
 		return fail("consent_required", "consent is required")
 	}
-	scopes, perr := mcpoauth.ParseScopes(q.Get("scope"))
+	// offline_access asks for a refresh token, which every connection gets:
+	// dropped, not refused.
+	asked := slices.DeleteFunc(strings.Fields(q.Get("scope")), func(s string) bool { return s == "offline_access" })
+	scopes, perr := mcpoauth.ParseScopes(strings.Join(asked, " "))
 	if perr != nil {
 		return fail("invalid_scope", "unknown scope")
 	}
 	if len(scopes) == 0 {
-		scopes = mcpoauth.ReadScopes()
+		scopes = mcpoauth.OfferedScopes()
 	}
 	now := s.now()
 	req := &mcpoauth.AuthRequest{
@@ -395,6 +398,11 @@ type ConsentView struct {
 	// how that choice starts.
 	WideReadAvailable bool
 	WideRead          bool
+	// AccessLevels are the person's choices of how much the application may
+	// do, and AccessLevel is where the choice starts; both empty when there is
+	// nothing to choose.
+	AccessLevels []AccessLevelView
+	AccessLevel  AccessLevel
 	// Work is the work the person could give the application, with what is
 	// ticked; nil when they cannot give it any.
 	Work      *aiagentwork.Connection
@@ -472,6 +480,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	}
 	if err := s.consentWideRead(ctx, view, tenantID, userID); err != nil {
 		return nil, err
+	}
+	if levels := accessLevels(pol, req.Scopes, all, held); len(levels) > 1 {
+		view.AccessLevels, view.AccessLevel = levels, startLevel(levels, view.Verified)
 	}
 	return view, nil
 }
@@ -612,7 +623,20 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", err
 	}
-	granted := grantable(allowedScopes(pol, req.Scopes), takesWork, all, held)
+	if !choice.Level.takesWork() {
+		// SECURITY: nothing but reading, whatever was agreed before. That
+		// agreement stays stored for the application's other connections; kinds
+		// ticked beside this level are not stored, and taking all away is.
+		takesWork = false
+		if len(ticked) > 0 {
+			ticked = nil
+		}
+	}
+	from, err := scopesOfLevel(pol, req.Scopes, all, held, choice.Level)
+	if err != nil {
+		return "", err
+	}
+	granted := grantable(from, takesWork, all, held)
 	granted, allowed.WideRead = chosenWideRead(granted, choice.WideRead)
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant

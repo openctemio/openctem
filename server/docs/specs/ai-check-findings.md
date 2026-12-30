@@ -239,7 +239,8 @@ and can decide a group of equal findings in one step.
 - **R34.** A person can give a check hours of the day, for example 19:00 to 07:00 in the
   organization's time zone. Outside them nothing new is asked. Without them it runs day and night.
 - **R35.** The person and the administrators are told at once (bell, and e-mail where it is on) when a check
-  stands still, when it is far slower than expected, and when it is done.
+  stands still, when it is far slower than expected, and when it is done. The notice in the bell opens the
+  check; who may not see it any more reads that it cannot be found or seen.
   E-mail goes only to the person the check runs for (its starter, or the administrator who took it over), one
   for each of these events: the trial waits to be judged; the check stands still and needs a person; the budget
   of the month is used up while findings wait (once for each UTC month); the model has not answered for 2 hours

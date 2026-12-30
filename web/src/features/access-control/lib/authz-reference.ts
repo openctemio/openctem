@@ -11,6 +11,7 @@
  * imported statically into a shared bundle.
  */
 import { useEffect, useState } from 'react'
+import { listedTemplates } from './role-templates'
 
 export interface AuthzGate {
   permissions?: string[]
@@ -56,6 +57,10 @@ export interface AuthzRole {
   has_full_data_access: boolean
   admin_bypass?: boolean
   permissions: string[]
+  /** Templates: where it is shown (first, more, addon, retired) and its replacement. */
+  offered?: boolean
+  group?: string
+  replaced_by?: string
 }
 
 export interface AuthzReference {
@@ -65,9 +70,9 @@ export interface AuthzReference {
   features: AuthzFeature[]
 }
 
-/** The role templates: starting points for a custom role. */
+/** The role templates a new custom role may start from. */
 export function roleTemplates(ref: AuthzReference): AuthzRole[] {
-  return ref.roles.filter((r) => r.kind === 'template')
+  return listedTemplates(ref.roles.filter((r) => r.kind === 'template'))
 }
 
 /**

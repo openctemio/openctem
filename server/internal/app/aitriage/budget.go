@@ -255,6 +255,10 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 	return st, nil
 }
 
+// DefaultTokens is what an organization without its own number may use in a
+// month, 0 = no limit.
+func (s *BudgetService) DefaultTokens() int64 { return s.cfg.DefaultTokensPerMonth }
+
 // LimitOrganization gives an organization its own monthly tokens, 0 = no limit; nil
 // brings back the default. It holds from the next call on.
 func (s *BudgetService) LimitOrganization(ctx context.Context, tenantID shared.ID, tokens *int64, by shared.ID) error {

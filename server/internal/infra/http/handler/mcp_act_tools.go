@@ -247,10 +247,10 @@ func noticeCount(m *notificationdom.Message, key string) int {
 // scopesToAskFor names the scopes that would let the caller use perm. For a
 // tool that changes something itself (write) it is the widest the
 // organization offers, so the person allows once; for every other tool, and
-// where neither is offered, the narrower ones.
+// where none is offered, the narrower ones.
 func scopesToAskFor(offered []string, perm string, write bool) []mcpoauth.Scope {
 	all := mcpoauth.ScopesFor(perm)
-	wide := []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeWork}
+	wide := []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeFindingsWork, mcpoauth.ScopeWork}
 	if write {
 		for _, s := range wide {
 			if slices.Contains(all, s) && (len(offered) == 0 || slices.Contains(offered, string(s))) {

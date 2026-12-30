@@ -33,6 +33,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -276,7 +277,9 @@ func (s *Service) UpdateSharedSensorsAccess(ctx context.Context, tenantID shared
 	if err != nil {
 		return err
 	}
-	if err := st.SetSharedSensorsAccess(ctx, tenantID, decision); err != nil {
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "shared_sensors", Name: "Shared sensors",
+		Before: platformchange.Values{"access": decisionText(prev)}, After: platformchange.Values{"access": decisionText(decision)}, Reason: c.Reason},
+		func() error { return st.SetSharedSensorsAccess(ctx, tenantID, decision) }); err != nil {
 		return err
 	}
 	s.recordFor(ctx, c, ActionSharedSensorsAccessChanged, &tenantID, SharedSensorsSettingKey, decisionText(prev), decisionText(decision))

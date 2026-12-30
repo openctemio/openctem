@@ -93,8 +93,9 @@ func TestClosureProposals_OneFindingPerProposal_DB(t *testing.T) {
 	}
 }
 
-// A confirm takes its row locks in the order of its ORDER BY, by finding, so
-// that two confirms of the same proposals cannot take them in opposite orders.
+// A confirm takes its row locks in the order of its ORDER BY, the shared lock
+// order of findings, so that it cannot take them in the opposite order to
+// another confirm or another writer of findings.
 // That holds while the one place that locks is the top of the plan: a lock
 // taken further down, inside a subquery, follows whatever order the plan reads
 // in. Read from the plan.
