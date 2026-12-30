@@ -175,12 +175,15 @@ type memStore struct {
 	mu      sync.Mutex
 	objects map[string][]byte // tenant/key
 	uploads int
-	down    error // every download fails with it
+	down    error // every upload and download fails with it
 }
 
 func (s *memStore) Upload(_ context.Context, tenantID, filename, _ string, r io.Reader) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.down != nil {
+		return "", s.down
+	}
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err

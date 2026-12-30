@@ -60,6 +60,50 @@ func TestStorageThatDoesNotAnswerIsNotALostFile(t *testing.T) {
 	}
 }
 
+// An upload while the storage does not answer fails and says so, for new
+// content and for content already stored, and stores no pack; the same upload
+// works once the storage is back.
+func TestUploadWhileTheStorageDoesNotAnswer(t *testing.T) {
+	ctx := context.Background()
+	body := func(text string) map[string]string { return map[string]string{"w.txt": text} }
+
+	svc, repo, store, _ := newTestService(t)
+	stored := uploadWords(t, svc, "1")
+	upload := func(version, text string) error {
+		_, err := svc.Upload(ctx, UploadInput{TenantID: tenantA, Name: "words", Version: version, Kind: dom.KindWordlist,
+			Archive: tarOf(t, body(text))}, auditapp.AuditContext{})
+		return err
+	}
+	store.down = errors.New("connection refused")
+	for name, text := range map[string]string{"new content": "other\n", "content already stored": "admin\nlogin\n"} {
+		if err := upload("2", text); !errors.Is(err, dom.ErrStorageUnavailable) || errors.Is(err, shared.ErrNotFound) {
+			t.Errorf("%s: %v, want the storage does not answer", name, err)
+		}
+	}
+	if b, _ := repo.GetBlob(ctx, stored.TenantID, stored.Digest); b.MissingSince != nil {
+		t.Error("a storage that is down was recorded as a lost file")
+	}
+	store.down = nil
+	if err := upload("2", "other\n"); err != nil {
+		t.Errorf("once the storage is back: %v", err)
+	}
+
+	platform, _, pstore := newPlatformService(t)
+	put := func() error {
+		_, err := platform.Upload(ctx, PlatformInput{Name: "nuclei-templates", Version: "1", Kind: dom.KindNucleiTemplates},
+			bytes.NewReader(tarBytes(t, map[string]string{"http/banner.yaml": passiveTemplate})))
+		return err
+	}
+	pstore.down = errors.New("connection refused")
+	if err := put(); !errors.Is(err, dom.ErrStorageUnavailable) {
+		t.Errorf("platform pack: %v, want the storage does not answer", err)
+	}
+	pstore.down = nil
+	if err := put(); err != nil {
+		t.Errorf("platform pack once the storage is back: %v", err)
+	}
+}
+
 // The administrator's count follows the storage: a lost archive counts, an
 // answerless storage changes nothing, and files put back stop counting.
 func TestMissingFilesFollowTheStorage(t *testing.T) {
