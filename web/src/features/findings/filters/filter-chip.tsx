@@ -46,6 +46,10 @@ export function useChipText() {
   return (filter: ActiveFilter, field: FieldContract) => {
     const name = fieldLabel(field.name)
     if (filter.op === 'is_null') {
+      // The words of the choice in the panel that sets it.
+      if (field.name === 'assigned_to' && filter.values[0] === 'true') {
+        return t('findings.turn.noFixer', 'No assignee yet')
+      }
       return filter.values[0] === 'true'
         ? t('findings.filter.isEmpty', '{field} is empty', { field: name })
         : t('findings.filter.isSet', '{field} is set', { field: name })
