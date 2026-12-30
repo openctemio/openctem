@@ -3,7 +3,7 @@
   "mcp.access.asked": "All it asks for",
   "mcp.access.findings": "Work on findings for you",
   "mcp.access.label": "How much access",
-  "mcp.access.noWork": "This connection takes no work, also not what you gave this application before.",
+  "mcp.access.noWork": "This connection takes no work, including work you gave this application before.",
   "mcp.access.propose": "Read, comment and propose",
   "mcp.access.read": "Read only",
   "mcp.access.unverified": "Nobody vouches for this application, so it starts at Read only.",

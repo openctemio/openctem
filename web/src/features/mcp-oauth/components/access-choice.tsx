@@ -34,8 +34,9 @@ export function requestAtLevel(request: ConsentRequest, level: AccessLevel | '')
         ...request.scopes.filter((s) => !s.granted),
       ]
     : request.scopes
-  const works = request.work?.agreed === true && level !== 'read'
-  return works ? { ...request, scopes: [...scopes, given(MCP_WORK_TAKE_SCOPE)] } : { ...request, scopes }
+  if (request.work?.agreed !== true || level === 'read') return { ...request, scopes }
+  const others = scopes.filter((s) => s.scope !== MCP_WORK_TAKE_SCOPE)
+  return { ...request, scopes: [...others, given(MCP_WORK_TAKE_SCOPE)] }
 }
 
 interface AccessChoiceProps {
@@ -68,7 +69,7 @@ export function AccessChoice({ levels, value, onChange, verified, hasWork }: Acc
       />
       {hasWork && value === 'read' && (
         <p className="text-cap text-muted-foreground">
-          {t('mcp.access.noWork', 'This connection takes no work, also not what you gave this application before.')}
+          {t('mcp.access.noWork', 'This connection takes no work, including work you gave this application before.')}
         </p>
       )}
       {!verified && (

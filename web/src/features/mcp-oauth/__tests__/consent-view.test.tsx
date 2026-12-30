@@ -169,6 +169,18 @@ describe('ConsentView', () => {
       expect(screen.getByText(/takes no work/)).toBeInTheDocument()
     })
 
+    it('names that work once when the application also asked for it', async () => {
+      serve({
+        scopes: [scope('mcp:read'), scope('mcp:write'), scope('mcp:work.take', false)],
+        access_levels: levels,
+        access_level: 'all',
+        work: { agreed: true },
+      })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findAllByText('Take work you give, report back')).toHaveLength(1)
+      expect(screen.queryByText('(not allowed by your organization)')).toBeNull()
+    })
+
     it('keeps in view what the organization does not allow', async () => {
       serve({
         scopes: [scope('mcp:read'), scope('mcp:write', false)],
