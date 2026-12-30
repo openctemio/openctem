@@ -270,7 +270,7 @@ unused, grant at most 90 days, bounded by the organization policy).
   `full_data`, so a server of the earlier version reads a new connection as
   narrow.
 - **Older connections** keep their narrow reach until their person widens them
-  (`POST /mcp-access/my-connections/{id}/read-as-me`, step-up,
+  (`POST /mcp-access/my-connections/{id}/person-reach`, step-up,
   `mcp_grant.reach_widened`). While narrow and its person may read more, list
   and not-found answers say so in a line that depends on the caller only.
 - **Ending it.** The person or an organization administrator can revoke the

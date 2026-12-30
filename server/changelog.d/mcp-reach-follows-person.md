@@ -7,7 +7,7 @@
   the organization allows them, the person ticks them and has just verified.
 - Connections made before this change stay as they are until their person
   widens them on the Connected apps page (new route
-  `POST /api/v1/mcp-access/my-connections/{id}/read-as-me`). API keys are
+  `POST /api/v1/mcp-access/my-connections/{id}/person-reach`). API keys are
   unchanged.
 - The migration adds columns only; the API need not stop.
 - Docs: server/docs/architecture/mcp-authorization.md, server/docs/architecture/mcp-server.md
