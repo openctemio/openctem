@@ -62,7 +62,8 @@ func (r *MCPOAuthRepository) CreateConfirmation(ctx context.Context, c *mcpoauth
 
 // sameActionWaits points c at the confirmation its connection already waits
 // for with the same action and the same text. One with another text shows what
-// is no longer so: it ends here, and the person is asked with the new text.
+// is no longer so, and one about to end would close while the person reads it:
+// both end here, and the person is asked anew.
 func sameActionWaits(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmation, params *string) (bool, error) {
 	args := []any{c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.Tool, c.ArgsDigest, c.CreatedAt}
 	var (
@@ -72,9 +73,9 @@ func sameActionWaits(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmation, 
 	err := tx.QueryRowContext(ctx, `
 		SELECT id, created_at, expires_at FROM mcp_action_confirmations
 		 WHERE tenant_id = $1 AND user_id = $2 AND grant_id = $3 AND tool = $4 AND args_digest = $5
-		   AND status = 'pending' AND expires_at > $6
+		   AND status = 'pending' AND expires_at > $6 AND expires_at >= $10
 		   AND summary = $7 AND summary_code IS NOT DISTINCT FROM NULLIF($8, '') AND summary_params IS NOT DISTINCT FROM $9::jsonb
-		 ORDER BY expires_at DESC LIMIT 1`, append(args, c.Summary, c.SummaryCode, params)...).Scan(&id, &createdAt, &expires)
+		 ORDER BY expires_at DESC LIMIT 1`, append(args, c.Summary, c.SummaryCode, params, c.CreatedAt.Add(mcpoauth.MinConfirmationLeft))...).Scan(&id, &createdAt, &expires)
 	if err == nil {
 		c.ID, c.CreatedAt, c.ExpiresAt = shared.MustIDFromString(id), createdAt, expires
 		return true, nil

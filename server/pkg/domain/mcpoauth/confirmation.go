@@ -12,6 +12,10 @@ import (
 // the person to answer.
 const ConfirmationTTL = 15 * time.Minute
 
+// MinConfirmationLeft is the least time a waiting request must have left to be
+// given out again: less is too short to open the page, read it and answer.
+const MinConfirmationLeft = 2 * time.Minute
+
 // ConfirmationUseTTL is how long the application has to use a confirmation,
 // counted from the moment the person gave it.
 const ConfirmationUseTTL = 5 * time.Minute
@@ -87,8 +91,8 @@ type ConfirmationRepository interface {
 	// the application asked this person for too many (as of c.CreatedAt).
 	// When the same connection already waits for the same action (tool and
 	// arguments) with the same text, nothing is stored: c gets the ID and the
-	// times of that one and created is false. With another text the earlier
-	// one ends, and c takes its place.
+	// times of that one and created is false. With another text, or less than
+	// MinConfirmationLeft left, the earlier one ends and c takes its place.
 	CreateConfirmation(ctx context.Context, c *Confirmation) (created bool, err error)
 	// GetConfirmation returns the confirmation of the user in the tenant.
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*Confirmation, error)

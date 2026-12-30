@@ -244,6 +244,42 @@ func TestConfirmations_AskingAgainIsTheSameRequest(t *testing.T) {
 	}
 }
 
+// A request about to end is not given again: its page would close while the
+// person reads it. The new one takes its place and still counts for the hour.
+func TestConfirmations_ARequestAboutToEndIsReplaced(t *testing.T) {
+	h := newHarness(t)
+	a := h.asker(h.member(h.tenant, "owner"), h.tenant)
+	start := time.Now().UTC().Truncate(time.Second)
+	now := start
+	mcpoauth.SetClock(a.svc, func() time.Time { return now })
+	ask := func(after time.Duration) *mcpoauth.PendingConfirmation {
+		t.Helper()
+		now = start.Add(after)
+		c, err := a.ask("the same")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	first := ask(0)
+	if c := ask(12*time.Minute + 59*time.Second); c.ID != first.ID || c.EndsIn != 2*time.Minute+time.Second {
+		t.Errorf("at 12:59: %+v, want the same request with 2:01 left", c)
+	}
+	c := ask(13*time.Minute + 30*time.Second)
+	if c.ID == first.ID || c.EndsIn != mcpoauthdom.ConfirmationTTL {
+		t.Errorf("at 13:30: %+v, want a new request", c)
+	}
+	a.must(mcpoauthdom.MaxWaitingConfirmations - 1)
+	for _, w := range a.refused().Waiting {
+		if w.ID.String() == first.ID {
+			t.Error("the replaced request still waits")
+		}
+	}
+	if n := a.stored(); n != mcpoauthdom.MaxWaitingConfirmations+1 {
+		t.Errorf("%d stored, want the replaced one kept for the count of the hour", n)
+	}
+}
+
 func TestConfirmations_CallsThatCrossShareOneRequest(t *testing.T) {
 	h := newHarness(t)
 	a := h.asker(h.member(h.tenant, "owner"), h.tenant)

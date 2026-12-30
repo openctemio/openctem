@@ -88,8 +88,10 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   change, which R12 limits.
   (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
 - **R12b.** Asking again for a change that waits (same connection, tool and arguments) gives the same confirmation with the time that is left:
-  no new place and no second log entry. When what the page would show has changed, the earlier confirmation ends and a new one takes its place.
-  (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_CallsThatCrossShareOneRequest`)
+  no new place and no second log entry. When what the page would show has changed, or less than 2 minutes are left, the earlier
+  confirmation ends and a new one takes its place; the earlier one still counts for the hour.
+  (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_ARequestAboutToEndIsReplaced`,
+  `TestConfirmations_CallsThatCrossShareOneRequest`)
 
 ### The platform's own AI
 
