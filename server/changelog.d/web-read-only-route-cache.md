@@ -5,4 +5,4 @@
   which is read-only, and logged "Failed to update prerender cache" each time.
   They now stay in memory. Nothing changes for users, and the program files
   stay read-only. The same holds for the platform console.
-- Docs: web/Dockerfile
+- Docs: none (nothing changes for users, nothing to configure)
