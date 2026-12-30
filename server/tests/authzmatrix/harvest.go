@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	paramRe = regexp.MustCompile(`\{[A-Za-z_]+\}`)
-	uuidRe  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	builtinTemplateRe = regexp.MustCompile(`"id":"(builtin:[^"]+)"`)
+	paramRe           = regexp.MustCompile(`\{[A-Za-z_]+\}`)
+	uuidRe            = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 // harvestIDs collects the "id" values of a JSON document, in order.
