@@ -12,6 +12,8 @@ func TestMCPChangeModeMigration(t *testing.T) {
 	const dir = "../../../migrations"
 	db := testdb.PrivateDatabase(t, "mcpchange", dir)
 	v := testdb.MigrationVersion(t, dir, "mcp_grant_change_mode")
+	check := testdb.MigrationVersion(t, dir, "mcp_grant_change_mode_validate")
+	testdb.Migrate(t, db, dir, check, check, true)
 	testdb.Migrate(t, db, dir, v, v, true)
 
 	exec := func(q string, args ...any) {
@@ -32,6 +34,12 @@ func TestMCPChangeModeMigration(t *testing.T) {
 	// Up, down and up again, twice.
 	for range 2 {
 		testdb.Migrate(t, db, dir, v, v, false)
+		testdb.Migrate(t, db, dir, check, check, false)
+		var valid bool
+		if err := db.QueryRowContext(t.Context(), `SELECT convalidated FROM pg_constraint
+			WHERE conname = 'mcp_oauth_grants_change_mode_check' AND conrelid = 'mcp_oauth_grants'::regclass`).Scan(&valid); err != nil || !valid {
+			t.Fatalf("the change mode constraint is not validated: %t %v", valid, err)
+		}
 		var mode string
 		var version int
 		var askFirst bool
@@ -60,6 +68,7 @@ func TestMCPChangeModeMigration(t *testing.T) {
 				t.Fatalf("stored: %s", q)
 			}
 		}
+		testdb.Migrate(t, db, dir, check, check, true)
 		testdb.Migrate(t, db, dir, v, v, true)
 		if _, err := db.ExecContext(t.Context(), `SELECT change_mode FROM mcp_oauth_grants`); err == nil {
 			t.Fatal("the column is still there after down")
