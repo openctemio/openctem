@@ -41,13 +41,15 @@ import { AssetGroupSelect } from './asset-group-select'
 import { ImpactNotice } from './members/impact-notice'
 import { RulePreview } from './members/rule-preview'
 import { RATED_CRITICALITY_LEVELS } from '@/lib/criticality'
-import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 
 interface FilterGroupActionsProps {
   /** The Assets list query parameters of the filter on screen. */
   params: Record<string, string>
   /** How many assets the filter matches. */
   total: number
+  /** More than `total` match: the count stopped there. */
+  totalCapped?: boolean
   /**
    * Opened from elsewhere (items of a menu): the dialog follows `dialog` and
    * the component draws no buttons of its own.
@@ -69,6 +71,7 @@ export type FilterGroupDialog = 'save' | 'add'
 export function FilterGroupActions({
   params,
   total,
+  totalCapped,
   dialog: dialogProp,
   onDialogChange,
 }: FilterGroupActionsProps) {
@@ -174,7 +177,7 @@ export function FilterGroupActions({
           <Button type="button" variant="outline" size="sm" onClick={() => setDialog('add')}>
             <ListPlus className="h-4 w-4" aria-hidden />
             {t('assetGroups.filterActions.addAll', 'Add all {count} matching to group', {
-              count: formatNumber(total),
+              count: formatTotal(total, totalCapped, t),
             })}
           </Button>
         </div>
@@ -264,7 +267,7 @@ export function FilterGroupActions({
           <DialogHeader>
             <DialogTitle>
               {t('assetGroups.filterActions.addTitle', 'Add all {count} matching to a group', {
-                count: formatNumber(total),
+                count: formatTotal(total, totalCapped, t),
               })}
             </DialogTitle>
             <DialogDescription>

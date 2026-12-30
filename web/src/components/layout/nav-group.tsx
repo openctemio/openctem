@@ -56,7 +56,6 @@ import { subModuleStatus } from '@/lib/permissions/sub-modules'
 import { activeSubItemUrl, checkIsActive, sectionHasActiveRoute } from './nav-active'
 import { NavPendingHint, SidebarLink } from './sidebar-link'
 import { groupTitleKey, navItemKey } from './nav-labels'
-import { FindingsQuickViews } from './findings-quick-views'
 
 /**
  * Translated sidebar item label. Centralises the t() call so the many memoized
@@ -289,9 +288,7 @@ const SidebarMenuLink = memo(function SidebarMenuLink({
       <SidebarMenuButton asChild isActive={isActive} tooltip={title} className={NAV_BUTTON_CLASS}>
         <SidebarLink
           href={item.url}
-          // A list with quick views hands "current page" to its active view
-          // (one current row per sidebar, as the fill).
-          aria-current={isActive && !item.quickViews ? 'page' : undefined}
+          aria-current={isActive ? 'page' : undefined}
           onClick={() => setOpenMobile(false)}
         >
           {item.icon && <item.icon />}
@@ -309,7 +306,6 @@ const SidebarMenuLink = memo(function SidebarMenuLink({
       {typeof item.url === 'string' && (
         <PinAction pin={{ kind: 'page', ref: item.url }} label={item.title} />
       )}
-      {item.quickViews === 'findings' && <FindingsQuickViews />}
     </SidebarMenuItem>
   )
 })

@@ -31,9 +31,11 @@ import { useApprovalQueue, useFindingQueue } from '../api/use-my-work'
 import { OwnedAssetsLinkButton, useOwnedAssetCount } from './owned-assets-link'
 import {
   DUE_SOON_VIEW,
+  FALLBACK_VIEW_PARAMS,
   FINDING_QUEUE_SORT,
   FINDING_QUEUE_VIEW,
   MY_WORK_TABS,
+  MY_WORK_VIEWS,
   NEEDS_TRIAGE_VIEW,
   isApprovalQueueTab,
   isFindingQueueTab,
@@ -106,11 +108,21 @@ export function MyWorkPage() {
 
   // Counts: the quick views (finding queues), one approval queue call (both
   // queues' counts), the task count. Then the open tab's rows.
-  const views = useFindingQuickViews(true)
+  const views = useFindingQuickViews(true, undefined, MY_WORK_VIEWS)
   const viewList = views.data?.views
   const include = views.data?.include_informational ?? false
-  const findingView = isFindingQueueTab(tab)
-    ? viewOf(viewList, dueSoon ? DUE_SOON_VIEW : FINDING_QUEUE_VIEW[tab])
+  const findingKey = isFindingQueueTab(tab)
+    ? dueSoon
+      ? DUE_SOON_VIEW
+      : FINDING_QUEUE_VIEW[tab]
+    : undefined
+  // The list is the page; the views only say how to ask for it and how many
+  // there are. When they cannot be read, the list is asked all the same.
+  const findingView = findingKey
+    ? (viewOf(viewList, findingKey) ??
+      (views.error && !views.data
+        ? { key: findingKey, params: FALLBACK_VIEW_PARAMS[findingKey], count: undefined }
+        : undefined))
     : undefined
   const findingRows = useFindingQueue(
     findingView?.params,
@@ -184,11 +196,11 @@ export function MyWorkPage() {
         </Button>
       )
     }
-    if (canTriage && triageView && triageView.count > 0) {
+    if (canTriage && triageView && (triageView.count ?? 0) > 0) {
       return (
         <Button size="sm" onClick={() => openTriage(triageView.params, NEEDS_TRIAGE_VIEW)}>
           {t('myWork.next.triage', 'Next: triage {count} new findings', {
-            count: triageView.count,
+            count: triageView.count ?? 0,
           })}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
@@ -240,7 +252,7 @@ export function MyWorkPage() {
         rows={rows}
         total={total}
         isLoading={(views.isLoading || findingRows.isLoading) && !findingRows.data}
-        error={views.error ?? findingRows.error}
+        error={findingRows.error}
         onRetry={refresh}
         // The queue's one filter token (due in 72 hours) is the toolbar's
         // start: a toggle at the row's control height (the kit button,
@@ -248,7 +260,7 @@ export function MyWorkPage() {
         // everywhere, also inside the phone Filters sheet, where it has room.
         toolbarStart={
           <>
-            {which === 'assigned' && dueSoonCount !== undefined ? (
+            {which === 'assigned' && (views.error || viewOf(viewList, DUE_SOON_VIEW)) ? (
               <Button
                 size="sm"
                 variant={dueSoon ? 'secondary' : 'outline'}
@@ -257,7 +269,9 @@ export function MyWorkPage() {
               >
                 <Timer className="size-4" aria-hidden="true" />
                 {t('myWork.chip.dueSoon', 'Overdue or due in 72 hours')}
-                <span className="ms-2 tabular-nums">{dueSoonCount}</span>
+                {dueSoonCount !== undefined && (
+                  <span className="ms-2 tabular-nums">{dueSoonCount}</span>
+                )}
               </Button>
             ) : null}
             {tabHint}
@@ -288,12 +302,12 @@ export function MyWorkPage() {
                 title={t(`myWork.tabs.${which}`, TAB_LABELS[which])}
                 label={t('myWork.more', 'More for this queue')}
                 items={[
-                  ...(canTriage && triageView && triageView.count > 0
+                  ...(canTriage && triageView && (triageView.count ?? 0) > 0
                     ? [
                         {
                           id: 'triage-new',
                           label: t('myWork.triageNew', 'Triage {count} new findings', {
-                            count: triageView.count,
+                            count: triageView.count ?? 0,
                           }),
                           icon: ListChecks,
                           onSelect: () => openTriage(triageView.params, NEEDS_TRIAGE_VIEW),

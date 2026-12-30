@@ -197,12 +197,12 @@ export const ROLE_DISPLAY: Record<
     color: 'bg-blue-500/20 text-blue-400',
   },
   fix_lead: {
-    label: 'Fix lead',
+    label: 'Remediation lead',
     description: 'Fixes, assigns and plans work',
     color: 'bg-muted text-muted-foreground',
   },
   fixer: {
-    label: 'Fixer',
+    label: 'Remediator',
     description: 'Fixes assigned findings',
     color: 'bg-muted text-muted-foreground',
   },
@@ -220,7 +220,7 @@ export const STATUS_DISPLAY: Record<
   active: { label: 'Active', color: 'text-green-400', bgColor: 'bg-green-500/20' },
   pending: { label: 'Pending', color: 'text-yellow-400', bgColor: 'bg-yellow-500/20' },
   suspended: { label: 'Disabled', color: 'text-warning', bgColor: 'bg-warning/15' },
-  offboarded: { label: 'Offboarded', color: 'text-muted-foreground', bgColor: 'bg-muted' },
+  offboarded: { label: 'Removed', color: 'text-muted-foreground', bgColor: 'bg-muted' },
 }
 
 // ============================================
@@ -251,6 +251,8 @@ export interface MemberAccessReport {
   campaigns: LifecycleRef[]
   direct_grants: number
   visible_assets: number
+  /** The member sees every asset (a role with full data access, their own or a team's); visible_assets is then not their reach. */
+  full_data?: boolean
   owned_scans: LifecycleRef[]
   owned_report_schedules: LifecycleRef[]
   owned_workflows: LifecycleRef[]

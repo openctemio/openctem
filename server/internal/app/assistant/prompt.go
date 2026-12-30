@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 )
 
 // The prompt. Rules sit in the system prompt; everything read from the
@@ -48,10 +50,17 @@ const repairStep = "Your last reply was not one JSON object with \"tool\" or \"a
 const notClosedStep = "That area is not closed to this person. Read it with a tool, or answer from what you have read."
 
 // exchange is one earlier question, the page it was about, and its answer.
-type exchange struct{ page, question, answer string }
+type exchange struct {
+	page, question, answer string
+	at                     int // the answer's place in earlier.msgs
+}
 
-// call is one tool call of this run and what the model saw of its result.
-type call struct{ name, args, result string }
+// call is one tool call of this run and what the model saw of its result, read
+// while data up to level was allowed.
+type call struct {
+	name, args, result string
+	level              aipolicy.Class
+}
 
 // promptInput is everything one model call is built from. All text in it is
 // already masked.

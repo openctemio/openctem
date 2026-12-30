@@ -58,10 +58,10 @@ func (r *MCPOAuthRepository) UpsertClient(ctx context.Context, c *mcpoauth.Clien
 		INSERT INTO mcp_oauth_clients AS c (client_id, kind, tenant_id, name, redirect_uris, metadata_fetched_at, metadata_expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (client_id) DO UPDATE SET
-			name = EXCLUDED.name,
-			redirect_uris = EXCLUDED.redirect_uris,
-			metadata_fetched_at = EXCLUDED.metadata_fetched_at,
-			metadata_expires_at = EXCLUDED.metadata_expires_at,
+			name = CASE WHEN c.metadata_fetched_at > EXCLUDED.metadata_fetched_at THEN c.name ELSE EXCLUDED.name END,
+			redirect_uris = CASE WHEN c.metadata_fetched_at > EXCLUDED.metadata_fetched_at THEN c.redirect_uris ELSE EXCLUDED.redirect_uris END,
+			metadata_expires_at = CASE WHEN c.metadata_fetched_at > EXCLUDED.metadata_fetched_at THEN c.metadata_expires_at ELSE EXCLUDED.metadata_expires_at END,
+			metadata_fetched_at = GREATEST(c.metadata_fetched_at, EXCLUDED.metadata_fetched_at),
 			updated_at = now()
 		WHERE c.kind = EXCLUDED.kind
 		RETURNING ` + mcpClientColumns
@@ -100,6 +100,9 @@ type pendingClient struct {
 	RedirectURIs []string   `json:"redirect_uris"`
 	FetchedAt    *time.Time `json:"fetched_at,omitempty"`
 	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	// Source is where the document came from; absent in requests written
+	// before it was recorded.
+	Source string `json:"source,omitempty"`
 }
 
 // CreateRequest implements mcpoauth.Repository. A pending client is not
@@ -116,7 +119,7 @@ func (r *MCPOAuthRepository) CreateRequest(ctx context.Context, req *mcpoauth.Au
 	if req.ClientPending {
 		b, err := json.Marshal(pendingClient{
 			ClientID: req.Client.ClientID, Name: req.Client.Name, RedirectURIs: req.Client.RedirectURIs,
-			FetchedAt: req.Client.FetchedAt, ExpiresAt: req.Client.ExpiresAt,
+			FetchedAt: req.Client.FetchedAt, ExpiresAt: req.Client.ExpiresAt, Source: string(req.Document),
 		})
 		if err != nil {
 			return fmt.Errorf("encode pending mcp client: %w", err)
@@ -192,6 +195,10 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 		req.Client.ExpiresAt = timePtr(cexpires)
 		req.Client.BlockedAt = timePtr(cblocked)
 		req.Client.CreatedAt = ccreated.Time
+		if req.Client.Kind == mcpoauth.ClientKindMetadataDocument {
+			// A request that carries no document used the fresh stored one.
+			req.Document = mcpoauth.DocumentPublished
+		}
 	}
 	if len(pending) > 0 {
 		// The document fetched for this request is what the redirect URI was
@@ -201,6 +208,7 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 			return nil, fmt.Errorf("decode pending mcp client: %w", err)
 		}
 		req.ClientPending = true
+		req.Document = mcpoauth.DocumentSource(p.Source)
 		req.Client.ClientID = p.ClientID
 		req.Client.Name = p.Name
 		req.Client.RedirectURIs = p.RedirectURIs
@@ -314,8 +322,8 @@ func (r *MCPOAuthRepository) GetApprovedCode(ctx context.Context, codeHash strin
 }
 
 // RedeemRequest implements mcpoauth.Repository.
-func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared.ID, g *mcpoauth.Grant, tokens ...mcpoauth.Token) error {
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared.ID, g *mcpoauth.Grant, tokens ...mcpoauth.Token) (replaced []shared.ID, err error) {
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		const qg = `
 			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, finding_details, wide_read, flow, approved_at, second_factor, ask_first)
 			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $13::timestamptz, $14::boolean, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor,
@@ -350,8 +358,45 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 		if g.Scopes, err = storeAIAgentWorkScope(ctx, tx, g.TenantID, g.ID.String()); err != nil {
 			return err
 		}
+		if replaced, err = endSameKeyGrants(ctx, tx, g); err != nil {
+			return err
+		}
 		return insertMCPTokens(ctx, tx, g.CreatedAt, tokens)
 	})
+	return replaced, err
+}
+
+// endSameKeyGrants ends the earlier connections that g takes the place of:
+// those of the same person, organization and application whose tokens are
+// bound to the key that g proved to hold. Any other may be the application on
+// another machine.
+func endSameKeyGrants(ctx context.Context, tx *sql.Tx, g *mcpoauth.Grant) ([]shared.ID, error) {
+	if g.DPoPJKT == "" {
+		return nil, nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+		WITH ended AS (
+			UPDATE mcp_oauth_grants SET revoked_at = $6, revoked_reason = $7
+			 WHERE tenant_id = $1 AND user_id = $2 AND client_ref = $3 AND dpop_jkt = $4 AND id <> $5 AND revoked_at IS NULL
+			RETURNING id
+		), tokens AS (
+			DELETE FROM mcp_oauth_tokens t USING ended WHERE t.grant_id = ended.id
+		)
+		SELECT id FROM ended`,
+		g.TenantID.String(), g.UserID.String(), g.Client.ID.String(), g.DPoPJKT, g.ID.String(), g.CreatedAt, mcpoauth.RevokedReplaced)
+	if err != nil {
+		return nil, fmt.Errorf("end replaced mcp grants: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []shared.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("end replaced mcp grants: %w", err)
+		}
+		ids = append(ids, shared.MustIDFromString(id))
+	}
+	return ids, rows.Err()
 }
 
 // SpendRequest implements mcpoauth.Repository.

@@ -11,6 +11,8 @@ One 1px border token per edge, never a second cue next to it:
 
 - The sidebar is separated from the content by its `border-sidebar-border`
   end border. Both sit on the same background, so there is no tint difference.
+- The top bar is on every page, a refused one too: it stands above the route
+  guard, so the menu, search and the account stay in reach.
 - The top bar is separated by a 1px bottom border (`border-border`). It has no
   shadow, also while the page scrolls.
 - Shadows are reserved for overlays (menus, popovers, dialogs, sheets).

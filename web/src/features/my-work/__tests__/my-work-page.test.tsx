@@ -5,6 +5,7 @@
  * finding_approval_queue_db_test.go and findings_quick_views_db_test.go.
  */
 
+import type { OwnedAssetCount } from '../components/owned-assets-link'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -94,13 +95,18 @@ vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant:
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => phone }))
 vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'me' }) }))
 vi.mock('@/hooks/use-dynamic-badges', () => ({ refreshPendingApprovalCount: vi.fn() }))
+let quickViewsError: Error | undefined
+const askedViews = vi.fn()
 vi.mock('@/features/findings/api/use-quick-views', () => ({
-  useFindingQuickViews: () => ({
-    ...quickViews,
-    error: undefined,
-    isLoading: false,
-    mutate: vi.fn(),
-  }),
+  useFindingQuickViews: (_enabled: boolean, _practice?: string, keys?: readonly string[]) => {
+    askedViews(keys)
+    return {
+      data: quickViewsError ? undefined : quickViews.data,
+      error: quickViewsError,
+      isLoading: false,
+      mutate: vi.fn(),
+    }
+  },
 }))
 vi.mock('@/features/my-work/api/use-my-work', () => ({
   useFindingQueue: (p?: string, s?: string, e?: boolean) => findingQueue(p, s, e),
@@ -132,7 +138,8 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
   ApprovalFindingSummary: ({ findingTitle }: { findingTitle?: string }) => <p>{findingTitle}</p>,
 }))
 
-const ownedCount = vi.fn((_enabled: boolean) => 3 as number | undefined)
+const THREE: OwnedAssetCount = { total: 3, capped: false }
+const ownedCount = vi.fn((_enabled: boolean): OwnedAssetCount | undefined => THREE)
 vi.mock('../components/owned-assets-link', async (orig) => ({
   ...(await orig<object>()),
   useOwnedAssetCount: (enabled: boolean) => ownedCount(enabled),
@@ -170,7 +177,7 @@ describe('My Work page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     findingQueue.mockImplementation(emptyQueue)
-    ownedCount.mockImplementation(() => 3)
+    ownedCount.mockImplementation(() => THREE)
     search.value = ''
     locale = 'en'
     approvalRows = []
@@ -211,7 +218,7 @@ describe('My Work page', () => {
       isLoading: false,
       mutate: vi.fn(),
     }))
-    ownedCount.mockImplementation(() => 3)
+    ownedCount.mockImplementation(() => THREE)
     rerender(
       <TooltipProvider>
         <MyWorkPage />
@@ -499,5 +506,86 @@ describe('My Work page', () => {
     renderPage()
     expect(screen.getByRole('heading', { name: 'Việc của tôi' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Chờ tôi duyệt/ })).toBeInTheDocument()
+  })
+
+  it('asks only for the views the page uses', () => {
+    renderPage()
+    expect(askedViews).toHaveBeenLastCalledWith([
+      'my_queue',
+      'my_team',
+      'my_due_soon',
+      'my_accepted_expiring',
+      'needs_triage',
+      'accepted_expiring',
+    ])
+  })
+
+  const row = { id: 'f1', title: 'Open redirect', severity: 'high', status: 'new' }
+  const oneRow = {
+    data: { data: [row] as unknown[], total: 1 },
+    error: undefined,
+    isLoading: false,
+    mutate: vi.fn(),
+  }
+
+  it('shows the list and no number at all when the counts did not come in time', () => {
+    const loaded = quickViews.data
+    quickViews.data = {
+      views: VIEWS.map(({ key, params }) => ({ key, params })),
+      include_informational: false,
+    }
+    findingQueue.mockReturnValue(oneRow)
+    try {
+      renderPage()
+      expect(screen.getAllByText('Open redirect').length).toBeGreaterThan(0)
+      // No number, not 0 and not a waiting mark.
+      for (const name of ['Assigned to me', 'My team', 'Acceptances expiring']) {
+        const tab = screen.getByRole('tab', { name: new RegExp(name) })
+        expect(tab.textContent).toBe(name)
+      }
+      expect(findingQueue.mock.calls.at(-1)![0]).toBe(
+        'state=open&related_to=me&informational=false'
+      )
+      // The due soon filter still works; it just has no figure.
+      expect(screen.getByRole('button', { name: /Overdue or due in 72 hours/ }).textContent).toBe(
+        'Overdue or due in 72 hours'
+      )
+    } finally {
+      quickViews.data = loaded
+      findingQueue.mockReturnValue(emptyQueue())
+    }
+  })
+
+  it('lists my findings when the counts failed altogether', () => {
+    quickViewsError = new Error('503')
+    findingQueue.mockReturnValue(oneRow)
+    try {
+      renderPage()
+      expect(screen.getAllByText('Open redirect').length).toBeGreaterThan(0)
+      const [params, , enabled] = findingQueue.mock.calls.at(-1)!
+      expect(params).toBe('state=open&related_to=me')
+      expect(enabled).toBe(true)
+      expect(screen.getByRole('tab', { name: /Assigned to me/ }).textContent).toBe('Assigned to me')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.queryByRole('button', { name: /try again|retry/i })).toBeNull()
+    } finally {
+      quickViewsError = undefined
+      findingQueue.mockReturnValue(emptyQueue())
+    }
+  })
+
+  it('shows the error when the list itself failed', () => {
+    findingQueue.mockReturnValue({
+      data: undefined as unknown as { data: unknown[]; total: number },
+      error: new Error('boom') as unknown as undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+    try {
+      renderPage()
+      expect(screen.getByRole('button', { name: /try again|retry/i })).toBeTruthy()
+    } finally {
+      findingQueue.mockReturnValue(emptyQueue())
+    }
   })
 })

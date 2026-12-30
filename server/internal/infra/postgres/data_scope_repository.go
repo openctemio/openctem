@@ -55,18 +55,22 @@ func NewDataScopeRepository(db *DB) *DataScopeRepository {
 	return &DataScopeRepository{db: db}
 }
 
+// fullDataRoleSQL is true when user $2 holds a role with full data access in
+// tenant $1, directly or through a team, and is active there. One rule for the
+// scope checks and for what the member's access report says.
+const fullDataRoleSQL = `principal_is_active($1, $2) AND EXISTS (
+	SELECT 1 FROM v_user_role_grants ur
+	JOIN roles ro ON ro.id = ur.role_id
+	WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND ro.has_full_data_access = TRUE
+	  AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id))`
+
 // HasFullDataRole reports whether the user holds a role with
 // has_full_data_access in the tenant. Only an ACTIVE member with an ACTIVE
 // account holds anything: a disabled or offboarded member never gets the
 // bypass, whatever roles are still on file (member lifecycle, RFC-050).
 func (r *DataScopeRepository) HasFullDataRole(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 	var full bool
-	err := r.db.QueryRowContext(ctx,
-		`SELECT principal_is_active($1, $2) AND EXISTS (
-			SELECT 1 FROM v_user_role_grants ur
-			JOIN roles ro ON ro.id = ur.role_id
-			WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND ro.has_full_data_access = TRUE
-			  AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id))`,
+	err := r.db.QueryRowContext(ctx, `SELECT `+fullDataRoleSQL,
 		tenantID.String(), userID.String()).Scan(&full)
 	if err != nil {
 		return false, fmt.Errorf("check full data role: %w", err)

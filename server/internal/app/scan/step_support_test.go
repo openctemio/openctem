@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tool"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -127,5 +128,62 @@ func TestNoRunnableStepsError_NamesMissingSteps(t *testing.T) {
 	}
 	if !errors.Is(err, shared.ErrValidation) {
 		t.Fatal("not a validation refusal")
+	}
+}
+
+// A step whose job requires a capability none of the sensors with its tool
+// reports is skipped before the run starts: nobody would ever claim the job.
+// A sensor that has it, online or not, keeps the step.
+func TestWorkflowStepSkips_CapabilityNoSensorReports(t *testing.T) {
+	ctx := context.Background()
+	tenant := shared.NewID()
+	tools := &stubTools{tools: map[string]*tool.Tool{
+		"httpx":  {Name: "httpx", IsActive: true},
+		"nuclei": {Name: "nuclei", IsActive: true},
+	}}
+	sensorOf := func(online bool, excluded string, caps ...string) sensordom.ToolSensor {
+		return sensordom.ToolSensor{SensorID: shared.NewID(), Online: online, Excluded: excluded, Capabilities: caps}
+	}
+	ready := func(name string, sensors ...sensordom.ToolSensor) *sensordom.ToolAvailability {
+		return &sensordom.ToolAvailability{Name: name, Enabled: true, Status: sensordom.ToolReady,
+			SensorsOnline: 1, SensorsTotal: len(sensors), Sensors: sensors}
+	}
+	steps := []*scanworkflow.Step{
+		{StepKey: "http", Tool: "httpx", Capabilities: []string{"probe.http"}},
+		{StepKey: "content", Tool: "httpx", Capabilities: []string{"monitor.web_content"}},
+		{StepKey: "takeover", Tool: "nuclei", Capabilities: []string{"check.takeover"}},
+	}
+	old := sensorOf(true, "", "probe.http")
+	for name, tc := range map[string]struct {
+		httpx []sensordom.ToolSensor
+		skip  bool
+	}{
+		"no sensor reports it":             {[]sensordom.ToolSensor{old}, true},
+		"only one that may not run it":     {[]sensordom.ToolSensor{old, sensorOf(true, "grant", "probe.http", "monitor.web_content")}, true},
+		"another online sensor reports it": {[]sensordom.ToolSensor{old, sensorOf(true, "", "monitor.web_content")}, false},
+		"an offline sensor reports it":     {[]sensordom.ToolSensor{old, sensorOf(false, "", "monitor.web_content")}, false},
+		"the view lists no sensors":        {nil, false},
+	} {
+		avail := &fakeAvailability{byTool: map[string]*sensordom.ToolAvailability{
+			"httpx": ready("httpx", tc.httpx...), "nuclei": ready("nuclei", sensorOf(true, "", "vuln.templates")),
+		}}
+		avail.byTool["httpx"].SensorsTotal = max(1, len(tc.httpx))
+		svc := &Service{toolRepo: tools, toolAvailability: avail, logger: logger.NewNop()}
+		skips, err := svc.workflowStepSkips(ctx, workflowScanOf(tenant), &scanworkflow.Workflow{Name: "w"}, steps)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, skipped := skips["content"]
+		if skipped != tc.skip || (skipped && (got.Code != scanrun.FailureNoSensorForTool || !strings.Contains(got.Reason, "monitor.web_content"))) {
+			t.Errorf("%s: skip = %+v, want skipped %t", name, got, tc.skip)
+		}
+		if len(skips) > 1 || (len(skips) == 1 && !skipped) {
+			t.Errorf("%s: other steps skipped: %+v", name, skips)
+		}
+		// The preview tells the same before the scan runs.
+		node := svc.previewStep(ctx, tenant, nil, steps[1])
+		if (node.Blocking != nil) != tc.skip || (node.Blocking != nil && !strings.EqualFold("skipped: "+node.Blocking.Message, got.Reason)) {
+			t.Errorf("%s: preview %+v, skip %q", name, node.Blocking, got.Reason)
+		}
 	}
 }

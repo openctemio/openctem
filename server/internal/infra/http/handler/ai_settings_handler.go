@@ -64,7 +64,7 @@ type AIKeyInfo struct {
 // AISettingsResponse is the organization's AI settings. The key is never in it.
 type AISettingsResponse struct {
 	// PermissionsEnded names what this save turned off, because the connection is
-	// another one now: real_data, evidence. Only in the reply to a save.
+	// another one now: real_data, evidence, restricted (the data class). Only in the reply to a save.
 	PermissionsEnded []string `json:"permissions_ended,omitempty"`
 	// Enabled: an administrator turned AI triage on; finding content may be
 	// sent to the AI provider (within the AI data policy).

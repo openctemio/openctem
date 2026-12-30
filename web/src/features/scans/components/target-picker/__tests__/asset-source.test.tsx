@@ -10,13 +10,13 @@ const page = Array.from({ length: 5 }, (_, i) => ({
   criticality: 'high',
 }))
 const useAssetsCalls: Record<string, unknown>[] = []
+const matching = { total: 1200, totalCapped: false, totalPages: 48 }
 vi.mock('@/features/assets', () => ({
   useAssets: (f: Record<string, unknown>) => {
     useAssetsCalls.push(f)
     return {
       assets: f.skip ? [] : page,
-      total: 1200,
-      totalPages: 48,
+      ...matching,
       isLoading: false,
       isError: false,
       error: null,
@@ -25,9 +25,9 @@ vi.mock('@/features/assets', () => ({
   ASSET_TYPE_LABELS: { domain: 'Domain' },
   ASSET_TYPE_TILE: { bg: 'bg-x', text: 'text-x' },
 }))
-const fetchAll = vi.fn()
+const fetchFirst = vi.fn()
 vi.mock('@/features/assets/hooks/use-assets', () => ({
-  fetchAllAssets: (...a: unknown[]) => fetchAll(...a),
+  fetchFirstAssets: (...a: unknown[]) => fetchFirst(...a),
 }))
 const toastWarning = vi.fn()
 vi.mock('sonner', () => ({ toast: { warning: (m: string) => toastWarning(m), error: vi.fn() } }))
@@ -64,7 +64,8 @@ const picked = () => screen.getByTestId('picked').textContent
 describe('AssetSource', () => {
   beforeEach(() => {
     useAssetsCalls.length = 0
-    fetchAll.mockReset()
+    Object.assign(matching, { total: 1200, totalCapped: false, totalPages: 48 })
+    fetchFirst.mockReset()
     toastWarning.mockReset()
   })
 
@@ -86,15 +87,39 @@ describe('AssetSource', () => {
   })
 
   it('picks the page, then every match up to the direct-target limit, and says so', async () => {
-    fetchAll.mockResolvedValue(
-      Array.from({ length: 1200 }, (_, i) => ({ id: `m${i}`, name: `m${i}.example.com` }))
-    )
+    fetchFirst.mockResolvedValue({
+      assets: Array.from({ length: 1000 }, (_, i) => ({ id: `m${i}`, name: `m${i}.example.com` })),
+      total: 1200,
+      totalCapped: false,
+    })
     render(<Harness />)
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select this page' }))
     expect(picked()?.split(',')).toHaveLength(5)
-    await userEvent.click(screen.getByRole('button', { name: /Select all 1,200 matching/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Select the first 1,000 matching' }))
     await waitFor(() => expect(picked()?.split(',').length).toBe(1005))
     expect(toastWarning).toHaveBeenCalledWith(expect.stringMatching(/first 1,000 of 1,200/))
+  })
+
+  it('offers to select all of them only when a scan takes them all', () => {
+    Object.assign(matching, { total: 1000, totalPages: 40 })
+    render(<Harness />)
+    expect(screen.getByRole('button', { name: 'Select all 1,000 matching' })).toBeInTheDocument()
+  })
+
+  it('says "10,000+" where the count stopped, also after the selection', async () => {
+    Object.assign(matching, { total: 10_000, totalCapped: true, totalPages: 400 })
+    fetchFirst.mockResolvedValue({
+      assets: Array.from({ length: 1000 }, (_, i) => ({ id: `m${i}`, name: `m${i}.example.com` })),
+      total: 10_000,
+      totalCapped: true,
+    })
+    render(<Harness />)
+    expect(screen.getByText('10,000+ assets')).toBeInTheDocument()
+    expect(screen.getByText('1 / 400+')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Select the first 1,000 matching' }))
+    await waitFor(() =>
+      expect(toastWarning).toHaveBeenCalledWith(expect.stringContaining('1,000 of 10,000+ assets'))
+    )
   })
 
   it('sends the filters to the server and shows only the selection on demand', async () => {

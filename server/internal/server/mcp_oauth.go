@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -38,6 +40,24 @@ func newMCPDiscovery(cfg *config.Config, log *logger.Logger) *routes.MCPDiscover
 		Metadata:       handler.NewMCPResourceMetadataHandler(e),
 		AllowedOrigins: cfg.CORS.AllowedOrigins,
 	}
+}
+
+// describeInstallation tells the connect page the address applications must use
+// and the certificate authorities their computers have to trust. The file of
+// the authorities is read again when it changes; one that cannot be read shows
+// none, and the reason is logged where the certificate is served.
+func describeInstallation(h *handler.MCPSettingsHandler, cfg *config.Config, ca *sensorapp.PlatformCASource) {
+	h.SetInstallation(mcpoauth.DescribeInstallation(cfg.App.URL), func() []string {
+		bundle, err := ca.Get()
+		if err != nil {
+			return nil
+		}
+		pins := bundle.Pins(time.Now())
+		if pins == "" {
+			return nil
+		}
+		return strings.Split(pins, ",")
+	})
 }
 
 // newMCPOAuthService builds the authorization server of the MCP endpoint

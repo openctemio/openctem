@@ -71,3 +71,12 @@ func TestRun_PerTickLoopKeepsRunning(t *testing.T) {
 		t.Fatalf("log carries no stack naming the panic site: %s", out)
 	}
 }
+
+func TestWith_NilLoggerStaysNil(t *testing.T) {
+	if With(nil, "k", "v") != nil {
+		t.Fatal("With(nil) must stay nil")
+	}
+	if With(logger.NewNop(), "k", "v") == nil {
+		t.Fatal("With(log) must return a logger")
+	}
+}

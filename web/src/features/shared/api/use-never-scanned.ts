@@ -6,7 +6,7 @@ interface ScoredRow {
   id: string
   riskScore: number
   assetCount: number
-  findingCount?: number
+  findingCount?: number | null
   /** Assets no scan reached yet; absent = not known. */
   neverScanned?: number
   /** The count is still being read. */

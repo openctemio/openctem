@@ -22,7 +22,11 @@ vi.mock('sonner', () => ({ toast }))
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn(), put: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
 
-const assetsHook = vi.hoisted(() => ({ calls: [] as unknown[], mutate: vi.fn() }))
+const assetsHook = vi.hoisted(() => ({
+  calls: [] as unknown[],
+  mutate: vi.fn(),
+  capped: false,
+}))
 const PICKABLE = [
   { id: 'a1', name: 'web-01', type: 'host', criticality: 'high' },
   { id: 'a2', name: 'db-01', type: 'database', criticality: 'critical' },
@@ -34,7 +38,8 @@ vi.mock('@/features/assets/hooks/use-assets', () => ({
     const members = filters?.businessUnitIds ? PICKABLE.slice(0, 1) : PICKABLE
     return {
       assets: members,
-      total: members.length,
+      total: assetsHook.capped ? 10_000 : members.length,
+      totalCapped: assetsHook.capped,
       isLoading: false,
       error: undefined,
       mutate: assetsHook.mutate,
@@ -75,6 +80,7 @@ const wrap = (ui: ReactNode) =>
 beforeEach(() => {
   vi.clearAllMocks()
   assetsHook.calls = []
+  assetsHook.capped = false
   perms = [
     'assets:write',
     'ctem:business_services:write',
@@ -170,6 +176,15 @@ describe('BusinessUnitAssets', () => {
     expect(api.post).toHaveBeenCalledWith('/api/v1/business-units/bu1/assets', { asset_id: 'a2' })
     expect(api.post).toHaveBeenCalledWith('/api/v1/business-units/bu1/assets', { asset_id: 'a3' })
     expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('says "10,000+" when the count of its assets stopped', () => {
+    assetsHook.capped = true
+    wrap(<BusinessUnitAssets unit={{ id: 'bu1', name: 'Payments' }} />)
+    expect(screen.getByText('10,000+ assets linked')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'View all 10,000+ in the inventory' })
+    ).toBeInTheDocument()
   })
 
   it('unlinks through the unit endpoint', async () => {

@@ -64,6 +64,9 @@ type stored struct {
 	// turned on: a later enabled save with another relay needs a second
 	// super admin. Turning e-mail off keeps it.
 	AppliedRelay string `json:"applied_relay,omitempty"`
+	// OffSince is when e-mail was turned off; nil while it is on, and when it
+	// was never on.
+	OffSince *time.Time `json:"off_since,omitempty"`
 }
 
 // Settings is what an administrator sees: everything but the password.
@@ -257,11 +260,17 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 			next.PasswordEncrypted = enc
 		}
 	}
+	now := s.now().UTC()
+	if !next.Enabled {
+		next.OffSince = prev.OffSince
+		if prev.Enabled {
+			next.OffSince = &now
+		}
+	}
 	raw, err := json.Marshal(next)
 	if err != nil {
 		return Settings{}, err
 	}
-	now := s.now().UTC()
 	if expectedVersion == 0 {
 		by := actor.ID()
 		created, err := s.repo.CreateIfAbsent(ctx, SettingKey, platformsetting.State{Value: raw, Source: platformsetting.SourceConsole, UpdatedBy: &by, UpdatedAt: now})
@@ -281,6 +290,16 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	}
 	s.record(ctx, actor, prev, next, credentialChanged, caChanged, ip, userAgent)
 	return s.Get(ctx)
+}
+
+// TurnedOffWithin reports whether e-mail is off and was turned off less than d
+// ago. It is false on an installation that never had e-mail.
+func (s *Service) TurnedOffWithin(ctx context.Context, d time.Duration) (bool, error) {
+	st, _, _, err := s.loadFresh(ctx)
+	if err != nil {
+		return false, err
+	}
+	return !st.Enabled && st.OffSince != nil && s.now().Sub(*st.OffSince) < d, nil
 }
 
 // ApprovalNeeded reports whether saving in needs a second super admin, and the

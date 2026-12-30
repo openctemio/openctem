@@ -4,6 +4,7 @@ import { CalendarClock, Globe, ShieldCheck, Users } from 'lucide-react'
 
 import { useTranslation } from '@/context/i18n-provider'
 import { RoleRiskBadge, RoleSummaryLine } from '@/features/access-control/components/role-risk'
+import { roleDisplayName } from '@/features/access-control/lib/system-role'
 import type { RoleSummary } from '@/features/access-control/types/role.types'
 import { formatDate } from '@/lib/app-locale'
 
@@ -58,7 +59,7 @@ export function InvitationGrantsNotice({
             {roles.map((r) => (
               <li key={r.id} className="rounded-md border px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">{r.name}</span>
+                  <span className="text-sm font-medium">{roleDisplayName(t, r)}</span>
                   {r.summary && <RoleRiskBadge risk={r.summary.risk} />}
                 </div>
                 {r.summary && <RoleSummaryLine summary={r.summary} className="mt-1" />}

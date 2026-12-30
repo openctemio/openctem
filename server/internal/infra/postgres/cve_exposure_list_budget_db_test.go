@@ -20,6 +20,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 const (
@@ -91,6 +93,11 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 			        CASE WHEN g % 4 = 0 THEN '{"fixed_versions":["9.9"]}'::jsonb ELSE '{}'::jsonb END,
 			        CASE WHEN g % 6 = 3 THEN 'fixed' END, CASE WHEN g % 6 = 3 THEN 'covered_scan' END
 			 FROM generate_series(1, ` + strconv.Itoa(cveListBudgetFindings) + `) g`,
+			// Members who see no asset (no row), one, one in ten and all.
+			`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
+			 SELECT md5($1::text || m.name)::uuid, $1::uuid, md5($1::text || 'a' || g)::uuid, 'secondary'
+			 FROM (VALUES ('one', 1), ('tenth', ` + strconv.Itoa(cveListBudgetAssets/10) + `), ('all', ` + strconv.Itoa(cveListBudgetAssets) + `)) m(name, sees),
+			      generate_series(1, m.sees) g`,
 			`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin)
 			 SELECT md5($1::text || 'ra' || g)::uuid, $1::uuid, 'manual:vl' || g, 'manual', 'vl', 'manual' FROM generate_series(1, 300) g`,
 			`INSERT INTO remediation_tasks (id, tenant_id, action_id, title, member_count, open_count)
@@ -135,6 +142,7 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 			`DELETE FROM remediation_tasks WHERE tenant_id = $1`,
 			`DELETE FROM remediation_actions WHERE tenant_id = $1`,
 			`DELETE FROM findings WHERE tenant_id = $1`,
+			`DELETE FROM user_accessible_assets WHERE tenant_id = $1`,
 			`DELETE FROM assets WHERE tenant_id = $1`,
 			`DELETE FROM tenants WHERE id = $1`,
 		} {
@@ -150,7 +158,7 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if _, err := admin.ExecContext(ctx, `ANALYZE findings; ANALYZE assets; ANALYZE vulnerabilities; ANALYZE remediation_task_members`); err != nil {
+	if _, err := admin.ExecContext(ctx, `ANALYZE findings; ANALYZE assets; ANALYZE vulnerabilities; ANALYZE remediation_task_members; ANALYZE user_accessible_assets`); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
 	t.Logf("seeded %d findings in %v", cveListBudgetFindings, time.Since(start).Round(time.Millisecond))
@@ -224,6 +232,112 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 		}
 	}
 
+	checkCatalogListBudget(ctx, t, admin, tenant, budget)
+}
+
+// maxJoinWaste bounds the rows one join may read and throw away: a page of 20
+// rows that compares every catalog row with every CVE the caller has goes far
+// over it, however fast the machine is.
+const maxJoinWaste = 1_000_000
+
+// checkCatalogListBudget reads the catalog list as members who see no asset,
+// one, one in ten and all of them, first with the statistics just gathered
+// and then without any: the plan must not depend on them.
+func checkCatalogListBudget(ctx context.Context, t *testing.T, admin *sql.DB, tenant shared.ID, budget time.Duration) {
+	t.Helper()
+	// As in the product, sessions run without JIT (config DB_JIT_ENABLED).
+	sep := "?"
+	if strings.Contains(testdb.URL(), "?") {
+		sep = "&"
+	}
+	app, err := sql.Open("postgres", testdb.URL()+sep+"jit=off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+	repo := NewVulnerabilityRepository(&DB{DB: app})
+	run := func(stats string) {
+		for _, m := range []struct {
+			name  string
+			sees  int
+			exact int64
+		}{{"none", 0, 0}, {"one", 1, -1}, {"tenth", cveListBudgetAssets / 10, -1}, {"all", cveListBudgetAssets, cveListBudgetCVEs}} {
+			name := "a member who sees " + m.name + ", " + stats
+			var id string
+			if err := app.QueryRowContext(ctx, `SELECT md5($1::text || $2::text)::uuid::text`, tenant.String(), m.name).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			member, err := shared.IDFromString(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			viewer := shared.WithFindingViewer(ctx, shared.FindingViewer{UserID: member})
+			f := vulnerability.NewVulnerabilityFilter()
+			f.CatalogView, f.ViewerTenantID = true, &tenant
+			f.ViewerScope = &shared.DataScope{TenantID: tenant, UserID: member}
+			for _, page := range []int{1, 50} {
+				st := time.Now()
+				res, err := repo.List(viewer, f, vulnerability.NewVulnerabilityListOptions(), pagination.New(page, 20))
+				took := time.Since(st)
+				if err != nil {
+					t.Fatalf("%s, page %d: %v", name, page, err)
+				}
+				switch {
+				case m.exact >= 0 && res.Total != m.exact:
+					t.Errorf("%s: %d CVEs, want %d", name, res.Total, m.exact)
+				case m.exact < 0 && (res.Total == 0 || res.Total >= cveListBudgetCVEs):
+					t.Errorf("%s: %d CVEs, want some and not all", name, res.Total)
+				}
+				// One run each, so a wide time limit for a busy machine: the
+				// join check below finds a bad plan on any machine.
+				if took > 4*budget {
+					t.Errorf("%s, page %d of %d CVEs took %v, over %v", name, page, res.Total, took, 4*budget)
+				} else {
+					t.Logf("%s, page %d of %d CVEs took %v", name, page, res.Total, took)
+				}
+			}
+			where, args := repo.buildWhereClause(viewer, f)
+			checkJoinWaste(ctx, t, app, name, "SELECT id::text AS row_id, COUNT(*) OVER () FROM vulnerabilities WHERE "+where+" ORDER BY "+catalogSortOrder+" LIMIT 20", args)
+		}
+	}
+	run("fresh statistics")
+	if _, err := admin.ExecContext(ctx, `DELETE FROM pg_statistic WHERE starelid IN
+		('findings'::regclass, 'vulnerabilities'::regclass, 'user_accessible_assets'::regclass, 'assets'::regclass)`); err != nil {
+		t.Fatalf("drop statistics: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.ExecContext(ctx, `ANALYZE findings; ANALYZE vulnerabilities; ANALYZE user_accessible_assets; ANALYZE assets`)
+	})
+	run("no statistics")
+}
+
+// checkJoinWaste fails when a join of the query's plan reads and throws away
+// more than maxJoinWaste rows.
+func checkJoinWaste(ctx context.Context, t *testing.T, db *sql.DB, name, query string, args []any) {
+	t.Helper()
+	var raw []byte
+	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
+		t.Fatalf("%s: explain: %v", name, err)
+	}
+	var plans []struct{ Plan map[string]any }
+	if err := json.Unmarshal(raw, &plans); err != nil || len(plans) == 0 {
+		t.Fatalf("%s: explain json: %v", name, err)
+	}
+	var walk func(n map[string]any)
+	walk = func(n map[string]any) {
+		removed, _ := n["Rows Removed by Join Filter"].(float64)
+		loops, _ := n["Actual Loops"].(float64)
+		if removed*max(loops, 1) > maxJoinWaste {
+			t.Errorf("%s: a %v throws away %.0f rows, over %d", name, n["Node Type"], removed*max(loops, 1), maxJoinWaste)
+		}
+		kids, _ := n["Plans"].([]any)
+		for _, k := range kids {
+			if m, ok := k.(map[string]any); ok {
+				walk(m)
+			}
+		}
+	}
+	walk(plans[0].Plan)
 }
 
 func containsPlaceholder(q string, n int) bool {

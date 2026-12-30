@@ -48,7 +48,8 @@ import type { GroupType } from '@/features/access-control/types/group.types'
 import { GroupDetailSheet } from '@/features/access-control/components/group-detail-sheet'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Can, useCanMutate, usePermissions } from '@/lib/permissions'
-import { setTeamAccess, useTeamPresetTemplates } from '../api/use-team-access'
+import { useTeamPresetTemplates } from '../api/use-team-access'
+import { listedTemplates, useTemplateText } from '../lib/role-templates'
 import { EMPTY_TEAM_ACCESS, TeamAccessFields, type TeamAccessValue } from './team-access-fields'
 import { confirmName } from '@/lib/confirm-name'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -104,6 +105,12 @@ export function TeamsSection({ frame }: SectionProps) {
   const { templates: presetTemplates, isLoading: presetsLoading } = useTeamPresetTemplates({
     skip: !createDialogOpen || !canSetAccess,
   })
+
+  const templateText = useTemplateText()
+  const offeredTemplates = useMemo(
+    () => listedTemplates(presetTemplates).map(templateText),
+    [presetTemplates, templateText]
+  )
 
   const { deleteGroup, isDeleting } = useDeleteGroup(groupToDelete?.id || null)
 
@@ -212,7 +219,12 @@ export function TeamsSection({ frame }: SectionProps) {
       accessorFn: (g) => g.asset_count ?? 0,
       meta: { kind: 'number', label: assetsLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={assetsLabel} />,
-      cell: ({ row }) => <span className="tabular-nums">{row.original.asset_count ?? 0}</span>,
+      cell: ({ row }) =>
+        row.original.access?.scope_mode === 'all_assets' ? (
+          t('org.teams.allAssets', 'All')
+        ) : (
+          <span className="tabular-nums">{row.original.asset_count ?? 0}</span>
+        ),
     },
     {
       id: 'actions',
@@ -229,39 +241,24 @@ export function TeamsSection({ frame }: SectionProps) {
       return
     }
 
+    // The team and its access go in one request: the confirmation is asked
+    // before anything is created, and the form stays until the team exists.
+    const grants = createAccess.presets.length > 0 || createAccess.scopeMode !== 'specific'
     try {
-      const created = await createGroup({
+      await createGroup({
         slug: generateSlug(createForm.name),
         name: createForm.name,
         description: createForm.description || undefined,
         group_type: 'team', // Default type for data scoping groups
+        access: grants
+          ? { presets: createAccess.presets, scope_mode: createAccess.scopeMode }
+          : undefined,
       })
       toast.success(t('org.teams.created', 'Team "{name}" created', { name: createForm.name }))
       setCreateDialogOpen(false)
       setCreateForm({ name: '', description: '' })
-      refreshData()
-      // The team exists even if its access cannot be set: say so and leave the
-      // rest to the team's Access tab.
-      const createdId = (created as unknown as { id?: string } | undefined)?.id
-      if (createdId && (createAccess.presets.length > 0 || createAccess.scopeMode !== 'specific')) {
-        try {
-          await setTeamAccess(createdId, {
-            presets: createAccess.presets,
-            scope_mode: createAccess.scopeMode,
-          })
-        } catch (accessError) {
-          toast.error(
-            getErrorMessage(
-              accessError,
-              t(
-                'org.teams.accessFailed',
-                'The team was created but its access was not saved. Set it on the team.'
-              )
-            )
-          )
-        }
-      }
       setCreateAccess(EMPTY_TEAM_ACCESS)
+      refreshData()
     } catch (err) {
       toast.error(getErrorMessage(err, t('org.teams.createFailed', 'Could not create team')))
     }
@@ -377,11 +374,17 @@ export function TeamsSection({ frame }: SectionProps) {
               <>
                 <Badge variant="outline">{kindLabel(g.group_type ?? g.type)}</Badge>
                 <span className="text-cap text-muted-foreground tabular-nums">
-                  {t(
-                    'org.teams.card.counts',
-                    '{members, plural, one {# member} other {# members}}, {assets, plural, one {# asset} other {# assets}}',
-                    { members: g.member_count ?? 0, assets: g.asset_count ?? 0 }
-                  )}
+                  {g.access?.scope_mode === 'all_assets'
+                    ? t(
+                        'org.teams.card.countsAll',
+                        '{members, plural, one {# member} other {# members}}, all assets',
+                        { members: g.member_count ?? 0 }
+                      )
+                    : t(
+                        'org.teams.card.counts',
+                        '{members, plural, one {# member} other {# members}}, {assets, plural, one {# asset} other {# assets}}',
+                        { members: g.member_count ?? 0, assets: g.asset_count ?? 0 }
+                      )}
                 </span>
               </>
             }
@@ -394,13 +397,15 @@ export function TeamsSection({ frame }: SectionProps) {
             <EmptyState
               icon={FolderKey}
               title={t('org.teams.emptyTitle', 'No teams yet')}
-              // The header's Create team is the page's one main action, so the
-              // empty state points to it in words instead of repeating it.
+              // The header's Create team is the page's one main action: an
+              // icon on a phone, so the button is here with its label there.
+              headerIconBelow="sm"
+              action={canCreate ? createButton : undefined}
               description={
                 canCreate
                   ? t(
                       'org.teams.emptyBody',
-                      'Teams decide which assets their members see. Use Create team above to add one for each group that owns systems.'
+                      'Teams decide which assets their members see: create one for each group that owns systems.'
                     )
                   : t(
                       'org.teams.emptyBodyAsk',
@@ -485,7 +490,7 @@ export function TeamsSection({ frame }: SectionProps) {
                   <h3 className="text-body font-semibold">{t('org.teamAccess.title', 'Access')}</h3>
                   <TeamAccessFields
                     idPrefix="create-team"
-                    templates={presetTemplates}
+                    templates={offeredTemplates}
                     loading={presetsLoading}
                     value={createAccess}
                     onChange={setCreateAccess}
