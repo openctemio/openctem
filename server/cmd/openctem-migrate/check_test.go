@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -129,7 +128,7 @@ func TestCheck(t *testing.T) {
 				t.Fatalf("stderr %q does not say %q", errOut.String(), tc.refused)
 			}
 			if after := state(t, db); after != before {
-				t.Fatal(fmt.Sprintf("check changed the database: %q became %q", before, after))
+				t.Fatalf("check changed the database: %q became %q", before, after)
 			}
 		})
 	}
