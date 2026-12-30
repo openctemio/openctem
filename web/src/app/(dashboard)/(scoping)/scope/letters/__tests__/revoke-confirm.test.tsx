@@ -46,7 +46,7 @@ describe('Authorization letters on a phone', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
     try {
       render(<ScopeLettersPage />)
-      expect(screen.getByRole('table', { hidden: true }).closest('.rounded-md.border')).toHaveClass(
+      expect(screen.getByRole('table', { hidden: true }).closest('.rounded-lg.border')).toHaveClass(
         'hidden'
       )
       // The issuer is the card's subtitle (its value, no label); the validity

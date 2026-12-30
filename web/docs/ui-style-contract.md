@@ -322,6 +322,24 @@ border.
 
 `components/ui/__tests__/calm-controls.test.tsx` checks all of it.
 
+### The list surface
+
+A list sits on the card surface (`--card`, `--radius-lg`, a `--border` frame),
+so its rows are set apart from the page. Rows are divided by
+`--border-subtle`; only the header/body edge is `--border`.
+
+- `DataTable` does this for its table and its phone cards, and names the
+  surface (`--dt-surface`): the sticky header and the pinned columns are filled
+  with the same colour as the rows.
+- `Table` rows are on the card surface too, in the corners of the frame around
+  them.
+- A list built by hand (a framed `divide-y` box) is debt: it moves to
+  `DataTable`, or takes `bg-card`, when its page is changed. The count per file
+  only goes down (`lib/__tests__/list-surface-debt.json`).
+
+`features/shared/components/data-table/__tests__/data-table-list-surface.test.tsx`
+checks the surface.
+
 ### Popups
 
 Menus, popovers, select lists, tooltips and date pickers keep 16 px from every

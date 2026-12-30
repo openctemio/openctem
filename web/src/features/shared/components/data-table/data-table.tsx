@@ -550,6 +550,13 @@ export const PINNED_CELL_CLASS =
 const STICKY_HEAD_CLASS = 'sticky z-[2] bg-[var(--dt-surface,var(--background))]'
 const STICKY_HEAD_PINNED_CLASS = 'z-[3]'
 
+/**
+ * The surface a list sits on, table and phone cards alike: the card colour and
+ * radius. It names itself (`--dt-surface`) so the sticky header and the pinned
+ * columns are filled with the same colour as the rows.
+ */
+const LIST_SURFACE_CLASS = 'rounded-lg border bg-card [--dt-surface:var(--card)]'
+
 /** Soft edge after the start-pinned columns, shown while content is hidden under them. */
 const PINNED_START_EDGE_CLASS =
   "after:pointer-events-none after:absolute after:inset-y-0 after:-end-3 after:w-3 after:bg-gradient-to-r after:from-foreground/10 after:to-transparent after:opacity-0 after:transition-opacity after:content-[''] rtl:after:bg-gradient-to-l group-data-[hidden-start=true]/table:after:opacity-100"
@@ -2653,7 +2660,13 @@ export function DataTable<TData, TValue>({
       )}
 
       {phoneCards && (
-        <div ref={cardsRef} className="relative divide-y overflow-hidden rounded-md border">
+        <div
+          ref={cardsRef}
+          className={cn(
+            LIST_SURFACE_CLASS,
+            'relative divide-y divide-border-subtle overflow-hidden'
+          )}
+        >
           <TableRefreshBar active={isRefreshing} label={refreshingLabel} />
           {hasBody ? (
             displayGroups.map((group) => {
@@ -2675,7 +2688,7 @@ export function DataTable<TData, TValue>({
                   key={`group-${group.key}`}
                   role={rowGroups ? 'group' : undefined}
                   aria-labelledby={rowGroups ? ids.header : undefined}
-                  className="divide-y"
+                  className="divide-y divide-border-subtle"
                 >
                   {rowGroups && (
                     <div
@@ -2696,7 +2709,7 @@ export function DataTable<TData, TValue>({
                     </div>
                   )}
                   {expanded && (
-                    <div id={ids.rows} className="divide-y">
+                    <div id={ids.rows} className="divide-y divide-border-subtle">
                       {group.rows.map((row) =>
                         mobileRow ? (
                           <div
@@ -2757,7 +2770,8 @@ export function DataTable<TData, TValue>({
       <div
         ref={tableWrapRef}
         className={cn(
-          'group/table relative overflow-clip rounded-md border',
+          LIST_SURFACE_CLASS,
+          'group/table relative overflow-clip',
           phoneCards && 'hidden'
         )}
         data-density={density}
