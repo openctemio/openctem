@@ -40,8 +40,8 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
 - The server says who a finding waits for (`turn`): somebody to check it, somebody to fix it, an approver, a retest that
   runs, or nobody. The rule is in `server/docs/architecture/finding-status-lifecycle.md`; the page only words it
   (`lib/finding-turn.ts`, `components/finding-turn.tsx`), and a value it does not know shows nothing.
-- The Whose turn column (off by default, under Display) and the last line of a phone card name the fixer when it is the
-  fixer's turn ("Sam Rivera, fix"), "No fixer yet" when nobody has it, and else whose turn it is.
+- The Whose turn column (off by default, under Display) and the last line of a phone card name the assignee when it is their
+  turn ("Sam Rivera, fix"), "No assignee yet" when nobody has it, and else whose turn it is.
 - The filter group Whose turn (Check, Fix, Approve, Being retested) is the `turn` param, sent as it is.
 
 ## Sensitive values in rows
