@@ -1581,7 +1581,7 @@
   "settings.serviceAccounts.access.title": "Access",
   "settings.serviceAccounts.access.viewOnly": "View only. Giving roles and teams needs a right you do not have.",
   "settings.serviceAccounts.accountable": "Accountable person",
-  "settings.serviceAccounts.aiAccount": "This is the account of an AI. It is managed on its own page.",
+  "settings.serviceAccounts.aiAccount": "This is the account of an AI. Its keys and roles are not changed here.",
   "settings.serviceAccounts.card.line": "{keys, plural, one {# key} other {# keys}}, accountable: {person}",
   "settings.serviceAccounts.cardDescription": "A service account never signs in and can never be an owner, an administrator or see every asset. It holds what its roles and teams give it, and its keys carry no more.",
   "settings.serviceAccounts.create": "Create",

@@ -1581,7 +1581,7 @@
   "settings.serviceAccounts.access.title": "Quyền truy cập",
   "settings.serviceAccounts.access.viewOnly": "Chỉ xem. Việc gán vai trò và nhóm cần quyền mà bạn chưa có.",
   "settings.serviceAccounts.accountable": "Người chịu trách nhiệm",
-  "settings.serviceAccounts.aiAccount": "Đây là tài khoản của một AI. Tài khoản này được quản lý ở trang riêng.",
+  "settings.serviceAccounts.aiAccount": "Đây là tài khoản của một AI. Khóa và vai trò của nó không đổi ở đây.",
   "settings.serviceAccounts.card.line": "{keys, plural, other {# khóa}}, người chịu trách nhiệm: {person}",
   "settings.serviceAccounts.cardDescription": "Tài khoản dịch vụ không bao giờ đăng nhập và không thể là chủ sở hữu, quản trị viên hay xem được mọi tài sản. Nó chỉ có những gì vai trò và nhóm của nó cấp, và khóa của nó không mang thêm quyền nào.",
   "settings.serviceAccounts.create": "Tạo",

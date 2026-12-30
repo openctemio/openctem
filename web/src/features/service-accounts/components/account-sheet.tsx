@@ -78,7 +78,7 @@ export function AccountSheet({
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
                 {t(
                   'settings.serviceAccounts.aiAccount',
-                  'This is the account of an AI. It is managed on its own page.'
+                  'This is the account of an AI. Its keys and roles are not changed here.'
                 )}
                 <Button variant="outline" asChild>
                   <Link href="/settings/ai#ai-agents">

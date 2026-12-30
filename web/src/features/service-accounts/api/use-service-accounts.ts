@@ -30,7 +30,7 @@ export interface ServiceAccount {
   status: string
   /** Number of API keys the account holds. */
   api_keys: number
-  /** The account of an AI: its access is changed on its own page, not here. */
+  /** The account of an AI: its keys and roles are not changed here. */
   ai_agent?: boolean
   /** The roles given to the account itself (not through a team). */
   roles?: ServiceAccountRef[]
