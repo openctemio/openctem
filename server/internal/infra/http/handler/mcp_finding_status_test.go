@@ -64,7 +64,7 @@ func statusTool(t *testing.T, moves ...findinglifecycle.Decision) (*MCPHandler, 
 	m := &fakeMover{moved: f}
 	h := newTestMCP(&fakeFindingReader{finding: f})
 	h.findings = moveReader{&fakeFindingReader{finding: f}, moves}
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetFindingStatusTool(m, m)
 	return h, m, f.ID().String()
 }
@@ -205,7 +205,7 @@ func TestUpdateFindings_WaitsWhereCommentsRunAtOnce(t *testing.T) {
 			"the default": {}, "a run stored for status": {Acts: map[string]string{string(aiact.GroupStatus): string(aiact.WayRun)}},
 		} {
 			h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
-			p := &mcpoauthapp.Principal{HeldAll: true, Scopes: scopes, RunsAtOnce: !g.AsksFirst(scopes)}
+			p := &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, HeldAll: true, Scopes: scopes, RunsAtOnce: !g.AsksFirst(scopes)}
 			ctx := connectionWith(t, p, nil, "findings:status", "findings:comment")
 			ctx = context.WithValue(ctx, mcpPolicyKey{}, pol)
 			tool := h.toolNamed("update_findings")
@@ -215,9 +215,9 @@ func TestUpdateFindings_WaitsWhereCommentsRunAtOnce(t *testing.T) {
 			if way, err := h.actWay(ctx, wtTenant, h.toolNamed("add_finding_comment"), json.RawMessage(`{"finding_id":"`+id+`","content":"x"}`)); err != nil || way != aiact.WayRun {
 				t.Errorf("%s, %s: a comment: %v %v", name, setting, way, err)
 			}
-			res, _, answered := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, statusArgs(id, "confirmed", "why"))
-			if !answered || res == nil || m.calls != 0 {
-				t.Errorf("%s, %s: answered %v, %d moves, %v", name, setting, answered, m.calls, res)
+			res, _ := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, statusArgs(id, "confirmed", "why"))
+			if res == nil || m.calls != 0 {
+				t.Errorf("%s, %s: %d moves, %v", name, setting, m.calls, res)
 			}
 		}
 	}
