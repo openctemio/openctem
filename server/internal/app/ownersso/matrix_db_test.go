@@ -71,7 +71,7 @@ func newMatrix(t *testing.T) *matrix {
 	w := newWorld(t)
 	m := &matrix{world: w}
 	m.a, m.b = w.organization("OrgA"), w.organization("OrgB")
-	m.x, m.y = w.entra(m.a, directoryX, true), w.entra(m.a, directoryY, true)
+	m.x, m.y = w.entra(m.a, directoryX, true), w.okta(m.a, true)
 	bconn := w.entra(m.b, directoryX, true)
 
 	saml := shared.NewID()

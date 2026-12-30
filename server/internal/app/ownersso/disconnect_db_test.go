@@ -18,7 +18,7 @@ import (
 // twoConnections is an organization with connections X and Y, both on.
 func twoConnections(w *world) (tenant, x, y shared.ID) {
 	tenant = w.organization("Own")
-	return tenant, w.entra(tenant, directoryX, true), w.entra(tenant, directoryY, true)
+	return tenant, w.entra(tenant, directoryX, true), w.okta(tenant, true)
 }
 
 func TestDisconnect_NeedsTypedProof(t *testing.T) {
@@ -96,7 +96,7 @@ func TestDisconnect_KeepsAWayForAnOwner(t *testing.T) {
 		x := w.entra(tenant, directoryX, on)
 		u := w.user(password)
 		w.join(u, tenant, "owner")
-		w.identity(u, tenant, directoryX)
+		w.identity(u, tenant, entraIssuer(directoryX))
 		sid := w.session(u, "password", shared.ID{}, shared.ID{})
 		return ownersso.Actor{TenantID: tenant, UserID: u, SessionID: sid.String(), Owner: true}, x
 	}
@@ -137,7 +137,7 @@ func TestLastConnection_CannotBeRemovedWhileRequired(t *testing.T) {
 	w := newWorld(t)
 	tenant := w.organization("Required")
 	x := w.entra(tenant, directoryX, true)
-	off := w.entra(tenant, directoryY, false)
+	off := w.okta(tenant, false)
 	w.require(tenant)
 	owner := w.owner(tenant)
 	svc := w.service(w.store())
@@ -314,10 +314,11 @@ func TestSSOSettings_CountsPerConnection(t *testing.T) {
 	w := newWorld(t)
 	tenant, x, y := twoConnections(w)
 	owner := w.owner(tenant)
-	for _, m := range []struct{ password, directory string }{{"hash", directoryX}, {"", directoryX}, {"hash", directoryY}} {
+	x1, y1 := entraIssuer(directoryX), oktaOrg+"/oauth2/default"
+	for _, m := range []struct{ password, issuer string }{{"hash", x1}, {"", x1}, {"hash", y1}} {
 		u := w.user(m.password)
 		w.join(u, tenant, "member")
-		w.identity(u, tenant, m.directory)
+		w.identity(u, tenant, m.issuer)
 	}
 	svc := w.service(w.store())
 

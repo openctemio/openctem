@@ -21,7 +21,7 @@ import (
 
 const (
 	directoryX   = "11111111-2222-4333-8444-555555555555"
-	directoryY   = "66666666-7777-4888-9999-aaaaaaaaaaaa"
+	oktaOrg      = "https://example.okta.com"
 	secretMarker = "SEALED-CLIENT-SECRET-7f3a"
 	goodCode     = "123456"
 )
@@ -150,14 +150,29 @@ func (w *world) entra(tenantID shared.ID, directory string, on bool) shared.ID {
 	return id
 }
 
-// identity records that the account signed in through the directory in the
+// okta inserts an Okta connection of the organization; an organization has one
+// connection per provider, so this is its second one.
+func (w *world) okta(tenantID shared.ID, on bool) shared.ID {
+	w.t.Helper()
+	id := shared.NewID()
+	w.exec(`INSERT INTO tenant_identity_providers
+		(id, tenant_id, provider, display_name, client_id, client_secret_encrypted, tenant_identifier, allowed_domains, is_active)
+		VALUES ($1, $2, 'okta', $3, 'client-id', $4, $5, '{example.com}', $6)`,
+		id.String(), tenantID.String(), "Okta "+id.String()[30:], secretMarker, oktaOrg, on)
+	return id
+}
+
+func entraIssuer(directory string) string {
+	return "https://login.microsoftonline.com/" + strings.ToLower(directory) + "/v2.0"
+}
+
+// identity records that the account signed in through the issuer in the
 // organization.
-func (w *world) identity(userID, tenantID shared.ID, directory string) {
+func (w *world) identity(userID, tenantID shared.ID, issuer string) {
 	w.t.Helper()
 	w.exec(`INSERT INTO user_identities (user_id, issuer, subject, scope_tenant_id, source)
 		VALUES ($1, $2, $3, $4, 'sso')`,
-		userID.String(), "https://login.microsoftonline.com/"+strings.ToLower(directory)+"/v2.0",
-		shared.NewID().String(), tenantID.String())
+		userID.String(), issuer, shared.NewID().String(), tenantID.String())
 }
 
 func (w *world) connectionExists(id shared.ID) bool {
