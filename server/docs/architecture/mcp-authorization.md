@@ -532,6 +532,20 @@ move answers `invalid_argument` with the reason; an out-of-scope or
 unknown finding answers `not_found`. Nothing is filed in any of those
 cases.
 
+## How an answer says what happened (shipped)
+
+Every answer of a tool that changes something begins with `state` and `say`:
+
+- `state` is `done`, `waiting`, `refused`, `nothing_changed` or `unknown`.
+- `say` is a short sentence in the platform's own words that the assistant can
+  repeat. It never carries text from a finding, an asset or a comment, nor a
+  permission name. When nothing was carried out it starts with "NOT DONE"
+  ("NOT DONE YET" while a person still has to act).
+- `link` is the page of this installation where the person acts, and `asks`
+  (`act`, `count`, `to`) sums up what they are asked to confirm.
+
+A tool added to the registry is covered by the tests that walk it.
+
 ## Planned
 
 URL-mode elicitation for the confirmation once the endpoint speaks MCP

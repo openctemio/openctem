@@ -704,6 +704,9 @@ func (h *MCPHandler) execTool(ctx context.Context, tenantID string, tool *mcpToo
 	if mErr != nil {
 		return nil, &mcpError{Code: mcpErrInternal, Message: mcpInternalText, Retryable: true}
 	}
+	if tool.changes() {
+		text = headFirst(text)
+	}
 	if len(text) > mcpMaxResultBytes {
 		h.logger.Warn("mcp result over cap", "tool", tool.Name, "size", len(text))
 		return text, &mcpError{Code: mcpErrResultTooLarge, Message: mcpResultTooLargeMessage}

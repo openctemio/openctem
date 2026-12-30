@@ -34,6 +34,8 @@ type actProposal struct {
 	Message *mcpoauthapp.SummaryMessage
 	// Items are the records with their values before and after.
 	Items []ChangeItem
+	// View is the card of a tool with a plan.
+	View *ChangeView
 }
 
 // prepareAct is step 1: args and canonical come from strictArgs.
@@ -48,7 +50,7 @@ func (h *MCPHandler) prepareAct(ctx context.Context, tenantID string, tool *mcpT
 	if err != nil {
 		return nil, err
 	}
-	a.Items = c.Items
+	a.Items, a.View = c.Items, &c.View
 	a.Summary, a.Message, err = c.View.message()
 	return a, err
 }
@@ -72,15 +74,18 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		h.logger.Warn("mcp confirmation request failed", "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err))
 	}
-	text, _ := json.Marshal(map[string]any{
+	asks, words := waitingAsks(a)
+	text, _ := json.Marshal(answered(map[string]any{
+		"asks":               asks,
+		fieldLink:            pending.URL,
 		argStatus:            statusConfirmationRequired,
 		"confirmation_url":   pending.URL,
 		"confirmation_id":    pending.ID,
 		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),
 		answerNext: "Ask the user to open confirmation_url and confirm. Then call " + a.Tool.Name +
 			" again with the same arguments and confirmation_id. Nothing has changed yet.",
-	})
-	return toolResult(string(text), false)
+	}, answerWaiting, sayNotDoneYet+"The user must confirm on the page in link."+words))
+	return toolResult(string(headFirst(text)), false)
 }
 
 // takeConfirmed uses up the confirmation id of exactly this change and checks

@@ -134,10 +134,15 @@ func domainMessage(err error, fallback string) string {
 	return guardString(msg, mcpMaxShortRunes)
 }
 
-// toolErrorResult is a failed tools/call result: isError with the typed
-// error as JSON text.
+// toolErrorResult is a failed tools/call result: isError with the head of the
+// answer and the typed error as JSON text.
 func toolErrorResult(e mcpError) map[string]any {
-	b, _ := json.Marshal(map[string]any{"error": e})
+	state, say := errorHead(e.Code)
+	b, _ := json.Marshal(struct {
+		State string   `json:"state"`
+		Say   string   `json:"say"`
+		Error mcpError `json:"error"`
+	}{state, say, e})
 	return toolResult(string(b), true)
 }
 
