@@ -28,7 +28,7 @@ func registerOrganizationSSORoutes(router Router, h *handler.OrganizationSSOHand
 	}, log)
 	router.Group("/api/v1/organization/settings/sso", func(r Router) {
 		r.GET("/", h.Get, middleware.RequireAdmin())
-		r.GET("/connections/{connection_id}/removal", h.Removal, middleware.RequireOwner())
-		r.POST("/connections/{connection_id}/disconnect", h.Disconnect, middleware.RequireOwner(), disconnects.UserMiddleware())
+		r.GET("/connections/{id}/removal", h.Removal, middleware.RequireOwner())
+		r.POST("/connections/{id}/disconnect", h.Disconnect, middleware.RequireOwner(), disconnects.UserMiddleware())
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }

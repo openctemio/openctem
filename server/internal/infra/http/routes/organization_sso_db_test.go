@@ -58,6 +58,41 @@ func TestSSOSettings_Routes(t *testing.T) {
 	}
 }
 
+// An owner of one organization gets nothing of another's connection, and
+// cannot remove it.
+func TestSSOSettings_OtherOrganizationsConnection(t *testing.T) {
+	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
+		log := logger.NewNop()
+		hs.OrganizationSSO = handler.NewOrganizationSSOHandler(ownersso.NewService(ownersso.Deps{
+			Store: postgres.NewSSODisconnectRepository(db),
+			Usage: postgres.NewConnectionUsageRepository(db),
+			Setup: openSetup{},
+			Locks: postgres.NewSSOLockRepository(db),
+		}, log), log)
+	})
+	t.Cleanup(func() { organizationAccessMiddleware, organizationGate = nil, nil })
+	a, b := h.organization(1), h.organization(1)
+	id := uuid.NewString()
+	h.exec(`INSERT INTO tenant_identity_providers
+		(id, tenant_id, provider, display_name, client_id, client_secret_encrypted, tenant_identifier, allowed_domains, is_active)
+		VALUES ($1, $2, 'entra_id', 'Microsoft', 'client-id', 'x', 'directory', '{example.com}', true)`, id, a)
+	connection := "/api/v1/organization/settings/sso/connections/" + id
+	owner := map[string]string{"Authorization": "Bearer " + h.tenantToken(b, "owner")}
+
+	for _, c := range []struct{ method, path string }{
+		{http.MethodGet, connection + "/removal"},
+		{http.MethodPost, connection + "/disconnect"},
+	} {
+		if got, body := h.send(c.method, c.path, owner); got != http.StatusNotFound {
+			t.Errorf("%s of another organization: status %d, want 404 (%s)", c.method, got, body)
+		}
+	}
+	var n int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM tenant_identity_providers WHERE id = $1`, id).Scan(&n); err != nil || n != 1 {
+		t.Errorf("the connection of another organization: count=%d err=%v, want it kept", n, err)
+	}
+}
+
 type openSetup struct{}
 
 func (openSetup) RequireOwnerSetup(context.Context) error { return nil }

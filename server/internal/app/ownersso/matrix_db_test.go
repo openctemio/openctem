@@ -110,7 +110,7 @@ func newMatrix(t *testing.T) *matrix {
 func (m *matrix) membershipOf(userID, tenantID shared.ID) string {
 	m.t.Helper()
 	var id string
-	if err := m.sql.QueryRow(`SELECT id FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`,
+	if err := m.sql.QueryRowContext(context.Background(), `SELECT id FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`,
 		userID.String(), tenantID.String()).Scan(&id); err != nil {
 		m.t.Fatal(err)
 	}

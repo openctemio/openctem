@@ -50,7 +50,7 @@ export function OrganizationSSOSection() {
   const { t } = useTranslation()
   const { isOwner, isAtLeast } = usePermissions()
   const allowed = useCanMutate(
-    'POST /api/v1/organization/settings/sso/connections/{connection_id}/disconnect'
+    'POST /api/v1/organization/settings/sso/connections/{id}/disconnect'
   )
   const { data, error, isLoading, mutate } = useOrganizationSSO({ enabled: isAtLeast('admin') })
   const [chosen, setChosen] = useState<OrganizationSSOConnection | null>(null)

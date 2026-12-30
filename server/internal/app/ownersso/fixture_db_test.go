@@ -49,7 +49,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := sqlDB.Ping(); err != nil {
+	if err := sqlDB.PingContext(context.Background()); err != nil {
 		t.Skipf("cannot reach test DB: %v", err)
 	}
 	return &world{
@@ -99,8 +99,8 @@ func (w *world) organization(label string) shared.ID {
 	w.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $3)`,
 		id.String(), label, strings.ToLower(label)+"-"+id.String()[24:])
 	w.t.Cleanup(func() {
-		_, _ = w.sql.Exec(`DELETE FROM audit_logs WHERE tenant_id = $1`, id.String())
-		_, _ = w.sql.Exec(`DELETE FROM tenants WHERE id = $1`, id.String())
+		_, _ = w.sql.ExecContext(context.Background(), `DELETE FROM audit_logs WHERE tenant_id = $1`, id.String())
+		_, _ = w.sql.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, id.String())
 	})
 	return id
 }
@@ -127,7 +127,7 @@ func (w *world) user(password string) shared.ID {
 			`DELETE FROM tenant_members WHERE user_id = $1`,
 			`DELETE FROM users WHERE id = $1`,
 		} {
-			_, _ = w.sql.Exec(q, id.String())
+			_, _ = w.sql.ExecContext(context.Background(), q, id.String())
 		}
 	})
 	return id

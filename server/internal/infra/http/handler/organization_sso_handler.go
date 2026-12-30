@@ -88,7 +88,7 @@ type OrganizationSSODraftTest struct {
 	Account         string    `json:"account"`
 	WorkspaceDomain *string   `json:"workspace_domain"`
 	At              time.Time `json:"at"`
-	ExpiresAt       time.Time `json:"expires_at"`
+	ExpiresAt       time.Time `json:"expires_at,omitzero"`
 }
 
 // OrganizationSSOReturnAddresses are the redirect URLs to register.
@@ -158,16 +158,16 @@ func (h *OrganizationSSOHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeNoStoreJSON(w, http.StatusOK, toOrganizationSSOResponse(v))
 }
 
-// Removal handles GET /api/v1/organization/settings/sso/connections/{connection_id}/removal.
+// Removal handles GET /api/v1/organization/settings/sso/connections/{id}/removal.
 // @Summary What disconnecting a sign-in connection would do
 // @Tags Tenants
 // @Produce json
-// @Param connection_id path string true "Connection ID"
+// @Param id path string true "Connection ID"
 // @Success 200 {object} OrganizationSSORemovalResponse
 // @Failure 403 {object} apierror.Error
 // @Failure 404 {object} apierror.Error
 // @Security BearerAuth
-// @Router /organization/settings/sso/connections/{connection_id}/removal [get]
+// @Router /organization/settings/sso/connections/{id}/removal [get]
 func (h *OrganizationSSOHandler) Removal(w http.ResponseWriter, r *http.Request) {
 	a, id, ok := h.connectionRequest(w, r)
 	if !ok {
@@ -181,12 +181,12 @@ func (h *OrganizationSSOHandler) Removal(w http.ResponseWriter, r *http.Request)
 	writeNoStoreJSON(w, http.StatusOK, OrganizationSSORemovalResponse(*v))
 }
 
-// Disconnect handles POST /api/v1/organization/settings/sso/connections/{connection_id}/disconnect.
+// Disconnect handles POST /api/v1/organization/settings/sso/connections/{id}/disconnect.
 // @Summary Disconnect a sign-in connection
 // @Tags Tenants
 // @Accept json
 // @Produce json
-// @Param connection_id path string true "Connection ID"
+// @Param id path string true "Connection ID"
 // @Param request body OrganizationSSODisconnectRequest true "Authenticator code, or password for an account without one"
 // @Success 200 {object} OrganizationSSODisconnectResponse
 // @Failure 403 {object} apierror.Error
@@ -194,7 +194,7 @@ func (h *OrganizationSSOHandler) Removal(w http.ResponseWriter, r *http.Request)
 // @Failure 409 {object} apierror.Error
 // @Failure 429 {object} apierror.Error
 // @Security BearerAuth
-// @Router /organization/settings/sso/connections/{connection_id}/disconnect [post]
+// @Router /organization/settings/sso/connections/{id}/disconnect [post]
 func (h *OrganizationSSOHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
 	a, id, ok := h.connectionRequest(w, r)
 	if !ok {
@@ -222,7 +222,7 @@ func (h *OrganizationSSOHandler) connectionRequest(w http.ResponseWriter, r *htt
 	if !ok {
 		return a, shared.ID{}, false
 	}
-	id, err := shared.IDFromString(r.PathValue("connection_id"))
+	id, err := shared.IDFromString(r.PathValue("id"))
 	if err != nil {
 		apierror.NotFound("Connection").WriteJSON(w)
 		return a, shared.ID{}, false

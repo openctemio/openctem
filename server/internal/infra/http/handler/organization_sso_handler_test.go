@@ -53,8 +53,8 @@ func TestOwnerSetup_NoAPIKeyNoMCP(t *testing.T) {
 		"disconnect": {h.Disconnect, http.MethodPost},
 	}
 	call := func(name, provider, session string) int {
-		r := httptest.NewRequest(routes[name].method, "/", strings.NewReader(`{"totp":"123456"}`))
-		r.SetPathValue("connection_id", connection.String())
+		r := httptest.NewRequestWithContext(context.Background(), routes[name].method, "/", strings.NewReader(`{"totp":"123456"}`))
+		r.SetPathValue("id", connection.String())
 		ctx := context.WithValue(r.Context(), middleware.UserIDKey, user.String())
 		ctx = context.WithValue(ctx, middleware.TenantIDKey, tenant.String())
 		ctx = context.WithValue(ctx, middleware.RoleKey, "owner")

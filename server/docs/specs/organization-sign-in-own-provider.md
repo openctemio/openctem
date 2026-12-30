@@ -72,8 +72,8 @@ Base: `/api/v1/organization/settings/sso`, group built with `buildTokenTenantMid
 | `GET /drafts/{draft_id}/review` | owner | | 200, below |
 | `POST /drafts/{draft_id}/send-back` | owner | `revision` | 200 draft |
 | `POST /drafts/{draft_id}/turn-on` | owner | `revision`, `seen`, `totp`, `set_up` (optional) | 200 connection; with `set_up` see section 12b |
-| `GET /connections/{connection_id}/removal` | owner | | 200 `provider`, `can_sign_in`, `members`, `may_lose_access`, `ends_own_session` |
-| `POST /connections/{connection_id}/disconnect` | owner | `totp` or `password` | 200 `signed_out`, `own_session_ended` |
+| `GET /connections/{id}/removal` | owner | | 200 `provider`, `can_sign_in`, `members`, `may_lose_access`, `ends_own_session` |
+| `POST /connections/{id}/disconnect` | owner | `totp` or `password` | 200 `signed_out`, `own_session_ended` |
 
 `GET /` answers:
 
