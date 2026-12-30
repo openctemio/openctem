@@ -222,14 +222,14 @@ tabs by role), `src/features/sensors`, `src/lib/api/sensor-*`, API
 ## Settings navigation
 
 Every settings page is listed once, in `src/config/settings-nav.ts` (groups You
-in this organization, Organization, AI, People and access, Sign-in and security,
+Organization, AI, People, Security,
 Findings and assets, Scanning, Tools and sensors, Integrations; a long group has
 `section` sub-headings, e.g. Tools and sensors: Detection content, Freshness and
 keys). The rail starts with "Back to app" and opens one group at a time: the
 group of the current page, until the person opens another. There is no overview
 page: `/settings` opens General, or the first page of the menu this person may
 open (`settingsHome`). Place a page by the task it serves, and never put an
-organization page in You in this organization or a personal page elsewhere. That
+organization page in You or a personal page elsewhere. That
 config drives the settings rail (the left sidebar swaps to it on `/settings/*`;
 in the phone drawer "Settings" and "Back to app" switch the open drawer between
 the two sets in place, `components/layout/sidebar-nav-view.tsx`; on a phone and

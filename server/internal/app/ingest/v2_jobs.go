@@ -37,6 +37,10 @@ type V2JobProcessor struct {
 	sealer *ingestpayload.Sealer
 	// lastPurge is when Housekeep last purged the staging tables.
 	lastPurge time.Time
+	// The server's own new attempts of failed reports (run_again.go).
+	runAgainAdmit RunAgainAdmit
+	version       string
+	lastRunAgain  time.Time
 }
 
 // SetPayloadSealer sets the sealer of queued segments (the CI upload
@@ -47,9 +51,10 @@ func (p *V2JobProcessor) SetPayloadSealer(s *ingestpayload.Sealer) { p.sealer = 
 // Variables so a test can change them.
 var (
 	// StagingRetention is how long failed and expired reports, and finished
-	// jobs without a report, are kept (for the sensor's status reads and
-	// for diagnosis) before they are deleted.
-	StagingRetention = 7 * 24 * time.Hour
+	// jobs without a report, are kept (for the sensor's status reads, for
+	// running a failed report again and for diagnosis) before they are
+	// deleted.
+	StagingRetention = ingestreport.Retention
 	// stagingPurgeEvery is how often Housekeep purges (it runs every drain
 	// cycle).
 	stagingPurgeEvery = 10 * time.Minute
@@ -132,7 +137,7 @@ func (p *V2JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byt
 		return nil, err
 	}
 	if dropped != nil {
-		if err := p.reports.MarkFailed(ctx, rep.ID); err != nil {
+		if err := p.reports.MarkFailed(ctx, rep.ID, p.failure(dropped.failReason())); err != nil {
 			return nil, fmt.Errorf("v2 processor: fail report of a dropped sensor: %w", err)
 		}
 		// A chained step waiting for this report plans on what it has.
@@ -158,7 +163,7 @@ func (p *V2JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byt
 		}
 		if reason != "" {
 			p.service.dropQueuedReport(ctx, rep, reason)
-			if err := p.reports.MarkFailed(ctx, rep.ID); err != nil {
+			if err := p.reports.MarkFailed(ctx, rep.ID, p.failure(ingestreport.FailRunNotCurrent)); err != nil {
 				return nil, fmt.Errorf("v2 processor: fail a late report: %w", err)
 			}
 			return nil, ingestjob.Permanent(ErrorReportDropped, errors.New("not applied: "+reason))
@@ -207,7 +212,7 @@ func (p *V2JobProcessor) failDead(ctx context.Context, job *ingestjob.Job) {
 }
 
 func (p *V2JobProcessor) failReport(ctx context.Context, rep *ingestreport.Report) {
-	if err := p.reports.MarkFailed(ctx, rep.ID); err != nil {
+	if err := p.reports.MarkFailed(ctx, rep.ID, p.failure(ingestreport.FailNotSaved)); err != nil {
 		p.logger.Error("v2: failed to mark report failed", "report_ref", rep.ID.String(), "error", err)
 		return
 	}
@@ -256,6 +261,9 @@ func (p *V2JobProcessor) processSegment(ctx context.Context, rep *ingestreport.R
 	}
 	prov := p.provenance(rep, seq, job, sharedSensor)
 	prov.Late = late
+	if rep.FailedAt != nil {
+		prov.RanAgain, prov.ReceivedAt = true, rep.ReceivedAt
+	}
 	if rep.CommandID == nil && late == nil {
 		// A report without a command (RFC-040 §5.3): quarantined or applied
 		// with the unsolicited limits, decided here once per segment. A late
@@ -328,9 +336,10 @@ func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report,
 	return nil
 }
 
-// Housekeep expires uncommitted reports past their window and, every
-// stagingPurgeEvery, purges the staging data of reports that will never be
-// applied (PurgeStaging). The worker calls it on every drain cycle.
+// Housekeep expires uncommitted reports past their window, runs the failed
+// reports that are due again (runFailedAgain) and, every stagingPurgeEvery,
+// purges the staging data of reports that will never be applied
+// (PurgeStaging). The worker calls it on every drain cycle.
 func (p *V2JobProcessor) Housekeep(ctx context.Context) {
 	n, err := p.reports.ExpireStale(ctx, p.now())
 	if err != nil {
@@ -341,6 +350,7 @@ func (p *V2JobProcessor) Housekeep(ctx context.Context) {
 		metrics.IngestV2ReportsTotal.WithLabelValues(string(protov2.StateExpired), "none").Add(float64(n))
 		p.logger.Info("v2: expired uncommitted reports", "count", n)
 	}
+	p.runFailedAgain(ctx)
 	p.purgeStaging(ctx)
 }
 

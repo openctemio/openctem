@@ -93,8 +93,8 @@ export const RoleLabels: Record<TenantRole, string> = {
   owner: 'Owner',
   admin: 'Admin',
   member: 'Member',
-  fix_lead: 'Fix lead',
-  fixer: 'Fixer',
+  fix_lead: 'Remediation lead',
+  fixer: 'Remediator',
   viewer: 'Viewer',
 }
 

@@ -516,7 +516,12 @@ export function CommandMenu() {
                   // matches fuzzily, so a url or a description in the value
                   // makes nearly every item match every query.
                   value={`${item.label} (${group.label})`}
-                  keywords={[item.title, group.title, ...(item.keywords ?? [])]}
+                  keywords={[
+                    item.title,
+                    group.title,
+                    ...(item.searchWords ?? []),
+                    ...(item.keywords ?? []),
+                  ]}
                   onSelect={() => go(item.url)}
                 >
                   <PageLabel entry={{ label: item.label, parent: group.label, icon: item.icon }} />

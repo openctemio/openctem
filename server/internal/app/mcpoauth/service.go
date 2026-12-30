@@ -290,12 +290,15 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	if q.Get("prompt") == "none" {
 		return fail("consent_required", "consent is required")
 	}
-	scopes, perr := mcpoauth.ParseScopes(q.Get("scope"))
+	// offline_access asks for a refresh token, which every connection gets:
+	// dropped, not refused.
+	asked := slices.DeleteFunc(strings.Fields(q.Get("scope")), func(s string) bool { return s == "offline_access" })
+	scopes, perr := mcpoauth.ParseScopes(strings.Join(asked, " "))
 	if perr != nil {
 		return fail("invalid_scope", "unknown scope")
 	}
 	if len(scopes) == 0 {
-		scopes = mcpoauth.ReadScopes()
+		scopes = mcpoauth.OfferedScopes()
 	}
 	now := s.now()
 	req := &mcpoauth.AuthRequest{

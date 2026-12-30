@@ -1,4 +1,4 @@
-# Fixer and Fix lead roles
+# Remediator and Remediation lead roles
 
 - Status: Agreed
 - Design: none
@@ -8,20 +8,20 @@
 Developers and system owners fix findings, but no built-in role fits them:
 Viewer can only read, Member can change far more than a fixer needs, and a
 custom role must be built first. Solved when an administrator can invite a
-developer as Fixer and that person can do their work and nothing else.
+developer as Remediator and that person can do their work and nothing else.
 
 ## Requirements
 
-- **R1.** Two built-in team roles exist: **Fixer** and **Fix lead**. They are
+- **R1.** Two built-in team roles exist: **Remediator** and **Remediation lead**. They are
   chosen like any team role: for a member, in an invitation, in a directory
   group mapping.
-- **R2.** A Fixer reads findings, assets, components, vulnerabilities, tasks and
+- **R2.** A Remediator reads findings, assets, components, vulnerabilities, tasks and
   SLA in their data scope; comments; starts and claims their own fix; asks for a
   decision. The permission list is pinned by a test.
-- **R3.** A Fixer never closes, verifies, approves, dismisses, re-scores, tags,
+- **R3.** A Remediator never closes, verifies, approves, dismisses, re-scores, tags,
   assigns, exports or deletes a finding, and has no access to scans, sensors,
   integrations, members or settings.
-- **R4.** A Fix lead does the same, and also assigns findings and plans tasks in
+- **R4.** A Remediation lead does the same, and also assigns findings and plans tasks in
   their data scope. Assigning never lets someone see a finding they could not
   already open.
 - **R5.** New permission `findings:request`: ask for a false positive or a risk
@@ -32,12 +32,12 @@ developer as Fixer and that person can do their work and nothing else.
   The same holds for a custom role that has it without `findings:status`,
   whatever else the role carries. Bulk status changes need `findings:status`,
   and no AI tool changes a status.
-- **R7.** A Fixer sees what the platform's data scope gives them: findings
+- **R7.** A Remediator sees what the platform's data scope gives them: findings
   assigned to them, every finding on an asset they or their team own (also one
   assigned to someone else), and the findings of a task they or their team own.
   Anything else answers 404.
-- **R8.** Fixer can be the default role of an SSO provider (OIDC, SAML) and of a
-  verified domain. The default stays Viewer. Fix lead and Administrator cannot
+- **R8.** Remediator can be the default role of an SSO provider (OIDC, SAML) and of a
+  verified domain. The default stays Viewer. Remediation lead and Administrator cannot
   be a default.
 - **R9.** No existing member, invitation, mapping or default changes.
 - **R10.** Someone without dashboards lands on My work after sign-in.
@@ -49,7 +49,7 @@ developer as Fixer and that person can do their work and nothing else.
 ## Acceptance scenarios
 
 1. **Own work** (R2, R6)
-   - Given a Fixer assigned a confirmed finding
+   - Given a Remediator assigned a confirmed finding
    - When they start the fix, then mark it applied with a note
    - Then both moves succeed and the timeline names them and the note
 2. **Not theirs** (R6)
@@ -57,23 +57,23 @@ developer as Fixer and that person can do their work and nothing else.
    - When they start the fix
    - Then it is refused and the finding does not change
 3. **Verdicts** (R3)
-   - When a Fixer calls verify, severity, assign, duplicate, tags, bulk status or
+   - When a Remediator calls verify, severity, assign, duplicate, tags, bulk status or
      delete
    - Then each answers 403 and nothing changes
 4. **Status route** (R6)
-   - When a Fixer sets resolved, false positive, accepted, duplicate or new
+   - When a Remediator sets resolved, false positive, accepted, duplicate or new
    - Then each is refused
 5. **Another team** (R7)
-   - When a Fixer opens, moves or requests a decision on another team's finding
+   - When a Remediator opens, moves or requests a decision on another team's finding
    - Then the answer is 404, never 403
 6. **Request** (R5)
-   - When a Fixer asks for a false positive
+   - When a Remediator asks for a false positive
    - Then the request waits, the finding does not move, and approving it as the
      same person answers 403, whatever approval level the organization chose
 7. **First sign-in** (R8)
-   - Given an SSO provider whose default role is Fixer
+   - Given an SSO provider whose default role is Remediator
    - When a new person signs in
-   - Then they hold exactly Fixer from the first moment, never Viewer in between
+   - Then they hold exactly Remediator from the first moment, never Viewer in between
 8. **Upgrade** (R9)
    - Given an organization with members on every role
    - When the migration runs
@@ -112,17 +112,17 @@ developer as Fixer and that person can do their work and nothing else.
 
 ## Interface
 
-- Names: "Fixer" and "Fix lead"; the console shows both in English and Vietnamese.
+- Names: "Remediator" and "Remediation lead"; the console shows both in English and Vietnamese.
 - Pickers: member role, invitation, directory groups, join requests, verified
   domain, SSO providers in the console.
 - When someone's directory groups give several roles, the order is
-  Administrator, Member, Fix lead, Fixer, Viewer.
+  Administrator, Member, Remediation lead, Remediator, Viewer.
 
 ## Out of scope
 
-- Seat counting of Fixers.
+- Seat counting of Remediators.
 - Questions, "Not my team", "Mitigated for now": separate specs.
-- AI applications a Fixer connects: `propose_finding_status` keeps asking for `findings:write`, so they cannot file a request yet. The person can, in the console.
+- AI applications a Remediator connects: `propose_finding_status` keeps asking for `findings:write`, so they cannot file a request yet. The person can, in the console.
 
 ## Open questions
 

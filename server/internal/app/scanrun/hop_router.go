@@ -225,17 +225,25 @@ func (s *Service) deriveStage(ctx context.Context, run *scanrun.Run, step *scanw
 		stageOf[p.run] = p.key
 	}
 
+	// What the read limit left behind, counted before the outputs are merged
+	// into their origins (fewer) or get their named ports (more).
+	unread := 0
+	if !wave {
+		unread = max(total-len(outputs), 0)
+	}
+	read := len(outputs)
+
 	outputs = canonicalWebInputs(st, outputs, skipped)
 	outputs = s.namedPortOutputs(ctx, run.TenantID, st, outputs, parents)
 	cands, inputs := deriveCandidatesPrior(st, outputs, parents, stageOf, seen, prior, skipped, len(seedList), stepTargetCap(run, step))
 	if cands, err = s.expandEndpoints(ctx, run, st, step, cands, skipped); err != nil {
 		return d, err
 	}
-	if total > len(outputs) && !wave {
-		skipped[scanrun.ReasonOverCap] += total - len(outputs)
-		inputs += total - len(outputs)
+	if unread > 0 {
+		skipped[scanrun.ReasonOverCap] += unread
+		inputs += unread
 		s.logger.Warn("chained stage: more outputs than one plan reads; the rest are over the cap",
-			"run_id", run.ID.String(), "step_key", step.StepKey, "outputs", total, "read", len(outputs))
+			"run_id", run.ID.String(), "step_key", step.StepKey, "outputs", total, "read", read)
 	}
 	d.inputs = inputs
 
@@ -280,7 +288,7 @@ func (s *Service) deriveStage(ctx context.Context, run *scanrun.Run, step *scanw
 			overCap++
 		}
 	}
-	if n := overCap + max(total-len(outputs), 0)*boolInt(!wave); n > 0 {
+	if n := overCap + unread; n > 0 {
 		metrics.ScanStageTargetsSkipped.WithLabelValues(scanrun.ReasonOverCap).Add(float64(n))
 		s.logger.Warn("chained stage fan-out capped",
 			"run_id", run.ID.String(), "step_key", step.StepKey, "planned", len(planned), "over_cap", n)
@@ -289,13 +297,6 @@ func (s *Service) deriveStage(ctx context.Context, run *scanrun.Run, step *scanw
 		metrics.ScanStageTargetsSkipped.WithLabelValues(scanrun.ReasonHopLimit).Add(float64(hopLimited))
 	}
 	return d, nil
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // deltaGate splits a heavy stage's planned candidates into those it runs on

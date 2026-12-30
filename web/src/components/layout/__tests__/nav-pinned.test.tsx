@@ -1,8 +1,7 @@
 /**
- * One filled row per sidebar. A pinned page or quick view is also a row of the
- * tree (the page row, the quick view under Findings), which holds the fill, so
- * the pin mirrors the current page unfilled. A pinned saved view has no row of
- * its own and is filled.
+ * A pinned page is also a row of the tree, which holds its fill, so the pin
+ * mirrors the current page unfilled. A pinned view has no row of its own and is
+ * filled.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -59,6 +58,50 @@ describe('NavPinned current row', () => {
     const link = screen.getByRole('link', { name: /night shift/i })
     expect(link).toHaveAttribute('data-active', 'true')
     expect(link).not.toHaveAttribute('data-current')
+  })
+
+  it('a pinned built-in view on its own list is the filled row', () => {
+    vi.mocked(usePathname).mockReturnValue('/findings')
+    search = 'state=closed'
+    pins = [{ kind: 'quick_view', ref: 'closed', params: 'state=closed', count: 3 }]
+    renderPins()
+    expect(screen.getByRole('link', { name: /^Closed/ })).toHaveAttribute('data-active', 'true')
+  })
+
+  it('puts a pinned SLA breached above zero in the error colour, and no other count', () => {
+    vi.mocked(usePathname).mockReturnValue('/')
+    pins = [
+      { kind: 'quick_view', ref: 'sla_breached', params: 'sla_status=overdue', count: 7 },
+      { kind: 'quick_view', ref: 'my_queue', params: 'related_to=me', count: 4 },
+    ]
+    renderPins()
+    expect(screen.getByText('7')).toHaveClass('text-destructive')
+    expect(screen.getByText('4')).not.toHaveClass('text-destructive')
+  })
+
+  // The params the API sends for each view, and the link a pin made before the
+  // views moved into the page still opens.
+  it.each([
+    ['active', 'state=open', '/findings?state=open'],
+    ['needs_triage', 'status=new', '/findings?status=new&state=all'],
+    ['my_queue', 'state=open&related_to=me', '/findings?state=open&related_to=me'],
+    [
+      'sla_breached',
+      'state=open&sla_status=overdue,exceeded',
+      '/findings?state=open&sla_status=overdue%2Cexceeded',
+    ],
+    ['pending_approval', 'pending_approval=true', '/findings/approvals'],
+    [
+      'accepted_expiring',
+      'status=accepted&acceptance_expires_at_lte=P30D',
+      '/findings?status=accepted&acceptance_expires_at_lte=P30D&state=all',
+    ],
+    ['closed', 'state=closed', '/findings?state=closed'],
+  ])('a pin of %s opens its view', (ref, params, href) => {
+    vi.mocked(usePathname).mockReturnValue('/')
+    pins = [{ kind: 'quick_view', ref, params, count: 1 }]
+    renderPins()
+    expect(document.querySelector('[data-slot="nav-pinned-item"] a')).toHaveAttribute('href', href)
   })
 
   it('a pin of a page that moved shows the page it moved to, once', () => {

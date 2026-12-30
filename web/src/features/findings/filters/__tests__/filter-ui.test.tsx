@@ -112,12 +112,12 @@ describe('FilterChip', () => {
       [
         { param: 'assigned_to_null', field: 'assigned_to', op: 'is_null', values: ['true'] },
         f('assigned_to'),
-        'Assigned to is empty',
+        'Assignee is empty',
       ],
       [
         { param: 'assigned_to_null', field: 'assigned_to', op: 'is_null', values: ['false'] },
         f('assigned_to'),
-        'Assigned to is set',
+        'Assignee is set',
       ],
       [
         { param: 'brand_new_field', field: 'brand_new_field', op: 'in', values: ['x'] },
@@ -358,7 +358,7 @@ describe('AddFilterPopover', () => {
   it('a person is picked from the members', async () => {
     const { onApply } = picker()
     await open()
-    await userEvent.click(screen.getByRole('option', { name: 'Assigned to' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Assignee' }))
     await userEvent.click(screen.getByRole('button', { name: 'pick user' }))
     expect(onApply).toHaveBeenCalledWith(f('assigned_to'), 'in', [
       '11111111-1111-4111-8111-111111111111',
@@ -368,7 +368,7 @@ describe('AddFilterPopover', () => {
   it('"is empty" on a nullable field', async () => {
     const { onApply } = picker()
     await open()
-    await userEvent.click(screen.getByRole('option', { name: 'Assigned to' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Assignee' }))
     await userEvent.click(screen.getByRole('combobox', { name: 'Condition' }))
     await userEvent.click(screen.getByRole('option', { name: 'is empty' }))
     await userEvent.click(screen.getByRole('button', { name: 'Is empty' }))

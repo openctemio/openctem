@@ -25,12 +25,25 @@ const ref: AuthzReference = {
       permissions: [],
     },
     {
-      id: 'remediation-owner',
+      id: 'security-analyst',
       kind: 'template',
-      name: 'Remediation owner',
+      name: 'Security analyst',
       description: '',
       has_full_data_access: false,
       permissions: ['findings:read', 'findings:fix_apply'],
+      offered: true,
+      group: 'first',
+    },
+    {
+      id: 'sensor-operator',
+      kind: 'template',
+      name: 'Sensor operator',
+      description: '',
+      has_full_data_access: false,
+      permissions: [],
+      // The generated reference leaves out offered when it is false.
+      group: 'retired',
+      replaced_by: 'viewer',
     },
   ],
   features: [
@@ -109,8 +122,8 @@ describe('authz reference', () => {
     expect(featureCapabilities(ref, [], false).map((c) => c.feature.id)).toEqual(['findings'])
   })
 
-  it('roleTemplates returns templates only', () => {
-    expect(roleTemplates(ref).map((r) => r.id)).toEqual(['remediation-owner'])
+  it('roleTemplates returns the templates a new role may start from', () => {
+    expect(roleTemplates(ref).map((r) => r.id)).toEqual(['security-analyst'])
   })
 
   it('only system owner and admin bypass', () => {

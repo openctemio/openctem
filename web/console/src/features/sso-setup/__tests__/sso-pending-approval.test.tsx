@@ -41,6 +41,38 @@ beforeEach(() => {
   copy.mockClear()
 })
 
+describe('a provider whose client secret cannot be read', () => {
+  beforeEach(() => {
+    state.providers = [
+      {
+        id: 'p1',
+        provider: 'okta',
+        is_active: true,
+        display_name: 'x',
+        client_id: 'y',
+        client_secret_unreadable: true,
+      },
+    ]
+  })
+
+  it('is not shown as active, and says what to do', async () => {
+    render(<IdentityProvidersPanel tenantId="o1" canManage />)
+    expect(row(/^Okta/)).toHaveTextContent('Needs client secret')
+    expect(row(/^Okta/)).not.toHaveTextContent('Active')
+    await userEvent.click(row(/^Okta/))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the client secret again and save.')
+    expect(screen.getByPlaceholderText('Leave empty to keep current')).toHaveAccessibleDescription(
+      /cannot be read/
+    )
+  })
+
+  it('says so to an administrator who cannot change it', async () => {
+    render(<IdentityProvidersPanel tenantId="o1" canManage={false} />)
+    await userEvent.click(row(/^Okta/))
+    expect(screen.getByText('Stored, but cannot be read')).toBeInTheDocument()
+  })
+})
+
 describe("a provider that waits for an owner's approval", () => {
   it('says so, never "Not set up"', () => {
     state.pending = [change({})]

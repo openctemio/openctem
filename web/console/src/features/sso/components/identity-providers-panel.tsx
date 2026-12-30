@@ -18,6 +18,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import {
   createOrgIdentityProvider,
   deleteOrgIdentityProvider,
@@ -276,6 +277,15 @@ export function IdentityProvidersPanel({
           const isExpanded = ssoExpandedProvider === providerDef.value
           const form = getSsoForm(providerDef.value)
           const isSaving = ssoSaving === providerDef.value
+          const secretError = fieldErrorProps(
+            `idp-${providerDef.value}-secret`,
+            existing?.client_secret_unreadable
+              ? t(
+                  'admin.identityProvidersPanel.clientSecretUnreadableNotice',
+                  'Sign-in through this provider is refused: the stored client secret cannot be read. Enter the client secret again and save.'
+                )
+              : null
+          )
 
           return (
             <Collapsible
@@ -309,6 +319,13 @@ export function IdentityProvidersPanel({
                       entraNeedsDirectoryId(providerDef.value, existing.tenant_identifier) ? (
                         <Badge variant="destructive">
                           {t('admin.identityProvidersPanel.needsDirectoryId', 'Needs directory ID')}
+                        </Badge>
+                      ) : existing?.client_secret_unreadable ? (
+                        <Badge variant="destructive">
+                          {t(
+                            'admin.identityProvidersPanel.needsClientSecret',
+                            'Needs client secret'
+                          )}
                         </Badge>
                       ) : isConfigured ? (
                         <Badge variant={existing.is_active ? 'default' : 'secondary'}>
@@ -435,6 +452,7 @@ export function IdentityProvidersPanel({
                               onChange={(e) =>
                                 updateSsoForm(providerDef.value, 'client_secret', e.target.value)
                               }
+                              {...secretError.control}
                               placeholder={
                                 isConfigured
                                   ? t(
@@ -448,6 +466,7 @@ export function IdentityProvidersPanel({
                               }
                               disabled={!canManage}
                             />
+                            <FieldError {...secretError.message} />
                           </div>
                         </div>
 
@@ -667,7 +686,11 @@ function ProviderValues({
           },
           {
             label: t('admin.identityProvidersPanel.clientSecret', 'Client secret'),
-            value: existing ? t('admin.ssoSetup.secretStored', 'Stored, not shown') : '',
+            value: existing?.client_secret_unreadable
+              ? t('admin.ssoSetup.secretUnreadable', 'Stored, but cannot be read')
+              : existing
+                ? t('admin.ssoSetup.secretStored', 'Stored, not shown')
+                : '',
           },
           {
             label: t('admin.identityProvidersPanel.allowedEmailDomains', 'Allowed email domains'),
@@ -686,7 +709,7 @@ function ProviderValues({
               ? existing.default_role === 'viewer'
                 ? t('admin.samlConfigForm.viewer', 'Viewer')
                 : existing.default_role === 'fixer'
-                  ? t('admin.samlConfigForm.fixer', 'Fixer')
+                  ? t('admin.samlConfigForm.fixer', 'Remediator')
                   : t('admin.samlConfigForm.member', 'Member')
               : '',
           },
