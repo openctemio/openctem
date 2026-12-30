@@ -67,7 +67,7 @@ tools send its description. Secrets are masked there too.
 
 ## Permissions and isolation
 
-- The agent needs `findings:read`, `scope:read`, `findings:comment` and `findings:request` or `findings:write`, each held by the person now and allowed on the consent page. Fixer and Fix lead do not hold `scope:read`: they can read findings and comment, `check_scope` is not offered, and the agent does not test for them. No role gets a new right.
+- The agent needs `findings:read`, `scope:read`, `findings:comment` and `findings:request` or `findings:write`, each held by the person now and allowed on the consent page. Remediator and Remediation lead do not hold `scope:read`: they can read findings and comment, `check_scope` is not offered, and the agent does not test for them. No role gets a new right.
 - What could be abused: text in a finding steers the agent. It can then propose or comment, not decide: a person confirms the comment and another person decides the request.
 - `check_scope` answers. The platform cannot stop an agent that runs elsewhere from sending requests: the agent must obey the answer.
 

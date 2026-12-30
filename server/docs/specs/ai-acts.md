@@ -93,7 +93,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 ## Acceptance scenarios
 
-1. **Same as the console** (R1, R8): given a finding in progress of a Fixer, a Member and a Viewer, then each gets through the
+1. **Same as the console** (R1, R8): given a finding in progress of a Remediator, a Member and a Viewer, then each gets through the
    application what the console gives them, and the stored change is the same.
 2. **Not theirs** (R8): given a finding assigned to somebody else on an asset they do not own, then it is refused. A finding they
    may not open answers `not_found`.

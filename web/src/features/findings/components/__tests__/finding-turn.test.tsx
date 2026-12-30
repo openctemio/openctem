@@ -4,8 +4,8 @@ import { FindingTurnLine, FindingTurnPerson } from '../finding-turn'
 
 describe('FindingTurnLine', () => {
   it.each([
-    ['check', "Reviewer's turn"],
-    ['fix', "Fixer's turn"],
+    ['check', 'Waiting for review'],
+    ['fix', 'Waiting for a fix'],
     ['approver', "Approver's turn"],
     ['platform', 'Being retested'],
   ])('%s reads "%s"', (turn, text) => {
@@ -30,18 +30,18 @@ describe('FindingTurnPerson', () => {
 
   it('says that nobody fixes it yet', () => {
     render(<FindingTurnPerson turn="fix" />)
-    expect(screen.getByText('No fixer yet')).toBeInTheDocument()
+    expect(screen.getByText('No assignee yet')).toBeInTheDocument()
   })
 
   it('does not call a fixer without a name nobody', () => {
     render(<FindingTurnPerson turn="fix" fixer={{ name: '' }} />)
-    expect(screen.getByText("Fixer's turn")).toBeInTheDocument()
-    expect(screen.queryByText('No fixer yet')).toBeNull()
+    expect(screen.getByText('Waiting for a fix')).toBeInTheDocument()
+    expect(screen.queryByText('No assignee yet')).toBeNull()
   })
 
   it('never names the fixer when somebody has to check', () => {
     render(<FindingTurnPerson turn="check" fixer={{ name: 'Sam Rivera' }} />)
-    expect(screen.getByText("Reviewer's turn")).toBeInTheDocument()
+    expect(screen.getByText('Waiting for review')).toBeInTheDocument()
     expect(screen.queryByText(/Sam Rivera/)).toBeNull()
   })
 
