@@ -68,7 +68,7 @@ export function AccessChoice({
     return t('mcp.access.asked', 'All it asks for')
   }
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5 pb-1.5">
       <OptionCards
         labelledBy={labelledBy}
         value={value}
