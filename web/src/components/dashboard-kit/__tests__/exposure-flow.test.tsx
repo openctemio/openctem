@@ -77,6 +77,18 @@ const intake: IntakeData = {
   false_positive: { value: 97, drill: '/findings?status=false_positive' },
 }
 
+const CORNERS = [
+  'rounded-md',
+  'before:rounded-tl-md',
+  'after:rounded-br-md',
+  'before:border-l-[3px]',
+  'before:border-t-[3px]',
+  'before:border-border-strong',
+  'after:border-r-[3px]',
+  'after:border-b-[3px]',
+  'after:border-border-strong',
+]
+
 const flow: FlowResult = {
   shape: 'flow',
   since,
@@ -673,15 +685,36 @@ describe('ExposureFlowViz on a wide card', () => {
     expect(figure).toHaveTextContent('791')
   })
 
-  it('frames the sources and the outcomes alike: one thin dashed frame each', () => {
+  it.each([
+    ['a phone', 390],
+    ['a wide card', 1200],
+  ])('frames each figure beside the ring with the logo corners on %s', (_, width) => {
+    const restore = atWidth(width)
     render(<ExposureFlowViz result={flow} />)
-    for (const id of ['flow-sources', 'flow-outcomes']) {
-      const cls = screen.getByTestId(id).className
-      expect(cls).toContain('@min-[660px]:border-dashed')
-      expect(cls).toContain('@min-[660px]:border-border-strong')
-      expect(cls).toContain('@min-[660px]:rounded-lg')
-      expect(cls).toContain('@min-[660px]:p-1.5')
+    const rows = [...screen.getByTestId('flow-sources').querySelectorAll('li[data-key] > *')]
+    const tiles = within(screen.getByTestId('flow-outcomes')).getAllByRole('link')
+    expect(rows).toHaveLength(intake.sources.length)
+    expect(tiles).toHaveLength(6)
+    for (const el of [...rows, ...tiles]) {
+      // Top-left and bottom-right brackets, both in the strong border colour, shaped as in the app icon.
+      expect(el.className.split(' ')).toEqual(expect.arrayContaining(CORNERS))
     }
+    restore()
+  })
+
+  it('draws the corners around those figures only: no dashed frame, none around the ring', () => {
+    const restore = atWidth(1200)
+    const { container } = render(<ExposureFlowViz result={flow} />)
+    for (const id of ['flow-sources', 'flow-outcomes']) {
+      expect(screen.getByTestId(id).className).not.toContain('border-dashed')
+    }
+    const framed = [...container.querySelectorAll('*')].filter((el) =>
+      el.getAttribute('class')?.includes('before:border-border-strong')
+    )
+    expect(framed).toHaveLength(intake.sources.length + 6)
+    const ring = screen.getByRole('group', { name: /by priority class/ })
+    expect(framed.some((el) => el.contains(ring) || ring.contains(el))).toBe(false)
+    restore()
   })
 
   it('a funnel figure lights its whole ring', () => {

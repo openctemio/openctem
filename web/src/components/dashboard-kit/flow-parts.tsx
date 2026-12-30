@@ -234,13 +234,9 @@ export function FlowWireLayer({
  *   (a full-width dashboard card from a 1280 px window with the sidebar open).
  */
 /**
- * The thin dashed frame of a connected visual's columns (sources, outcomes,
- * the intake summary) from 660 px; a phone stacks them unframed. Wires meet
- * its edge: FRAME_INSET is its padding plus its border, from a row's edge to
- * the frame's.
+ * The intake panel's columns have a thin frame from 660 px; its wires meet the
+ * frame's edge: FRAME_INSET is the frame's padding plus its border.
  */
-export const FLOW_FRAME =
-  '@min-[660px]:rounded-lg @min-[660px]:border @min-[660px]:border-dashed @min-[660px]:border-border-strong @min-[660px]:p-1.5'
 export const FRAME_INSET = 7
 
 export const FLOW_MID = 660
