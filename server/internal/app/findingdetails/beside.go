@@ -76,7 +76,7 @@ func frontOf(s string) (front, quote string) {
 	switch {
 	case strings.Trim(kept, " \t([{\"'`") == "",
 		len(kept) > maxKept && ownText.MatchString(kept),
-		mark != nil && (kept == mark[1] || len(kept) > maxKept):
+		len(mark) > 1 && (kept == mark[1] || len(kept) > maxKept):
 		front = s
 	case from == 0: // the indent
 		front = s[:len(s)-len(strings.TrimLeft(s, " \t"))]

@@ -251,7 +251,11 @@ func sentPlace(t *testing.T, source vulnerability.FindingSource, path string) st
 	t.Helper()
 	f := sentFinding(t, source)
 	f.SetLocation(path, 1, 1, 0, 0)
-	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, []findingdetails.Part{findingdetails.PartLocation, findingdetails.PartEvidence}, shared.ID{})
+	parts := []findingdetails.Part{findingdetails.PartLocation}
+	if source == vulnerability.FindingSourceSecret { // its evidence names the file again, and reads nothing stored apart
+		parts = append(parts, findingdetails.PartEvidence)
+	}
+	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, parts, shared.ID{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,6 +342,9 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 			"Default password: change it":            "default pass",
 		} {
 			for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSAST, vulnerability.FindingSourceSecret} {
+				if source == vulnerability.FindingSourceSecret && strings.ContainsAny(text, "=%") {
+					continue // a value can be written with these, so such a title of a leaked secret is not searched
+				}
 				if len(matched(source, text, clause, []string{needle})) != 1 {
 					t.Errorf("%s of %s: %q is not found in %q", name, source, needle, text)
 				}
