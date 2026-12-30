@@ -67,6 +67,11 @@ const (
 	// of these still ask (docs/specs/ai-acts.md). A connection made before it
 	// goes on asking until its person allows it once.
 	ScopeWork Scope = "mcp:work"
+	// ScopeFindingsWork lets an application work on findings for its person:
+	// confirm, assign, change, group into tasks and ask for a re-check. It is
+	// not part of ScopeWork, so a connection made before it existed gets
+	// nothing more; deleting, approving and scanning are not on it.
+	ScopeFindingsWork Scope = "mcp:findings.work"
 	// ScopeWrite lets an application work for the person: whatever they may
 	// change, apart from administration, approvals and secrets
 	// (testdata/carried.txt pins the list). Whether an act runs at once or the
@@ -134,6 +139,20 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopeWork: {
 		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
 		title: "Comment, report fixes, file and withdraw your requests",
+		write: true,
+	},
+	ScopeFindingsWork: {
+		perms: []permission.Permission{
+			permission.FindingsStatus,
+			permission.FindingsAssign,
+			permission.FindingsTriage,
+			permission.FindingsBulkUpdate,
+			permission.FindingsSeverity,
+			permission.RemediationWrite,
+			// Only to ask for a re-check: no tool under this scope closes a finding.
+			permission.FindingsVerify,
+		},
+		title: "Work on findings for you: confirm, assign, tag, create fix tasks and ask for a re-check. It asks you each time unless you allow otherwise",
 		write: true,
 	},
 	ScopeWrite: {
