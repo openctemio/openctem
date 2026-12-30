@@ -154,6 +154,10 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	if flow := signInFlow(ctx); flow != "" {
 		meta["sign_in_flow"] = flow
 	}
+	// Whether this application gets the details of findings, and if not why.
+	if p := middleware.GetMCPPrincipal(ctx); p != nil && p.Details != "" {
+		meta["finding_details"] = string(p.Details)
+	}
 	h.noteReach(ctx, tenantID, meta)
 	return untrustedResult(names, meta), nil
 }

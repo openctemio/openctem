@@ -23,8 +23,8 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 **The person and the connection**
 
 - **R5.** The switch alone sends nothing. The person also says yes on the consent page, not ticked in advance. Only a connection approved after the switch was last turned on counts.
-- **R6.** Only a verified application gets details: one the organization registered, or from an approved publisher.
-- **R7.** An `oct_` key and a connection made with a terminal code never get details.
+- **R6.** A sign-in in the browser gets details only for a verified application: one the organization registered, or from an approved publisher.
+- **R7.** An `oct_` key never gets details. A sign-in by device code gets them when the switch is on, the person ticks them on the consent page (which shows the address, program and time and says the application's name cannot be checked) and the step-up is fresh. It is audited like a browser consent.
 
 **What goes**
 
@@ -81,7 +81,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **What people are told**
 
-- **R19.** The consent page has one more line, only when the switch is on and the application is verified. When the switch goes off before the approval, the approval with that line is refused.
+- **R19.** The consent page has one more line, only when the switch is on and the application is verified or signs in by device code. When the switch goes off before the approval, the approval with that line is refused.
 - **R20.** Connected applications shows for each connection whether it reads details. The person and administrators can take that back without ending the connection.
 - **R21.** Turning the switch off counts from the next call. Turning it on again does not bring old connections back.
 - **R22.** Audit: switch on and off, the consent, and for each call the finding, the parts sent and left out and `suspicious`, never a text. Owners and administrators are told when it is turned on.
@@ -97,7 +97,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 6. **Leaked secret** (R9): then file and line, no description, no line of code, `secret_finding`.
 7. **Campaign** (R11): a finding above the TLP limit, with AI off, and for a person who is no member: `campaign_restricted`, `campaign_restricted`, `not_found`.
 8. **Another organization** (R10): its finding is `not_found`; its switch has no effect here.
-9. **Unverified application, `oct_` key, terminal code** (R6, R7): never details, also with the switch on.
+9. **Unverified browser application, `oct_` key** (R6, R7): never details, also with the switch on. **Device code** (R7): details only with the tick and a fresh step-up.
 10. **Turned off and on again** (R21): none from the next call; still none after turning on, until the person approves again.
 11. **The whole policy is saved** (R4): then the switch is as it was.
 12. **Second factor** (R3): turning on without a fresh one is refused, also where the organization does not ask for it. A key and an MCP token are refused.
@@ -124,7 +124,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 ## Permissions and isolation
 
-- Who may do it: reading needs `findings:read`, the switch, the consent and a verified application, all at the time of the call. Turning the switch needs an owner or administrator with `settings:write`.
+- Who may do it: reading needs `findings:read`, the switch, the consent and a verified application (or a device-code sign-in, R7), all at the time of the call. Turning the switch needs an owner or administrator with `settings:write`.
 - Data scope and other organizations: the finding is read with the scope of the person, before any part is built. The switch and the limits belong to the organization of the connection.
 - What could be abused: a stolen token copies findings (R5 to R8 and R17 bound it, the audit shows it); a scanned page steers the application (R18); a login nobody foresaw (R13: what is unsure is left out). Rules cannot find everything, so it is off by default and the consent text says so.
 - Audit: R22.

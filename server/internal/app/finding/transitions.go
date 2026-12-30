@@ -212,7 +212,7 @@ func (s *VulnerabilityService) ListFindingTransitions(ctx context.Context, tenan
 	if err != nil {
 		return nil, "", err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if err := s.assertFindingViewable(ctx, tid, f); err != nil {
 		return nil, "", err
 	}
 	a := transitionActor(ctx, actorID, perms)
@@ -227,6 +227,24 @@ func (s *VulnerabilityService) ListFindingTransitions(ctx context.Context, tenan
 	lf := lifecycleFacts(f, facts[f.ID()])
 	scheme := lc.SelectScheme(cands, lf.ConditionFacts())
 	return lc.AvailableMoves(scheme, lf, lifecycleActor(ctx, a)), f.Status(), nil
+}
+
+// assertFindingViewable is assertFindingScope for a read of a finding the
+// caller may see on their page: it also admits its assignee, as the finding
+// itself and the dry run below do. A pentest finding is its campaign's.
+func (s *VulnerabilityService) assertFindingViewable(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) error {
+	refused := s.assertFindingScope(ctx, f)
+	if refused == nil || isPentest(f) {
+		return refused
+	}
+	visible, err := s.visibleFindings(ctx, tenantID, []*vulnerability.Finding{f})
+	if err != nil {
+		return err
+	}
+	if _, ok := visible[f.ID()]; !ok {
+		return refused
+	}
+	return nil
 }
 
 // MaxTransitionEvaluate caps the findings of one dry run (the bulk status cap).

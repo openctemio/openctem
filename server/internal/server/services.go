@@ -445,8 +445,8 @@ func (r taskIssueReader) EgressMemberIDs(ctx context.Context, tenantID, taskID s
 func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 	return datascope.Caller{
 		UserID:  middleware.GetUserID(ctx),
-		IsAdmin: middleware.IsAdmin(ctx),
-		IsOwner: middleware.IsOwner(ctx),
+		IsAdmin: middleware.ReadsAsAdmin(ctx),
+		IsOwner: middleware.ReadsAsOwner(ctx),
 		APIKey:  middleware.ReadsOnOwnScope(ctx),
 	}
 }
