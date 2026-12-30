@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -78,7 +79,8 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		"confirmation_id":    pending.ID,
 		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),
 		answerNext: "Ask the user to open confirmation_url and confirm. Then call " + a.Tool.Name +
-			" again with the same arguments and confirmation_id. Nothing has changed yet.",
+			" again with the same arguments and confirmation_id; once confirmed it works once, within " +
+			strconv.Itoa(int(mcpoauth.ConfirmationUseTTL.Minutes())) + " minutes of the press. Nothing has changed yet.",
 	})
 	return toolResult(string(text), false)
 }

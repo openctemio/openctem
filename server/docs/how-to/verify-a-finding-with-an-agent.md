@@ -37,7 +37,7 @@ sequenceDiagram
     Note over P,A: 5 Send the result
     alt Real, or not enough evidence
         A->>O: Comment
-        O-->>A: Held, link for the person (5 minutes)
+        O-->>A: Held, link for the person (15 minutes)
     else Not real
         A->>O: Proposal
         O-->>A: Request filed, finding unchanged
@@ -117,7 +117,7 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 
 ## 6. A person decides
 
-- **Comment:** open the link, read the exact text and confirm within 5 minutes. The agent then sends the same comment again, it is added once, and the status stays.
+- **Comment:** open the link within 15 minutes, read the exact text and confirm. Within 5 minutes of that, the agent sends the same comment again, it is added once, and the status stays.
 - **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
   organization, reject the proposal and change the status yourself.
 
