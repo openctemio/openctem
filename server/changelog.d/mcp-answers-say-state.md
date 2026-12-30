@@ -3,4 +3,8 @@
 - Every answer of an MCP tool that changes something starts with `state` and a
   sentence the assistant can repeat; anything not carried out starts with
   "NOT DONE". The fields that were there before are unchanged.
-- Docs: server/docs/architecture/mcp-authorization.md
+- A confirmation that cannot be used says which reason it is and what to do
+  next; `get_status` adds `state`, `say` and the link. The error codes
+  `waiting`, `refused`, `expired`, `used` and `different_arguments` take the
+  place of most `not_confirmed` answers.
+- Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/mcp-authorization.md

@@ -546,6 +546,11 @@ Every answer of a tool that changes something begins with `state` and `say`:
 
 A tool added to the registry is covered by the tests that walk it.
 
+A call whose confirmation cannot be used says why: not answered, refused, too
+late, already used, given for other arguments, or not one of this connection
+(the same answer as for one that does not exist). `get_status` with kind
+`confirmation` carries the same `state`, `say` and `link`.
+
 ## Planned
 
 URL-mode elicitation for the confirmation once the endpoint speaks MCP

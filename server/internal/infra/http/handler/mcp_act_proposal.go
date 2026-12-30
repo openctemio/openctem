@@ -72,6 +72,9 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 	})
 	if err != nil {
 		h.logger.Warn("mcp confirmation request failed", "error", logger.SanitizeError(err))
+		if errors.Is(err, mcpoauthapp.ErrSummaryTooLong) {
+			return tooLongToShow(classifyMCPError(err))
+		}
 		return toolErrorResult(classifyMCPError(err))
 	}
 	asks, words := waitingAsks(a)
@@ -95,8 +98,7 @@ func (h *MCPHandler) takeConfirmed(r *http.Request, p *mcpoauthapp.Principal, to
 	ctx := r.Context()
 	if err := h.confirmer.UseConfirmation(ctx, p, id, tool.Name, digest); err != nil {
 		if errors.Is(err, mcpoauth.ErrConfirmationRequired) {
-			return toolErrorResult(mcpError{Code: "not_confirmed", Message: "the confirmation is missing, refused, expired, already used, or for " +
-				"other arguments. Call again without confirmation_id to get a new confirmation link."})
+			return h.unusableConfirmation(ctx, p, id)
 		}
 		h.logger.Warn("mcp confirmation use failed", "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err))
