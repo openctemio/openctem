@@ -5,4 +5,4 @@
   permission for is not named. The assistant and MCP tool `list_findings`
   also names them in its description, so a client can pick a valid one on the
   first call. The error code and the shape of the answer are unchanged.
-- Docs: `server/docs/architecture/list-query-contract.md`.
+- Docs: server/docs/architecture/list-query-contract.md

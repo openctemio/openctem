@@ -6,4 +6,4 @@
   writes it to the log line `web client error reported` as `place`, after
   checking its shape. As before, no message, stack, address or user detail is
   sent, and nothing is named of a script that is not the console's.
-- Docs: `server/docs/operations/monitoring.md`.
+- Docs: server/docs/operations/monitoring.md
