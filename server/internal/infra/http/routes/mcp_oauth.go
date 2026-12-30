@@ -91,7 +91,7 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
-		r.POST("/{id}/read-as-me", h.WidenMine, requireStepUpSensitive())
+		r.POST("/{id}/person-reach", h.WidenMine, requireStepUpSensitive())
 		r.POST("/{id}/without-details", h.StopMyDetails)
 		r.POST("/{id}/ask-first", h.AskFirstMine)
 		// Allowing it not to ask is part of what approving the connection
