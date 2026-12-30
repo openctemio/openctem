@@ -3091,7 +3091,7 @@
   "admin.ssoLock.mayLose": "Có thể không còn cách vào",
   "admin.ssoLock.noNumbers": "Không đọc được số liệu. Bạn vẫn tắt được.",
   "admin.ssoLock.noOwner": "Không chủ sở hữu nào vào được. Sau khi tắt, không ai quản lý được {name} cho tới khi bạn gửi một chủ sở hữu liên kết đặt mật khẩu.",
-  "admin.ssoLock.noOwnerRequired": "Đăng nhập một lần vẫn bắt buộc, nên chủ sở hữu đó còn phải thiết lập xác thực hai bước trước. Hoặc chọn \"Ngừng bắt buộc đăng nhập một lần\" bên dưới.",
+  "admin.ssoLock.noOwnerRequired": "Đăng nhập một lần vẫn bắt buộc, nên chủ sở hữu đó còn phải thiết lập xác thực hai lớp trước. Hoặc chọn \"Ngừng bắt buộc đăng nhập một lần\" bên dưới.",
   "admin.ssoLock.ofOwners": "{in} trên {all}",
   "admin.ssoLock.ownerMay": "Không khóa",
   "admin.ssoLock.ownerMayHint": "Khi có lỗi hoặc dừng ngắn. Kết nối vẫn tắt cho tới khi được đề xuất lại và một chủ sở hữu duyệt.",
