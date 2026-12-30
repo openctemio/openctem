@@ -229,7 +229,10 @@ Every refusal increments `openctem_limit_refusals_total{key}`.
 
 The check reads usage before the insert, outside its transaction, so two
 concurrent additions at limit-1 can both pass. The limit is a capacity cap,
-not a security boundary; that overshoot is accepted.
+not a security boundary; that overshoot is accepted. One path is exact: people
+who enter through an organization's sign-in for the first time take a seat one
+after the other (`TenantRepository.Admit` counts again under a lock), so two of
+them never share the last seat.
 
 ## Who changes what
 

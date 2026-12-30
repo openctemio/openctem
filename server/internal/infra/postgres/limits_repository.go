@@ -224,6 +224,10 @@ func (r *LimitsRepository) ReplaceOrigin(ctx context.Context, tenantID shared.ID
 	})
 }
 
+// seatsUsedSQL counts the seats an organization uses.
+const seatsUsedSQL = `SELECT count(*) FROM tenant_members m WHERE m.tenant_id = $1 AND m.status <> 'offboarded'
+		     AND NOT EXISTS (SELECT 1 FROM ai_agents a WHERE a.user_id = m.user_id AND a.tenant_id = m.tenant_id)`
+
 // Usage counts what the organization uses, one query, every count scoped
 // by tenant_id. A seat is every member who is not offboarded: a suspended
 // member, or a sign-up awaiting approval, still holds one. An AI agent is
@@ -235,8 +239,7 @@ func (r *LimitsRepository) Usage(ctx context.Context, tenantID shared.ID, withFi
 	var seats, assets, sensors, keys, trusts, ssoConns, invites, openInvites, subStatuses, schemes, storageMB, sources, contentMB int
 	err := r.db.QueryRowContext(ctx, `
 		SELECT
-		  (SELECT count(*) FROM tenant_members m WHERE m.tenant_id = $1 AND m.status <> 'offboarded'
-		     AND NOT EXISTS (SELECT 1 FROM ai_agents a WHERE a.user_id = m.user_id AND a.tenant_id = m.tenant_id)),
+		  (`+seatsUsedSQL+`),
 		  (SELECT count(*) FROM assets WHERE tenant_id = $1 AND deleted_at IS NULL AND status <> 'archived'),
 		  (SELECT count(*) FROM sensors WHERE tenant_id = $1 AND scope = 'organization' AND status <> 'revoked'),
 		  (SELECT count(*) FROM api_keys WHERE tenant_id = $1 AND status = 'active'),

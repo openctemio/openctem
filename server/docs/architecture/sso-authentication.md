@@ -639,7 +639,9 @@ the server log.
 **Admission in one step** (`internal/app/auth/federated_admission.go`). Whether a
 person gets in is decided before anything is stored. The account, the link and the
 membership are then stored in one transaction
-(`postgres.TenantRepository.Admit`), after the seat check. A person who is refused
+(`postgres.TenantRepository.Admit`), after the seat check. With a seat limit the
+seats are counted again in that transaction, one admission after the other, so
+people who arrive together do not share the last seat. A person who is refused
 is not linked, and no free seat leaves no account behind. When another sign-in of
 the same person was first, the decision is made once more on what is stored.
 
