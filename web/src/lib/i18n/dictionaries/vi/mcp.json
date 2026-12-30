@@ -588,7 +588,7 @@
   "mcp.scope.findings.part": "phát hiện",
   "mcp.scope.findings.short": "Phát hiện",
   "mcp.scope.findings.title": "Đọc phát hiện, lỗ hổng, mức ưu tiên và nhóm khắc phục",
-  "mcp.scope.findingsWork.actsDesc": "Xác nhận, giao, gắn nhãn, tạo tác vụ, xin kiểm tra lại.",
+  "mcp.scope.findingsWork.actsDesc": "Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại.",
   "mcp.scope.findingsWork.asksDesc": "Ứng dụng hỏi bạn mỗi lần, trừ khi bạn cho phép khác.",
   "mcp.scope.findingsWork.short": "Xử lý phát hiện",
   "mcp.scope.findingsWork.title": "Xử lý phát hiện thay bạn",

@@ -152,7 +152,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 			// Only to ask for a re-check: no tool under this scope closes a finding.
 			permission.FindingsVerify,
 		},
-		title: "Work on findings for you: confirm, assign, tag, create fix tasks and ask for a re-check. It asks you each time unless you allow otherwise",
+		title: "Work on findings for you: confirm, assign, change severity, create fix tasks and ask for a re-check. It asks you each time unless you allow otherwise",
 		write: true,
 	},
 	ScopeWrite: {

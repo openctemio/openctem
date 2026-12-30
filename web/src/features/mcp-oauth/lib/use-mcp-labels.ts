@@ -230,7 +230,7 @@ export function useMcpLabels() {
           return [
             t(
               'mcp.scope.findingsWork.actsDesc',
-              'Confirm, assign, tag, create fix tasks, ask for a re-check.'
+              'Confirm, assign, change severity, create fix tasks, ask for a re-check.'
             ),
             t(
               'mcp.scope.findingsWork.asksDesc',
