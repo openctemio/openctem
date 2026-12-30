@@ -1288,8 +1288,9 @@ func doRPCAs(t *testing.T, h *MCPHandler, provider string, fullData bool, scopes
 // Every asset and finding tool explains a partial view in one line: a
 // person whose role reads everything in the console is told how many of
 // the organization's assets the connection sees; anyone else is told only
-// that their scope covers nothing, never the organization's size. A
-// connection allowed to read all organization data gets no notice.
+// that their scope covers nothing, never the organization's size. A narrow
+// connection of a person who reads more also says how to widen it. A
+// connection that reads all organization data gets no notice.
 func TestMCP_ScopeNotice(t *testing.T) {
 	tools := []string{"list_assets", "list_findings", "finding_stats", "list_active_cves"}
 	noAssets := []string{"findings:read"}
@@ -1307,9 +1308,9 @@ func TestMCP_ScopeNotice(t *testing.T) {
 		{"member, scope covers nothing", middleware.AuthProviderAPIKey, false, false, allReadScopes, 0, 960, "You can see 0 assets", "960"},
 		{"member, scope covers assets", middleware.AuthProviderAPIKey, false, false, allReadScopes, 3, 960, "", "960"},
 		{"full-data person, key", middleware.AuthProviderAPIKey, false, true, allReadScopes, 0, 960, "You can see 0 of 960 assets", "reconnect"},
-		{"full-data person, oauth", middleware.AuthProviderMCPOAuth, false, true, allReadScopes, 4, 960, "You can see 4 of 960 assets; the rest are not assigned to a group you belong to. This connection reads only your groups' assets: reconnect", ""},
+		{"full-data person, oauth", middleware.AuthProviderMCPOAuth, false, true, allReadScopes, 4, 960, "You can see 4 of 960 assets; the rest are not assigned to a group you belong to. This connection reads only the data given to you directly; open ", ""},
 		{"full-data person, all assets in scope", middleware.AuthProviderMCPOAuth, false, true, allReadScopes, 960, 960, "", ""},
-		{"full-data person, no assets:read", middleware.AuthProviderMCPOAuth, false, true, noAssets, 0, 960, "You can see 0 assets", "960"},
+		{"full-data person, no assets:read", middleware.AuthProviderMCPOAuth, false, true, noAssets, 0, 960, "let it read everything you may read", "960"},
 		{"oauth allowed full data", middleware.AuthProviderMCPOAuth, true, true, allReadScopes, 960, 960, "", ""},
 	}
 	for _, c := range cases {

@@ -181,8 +181,9 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
-	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":   "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
-	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first": "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"POST /api/v1/mcp-access/my-connections/{id}/person-reach": "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
+	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":    "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":  "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
 	// Knowledge files: every route answers 404 for another organization's file.
 	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
 	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
@@ -246,6 +247,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/integrations/{id}/disconnect":                          "test: TestDisconnectKeepHistory_KeepsLinksDropsCredentials_DB",
 	"PUT /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}": "test: TestEdgeSyncUpload_OnlyTheAssignedSensorOfTheTenant",
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
+	"POST /api/v1/auth/saml/{connection}/login":                          "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
 	"GET /api/v1/auth/saml/{connection}/metadata":                        "scope: public SP metadata built from the path key and APP_URL only; it reads no row of any organization",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":             "scope: platform console write under the console's tenant scope middleware; it reserves an id for that organization only and reads nothing of another",
 	"POST /api/v1/admin/platform-users/{user_id}/owner-email":            "scope: platform console write behind support role, fresh step-up and audit; the organization comes from the body and the service changes only a pending owner of exactly that organization (any other user answers not pending or not found)",

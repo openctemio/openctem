@@ -8,8 +8,13 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// ConfirmationTTL is how long a person has to confirm a write action.
-const ConfirmationTTL = 5 * time.Minute
+// ConfirmationTTL is how long a request to confirm a write action waits for
+// the person to answer.
+const ConfirmationTTL = 15 * time.Minute
+
+// ConfirmationUseTTL is how long the application has to use a confirmation,
+// counted from the moment the person gave it.
+const ConfirmationUseTTL = 5 * time.Minute
 
 // ConfirmationStatus is the state of a write-action confirmation.
 type ConfirmationStatus string
@@ -54,7 +59,8 @@ type ConfirmationRepository interface {
 	// GetConfirmation returns the confirmation of the user in the tenant.
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*Confirmation, error)
 	// DecideConfirmation moves a pending, unexpired confirmation of the user
-	// to approved or denied.
+	// to approved or denied. An approval moves the expiry to
+	// now + ConfirmationUseTTL; a refusal leaves it.
 	DecideConfirmation(ctx context.Context, tenantID, userID, id shared.ID, approve bool, now time.Time) error
 	// UseConfirmation atomically moves an approved, unexpired confirmation
 	// matching grant, tool and digest to used; anything else is
