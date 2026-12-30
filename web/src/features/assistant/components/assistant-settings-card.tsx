@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useSWRConfig } from 'swr'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -89,6 +90,7 @@ export function AssistantSettingsCard({
   const dirty = Object.keys(changed(edits, data)).length > 0
   const valid = validSettings(draft)
   const disabled = !canEdit || saving
+  const restrictedOffered = data.restricted_offered ?? ownProvider
   const set = (patch: Partial<AssistantSettingsInput>) =>
     setEdits(changed({ ...edits, ...patch }, data))
 
@@ -122,10 +124,7 @@ export function AssistantSettingsCard({
       'assistant.settings.ceilingHint.internal',
       'Also findings, assets, scans and sensors.'
     ),
-    restricted: t(
-      'assistant.settings.ceilingHint.restricted',
-      'Also campaign write-ups. Only with your own AI provider.'
-    ),
+    restricted: t('assistant.settings.ceilingHint.restricted', 'Also campaign write-ups.'),
   }
 
   const number = (
@@ -199,13 +198,33 @@ export function AssistantSettingsCard({
             </SelectTrigger>
             <SelectContent>
               {CEILINGS.map((c) => (
-                <SelectItem key={c} value={c} disabled={c === 'restricted' && !ownProvider}>
+                <SelectItem key={c} value={c} disabled={c === 'restricted' && !restrictedOffered}>
                   {ceilingLabel[c]}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">{ceilingHint[draft.ceiling]}</p>
+          {!restrictedOffered && (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.ai.useCases.restrictedNotOffered',
+                '{level} needs your own AI provider, or a platform AI marked as internal.',
+                { level: ceilingLabel.restricted }
+              )}
+            </p>
+          )}
+          {data.restricted_ended && (
+            <Alert role="status">
+              <AlertDescription>
+                {t(
+                  'settings.ai.useCases.restrictedEnded',
+                  '{level} is off: it has not been chosen for this AI connection.',
+                  { level: ceilingLabel.restricted }
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">

@@ -88,6 +88,13 @@ const nextConfig: NextConfig = {
    */
   output: 'standalone',
 
+  // The application is read-only at run time. Pages and images that are made
+  // again on the server (the tab icon and the manifest of the brand, once a
+  // minute) stay in memory: by default Next.js also writes them beside the
+  // server code and logs an error for each when it cannot. Every process
+  // reads the build's own copy first, so nothing is missing after a restart.
+  experimental: { isrFlushToDisk: false },
+
   /**
    * Renamed routes. Bookmarks keep working: /agents 308s to /sensors, and moved
    * settings pages 308 to their new home, path and query kept.

@@ -290,6 +290,9 @@ type DueTarget struct {
 	// subdomain enumeration of a root domain it marks a root still to be
 	// onboarded with a deep pass (docs/architecture/asset-coverage.md).
 	NeverCovered bool
+	// NeverTried: the pair is due for its first run (no attempt yet, and not
+	// one the gate refused before it ran).
+	NeverTried bool
 	// Waited is how long the pair has been due (DueBatch; zero for a pair
 	// taken within the lookahead, very long for one never scheduled).
 	Waited time.Duration
@@ -398,6 +401,12 @@ type Planner interface {
 	// SettleFailed settles queued pairs of a run as failed, each with its
 	// outcome and error, due again after a back-off bounded by every.
 	SettleFailed(ctx context.Context, tenantID, runID shared.ID, capability string, failed []FailedPair, every time.Duration) (int, error)
+	// MarkNotStarted records that no run could be started for pairs whose
+	// time has come: failed on the platform's side with OutcomeNotDispatched
+	// and message, due again after SettleFailed's back-off bounded by every.
+	// It is not an attempt: last_attempt_at and the daily budget stay as
+	// they are.
+	MarkNotStarted(ctx context.Context, tenantID shared.ID, capability string, assetIDs []shared.ID, message string, every time.Duration) error
 	// SettleTargetSide settles queued pairs of a run whose target did not
 	// answer: paused with the outcome as the reason, the streak counted and
 	// rechecked on the TargetSideRecheck schedule.

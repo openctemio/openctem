@@ -57,7 +57,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `21-remediation-task-from-findings.spec.ts` | Create a task from findings, open it, hold and resume it |
 | `22-dashboard-home.spec.ts` | Dashboard at phone and desktop width, light and dark: widgets render, axe, no sideways scroll |
 | `23-findings-selection.spec.ts` | Findings list selection resets; phone card checkbox and menu |
-| `25-findings-quick-views.spec.ts` | Sidebar quick views under Findings, counts, links |
+| `25-findings-quick-views.spec.ts` | View picker in the Findings title, keyboard, pins   |
 | `26-findings-filters.spec.ts` | Add filter, chips, unknown filter, pass-through filters |
 | `26-flat-shell.spec.ts` | The page area reaches the edges of the window: no floating card around it |
 | `26-query-apply-explicit.spec.ts` | Query mode sends nothing while the person types; Enter applies |

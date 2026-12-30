@@ -741,6 +741,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
+		if mcpSettings != nil {
+			mcpSettings.SetReconnect(mcpOAuth)
+		}
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
 		if work := newAIAgentWorkService(mcpOAuth, deps, log); work != nil {
 			svc.AIAgentWork = work // the sweep runs with the workers
@@ -760,6 +763,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
 			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+		}
+		if svc.MoveFollowers != nil {
+			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 		}
 		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)

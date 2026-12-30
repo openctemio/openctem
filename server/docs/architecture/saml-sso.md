@@ -94,10 +94,10 @@ sequenceDiagram
     end
     API->>API: completeFederatedLogin(key) - member, or email match with DNS-verified domain, or JIT (auto_provision, verified domain, AllowedDomains)
     break password account, not a member and no JIT, domain not verified, awaiting approval
-        API-->>B: /login?error=link_required, not_member, domain_not_allowed or awaiting_approval
+        API-->>B: /login?error=saml_ask_admin, or awaiting_approval
     end
-    break email already bound to another subject at this IdP, or no key for an account with a subject in this org (ErrFederatedIdentityConflict, not mapped)
-        API-->>B: /login?error=saml_failed
+    break email already bound to another subject at this IdP, or no key for an account with a subject in this org (ErrFederatedIdentityConflict)
+        API-->>B: /login?error=saml_ask_admin
     end
     API->>API: createSession(auth_method saml, idp_tenant = org), MFA evidence when AuthnContext is multi-factor, audit auth.login
     API-->>B: refresh, access and tenant cookies, 302 into the app

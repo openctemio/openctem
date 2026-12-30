@@ -3025,11 +3025,11 @@ deliberately.
   intentional (staged rollout), not a dead control. Tenant isolation is enforced by
   convention (`WHERE tenant_id = $n`) today; do not assume RLS backstops it.
 
-## Fixer and Fix lead
+## Remediator and Remediation lead
 
 Two built-in team roles for the people who fix findings, so nobody needs a
 custom role to start. An administrator gives them like any team role (the
-member's role, an invitation, a directory group mapping), and Fixer may be the
+member's role, an invitation, a directory group mapping), and Remediator may be the
 role SSO or a verified domain gives newcomers. Nobody holds them until then:
 existing members, invitations and defaults do not change.
 

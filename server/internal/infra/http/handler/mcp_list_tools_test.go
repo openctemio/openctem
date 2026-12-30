@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -123,6 +124,25 @@ func TestMCP_ListFindingsFilters(t *testing.T) {
 	fr = &fakeFindingReader{}
 	if _, refused := toolPayload(t, newTestMCP(fr), "list_findings", `{"search":"tên miền ñ 漢字"}`); refused != "" || fr.gotListSpec.Q != "tên miền ñ 漢字" {
 		t.Errorf("non-ASCII search: refused %q, q %q", refused, fr.gotListSpec.Q)
+	}
+}
+
+// A sort the list does not have is answered with the ones it has, and the
+// tool's schema names the same ones before the call.
+func TestMCP_ListFindingsNamesItsSorts(t *testing.T) {
+	choices := strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ")
+	if !strings.Contains(choices, "severity") {
+		t.Fatalf("sortable fields: %q", choices)
+	}
+	_, refused := toolPayload(t, newTestMCP(&fakeFindingReader{}), "list_findings", `{"sort":"-secret_column"}`)
+	if !strings.Contains(refused, "sort: not a sortable field; choose from "+choices) {
+		t.Errorf("refusal %q does not name the choices", refused)
+	}
+	if strings.Contains(refused, "secret_column") {
+		t.Errorf("refusal %q repeats what was sent", refused)
+	}
+	if !json.Valid([]byte(mcpFindingListSchema)) || !strings.Contains(mcpFindingListSchema, "fields: "+choices) {
+		t.Error("the tool's schema does not name the fields to sort by")
 	}
 }
 

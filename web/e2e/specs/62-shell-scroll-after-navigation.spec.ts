@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
- * A page opened from the sidebar starts at its top: after a client navigation
- * between a list's quick views (the same route with other params), from a list
+ * A page starts at its top: after a client navigation between a list's quick
+ * views, picked at its title (the same route with other params), from a list
  * scrolled a little or a lot, and after a reload, the page title sits below the
  * app header, the page scroller is at 0 and nothing above it (the document, the
  * shell's columns) has scrolled. The framework scrolls the new page into view
@@ -50,34 +50,43 @@ for (const list of LISTS) {
       await page.setViewportSize({ width: 1280, height: 800 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto(list.path)
-      const nav = page.getByRole('list', { name: list.views })
-      await expect(nav).toBeVisible({ timeout: 30_000 })
+      const picker = page.getByTestId('view-picker')
+      const panel = page.getByRole('dialog', { name: list.views })
+      await expect(picker).not.toHaveText(/Loading/, { timeout: 30_000 })
       await page.waitForLoadState('networkidle')
       expectAtTop(await readShell(page), 'the first load')
-      const links = nav.getByRole('link')
+      const links = panel.getByRole('link')
+      await picker.click()
+      await expect(links.first()).toBeVisible()
       const count = await links.count()
+      expect(count, 'views in the picker').toBeGreaterThan(1)
+      await page.keyboard.press('Escape')
       for (const pre of [0, 30, 120, 400]) {
         for (let i = 0; i < count; i++) {
+          await expect(panel).toHaveCount(0)
+          await picker.click()
           const link = links.nth(i)
           const name = (await link.textContent())?.trim()
-          // A view that leads to another page (Pending approval opens the
-          // approvals inbox) is not a view of this list.
-          if (!(await link.getAttribute('href'))?.startsWith(`${list.path}?`)) continue
+          const href = await link.getAttribute('href')
           await page.evaluate((y) => document.querySelector('main#content')?.scrollTo(0, y), pre)
+          // The panel hangs off the title, which may be scrolled away by now:
+          // the link is followed without bringing anything into view, so the
+          // navigation starts from the scrolled page.
           if (i % 2 === 0) {
-            await link.click()
+            await link.dispatchEvent('click')
           } else {
             // The keyboard path: the same link, followed with Enter.
-            await link.focus()
+            await link.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }))
             await page.keyboard.press('Enter')
           }
-          await expect(link).toHaveAttribute('aria-current', 'page')
+          await page.waitForURL((u) => `${u.pathname}${u.search}` === href)
+          await expect(panel).toHaveCount(0)
           await page.waitForLoadState('networkidle')
           expectAtTop(await readShell(page), `${name} from ${pre} px`)
         }
       }
       await page.reload()
-      await expect(nav).toBeVisible({ timeout: 30_000 })
+      await expect(picker).not.toHaveText(/Loading/, { timeout: 30_000 })
       await page.waitForLoadState('networkidle')
       expectAtTop(await readShell(page), 'a reload')
     }
@@ -158,37 +167,30 @@ test.describe('on a phone with touch', () => {
           expectShellStill(swiped, 'a swipe')
         }
 
-        // Every quick view from the sidebar sheet, from a scrolled page.
-        const trigger = page.locator('[data-sidebar="trigger"]').first()
-        const drawer = page.locator('[data-mobile="true"]')
-        const views = drawer.getByRole('list', { name: list.views })
-        // The views arrive with their counts; a tap made while the page was
-        // still settling is repeated.
-        const openSheet = () =>
-          expect(async () => {
-            if (!(await drawer.isVisible())) await trigger.tap()
-            await expect(views).toBeVisible({ timeout: 5_000 })
-          }).toPass({ timeout: 45_000 })
+        // Every quick view from the picker's sheet, over a scrolled page.
+        const picker = page.getByTestId('view-picker')
+        const sheet = page.getByRole('dialog', { name: list.views })
+        const views = sheet.getByRole('link')
+        const openSheet = async () => {
+          await page.evaluate(() => document.querySelector('main#content')?.scrollTo(0, 0))
+          await picker.tap()
+          await expect(views.first()).toBeVisible()
+        }
         await openSheet()
-        expectShellStill(await readPhoneShell(page), 'opening the sidebar sheet')
-        const count = await views.getByRole('link').count()
+        expectShellStill(await readPhoneShell(page), 'opening the views sheet')
+        const count = await views.count()
+        expect(count, 'views in the sheet').toBeGreaterThan(1)
         await page.keyboard.press('Escape')
-        await expect(drawer).toBeHidden()
+        await expect(sheet).toBeHidden()
         for (let i = 0; i < count; i++) {
-          await page.evaluate(() => document.querySelector('main#content')?.scrollTo(0, 200))
           await openSheet()
-          const link = views.getByRole('link').nth(i)
+          await page.evaluate(() => document.querySelector('main#content')?.scrollTo(0, 200))
+          const link = views.nth(i)
           const name = (await link.textContent())?.trim()
           const href = await link.getAttribute('href')
-          if (!href?.startsWith(`${list.path}?`)) {
-            // Leads to another page: not a view of this list.
-            await page.keyboard.press('Escape')
-            await expect(drawer).toBeHidden()
-            continue
-          }
           await link.tap()
           await page.waitForURL((u) => `${u.pathname}${u.search}` === href)
-          await expect(drawer).toBeHidden()
+          await expect(sheet).toBeHidden()
           await page.waitForLoadState('networkidle')
           expectAtTop(await readShell(page), `${name} on a phone`)
           expectShellStill(await readPhoneShell(page), `${name} on a phone`)

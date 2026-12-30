@@ -9,7 +9,7 @@ import { formatDateSafe } from '@/lib/format-date'
 import { roleName } from '@/lib/role-key'
 
 /**
- * You in this organization: the signed-in person in the open organization (their role,
+ * You (in this organization): the signed-in person in the open organization (their role,
  * since when, until when for external access) and leaving it. Needs no role.
  * The person's own account settings are in the account area.
  */
