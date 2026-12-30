@@ -37,6 +37,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
@@ -71,7 +72,9 @@ var (
 	ErrKeyAgain       = fmt.Errorf("%w: enter the key again: it was entered for another address, sign-in or set of extra headers", ErrInvalid)
 	// ErrHeadersAgain: like the key, extra headers belong to one destination.
 	ErrHeadersAgain = fmt.Errorf("%w: enter the extra headers again: they were entered for another address or sign-in", ErrInvalid)
-	ErrNoActor      = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
+	// ErrSettingChanged: the setting changed after it was read for this change.
+	ErrSettingChanged = fmt.Errorf("%w: the AI setting changed meanwhile", shared.ErrConflict)
+	ErrNoActor        = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
 )
 
 var keyRE = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
@@ -100,6 +103,8 @@ type Service struct {
 	usesAI    func(ctx context.Context, tenantID, person shared.ID) (bool, error)
 	notifier  LooseningNotifier
 	defaults  func() tenant.AISettings
+	// limits refuses a loosening to whoever may only tighten. Nil refuses too.
+	limits *ailimitapp.Guard
 	// providers builds the provider of an assistant answer (SetTenantProviders).
 	providers TenantProviderFactory
 	// internal is the platform's mark of its model (SetInternalModel).

@@ -235,7 +235,7 @@ func decodeAIMaskingJSON[T any](w http.ResponseWriter, r *http.Request, v *valid
 
 // Get handles GET /api/v1/organization/settings/ai/masking
 // @Summary      Read the organization's AI masking policy
-// @Description  Which classes of values (hosts, IP addresses, e-mail addresses, user names, URL parameters, organization names, ticket ids) are replaced by placeholders before internal finding data reaches an AI model, the subdomain label switch and the extra terms. Secrets are always masked and restricted data is always masked in full. Owners and administrators.
+// @Description  Which classes of values (hosts, IP addresses, e-mail addresses, user names, URL parameters, organization names, ticket ids) are replaced by placeholders before internal finding data reaches an AI model, the subdomain label switch and the extra terms. Secrets are always masked and restricted data is always masked in full. Needs ai_settings:read.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth

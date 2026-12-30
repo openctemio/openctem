@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -162,7 +163,7 @@ func TestRequest_Paused(t *testing.T) {
 	ctx := context.Background()
 	h := newEgressHarness(t)
 	tid, a := h.tenantID.String(), shared.NewID()
-	require.NoError(t, h.svc.PauseQueue(ctx, tid, a, true))
+	require.NoError(t, h.svc.PauseQueue(ctx, tid, a, true, ailimit.MayLoosen))
 	r, err := h.press(h.finding(t, vulnerability.FindingSourceDAST, nil), a, false)
 	require.NoError(t, err)
 	require.Equal(t, aitriagedom.WaitPaused, r.Waiting.Reason)
@@ -170,7 +171,7 @@ func TestRequest_Paused(t *testing.T) {
 	o, err := h.svc.QueueOf(ctx, tid)
 	require.NoError(t, err)
 	require.True(t, o.Paused)
-	require.NoError(t, h.svc.PauseQueue(ctx, tid, a, false))
+	require.NoError(t, h.svc.PauseQueue(ctx, tid, a, false, ailimit.MayLoosen))
 	o, err = h.svc.QueueOf(ctx, tid)
 	require.NoError(t, err)
 	require.False(t, o.Paused)

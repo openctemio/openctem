@@ -3,6 +3,7 @@ package accesscontrol
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -181,15 +182,8 @@ func (s *RoleService) capExternalTarget(ctx context.Context, actorID string, tid
 	}
 	privileged := r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID ||
 		permission.IsAboveMember(r.Permissions(), r.HasFullDataAccess())
-	// A service account is held to its own ceiling.
-	if (r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID || r.HasFullDataAccess()) && s.serviceAccounts != nil {
-		svc, err := s.serviceAccounts.IsServiceAccount(ctx, asSharedID(uid))
-		if err != nil {
-			return fmt.Errorf("check service account: %w", err)
-		}
-		if svc {
-			return ErrServiceAccountRoleCeiling
-		}
+	if err := s.capServiceAccount(ctx, uid, r); err != nil {
+		return err
 	}
 	if s.membershipReader == nil {
 		return nil
@@ -237,9 +231,26 @@ func (s *RoleService) capExternalTarget(ctx context.Context, actorID string, tid
 	return nil
 }
 
+// capServiceAccount holds a service account to its own ceiling.
+func (s *RoleService) capServiceAccount(ctx context.Context, uid roledom.ID, r *roledom.Role) error {
+	if s.serviceAccounts == nil || (r.ID() != roledom.OwnerRoleID && r.ID() != roledom.AdminRoleID && !r.HasFullDataAccess() &&
+		!slices.ContainsFunc(r.Permissions(), permission.PersonOnly)) {
+		return nil
+	}
+	svc, err := s.serviceAccounts.IsServiceAccount(ctx, asSharedID(uid))
+	if err != nil {
+		return fmt.Errorf("check service account: %w", err)
+	}
+	if svc {
+		return ErrServiceAccountRoleCeiling
+	}
+	return nil
+}
+
 // ErrServiceAccountRoleCeiling refuses the owner or administrator role, or a
-// role with full data access, for a service account.
-var ErrServiceAccountRoleCeiling = fmt.Errorf("%w: a service account cannot be an owner or administrator or have full data access", ErrGrantForbidden)
+// role with full data access or a permission only a person holds, for a service
+// account.
+var ErrServiceAccountRoleCeiling = fmt.Errorf("%w: a service account cannot be an owner or administrator, have full data access or manage AI", ErrGrantForbidden)
 
 // SetServiceAccountReader wires the check that applies the service-account
 // role ceiling.
