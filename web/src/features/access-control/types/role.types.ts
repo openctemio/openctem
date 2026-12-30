@@ -50,6 +50,9 @@ export interface RoleTemplateStatus {
   current_version?: number
   update_available: boolean
   retired?: boolean
+  /** Whether a new role may start from it; replaced_by says what to use instead. */
+  offered?: boolean
+  replaced_by?: string
   diff: { added: string[]; removed: string[] }
 }
 
