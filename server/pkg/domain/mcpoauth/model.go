@@ -187,7 +187,7 @@ type Grant struct {
 
 // AsksFirst reports whether the application asks its person before a write
 // the organization would let it do at once. allowed are the grant's scopes
-// that the organization's policy allows now, not the stored ones: until the
+// that the organization's policy names now, not the stored ones: until the
 // person decides, only a grant that may still work for them (ScopeWork,
 // ScopeWrite) does not ask. The person's own answer wins.
 func (g *Grant) AsksFirst(allowed []Scope) bool {

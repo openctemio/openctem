@@ -29,6 +29,11 @@ func policyWithout(removed ...mcpoauthdom.Scope) tenantdom.MCPSettings {
 	return p
 }
 
+// containing lists the scopes that allow sc: itself and the wider ones.
+func containing(sc mcpoauthdom.Scope) []mcpoauthdom.Scope {
+	return slices.DeleteFunc(mcpoauthdom.AllScopes(), func(x mcpoauthdom.Scope) bool { return !mcpoauthdom.Contains(x, sc) })
+}
+
 func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
 	for name, c := range map[string]struct {
 		asked   string
@@ -98,14 +103,52 @@ func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
 			e.policies[e.tenant] = tenantdom.MCPSettings{}
 			check("put back, the person says ask", false)
 
-			// With its own scope removed too, the act is not possible at all.
-			e.policies[e.tenant] = policyWithout(c.removed, c.own)
+			// With its own scope and every wider one removed too, the act is not
+			// possible at all.
+			e.policies[e.tenant] = policyWithout(containing(c.own)...)
 			p, err := e.principal(tok.AccessToken)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if slices.Contains(p.Permissions, c.keeps) {
 				t.Errorf("own scope removed too: still holds %s", c.keeps)
+			}
+		})
+	}
+}
+
+// A scope taken off the list whose acts a wider listed scope still covers: the
+// connection may act, and only after asking, unless it holds a scope for working
+// without asking that the list names itself.
+func TestARemovedScopeUnderAWiderOneActsOnlyAfterAsking(t *testing.T) {
+	list := policyWithout(containing(mcpoauthdom.ScopeFindingsComment)...)
+	list.Scopes = append(list.Scopes, string(mcpoauthdom.ScopeWrite))
+	for asked, atOnce := range map[string]bool{
+		"mcp:findings.comment": false,
+		"mcp:work":             false,
+		"mcp:work mcp:write":   true,
+	} {
+		t.Run(asked, func(t *testing.T) {
+			e := newFullDataEnv(t)
+			owner := e.member(e.tenant, "owner")
+			tok, oerr := e.exchange(e.approve(owner, e.tenant, authorizeQuery(map[string]string{"scope": asked})), verifier, nil)
+			if oerr != nil {
+				t.Fatal(oerr)
+			}
+			e.policies[e.tenant] = list
+			p, err := e.principal(tok.AccessToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(p.Permissions, "findings:comment") {
+				t.Error("the wider listed scope does not let the connection comment")
+			}
+			if p.RunsAtOnce != atOnce {
+				t.Errorf("runs at once %v, want %v", p.RunsAtOnce, atOnce)
+			}
+			conns, err := e.svc.ListConnections(t.Context(), shared.MustIDFromString(e.tenant), &owner)
+			if err != nil || len(conns) != 1 || conns[0].AsksFirst == atOnce {
+				t.Errorf("the page says %+v %v", conns, err)
 			}
 		})
 	}

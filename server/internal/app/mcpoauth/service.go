@@ -1204,7 +1204,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		Held:        held,
 		FullData:    fullData,
 		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
-		RunsAtOnce:  !grant.AsksFirst(allowed),
+		RunsAtOnce:  !asksFirst(pol, grant),
 		Flow:        grant.Flow,
 	}, nil
 }

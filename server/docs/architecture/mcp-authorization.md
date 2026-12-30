@@ -315,6 +315,12 @@ look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its 
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
+A listed scope also allows the narrower ones inside it (`mcpoauth.Contains`, a fixed list): `mcp:read` contains every
+other reading scope, `mcp:work` contains `mcp:findings.comment` and `mcp:findings.propose`, and `mcp:write` contains
+those two, `mcp:work` and `mcp:pentest.draft`. `mcp:work.take` is inside none. A narrow scope never allows a wide one,
+and nothing is added to a connection: it has what its person agreed to. Working without asking needs `mcp:work` or
+`mcp:write` named in the list itself: a connection with `mcp:work` under a list with only `mcp:write` acts, and asks.
+
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
 than `refresh_days` or now outside the policy is revoked) and on every MCP

@@ -105,7 +105,7 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 			Scopes: g.Scopes, CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, LastUsedIP: g.LastUsedIP, ExpiresAt: g.ExpiresAt,
 			FullData:       g.FullData,
 			FindingDetails: err == nil && s.detailsAccess(pol, g.Client, tenantID, g.Flow, g.FindingDetails) == DetailsAllowed,
-			Flow:           g.Flow, AsksFirst: err != nil || g.AsksFirst(allowedScopes(pol, g.Scopes)),
+			Flow:           g.Flow, AsksFirst: err != nil || asksFirst(pol, &g),
 		})
 	}
 	return out, nil
@@ -204,7 +204,7 @@ func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID sh
 	// The entry says what the application did until now, so under the policy of
 	// now; with an unreadable policy its requests were refused: it asked.
 	pol, perr := s.policy(ctx, tenantID)
-	askedBefore := perr != nil || g.AsksFirst(allowedScopes(pol, g.Scopes))
+	askedBefore := perr != nil || asksFirst(pol, g)
 	msg := g.Client.Name + " no longer asks before each comment"
 	if ask {
 		msg = g.Client.Name + " asks before each comment"

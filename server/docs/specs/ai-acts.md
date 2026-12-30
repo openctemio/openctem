@@ -63,7 +63,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   that on for sensitive changes, which is not the default. Asking again needs none. It is audited and holds from the next call. What the
   organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.
 - **R11b.** Until the person decides, a connection that was allowed "Everyday work" (`mcp:work`) or "Work for you" (`mcp:write`) comments at once and an older one asks. A scope
-  counts only while the organization's policy allows it: once the policy removes it, a connection that had nothing else of the two
+  counts only while the organization's policy names it (a wider listed scope lets the connection act, and it asks): once the policy removes it, a connection that had nothing else of the two
   asks from its next request, and comments at once again when the scope is allowed again, without a new sign-in. The person's own
   choice (R11a) holds either way. An
   application that is connected again goes on asking if its last connection, or any that still works, was set to ask; it never keeps
@@ -130,7 +130,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 12. **A scope removed by the policy** (R11b): given a connection allowed to work at once that can also comment through another
    scope, when the organization removes the scope for work, then it asks, and the connections page says so; when the scope is
    allowed again, it runs at once; a person's own choice holds in both states.
-   (`TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking`)
+   (`TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking`, `TestARemovedScopeUnderAWiderOneActsOnlyAfterAsking`)
 
 ## Permissions and isolation
 

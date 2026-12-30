@@ -85,20 +85,33 @@ func (s *Service) blockedReason(p tenantdom.MCPSettings, c mcpoauth.Client, tena
 }
 
 // allowsScope reports whether the policy lets members grant sc: the listed
-// scopes, or every scope when none are listed (the organization narrows it by
-// listing the ones it allows). A write scope only lets an assistant ask: each
-// write still runs after the person confirms it in the web console, within
-// that person's own permissions.
+// scopes and the narrower ones inside them (mcpoauth.Contains), or every scope
+// when none are listed (the organization narrows it by listing the ones it
+// allows). It decides what may be used and never adds a scope to a connection.
+// A write scope only lets an assistant ask: each write still runs after the
+// person confirms it in the web console, within that person's own permissions.
 func allowsScope(p tenantdom.MCPSettings, sc mcpoauth.Scope) bool {
 	if len(p.Scopes) == 0 {
 		return true
 	}
-	for _, x := range p.Scopes {
-		if x == string(sc) {
-			return true
+	return slices.ContainsFunc(p.Scopes, func(x string) bool { return mcpoauth.Contains(mcpoauth.Scope(x), sc) })
+}
+
+// asksFirst reports whether the connection asks its person before a change that
+// could run at once. Only a scope the policy names itself lets it work without
+// asking: an organization that took mcp:work off its list and kept mcp:write
+// lets the connection act (allowsScope), and it asks.
+func asksFirst(p tenantdom.MCPSettings, g *mcpoauth.Grant) bool {
+	named := g.Scopes
+	if len(p.Scopes) > 0 {
+		named = make([]mcpoauth.Scope, 0, len(g.Scopes))
+		for _, sc := range g.Scopes {
+			if slices.Contains(p.Scopes, string(sc)) {
+				named = append(named, sc)
+			}
 		}
 	}
-	return false
+	return g.AsksFirst(named)
 }
 
 // allowedScopes filters scopes by the policy.
