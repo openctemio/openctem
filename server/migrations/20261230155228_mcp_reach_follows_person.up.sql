@@ -10,4 +10,5 @@ ALTER TABLE mcp_oauth_requests
 ALTER TABLE mcp_oauth_grants
     ADD COLUMN IF NOT EXISTS reach_follows_person BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS reach_wide_seen BOOLEAN NOT NULL DEFAULT FALSE;
+-- lock-ok(dml): only active AI connections with full data, a handful of rows per installation
 UPDATE mcp_oauth_grants SET reach_wide_seen = TRUE WHERE full_data AND revoked_at IS NULL;
