@@ -12,4 +12,7 @@
   changed.
 - A tool name that does not exist is answered as a tool result (`unknown_tool`)
   that names the nearest tool the person can use, not as a protocol error.
+- With no filter, `finding_stats` counts for a connected person what
+  `list_findings` lists: informational findings and compliance checks are not
+  in `open`; `left_out` and `say` give their number.
 - Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/mcp-authorization.md
