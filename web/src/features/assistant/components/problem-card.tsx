@@ -31,6 +31,16 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   ASSISTANT_LIMIT_REACHED: ['limit', 'You have reached your question limit', ''],
   ASSISTANT_BUDGET_USED: ['budget', 'The AI budget is used up', ''],
   budget: ['budget', 'The AI budget is used up', ''],
+  ASSISTANT_OWN_LIMIT_USED: [
+    'ownBudget',
+    'Your own AI limit is used up',
+    'This is the monthly limit of your organization. An administrator of your organization can change it.',
+  ],
+  own_budget: [
+    'ownBudget',
+    'Your own AI limit is used up',
+    'This is the monthly limit of your organization. An administrator of your organization can change it.',
+  ],
   ASSISTANT_BUSY: ['busy', 'Too many answers are being written', 'Ask again in a moment.'],
   ASSISTANT_ANSWER_RUNNING: [
     'running',
@@ -78,6 +88,7 @@ const AGAIN = new Set([
 const SETTINGS: Record<string, readonly [key: string, label: string, href: string]> = {
   limit: ['changeLimit', 'Change the limit', '/settings/ai?tab=assistant'],
   budget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
+  ownBudget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
   model: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   refused: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   noAccess: ['openAccess', 'Who can use AI', '/settings/ai/access'],
@@ -136,7 +147,7 @@ export function ProblemCard({
       : t('aiAccess.you.askAdmin', 'Ask an administrator of your organization for it.'))
   const when = reopens(t, {
     retryAt: problem.retryAt,
-    resetsAt: key === 'budget' ? resetsAt : undefined,
+    resetsAt: key === 'budget' || key === 'ownBudget' ? resetsAt : undefined,
   })
   const text = [
     whom,

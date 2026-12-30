@@ -31,6 +31,8 @@
   "assistant.card.offline.title": "The connection was lost",
   "assistant.card.other.hint": "Ask again.",
   "assistant.card.other.title": "Something went wrong",
+  "assistant.card.ownBudget.hint": "This is the monthly limit of your organization. An administrator of your organization can change it.",
+  "assistant.card.ownBudget.title": "Your own AI limit is used up",
   "assistant.card.permission.title": "You cannot open this",
   "assistant.card.provider.hint": "Ask again in a moment.",
   "assistant.card.provider.title": "The AI service did not answer",

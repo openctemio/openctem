@@ -94,6 +94,10 @@ type AISettingsResponse struct {
 	// each API process, AnswerSeconds how long an answer may take (0: not chosen).
 	CallsPerMinute int `json:"calls_per_minute"`
 	AnswerSeconds  int `json:"answer_seconds"`
+	// OwnMonthlyTokens is the monthly tokens at which the organization stops
+	// calls with its own key (0: none). The platform's limit does not apply to
+	// those calls.
+	OwnMonthlyTokens int64 `json:"own_monthly_tokens"`
 	// HeaderNames are the extra headers sent to an own address, by name only.
 	HeaderNames []string `json:"header_names"`
 	// CAPEM are certificate authorities (PEM) trusted for this connection only,
@@ -135,6 +139,9 @@ type UpdateAISettingsRequest struct {
 	CallsPerMinute *int `json:"calls_per_minute" validate:"omitempty,min=0,max=6000"`
 	// AnswerSeconds is how long an answer may take, 10 to 600; 0 takes the default.
 	AnswerSeconds *int `json:"answer_seconds" validate:"omitempty,min=0,max=600"`
+	// OwnMonthlyTokens is the organization's own monthly stopping point for
+	// calls with its own key; 0 takes it away.
+	OwnMonthlyTokens *int64 `json:"own_monthly_tokens" validate:"omitempty,min=0,max=1000000000000"`
 	// Headers are up to 10 extra headers for an own address, name and value, for
 	// a gateway with a key of its own. Write-only: omit to keep the stored ones;
 	// any other value replaces them all, {} removes them.
@@ -194,14 +201,14 @@ func toAISettingsResponse(v tenantai.View) AISettingsResponse {
 		Enabled:          v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
 		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
-		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
+		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, OwnMonthlyTokens: v.OwnMonthlyTokens, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
 		OwnProviderAllowed: v.OwnProviderAllowed, Providers: tenantai.Providers, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 	}
 }
 
 func (r UpdateAISettingsRequest) update() tenantai.Update {
 	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel,
-		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, Headers: r.Headers, CAPEM: r.CAPEM}
+		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, OwnMonthlyTokens: r.OwnMonthlyTokens, Headers: r.Headers, CAPEM: r.CAPEM}
 }
 
 func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {

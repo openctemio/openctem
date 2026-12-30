@@ -61,6 +61,7 @@ const (
 	codeAssistantOff      apierror.Code = "ASSISTANT_OFF"
 	codeAssistantNoModel  apierror.Code = "ASSISTANT_NO_MODEL"
 	codeAssistantBudget   apierror.Code = "ASSISTANT_BUDGET_USED"
+	codeAssistantOwnLimit apierror.Code = "ASSISTANT_OWN_LIMIT_USED"
 	codeAssistantRunning  apierror.Code = "ASSISTANT_ANSWER_RUNNING"
 	codeAssistantLimit    apierror.Code = "ASSISTANT_LIMIT_REACHED"
 	codeAssistantBusy     apierror.Code = "ASSISTANT_BUSY"
@@ -108,6 +109,9 @@ type AssistantStatusResponse struct {
 	CanConfigure bool `json:"can_configure"`
 	// ResetsAt is when the used up monthly AI budget starts again.
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
+	// OwnLimit: with reason budget, the stop reached is the one the
+	// organization set for its own AI key.
+	OwnLimit bool `json:"own_limit,omitempty"`
 }
 
 // AssistantStartRequest starts a conversation; its title comes from the
@@ -267,6 +271,8 @@ func (h *AssistantHandler) failAsk(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusConflict, codeAssistantNoModel, "No AI model is set up for your organization.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrNoAccess):
 		apierror.New(http.StatusForbidden, aiErrAccessRequired, "You are not on the list of people who can use AI in this organization.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrOwnBudget):
+		apierror.New(http.StatusConflict, codeAssistantOwnLimit, "The monthly stopping point your organization set for its own AI key is reached. An administrator of your organization can change it under Settings, AI, Limits.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrBudget):
 		apierror.New(http.StatusConflict, codeAssistantBudget, "Your organization's monthly AI budget is used up.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrStoreDown):
@@ -306,7 +312,7 @@ func (h *AssistantHandler) StatusOf(ctx context.Context, tenantID string) (Assis
 		return AssistantStatusResponse{}, err
 	}
 	can := middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))
-	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, CanConfigure: can}, nil
+	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, OwnLimit: st.OwnLimit, CanConfigure: can}, nil
 }
 
 // Answering reports whether questions can be answered at all (SetAnswers).

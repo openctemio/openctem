@@ -31,6 +31,8 @@
   "assistant.card.offline.title": "Mất kết nối",
   "assistant.card.other.hint": "Hãy hỏi lại.",
   "assistant.card.other.title": "Đã xảy ra lỗi",
+  "assistant.card.ownBudget.hint": "Đây là hạn mức hằng tháng do tổ chức đặt. Quản trị viên của tổ chức có thể đổi.",
+  "assistant.card.ownBudget.title": "Đã dùng hết hạn mức AI của tổ chức",
   "assistant.card.permission.title": "Bạn chưa có quyền xem phần này",
   "assistant.card.provider.hint": "Hãy hỏi lại sau giây lát.",
   "assistant.card.provider.title": "Dịch vụ AI không trả lời",

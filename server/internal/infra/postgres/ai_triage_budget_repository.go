@@ -113,6 +113,38 @@ func (r *AITriageBudgetRepository) IncrementUsed(
 	return newUsed, nil
 }
 
+// IncrementOwnUsed atomically adds delta to the count of the organization's own
+// key. It has the same rules as IncrementUsed.
+func (r *AITriageBudgetRepository) IncrementOwnUsed(
+	ctx context.Context,
+	tenantID shared.ID,
+	periodStart time.Time,
+	delta int64,
+) (int64, error) {
+	if delta < 0 {
+		return 0, fmt.Errorf("negative delta rejected: %d", delta)
+	}
+	const q = `
+		UPDATE ai_triage_budgets
+		SET own_tokens_used = own_tokens_used + $3,
+		    updated_at      = NOW()
+		WHERE tenant_id = $1
+		  AND period_start = $2
+		RETURNING own_tokens_used
+	`
+	var newUsed int64
+	err := r.db.QueryRowContext(ctx, q,
+		tenantID.String(), periodStart.UTC(), delta,
+	).Scan(&newUsed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("%w: month of %s", aitriage.ErrNoBudgetRow, periodStart.Format("2006-01-02"))
+	}
+	if err != nil {
+		return 0, fmt.Errorf("budget increment: %w", err)
+	}
+	return newUsed, nil
+}
+
 // UpdateLastWarnSent records the tokens_used value at which a warn
 // notification was last emitted. Used to prevent re-emission: the
 // service layer only fires a new warn when tokens_used has re-crossed
@@ -181,8 +213,11 @@ func (r *AITriageBudgetRepository) selectOne(
 			COALESCE(l.monthly_tokens, b.token_limit), l.tenant_id IS NOT NULL, b.tokens_used,
 			COALESCE(warn_threshold_pct, 0),
 			COALESCE(block_threshold_pct, 0),
-			last_warn_sent_used, last_block_sent_used
-		FROM ai_triage_budgets b LEFT JOIN ai_budget_limits l ON l.tenant_id = b.tenant_id
+			last_warn_sent_used, last_block_sent_used,
+			b.own_tokens_used, COALESCE(CASE WHEN s.source = 'own' THEN s.own_monthly_tokens ELSE 0 END, 0), COALESCE(s.source = 'own', false)
+		FROM ai_triage_budgets b
+		LEFT JOIN ai_budget_limits l ON l.tenant_id = b.tenant_id
+		LEFT JOIN tenant_ai_settings s ON s.tenant_id = b.tenant_id
 		WHERE b.tenant_id = $1 AND b.period_start = $2
 	`
 	row := &aitriage.BudgetRow{}
@@ -200,6 +235,9 @@ func (r *AITriageBudgetRepository) selectOne(
 		&row.BlockThresholdPct,
 		&row.LastWarnSentUsed,
 		&row.LastBlockSentUsed,
+		&row.OwnUsed,
+		&row.OwnLimit,
+		&row.OwnKey,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Should be impossible when called from GetOrCreate, but
