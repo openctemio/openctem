@@ -162,4 +162,4 @@ Texts in R2. No new page and no setting.
 | Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
 | R7 | `tests/unit` `TestSSOConnectionRefusal_SameAnswerAtTheStart`, `TestSSOConnectionRefusal_SameAnswerAtTheCallback`, `TestSSOProviderList_SaysTheSecretCannotBeRead`; `web/console` `sso-pending-approval.test.tsx`; `web/e2e` `67-organization-sign-in.spec.ts` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |
-| R8, R9 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_WaitingPersonSignsInAgain`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_SeatFreedBetweenTheDecisions`, `TestFederatedAdmission_DB` |
+| R8, R9 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_WaitingPersonSignsInAgain`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_SeatFreedBetweenTheDecisions`, `TestFederatedAdmission_DB`; `tests/unit` `TestSSOService_CompleteFederatedLogin_NoMembershipStoreRefuses` |

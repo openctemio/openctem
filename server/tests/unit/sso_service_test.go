@@ -2487,6 +2487,22 @@ func TestSSOService_CompleteFederatedLogin_NewUser(t *testing.T) {
 	}
 }
 
+// A service that has nothing to store an admission with refuses a new person:
+// no account, no session, no token.
+func TestSSOService_CompleteFederatedLogin_NoMembershipStoreRefuses(t *testing.T) {
+	users, sessions, tokens := newSSOmockUserRepo(), newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo()
+	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), users, sessions, tokens, newSSOmockEncryptor())
+	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+
+	res, err := svc.CompleteFederatedLogin(context.Background(), createTestTenant("acme"), "new@example.com", "New User", "member", true)
+	if err == nil || !strings.Contains(err.Error(), "admission store not configured") || res != nil {
+		t.Fatalf("got %+v, %v, want the missing store", res, err)
+	}
+	if users.createCalls != 0 || sessions.createCalls != 0 || tokens.createCalls != 0 {
+		t.Fatalf("%d accounts, %d sessions, %d tokens stored, want none", users.createCalls, sessions.createCalls, tokens.createCalls)
+	}
+}
+
 func TestSSOService_CompleteFederatedLogin_TakeoverGuardBlocksPasswordUser(t *testing.T) {
 	userRepo := newSSOmockUserRepo()
 	// Seed a password-backed local account.
