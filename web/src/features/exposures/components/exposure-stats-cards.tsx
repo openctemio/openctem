@@ -45,7 +45,7 @@ export function ExposureSeverityBreakdown({
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div
                     className={cn('h-full rounded-full transition-all', SEVERITY_DOT_COLORS[key])}
-                    style={{ width: `${formatPercent(percentage)}` }}
+                    style={{ width: `${percentage}%` }}
                   />
                 </div>
               </div>

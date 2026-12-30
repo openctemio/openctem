@@ -39,12 +39,22 @@ const files = (dir: string): string[] =>
   })
 
 /** Widths and positions are drawing, not text. */
-const DRAWING = /\b(width|height|left|right|top|bottom|insetInlineStart|inset|offset|transform)\b/
+const DRAWING = /(?:\b(?:width|height|left|right|top|bottom|insetInlineStart|inset|offset|transform)\b/
 const BY_HAND = /(Math\.(round|floor)\(|toFixed\()[^`\n]*\)[^`\n]*\}%/
 const BARE = /[\w)]\}%(?=<|\)|`|\s*$)/
 
 export function handWritten(source: string): string[] {
   return source.split('\n').filter((l) => !DRAWING.test(l) && (BY_HAND.test(l) || BARE.test(l)))
+}
+
+/** A size, a stroke or a meter's value; "<1%" is none of them. */
+const SIZED =
+  /(?:\b(?:width|height|left|right|top|bottom|inset\w*|flexBasis|transform|stroke[A-Z]\w*|aria-value(?:now|min|max))|--[\w-]+)['"]?\s*[:=]/i
+const TEXT_FN = /\bformat(Percent|Rate|EpssScore)\(/
+
+/** Lines that draw with the text of a share: "<1%" and "7,5%" are no sizes. */
+export function drawnFromText(source: string): string[] {
+  return source.split('\n').filter((l) => SIZED.test(l) && TEXT_FN.test(l))
 }
 
 describe('shares are written by one function', () => {
@@ -62,6 +72,18 @@ describe('shares are written by one function', () => {
       if (ALLOWED[name]) return []
       return handWritten(readFileSync(path, 'utf8')).map((l) => `${name}: ${l.trim()}`)
     })
+    expect(found).toEqual([])
+  })
+
+  it('draws bars from the number, never from its text', () => {
+    expect(drawnFromText('style={{ width: `${formatPercent(p)}` }}')).toHaveLength(1)
+    expect(drawnFromText('aria-valuenow={formatRate(r)}')).toHaveLength(1)
+    expect(drawnFromText("'--share': formatPercent(p),")).toHaveLength(1)
+    expect(drawnFromText('style={{ width: `${p}%` }}')).toHaveLength(0)
+    expect(drawnFromText('<b>{formatPercent(p)}</b>')).toHaveLength(0)
+    const found = files(SRC).flatMap((path) =>
+      drawnFromText(readFileSync(path, 'utf8')).map((l) => `${relative(SRC, path)}: ${l.trim()}`)
+    )
     expect(found).toEqual([])
   })
 })
