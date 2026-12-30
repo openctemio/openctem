@@ -11,14 +11,25 @@ package ownersso
 import (
 	"context"
 	"errors"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 var errNotBuilt = errors.New("organization sign-in: not built")
+
+var (
+	// ErrOwnerOnly refuses a write by anyone but an owner.
+	ErrOwnerOnly = errors.New("only an owner of the organization can do this")
+	// ErrSetByPlatform refuses a write while the platform does not let
+	// owners set sign-in up, or while that cannot be read.
+	ErrSetByPlatform = errors.New("single sign-on is set by the platform administrator")
+)
 
 // Actor is the person who asks, taken from the session, never from the
 // request.
@@ -29,8 +40,64 @@ type Actor struct {
 	Owner     bool
 }
 
-// Deps are what the service needs.
-type Deps struct{}
+// Store reads and removes the organization's connections.
+type Store interface {
+	Connections(ctx context.Context, tenantID shared.ID) (identityprovider.OwnConnections, error)
+	EndsSession(ctx context.Context, tenantID, connectionID shared.ID, sessionID string) (bool, error)
+	Check(ctx context.Context, d identityprovider.Disconnection) error
+	Disconnect(ctx context.Context, d identityprovider.Disconnection) (identityprovider.Disconnected, error)
+}
+
+// Proofs is the typed proof of the person (*authapp.AuthService).
+type Proofs interface {
+	StepUpMethodFor(ctx context.Context, userID string) (authapp.StepUpMethod, error)
+	StepUp(ctx context.Context, actx auditapp.AuditContext, userID, sessionID string, proof authapp.StepUpProof) (time.Time, error)
+}
+
+// SetupSwitch is the platform switch that lets owners set sign-in up.
+type SetupSwitch interface {
+	RequireOwnerSetup(ctx context.Context) error
+}
+
+// Locks reads the platform's sign-in lock of an organization; nil: not locked.
+type Locks interface {
+	Get(ctx context.Context, tenantID shared.ID) (*ssolock.Lock, error)
+}
+
+// Sessions stops the access tokens of revoked sessions.
+type Sessions interface {
+	SessionsRevoked(ctx context.Context, ids []string)
+}
+
+// Sockets closes an organization's live connections.
+type Sockets interface {
+	RevokeOrganization(ctx context.Context, tenantID string)
+}
+
+// Owners tells the owners what changed.
+type Owners interface {
+	ConnectionChanged(ctx context.Context, c authapp.ConnectionChange)
+}
+
+// OrganizationLog is the organization's audit log.
+type OrganizationLog interface {
+	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
+}
+
+// Deps are what the service needs. Sessions, Sockets, Owners,
+// OrganizationLog and SocialSignIns may be nil.
+type Deps struct {
+	Store           Store
+	Usage           identityprovider.UsageReader
+	Proofs          Proofs
+	Setup           SetupSwitch
+	Locks           Locks
+	Sessions        Sessions
+	Sockets         Sockets
+	Owners          Owners
+	OrganizationLog OrganizationLog
+	SocialSignIns   func() (google, microsoft, github bool)
+}
 
 // Service reads and disconnects an organization's sign-in connections.
 type Service struct {
