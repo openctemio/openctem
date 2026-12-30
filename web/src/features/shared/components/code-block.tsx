@@ -85,11 +85,7 @@ export function CodeBlock({
       )}
       {...props}
     >
-      {command && typeof children === 'string' ? (
-        <BreakCommand>{children}</BreakCommand>
-      ) : (
-        children
-      )}
+      {command && typeof children === 'string' ? <BreakCommand>{children}</BreakCommand> : children}
     </pre>
   )
 }

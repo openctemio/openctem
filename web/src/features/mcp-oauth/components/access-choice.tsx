@@ -39,8 +39,7 @@ export function AccessChoice({ levels, value, onChange, verified }: AccessChoice
     if (scopes.includes(MCP_WRITE_SCOPE)) return t('mcp.access.all', 'Do whatever you may do')
     if (scopes.includes(MCP_FINDINGS_WORK_SCOPE))
       return t('mcp.access.findings', 'Work on findings for you')
-    if (scopes.includes(MCP_WORK_SCOPE))
-      return t('mcp.access.propose', 'Read, comment and propose')
+    if (scopes.includes(MCP_WORK_SCOPE)) return t('mcp.access.propose', 'Read, comment and propose')
     return t('mcp.access.asked', 'All it asks for')
   }
   return (
@@ -53,7 +52,10 @@ export function AccessChoice({ levels, value, onChange, verified }: AccessChoice
       />
       {!verified && (
         <p className="text-cap text-muted-foreground">
-          {t('mcp.access.unverified', 'Nobody vouches for this application, so it starts at Read only.')}
+          {t(
+            'mcp.access.unverified',
+            'Nobody vouches for this application, so it starts at Read only.'
+          )}
         </p>
       )}
     </div>

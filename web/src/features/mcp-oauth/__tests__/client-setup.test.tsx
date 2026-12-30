@@ -146,7 +146,9 @@ describe('the others ask for the same where their settings can name it', () => {
         },
       },
     })
-    expect(JSON.parse(buildSnippets(URL_HERE, 'octc_1').geminiJson).mcpServers.openctem.oauth).toEqual(
+    expect(
+      JSON.parse(buildSnippets(URL_HERE, 'octc_1').geminiJson).mcpServers.openctem.oauth
+    ).toEqual(
       expect.objectContaining({
         clientId: 'octc_1',
         scopes: ['mcp:read', 'mcp:write'],
@@ -177,12 +179,11 @@ describe('an application that was connected before', () => {
     show(['Claude Code'])
     expect(screen.getByText(TITLE)).toBeVisible()
     const [remove, connect] = ['claude mcp remove', 'claude mcp add-json'].map(
-      (c) => screen.getAllByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(c))[0]
+      (c) =>
+        screen.getAllByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(c))[0]
     )
     expect(remove).toHaveTextContent('claude mcp logout openctem')
-    expect(
-      remove.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
+    expect(remove.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('says nothing to a person without one, nor for another application', async () => {

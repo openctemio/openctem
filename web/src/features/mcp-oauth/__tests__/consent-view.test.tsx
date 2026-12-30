@@ -119,7 +119,11 @@ describe('ConsentView', () => {
         String(input).endsWith('/approve')
           ? new Response(JSON.stringify({ redirect_to: 'http://127.0.0.1:33418/callback?code=c' }))
           : new Response(
-              JSON.stringify({ ...consent, scopes: [scope('mcp:read'), scope('mcp:write')], ...more })
+              JSON.stringify({
+                ...consent,
+                scopes: [scope('mcp:read'), scope('mcp:write')],
+                ...more,
+              })
             )
       )
     const sent = () => {
@@ -163,9 +167,7 @@ describe('ConsentView', () => {
         access_level: 'propose',
       })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(
-        await screen.findByRole('radio', { name: 'Read, comment and propose' })
-      ).toBeChecked()
+      expect(await screen.findByRole('radio', { name: 'Read, comment and propose' })).toBeChecked()
       expect(screen.getByText('(not allowed by your organization)')).toBeInTheDocument()
     })
 
