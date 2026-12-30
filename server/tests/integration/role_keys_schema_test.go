@@ -50,6 +50,9 @@ func TestRoleKeys_EveryDatabaseObjectIsKnown(t *testing.T) {
 				found = append(found, name)
 			}
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return found
 	}
 	if got := find(""); !slices.Equal(got, roleKeyObjects) {
