@@ -57,14 +57,27 @@ var fixedIDs = map[string]string{
 // byParam names a seeded resource by the parameter's own name, for
 // collections that have no list route of their own.
 var byParam = map[string]string{
-	"findingId": "finding.scoped", "finding_id": "finding.scoped", "assetId": "asset.scoped", "asset_id": "asset.scoped",
+	"evidence_id": "evidence.web", "triageId": "triage.scoped", "findingId": "finding.scoped", "finding_id": "finding.scoped", "assetId": "asset.scoped", "asset_id": "asset.scoped",
 	"groupId": "group.victim", "group_id": "group.victim", "roleId": "role.victim", "role_id": "role.victim",
 	"userId": "user.victim", "user_id": "user.victim", "sensorId": "sensor.victim", "sensor_id": "sensor.victim",
 	"member_id": "member.victim",
 }
 
+// byRoute names the resource of a route that needs one of a particular kind,
+// where the collection's usual resource would answer 404.
+var byRoute = map[string]string{
+	"/api/v1/findings/{id}/ai-triage/{triageId}":                "finding.scoped",
+	"/api/v1/assets/{id}/repository":                            "asset.repository",
+	"/api/v1/assets/{id}/risk-requests/pending":                 "asset.risk",
+	"/api/v1/assets/{id}/web-evidence":                          "asset.web",
+	"/api/v1/assets/{id}/web-evidence/{evidence_id}/screenshot": "asset.web",
+}
+
 // paramValue is the tenant's value for one parameter of a route.
 func (ten *tenant) paramValue(path, name string) string {
+	if k, ok := byRoute[path]; ok && name == "id" {
+		return ten.get(k)
+	}
 	if v := ten.coll[templateUpTo(path, name)]; v != "" {
 		return v
 	}

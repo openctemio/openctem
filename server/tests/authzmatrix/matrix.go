@@ -243,9 +243,14 @@ func (m *matrixRun) cell(t testing.TB, r route, p *principal, variant, reqPath s
 	// them.
 	cred := withIP(p.cred, nextIP())
 	resp, err := m.w.c.do(cred, r.Method, reqPath, body)
-	// API keys have a per-key budget: wait as told and retry.
-	for i := 0; i < 8 && err == nil && resp.Status == 429 && p.Kind == kindAPIKey; i++ {
+	// API keys have a per-key budget, and starting scans and other heavy work
+	// a budget per organization: wait as told and retry. The budgets are a
+	// minute long at most; a longer wait is left as it is.
+	for i := 0; i < 30 && err == nil && resp.Status == 429; i++ {
 		wait, _ := strconv.Atoi(resp.RetryAfter)
+		if wait > 60 {
+			break
+		}
 		time.Sleep(time.Duration(min(max(wait, 1), 5)) * time.Second)
 		resp, err = m.w.c.do(cred, r.Method, reqPath, body)
 	}
