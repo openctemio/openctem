@@ -124,3 +124,30 @@ was not measured says so and has no link.
 `framedOverdue(overdue)`; the bar uses `--viz-prio-0` and `--viz-prio-1`.
 
 **Held by** `src/components/dashboard-kit/__tests__/story-viz.test.tsx`.
+
+## Organization chooser
+
+The organization a connection will work in, chosen where it is made: the
+consent page and the terminal code page.
+
+| Light                                                                                 | Dark                                                                                |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ![Organization chooser, light](../images/visual-style/organization-chooser-light.png) | ![Organization chooser, dark](../images/visual-style/organization-chooser-dark.png) |
+
+**Use it** when the next action belongs to one organization and the person is in
+several. It stands above the fields it applies to; with one organization there
+is no chooser. Search appears above six, and on a phone the list is a bottom
+sheet. An organization that will not open says why in its place, with one
+action.
+
+**Do not use it** to move around the console (that is the switcher in the
+sidebar) or to filter a list.
+
+**Component and tokens**: `OrganizationChooser` in
+`src/features/tenant/components/organization-chooser.tsx` and
+`OrganizationRefused` in
+`src/features/mcp-oauth/components/organization-refused.tsx`, with
+`useOrganizationChoice` from
+`src/features/mcp-oauth/lib/use-organization-choice.ts`.
+
+**Held by** `src/features/mcp-oauth/components/__tests__/device-organization.test.tsx`.
