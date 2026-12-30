@@ -54,6 +54,8 @@ func candidateCapabilities(rules outputRules) []string {
 }
 
 // boundCapability is the capability the platform binds the report to.
+// claimed is the producer's claim, or the capability the command serves when
+// the platform named it (Binding.StepCapability).
 func boundCapability(rules outputRules, claimed, tool string) string {
 	cands := candidateCapabilities(rules)
 	if claimed != "" && slices.Contains(cands, claimed) {

@@ -1,7 +1,7 @@
 // Package skillpack is the skills built into the server
-// (server/docs/specs/agent-skills.md). files/ is their only source, under a
-// license of its own (files/LICENSE); after a change run
-// scripts/skills_manifest.py.
+// (server/docs/specs/agent-skills.md). files/ is a copy of one commit of
+// their own repository (pack.lock.json), under a license of its own
+// (files/LICENSE). Never change it here: scripts/skills_manifest.py replaces it.
 //
 // The text is the same for every organization and holds no data of one.
 package skillpack
@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,8 +45,11 @@ type Skill struct {
 	Version string `json:"version"`
 	// Summary is the first sentence of the description.
 	Summary string `json:"description"`
-	// Guide is the skill to read without installing it: the instructions
-	// with the files they point to below them.
+	// Files are the files the instructions point to, for Pack.File.
+	Files []string `json:"files"`
+	// Guide is the skill to read without installing it: the instructions, and
+	// how to get the files they point to. Many are needed for some work only,
+	// so they are not part of it.
 	Guide Text `json:"-"`
 }
 
@@ -91,34 +95,45 @@ func load(src fs.FS) (*Pack, error) {
 		return nil, fmt.Errorf("manifest.json lists no skill")
 	}
 	for i := range p.Skills {
-		guide, err := p.guide(p.Skills[i].Name)
+		s := &p.Skills[i]
+		dir := "skills/" + s.Name + "/"
+		s.Files = []string{}
+		for _, f := range p.names {
+			if ref, ok := strings.CutPrefix(f, dir); ok && ref != skillFile {
+				s.Files = append(s.Files, ref)
+			}
+		}
+		guide, err := p.guide(*s)
 		if err != nil {
 			return nil, err
 		}
-		p.Skills[i].Guide = Text{guide}
+		s.Guide = Text{guide}
 	}
 	return p, nil
 }
 
-// guide is SKILL.md without its header, then each file it points to.
-func (p *Pack) guide(name string) (string, error) {
-	dir := "skills/" + name + "/"
-	rest, ok := strings.CutPrefix(string(p.files[dir+skillFile]), "---\n")
+// guide is SKILL.md without its header, then how to get its files.
+func (p *Pack) guide(s Skill) (string, error) {
+	rest, ok := strings.CutPrefix(string(p.files["skills/"+s.Name+"/"+skillFile]), "---\n")
 	_, body, end := strings.Cut(rest, "\n---\n")
 	if !ok || !end {
-		return "", fmt.Errorf("%s%s has no header", dir, skillFile)
+		return "", fmt.Errorf("%s: %s has no header", s.Name, skillFile)
 	}
-	var b strings.Builder
-	b.WriteString(strings.TrimSpace(body))
-	for _, f := range p.names {
-		ref, ok := strings.CutPrefix(f, dir)
-		if !ok || ref == skillFile {
-			continue
-		}
-		b.WriteString("\n\n---\n\nThe file " + ref + ":\n\n" + strings.TrimSpace(string(p.files[f])))
+	guide := strings.TrimSpace(body) + "\n"
+	if len(s.Files) > 0 {
+		guide += fmt.Sprintf("\n---\n\nWithout the folder of this skill, read a file it names with the tool get_guide, only when the text "+
+			"above sends you there: {\"name\": %q, \"file\": %q}. The files: %s.\n", s.Name, s.Files[0], strings.Join(s.Files, ", "))
 	}
-	b.WriteString("\n")
-	return b.String(), nil
+	return guide, nil
+}
+
+// File is one of the files of a skill.
+func (p *Pack) File(skill, file string) (Text, bool) {
+	s, ok := p.Find(skill)
+	if !ok || !slices.Contains(s.Files, file) {
+		return Text{}, false
+	}
+	return Text{string(p.files["skills/"+skill+"/"+file])}, true
 }
 
 // Find returns the skill of that name.

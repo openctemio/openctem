@@ -87,14 +87,21 @@ var templateFlows = map[string]struct{ must, mustNot []string }{
 			"POST /api/v1/findings/{id}/duplicates", "POST /api/v1/findings/{id}/comments", "POST /api/v1/findings/{id}/evidence",
 			"POST /api/v1/findings/{id}/retests", "POST /api/v1/findings/actions/verify", "POST /api/v1/findings/{id}/approvals",
 			"POST /api/v1/findings/{id}/create-ticket", "POST /api/v1/exposures/{id}/resolve",
+			"POST /api/v1/remediation/tasks", "POST /api/v1/iocs", "POST /api/v1/credentials/import",
+			"POST /api/v1/attacker-profiles", "PUT /api/v1/findings/{id}/bounty-report",
 		},
-		mustNot: []string{"POST /api/v1/approvals/{id}/approve", "POST /api/v1/exposures/{id}/accept", "POST /api/v1/findings/actions/fix-applied"},
+		mustNot: []string{
+			"POST /api/v1/approvals/{id}/approve", "POST /api/v1/exposures/{id}/accept", "POST /api/v1/findings/actions/fix-applied",
+			"POST /api/v1/scans", "POST /api/v1/scans/{id}/trigger", "POST /api/v1/findings/export",
+		},
 	},
 	"vulnerability-manager": {
 		must: []string{
 			"POST /api/v1/assignment-rules", "POST /api/v1/remediation/campaigns", "POST /api/v1/remediation/tasks",
 			"POST /api/v1/scans", "POST /api/v1/scans/{id}/trigger", "POST /api/v1/findings/bulk/assign",
 			"POST /api/v1/findings/export", "POST /api/v1/reports/schedules",
+			// The assignment rules are a tab of the teams page, which lists teams.
+			"GET /api/v1/groups", "POST /api/v1/ctem-cycles",
 		},
 		mustNot: []string{"POST /api/v1/approvals/{id}/approve", "POST /api/v1/suppressions/{id}/approve"},
 	},
@@ -122,6 +129,7 @@ var templateFlows = map[string]struct{ must, mustNot []string }{
 		must: []string{
 			"POST /api/v1/scans", "POST /api/v1/scans/{id}/trigger", "PATCH /api/v1/findings/{id}/status", "POST /api/v1/findings/actions/verify",
 			"POST /api/v1/scope/check", "POST /api/v1/findings/{id}/ai-triage",
+			"POST /api/v1/remediation/tasks", "POST /api/v1/findings/bulk/status",
 		},
 		mustNot: []string{"POST /api/v1/approvals/{id}/approve"},
 	},
@@ -134,8 +142,10 @@ var templateFlows = map[string]struct{ must, mustNot []string }{
 			"POST /api/v1/pentest/campaigns", "POST /api/v1/pentest/campaigns/{id}/findings", "POST /api/v1/pentest/findings/{findingId}/retests",
 			"POST /api/v1/pentest/campaigns/{id}/reports", "POST /api/v1/simulations/{id}/run", "PATCH /api/v1/control-tests/{id}/result",
 			"POST /api/v1/scans/quick", "POST /api/v1/findings/actions/verify",
+			// The methodology work of the retired validation lead.
+			"POST /api/v1/pentest/checklist-templates", "POST /api/v1/attacker-profiles",
 		},
-		mustNot: []string{"POST /api/v1/scope/targets", "POST /api/v1/approvals/{id}/approve", "POST /api/v1/pentest/checklist-templates"},
+		mustNot: []string{"POST /api/v1/scope/targets", "POST /api/v1/scope/targets/{id}/approve", "POST /api/v1/approvals/{id}/approve"},
 	},
 	"validation-lead": {
 		must: []string{
@@ -213,5 +223,29 @@ func TestRoleTemplates_PersonaFlows(t *testing.T) {
 				t.Errorf("%s can %s", id, key)
 			}
 		}
+	}
+}
+
+// The personas and team patterns recommend only what can be chosen today.
+func TestPersonasRecommendOfferedTemplates(t *testing.T) {
+	retired := 0
+	for _, r := range Roles() {
+		if r.Kind != "template" || r.Offered {
+			continue
+		}
+		retired++
+		for _, p := range Personas {
+			if slices.Contains(p.Roles, r.ID) {
+				t.Errorf("persona %s recommends %s, which is no longer offered", p.ID, r.ID)
+			}
+		}
+		for _, tp := range TeamPatterns {
+			if slices.Contains(tp.Roles, r.ID) {
+				t.Errorf("team %s recommends %s, which is no longer offered", tp.ID, r.ID)
+			}
+		}
+	}
+	if retired == 0 {
+		t.Error("the reference does not say which templates are no longer offered")
 	}
 }

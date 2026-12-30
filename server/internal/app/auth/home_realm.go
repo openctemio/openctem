@@ -70,18 +70,29 @@ func (s *AuthService) assuranceAt(ctx context.Context, sess *sessiondom.Session,
 	if !sess.FederatedFor(home.String()) {
 		return false, false
 	}
+	return s.homeAssurance(ctx, host, home, m.HomeDomain(), sess.MFAEvidence())
+}
+
+// homeAssurance is assuranceAt for a sign-in at the home organization's
+// provider: whether host accepts it as its own (the trust between them, and
+// the home still owning the address's domain) and whether a second factor is
+// established for it. evidence: the provider proved one.
+func (s *AuthService) homeAssurance(ctx context.Context, host, home shared.ID, homeDomain string, evidence bool) (federated, mfa bool) {
+	if s.homeTrusts == nil || s.homeOwners == nil {
+		return false, false
+	}
 	trust, err := s.homeTrusts.GetPair(ctx, host, home)
 	if err != nil || !trust.IsActive() || !trust.Settings.AcceptHomeSSO {
 		return false, false
 	}
-	owner, ok, err := s.homeOwners.OwnerOfDomain(ctx, m.HomeDomain())
+	owner, ok, err := s.homeOwners.OwnerOfDomain(ctx, homeDomain)
 	if err != nil || !ok || owner != home {
 		return false, false
 	}
-	if trust.Settings.RequireMFAEvidence && !sess.MFAEvidence() {
+	if trust.Settings.RequireMFAEvidence && !evidence {
 		return false, false
 	}
-	return true, sess.MFAEvidence() || trust.HomeAttestsMFA
+	return true, evidence || trust.HomeAttestsMFA
 }
 
 // authMethodAt is the auth_method a token for tenantID carries: sso when the

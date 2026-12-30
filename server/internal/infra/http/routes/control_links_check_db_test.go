@@ -118,7 +118,9 @@ func TestControlLinksCheck_OtherOrganizationIsNotFound_DB(t *testing.T) {
 func TestControlLinksCheck_ReadErrorRefuses_DB(t *testing.T) {
 	h := newDSHarness(t)
 	db, failing := openFailingDB(t)
-	registerCompensatingControlRoutes(h.router, handler.NewCompensatingControlHandler(db, logger.NewNop()).WithDataScope(h.enforcer),
+	controls := handler.NewCompensatingControlHandler(db, logger.NewNop()).WithDataScope(h.enforcer)
+	controls.SetFindings(postgres.NewRemediationTaskRepository(&postgres.DB{DB: h.db}))
+	registerCompensatingControlRoutes(h.router, controls,
 		Middleware(h.dsAuth), nil, passthrough)
 
 	for _, c := range []struct {
@@ -165,7 +167,9 @@ func TestControlLinksCheck_ReadErrorRefuses_DB(t *testing.T) {
 func TestControlLinksCheck_LinkingReadError_DB(t *testing.T) {
 	h := newDSHarness(t)
 	db, failing := openFailingDB(t)
-	registerCompensatingControlRoutes(h.router, handler.NewCompensatingControlHandler(db, logger.NewNop()).WithDataScope(h.enforcer),
+	controls := handler.NewCompensatingControlHandler(db, logger.NewNop()).WithDataScope(h.enforcer)
+	controls.SetFindings(postgres.NewRemediationTaskRepository(&postgres.DB{DB: h.db}))
+	registerCompensatingControlRoutes(h.router, controls,
 		Middleware(h.dsAuth), nil, passthrough)
 	id := h.seedControl(h.tenant, shared.ID{}, shared.ID{})
 	base := "/api/v1/compensating-controls/" + id.String()

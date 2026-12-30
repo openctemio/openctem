@@ -41,9 +41,9 @@ const HELD_BY_FALLBACK: Record<string, string> = {
   'common.access.heldBy.owner-admin-member-viewer':
     'Owners, administrators, members and viewers have it.',
   'common.access.heldBy.owner-admin-member-fix_lead':
-    'Owners, administrators, members and fix leads have it.',
+    'Owners, administrators, members and remediation leads have it.',
   'common.access.heldBy.owner-admin-member-fix_lead-fixer':
-    'Owners, administrators, members, fix leads and fixers have it.',
+    'Owners, administrators, members, remediation leads and remediators have it.',
   'common.access.heldBy.all': 'Every built-in role has it.',
   'common.access.heldBy.none': 'No built-in role has it; a custom role can grant it.',
 }

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -216,22 +217,66 @@ func (s *Service) UpdateSource(ctx context.Context, a Actor, id shared.ID, name,
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
-// GetSource reads a source with its documents.
-func (s *Service) GetSource(ctx context.Context, tenantID, id shared.ID) (*kdom.Source, []*kdom.Document, error) {
-	src, err := s.repo.GetSource(ctx, tenantID, id)
+// GetSource reads a source with its documents. Without Manage it is not found
+// unless it is approved and open to the person, and only documents in use are named.
+func (s *Service) GetSource(ctx context.Context, v Viewer, id shared.ID) (*kdom.Source, []*kdom.Document, error) {
+	if err := v.valid(); err != nil {
+		return nil, nil, err
+	}
+	src, err := s.repo.GetSource(ctx, v.TenantID, id)
 	if err != nil {
 		return nil, nil, err
 	}
-	docs, err := s.repo.ListDocuments(ctx, tenantID, id)
+	if !v.Manage {
+		f, err := s.folders(ctx, v.Actor)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !f.readable(v.Actor, id) {
+			return nil, nil, kdom.ErrSourceNotFound
+		}
+	}
+	docs, err := s.repo.ListDocuments(ctx, v.TenantID, id)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !v.Manage {
+		docs = slices.DeleteFunc(docs, func(d *kdom.Document) bool { return d.Status != kdom.DocumentApproved })
+		src = src.ForReaders(docs)
 	}
 	return src, docs, nil
 }
 
-// ListSources lists the organization's sources.
-func (s *Service) ListSources(ctx context.Context, tenantID shared.ID) ([]*kdom.Source, error) {
-	return s.repo.ListSources(ctx, tenantID)
+// ListSources lists the organization's sources; without Manage, those approved and
+// open to the person, with nothing said about texts not in use.
+func (s *Service) ListSources(ctx context.Context, v Viewer) ([]*kdom.Source, error) {
+	if err := v.valid(); err != nil {
+		return nil, err
+	}
+	if v.Manage {
+		return s.repo.ListSources(ctx, v.TenantID)
+	}
+	f, err := s.folders(ctx, v.Actor)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := s.repo.ListFileVersions(ctx, v.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	inUse := map[shared.ID][]*kdom.Document{}
+	for _, d := range docs {
+		if d.Status == kdom.DocumentApproved {
+			inUse[d.SourceID] = append(inUse[d.SourceID], d)
+		}
+	}
+	out := make([]*kdom.Source, 0, len(f.list))
+	for _, src := range f.list {
+		if f.readable(v.Actor, src.ID) {
+			out = append(out, src.ForReaders(inUse[src.ID]))
+		}
+	}
+	return out, nil
 }
 
 // AddDocumentInput is a document version. Replaces names any version of an

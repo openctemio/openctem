@@ -17,9 +17,9 @@ function useTurnText() {
   const { t } = useTranslation()
   return (turn: FindingTurn): string =>
     ({
-      check: t('findings.turn.check', "Reviewer's turn"),
-      fix: t('findings.turn.fix', "Fixer's turn"),
-      approver: t('findings.turn.approver', "Approver's turn"),
+      check: t('findings.turn.check', 'Waiting for review'),
+      fix: t('findings.turn.fix', 'Waiting for a fix'),
+      approver: t('findings.turn.approver', 'Waiting for approval'),
       platform: t('findings.turn.platform', 'Being retested'),
     })[turn]
 }
@@ -52,7 +52,7 @@ export function FindingTurnPerson({ turn, fixer, className }: FindingTurnPersonP
   const label = name
     ? t('findings.turn.personFix', '{name}, fix', { name })
     : nobody
-      ? t('findings.turn.noFixer', 'No fixer yet')
+      ? t('findings.turn.noFixer', 'No assignee yet')
       : text(turn)
   const Icon = nobody
     ? UserPlus

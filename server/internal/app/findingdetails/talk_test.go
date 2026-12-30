@@ -118,7 +118,7 @@ func TestRead_TalkByKind(t *testing.T) {
 		steps: vulnerability.NewestSteps{Total: 1, Steps: []vulnerability.ActivityStep{{Type: vulnerability.ActivityCreated}}}}
 	for source, want := range map[vulnerability.FindingSource][2]string{
 		vulnerability.FindingSourceSAST:      {"", ""},
-		vulnerability.FindingSourceSecret:    {"secret_finding", ""},
+		vulnerability.FindingSourceSecret:    {"secret_not_located", ""},
 		vulnerability.FindingSourcePentest:   {"not_shared", "not_shared"},
 		vulnerability.FindingSourceRedTeam:   {"not_shared", "not_shared"},
 		vulnerability.FindingSourceBugBounty: {"not_shared", "not_shared"},

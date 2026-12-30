@@ -1,6 +1,10 @@
 # What neither wide scope of an AI application carries (TestEveryPermissionIsInOrOut).
 # "never": no scope at all. "own scope": only the scope made for it.
+never ai_access:manage
+never ai_connections:manage
 never ai_knowledge:manage
+never ai_settings:limit
+never ai_settings:read
 never ai_triage:trigger
 own scope ai_work:take
 never assets:groups:write

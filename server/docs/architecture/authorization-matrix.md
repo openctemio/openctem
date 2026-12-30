@@ -113,6 +113,14 @@ membership routes write; a trigger copies it into `user_roles`.
   `PUT` replaces the user's custom roles and leaves their team role alone; an
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
+- **A service account may take two of them.** It has no team role: its
+  membership label gives nothing. `POST` and `DELETE /api/v1/users/{id}/roles`
+  therefore accept `viewer` and `fixer` (`role.IsServiceAccountRoleID`, an
+  allow-list) for a service account of the caller's own organization, read from
+  the database in the transaction that writes the role. The giver holds every
+  right of the role, as for a custom role. Every other system role, a person, an
+  AI agent's account and an unknown id get the same 400; `PUT` and bulk
+  assignment refuse system roles for everybody.
 - **A role held through a team counts the same.** Who may approve or verify, which
   approval rule matches a requester and who gets the threat digest are read from
   `v_user_role_grants` (direct and through an active team), for active members
@@ -349,12 +357,13 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET /api/v1/mcp-access/my-reach` | any member; how many assets a connection of theirs would read and whether their own role may allow all organization data; no other person and no organization total |
 | `GET /api/v1/mcp-access/status` | any member; which ways to connect work (at all, API keys, a typed code, DPoP required), on or off, nothing else of the policy; also the public address, whether it is plainly internal, whether signing in works there, and the SHA-256 of the installation's own certificate authorities, all public already |
 | `GET /api/v1/mcp-access/skills` | any member; the skills for AI applications built into the server, the same for every organization |
-| `GET`/`PUT /api/v1/mcp-access/settings` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
-| `GET /api/v1/mcp-access/requests` | `settings:read` (the organization's waiting requests; requester name, no e-mail or IP) |
+| `GET`/`PUT /api/v1/mcp-access/settings` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
+| `DELETE /api/v1/mcp-access/settings/finding-details` | `ai_settings:limit`: takes the details back; audited |
+| `GET /api/v1/mcp-access/requests` | owner or administrator (the organization's waiting requests; requester name, no e-mail or IP) |
 | `POST /api/v1/mcp-access/requests/{id}/approve` | owner or administrator **and** `settings:write` + a recent sign-in (loosens the policy); another organization's request is 404; audited |
 | `POST /api/v1/mcp-access/requests/{id}/deny` | owner or administrator **and** `settings:write` (tightens nothing, no step-up); 404 across organizations; audited |
-| `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
-| `GET`/`DELETE /api/v1/mcp-access/connections` | owner or administrator (`RequireAdmin`) |
+| `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
+| `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404; `last_used_ip` of others only for an owner or administrator |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
 | `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
 | `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
@@ -404,7 +413,12 @@ and SBOM import write it.
 | `POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject` (leave one member out) | `findings:approve`, every member in the caller's data scope, never the group's requester; audited `finding_approval.batch_member_rejected` |
 | `GET /api/v1/organization/settings/finding-approvals` | `findings:read` |
 | `PATCH /api/v1/organization/settings/finding-approvals` | owner or administrator **and** `settings:write` **and** step-up; a lower `fp_approval` or `accept_approval` level takes effect after 24 hours, raising at once; lowering a level or `second_look_percent`, relaxing the policy and changing `backup_contact_email` are **owner only** (403 for an administrator); audited `finding_approval.settings_changed` (high; critical with metadata `loosened` when a lowering is scheduled), approvers told (owners and administrators included; title "Finding approvals lowered") |
-| `GET`/`PUT /api/v1/organization/settings/ai/auto-triage` | owner or administrator **and** `settings:read` / `settings:write`; the organization comes from the token, never the body. Turning automatic AI triage on, or adding a severity while on, needs a recent sign-in (service-level, `403 STEP_UP_REQUIRED`), is audited high and every owner and administrator is told; turning it off, fewer severities and the delay need no step-up |
+| `GET /api/v1/organization/settings/ai/auto-triage`, `…/queue` | `ai_settings:read` or `ai_settings:limit` |
+| `GET /api/v1/organization/settings/ai/use-cases`, `…/autonomy`, `…/assistant` | `settings:read`, `ai_settings:read` or `ai_settings:limit` |
+| `PUT /api/v1/organization/settings/ai/auto-triage`, `…/use-cases/{use_case}`, `…/autonomy`, `…/assistant`, `…/queue` | `ai_settings:limit`. Whoever is no owner or administrator only tightens: anything else is `403 AI_LOOSENING_ADMIN`, nothing is stored, and the refusal is audited once a minute with a count. One function decides (`ailimit.OnlyTightens`); what it does not know is a loosening. A loosening by an owner or administrator needs a recent sign-in as before, is audited and the owners and administrators are told; pausing never asks for one. A setting changed since it was read is 409 |
+| `DELETE /api/v1/organization/settings/ai/masking/real-data`, `…/real-data/secrets`, `…/evidence` | `ai_settings:limit`: takes back what was allowed |
+| `GET /api/v1/organization/settings/ai`, `…/masking` | `ai_settings:read`; never the key of the provider |
+| `PUT /api/v1/organization/settings/ai`, `POST …/test`, `PUT …/masking`, `POST …/masking/*` | owner or administrator **and** `settings:write` + a recent sign-in (the preview without) |
 | `PUT /api/v1/organization/settings/scan-governance/mode`, `PUT …/rules` | mode: owner; rules: owner or administrator; both step-up and a reason. Lowering the mode or loosening an enforcing rule is audited critical and every owner and administrator is told |
 | `POST /api/v1/findings/{id}/verify` | `findings:verify` |
 
@@ -887,7 +901,7 @@ the billing page in the UI.
 > gate policy, the person who started the run, the reason and author of a
 > break-glass and what was posted at the code host; findings in the reasons
 > need `findings:read` (`handler/ci_run_narrow.go`). No built-in role carries
-> it (they have `scans:ci:read`); the Security analyst and Remediation owner
+> it (they have `scans:ci:read`); the Security analyst, Security lead and Remediation owner
 > templates do. Whoever holds `scans:ci:read` may give it (`permission.Covers`).
 
 #### Rule sources and the secret store (`/api/v1/content-sources`, `/api/v1/secret-store`)
@@ -1069,8 +1083,8 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/organization/invitations/{invitation_id}/email` | Team admin+ (`members:invite`); another organization's invitation answers like an unknown one (404) |
 | `POST /api/v1/tenants/{tenant}/users` | Team admin+ (creates an account + one-time set-password link; RFC-025) |
 | `POST /api/v1/tenants/{tenant}/users/{userId}/setup-link` | Team admin+ (only an unused account that belongs to this organization only). The link takes the account over before its first sign-in, so an **owner or admin target needs an owner**, and the caller must be able to grant every role the target holds (403 otherwise). The platform console never uses this route: it issues a new organization's owner link under the first-owner rule (emailed only, see Organizations). |
-| `PATCH /api/v1/tenants/{tenant}/settings/security` | **Team owner only** + **step-up** (refuses an IP allowlist that excludes the caller's IP) |
-| `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end) |
+| `PATCH /api/v1/tenants/{tenant}/settings/security` | **Team owner only** + **step-up** (refuses an IP allowlist that excludes the caller's IP, and a stricter two-factor rule that would refuse the caller's own session: 409 `TWO_FACTOR_SET_UP_YOURS_FIRST`) |
+| `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end, and the people it touches). Who has to act is listed by `GET /api/v1/tenants/{tenant}/members?two_factor=to_do`, **owners and administrators only** (403 otherwise; `docs/specs/stricter-two-factor-rule.md`) |
 | `GET /api/v1/organization/limits` | owner or admin (`RequireAdmin`) + `settings:read`; the organization comes from the credential (the limits that apply, usage, unavailable features; no operator notes; `docs/architecture/limits.md`) |
 | `GET /api/v1/organization/join-requests` | owner or admin (`RequireAdmin`) + `team:members:read` (the organization's own requests; RFC-104) |
 | `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer or member only; another organization's request is 404 |
@@ -2742,7 +2756,9 @@ viewer (1) ┴─ Can only view resources
    is bumped on any grant/revoke — every `RoleService` role-set change and the
    member-role update (`PATCH /tenants/{t}/members/{id}`). On every token-tenant
    request `EnrichPermissions` resolves the effective permission set from
-   Redis/DB, and:
+   Redis/DB (key `user_perms:{tenant}:{user}:v{version}:{catalog}`, five minutes;
+   the catalog is a digest of the permissions and built-in roles of the build, so
+   a set from before an upgrade that changes them is never read), and:
    - `HasPermission` then answers **only from that fresh set**; the token's
      embedded array is never consulted again on that request, so a revoked
      permission stops working on the next request, **reads included**;
@@ -3021,15 +3037,15 @@ deliberately.
   intentional (staged rollout), not a dead control. Tenant isolation is enforced by
   convention (`WHERE tenant_id = $n`) today; do not assume RLS backstops it.
 
-## Fixer and Fix lead
+## Remediator and Remediation lead
 
 Two built-in team roles for the people who fix findings, so nobody needs a
 custom role to start. An administrator gives them like any team role (the
-member's role, an invitation, a directory group mapping), and Fixer may be the
+member's role, an invitation, a directory group mapping), and Remediator may be the
 role SSO or a verified domain gives newcomers. Nobody holds them until then:
 existing members, invitations and defaults do not change.
 
-| | Fixer (`fixer`) | Fix lead (`fix_lead`) |
+| | Remediator (`fixer`) | Remediation lead (`fix_lead`) |
 |---|---|---|
 | Reads, in their data scope | findings, assets, components, vulnerabilities, remediation tasks, SLA | same |
 | Does | comments, starts and claims their own fix (`findings:fix_apply`), asks for a decision (`findings:request`) | same, plus assigns findings (`findings:assign`) and plans tasks (`findings:remediation:write`) |
@@ -3075,15 +3091,23 @@ gate reads the role a person holds, never the permission check they pass.
 - Work in the background asks before each run: `aitriage.RequesterRights.UsesAI`,
   `Holds` for a large check. It is held, not dropped.
 - The roles stand in no role list and are refused by every route that changes roles.
-  Adding a person to a group that holds one, or switching such a group on, needs an
-  owner or administrator with a recent sign-in, like the list itself.
+  Adding or inviting a person to a group that holds one, or switching such a group
+  on, asks what the list asks, with a recent sign-in. Whoever may not hears whom to
+  ask (`403 AI_ACCESS_NOT_ALLOWED`); nobody is added without AI in silence.
+- Somebody with `ai_access:manage` who is no owner or administrator gives at most the
+  level they have (`403 AI_ACCESS_LEVEL_TOO_HIGH`), and changes neither their own entry
+  nor that of an owner or administrator. They give AI to no group from the company
+  directory, no group they are in and none with an owner or administrator in it. One
+  entry that is not theirs refuses the whole change; the reasons are named only to a
+  caller with `team:members:read` and `team:groups:read`. Checked in the transaction
+  that writes (`aiAccessMayChange`). They always may take away, within these limits.
 - The role gives no right on data. Both are asked: the list, and what the person may
   open and do.
 
 | Route | Who |
 |---|---|
-| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | owner or administrator, `settings:read` and `members:read` |
-| `PATCH /organization/settings/ai/access` | owner or administrator, `settings:write` and `members:read`, step-up |
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | `ai_access:manage` |
+| `PATCH /organization/settings/ai/access` | `ai_access:manage`, step-up |
 | `GET /me/ai-access` | every member, about themselves |
 
 ## Role templates
@@ -3097,27 +3121,38 @@ a role from one is an ordinary `POST /api/v1/roles` with `template_id`: the
 grant ceiling, the admin-only refusal and the audit apply, so a template never
 lets anyone build a role above their own grants.
 
-| Template | For | Full data |
-|---|---|---|
-| `program-lead` | CISO, CTEM program manager: cycles, priority rules, SLAs, approvals (risk, exposures, suppressions, scope, scan runs), organization dashboards | yes |
-| `security-analyst` | triage, assignment, verification; requests risk acceptance | no |
-| `vulnerability-manager` | backlog routing, assignment rules, campaigns, scan schedules, reports, organization-wide saved views | no |
-| `remediation-owner` | asset owners, IT, developers: comments, remediation, fix applied; client of pentest campaigns | no |
-| `remediation-lead` | engineering managers, security champions: a remediation owner who also plans the team's remediation tasks and assigns within the team | no |
-| `appsec-engineer` | code and dependency scanning, application findings, the CI gate | no |
-| `ci-integrator` | platform engineers keeping pipelines connected: CI runs, gate results and code host connections, read only | no |
-| `scan-operator` | scans and scan workflows on approved scope | no |
-| `sensor-operator` | sensor health, zones and commands; pairing and keys stay with administrators | no |
-| `validation-engineer` | pentest campaigns, simulations, control tests, targeted scans, retests | no |
-| `validation-lead` | a validation engineer who also maintains methodology checklists and attacker profiles; never changes or approves scope | no |
-| `detection-engineer` | detection and SOC engineers: reads validation results, records compensating controls and their tests | no |
-| `external-tester` | a vendor tester: only the campaigns they are a member of | no |
-| `researcher` (v2) | bug-bounty researchers: programs, scans and findings of their programs (RFC-065); no sensor access since v2 (migration `002905` removes `sensors:read` from existing copies) | no |
-| `bounty-triager` | triages researcher reports; never approves or changes program scope | no |
-| `threat-intel-analyst` | attacker profiles, threat intel, external exposures | no |
-| `risk-approver` | GRC: approves risk acceptance, exposure dispositions and suppressions, compliance | no |
-| `auditor` | read-only evidence, the audit log and exports | yes |
-| `executive` | dashboards, cycle outcomes and reports; less than viewer | no |
+| Template | Name | For | Full data |
+|---|---|---|---|
+| `security-analyst` | Security analyst | triage, assignment, remediation tasks, verification, threat intelligence, leaked credentials; asks for risk acceptance; does not scan | no |
+| `vulnerability-manager` | Security lead | everything the analyst does, and assignment rules, scans, cycles, exports, reports, organization-wide saved views | no |
+| `risk-approver` | Risk approver | approves risk acceptance, exposure dispositions and suppressions, compliance | no |
+| `external-tester` | External tester | a tester from another company: only the campaigns they are a member of | no |
+| `appsec-engineer` | Application security engineer | code and dependency scanning, application findings, the CI gate | no |
+| `validation-engineer` | Tester | pentest campaigns, simulations, control tests, targeted scans, retests, methodology checklists and attacker profiles; never changes or approves scope | no |
+| `researcher` | Bug hunter | bug-bounty programs, scans and findings of their programs (RFC-065); no sensor access since v2 (migration `002905` removes `sensors:read` from existing copies) | no |
+| `executive` | Executive | dashboards, cycle outcomes and reports; less than viewer | no |
+| `program-lead` | Program owner | cycles, priority rules, SLAs, approvals (risk, exposures, suppressions, scope, scan runs), organization dashboards | yes |
+| `auditor` | Auditor | read-only evidence, the audit log and exports | yes |
+| `scan-operator` | Scan operator | scans and scan workflows on approved scope; offered as an addition to another template | no |
+
+Each template has a `group`: `first` (the first four), `more`, `addon`
+(`scan-operator`) or `retired`. A **retired** template is not offered
+(`offered: false`) and says what to use instead (`replaced_by`, a template id or
+the slug of a built-in role):
+
+| Retired | Use instead |
+|---|---|
+| `bounty-triager`, `threat-intel-analyst`, `detection-engineer` | `security-analyst` |
+| `validation-lead` | `validation-engineer` |
+| `ci-integrator`, `sensor-operator` | built-in `viewer` |
+| `remediation-owner` | built-in `fixer` |
+| `remediation-lead` | built-in `fix_lead` |
+
+Roles and teams made from a retired template keep it and its permissions, and a
+team that carries one can still save its access. Starting something new from one
+answers 400 `ROLE_TEMPLATE_NOT_OFFERED`. "Already carries" is what is stored when
+the request arrives. A template id is never removed from the catalog and never
+given another meaning. Spec: [role-templates](../specs/role-templates.md).
 
 **Versions.** Each template has a version. A role created from a template
 records the template id, the version and the template's permissions at that
@@ -3156,8 +3191,9 @@ Unit tests (`templates_test.go`) keep the templates honest:
 - the CI gate policy and break-glass stay with `appsec-engineer`;
 - `researcher` comments but never re-scores or approves;
 - `scans:execute` never comes without `scans:write` (or `assets:write`), since a run needs both;
-- `remediation-lead` holds everything `remediation-owner` does and never severity, verify, approve or triage;
-  `validation-lead` holds everything `validation-engineer` does; `detection-engineer` runs no attack or scan.
+- a replacement holds everything the retired template held, except what the test lists, and
+  `vulnerability-manager` everything `security-analyst` holds;
+- `security-analyst` never holds `scans:write` or `scans:execute`.
 
 Two tests in `internal/authzdoc` (`templates_test.go`) read the route gates
 from the router source: every permission a template grants opens at least one
@@ -3187,6 +3223,10 @@ from a custom role to deny that one action.
 | `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
 | `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
+| `ai_settings:read` | reads of the AI settings, limits, queue, masking and rules for applications | new, owner and administrator |
+| `ai_settings:limit` | the five AI limits, tightening only; taking back real data, secrets, evidence and finding details | new, owner and administrator |
+| `ai_access:manage` | the list of who can use AI, within the limits under "Who can use AI". Privileged: only the owner binds a role with it to a team | new, owner and administrator |
+| `ai_connections:manage` | see, end and narrow everybody's AI connections. This one and the three above are for a person in a session: never an API key, an AI application, an AI agent or a service account (`permission.PersonOnly`) | new, owner and administrator |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

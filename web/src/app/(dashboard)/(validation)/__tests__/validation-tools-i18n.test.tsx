@@ -73,6 +73,7 @@ vi.mock('@/features/pentest/api/use-pentest-api', () => ({
   }),
 }))
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulation: () => ({ data: undefined, isValidating: false }),
   useSimulationRuns: () => ({
     data: undefined,
     error: undefined,

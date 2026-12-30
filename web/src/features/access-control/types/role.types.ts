@@ -50,6 +50,9 @@ export interface RoleTemplateStatus {
   current_version?: number
   update_available: boolean
   retired?: boolean
+  /** Whether a new role may start from it; replaced_by says what to use instead. */
+  offered?: boolean
+  replaced_by?: string
   diff: { added: string[]; removed: string[] }
 }
 
@@ -202,13 +205,13 @@ export const RoleTypeConfig: Record<
     bgColor: 'bg-blue-500/10',
   },
   fix_lead: {
-    label: 'Fix lead',
+    label: 'Remediation lead',
     description: 'Fixes, assigns and plans work',
     color: 'text-muted-foreground',
     bgColor: 'bg-muted',
   },
   fixer: {
-    label: 'Fixer',
+    label: 'Remediator',
     description: 'Fixes assigned findings',
     color: 'text-muted-foreground',
     bgColor: 'bg-muted',

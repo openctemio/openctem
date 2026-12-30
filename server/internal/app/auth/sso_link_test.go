@@ -169,7 +169,7 @@ func newSSOLinkFixture(t *testing.T) *ssoLinkFixture {
 	f.svc = NewSSOService(linkIPRepo{cbIPRepo{ip: ip}}, tenants, f.users, f.sessions, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	f.svc.httpClient = f.idp.srv.Client()
 	f.svc.oidcVerifier = newOIDCVerifier(f.idp.srv.Client(), logger.NewNop())
-	f.svc.SetTenantMemberRepo(f.members)
+	f.svc.SetTenantMemberRepo(stepMembers{f.members, f.svc})
 	f.svc.SetIdentityRepo(f.idents)
 	f.svc.SetDomainVerifier(&fakeDomainVerifier{verified: map[string]bool{"corp.com": true}})
 	f.svc.SetLinkProofVerifier(f.proof)
@@ -226,7 +226,7 @@ func (f *ssoLinkFixture) linkedKeys() []useridentity.Key { return f.idents.keysO
 // organization's SSO. After an explicit, proved link it can.
 func TestSSOLink_PasswordAccountLinksThenSignsInThroughSSO(t *testing.T) {
 	f := newSSOLinkFixture(t)
-	if _, err := f.login(); !errors.Is(err, ErrAccountLinkRequiresVerification) {
+	if _, err := f.login(); !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("before the link the sign-in must ask for the link, got %v", err)
 	}
 

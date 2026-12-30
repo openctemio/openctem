@@ -50,11 +50,12 @@ export function OptionCards<V extends string>({
           key={o.key}
           htmlFor={`${id}-${o.key}`}
           className={cn(
-            'flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-body transition-colors',
+            'flex min-h-11 cursor-pointer gap-2 rounded-lg border px-3 py-2 text-body transition-colors',
+            o.hint ? 'items-start' : 'items-center',
             value === o.key ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
           )}
         >
-          <RadioGroupItem id={`${id}-${o.key}`} value={o.key} className="mt-0.5" />
+          <RadioGroupItem id={`${id}-${o.key}`} value={o.key} className={cn(o.hint && 'mt-0.5')} />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{o.label}</span>

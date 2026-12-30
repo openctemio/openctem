@@ -375,6 +375,36 @@ func TestBulkDismiss_SkipsAndIsolation_DB(t *testing.T) {
 	if strings.Contains(string(raw), "secret") {
 		t.Fatal("the preview names a finding the caller cannot see")
 	}
+	// So does a finding of a campaign they are not in, on an asset they see.
+	campaign, ofCampaign := uuid.NewString(), h.newFinding(org, "low")
+	h.exec(`INSERT INTO pentest_campaigns (id, tenant_id, name, tlp) VALUES ($1, $2, 'campaign', 'amber')`, campaign, org)
+	h.exec(`UPDATE findings SET title = 'secret campaign title', source = 'pentest', pentest_campaign_id = $2, asset_id = $3 WHERE id = $1`, ofCampaign, campaign, inAsset)
+	beside := h.newFinding(org, "low")
+	h.exec(`UPDATE findings SET asset_id = $2 WHERE id = $1`, beside, inAsset)
+	for _, step := range []string{"/preview", ""} {
+		p = h.call(member, step, dismissBody([]string{beside, ofCampaign, missing, foreign}, nil), http.StatusOK)
+		named := map[string]string{}
+		for _, it := range p.SkipList {
+			id := it.ID
+			it.ID = ""
+			line, _ := json.Marshal(it)
+			named[id] = string(line)
+		}
+		if raw, _ = json.Marshal(p); p.Counts.Decided != 1 || skipReasons(p)[ofCampaign] != finding.BulkSkipNotFound || strings.Contains(string(raw), "secret") {
+			t.Fatalf("a campaign they are not in, %q: %s", step, raw)
+		}
+		if named[ofCampaign] != named[missing] || named[ofCampaign] != named[foreign] {
+			t.Errorf("%q tells a finding of a campaign from none: %v", step, named)
+		}
+	}
+	for who, u := range map[string]policyUser{"an administrator": admin, "a member of the campaign": member} {
+		if who != "an administrator" {
+			h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, org, campaign, u.id)
+		}
+		if p = h.call(u, "/preview", dismissBody([]string{in, ofCampaign}, nil), http.StatusOK); skipReasons(p)[ofCampaign] != finding.BulkSkipCannotMove {
+			t.Errorf("%s: %+v", who, p.BulkDismissResult)
+		}
+	}
 	res := h.call(member, "", dismissBody([]string{in, out}, nil), http.StatusOK)
 	if len(res.Decided) != 1 || res.Decided[0] != in || findingStatusOf(h.findingApprovalHarness, out) != "confirmed" {
 		t.Fatalf("out-of-scope apply: %+v", res.BulkDismissResult)

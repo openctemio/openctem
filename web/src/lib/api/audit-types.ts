@@ -349,6 +349,7 @@ export interface AuditLog {
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
+  'ai_settings.loosening_refused': 'Loosening AI settings refused',
   'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'mcp_settings.details_on': 'AI applications may read details of findings',
   'mcp_settings.details_off': 'AI applications no longer read details of findings',
@@ -456,6 +457,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'sso.owner_setup_changed': 'Owners setting up sign-in changed',
   'integration.disconnected': 'Integration disconnected, history kept',
+  'platform.setting_changed': 'Setting changed by a platform administrator',
 }
 
 /**
