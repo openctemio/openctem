@@ -138,43 +138,147 @@ func (h *SAMLHandler) landingURL(r *http.Request, key string) string {
 // isTrueParam reads a boolean query parameter ("true" or "1").
 func isTrueParam(v string) bool { return v == "true" || v == "1" }
 
-// Login handles GET /api/v1/auth/saml/{connection}/login — SP-initiated
-// login. {connection} is the connection id, or the frozen legacy key of a
-// configuration older than connection ids (deprecated, logged).
-func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
+// The cookies of the page before an address an organization entered. The API
+// serves SAML over HTTPS only, so both carry the __Host- prefix: no other host
+// of the domain can set them.
+const (
+	// samlLeavingCookie: the page was shown for the sign-in under way.
+	samlLeavingCookie = "__Host-saml_leaving"
+	// leftCookie: the addresses this browser signed in through. The web reads
+	// and sets the same cookie for the other providers.
+	leftCookie = "__Host-sso_left"
+)
+
+// maxShortName is more than any organization's short name.
+const maxShortName = 100
+
+// samlLoginResponse answers POST /auth/saml/{connection}/login: the page to
+// show first, or where the browser goes.
+type samlLoginResponse struct {
+	Leave *auth.LeavingPage `json:"leave,omitempty"`
+	URL   string            `json:"url,omitempty"`
+}
+
+// samlLoginRequest is its body.
+type samlLoginRequest struct {
+	Confirmed bool `json:"confirmed"`
+}
+
+// beginLogin starts the sign-in and sets its cookies, or returns the page to
+// show first and sets none.
+func (h *SAMLHandler) beginLogin(w http.ResponseWriter, r *http.Request, confirmed bool) (samlLoginResponse, error) {
 	key := chi.URLParam(r, "connection")
 	forceAuthn := isTrueParam(r.URL.Query().Get("reauth"))
 	base, ok := h.baseURL()
 	if !ok {
-		h.redirectWithError(w, r, errSAMLPublicURLUnset)
-		return
+		return samlLoginResponse{}, errSAMLPublicURLUnset
 	}
-	redirectURL, requestID, err := h.svc.Login(r.Context(), key, base, forceAuthn)
+	in := auth.LeavingInput{Confirmed: confirmed, ShortName: r.URL.Query().Get("org")}
+	if c, err := r.Cookie(leftCookie); err == nil {
+		in.Left = c.Value
+	}
+	login, err := h.svc.Login(r.Context(), key, base, forceAuthn, in)
+	if err != nil {
+		return samlLoginResponse{}, err
+	}
+	if login.Leave != nil {
+		return samlLoginResponse{Leave: login.Leave}, nil
+	}
+	// The target is the tenant-configured IdP SSO URL (never a request
+	// value), so a relative-path allowlist does not apply; still refuse
+	// anything that is not an absolute http(s) URL with a host.
+	if !isSafeIdPRedirect(login.RedirectURL) {
+		return samlLoginResponse{}, errors.New("idp sso url is not an absolute http(s) URL")
+	}
+	tracking := samlRequestCookieValue(login.RequestID, forceAuthn)
+	if fromInvitation(r) {
+		tracking += samlInvitationSuffix
+	}
+	setSAMLAttemptCookie(w, samlRequestCookieName(key), tracking, 300)
+	// Also when empty: an earlier attempt's value must not outlive it.
+	if login.Leaving != "" {
+		setSAMLAttemptCookie(w, samlLeavingCookie, login.Leaving, int(auth.LeavingAttemptTTL.Seconds()))
+	} else if _, err := r.Cookie(samlLeavingCookie); err == nil {
+		setSAMLAttemptCookie(w, samlLeavingCookie, "", -1)
+	}
+	return samlLoginResponse{URL: login.RedirectURL}, nil
+}
+
+// fromInvitation reports whether the sign-in was started from an invitation.
+func fromInvitation(r *http.Request) bool { return r.URL.Query().Get("return") == "invitation" }
+
+// setSAMLAttemptCookie sets a cookie the identity provider's answer needs.
+// SameSite=None: that answer is a cross-site POST.
+func setSAMLAttemptCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // see above: SameSite=None is the SAML POST binding's need
+		Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteNoneMode,
+	})
+}
+
+// Login handles GET /api/v1/auth/saml/{connection}/login — SP-initiated
+// login. {connection} is the connection id, or the frozen legacy key of a
+// configuration older than connection ids (deprecated, logged).
+//
+// When the organization entered the address itself, the browser goes to the
+// web's /leave page instead. Nothing in this address skips that page: a link
+// could carry it.
+func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
+	res, err := h.beginLogin(w, r, false)
 	if err != nil {
 		h.redirectWithError(w, r, err)
 		return
 	}
-	tracking := samlRequestCookieValue(requestID, forceAuthn)
-	if r.URL.Query().Get("return") == "invitation" {
-		tracking += samlInvitationSuffix
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     samlRequestCookieName(key),
-		Value:    tracking,
-		Path:     "/",
-		MaxAge:   300,
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteNoneMode,
-	})
-	// The target is the tenant-configured IdP SSO URL (never a request
-	// value), so a relative-path allowlist does not apply; still refuse
-	// anything that is not an absolute http(s) URL with a host.
-	if !isSafeIdPRedirect(redirectURL) {
-		h.redirectWithError(w, r, errors.New("idp sso url is not an absolute http(s) URL"))
+	if res.Leave == nil {
+		http.Redirect(w, r, res.URL, http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, redirectURL, http.StatusFound)
+	dest := strings.TrimSuffix(h.frontendURL, "/") + "/leave?connection=" + url.QueryEscape(chi.URLParam(r, "connection"))
+	if isTrueParam(r.URL.Query().Get("reauth")) {
+		dest += "&reauth=1"
+	}
+	if fromInvitation(r) {
+		dest += "&return=invitation"
+	}
+	// What the person typed; the page shows it only when the API gives it back.
+	if org := r.URL.Query().Get("org"); org != "" && len(org) <= maxShortName {
+		dest += "&org=" + url.QueryEscape(org)
+	}
+	http.Redirect(w, r, dest, http.StatusFound)
+}
+
+// StartLogin handles POST /api/v1/auth/saml/{connection}/login, which the
+// web's /leave page calls: it answers what the page shows, and after Continue
+// (confirmed) starts the sign-in. The route refuses requests from other sites.
+// @Summary Start a SAML sign-in from the page before it
+// @Description Public, same origin only. Answers leave (the host, and the organization as this browser may see it) when the organization entered the address and the person has not confirmed it, or url, the identity provider's address, and sets the sign-in's cookies.
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param connection path string true "SAML connection address key"
+// @Param reauth query string false "1 asks the identity provider to authenticate again"
+// @Param return query string false "invitation returns to the invitation page"
+// @Param org query string false "The organization's short name as typed; shown back only when it is this connection's"
+// @Param body body samlLoginRequest true "Whether the person pressed Continue"
+// @Success 200 {object} samlLoginResponse
+// @Failure 400 {object} apierror.Error
+// @Router /auth/saml/{connection}/login [post]
+func (h *SAMLHandler) StartLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	limitBody(w, r)
+	var req samlLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	res, err := h.beginLogin(w, r, req.Confirmed)
+	if err != nil {
+		// One answer: nothing says whether the connection exists.
+		h.logger.Warn("saml login could not start", "error", err)
+		apierror.New(http.StatusBadRequest, codeSAMLFailed, "Single sign-on could not be started.").WriteJSON(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // isSafeIdPRedirect reports whether u is an absolute http or https URL with a
@@ -206,6 +310,11 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		Name: samlRequestCookieName(key), Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteNoneMode,
 	})
+	leaving := ""
+	if c, err := r.Cookie(samlLeavingCookie); err == nil {
+		leaving = c.Value
+		setSAMLAttemptCookie(w, samlLeavingCookie, "", -1)
+	}
 
 	base, ok := h.baseURL()
 	if !ok {
@@ -240,6 +349,13 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	SetRefreshTokenCookie(w, result.RefreshToken, time.Now().Add(h.refreshLifetime()), h.cookieCfg)
 	SetAccessTokenCookie(w, result.AccessToken, time.Now().Add(time.Duration(result.ExpiresIn)*time.Second), h.cookieCfg)
 	SetTenantCookie(w, result.TenantID, result.TenantSlug, "", h.cookieCfg)
+
+	if left := h.svc.LeftAfter(r.Context(), key, leaving); left != "" {
+		http.SetCookie(w, &http.Cookie{
+			Name: leftCookie, Value: left, Path: "/", MaxAge: int(auth.LeftTTL.Seconds()),
+			HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+		})
+	}
 
 	http.Redirect(w, r, h.landingURL(r, key), http.StatusFound)
 }

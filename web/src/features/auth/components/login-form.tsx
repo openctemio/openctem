@@ -55,6 +55,7 @@ import {
   endCurrentSessionAction,
 } from '../actions/local-auth-actions'
 import { PendingDeletionDialog } from './pending-deletion-dialog'
+import { LeavingNotice } from './leaving-notice'
 import { MfaStep } from './mfa-step'
 import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth-actions'
 
@@ -67,6 +68,7 @@ import { useTypedEarly } from '../hooks/use-typed-early'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
 import {
+  type SSOLeavingPage,
   type SSOLoginProviderType,
   type SSOProviderInfo,
   type SSOProviderType,
@@ -142,6 +144,11 @@ export function LoginForm({
   // Set when the password was right but a second factor is needed.
   const [mfaPurpose, setMfaPurpose] = useState<MfaPurpose | null>(null)
   const [mfaOrgs, setMfaOrgs] = useState<string[] | undefined>(undefined)
+  // The page before a sign-in page the organization entered itself.
+  const [leaving, setLeaving] = useState<{
+    provider: SSOProviderType
+    page: SSOLeavingPage
+  } | null>(null)
   // An owner of an organization scheduled for deletion is offered to cancel
   // before the sign-in goes on.
   const [pendingDeletion, setPendingDeletion] = useState<{
@@ -430,16 +437,22 @@ export function LoginForm({
   /**
    * Handle SSO login (Entra ID, Okta, Google Workspace)
    */
-  async function handleSSOLogin(provider: SSOProviderType) {
+  async function handleSSOLogin(provider: SSOProviderType, confirmed = false) {
     if (!ssoOrg) return
     startAttempt()
     setLoadingSSOProvider(provider)
     try {
-      const res = await initiateSSOLogin(provider, ssoOrg, safeRedirectTo, reauth)
+      const res = await initiateSSOLogin(provider, ssoOrg, safeRedirectTo, reauth, confirmed)
+      if (res.ok && 'leave' in res) {
+        setLoadingSSOProvider(null)
+        setLeaving({ provider, page: res.leave })
+        return
+      }
       if (!res.ok || !isHttpsUrl(res.url)) throw new Error('start_failed')
       window.location.assign(res.url)
     } catch (error) {
       setLoadingSSOProvider(null)
+      setLeaving(null)
       console.error(`SSO login error (${provider}):`, error)
       setFailure(
         t('auth.login.providerFailed', 'Could not sign in with {provider}. Try again.', {
@@ -461,7 +474,12 @@ export function LoginForm({
     // confirmed ends here, before leaving.
     if (reauth) await endCurrentSessionAction().catch(() => undefined)
     // A backend address (not a Next.js page): a full-page visit is required.
-    const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
+    const query = [
+      reauth && 'reauth=1',
+      viaInvitation && 'return=invitation',
+      // What the person typed or the link held, never what the e-mail lookup found.
+      orgSlug && `org=${encodeURIComponent(orgSlug)}`,
+    ]
       .filter(Boolean)
       .join('&')
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -512,6 +530,19 @@ export function LoginForm({
               setFailure(message)
             }
           }}
+        />
+      </div>
+    )
+  }
+
+  if (leaving) {
+    return (
+      <div data-entry-step className={cn('flex flex-col gap-3.5', className)}>
+        <LeavingNotice
+          page={leaving.page}
+          busy={loadingSSOProvider !== null}
+          onContinue={() => void handleSSOLogin(leaving.provider, true)}
+          onBack={() => setLeaving(null)}
         />
       </div>
     )

@@ -63,7 +63,16 @@ export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
 }
 
 /** The skills of the package (its manifest.json). */
-export const SKILL_NAMES = ['openctem-check-cve', 'openctem-my-work-today'] as const
+export const SKILL_NAMES = [
+  'openctem-check-assets',
+  'openctem-check-cve',
+  'openctem-fix-findings',
+  'openctem-my-work-today',
+  'openctem-setup',
+  'openctem-verify-findings',
+  'openctem-weekly-report',
+  'openctem-write-findings',
+] as const
 
 export interface SetupCode {
   /** Adds the server and signs in. */
@@ -78,12 +87,11 @@ export interface SetupCode {
 }
 
 /**
- * What an application asks for when its settings can name it: reading, and
- * commenting, reporting fixes and filing requests. Without it an application
- * asks for the advertised scopes, which only read. The person and the
- * organization decide what of it is given.
+ * What an application asks for when its settings can name it: whatever the
+ * person may do. On the sign-in page the person gives that or less. Without it
+ * an application asks for the advertised scopes, which only read.
  */
-export const ASKED_SCOPES = ['mcp:read', 'mcp:work'] as const
+export const ASKED_SCOPES = ['mcp:read', 'mcp:write'] as const
 
 /** The settings of Claude Code for the endpoint, quoted for a shell. */
 export function claudeCodeSettings(url: string, oauth: { callbackPort?: number } = {}): string {
@@ -146,7 +154,10 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
       removeConnection: 'copilot mcp remove openctem',
     },
     gemini: {
-      connect: `gemini mcp add --transport http --scope user openctem ${url}`,
+      // Its command cannot name what to ask for.
+      config: json({
+        mcpServers: { openctem: { httpUrl: url, oauth: { enabled: true, scopes: ASKED_SCOPES } } },
+      }),
       skills: 'gemini extensions install .',
       update: 'gemini extensions update openctem',
       removeSkills: 'gemini extensions uninstall openctem',

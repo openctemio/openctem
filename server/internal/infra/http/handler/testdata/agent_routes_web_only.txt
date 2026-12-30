@@ -16,6 +16,7 @@
 /api/v1/ai/knowledge/files/{id}/reject POST not-yet
 /api/v1/ai/knowledge/files/{id}/versions POST not-yet
 /api/v1/ai/knowledge/files/{id}/versions/{version_id} GET not-yet
+/api/v1/ai/knowledge/sources/{id}/readers GET because it only names the AI agents that read a folder, beside the document on its page
 /api/v1/ai/runs/{id} GET not-yet
 /api/v1/api-keys GET not-yet
 /api/v1/api-keys/{id} GET not-yet
@@ -443,7 +444,6 @@
 /api/v1/findings/{id}/severity-requests/{request_id}/reject POST not-yet
 /api/v1/findings/{id}/sightings GET not-yet
 /api/v1/findings/{id}/source-records GET not-yet
-/api/v1/findings/{id}/status PATCH not-yet
 /api/v1/findings/{id}/story GET not-yet
 /api/v1/findings/{id}/subscription PUT not-yet
 /api/v1/findings/{id}/tags PUT not-yet

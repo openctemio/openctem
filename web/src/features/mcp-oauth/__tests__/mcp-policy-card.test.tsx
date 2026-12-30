@@ -136,6 +136,7 @@ describe('MCP policy card', () => {
         { scope: 'mcp:findings.propose', title: '', write: true },
         { scope: 'mcp:pentest.draft', title: '', write: true },
         { scope: 'mcp:work', title: '', write: true },
+        { scope: 'mcp:findings.work', title: '', write: true },
         { scope: 'mcp:write', title: '', write: true },
         { scope: 'mcp:work.take', title: 'Take work you give it and report back', write: true },
       ],
@@ -177,7 +178,13 @@ describe('MCP policy card', () => {
     it('does the same for changes, and leaves taking work alone', async () => {
       show(['mcp:findings.read', 'mcp:findings.propose', 'mcp:write'])
       const reason = /“Make changes you may make yourself” already includes the locked choices/
-      for (const name of [/^Add comments/, /^Propose/, /^Save pentest/, /^Comment, report/])
+      for (const name of [
+        /^Add comments/,
+        /^Propose/,
+        /^Save pentest/,
+        /^Comment, report/,
+        /^Work on findings/,
+      ])
         locked(box(name), reason)
       expect(box(/^Take work/)).toBeEnabled()
       expect(box(/^Take work/)).not.toBeChecked()
@@ -196,8 +203,10 @@ describe('MCP policy card', () => {
       const reason = /“Comment, report fixes, send requests” already includes the locked choices/
       locked(box(/^Add comments/), reason)
       locked(box(/^Propose/), reason)
-      expect(box(/^Save pentest/)).toBeEnabled()
-      expect(box(/^Save pentest/)).not.toBeChecked()
+      for (const name of [/^Save pentest/, /^Work on findings/]) {
+        expect(box(name)).toBeEnabled()
+        expect(box(name)).not.toBeChecked()
+      }
     })
 
     it.each([

@@ -42,7 +42,7 @@ var systemRoles = []SystemRole{
 		Permissions: RolePermissions[tenant.RoleMember],
 	},
 	{
-		ID: "00000000-0000-0000-0000-000000000004", Slug: "viewer", Name: "Viewer",
+		ID: "00000000-0000-0000-0000-000000000004", Slug: viewerSlug, Name: "Viewer",
 		Description: "Read-only access inside their data scope. New members start here unless another role is chosen.",
 		Permissions: RolePermissions[tenant.RoleViewer],
 	},

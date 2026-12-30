@@ -72,12 +72,12 @@ func TestAIAgentWork_TheScopeFollowsTheAgreement(t *testing.T) {
 	const read = "mcp:findings.read"
 
 	// approved is a sign-in the person allowed; redeem finishes it.
-	approved := func(a workAIAgent, kinds ...string) (redeem func() (int, string)) {
+	allowed := func(a workAIAgent, body map[string]any, scopes ...string) (redeem func() (int, string)) {
 		verifier := strings.Repeat("v", 50)
 		sum := sha256.Sum256([]byte(verifier))
-		id := r.consentRequest(a, read)
+		id := r.consentRequest(a, scopes...)
 		r.exec(`UPDATE mcp_oauth_requests SET code_challenge = $2 WHERE id = $1`, id, base64.RawURLEncoding.EncodeToString(sum[:]))
-		code, out := r.call(a.web, http.MethodPost, "/api/v1/oauth/requests/"+id+"/approve", map[string]any{"kinds": kinds})
+		code, out := r.call(a.web, http.MethodPost, "/api/v1/oauth/requests/"+id+"/approve", body)
 		var ans map[string]string
 		if err := json.Unmarshal([]byte(out), &ans); code != http.StatusOK || err != nil {
 			t.Fatalf("allow: %d %.300s %v", code, out, err)
@@ -92,6 +92,55 @@ func TestAIAgentWork_TheScopeFollowsTheAgreement(t *testing.T) {
 			return r.token(url.Values{"grant_type": {"authorization_code"}, "code": {secret}, "code_verifier": {verifier},
 				"client_id": {a.client}, "redirect_uri": {"http://127.0.0.1/cb"}})
 		}
+	}
+
+	approved := func(a workAIAgent, kinds ...string) func() (int, string) {
+		return allowed(a, map[string]any{"kinds": kinds}, read)
+	}
+
+	// SECURITY: "Read only" on the page is what the token holds.
+	const wide, everyday = "mcp:read", "mcp:work"
+	for name, c := range map[string]struct {
+		before []string
+		body   map[string]any
+		want   string
+	}{
+		"reading only, with work ticked":         {nil, map[string]any{"access_level": "read", "kinds": []string{kindCheck}}, wide},
+		"reading only, with work agreed before":  {[]string{kindCheck}, map[string]any{"access_level": "read"}, wide},
+		"all it asks for, work agreed before":    {[]string{kindCheck}, map[string]any{"access_level": "all"}, wide + " " + everyday + " " + workScope},
+		"an older page, with work agreed before": {[]string{kindCheck}, map[string]any{}, wide + " " + everyday + " " + workScope},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := r.aiAgent("member")
+			if c.before != nil {
+				r.agree(a, c.before...)
+			}
+			code, out := allowed(a, c.body, wide, everyday)()
+			if code != http.StatusOK {
+				t.Fatalf("redeem: %d %.300s", code, out)
+			}
+			now := r.lastConnection(a.mcpPerson)
+			if got := r.scopes(now); got != c.want || scopeOf(t, out) != c.want {
+				t.Errorf("the connection holds %q, the answer says %q, want %q", got, scopeOf(t, out), c.want)
+			}
+			if c.want != wide {
+				return
+			}
+			// A renewal brings nothing back either.
+			code, out = r.token(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {r.refreshToken(now)}, "client_id": {a.client}, "scope": {wide}})
+			if code != http.StatusOK || scopeOf(t, out) != wide || r.scopes(now) != wide {
+				t.Errorf("after a renewal: %d %.300s, the connection holds %q", code, out, r.scopes(now))
+			}
+			// What was agreed before stays, for the other connections and the next one.
+			if n := r.count(`SELECT count(*) FROM mcp_connection_work WHERE person_id = $1 AND agreed_kinds <> '{}'`, a.id.String()); (n > 0) != (c.before != nil) {
+				t.Errorf("%d agreements are stored", n)
+			}
+			// With nothing but that connection left, there is nobody to give work to.
+			r.exec(`UPDATE mcp_oauth_grants SET revoked_at = now(), revoked_reason = 'user' WHERE id = $1`, a.grant)
+			if code, out := r.giveRaw(a, a.client, kindCheck, nil, r.finding()); code != http.StatusForbidden || !strings.Contains(out, "KIND_NOT_AGREED") {
+				t.Errorf("work for a connection that only reads: %d %.300s", code, out)
+			}
+		})
 	}
 
 	t.Run("a sign-in allowed before the tick is taken away", func(t *testing.T) {

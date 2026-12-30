@@ -72,6 +72,11 @@ func (r *UserIdentityRepository) ListByUser(ctx context.Context, userID shared.I
 // identity is bound elsewhere, or the account already has a subject from
 // this issuer.
 func (r *UserIdentityRepository) Create(ctx context.Context, ident *useridentity.Identity) error {
+	return insertUserIdentity(ctx, r.db, ident)
+}
+
+// insertUserIdentity inserts the link, on the pool or in a transaction.
+func insertUserIdentity(ctx context.Context, db rowExecer, ident *useridentity.Identity) error {
 	if ident == nil || !ident.Key.Valid() {
 		return useridentity.ErrInvalid
 	}
@@ -82,7 +87,7 @@ func (r *UserIdentityRepository) Create(ctx context.Context, ident *useridentity
 	if !source.Valid() {
 		return useridentity.ErrInvalid
 	}
-	_, err := r.db.ExecContext(ctx, `
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO user_identities (id, user_id, issuer, subject, scope_tenant_id, source, created_at, last_used_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		ident.ID.String(), ident.UserID.String(), ident.Key.Issuer, ident.Key.Subject,

@@ -45,6 +45,20 @@ export const SSO_LANDING_COOKIE = 'sso_landing'
 export const SSO_LANDING_COOKIE_PATH = CONTINUE_PATH
 export const SSO_LANDING_COOKIE_MAX_AGE = 60
 
+/**
+ * The page before a sign-in page an organization entered. Both values are
+ * signed by the API and only it reads them. "leaving" belongs to one attempt;
+ * "left" lists the addresses this browser signed in through. The API sets and
+ * reads the same "left" cookie for SAML.
+ */
+export function leavingCookieName(): string {
+  return process.env.SECURE_COOKIES !== 'false' ? '__Host-sso_leaving' : 'sso_leaving'
+}
+export function leftCookieName(): string {
+  return process.env.SECURE_COOKIES !== 'false' ? '__Host-sso_left' : 'sso_left'
+}
+export const LEFT_COOKIE_MAX_AGE = 90 * 24 * 60 * 60
+
 /** The second steps the sign-in page knows; anything else is ignored. */
 export const MFA_PURPOSES = ['verify', 'enroll'] as const
 

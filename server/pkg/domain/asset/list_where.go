@@ -110,7 +110,17 @@ type WhereResult struct {
 	TotalPages int
 	// NextCursor starts the next keyset page ("" on the last one).
 	NextCursor string
+	// TextOrder is how the database sorts text, on the first page of a walk by
+	// id ("" elsewhere): who reads by id and sorts afterwards needs it.
+	TextOrder string
 }
+
+// The ways a database sorts text: by the bytes of the UTF-8 text ("B" before
+// "a"), or by the rules of a language ("a" before "B").
+const (
+	TextOrderBytes    = "bytes"
+	TextOrderLanguage = "language"
+)
 
 // WhereLister lists assets for a compiled filter (the postgres repository).
 type WhereLister interface {

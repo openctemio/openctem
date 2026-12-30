@@ -48,7 +48,7 @@ latest sign-in, turning it off lifts read-only at once.
 | Endpoint | Who |
 |----------|-----|
 | `GET /api/v1/admin/tenants/{tenantId}/idle` | any admin (policy on or off, stage, last sign-in, read-only now) |
-| `PUT /api/v1/admin/tenants/{tenantId}/idle/policy` `{enabled, reason}` | **ops_admin+**; audited high in the admin log (`organization.idle_policy_changed`) and in the organization's log (`tenant.idle_policy_changed`) |
+| `PUT /api/v1/admin/tenants/{tenantId}/idle/policy` `{enabled, reason}` | **ops_admin+**; audited high in the admin log (`organization.idle_policy_changed`) and, without the administrator's name or address, in the organization's log (`tenant.idle_policy_changed`) |
 
 ## Read-only enforcement
 

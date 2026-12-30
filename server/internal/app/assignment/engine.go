@@ -201,45 +201,53 @@ func (e *Engine) MatchesConditions(conds accesscontrol.AssignmentConditions, fin
 	if finding == nil {
 		return false
 	}
+	var assetFacts AssetFacts
+	if len(facts) > 0 {
+		assetFacts = facts[0]
+	}
+	return matchesFacts(conds, findingFacts{
+		severity: finding.Severity().String(), source: finding.Source().String(),
+		findingType: finding.FindingType().String(), filePath: finding.FilePath(),
+	}, assetFacts)
+}
+
+// findingFacts is what the conditions read of a finding.
+type findingFacts struct{ severity, source, findingType, filePath string }
+
+// matchesFacts is the one place conditions are compared with values.
+func matchesFacts(conds accesscontrol.AssignmentConditions, finding findingFacts, assetFacts AssetFacts) bool {
 	if len(conds.FindingSeverity) > 0 {
-		if !stringInSliceFold(finding.Severity().String(), conds.FindingSeverity) {
+		if !stringInSliceFold(finding.severity, conds.FindingSeverity) {
 			return false
 		}
 	}
 
 	if len(conds.FindingSource) > 0 {
-		if !stringInSliceFold(finding.Source().String(), conds.FindingSource) {
+		if !stringInSliceFold(finding.source, conds.FindingSource) {
 			return false
 		}
 	}
 
 	if len(conds.FindingType) > 0 {
-		if !stringInSliceFold(finding.FindingType().String(), conds.FindingType) {
+		if !stringInSliceFold(finding.findingType, conds.FindingType) {
 			return false
 		}
 	}
 
 	if len(conds.AssetTags) > 0 {
-		var assetTags []string
-		if len(facts) > 0 {
-			assetTags = facts[0].Tags
-		}
-		if !hasAnyTag(assetTags, conds.AssetTags) {
+		if !hasAnyTag(assetFacts.Tags, conds.AssetTags) {
 			return false
 		}
 	}
 
 	if conds.FilePathPattern != "" {
-		if !matchesFilePathPattern(finding.FilePath(), conds.FilePathPattern) {
+		if !matchesFilePathPattern(finding.filePath, conds.FilePathPattern) {
 			return false
 		}
 	}
 
 	if len(conds.AssetTypes) > 0 {
-		var at asset.TypeRef
-		if len(facts) > 0 {
-			at = facts[0].Type
-		}
+		at := assetFacts.Type
 		if at.Type == "" {
 			// No asset type available — cannot match this condition
 			return false
