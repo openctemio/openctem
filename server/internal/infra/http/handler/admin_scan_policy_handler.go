@@ -259,6 +259,7 @@ func (h *AdminScanPolicyHandler) writeErr(w http.ResponseWriter, err error) {
 		apierror.Conflict("The setting was changed by someone else; reload and try again").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Organization").WriteJSON(w)
+	case writeNotRecorded(w, err):
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:

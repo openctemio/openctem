@@ -1,11 +1,11 @@
 'use client'
 
 /** What a person asked the AI (API docs: server/docs/specs/ai-question-results.md). */
-import useSWR from 'swr'
 
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { get } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { Permission } from '@/lib/permissions/constants'
 import type { Verdict } from '../types'
 
@@ -43,9 +43,9 @@ export interface AIQuestionList {
   per_page: number
 }
 
-/** Something is still on its way: the numbers and the places move. */
-function pollEvery(latest?: AIQuestionList): number {
-  return latest && latest.counts.working > 0 ? 30_000 : 0
+/** Often while something is on its way; else now and then, for a question asked later. */
+function pollEvery(latest: AIQuestionList): number {
+  return latest.counts.working > 0 ? 30_000 : 60_000
 }
 
 export function useAIQuestions(q: {
@@ -63,9 +63,10 @@ export function useAIQuestions(q: {
     per_page: String(q.perPage),
   })
   if (q.search) params.set('search', q.search)
-  return useSWR<AIQuestionList>(
+  return useFollow<AIQuestionList>(
     currentTenant && mayRead ? `${AI_QUESTIONS_URL}?${params}` : null,
     (url: string) => get<AIQuestionList>(url),
-    { keepPreviousData: true, refreshInterval: pollEvery }
+    pollEvery,
+    { keepPreviousData: true }
   )
 }

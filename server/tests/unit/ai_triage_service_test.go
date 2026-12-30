@@ -758,6 +758,7 @@ func newAITriageService(
 	log *logger.Logger,
 ) *aitriagesvc.AITriageService {
 	svc := aitriagesvc.NewAITriageService(triageRepo, findingRepo, tenantRepo, activitySvc, factory, cfg, log)
+	svc.SetDataScope(adminEnforcer())
 	if r, ok := tenantRepo.(tenant.AISettingsRepository); ok {
 		svc.SetAISettingsRepository(r)
 	}
