@@ -404,7 +404,7 @@ result guard too, since it can quote a name people wrote.
 | `forbidden` | the campaign role does not allow the action |
 | `permission_denied` | the credential lacks the tool's permission (OAuth connections also get an `insufficient_scope` step-up challenge) |
 | `module_disabled` | the organization has the tool's module off |
-| `waiting`, `refused`, `expired`, `used`, `different_arguments` | a write call with a `confirmation_id` the person has not answered, refused, did not answer in time, that was already used, or that was given for other arguments |
+| `waiting`, `refused`, `expired`, `used`, `different_arguments` | a write call with a `confirmation_id` the person has not answered, refused, did not answer (or confirmed and did not use) in time, that was already used, or that was given for other arguments |
 | `not_confirmed` | a `confirmation_id` this connection does not have |
 | `campaign_restricted` | the campaign is above the organization's TLP limit for AI applications, or its lead turned AI assistants off |
 | `outcome_unknown` | a tool that changes data was cut off; `retryable: false`, read the current state first |

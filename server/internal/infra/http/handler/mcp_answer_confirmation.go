@@ -17,6 +17,7 @@ import (
 
 const (
 	confirmationExpired = "expired"
+	confirmationLapsed  = "confirmed_expired"
 	fieldNext           = "next"
 )
 
@@ -35,6 +36,9 @@ var confirmationAnswers = map[string]confirmationAnswer{
 		"Stop. Do not ask again unless the user brings it up."},
 	confirmationExpired: {"expired", answerNothingChanged,
 		sayNotDone + "The user did not answer in time. Nothing was changed.",
+		"Ask whether they still want it, then call again without confirmation_id."},
+	confirmationLapsed: {confirmationExpired, answerNothingChanged,
+		sayNotDone + "The user confirmed, but it was not used in time. Nothing was changed.",
 		"Ask whether they still want it, then call again without confirmation_id."},
 	string(mcpoauth.ConfirmationUsed): {"used", answerUnknown,
 		"This confirmation was already used. Read the current state before you do anything else.",
@@ -55,6 +59,9 @@ var unknownConfirmation = confirmationAnswer{mcpErrNotConfirmed, answerNothingCh
 // confirmationState is the status of a confirmation, past its time included.
 func confirmationState(c *mcpoauthapp.ConfirmationView) string {
 	if c.Expired && c.Status != mcpoauth.ConfirmationUsed && c.Status != mcpoauth.ConfirmationDenied {
+		if c.Status == mcpoauth.ConfirmationApproved {
+			return confirmationLapsed
+		}
 		return confirmationExpired
 	}
 	return string(c.Status)

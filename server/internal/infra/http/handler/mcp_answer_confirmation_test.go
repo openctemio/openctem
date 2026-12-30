@@ -49,6 +49,8 @@ func TestAnUnusableConfirmationSaysWhy(t *testing.T) {
 			"NOT DONE. The user refused. Do not ask again unless they bring it up.", true, "refused", "NOT DONE. The user refused."},
 		{"too late", view(mcpoauth.ConfirmationPending, true), "expired", "nothing_changed",
 			"NOT DONE. The user did not answer in time. Nothing was changed.", true, "nothing_changed", "NOT DONE."},
+		{"confirmed, not used in time", view(mcpoauth.ConfirmationApproved, true), "expired", "nothing_changed",
+			"NOT DONE. The user confirmed, but it was not used in time. Nothing was changed.", true, "nothing_changed", "NOT DONE."},
 		{"used", view(mcpoauth.ConfirmationUsed, false), "used", "unknown",
 			"This confirmation was already used. Read the current state before you do anything else.", true, "unknown", "This confirmation was already used."},
 		{"other arguments", view(mcpoauth.ConfirmationApproved, false), "different_arguments", "nothing_changed",
