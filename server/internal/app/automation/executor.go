@@ -12,6 +12,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -1143,7 +1144,7 @@ func (e *WorkflowExecutor) ExecuteAsync(runID shared.ID) {
 func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shared.ID) {
 	tenantKey := tenantID.String()
 
-	go func() {
+	safego.Go(safego.With(e.logger, "run_id", runID), "workflow_run", func() {
 		// SEC-WF12: Track acquired resources for cleanup
 		var tenantSlot chan struct{}
 		var globalSlotAcquired bool
@@ -1151,12 +1152,7 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 		// SEC-WF12: Panic recovery - ensure resources are always released
 		defer func() {
 			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_run")
-				e.logger.Error("panic recovered in workflow execution",
-					"run_id", runID,
-					"tenant_id", tenantKey,
-					"panic", r,
-				)
+				_ = safego.Recovered(safego.With(e.logger, "run_id", runID, "tenant_id", tenantKey), "workflow_run", r)
 				e.failRun(runID, "execution failed: internal error")
 			}
 			if globalSlotAcquired {
@@ -1201,7 +1197,7 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 		if err := e.ExecuteWithTenant(ctx, runID, tenantID); err != nil {
 			e.logger.Error("async workflow execution failed", "run_id", runID, "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // tenantSlot returns the run-slot channel of a tenant (created on first use).
