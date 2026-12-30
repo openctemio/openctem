@@ -229,15 +229,24 @@ func (r *IngestReportRepository) Finish(ctx context.Context, id shared.ID, state
 const runAgainDelays = `ARRAY[interval '1 hour', interval '6 hours', interval '24 hours']`
 
 // markReportFailedSQL marks report $1 failed for reason $2 by version $3
-// unless it already finished, and plans the server's next attempt. The first
-// failure keeps its time: what is kept and planned counts from there.
-const markReportFailedSQL = `
-	UPDATE ingest_reports SET state = 'failed', updated_at = NOW(),
-		failed_at = COALESCE(failed_at, NOW()), fail_reason = $2,
-		redrive_at = CASE WHEN $2 = 'not_saved' AND redrive_count < 3 THEN
-			GREATEST(COALESCE(failed_at, NOW()) + (` + runAgainDelays + `)[redrive_count + 1], NOW() + interval '1 hour') END,
+// unless it already finished, and plans the server's next attempt while the
+// report is kept (reportKeptSQL). at is when it failed; the first failure
+// keeps its time: what is kept and planned counts from there.
+func markReportFailedSQL(at string) string {
+	return `
+	UPDATE ingest_reports ir SET state = 'failed', updated_at = NOW(),
+		failed_at = COALESCE(failed_at, ` + at + `), fail_reason = $2,
+		redrive_at = CASE WHEN $2 = 'not_saved' AND redrive_count < 3 AND ` + reportKeptSQL("COALESCE(failed_at, "+at+")", "NOW()") + ` THEN
+			GREATEST(COALESCE(failed_at, ` + at + `) + (` + runAgainDelays + `)[redrive_count + 1], NOW() + interval '1 hour') END,
 		tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END
 	WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`
+}
+
+// reportKeptSQL says whether a report that first failed at failedAt is still
+// kept at now (ingestreport.Retention): from then on the cleanups delete it.
+func reportKeptSQL(failedAt, now string) string {
+	return fmt.Sprintf(`%s >= %s - interval '%d seconds'`, failedAt, now, int64(ingestreport.Retention/time.Second))
+}
 
 // MarkFailed marks a report failed unless it already finished, and counts it
 // on its step run. A dead job is told only once, and a step may wait for this
@@ -245,11 +254,11 @@ const markReportFailedSQL = `
 // it is logged, and the next report of the step that fails counts this one too.
 func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID, f ingestreport.Failure) error {
 	args := []any{id.String(), string(f.Reason), f.Version}
-	_, countErr := r.changeAndCount(ctx, id, 1, nil, markReportFailedSQL, args...)
+	_, countErr := r.changeAndCount(ctx, id, 1, nil, markReportFailedSQL("NOW()"), args...)
 	if countErr == nil {
 		return nil
 	}
-	if _, err := r.db.ExecContext(ctx, markReportFailedSQL, args...); err != nil {
+	if _, err := r.db.ExecContext(ctx, markReportFailedSQL("NOW()"), args...); err != nil {
 		return fmt.Errorf("mark ingest report failed: %w", errors.Join(err, countErr))
 	}
 	slog.ErrorContext(ctx, "ingest: a failed report is not counted on its step", "report_ref", id.String(), "error", countErr)

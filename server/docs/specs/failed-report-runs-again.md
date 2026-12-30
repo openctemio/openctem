@@ -15,7 +15,8 @@ repaired later.
 - **R1.** The server runs a failed report again by itself 1, 6 and 24 hours after it first failed, and once with every
   server version that has not tried it. Then it waits for a person.
 - **R2.** A failed report and its sealed data are kept 30 days from its first failure. Running it again does not extend
-  that. The two cleanups of the queue use the same 30 days.
+  that. The two cleanups of the queue use the same 30 days, and the server never starts an attempt of its own after
+  them. A report left behind by a stopped server failed when it last changed, not when that was noticed.
 - **R3.** Every run goes through the checks of a new delivery: the sensor is still trusted and still holds the command,
   the scope, the limits, the queue limit of the organization. While the queue is full the report waits.
 - **R4.** A report that was refused, because its sensor is not trusted or no longer holds the run, is not run again by
@@ -81,7 +82,7 @@ repaired later.
 | Requirement | Test |
 |---|---|
 | R1, R4 | `postgres`: `TestFailedReportRunsAgain_Plan_DB`, `TestFailedReportRunsAgain_WhoIsDue_DB` |
-| R2 | `postgres`: `TestFailedReportRunsAgain_Kept_DB` |
+| R2 | `postgres`: `TestFailedReportRunsAgain_Kept_DB`, `TestFailedReportRunsAgain_UntilItIsNoLongerKept_DB`, `TestStrandedReports_LeftBehindLongAgo_DB`; `integration`: `TestIngestV2_ReportLeftBehindLongAgoIsNotSaved` |
 | R8 | `postgres`: `TestFailedReportRunsAgain_InOneStep_DB`; `ingest`: `TestV2Replay_FailedReportIsAdmitted` |
 | R3, scenario 4 | `ingest`: `TestRunFailedAgain_OneFullOrganizationDoesNotHoldUpTheOthers` |
 | R3, R4, scenario 3 | `integration`: `TestIngestV2_FailedReportRunsAgain_RevokedSensor`; `ingest`: `TestV2Process_DroppedReportKeepsItsPayload` |
