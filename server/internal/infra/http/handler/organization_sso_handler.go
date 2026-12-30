@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ownersso"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -126,9 +128,9 @@ type OrganizationSSODisconnectResponse struct {
 func (h *OrganizationSSOHandler) actor(w http.ResponseWriter, r *http.Request) (ownersso.Actor, bool) {
 	ctx := r.Context()
 	userID, err := shared.IDFromString(middleware.GetUserID(ctx))
-	tenantID := middleware.GetTeamID(ctx)
+	tenantID, tenantErr := shared.IDFromString(middleware.GetTenantID(ctx))
 	sessionID := middleware.GetSessionID(ctx)
-	if middleware.IsDelegatedCredential(ctx) || err != nil || tenantID.IsZero() || sessionID == "" {
+	if middleware.IsDelegatedCredential(ctx) || err != nil || tenantErr != nil || sessionID == "" {
 		apierror.Forbidden("This needs a signed-in browser session").WriteJSON(w)
 		return ownersso.Actor{}, false
 	}
@@ -228,9 +230,25 @@ func (h *OrganizationSSOHandler) connectionRequest(w http.ResponseWriter, r *htt
 	return a, id, true
 }
 
+// writeError answers a refusal; what it does not name is logged and answered
+// without detail.
 func (h *OrganizationSSOHandler) writeError(w http.ResponseWriter, err error) {
-	h.log.Error("organization sign-in", "error", logger.SanitizeError(err))
-	apierror.InternalServerError("the sign-in settings are not available").WriteJSON(w)
+	switch {
+	case errors.Is(err, identityprovider.ErrNotFound):
+		apierror.NotFound("Connection").WriteJSON(w)
+	case errors.Is(err, ownersso.ErrOwnerOnly), errors.Is(err, identityprovider.ErrActorNotOwner):
+		apierror.Forbidden("Only an owner of the organization can do this").WriteJSON(w)
+	case errors.Is(err, ownersso.ErrSetByPlatform):
+		apierror.FromCode(apierror.CodeSetByPlatformAdministrator).WriteJSON(w)
+	case errors.Is(err, identityprovider.ErrLastConnection):
+		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+	case errors.Is(err, identityprovider.ErrLastWayForOwners):
+		apierror.FromCode(apierror.CodeLastWayForOwners).WriteJSON(w)
+	case writeProofError(w, err):
+	default:
+		h.log.Error("organization sign-in", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("the sign-in settings are not available").WriteJSON(w)
+	}
 }
 
 func toOrganizationSSOResponse(v *ownersso.Overview) OrganizationSSOResponse {

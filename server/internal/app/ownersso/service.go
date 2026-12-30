@@ -11,17 +11,18 @@ package ownersso
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
-
-var errNotBuilt = errors.New("organization sign-in: not built")
 
 var (
 	// ErrOwnerOnly refuses a write by anyone but an owner.
@@ -110,18 +111,190 @@ func NewService(d Deps, log *logger.Logger) *Service {
 	return &Service{d: d, log: log.With("service", "organization-sso")}
 }
 
-// Overview answers the sign-in settings of the actor's organization.
-func (s *Service) Overview(context.Context, Actor) (*Overview, error) {
-	return nil, errNotBuilt
+// Overview answers the sign-in settings of the actor's organization. The
+// caller's role is checked by the route.
+func (s *Service) Overview(ctx context.Context, a Actor) (*Overview, error) {
+	own, err := s.d.Store.Connections(ctx, a.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	setup, err := s.setup(ctx, a.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	out := &Overview{Setup: setup, SSORequired: own.Required, Connections: make([]Connection, 0, len(own.Connections))}
+	for _, c := range own.Connections {
+		u, err := s.usage(ctx, a.TenantID, c.ID)
+		if errors.Is(err, identityprovider.ErrNotFound) {
+			continue // removed since it was listed
+		}
+		if err != nil {
+			return nil, err
+		}
+		out.Connections = append(out.Connections, Connection{
+			ID: c.ID.String(), Provider: c.Provider, Name: c.Name, DirectoryID: c.DirectoryID, ClientID: c.ClientID,
+			Domains: c.Domains, On: c.On, SetBy: SetByPlatform, CanSignIn: u.CanSignIn, Members: u.Members,
+			ClientSecretExpiresOn: c.ClientSecretExpiresOn,
+		})
+	}
+	return out, nil
+}
+
+// setup says whether the organization may set sign-in up: the platform switch
+// first, then the lock.
+func (s *Service) setup(ctx context.Context, tenantID shared.ID) (Setup, error) {
+	var out Setup
+	lock, err := s.d.Locks.Get(ctx, tenantID)
+	if err != nil {
+		return out, err
+	}
+	if lock != nil {
+		out.Lock = &Lock{At: lock.LockedAt, Reason: lock.Reason}
+	}
+	switch {
+	case s.allowedByPlatform(ctx) != nil:
+		out.Reason = ReasonSetByPlatform
+	case lock != nil:
+		out.Reason = ReasonLocked
+	default:
+		out.Allowed = true
+	}
+	return out, nil
+}
+
+// allowedByPlatform is ErrSetByPlatform while the platform does not let owners
+// set sign-in up, or while that cannot be read.
+func (s *Service) allowedByPlatform(ctx context.Context) error {
+	if err := s.d.Setup.RequireOwnerSetup(ctx); err != nil {
+		if !errors.Is(err, organizationsetup.ErrSetByPlatform) {
+			s.log.Error("read whether owners may set sign-in up", "error", logger.SanitizeError(err))
+		}
+		return ErrSetByPlatform
+	}
+	return nil
+}
+
+func (s *Service) social() (google, microsoft, github bool) {
+	if s.d.SocialSignIns == nil {
+		return false, false, false
+	}
+	return s.d.SocialSignIns()
+}
+
+func (s *Service) usage(ctx context.Context, tenantID, connectionID shared.ID) (identityprovider.ConnectionUsage, error) {
+	q := identityprovider.UsageQuery{TenantID: tenantID, ConnectionID: connectionID.String()}
+	q.SocialGoogle, q.SocialMicrosoft, q.SocialGitHub = s.social()
+	return s.d.Usage.ConnectionUsage(ctx, q)
 }
 
 // Removal answers what disconnecting connectionID would do.
-func (s *Service) Removal(context.Context, Actor, shared.ID) (*Removal, error) {
-	return nil, errNotBuilt
+func (s *Service) Removal(ctx context.Context, a Actor, connectionID shared.ID) (*Removal, error) {
+	if !a.Owner {
+		return nil, ErrOwnerOnly
+	}
+	u, err := s.usage(ctx, a.TenantID, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	own, err := s.d.Store.Connections(ctx, a.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(own.Connections, func(c identityprovider.OwnConnection) bool { return c.ID == connectionID })
+	if i < 0 {
+		return nil, identityprovider.ErrNotFound
+	}
+	ends, err := s.d.Store.EndsSession(ctx, a.TenantID, connectionID, a.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	return &Removal{
+		Provider: own.Connections[i].Provider, CanSignIn: u.CanSignIn, Members: u.Members,
+		MayLoseAccess: u.MayLoseAccess, EndsOwnSession: ends,
+	}, nil
 }
 
 // Disconnect removes connectionID for good and ends the sessions opened
-// through it.
-func (s *Service) Disconnect(context.Context, Actor, shared.ID, authapp.StepUpProof, auditapp.AuditContext) (*Disconnected, error) {
-	return nil, errNotBuilt
+// through it. It works while the sign-in is locked.
+func (s *Service) Disconnect(ctx context.Context, a Actor, connectionID shared.ID, proof authapp.StepUpProof, actx auditapp.AuditContext) (*Disconnected, error) {
+	if !a.Owner {
+		return nil, ErrOwnerOnly
+	}
+	if err := s.allowedByPlatform(ctx); err != nil {
+		return nil, err
+	}
+	d := identityprovider.Disconnection{TenantID: a.TenantID, ConnectionID: connectionID, ActorID: a.UserID}
+	d.SocialGoogle, d.SocialMicrosoft, d.SocialGitHub = s.social()
+	// Everything that refuses anyway refuses before a code is spent.
+	if err := s.d.Store.Check(ctx, d); err != nil {
+		return nil, err
+	}
+	method, err := s.typedProof(ctx, a, proof, actx)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := s.d.Store.Disconnect(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+
+	// The connection is gone: a request that ends now still cuts and records.
+	ctx = context.WithoutCancel(ctx)
+	out := &Disconnected{}
+	ids := make([]string, 0, len(removed.Sessions))
+	people := map[string]struct{}{}
+	for _, x := range removed.Sessions {
+		ids = append(ids, x.ID)
+		people[x.UserID] = struct{}{}
+		out.OwnSessionEnded = out.OwnSessionEnded || x.ID == a.SessionID
+	}
+	out.SignedOut = len(people)
+	if s.d.Sessions != nil {
+		s.d.Sessions.SessionsRevoked(ctx, ids)
+	}
+	if s.d.Sockets != nil {
+		s.d.Sockets.RevokeOrganization(ctx, a.TenantID.String())
+	}
+	s.record(ctx, a, connectionID, removed, len(people), method, actx)
+	if s.d.Owners != nil {
+		s.d.Owners.ConnectionChanged(ctx, authapp.ConnectionChange{
+			TenantID: a.TenantID, Action: authapp.ConnectionRemoved, Provider: removed.Provider, Name: removed.Name,
+			ActorID: a.UserID, ActorEmail: actx.ActorEmail,
+		})
+	}
+	return out, nil
+}
+
+// typedProof checks what the person typed: an authenticator code, or the
+// password of an account without one. A recent sign-in at a provider never
+// counts, whatever the organization's policy.
+func (s *Service) typedProof(ctx context.Context, a Actor, proof authapp.StepUpProof, actx auditapp.AuditContext) (authapp.StepUpMethod, error) {
+	method, err := s.d.Proofs.StepUpMethodFor(ctx, a.UserID.String())
+	if err != nil {
+		return method, err
+	}
+	if method != authapp.StepUpTOTP && method != authapp.StepUpPassword {
+		return method, authapp.ErrStepUpUnavailable
+	}
+	_, err = s.d.Proofs.StepUp(ctx, actx, a.UserID.String(), a.SessionID, proof)
+	return method, err
+}
+
+func (s *Service) record(ctx context.Context, a Actor, connectionID shared.ID, removed identityprovider.Disconnected, people int,
+	method authapp.StepUpMethod, actx auditapp.AuditContext) {
+	if s.d.OrganizationLog == nil {
+		return
+	}
+	actx.TenantID = a.TenantID.String()
+	event := auditapp.NewSuccessEvent(auditdom.ActionSSOIdentityProviderDeleted, auditdom.ResourceTypeIdentityProvider, connectionID.String()).
+		WithResourceName(removed.Name).
+		WithSeverity(auditdom.SeverityCritical).
+		WithMessage("An owner disconnected a sign-in connection").
+		WithMetadata("provider", removed.Provider).
+		WithMetadata("sessions_ended", len(removed.Sessions)).
+		WithMetadata("people_signed_out", people).
+		WithMetadata("proof", string(method))
+	if err := s.d.OrganizationLog.LogEvent(ctx, actx, event); err != nil {
+		s.log.Error("record a disconnected sign-in connection", "tenant_id", a.TenantID.String(), "error", logger.SanitizeError(err))
+	}
 }
