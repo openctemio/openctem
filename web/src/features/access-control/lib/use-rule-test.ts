@@ -20,7 +20,7 @@ export function useRuleTest() {
   const [isTesting, setIsTesting] = useState(false)
 
   const testRule = useCallback(
-    async (ruleId: string) => {
+    async function test(ruleId: string) {
       setIsTesting(true)
       try {
         const res = await fetcherWithOptions<TestRuleResult>(
@@ -54,7 +54,7 @@ export function useRuleTest() {
         toast.error(
           getErrorMessage(error, t('org.assignmentRules.testFailed', 'Could not test rule')),
           {
-            action: { label: t('common.retry', 'Retry'), onClick: () => void testRule(ruleId) },
+            action: { label: t('common.retry', 'Retry'), onClick: () => void test(ruleId) },
           }
         )
       } finally {

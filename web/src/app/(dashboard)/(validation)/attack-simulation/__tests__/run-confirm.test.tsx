@@ -67,6 +67,7 @@ async function activeRun() {
 beforeEach(() => {
   detail.sends = true
   detail.checking = false
+  runSimulation.mockReset()
   vi.mocked(toast.success).mockClear()
 })
 
