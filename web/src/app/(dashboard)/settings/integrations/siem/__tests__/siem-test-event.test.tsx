@@ -50,7 +50,12 @@ vi.mock('@/features/integrations', () => ({
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<object>()),
   Can: ({ children }: { children: React.ReactNode }) => children,
-  usePermissions: () => ({ can: () => true, permissions: [], isLoading: false }),
+  usePermissions: () => ({
+    can: () => true,
+    permissions: [],
+    isLoading: false,
+    tenantRole: 'owner',
+  }),
   useHasPermission: () => true,
 }))
 
