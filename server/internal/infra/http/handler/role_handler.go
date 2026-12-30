@@ -329,6 +329,13 @@ func (h *RoleHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if writeStepUpError(w, err) || writeTeamGrantError(w, err) {
 		return
 	}
+	var reserved *accesscontrol.RoleNameReservedError
+	if errors.As(err, &reserved) {
+		refusal := apierror.FromCode(apierror.CodeRoleNameReserved)
+		refusal.Message = reserved.Name + " is the name of a built-in role. Choose another name."
+		refusal.WithParams(apierror.Params{"name": reserved.Name}).WriteJSON(w)
+		return
+	}
 	switch {
 	case errors.Is(err, role.ErrRoleNotFound):
 		apierror.NotFound("Role").WriteJSON(w)

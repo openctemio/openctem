@@ -65,6 +65,10 @@ Team roles are used for team management operations:
 
 ### Editing a custom role
 
+A custom role cannot take the name of a built-in role, in English or
+Vietnamese, whatever the letter case (`ROLE_NAME_RESERVED`), nor its key. A role
+that already has such a name keeps it and can still be edited.
+
 `PUT /api/v1/roles/{id}` is held to the delegation ceiling on **both** sides:
 
 - The editor must hold every permission the role carries **now** and every one

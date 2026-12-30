@@ -264,6 +264,9 @@ func (s *RoleService) CreateRole(ctx context.Context, input CreateRoleInput, cre
 	if err := validateCustomRoleShape(input.Slug, input.HierarchyLevel); err != nil {
 		return nil, err
 	}
+	if err := requireFreeRoleName(input.Name); err != nil {
+		return nil, err
+	}
 
 	// Check if slug already exists in tenant
 	_, err = s.roleRepo.GetBySlug(ctx, &tenantID, input.Slug)
@@ -476,6 +479,12 @@ func (s *RoleService) UpdateRole(ctx context.Context, tenantID, roleID string, i
 	hasFullDataAccess := r.HasFullDataAccess()
 
 	if input.Name != nil {
+		// A role that had a built-in name before the rule keeps it until renamed.
+		if !roledom.SameName(name, *input.Name) {
+			if err := requireFreeRoleName(*input.Name); err != nil {
+				return nil, err
+			}
+		}
 		changes.Set("name", name, *input.Name)
 		name = *input.Name
 	}
