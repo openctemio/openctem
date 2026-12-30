@@ -265,6 +265,7 @@ import {
 } from '@/features/findings/components/finding-row-menu'
 import { FindingPhoneCard } from '@/features/findings/components/finding-phone-card'
 import { FindingTurnPerson } from '@/features/findings/components/finding-turn'
+import { AssigneeFacet } from '@/features/findings/components/assignee-facet'
 import { FINDING_TURNS, isFindingTurn } from '@/features/findings/lib/finding-turn'
 import { AssigneeSelect, type AssigneeUser } from '@/features/findings/components/assignee-select'
 import {
@@ -2054,6 +2055,13 @@ function FindingsContent() {
     turnFilter.length +
     sourceFilter.length
 
+  const shownAssignees = new Map(
+    (findingsResponse?.data ?? []).flatMap((f) =>
+      f.assigned_to && f.assigned_to_user?.name
+        ? [[f.assigned_to, f.assigned_to_user.name] as const]
+        : []
+    )
+  )
   const turnTitle = t('findings.filter.field.turn', 'Whose turn')
   const facetPanel = (
     <FacetPanel activeCount={activeCount} onClearAll={clearAllFilters}>
@@ -2066,7 +2074,12 @@ function FindingsContent() {
         checked={mineActive}
         onCheckedChange={(v) => setMineFilter(v ? 'true' : 'false')}
       />
-      {/* Also here: a phone has no Add filter. */}
+      {/* These two also here: a phone has no Add filter. */}
+      <AssigneeFacet
+        search={new URLSearchParams(searchParams)}
+        onChange={replaceUrlSearch}
+        people={shownAssignees}
+      />
       <FacetToggle
         label={t('findings.filter.field.via', 'AI took part')}
         checked={searchParams.get('via') === 'any'}

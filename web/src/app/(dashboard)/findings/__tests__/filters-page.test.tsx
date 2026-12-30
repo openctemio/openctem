@@ -284,7 +284,7 @@ describe('Findings list filters', () => {
     expect(params().has('page')).toBe(false)
     expect(lastListFilters().turns).toEqual(['check', 'fix'])
     expect(contractState.asked.every((a) => a === false)).toBe(true)
-    expect(screen.getByText('Whose turn: Check, Fix')).toBeInTheDocument()
+    expect(screen.getByText('Whose turn: Review, Fix')).toBeInTheDocument()
     fireEvent.click(sheet().getByRole('checkbox', { name: 'Check' }))
     expect(params().get('turn')).toBe('fix')
   })
