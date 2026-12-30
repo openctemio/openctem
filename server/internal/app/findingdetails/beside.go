@@ -22,10 +22,11 @@ var (
 	maskRE = regexp.MustCompile(`[*•]{3,}`)
 	// opens is a name with what separates it from its value: a word of five
 	// characters or more at the start of the line or behind a space, so that it
-	// is not itself what a producer kept, or a quoted key.
-	opens = regexp.MustCompile("(?i)(?:(?:^|\\s)[^\\s=:]{5,}|(?:^|[\\s,{])[\"'][^\"'\\s,]{1,64}[\"'])\\s*(?::=|=>|={1,3}|:)\\s*[\"'`]?(?:(?:bearer|basic|token|digest)\\s+)?")
-	// ownText: the mask is a word or a quoted text of its own.
-	ownText       = regexp.MustCompile("(?:[\\s(\\[{,][\"'`]|\\s)$")
+	// is not itself what a producer kept, or a quoted key of three or more.
+	opens = regexp.MustCompile("(?i)(?:(?:^|\\s)[^\\s=:]{5,}|(?:^|[\\s,{])(?:\"[^\"'\\s,]{3,64}\"|'[^\"'\\s,]{3,64}'))\\s*(?::=|=>|={1,3}|:)\\s*[\"'`]?(?:(?:bearer|basic|token|digest)\\s+)?")
+	// ownText: the mask is a word or a quoted text of its own. A quote behind a
+	// letter or a number, with signs between, can be a kept character too.
+	ownText       = regexp.MustCompile("(?:[^\\pL\\pN]{2}[\\s(\\[{,][\"'`]|\\s)$")
 	nothingBehind = regexp.MustCompile("^[\"'`)\\]};,]*(?:\\s|$)|^[\"'`]\\s*[,;:)\\]}]")
 	closing       = regexp.MustCompile("[\"'`)\\]};,]*\\s*$")
 	// theHost follows the password in an address.
@@ -97,7 +98,7 @@ func behind(s, quote, front string) string {
 	if quote != "" { // the other quotes on the line belong together in pairs
 		closed = closed && strings.HasPrefix(s, quote) && strings.Count(s, quote)%2 == 1
 	} else if s != "" && strings.ContainsAny(s[:1], "\"'`") { // it closes one in front
-		closed = closed && strings.Count(front, s[:1])%2 == 1
+		closed = closed && strings.Count(front, s[:1])%2 == 1 && strings.Count(s, s[:1])%2 == 1
 	}
 	if closed && len(s) > maxKept {
 		return s

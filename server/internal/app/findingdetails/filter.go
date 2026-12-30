@@ -117,6 +117,9 @@ func sentSQL(col string, place bool) string {
 		never += " OR " + col + " ~ '" + personalText + "' OR lower(" + col + ") LIKE ANY (ARRAY[" + anAddress + "])"
 	}
 	leak := isLeakSQL + " AND (" + col + " ~ '[A-Za-z0-9+=_-]{14}' AND " + col + " ~ '[0-9]|[a-z][A-Z]' OR " + col + " ~ '[A-Za-z0-9+=_-]{40}|[=%~]')"
+	if place { // a part of a path is hidden as a whole, with the name in front of a ":" (not of a drive)
+		leak = "(" + leak + " OR " + isLeakSQL + " AND strpos(substr(" + col + ", 3), ':') > 0)"
+	}
 	whole := "strpos(" + col + ", ':') = 0 AND strpos(" + col + ", '=') = 0 OR NOT lower(" + col + ") LIKE ANY (ARRAY[" + beforeSecret + "])"
 	front := "split_part(split_part(split_part(lower(" + col + "), 'http', 1), ':', 1), '=', 1)"
 	return "(" + col + " ILIKE {arg} AND CASE WHEN " + never + " THEN false" +

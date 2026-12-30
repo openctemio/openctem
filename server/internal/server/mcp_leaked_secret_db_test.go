@@ -144,7 +144,7 @@ func TestMCP_NoToolNamesALeakedSecretByItsValue(t *testing.T) {
 	r := newMCPPermRig(t)
 	r.enableAITriage(r.tenantA)
 	const hash = "5f3c9a7e1b2d4f60718293a4b5c6d7e8"
-	r.exec(`UPDATE findings SET source = 'secret', finding_type = 'secret', secret_type = 'stripe-access-token', title = $2, message = $2, file_path = 'config/shop.env', start_line = 3
+	r.exec(`UPDATE findings SET source = 'secret', finding_type = 'secret', secret_type = 'stripe-access-token', title = $2::text, message = $2::text, file_path = 'config/shop.env', start_line = 3
 		WHERE id = $1`, r.findingIn, "Token "+leakedKey+" in the shop")
 	r.seedAIAnswer(r.tenantA, r.findingIn)
 	task := r.seedTaskFor(r.findingIn, r.member.String(), "Remove "+leakedKey)

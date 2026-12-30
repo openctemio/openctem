@@ -71,12 +71,12 @@ func told(t *testing.T, f *vulnerability.Finding, s said, parts ...Part) (secret
 		t.Fatal(err)
 	}
 	var m struct {
-		Details struct{ Secret map[string]any }
+		Details struct{ Leak map[string]any }
 	}
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	return m.Details.Secret, string(raw), d
+	return m.Details.Leak, string(raw), d
 }
 
 // holdsPart is a part of 4 characters of value that is in text, or "".
@@ -409,7 +409,7 @@ var keptShapes = []string{"%n=%s", "%n: %s", "%n = '%s';", `"%n": "%s",`, `{"a":
 // A producer that keeps four characters of the value before or after its mask:
 // not two of them are left.
 func FuzzSecret_KeptCharactersGo(f *testing.F) {
-	for _, value := range []string{"P@ss", "a;b1", "x,y2", "(Z9)", "q\"7k", "r:4=", "&u8|", "w'3`", "/m5\\", "[n6]", `",0Q`, "7=:Q"} {
+	for _, value := range []string{"P@ss", "a;b1", "x,y2", "(Z9)", "q\"7k", "r:4=", "&u8|", "w'3`", "/m5\\", "[n6]", `",0Q`, "7=:Q", `00"=`, `ab'=`, `0,,"`} {
 		for shape := range keptShapes {
 			f.Add(value, "SHOP_KEY", shape, true)
 			f.Add(value, "k", shape, false)

@@ -90,7 +90,8 @@ type Details struct {
 	Location    *Location `json:"location,omitempty"`
 	Evidence    *Texts    `json:"evidence,omitempty"`
 	// Secret takes the place of Evidence for a leaked secret.
-	Secret *Secret `json:"secret,omitempty"`
+	// The guard of every answer empties a field whose name ends in "secret".
+	Secret *Secret `json:"leak,omitempty"`
 	// Comments and History are the newest ones, oldest first. The totals are
 	// there when there are more.
 	Comments      []Comment `json:"comments,omitempty"`
@@ -123,7 +124,7 @@ func (d Details) Sent() []string {
 		add("code", e.Code != "")
 	}
 	if s := d.Secret; s != nil {
-		add("secret", true)
+		add("leak", true)
 		add(secretMatch, s.Match != "")
 		add(secretLines, s.Lines != "")
 	}

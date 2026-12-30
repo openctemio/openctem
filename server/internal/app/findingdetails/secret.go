@@ -105,12 +105,12 @@ func (b *builder) secret(f *vulnerability.Finding) {
 	case facts.Lines == ctis.SecretLinesAround || facts.Lines == ctis.SecretLinesWholeFile:
 		s.Where = whereInFiles
 	}
-	if s.Match = b.secretText(secretMatch, f.Snippet(), f.FilePath(), masked); s.Match == "" {
+	if s.Match = b.readableSecret(secretMatch, f.Snippet(), f.FilePath(), masked); s.Match == "" {
 		b.leave(secretMatch, ReasonNotLocated)
 	}
 	if s.Where == whereInFiles {
 		at := place{first: f.ContextStartLine(), from: f.StartLine(), to: max(f.StartLine(), f.EndLine())}
-		if s.Lines = b.secretText(secretLines, f.ContextSnippet(), f.FilePath(), at.masked); s.Lines != "" {
+		if s.Lines = b.readableSecret(secretLines, f.ContextSnippet(), f.FilePath(), at.masked); s.Lines != "" {
 			s.FirstLine = f.ContextStartLine()
 		}
 	}
@@ -138,9 +138,9 @@ func whyNoLines(f *vulnerability.Finding, state, where string) string {
 	return ""
 }
 
-// secretText returns code around a secret, "" when it is not certain that the
+// readableSecret returns code around a secret, "" when it is not certain that the
 // value is hidden in it.
-func (b *builder) secretText(name, stored, file string, hidden func(string) bool) string {
+func (b *builder) readableSecret(name, stored, file string, hidden func(string) bool) string {
 	if strings.TrimSpace(stored) == "" || ctis.SecretLines(stored) != stored || !hidden(stored) {
 		return ""
 	}
@@ -358,7 +358,7 @@ func secretWords(f *vulnerability.Finding, s string) (text string, hid, ok bool)
 	}
 	path := secretPath(f)
 	known := map[string]bool{path: true, path[strings.LastIndexAny(path, `/\`)+1:]: true, plainName(f.SecretType()): true, plainName(f.RuleID()): true}
-	if m := matchName.FindStringSubmatch(f.Snippet()); len(m) > 1 && !mayBeSecret(m[1]) {
+	if m := matchName.FindStringSubmatch(codesecret.Mask(f.Snippet(), f.FilePath())); len(m) > 1 && !mayBeSecret(m[1]) {
 		known[m[1]] = true
 	}
 	seen, _ := safetext.CleanForModel(s)
