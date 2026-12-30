@@ -213,7 +213,7 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
       />
     )
   }
-  const withChecks = tasks.filter((x) => (x.checks_total ?? 0) > 0)
+  const withChecks = tasks.filter((x) => (x.checks_total ?? 0) > 0 || (x.checks_not_sent ?? 0) > 0)
   const starts = tasks.map((x) => x.started_at ?? x.completed_at).filter(Boolean) as string[]
   const ends = tasks.map((x) => x.completed_at).filter(Boolean) as string[]
   return (
@@ -265,26 +265,34 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
           <DetailSection title={t('scans.runLog.checks')}>
             <div className="space-y-2">
               {withChecks.map((x) => (
-                <DetailDisclosure
-                  key={x.task_id}
-                  summary={
-                    <span className="inline-flex items-center gap-3">
-                      <LogTool task={x} />
-                      <span>
-                        {t('scans.runLog.checksCount', undefined, { count: x.checks_total ?? 0 })}
+                <div key={x.task_id}>
+                  <DetailDisclosure
+                    summary={
+                      <span className="inline-flex items-center gap-3">
+                        <LogTool task={x} />
+                        <span>
+                          {t('scans.runLog.checksCount', undefined, { count: x.checks_total ?? 0 })}
+                        </span>
                       </span>
-                    </span>
-                  }
-                >
-                  <p className="mt-2 max-h-64 overflow-y-auto rounded-md border p-3 font-mono text-xs break-words">
-                    {(x.checks ?? []).map((c) => toDisplayText(c, 128)).join(', ')}
-                  </p>
-                  {(x.checks_total ?? 0) > (x.checks?.length ?? 0) && (
+                    }
+                  >
+                    <p className="mt-2 max-h-64 overflow-y-auto rounded-md border p-3 font-mono text-xs break-words">
+                      {(x.checks ?? []).map((c) => toDisplayText(c, 128)).join(', ')}
+                    </p>
+                    {(x.checks_total ?? 0) > (x.checks?.length ?? 0) && (
+                      <p className="mt-1 text-meta text-muted-foreground">
+                        {t('scans.runLog.checksCut', undefined, { count: x.checks?.length ?? 0 })}
+                      </p>
+                    )}
+                  </DetailDisclosure>
+                  {(x.checks_not_sent ?? 0) > 0 && (
                     <p className="mt-1 text-meta text-muted-foreground">
-                      {t('scans.runLog.checksCut', undefined, { count: x.checks?.length ?? 0 })}
+                      {t('scans.runLog.checksNotSent', undefined, {
+                        count: x.checks_not_sent ?? 0,
+                      })}
                     </p>
                   )}
-                </DetailDisclosure>
+                </div>
               ))}
             </div>
           </DetailSection>
