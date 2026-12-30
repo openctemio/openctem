@@ -300,6 +300,23 @@ kind.
 | Cards, menus              | `--radius-lg`     | 8   |
 | Dialogs (open: 10 or 8)   | `--dialog-radius` | 8   |
 
+### Buttons and fields
+
+A button and a field sit on the card surface (`--card`) and differ by their
+border.
+
+- A button (`Button` `outline` and `toggle`, `Toggle` `outline`, a toolbar
+  choice) has the pale border `--border`. Its label or icon says what it is, so
+  the border may be below 3:1.
+- A field (input, textarea, select, checkbox, radio, code boxes, the markdown
+  editor, the chosen segment of a `ChoiceGroup`) has the clear border `--input`,
+  3:1 against the surface (`contrast.test.ts`).
+- Neither casts a shadow: shadows are for floating layers (menus, popovers,
+  sheets, dialogs).
+- No tint of the border colour as a background (`bg-input/30`).
+
+`components/ui/__tests__/calm-controls.test.tsx` checks all of it.
+
 ### Popups
 
 Menus, popovers, select lists, tooltips and date pickers keep 16 px from every

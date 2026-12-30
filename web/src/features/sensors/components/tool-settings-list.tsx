@@ -84,7 +84,7 @@ export interface ToolSettingsEntry {
 }
 
 const SELECT_CLASS =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50'
+  'h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50'
 
 /** Bound on the remembered open tools (the value comes from browser storage). */
 const MAX_REMEMBERED = 64

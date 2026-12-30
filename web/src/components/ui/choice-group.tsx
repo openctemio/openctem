@@ -127,11 +127,11 @@ export function ChoiceGroup<V extends string>({
               // one-line label, which then grew past the column over the next one).
               // Stacked rows (a phone, or labels too long for one row) are 36
               // px high and wrap a label that is longer than the row.
-              'min-h-9 w-full min-w-0 rounded-md px-3 py-1 text-center text-dense font-medium text-balance break-words text-muted-foreground transition-colors outline-none',
+              'min-h-9 w-full min-w-0 rounded-md border border-transparent px-3 py-1 text-center text-dense font-medium text-balance break-words text-muted-foreground transition-colors outline-none',
               // One line in a 32 track from `sm` (26 px segments).
               !stacked && 'sm:h-control-seg sm:min-h-0 sm:truncate sm:py-0',
               'hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              'data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-xs',
+              'data-[state=checked]:border-input data-[state=checked]:bg-card data-[state=checked]:text-foreground',
               'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted-foreground'
             )}
           >

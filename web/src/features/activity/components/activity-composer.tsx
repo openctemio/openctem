@@ -158,7 +158,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
             }}
             rows={2}
             className={cn(
-              'block max-h-60 min-h-16 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'block max-h-60 min-h-16 w-full resize-none rounded-md border border-input bg-card px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
               internal && 'border-warning/50 bg-warning/5'
             )}
           />

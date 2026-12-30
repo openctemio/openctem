@@ -326,7 +326,7 @@ export function MarkdownEditor({
   return (
     <div
       className={cn(
-        'w-full min-w-0 rounded-md border bg-background shadow-xs transition-[color,box-shadow]',
+        'w-full min-w-0 rounded-md border border-input bg-card transition-[color,box-shadow]',
         'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
         invalid && 'border-destructive focus-within:border-destructive',
         dragging && 'border-primary ring-[3px] ring-primary/30',
