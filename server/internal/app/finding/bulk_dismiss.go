@@ -743,8 +743,12 @@ func (s *VulnerabilityService) bulkVisibleFindings(ctx context.Context, tenantID
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to resolve data scope: %w", err)
 		}
+		opens, err := campaignFilter(ctx, s.dataScope, tenantID, findings)
+		if err != nil {
+			return nil, nil, err
+		}
 		for id, f := range byID {
-			if !inScope(f.AssetID(), nil) {
+			if !inScope(f.AssetID(), nil) || !opens(f) {
 				delete(byID, id)
 			}
 		}

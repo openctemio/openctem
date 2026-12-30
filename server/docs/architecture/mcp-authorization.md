@@ -575,7 +575,7 @@ What the approving session had proved is kept with the approval and the connecti
 | When | What happens |
 |---|---|
 | An organization turns on or tightens its two-factor rule | Live connections of the members it covers without a second factor end at once (`revoked_reason = no_second_factor`). Other organizations' connections stay. The answer carries `access_ended` with the numbers, or `failed`. |
-| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. The page says what will end before the number is there. |
+| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. It also counts the people the rule touches (`docs/specs/stricter-two-factor-rule.md`). The question before the save shows both; when they cannot be counted it says so and the rule can still be saved. |
 | API keys | Kept, unless the change carries `revoke_api_keys_without_factor`. |
 | Redeeming a code, refreshing | The rule in force now is applied, the platform's floor and its grace period included. Refused with `invalid_grant`; a refresh also ends the connection. This reaches connections older than the rule's own clean-up, for example after an upgrade. |
 

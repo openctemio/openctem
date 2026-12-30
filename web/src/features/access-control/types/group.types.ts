@@ -184,6 +184,8 @@ export interface AssignAssetInput {
 export interface GroupFilters {
   type?: GroupType
   search?: string
+  /** Page size; the API's default without it. */
+  limit?: number
 }
 
 /**

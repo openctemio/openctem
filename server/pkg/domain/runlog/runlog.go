@@ -109,8 +109,10 @@ type Log struct {
 	Endpoints   []uuid.UUID
 	Checks      []string
 	ChecksTotal int
-	Hosts       []Host
-	HostsTotal  int
+	// ChecksNotSent counts the checks that could not leave the sensor.
+	ChecksNotSent int
+	Hosts         []Host
+	HostsTotal    int
 }
 
 // Window is the task's own time window (claim or start to completion):
@@ -146,6 +148,7 @@ func Parse(raw json.RawMessage, targets []string, w Window) (Log, bool) {
 		Egress      map[string]any    `json:"egress"`
 		Checks      []any             `json:"checks"`
 		ChecksTotal any               `json:"checks_total"`
+		NotRun      json.RawMessage   `json:"checks_not_run"`
 		Hosts       []json.RawMessage `json:"hosts"`
 		HostsTotal  any               `json:"hosts_total"`
 	}
@@ -165,9 +168,29 @@ func Parse(raw json.RawMessage, targets []string, w Window) (Log, bool) {
 	}
 	l.Checks = parseChecks(in.Checks)
 	l.ChecksTotal = int(max(clampCount(in.ChecksTotal), int64(len(l.Checks))))
+	l.ChecksNotSent = countNotSent(in.NotRun)
 	l.Hosts = parseHosts(in.Hosts, newTargetSet(targets), w, l.ChecksTotal)
 	l.HostsTotal = int(max(clampCount(in.HostsTotal), int64(len(in.Hosts)), int64(len(l.Hosts))))
 	return l, true
+}
+
+// countNotSent counts the entries of checks_not_run without a host: the
+// checks that could not be sent (the others got no answer from some hosts).
+func countNotSent(raw json.RawMessage) int {
+	var in []struct {
+		Check string            `json:"check"`
+		Hosts []json.RawMessage `json:"hosts"`
+	}
+	if json.Unmarshal(raw, &in) != nil {
+		return 0
+	}
+	seen := map[string]bool{}
+	for _, n := range in {
+		if len(n.Hosts) == 0 && checkID(n.Check) && len(seen) < MaxChecks {
+			seen[n.Check] = true
+		}
+	}
+	return len(seen)
 }
 
 func parseEndpoints(in []any) []uuid.UUID {

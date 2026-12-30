@@ -44,6 +44,7 @@ decides:
 | tool: check not in the sensor's template set | any | `inconclusive` (`template_not_found`) | unchanged |
 | tool: check excluded by the sensor's safety policy | any | `inconclusive` (`excluded_by_policy`) | unchanged |
 | tool: ended without judging the item | any | `inconclusive` (`no_verdict`) | unchanged |
+| tool: the sensor cannot send the check (its network confinement lets only web checks out) | any | `inconclusive` (`not_sent`) | unchanged |
 
 **A sighting after the check.** A confirmed fix is applied only if no scan sighted the finding (`last_seen_at`) or reopened it after the check command completed; the settlement checks this under the finding's row lock. Otherwise the retest is recorded `inconclusive` (`seen_after_check`, "the finding was sighted again after the check ran") and the finding does not move.
 
@@ -86,13 +87,13 @@ data from the sensor: the evidence it already reports carries the response.
 
 A tool that retests gives an unverifiable item a reason code (sdk-go
 `tool.VerdictCode`: `template_not_found`, `excluded_by_policy`,
-`target_unreachable`, `egress_refused`, `no_verdict`). The platform maps it to
+`target_unreachable`, `egress_refused`, `no_verdict`, `not_sent`). The platform maps it to
 the reason codes above (`target_unreachable` to `unreachable`, `egress_refused`
 to `blocked`), and the finding card shows what it means and what to do next
 (en and vi). The code only labels an inconclusive result: it never changes a
 verdict, and an unknown or missing code (an older sensor) is a plain `error`.
 A retest whose tool could not run the check (`error`, `template_not_found`,
-`excluded_by_policy`, `no_verdict`) settles its run as blocked, not failed.
+`excluded_by_policy`, `no_verdict`, `not_sent`) settles its run as blocked, not failed.
 
 **Checks that probe several paths.** A template such as swagger tries many
 paths and the tool keeps the exchange of only a few as evidence. Newer

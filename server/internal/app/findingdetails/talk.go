@@ -93,7 +93,7 @@ func (s *Service) readTalk(ctx context.Context, findings []*vulnerability.Findin
 		}
 		tenant = f.TenantID()
 		all = append(all, f.ID())
-		if !leakedSecret(f) {
+		if !leakedSecret(f) || recognizable(f) {
 			commented = append(commented, f.ID())
 		}
 	}
