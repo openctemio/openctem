@@ -248,7 +248,7 @@ describe('the drawer of a service account', () => {
     }
     expect(roleNames(list)).toBe(3)
     expect(dialog).toHaveTextContent(
-      'Not offered: roles with full access, and roles with a right you do not have.'
+      'Not offered: roles for people only, roles with full access, and roles with a right you do not have.'
     )
     expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled()
 

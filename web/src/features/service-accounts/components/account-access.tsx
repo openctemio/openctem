@@ -313,7 +313,7 @@ function AddRoleDialog({ subject, held, onAdd, onClose }: AddDialogProps & { hel
       onRetry={() => void mutate()}
       note={t(
         'settings.serviceAccounts.access.rolesNote',
-        'Not offered: roles with full access, and roles with a right you do not have.'
+        'Not offered: roles for people only, roles with full access, and roles with a right you do not have.'
       )}
       failed={t('settings.serviceAccounts.access.addRoleFailed', 'Could not add the role')}
       onAdd={onAdd}

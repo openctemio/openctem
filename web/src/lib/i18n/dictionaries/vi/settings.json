@@ -1571,7 +1571,7 @@
   "settings.serviceAccounts.access.removeRoleFailed": "Không thể gỡ vai trò",
   "settings.serviceAccounts.access.removeTeamFailed": "Không thể gỡ khỏi nhóm",
   "settings.serviceAccounts.access.roles": "Vai trò",
-  "settings.serviceAccounts.access.rolesNote": "Không có ở đây: vai trò toàn quyền, và vai trò có quyền mà bạn không có.",
+  "settings.serviceAccounts.access.rolesNote": "Không có ở đây: vai trò chỉ dành cho người, vai trò toàn quyền, và vai trò có quyền mà bạn không có.",
   "settings.serviceAccounts.access.searchRoles": "Tìm vai trò…",
   "settings.serviceAccounts.access.searchTeams": "Tìm nhóm…",
   "settings.serviceAccounts.access.sees": "Thấy {count, plural, other {# tài sản}}",

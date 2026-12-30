@@ -1571,7 +1571,7 @@
   "settings.serviceAccounts.access.removeRoleFailed": "Could not remove the role",
   "settings.serviceAccounts.access.removeTeamFailed": "Could not remove it from the team",
   "settings.serviceAccounts.access.roles": "Roles",
-  "settings.serviceAccounts.access.rolesNote": "Not offered: roles with full access, and roles with a right you do not have.",
+  "settings.serviceAccounts.access.rolesNote": "Not offered: roles for people only, roles with full access, and roles with a right you do not have.",
   "settings.serviceAccounts.access.searchRoles": "Search roles…",
   "settings.serviceAccounts.access.searchTeams": "Search teams…",
   "settings.serviceAccounts.access.sees": "Sees {count, plural, one {# asset} other {# assets}}",
