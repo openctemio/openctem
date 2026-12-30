@@ -193,9 +193,10 @@ func isSafeIdPRedirect(u string) bool {
 // ACS handles POST /api/v1/auth/saml/{connection}/acs — the IdP posts the SAML
 // response here. On success it establishes the session cookies and redirects
 // the browser to the frontend. A refusal redirects to /login?error=<code>
-// with a code from a fixed list (awaiting_approval, not_member, no_seat,
-// domain_not_allowed, link_required, different_method, use_console,
-// saml_failed, ...); the specific SAML failure stays in the log.
+// with a code from a fixed list (awaiting_approval, no_seat,
+// domain_not_allowed, saml_ask_admin, use_console, saml_failed, ...); the
+// specific SAML failure stays in the log. saml_ask_admin is the one answer to a
+// person the organization does not let in.
 func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "connection")
 

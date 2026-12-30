@@ -147,7 +147,7 @@ func runGoogleCallback(t *testing.T, c googleCase) (*SSOCallbackResult, *cbUserR
 	svc := NewSSOService(cbIPRepo{ip: ip}, cbTenantRepo{t: tn}, users, cbSessionRepo{}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	svc.httpClient = client
 	svc.oidcVerifier = newOIDCVerifier(client, logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(newMemIdentities())
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: c.verified, err: c.verifierErr})
 

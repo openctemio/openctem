@@ -3,7 +3,10 @@
 package authzmatrix
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -25,5 +28,31 @@ func TestSummaryNamesRoutesNotJudged(t *testing.T) {
 	}
 	if got := summarize(results).NotJudged; !reflect.DeepEqual(got, want) {
 		t.Fatalf("not judged = %+v, want %+v", got, want)
+	}
+}
+
+// The list of unreachable routes only shrinks: a route outside it fails, a line
+// whose route is reached fails, and each line names a test that exists. Needs
+// no stack.
+func TestUnreachableListOnlyShrinks(t *testing.T) {
+	list := loadUnreachable(t)
+	if len(list) > unreachableCap {
+		t.Fatalf("%d unreachable routes listed, at most %d", len(list), unreachableCap)
+	}
+	for route, l := range list {
+		src, err := os.ReadFile(filepath.Join(apiRoot(), l.file))
+		if err != nil || !strings.Contains(string(src), "func "+l.test+"(t *testing.T)") {
+			t.Errorf("%s: covering test %s not found in %s (%v)", route, l.test, l.file, err)
+		}
+	}
+	got := unreachableProblems([]result{
+		{Method: "GET", Path: "/new", Outcome: outUnreachable},
+		{Method: "GET", Path: "/listed", Outcome: outUnreachable},
+		{Method: "GET", Path: "/back", Outcome: outDeny404},
+		{Method: "GET", Path: "/fine", Outcome: outDeny404},
+	}, map[string]unreachableLine{"GET /listed": {}, "GET /back": {}})
+	want := []string{"GET /back: reached", "GET /new: not reached"}
+	if len(got) != len(want) || !strings.HasPrefix(got[0], want[0]) || !strings.HasPrefix(got[1], want[1]) {
+		t.Fatalf("problems = %q", got)
 	}
 }

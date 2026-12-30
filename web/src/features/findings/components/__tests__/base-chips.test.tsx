@@ -61,6 +61,16 @@ describe('FindingsBaseChips', () => {
     expect(screen.getByRole('button', { name: 'State: Set by the view' })).toBeInTheDocument()
   })
 
+  it('keeps room for "Set by the view", so it is never cut', () => {
+    setup()
+    const places = document.querySelectorAll('[data-slot="filter-select-place"]')
+    expect(places).toHaveLength(2)
+    for (const place of places)
+      expect(
+        [...place.querySelectorAll('[data-label]')].map((el) => el.getAttribute('data-label'))
+      ).toContain('Set by the view')
+  })
+
   it('hides on a phone toolbar (the toolbar lends it to the filter sheet)', () => {
     render(
       <FindingsBaseChips

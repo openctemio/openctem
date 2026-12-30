@@ -291,8 +291,10 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
   is left alone: 5 seconds at first, twice as long each time, 5 minutes at most.
   Then one call tries; its answer opens the connection again for all.
 
-A number somebody entered is the most the connection gets. After an answer that came
-too late, or a refusal for overload, half of it is used, at least one. After 20
+A number somebody entered is the most the connection gets. After a refusal for overload,
+or when the model is late for several questions, half of it is used, at least one. Late for
+several means two different questions within twice the time limit, and fewer than two others
+answered for each of them. One question the model never answers changes nothing for the others. After 20
 answers in a row without either it is one more, up to the number. The one call that
 tries a held connection halves nothing when it fails: it was alone.
 
@@ -300,7 +302,7 @@ tries a held connection halves nothing when it fails: it was alone.
 starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
 16 while calls wait. It times 20 answers before and after: when the extra places bring
 less than half of what they could, it goes back and tries again after 10 minutes. After a
-late answer or a refusal for overload it goes back up by one after each 20 answers, to the number it had
+cut it goes back up by one after each 20 answers, to the number it had
 (not when it was cut twice within 20 minutes). It tries more than that after 10 minutes, and twice as
 late each time that try ends the same way, up to 2 hours. What it found is in Redis
 (`ai:pace:<connection>`), for all API processes, for a day after the last call

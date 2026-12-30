@@ -13,8 +13,8 @@ A team carries two things, and every member inherits both the moment they are
 added:
 
 - **What members can do**: one or more **presets**, each a ready-made set of
-  permissions for one kind of person (Security analyst, Vulnerability manager,
-  Remediation owner, Auditor, CTEM program lead, and so on). Several presets are
+  permissions for one kind of person (Security analyst, Security lead,
+  Risk approver, External tester, Auditor, and so on). Several presets are
   combined: members get everything any of them allows. Choose none for a team that
   only scopes data.
 - **What members can see**: **Specific assets** (the team's scope rules and the
@@ -53,6 +53,9 @@ privileged permission. Because anyone added to it gets that access:
 
 - When a preset's template changes, the team shows **Update available** with the
   difference. Review it and apply it; nothing changes until you do.
+- Some presets are no longer offered. A team that carries one keeps it with the same
+  permissions, marked "No longer offered". Once you remove it and save, you cannot add
+  it again; the message names what to use instead.
 - The role behind a preset is managed by the team: it does not appear in
   Settings > Roles and cannot be edited, deleted or assigned by hand.
 - A team has at most 8 presets, and 10 roles in all including any bound by hand.
@@ -63,7 +66,7 @@ privileged permission. Because anyone added to it gets that access:
 | Call | Purpose |
 |---|---|
 | `GET /api/v1/groups/{groupId}/access` | The team's presets, scope mode and whether it is elevated |
-| `PUT /api/v1/groups/{groupId}/access` | Set the presets and scope mode (`{"presets": ["security-analyst"], "scope_mode": "specific"}`) |
+| `PUT /api/v1/groups/{groupId}/access` | Set the presets and scope mode; send every preset the team keeps, also one no longer offered (`{"presets": ["security-analyst"], "scope_mode": "specific"}`) |
 | `POST /api/v1/groups/{groupId}/access/upgrade` | Apply a newer template version to one preset |
 | `GET /api/v1/users/{userId}/team-access` | What a person inherits from teams |
-| `GET /api/v1/roles/templates` | The presets you can choose |
+| `GET /api/v1/roles/templates` | The presets: choose those with `offered: true`; `replaced_by` says what to use instead of the others |

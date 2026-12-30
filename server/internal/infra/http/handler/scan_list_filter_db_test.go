@@ -21,6 +21,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
 	scanrunapp "github.com/openctemio/openctem/server/internal/app/scanrun"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -82,6 +83,10 @@ func newListFilterFixture(t *testing.T) *listFilterFixture {
 	f.scans = NewScanHandler(scansvc.NewService(postgres.NewScanRepository(pdb), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, log),
 		nil, nil, validator.New(), log)
 	f.runs = NewScanWorkflowHandler(scanrunapp.NewService(nil, nil, postgres.NewScanRunRepository(pdb), nil, nil, nil, nil, log), nil, log)
+	// Without the means to check findings the list leaves their runs out.
+	f.runs.SetFindingScope(datascope.New(postgres.NewDataScopeRepository(pdb), func(ctx context.Context) datascope.Caller {
+		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx)}
+	}, log))
 	return f
 }
 

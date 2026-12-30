@@ -19,6 +19,9 @@ const (
 	// CutAgainWithin: a connection goes back one by one to the number it had
 	// before a cut, unless it was cut so shortly before: then that was too many.
 	CutAgainWithin = 2 * RestAfterCut
+	// RoundsAnew is how often a round of answers begins anew because a question was
+	// late in it: that one held a place, and the time says nothing about the others.
+	RoundsAnew = 3
 )
 
 // PlaceSteps are the numbers that are tried.
@@ -66,6 +69,7 @@ type pace struct {
 	asked time.Time // the last call that found no place
 	count int       // answers of this round; below 0 calls from before it still end
 	began time.Time
+	anew  int           // how often this round began anew
 	from  int           // while more is tried: the number before
 	took  time.Duration // and how long a round took with it
 	rest  time.Time     // no try before
@@ -90,11 +94,16 @@ func (p *pace) waits(start int, now time.Time) {
 	p.asked = now
 }
 
-// late halves the places. A call that began before the last cut does not cut again.
-func (p *pace) late(start int, began, now time.Time) {
-	if !p.cut.IsZero() && !began.After(p.cut) {
-		return
+// disturbed begins the round anew: one question in it was late.
+func (p *pace) disturbed(start int) {
+	if n := p.places(start); p.now > 0 && n >= max(start, p.back) && p.anew < RoundsAnew {
+		p.anew++
+		p.count = -n
 	}
+}
+
+// late halves the places.
+func (p *pace) late(start int, now time.Time) {
 	if p.from > 0 && p.pause > 0 {
 		p.pause = min(2*p.pause, LongestRest)
 	} else {
@@ -109,7 +118,7 @@ func (p *pace) late(start int, began, now time.Time) {
 		p.back = p.places(start)
 	}
 	p.set(max(1, p.places(start)/2))
-	p.good, p.cut, p.from, p.rest = 0, now, 0, now.Add(p.pause)
+	p.good, p.cut, p.from, p.anew, p.rest = 0, now, 0, 0, now.Add(p.pause)
 }
 
 // answer notes an answer and decides after a round of them.
@@ -134,6 +143,7 @@ func (p *pace) answer(start int, now time.Time) {
 	case p.count < AnswersForOneMore:
 		return
 	}
+	p.anew = 0
 	took := now.Sub(p.began)
 	was, is := BackgroundPlaces(p.from), BackgroundPlaces(n)
 	if p.from > 0 && 2*int64(was)*int64(p.took) < int64(was+is)*int64(took) {

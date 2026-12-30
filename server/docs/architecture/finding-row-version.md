@@ -57,6 +57,10 @@ analyst's priority override and the SLA deadline from its stale copy.
   and `details` `{finding_id, row_version, status, severity, assignee_id,
   updated_at}` of the stored finding. A malformed value is `400`. Without the header the server writes on
   its own read and retries a lost race.
+- `PUT /pentest/findings/{findingId}` takes the same `If-Match` and answers the
+  same `409`. It sends the whole write-up, so without the header the later of
+  two saves replaces the earlier one. The version is checked before the
+  request/responses of the edit are stored.
 - Bulk actions do not take If-Match. A finding whose write loses the race is
   reported as failed in the bulk result and left unchanged.
 
@@ -72,6 +76,14 @@ so a refusal whose `details` show the field being written unchanged (the same
 status for a status move, the same severity, the same assignee) is not a
 conflict: the write is sent once more on the stored version
 (`writeOverUnrelatedChange`). Only a change of that field is reported.
+
+The pentest finding editor sends the version it opened. On a refusal it reads
+the finding again and compares three copies per field: the one it opened, the
+stored one and the form. When none of the form's fields changed, the save is
+sent again. Otherwise a dialog lists what the other person changed. A field
+only they changed takes their value, a field both changed needs a choice, and
+nothing is saved before the person answers. The typed text stays in the form
+(`web/src/features/pentest/lib/finding-merge.ts`).
 
 ## Security
 
@@ -93,5 +105,6 @@ caller just passed the scope check on; the full finding is read again through
 - `internal/app/finding/vulnerability_service.go` (retry wrappers, `EditFindingTags`)
 - Tests: `internal/infra/postgres/finding_row_version_db_test.go`,
   `internal/infra/http/routes/finding_row_version_db_test.go`,
+  `internal/infra/http/routes/pentest_finding_two_editors_db_test.go`,
   `pkg/domain/vulnerability/finding_row_version_test.go`,
   `web/src/features/findings/hooks/__tests__/use-finding-triage-conflict.test.tsx`

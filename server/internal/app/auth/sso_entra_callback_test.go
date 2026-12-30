@@ -162,7 +162,7 @@ func wireEntraFixture(svc *SSOService, idp *mockEntra, users *cbUserRepo, verifi
 	members := &cbMembers{created: map[string]*tenantdom.Membership{}}
 	svc.httpClient = client
 	svc.oidcVerifier = newOIDCVerifier(client, logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(newMemIdentities())
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: verified})
 	return &entraFixture{svc: svc, idp: idp, users: users, members: members}
@@ -303,8 +303,8 @@ func TestEntraSSO_SameEmailOtherObjectIDRefused(t *testing.T) {
 	}
 	f.idp.tok.oid = "oid-mallory"
 	f.idp.redeemed = map[string]bool{}
-	if _, err := f.signIn(t); !errors.Is(err, ErrSSODifferentMethod) {
-		t.Fatalf("want ErrSSODifferentMethod for another oid with the same email, got %v", err)
+	if _, err := f.signIn(t); !errors.Is(err, ErrSSOSignInRefused) {
+		t.Fatalf("want the one refusal for another oid with the same email, got %v", err)
 	}
 }
 
@@ -369,8 +369,8 @@ func TestEntraSSO_RedirectURIMustMatchAuthorize(t *testing.T) {
 
 func TestEntraSSO_UnverifiedDomainNotProvisioned(t *testing.T) {
 	f := newEntraFixture(t, entraOrgDir, goodEntraToken(), map[string]bool{})
-	if _, err := f.signIn(t); !errors.Is(err, ErrSSONotAMember) {
-		t.Fatalf("want ErrSSONotAMember for an unverified domain, got %v", err)
+	if _, err := f.signIn(t); !errors.Is(err, ErrSSOSignInRefused) {
+		t.Fatalf("want the one refusal for an unverified domain, got %v", err)
 	}
 }
 

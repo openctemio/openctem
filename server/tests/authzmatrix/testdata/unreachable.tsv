@@ -1,0 +1,6 @@
+# Routes the matrix cannot reach (404 for every principal) in the CI stack.
+# Any other unreachable route fails the run, and so does a line whose route is
+# reached again. The list may only shrink (unreachableCap).
+# One per line, four TAB-separated columns:
+#   METHOD path-template <TAB> why it cannot be reached <TAB> test file (from server/) <TAB> test that covers its access check
+GET /api/v1/proxy-test-echoes/{nonce}	public by design, gated by the token of one live proxy test command: the matrix stack runs no proxy test, so no token exists, and no principal changes the answer	internal/infra/http/routes/proxy_pools_db_test.go	TestProxyPools_TestButton

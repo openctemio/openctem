@@ -145,6 +145,9 @@ func TestAuthz(t *testing.T) {
 		m.run(t, routes, append([]*principal(nil), w.order...), false)
 		markUnreachable(m.results)
 		writeReport(t, "reads", m.results)
+		for _, p := range unreachableProblems(m.results, loadUnreachable(t)) {
+			t.Error(p)
+		}
 		failOnMismatches(t, m.results)
 	})
 	t.Run("scenarios", func(t *testing.T) { w.scenarios(t) })
@@ -160,6 +163,9 @@ func TestAuthz(t *testing.T) {
 		m.run(t, routes, append([]*principal(nil), w.order...), true)
 		markUnreachable(m.results)
 		writeReport(t, "writes", m.results)
+		for _, p := range unreachableProblems(m.results, loadUnreachable(t)) {
+			t.Error(p)
+		}
 		failOnMismatches(t, m.results)
 	})
 }
