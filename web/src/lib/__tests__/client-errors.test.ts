@@ -49,7 +49,7 @@ describe('client error reporting', () => {
   it('sends fixed values only: no message, stack, address or user detail', async () => {
     setClientErrorRoute('/findings/[id]')
     const err = new TypeError("Cannot read properties of undefined (reading 'alice@example.com')")
-    err.stack = 'at https://app.example.com/findings/0190a5b4?owner=alice'
+    err.stack = '    at https://app.example.com/findings/0190a5b4?owner=alice:12:34'
     reportClientError('render', err)
     expect(beacon).toHaveBeenCalledTimes(1)
     expect(beacon.mock.calls[0][0]).toBe(CLIENT_ERRORS_ENDPOINT)
@@ -194,16 +194,18 @@ describe('client error reporting', () => {
     const chunk = `${window.location.origin}/_next/static/chunks/0a-b_c~1.f2.js`
     const want = '0a-b_c~1.f2.js:12:345'
     // Chrome, Edge: a header, then the frames.
-    expect(at(`TypeError: x\n    at fn (${chunk}:12:345)\n    at b (https://a.example/x.js:1:2)`)).toBe(
-      want
-    )
+    expect(
+      at(`TypeError: x\n    at fn (${chunk}:12:345)\n    at b (https://a.example/x.js:1:2)`)
+    ).toBe(want)
     expect(at(`TypeError: x\n    at ${chunk}:12:345`)).toBe(want)
     expect(at(`TypeError: x\n    at async Object.a [as b] (${chunk}:12:345)`)).toBe(want)
     // Firefox and Safari: the frames only.
     expect(at(`fn@${chunk}:12:345\nb@https://a.example/x.js:1:2`)).toBe(want)
     expect(at(`@${chunk}:12:345`)).toBe(want)
     // The browser's own functions are not a place: the caller is.
-    expect(at(`TypeError: x\n    at Array.map (<anonymous>)\n    at fn (${chunk}:12:345)`)).toBe(want)
+    expect(at(`TypeError: x\n    at Array.map (<anonymous>)\n    at fn (${chunk}:12:345)`)).toBe(
+      want
+    )
     expect(at(`map@[native code]\nfn@${chunk}:12:345`)).toBe(want)
     // A query (a deployment id) is not part of the name.
     expect(at(`TypeError: x\n    at fn (${chunk}?dpl=alice:12:345)`)).toBe(want)
