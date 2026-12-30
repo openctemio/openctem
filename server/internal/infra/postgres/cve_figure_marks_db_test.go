@@ -258,6 +258,7 @@ var inputWrites = map[string]struct {
 	"findings.last_seen_at":         {set: "last_seen_at = now() + interval '1 hour'", want: markLastSeen},
 	"findings.remediation":          {set: `remediation = '{"fix_available": true}'`, want: markCVE},
 	"findings.metadata":             {set: `metadata = '{"fixed_versions": ["2.0"]}'`, want: markCVE},
+	"findings.fix_known":            {set: "fix_known = true", want: markCVE},
 	"assets.is_internet_accessible": {set: "is_internet_accessible = true", want: markAsset},
 	"assets.exposure":               {set: "exposure = 'public'", want: markAsset},
 	"assets.is_crown_jewel":         {set: "is_crown_jewel = true", want: markAsset},

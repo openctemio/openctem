@@ -11,23 +11,53 @@
 -- figure tables fills them by a full recount of every asset, which counts
 -- whatever changed between the two upgrades. That upgrade has to do so.
 --
--- Live impact: catalog changes only (functions, triggers, two views); no data
--- changed. CREATE TRIGGER takes a short SHARE ROW EXCLUSIVE lock on
--- finding_remediation_keys and remediation_task_members.
+-- findings.fix_known stores the finding row's own "a fix is known", so that the
+-- marking below compares two booleans instead of reading two documents. NULL
+-- means "not computed yet": no backfill, readers fall back to the documents.
+--
+-- Live impact: no data changed. ADD COLUMN (nullable, no default) is a catalog
+-- change under a short ACCESS EXCLUSIVE lock on findings. CREATE TRIGGER takes
+-- a short SHARE ROW EXCLUSIVE lock on findings, finding_remediation_keys and
+-- remediation_task_members.
+
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS fix_known boolean;
+COMMENT ON COLUMN findings.fix_known IS
+    'The row''s own "a fix is known" (finding_row_fix_known), set by trg_findings_zz_fix_known. NULL = not computed yet: read it through finding_row_fix_known.';
 
 -- The part of "a fix is known" that the finding row itself holds; the other
 -- part is a row in finding_remediation_keys (vulnerability.FindingFixKnownSQL).
--- CASE, not AND: the order in which AND is evaluated is not promised, and
--- jsonb_array_length of anything but an array fails the write of the finding.
-CREATE OR REPLACE FUNCTION finding_row_fix_known(p_remediation jsonb, p_metadata jsonb) RETURNS boolean
+-- The stored value when there is one, else the documents. CASE, not AND: the
+-- order in which AND is evaluated is not promised, and jsonb_array_length of
+-- anything but an array fails the statement.
+CREATE OR REPLACE FUNCTION finding_row_fix_known(p_fix_known boolean, p_remediation jsonb, p_metadata jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT COALESCE(p_remediation->>'fix_available' = 'true'
+    SELECT COALESCE(p_fix_known,
+        p_remediation->>'fix_available' = 'true'
         OR CASE WHEN jsonb_typeof(p_metadata->'fixed_versions') = 'array'
                 THEN jsonb_array_length(p_metadata->'fixed_versions') > 0
-                ELSE FALSE END, FALSE)
+                ELSE FALSE END,
+        FALSE)
 $$;
-COMMENT ON FUNCTION finding_row_fix_known(jsonb, jsonb) IS
-    'Whether the finding row itself says a fix is known (scanner remediation or fixed versions).';
+COMMENT ON FUNCTION finding_row_fix_known(boolean, jsonb, jsonb) IS
+    'Whether the finding row itself says a fix is known (scanner remediation or fixed versions); the stored findings.fix_known wins.';
+
+-- Runs only for a write that names one of the two documents. "zz": after the
+-- other BEFORE triggers, so that it reads the row as it will be stored.
+CREATE OR REPLACE FUNCTION findings_set_fix_known()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.fix_known := finding_row_fix_known(NULL::boolean, NEW.remediation, NEW.metadata);
+    RETURN NEW;
+END;
+$$;
+COMMENT ON FUNCTION findings_set_fix_known() IS
+    'Row trigger: computes findings.fix_known from the remediation and metadata being written.';
+DROP TRIGGER IF EXISTS trg_findings_zz_fix_known ON findings;
+CREATE TRIGGER trg_findings_zz_fix_known
+    BEFORE INSERT OR UPDATE OF remediation, metadata ON findings
+    FOR EACH ROW EXECUTE FUNCTION findings_set_fix_known();
 
 -- The columns each set of figures is computed from. A test writes every one
 -- of them alone and expects a mark: a new input must be added here and to the
@@ -46,7 +76,7 @@ SELECT f.id, f.tenant_id, f.asset_id, f.cve_id, f.status, f.severity, f.priority
        f.sla_status, f.sla_deadline, f.source, f.pentest_campaign_id, f.is_in_kev,
        f.exploit_available, f.cvss_score, f.epss_score, f.first_detected_at, f.last_seen_at,
        f.branch_only, f.asset_out_of_scope, f.verification_state,
-       (finding_row_fix_known(f.remediation, f.metadata)
+       (finding_row_fix_known(f.fix_known, f.remediation, f.metadata)
         OR EXISTS (SELECT 1 FROM finding_remediation_keys k
                    WHERE k.finding_id = f.id AND k.tenant_id = f.tenant_id)) AS fix_known,
        EXISTS (SELECT 1 FROM remediation_task_members m
@@ -75,14 +105,14 @@ BEGIN
                is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score, resolved_at,
                last_reopened_at, practice, asset_out_of_scope, verification_state, closure_reason, created_at, cve_id,
                cvss_score, exploit_available, last_seen_at,
-               CASE WHEN cve_id IS NOT NULL THEN finding_row_fix_known(remediation, metadata) END AS fix_known
+               fix_known
         FROM old_rows),
     n AS MATERIALIZED (
         SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev,
                is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score, resolved_at,
                last_reopened_at, practice, asset_out_of_scope, verification_state, closure_reason, created_at, cve_id,
                cvss_score, exploit_available, last_seen_at,
-               CASE WHEN cve_id IS NOT NULL THEN finding_row_fix_known(remediation, metadata) END AS fix_known
+               fix_known
         FROM new_rows)
     SELECT c.tenant_id, c.asset_id, c.reasons
     FROM (

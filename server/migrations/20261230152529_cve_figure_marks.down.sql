@@ -55,7 +55,11 @@ $$;
 COMMENT ON FUNCTION dash_mark_from_finding_update() IS
     'Statement trigger: marks the (tenant, asset), and the previous asset of a moved finding, of findings whose dashboard fact inputs changed.';
 
-DROP FUNCTION IF EXISTS finding_row_fix_known(jsonb, jsonb);
+DROP TRIGGER IF EXISTS trg_findings_zz_fix_known ON findings;
+DROP FUNCTION IF EXISTS findings_set_fix_known();
+DROP FUNCTION IF EXISTS finding_row_fix_known(boolean, jsonb, jsonb);
+-- expand-contract-ok: the column is derived from two columns that stay
+ALTER TABLE findings DROP COLUMN IF EXISTS fix_known;
 
 COMMENT ON TABLE dash_dirty_assets IS
     'Dashboard facts: assets to recompute. reasons bits: 1 findings changed, 2 asset row changed (insert, delete, watched attribute), 4 asset group membership, 8 asset ownership, 16 an open finding crossed an age band, 32 compliance check states changed. asset_id all-zero = findings without an asset. Several rows per asset may exist; the maintainer ORs them.';
