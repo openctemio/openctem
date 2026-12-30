@@ -220,6 +220,8 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		{mcpoauth.ScopeWork, nil, false, "allows mcp:write"},
 		{mcpoauth.ScopeWork, []string{"mcp:work", "mcp:findings.work"}, false, "allows mcp:findings.work"},
 		{mcpoauth.ScopeWork, []string{"mcp:work"}, false, "their organization does not let"},
+		// Allowed once, and taken off the organization's list since.
+		{mcpoauth.ScopeFindingsWork, []string{"mcp:work"}, false, "their organization does not let"},
 	} {
 		ctx := connectionWith(t, working(c.scope), c.offered, "findings:fix_apply")
 		e := h.toolGate(ctx, wtTenant, tool)
