@@ -108,7 +108,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
 | Context                                                        | Token               | px  |
 | -------------------------------------------------------------- | ------------------- | --- |
 | Row: link, section header, pin, footer, settings rail, console | `--nav-row-h`       | 36  |
-| A group's child row (section items, quick views)               | `--nav-sub-row-h`   | 32  |
+| A group's child row (section items)                            | `--nav-sub-row-h`   | 32  |
 | Phone drawer: every row, child rows included                   | `--nav-row-h-touch` | 44  |
 | Row icon (expanded, icon rail, phone drawer)                   | `--nav-icon`        | 20  |
 | Child row icon                                                 | `--nav-sub-icon`    | 16  |
@@ -669,7 +669,10 @@ reference.
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
   label wraps to a second line; never a sideways scroll. A strip with a label
   of more than 22 characters (a Vietnamese one, often) never uses thirds, and
-  its labels wrap on two lines at every width instead of being cut.
+  its labels wrap on two lines at every width instead of being cut. A strip
+  with a caption (`hint`: "/ 100", "0 without an owner") or a detail line uses
+  halves too (the first tile the whole row when the count is odd) and shows
+  it: a caption is never only a tooltip on a phone.
 - **Under the search row**: on a page of a section the strip is the table's
   `figures` ("Pages hold still"), so the search row stands at one height whether
   a page has figures or not.
@@ -820,7 +823,8 @@ reference.
     hides a plain select even while it filters
     (`toolbar-tokens-governance.test.ts`: no switch, plain selects only go
     down);
-  - common combinations are saved views or sidebar quick views;
+  - common combinations are views (the title's picker on Findings, the Views
+    menu elsewhere);
   - `ViewSwitcher` (or a segmented control) is only for the view mode of the
     same rows (table, board, analytics) at the end of the toolbar.
   - on a phone (a toolbar under 28rem) the list comes first and no control
@@ -1138,6 +1142,12 @@ reference.
   the text beside it ends in its ellipsis first. Only when the frame has no
   room left after the drops does the status label end in its own ellipsis,
   its whole text in the cell's title; it is never cut bare.
+- **Chips after a name wrap under it**: a row's name followed by chips or a
+  hint (a list of cards, a widget, a queue card, a name cell) is the shared
+  `NameAndChips`: the chips share the name's line while the whole name fits
+  beside them and move under it otherwise, so a name is never cut to a few
+  letters for a chip. `name-chip-row-ratchet.test.ts` counts the rows still
+  built by hand as one unwrapped line (a cut name, then a whole chip).
 - **A cell with several chips is the shared `ChipList`** (signals, roles,
   scopes, licenses, technologies, names; `LabelChips` for labels): one line,
   as many whole chips as the cell holds (measured), then a "+N" that opens
@@ -1657,9 +1667,19 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   on why it is empty and the next step, at most one action). It is sized to
   its content (no minimum height, no tall blank box), and inside a card, a
   table or a list frame it drops its own border and background, so it never
-  draws a box in a box. Leave the action out when the page header already
-  shows the same action (one button per job); when the next step is on another
-  page, the action is an outline link to it. `filtered` (with
+  draws a box in a box. Text that names a step offers it: the step is the
+  action, hidden from a person who may not take it or disabled with the reason
+  (`hint-action-ratchet.test.ts` counts an `EmptyState` or a `DataTable`
+  `emptyDescription` whose sentence starts with a step and has no action; its
+  debt only goes down). When the step is the page header's main action, pass it
+  with `headerIconBelow` (`sm`, or `md` for a header button with
+  `iconOnlyBelow="md"`): the empty state shows it with its label only where the
+  header shows an icon, so wider screens keep one button per job and the text
+  never says "above". When the next step is on another page, the action is an
+  outline link to it. A hint line of a page (`PageLead` state) puts its step
+  in the lead's actions. A record that is not there (`ErrorState`, 404) leads
+  back to the page's `back`, else to the level above the record that has a
+  page, named as the breadcrumb names it. `filtered` (with
   `onClearFilters`) switches it to the no-results kind below, and
   `NoResultsState` draws that kind on its own. Every queue and table empty
   body (`QueueEmpty`, the `DataTable` defaults) is drawn by it.

@@ -76,7 +76,7 @@ through their application. And nobody can tell which parts of the product an app
 
 ## Acceptance scenarios
 
-1. **Fixer, Fix lead, Member** (R1, R2): given a finding they may open, when they file the same request in the console and
+1. **Remediator, Remediation lead, Member** (R1, R2): given a finding they may open, when they file the same request in the console and
    through an application, then both are stored alike and pending, the finding is unchanged, and the second names the application.
 2. **Viewer** (R1, R6): then both are refused, nothing is stored and no wider access is offered.
 3. **Hidden finding** (R4): given one of another organization, one outside the person's assets and an unknown id, then each answers `not_found`.

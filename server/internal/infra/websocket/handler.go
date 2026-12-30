@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -183,8 +184,11 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 		"remote_addr", r.RemoteAddr,
 	)
 
-	go client.WritePump()
-	go client.ReadPump()
+	// A pump that panics closes this connection only (its deferred cleanup
+	// runs); the other clients and the process keep running.
+	pumpLog := safego.With(h.logger, "client_id", client.ID)
+	safego.Go(pumpLog, "websocket_write_pump", client.WritePump)
+	safego.Go(pumpLog, "websocket_read_pump", client.ReadPump)
 
 	// A session revoked after the auth middleware checked it but before the
 	// registration above was missed by the revocation broadcast; the store

@@ -11,14 +11,14 @@
  * src/config/account-nav.ts, outside the organization shell.
  *
  * Nine groups, each the task a person comes with:
- * - You in this organization: the signed-in person here (role, leaving,
+ * - You: the signed-in person here (role, leaving,
  *   notifications, activity, the AI apps they connected); no role needed;
  * - Organization: what the organization is, its modules and usage, and who
  *   approves decisions;
  * - AI: what the platform's AI may do, and AI apps from outside;
- * - People and access: members, teams, roles, service accounts, API keys and
+ * - People: members, teams, roles, service accounts, API keys and
  *   directory sync;
- * - Sign-in and security: sign-in rules, security overview, audit log and
+ * - Security: sign-in rules, security overview, audit log and
  *   support access;
  * - Findings and assets: how findings are handled, then Risk and threats
  *   (scoring, matching, alerts, licenses), then Assets;
@@ -47,6 +47,10 @@
  */
 import {
   Fingerprint,
+  Radar,
+  FileWarning,
+  CircleUserRound,
+  Building2,
   GitMerge,
   LifeBuoy,
   Activity,
@@ -123,6 +127,12 @@ export interface SettingsNavItem {
   id: string
   /** English title, sentence case. */
   title: string
+  /**
+   * The name in the folding menu, where the open group already gives the noun
+   * ("Scope" under Scanning). i18n key: `settings.menu.<id>`. Everywhere else
+   * the page is named by `title`.
+   */
+  menuTitle?: string
   /** One line: what this page configures. Searched and shown by the rail's search. */
   description: string
   url: string
@@ -155,17 +165,27 @@ export interface SettingsNavGroup {
   /** i18n key: `settings.group.<id>`. */
   id: string
   title: string
+  /** The group's earlier name, which search still finds (`settings.groupFormer.<id>`). */
+  formerTitle?: string
+  /** Shown before the group's name, like a row of the main sidebar. */
+  icon?: LucideIcon
+  /** Neighbouring groups of one cluster stand together; a line starts the next. */
+  cluster?: 'you' | 'organization' | 'work' | 'platform'
   items: SettingsNavItem[]
 }
 
 const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'membership',
-    title: 'You in this organization',
+    title: 'You',
+    formerTitle: 'You in this organization',
+    icon: CircleUserRound,
+    cluster: 'you',
     items: [
       {
         id: 'membership',
         title: 'Membership',
+        menuTitle: 'Role',
         description: 'Your role in this organization, and leaving it.',
         url: '/settings/me',
         icon: User,
@@ -190,6 +210,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'connected-apps',
         title: 'My connected AI apps',
+        menuTitle: 'AI apps',
         description: 'AI applications you let work with your data.',
         url: '/settings/me/connected-apps',
         icon: Bot,
@@ -208,6 +229,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'organization',
     title: 'Organization',
+    icon: Building2,
+    cluster: 'organization',
     items: [
       {
         id: 'org-general',
@@ -256,6 +279,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'limits',
         title: 'Usage and limits',
+        menuTitle: 'Limits',
         description: 'The limits that apply to this organization and what it uses.',
         url: '/settings/limits',
         icon: Gauge,
@@ -266,6 +290,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'approvals',
         title: 'Approval rules',
+        menuTitle: 'Approvals',
         description: 'Who decides false positives and accepted risks, and who is told.',
         url: '/settings/approvals',
         icon: ClipboardCheck,
@@ -317,6 +342,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
     // settings page (who may use AI) are added here.
     id: 'ai',
     title: 'AI',
+    icon: Sparkles, // decoration-ok: the AI icon
+    cluster: 'organization',
     items: [
       {
         // The organization's consent to AI triage (api: GET/PUT
@@ -324,6 +351,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // needs a recent sign-in). Nothing goes to an AI provider until it is on.
         id: 'ai',
         title: 'AI settings',
+        menuTitle: 'General',
         description: 'What may be sent to an AI provider.',
         url: '/settings/ai',
         icon: Sparkles,
@@ -374,6 +402,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // module: the list also decides who may connect an outside AI app.
         id: 'aiAccess',
         title: 'Who can use AI',
+        menuTitle: 'Who can use',
         description: 'The people and groups that can use AI.',
         url: '/settings/ai/access',
         icon: UserCheck,
@@ -383,6 +412,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'ai-actions',
         title: 'When AI has to ask',
+        menuTitle: 'When to ask',
         description: 'What AI may do at once, what a person confirms and what it may not do.',
         url: '/settings/ai/actions',
         icon: ListChecks,
@@ -403,6 +433,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'mcp',
         title: 'Outside AI apps (MCP)',
+        menuTitle: 'Outside apps (MCP)',
         description: 'Let AI assistants work with your data over MCP; approve applications.',
         url: '/settings/mcp',
         icon: Bot,
@@ -413,7 +444,10 @@ const coreSettingsNav: SettingsNavGroup[] = [
   },
   {
     id: 'access',
-    title: 'People and access',
+    title: 'People',
+    formerTitle: 'People and access',
+    icon: Users,
+    cluster: 'organization',
     items: [
       {
         id: 'members',
@@ -481,6 +515,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scim',
         title: 'Directory sync (SCIM)',
+        menuTitle: 'Sync (SCIM)',
         description: 'Provision members from your identity provider.',
         url: '/settings/scim',
         icon: UserCog,
@@ -491,7 +526,10 @@ const coreSettingsNav: SettingsNavGroup[] = [
   },
   {
     id: 'oversight',
-    title: 'Sign-in and security',
+    title: 'Security',
+    formerTitle: 'Sign-in and security',
+    icon: LockKeyhole,
+    cluster: 'organization',
     items: [
       {
         // One page, two tabs: Sign-in (two-factor, re-verification, email
@@ -576,6 +614,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // Oversight.
         id: 'security-overview',
         title: 'Security overview',
+        menuTitle: 'Overview',
         description: 'A score and checklist of what to fix first in your organization.',
         url: '/settings/security',
         icon: ShieldAlert,
@@ -585,6 +624,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'audit-log',
         title: 'Audit log',
+        menuTitle: 'Audit log',
         description: 'Who did what, and when, across the organization.',
         url: '/settings/audit-log',
         icon: History,
@@ -607,10 +647,13 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'findings',
     title: 'Findings and assets',
+    icon: FileWarning,
+    cluster: 'work',
     items: [
       {
         id: 'finding-lifecycle',
         title: 'Finding lifecycle',
+        menuTitle: 'Lifecycle',
         description: 'Your own sub-statuses, moves and the requirements each move needs.',
         url: '/settings/finding-lifecycle',
         icon: GitBranch,
@@ -637,6 +680,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'leaked-credentials',
         title: 'Leaked credentials',
+        menuTitle: 'Leaked credentials',
         description: 'Whether imported leaked passwords, tokens and keys are kept.',
         url: '/settings/leaked-credentials',
         icon: KeyRound,
@@ -656,6 +700,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'sla-policies',
         title: 'SLA policies',
+        menuTitle: 'SLA',
         description: 'Remediation deadlines per severity.',
         url: '/settings/sla-policies',
         icon: Timer,
@@ -666,6 +711,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'pentest-methodology',
         title: 'Pentest methodology',
+        menuTitle: 'Pentest',
         description:
           'Campaign types, methodologies, checklists, the finding library and report templates.',
         url: '/settings/pentest',
@@ -731,6 +777,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         id: 'license-policy',
         section: 'risk',
         title: 'License policy',
+        menuTitle: 'Licenses',
         description: 'Which open-source licenses your packages may use, and which open findings.',
         url: '/settings/license-policy',
         icon: FileBadge,
@@ -762,10 +809,13 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'scanning',
     title: 'Scanning',
+    icon: Radar,
+    cluster: 'work',
     items: [
       {
         id: 'scope-policy',
         title: 'Scope policy',
+        menuTitle: 'Scope',
         description: 'Who widens scope, how many approve, one-off entries and discovered names.',
         url: '/settings/scope',
         icon: Crosshair,
@@ -804,6 +854,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scan-approval',
         title: 'Scan approval',
+        menuTitle: 'Approval',
         description: 'Which scans need a person’s approval before they run: off by default.',
         url: '/settings/scanning/scan-approval',
         icon: ShieldCheck,
@@ -821,6 +872,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scan-windows',
         title: 'Scan windows',
+        menuTitle: 'Time windows',
         description: 'When scans may touch which targets: testing windows and blackouts.',
         url: '/settings/scanning/scan-windows',
         icon: CalendarClock,
@@ -842,6 +894,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // jobs may do on the organization's sensors.
         id: 'sensor-safety',
         title: 'Sensor job safety',
+        menuTitle: 'Sensor safety',
         description:
           'What scan jobs may do on your sensors: private targets, callbacks, custom templates, TLS.',
         url: '/settings/scanning/sensor-safety',
@@ -891,6 +944,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // (owner only to change): the User-Agent and headers scans send.
         id: 'scan-identification',
         title: 'Scan identification',
+        menuTitle: 'Identification',
         description: 'The User-Agent and headers your scans send, so targets recognize them.',
         url: '/settings/scanning/identification',
         icon: Fingerprint,
@@ -914,6 +968,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scan-profiles',
         title: 'Scan profiles',
+        menuTitle: 'Profiles',
         description: 'Reusable scan configurations: tools, intensity and duration.',
         url: '/settings/scanning/profiles',
         icon: FileSliders,
@@ -926,6 +981,8 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'tools',
     title: 'Tools and sensors',
+    icon: Wrench,
+    cluster: 'platform',
     items: [
       {
         id: 'tools',
@@ -940,6 +997,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'tool-defaults',
         title: 'Tool defaults',
+        menuTitle: 'Defaults',
         description: 'Default options for each tool on every sensor; a sensor can override them.',
         url: '/settings/scanning/tool-defaults',
         icon: SlidersHorizontal,
@@ -950,6 +1008,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'capabilities',
         title: 'Tool capabilities',
+        menuTitle: 'Capabilities',
         description: 'The capability taxonomy that tools are matched on.',
         url: '/settings/scanning/capabilities',
         icon: Zap,
@@ -1051,6 +1110,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         id: 'source-credentials',
         section: 'content',
         title: 'Template source credentials',
+        menuTitle: 'Template credentials',
         description: 'Encrypted credentials that template sources use to fetch.',
         url: '/settings/scanning/credentials',
         icon: Lock,
@@ -1075,10 +1135,13 @@ const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'integrations',
     title: 'Integrations',
+    icon: Puzzle,
+    cluster: 'platform',
     items: [
       {
         id: 'all-integrations',
         title: 'All integrations',
+        menuTitle: 'All',
         description: 'Every connection and its status.',
         url: '/settings/integrations',
         icon: Puzzle,
@@ -1089,6 +1152,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'source-control',
         title: 'Source control',
+        menuTitle: 'Source control',
         description: 'GitHub, GitLab, Bitbucket and Azure DevOps.',
         url: '/settings/integrations/scm',
         icon: GitBranch,
@@ -1099,6 +1163,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'vulnerability-scanners',
         title: 'Vulnerability scanners',
+        menuTitle: 'Scanners',
         description: 'Import Nessus and Tenable scan exports.',
         url: '/settings/integrations/scanners',
         icon: ShieldCheck,
@@ -1109,6 +1174,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'ticketing',
         title: 'Ticketing',
+        menuTitle: 'Ticketing',
         description: 'Jira and other ticketing systems.',
         url: '/settings/integrations/ticketing',
         icon: ListChecks,
@@ -1134,6 +1200,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'import-mappings',
         title: 'Import mappings',
+        menuTitle: 'Imports',
         description: 'Turn CSV, JSON or XML exports into findings and assets.',
         url: '/settings/integrations/import-mappings',
         icon: FileSpreadsheet,
@@ -1191,7 +1258,7 @@ const HOME_ITEM = 'org-general'
 /**
  * Where /settings lands: General, or for a person who may not open it the
  * first page of the menu they may open. `items` are the visible ones, in menu
- * order; "You in this organization" needs no role, so there is always one.
+ * order; "You" needs no role, so there is always one.
  */
 export function settingsHome(items: readonly Pick<SettingsNavItem, 'id' | 'url'>[]): string {
   return (items.find((i) => i.id === HOME_ITEM) ?? items[0])?.url ?? '/settings/me'
@@ -1222,6 +1289,7 @@ export function matchesSettingsQuery(
 ): boolean {
   return matchesAllWords(query, [
     labels.title,
+    item.menuTitle ?? '',
     labels.description,
     labels.group,
     item.title,

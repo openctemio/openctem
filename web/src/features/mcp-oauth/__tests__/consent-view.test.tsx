@@ -17,8 +17,20 @@ const tenant = {
 }
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
-let own: { role: string; can_change: boolean } | undefined
-vi.mock('@/features/ai-access/api/use-ai-access', () => ({ useOwnAccess: () => ({ data: own }) }))
+let own: { role: string; can_change: boolean; ask?: string[] } | undefined
+let ownError: Error | undefined
+const readOwn = vi.fn()
+const changeAccess = vi.fn()
+vi.mock('@/features/ai-access/api/use-ai-access', () => ({
+  useOwnAccess: () => ({
+    data: own,
+    error: ownError,
+    isLoading: own === undefined && !ownError,
+    mutate: readOwn,
+  }),
+  useChangeAccess: () => changeAccess,
+}))
+vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
 const requestPublisherAccess = vi.fn()
 const allowPublisher = vi.fn()
@@ -84,8 +96,109 @@ describe('ConsentView', () => {
     })
     assign.mockReset()
     own = { role: 'use', can_change: false }
+    ownError = undefined
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  describe('how much it may do', () => {
+    const scope = (name: string, granted = true) => ({
+      scope: name,
+      title: name,
+      write: name !== 'mcp:read',
+      granted,
+      not_allowed: !granted,
+    })
+    const levels = [
+      { level: 'all', scopes: ['mcp:read', 'mcp:write'] },
+      { level: 'findings', scopes: ['mcp:findings.work', 'mcp:read', 'mcp:work'] },
+      { level: 'propose', scopes: ['mcp:read', 'mcp:work'] },
+      { level: 'read', scopes: ['mcp:read'] },
+    ]
+    const serve = (more: object) =>
+      fetchFn.mockImplementation(async (input: RequestInfo | URL) =>
+        String(input).endsWith('/approve')
+          ? new Response(JSON.stringify({ redirect_to: 'http://127.0.0.1:33418/callback?code=c' }))
+          : new Response(
+              JSON.stringify({
+                ...consent,
+                scopes: [scope('mcp:read'), scope('mcp:write')],
+                ...more,
+              })
+            )
+      )
+    const sent = () => {
+      const call = fetchFn.mock.calls.find(([u]) => String(u).endsWith('/approve'))
+      return JSON.parse(String(call?.[1]?.body ?? '{}'))
+    }
+
+    it('starts at whatever the person may do, and says what still waits', async () => {
+      serve({ access_levels: levels, access_level: 'all' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      const all = await screen.findByRole('radio', { name: 'Do whatever you may do' })
+      expect(all).toBeChecked()
+      expect(screen.getByText(/Deleting, scanning, sending data out/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      await waitFor(() => expect(assign).toHaveBeenCalled())
+      expect(sent().access_level).toBe('all')
+    })
+
+    it('shows what the chosen level gives, and sends it', async () => {
+      serve({ access_levels: levels, access_level: 'all' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      fireEvent.click(await screen.findByRole('radio', { name: 'Read only' }))
+      expect(screen.queryByText(/Deleting, scanning, sending data out/)).toBeNull()
+      expect(screen.queryByText('Changes data')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      await waitFor(() => expect(assign).toHaveBeenCalled())
+      expect(sent().access_level).toBe('read')
+    })
+
+    it('starts at reading for an application nobody vouches for, and says why', async () => {
+      serve({ verified: false, access_levels: levels, access_level: 'read' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByRole('radio', { name: 'Read only' })).toBeChecked()
+      expect(screen.getByText(/starts at Read only/)).toBeInTheDocument()
+    })
+
+    it('says that reading only takes no work, and lists that work at the other levels', async () => {
+      serve({ access_levels: levels, access_level: 'all', work: { agreed: true } })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByText('Take work you give, report back')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: 'Read only' }))
+      expect(screen.queryByText('Take work you give, report back')).toBeNull()
+      expect(screen.getByText(/takes no work/)).toBeInTheDocument()
+    })
+
+    it('names that work once when the application also asked for it', async () => {
+      serve({
+        scopes: [scope('mcp:read'), scope('mcp:write'), scope('mcp:work.take', false)],
+        access_levels: levels,
+        access_level: 'all',
+        work: { agreed: true },
+      })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findAllByText('Take work you give, report back')).toHaveLength(1)
+      expect(screen.queryByText('(not allowed by your organization)')).toBeNull()
+    })
+
+    it('keeps in view what the organization does not allow', async () => {
+      serve({
+        scopes: [scope('mcp:read'), scope('mcp:write', false)],
+        access_levels: levels.slice(2),
+        access_level: 'propose',
+      })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByRole('radio', { name: 'Read, comment and propose' })).toBeChecked()
+      expect(screen.getByText('(not allowed by your organization)')).toBeInTheDocument()
+    })
+
+    it('asks nothing where there is nothing to choose', async () => {
+      serve({ scopes: [scope('mcp:read')] })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      await screen.findByRole('button', { name: 'Allow' })
+      expect(screen.queryByRole('radio')).toBeNull()
+    })
+  })
 
   it('names the application, its host, the return host, the organization and the access', async () => {
     render(<ConsentView requestId={REQUEST_ID} />)
@@ -130,13 +243,51 @@ describe('ConsentView', () => {
     expect(screen.queryByText(/could not read the publisher/)).toBeNull()
   })
 
-  it('tells who is not on the list of who can use AI, and still connects', async () => {
-    own = { role: 'none', can_change: true }
+  it('stops for who cannot use AI: whom to ask, and no Allow', async () => {
+    own = { role: 'none', can_change: false, ask: ['Dana Example'] }
     render(<ConsentView requestId={REQUEST_ID} />)
-    expect(await screen.findByText(/gets no answers until an owner/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open the list' })).toHaveAttribute('target', '_blank')
+    expect(await screen.findByText('You cannot use AI yet')).toBeInTheDocument()
+    expect(screen.getByText('Ask one of them for it: Dana Example.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
+
+  it('goes on once who may change the list has added themselves', async () => {
+    own = { role: 'none', can_change: true }
+    changeAccess.mockResolvedValue(1)
+    const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Assign to me' }))
+    await waitFor(() =>
+      expect(changeAccess).toHaveBeenCalledWith({
+        role: 'use',
+        entries: [{ kind: 'person', id: 'me' }],
+      })
+    )
+    own = { role: 'use', can_change: true }
+    rerender(<ConsentView requestId={REQUEST_ID} />)
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
+  })
+
+  it('offers no Allow to press while that is not known', async () => {
+    own = undefined
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
+  })
+
+  it('shows a failed read with a retry, and no Allow until it answers', async () => {
+    own = undefined
+    ownError = new TypeError('Failed to fetch')
+    const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText("Couldn't load your AI access")).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(readOwn).toHaveBeenCalled()
+    own = { role: 'use', can_change: false }
+    ownError = undefined
+    rerender(<ConsentView requestId={REQUEST_ID} />)
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled()
   })
 
   it('posts the approval with the CSRF header and follows the returned address', async () => {
@@ -462,17 +613,35 @@ describe('ConsentView', () => {
   })
 
   it.each([
-    ['en', 'Comment, report fixes, send requests', 'It can also take back your own requests.'],
+    [
+      'en',
+      'mcp:work',
+      'Comment, report fixes, send requests',
+      'It can also take back your own requests.',
+    ],
+    [
+      'en',
+      'mcp:findings.work',
+      'Work on findings for you',
+      'Confirm, assign, change severity, create fix tasks, ask for a re-check. It asks you each time unless you allow otherwise.',
+    ],
     [
       'vi',
+      'mcp:findings.work',
+      'Xử lý phát hiện thay bạn',
+      'Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại. Ứng dụng hỏi bạn mỗi lần, trừ khi bạn cho phép khác.',
+    ],
+    [
+      'vi',
+      'mcp:work',
       'Bình luận, báo đã sửa, gửi yêu cầu',
       'Ứng dụng cũng rút lại được yêu cầu của chính bạn.',
     ],
   ] as const)(
-    'names every act of the scope that works for the person (%s)',
-    async (locale, title, line) => {
+    'names every act of a scope that works for the person (%s, %s)',
+    async (locale, scope, title, line) => {
       const work = {
-        scope: 'mcp:work',
+        scope,
         title: 'from the server',
         write: true,
         granted: true,
@@ -491,7 +660,8 @@ describe('ConsentView', () => {
       )
       const act = (await screen.findByText(new RegExp(title))).closest('li')
       expect(act).toHaveTextContent(title)
-      expect(act).toHaveTextContent(line)
+      // Its lines stand below each other, without a space in the text.
+      expect(act?.textContent?.replace(/\s/g, '')).toContain(line.replace(/\s/g, ''))
     }
   )
 
@@ -504,6 +674,7 @@ describe('ConsentView', () => {
     ['mcp:work', true, /^You confirm each change in OpenCTEM, except/],
     ['mcp:write', true, /^You confirm each change in OpenCTEM, except/],
     ['mcp:work', false, /^Each change still asks you/],
+    ['mcp:findings.work', true, /^Each change still asks you/],
   ])('says whether changes ask first: %s, granted %s', async (scope, granted, says) => {
     const scopes = ['mcp:findings.comment', scope].map((s, i) => ({
       scope: s,

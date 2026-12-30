@@ -15,6 +15,9 @@ export interface TeamPreset {
   update_available: boolean
   privileged: boolean
   has_full_data_access: boolean
+  /** Whether another team may be given it; replaced_by says what to use instead. */
+  offered?: boolean
+  replaced_by?: string
 }
 
 /** GET /api/v1/groups/{groupId}/access */
@@ -40,6 +43,12 @@ export interface TeamPresetTemplate {
   description: string
   personas: string[]
   has_full_data_access: boolean
+  /** Whether it may be chosen for something new. */
+  offered?: boolean
+  /** Where it is shown: first, more, addon or retired. */
+  group?: string
+  /** A template id or a built-in role slug to use instead. */
+  replaced_by?: string
 }
 
 /** One role a person holds through a team (GET /api/v1/users/{userId}/team-access). */

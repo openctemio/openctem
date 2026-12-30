@@ -74,6 +74,8 @@ import (
 //	                                            (audited)
 //	/admin/settings/limits    any admin         super_admin + step-up + fresh code
 //	                                            in the body
+//	/admin/limits/without-previous
+//	                          any admin         no writes
 //	/admin/tenants/{id}/limits
 //	                          any admin         ops_admin+ + step-up (audited)
 //	/admin/tenants/{id}/ai-budget
@@ -355,6 +357,8 @@ func registerAdminRoutes(
 			r.GET("/", h.Limits.GetSelfServiceDefaults)
 			r.PUT("/", h.Limits.UpdateSelfServiceDefaults, stepUp("settings.limits"))
 		}, adminMiddlewares...)
+		// Temporary limits whose earlier limit is not known: any admin reads.
+		router.GET("/api/v1/admin/limits/without-previous", h.Limits.ListLimitsWithoutPrevious, adminMiddlewares...)
 	}
 
 	// The sign-up policy (Console > Settings > Sign-up): who may create an

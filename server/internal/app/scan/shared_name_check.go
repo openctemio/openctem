@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 )
@@ -92,9 +93,21 @@ func (s *Service) namesResolvingInternal(ctx context.Context, targets []string) 
 	for _, name := range names {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(name string) {
+		safego.Go(s.logger, "scan_shared_name_check", func() {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer func() {
+				// A lookup that panicked proves nothing: the check fails
+				// rather than letting the name through as public.
+				if v := recover(); v != nil {
+					perr := safego.Recovered(s.logger, "scan_shared_name_check", v)
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = fmt.Errorf("resolve %s: %w", name, perr)
+					}
+					mu.Unlock()
+				}
+			}()
 			lctx, cancel := context.WithTimeout(ctx, sharedLookupTimeout)
 			defer cancel()
 			addrs, err := s.zoneResolver.LookupNetIP(lctx, "ip", name)
@@ -122,7 +135,7 @@ func (s *Service) namesResolvingInternal(ctx context.Context, targets []string) 
 					return
 				}
 			}
-		}(name)
+		})
 	}
 	wg.Wait()
 	if firstErr != nil {

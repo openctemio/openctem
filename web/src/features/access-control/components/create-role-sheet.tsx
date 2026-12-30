@@ -64,6 +64,7 @@ import {
   writeActionPermissionIds,
 } from '../lib/permission-kind'
 import { roleTemplates, useAuthzReference } from '../lib/authz-reference'
+import { useTemplateText } from '../lib/role-templates'
 
 interface CreateRoleSheetProps {
   open: boolean
@@ -102,7 +103,11 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
 
   // Role templates (from the generated authorization reference)
   const { reference } = useAuthzReference(open)
-  const templates = useMemo(() => (reference ? roleTemplates(reference) : []), [reference])
+  const templateText = useTemplateText()
+  const templates = useMemo(
+    () => (reference ? roleTemplates(reference).map(templateText) : []),
+    [reference, templateText]
+  )
   const [templateId, setTemplateId] = useState('')
 
   // What is missing, said on Create; it goes away with the next change.
@@ -340,9 +345,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                       </Select>
                       <p className="text-xs text-muted-foreground">
                         {templateId
-                          ? (templates.find((tpl) => tpl.id === templateId)?.personas ?? []).join(
-                              ', '
-                            )
+                          ? templates.find((tpl) => tpl.id === templateId)?.description
                           : t(
                               'org.roleSheet.templateHint',
                               'Least-privilege starting points for the people in a CTEM program. You can only save permissions you hold yourself.'

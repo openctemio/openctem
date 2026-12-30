@@ -199,8 +199,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 		},
 		{
 			Name: "finding_stats",
-			Description: "Aggregate finding posture for this tenant: totals by severity and " +
-				"status plus risk rollups (open KEV findings, high-EPSS open findings, SLA-breached). " +
+			Description: "Counts of this organization's findings you can see. " + mcpFindingStatsNote +
 				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +
 				"total of list_active_cves.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
@@ -237,7 +236,8 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_finding_transitions",
 			Description: "The status moves of a finding this key may make, from the one transition engine every " +
 				"status change uses: each move with allowed, how (direct, an approval request, the duplicate picker), " +
-				"the inputs it needs, or the reason codes why not. pending_request is a request that waits for its decision; " +
+				"the inputs it needs, or the reason codes why not: missing_permission is a right the user lacks, connection_lacks_right one " +
+				"they have and may use themselves at console_url. pending_request is a request that waits for its decision; " +
 				"until then no other can be made. Read-only." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
@@ -299,7 +299,7 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
-const mcpFindingListSchema = `{"type":"object","properties":{` +
+var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
 	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
@@ -327,7 +327,8 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); default priority, severity, newest"},` +
+	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
@@ -483,7 +484,8 @@ func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findi
 	if err != nil {
 		return none, nil, err
 	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
+		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
 	if err != nil {
 		return none, spec, filterInputError(err)
 	}
@@ -586,6 +588,24 @@ func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulne
 	return a
 }
 
+// mcpFindingStatsNote tells a model which states each figure of finding_stats
+// counts, so a count of every state is never repeated as the open one.
+const mcpFindingStatsNote = "open and open_by_severity count open findings only, and open_by_severity adds up " +
+	"to open: use them to say how many are open, in all or of one severity. kev_open, epss_high_open and " +
+	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
+	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
+	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
+	"In both severity splits info means informational, severity none included. "
+
+// severityCounts is a split by severity under the names the answers use.
+func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
+	out := make(map[string]int64, len(in))
+	for k, v := range in {
+		out[string(k)] = v
+	}
+	return out
+}
+
 func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
 	return h.findingStats(ctx, tenantID, findingListArgs{})
 }
@@ -612,23 +632,20 @@ func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
-	bySeverity := make(map[string]int64, len(stats.BySeverity))
-	for k, v := range stats.BySeverity {
-		bySeverity[string(k)] = v
-	}
 	byStatus := make(map[string]int64, len(stats.ByStatus))
 	for k, v := range stats.ByStatus {
 		byStatus[string(k)] = v
 	}
 	out := map[string]any{
-		"total":          stats.Total,
-		"open":           stats.OpenCount,
-		"resolved":       stats.ResolvedCount,
-		"by_severity":    bySeverity,
-		"by_status":      byStatus,
-		"kev_open":       stats.KevOpen,
-		"epss_high_open": stats.EpssHighOpen,
-		"sla_breached":   stats.SLABreached,
+		metaTotal:                stats.Total,
+		stateFilterOpen:          stats.OpenCount,
+		"open_by_severity":       severityCounts(stats.OpenBySeverity),
+		"resolved":               stats.ResolvedCount,
+		"by_severity_all_states": severityCounts(stats.BySeverity),
+		"by_status":              byStatus,
+		"kev_open":               stats.KevOpen,
+		"epss_high_open":         stats.EpssHighOpen,
+		"sla_breached":           stats.SLABreached,
 	}
 	h.noteScope(ctx, tenantID, out)
 	return out, nil
@@ -750,6 +767,9 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, err
 	}
+	if u := h.findingURL(ctx, tenantID, id); u != "" {
+		meta["console_url"] = u
+	}
 	if pending != nil {
 		meta["pending_request"] = toFindingRequest(pending, actingUser(ctx))
 	}
@@ -803,6 +823,7 @@ func (h *MCPHandler) findingMoves(ctx context.Context, tenantID, id string) ([]f
 			}
 		}
 	}
+	sayWhoLacks(ctx, moves)
 	return moves, status, nil
 }
 

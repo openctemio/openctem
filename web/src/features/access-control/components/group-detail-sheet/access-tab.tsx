@@ -29,6 +29,7 @@ import {
   isElevatedChoice,
   type TeamAccessValue,
 } from '../team-access-fields'
+import { listedTemplates, useTemplateText } from '../../lib/role-templates'
 import type { OutsideMember } from '../../types'
 import { OutsideMembersNotice } from './outside-members-notice'
 import { outsideMembersOf } from './roles-tab'
@@ -58,7 +59,8 @@ export function AccessTab({
   const { isOwner } = usePermissions()
   const owner = isOwner()
   const { access, error, isLoading, mutate } = useTeamAccess(groupId)
-  const { templates, isLoading: templatesLoading } = useTeamPresetTemplates()
+  const { templates: catalog, isLoading: templatesLoading } = useTeamPresetTemplates()
+  const templateText = useTemplateText()
   const [value, setValue] = useState<TeamAccessValue>(EMPTY_TEAM_ACCESS)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -73,6 +75,11 @@ export function AccessTab({
     [access]
   )
   useEffect(() => setValue(saved), [saved])
+  // What the team carries stays listed, also a template no longer offered.
+  const templates = useMemo(
+    () => listedTemplates(catalog, saved.presets).map(templateText),
+    [catalog, saved.presets, templateText]
+  )
 
   const showNotice =
     canEdit &&

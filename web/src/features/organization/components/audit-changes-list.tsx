@@ -33,10 +33,10 @@ export function AuditChangesList({ changes }: { changes: AuditFieldChange[] }) {
           </p>
           <DetailFieldGrid className="grid-cols-2">
             <DetailField label={t('auditLog.detail.before', 'Before')}>
-              {breakLongWords(show(c.before))}
+              <span className="break-words">{breakLongWords(show(c.before))}</span>
             </DetailField>
             <DetailField label={t('auditLog.detail.after', 'After')}>
-              {breakLongWords(show(c.after))}
+              <span className="break-words">{breakLongWords(show(c.after))}</span>
             </DetailField>
           </DetailFieldGrid>
         </li>

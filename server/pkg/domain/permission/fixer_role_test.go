@@ -7,7 +7,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
-// The Fixer reads its own work and sends signals; the Fix lead also assigns
+// The Remediator reads its own work and sends signals; the Remediation lead also assigns
 // and plans tasks. The lists are pinned: a new grant is a decision, not a
 // side effect.
 func TestFixerRoles_AreBounded(t *testing.T) {

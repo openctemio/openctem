@@ -256,6 +256,8 @@ const (
 	// and the approving session had none.
 	RevokedNoSecondFactor = "no_second_factor"
 	RevokedCredentials    = "credentials"
+	// RevokedReplaced: the application connected again with the same key.
+	RevokedReplaced = "replaced"
 )
 
 // Errors of the repository and the service.
@@ -344,7 +346,9 @@ type Repository interface {
 	// no longer approved, or was approved before the person's credentials
 	// last changed, is ErrCodeReused, and nothing is stored. The scope for
 	// work follows what the person agrees to now; g.Scopes is what was stored.
-	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) error
+	// Earlier connections of the same person, organization and application
+	// that are bound to the same key end with it, and are returned.
+	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) (replaced []shared.ID, err error)
 	// SpendRequest marks an approved request redeemed without a grant: a
 	// refused exchange uses the code up.
 	SpendRequest(ctx context.Context, tenantID *shared.ID, requestID shared.ID) error

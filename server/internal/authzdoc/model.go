@@ -18,6 +18,11 @@ type RoleInfo struct {
 	HasFullDataAccess bool     `json:"has_full_data_access"`
 	AdminBypass       bool     `json:"admin_bypass,omitempty"`
 	Permissions       []string `json:"permissions"`
+	// Templates only: whether it may be chosen for something new, where it is
+	// shown, and what to use instead when it may not.
+	Offered    bool   `json:"offered,omitempty"`
+	Group      string `json:"group,omitempty"`
+	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
 // RouteDoc is one route with what it requires and who passes.
@@ -74,6 +79,7 @@ func Roles() []RoleInfo {
 			ID: t.ID, Kind: "template", Name: t.Name, Description: t.Description, Personas: t.Personas,
 			HasFullDataAccess: t.HasFullDataAccess,
 			Permissions:       sortedStrings(permission.ToStrings(t.Permissions)),
+			Offered:           t.Offered(), Group: string(t.Group), ReplacedBy: t.ReplacedBy,
 		})
 	}
 	return out
