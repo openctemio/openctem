@@ -1642,7 +1642,7 @@
   "settings.serviceAccounts.noMatch": "No service accounts match your search",
   "settings.serviceAccounts.noMatchHint": "Try another name, or clear the search.",
   "settings.serviceAccounts.noun": "service accounts",
-  "settings.serviceAccounts.openPage": "Open the page",
+  "settings.serviceAccounts.openAiSettings": "Open AI settings",
   "settings.serviceAccounts.pick.noMatch": "Nothing matches your search",
   "settings.serviceAccounts.pick.nothing": "Nothing to add",
   "settings.serviceAccounts.readOnly": "View only. Only owners and administrators can change service accounts.",

@@ -361,7 +361,7 @@ describe('the drawer of a service account', () => {
     account.teams = [{ id: 'core', name: 'Core systems' }]
     const drawer = await open()
     expect(drawer).toHaveTextContent('This is the account of an AI.')
-    expect(within(drawer).getByRole('link', { name: 'Open the page' })).toHaveAttribute(
+    expect(within(drawer).getByRole('link', { name: 'Open AI settings' })).toHaveAttribute(
       'href',
       '/settings/ai#ai-agents'
     )

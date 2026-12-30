@@ -82,7 +82,7 @@ export function AccountSheet({
                 )}
                 <Button variant="outline" asChild>
                   <Link href="/settings/ai#ai-agents">
-                    {t('settings.serviceAccounts.openPage', 'Open the page')}
+                    {t('settings.serviceAccounts.openAiSettings', 'Open AI settings')}
                   </Link>
                 </Button>
               </AlertDescription>
