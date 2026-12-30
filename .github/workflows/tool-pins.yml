@@ -36,6 +36,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The weekly run reads develop, where the pins are bumped.
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
 
       - name: Compare the pins with the newest releases
         id: check

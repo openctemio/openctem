@@ -83,12 +83,13 @@ beforeEach(() => {
 })
 
 describe('where the AI runs', () => {
-  it('asks first, and reads and shows nothing else until it is answered', async () => {
+  it('starts with a ready-made application, and reads nothing the answer does not need', async () => {
     show(admin)
-    expect(screen.getAllByRole('radio')).toHaveLength(3)
-    expect(screen.queryByRole('listitem')).toBeNull()
+    const way = screen.getByRole('combobox', { name: 'Where does your AI run?' })
+    expect(way).toHaveTextContent('In a ready-made AI application')
     expect(asked).toEqual({ clients: false, reach: false })
-    await userEvent.click(screen.getByRole('radio', { name: /In your own AI agent/ }))
+    await userEvent.click(way)
+    await userEvent.click(await screen.findByRole('option', { name: 'In your own AI agent' }))
     expect(window.location.search).toBe('?way=own')
     expect(openStep()).toBe('1')
   })

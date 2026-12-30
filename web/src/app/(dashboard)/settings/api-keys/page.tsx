@@ -444,11 +444,15 @@ export default function APIKeysPage() {
             <EmptyState
               icon={KeyRound}
               title={t('settings.apiKeys.emptyTitle', 'No API keys yet')}
+              // The header's Generate API key is an icon on a phone: the
+              // button is here with its label there.
+              headerIconBelow="sm"
+              action={canGenerate ? generateButton : undefined}
               description={
                 canGenerate
                   ? t(
                       'settings.apiKeys.emptyDescGenerate',
-                      'Use Generate API key above to create a scoped key for programmatic access to the API.'
+                      'Generate a scoped key for the scripts and tools that call the API.'
                     )
                   : t(
                       'settings.apiKeys.emptyDescAsk',

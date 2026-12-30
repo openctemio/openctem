@@ -61,3 +61,20 @@ export function breadcrumbHasPage(path: string): boolean {
     .join('/')
   return !PATHS_WITHOUT_PAGE.has(pattern) && !PATHS_THAT_REDIRECT.has(pattern)
 }
+
+/**
+ * Where a record page that found nothing leads back to: the nearest level
+ * above the last record id in `pathname` that has a page
+ * (`/settings/integrations/ticketing/mappings/<id>` leads to
+ * `/settings/integrations/ticketing`, as its breadcrumb does). Undefined for a
+ * path that names no record: a list that cannot find itself has no way back.
+ */
+export function recordParentPath(pathname: string): string | undefined {
+  const segments = pathname.split('/').filter(Boolean)
+  const lastId = segments.findLastIndex(isIdSegment)
+  for (let n = lastId; n > 0; n--) {
+    const path = `/${segments.slice(0, n).join('/')}`
+    if (breadcrumbHasPage(path)) return path
+  }
+  return undefined
+}

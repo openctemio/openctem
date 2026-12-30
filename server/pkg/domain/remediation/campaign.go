@@ -225,11 +225,12 @@ func (c *Campaign) SetCreatedBy(userID shared.ID) {
 // tasks with a finding in their scope and the findings in it; HiddenTasks is
 // the count of the others.
 type CampaignSummary struct {
-	Tasks            int
+	Tasks            int // visible tasks that are not archived
 	LiveTasks        int // open, in progress, verifying or on hold
 	DoneTasks        int // done: every finding closed, at least one verified fixed
 	OverdueTasks     int // live and past their deadline
-	HiddenTasks      int
+	HiddenTasks      int // tasks the reader may not see
+	ArchivedTasks    int // visible archived tasks; Tasks + ArchivedTasks is the campaign's task list total
 	Findings         int // primary findings of the visible tasks
 	ClosedFindings   int
 	VerifiedFindings int

@@ -322,8 +322,8 @@ func (r *MCPOAuthRepository) GetApprovedCode(ctx context.Context, codeHash strin
 }
 
 // RedeemRequest implements mcpoauth.Repository.
-func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared.ID, g *mcpoauth.Grant, tokens ...mcpoauth.Token) error {
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared.ID, g *mcpoauth.Grant, tokens ...mcpoauth.Token) (replaced []shared.ID, err error) {
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		const qg = `
 			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, finding_details, wide_read, flow, approved_at, second_factor, ask_first)
 			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $13::timestamptz, $14::boolean, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor,
@@ -358,8 +358,45 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 		if g.Scopes, err = storeAIAgentWorkScope(ctx, tx, g.TenantID, g.ID.String()); err != nil {
 			return err
 		}
+		if replaced, err = endSameKeyGrants(ctx, tx, g); err != nil {
+			return err
+		}
 		return insertMCPTokens(ctx, tx, g.CreatedAt, tokens)
 	})
+	return replaced, err
+}
+
+// endSameKeyGrants ends the earlier connections that g takes the place of:
+// those of the same person, organization and application whose tokens are
+// bound to the key that g proved to hold. Any other may be the application on
+// another machine.
+func endSameKeyGrants(ctx context.Context, tx *sql.Tx, g *mcpoauth.Grant) ([]shared.ID, error) {
+	if g.DPoPJKT == "" {
+		return nil, nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+		WITH ended AS (
+			UPDATE mcp_oauth_grants SET revoked_at = $6, revoked_reason = $7
+			 WHERE tenant_id = $1 AND user_id = $2 AND client_ref = $3 AND dpop_jkt = $4 AND id <> $5 AND revoked_at IS NULL
+			RETURNING id
+		), tokens AS (
+			DELETE FROM mcp_oauth_tokens t USING ended WHERE t.grant_id = ended.id
+		)
+		SELECT id FROM ended`,
+		g.TenantID.String(), g.UserID.String(), g.Client.ID.String(), g.DPoPJKT, g.ID.String(), g.CreatedAt, mcpoauth.RevokedReplaced)
+	if err != nil {
+		return nil, fmt.Errorf("end replaced mcp grants: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []shared.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("end replaced mcp grants: %w", err)
+		}
+		ids = append(ids, shared.MustIDFromString(id))
+	}
+	return ids, rows.Err()
 }
 
 // SpendRequest implements mcpoauth.Repository.
