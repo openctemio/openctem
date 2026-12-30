@@ -11,7 +11,7 @@ func TestContains_IsExactlyThisList(t *testing.T) {
 	want := map[Scope][]Scope{
 		ScopeRead:  {ScopeAssetsRead, ScopeComplianceRead, ScopeFindingsRead, ScopePathsRead, ScopePentestRead, ScopeScopeRead, ScopeTasksRead},
 		ScopeWork:  {ScopeFindingsComment, ScopeFindingsPropose},
-		ScopeWrite: {ScopeFindingsComment, ScopeFindingsPropose, ScopePentestDraft, ScopeWork},
+		ScopeWrite: {ScopeFindingsComment, ScopeFindingsPropose, ScopeFindingsWork, ScopePentestDraft, ScopeWork},
 	}
 	for _, wide := range AllScopes() {
 		for _, narrow := range AllScopes() {

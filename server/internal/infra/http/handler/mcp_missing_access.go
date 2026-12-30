@@ -62,10 +62,11 @@ func whatIsMissing(ctx context.Context, perm string) missingAccess {
 	return missingOnConnection
 }
 
-// offeredByPolicy reports whether the organization lets its people allow s.
+// offeredByPolicy reports whether the organization lets its people allow s: its
+// list names s, or a wider scope that contains it.
 func offeredByPolicy(ctx context.Context, s mcpoauth.Scope) bool {
 	offered := mcpPolicyOf(ctx).Scopes
-	return len(offered) == 0 || slices.Contains(offered, string(s))
+	return len(offered) == 0 || slices.ContainsFunc(offered, func(o string) bool { return mcpoauth.Contains(mcpoauth.Scope(o), s) })
 }
 
 // whatIsMissingOfAny is for permissions of which one is enough: the easiest to get.

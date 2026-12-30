@@ -335,7 +335,8 @@ and `full_data` (their role may allow all organization data at sign-in): no othe
 
 A listed scope also allows the narrower ones inside it (`mcpoauth.Contains`, a fixed list): `mcp:read` contains every
 other reading scope, `mcp:work` contains `mcp:findings.comment` and `mcp:findings.propose`, and `mcp:write` contains
-those two, `mcp:work` and `mcp:pentest.draft`. `mcp:work.take` is inside none. A narrow scope never allows a wide one,
+those two, `mcp:work`, `mcp:findings.work` and `mcp:pentest.draft`. `mcp:findings.work` contains nothing and is not inside
+`mcp:work`; `mcp:work.take` is inside none. A narrow scope never allows a wide one,
 and nothing is added to a connection: it has what its person agreed to. Working without asking needs `mcp:work` or
 `mcp:write` named in the list itself: a connection with `mcp:work` under a list with only `mcp:write` acts, and asks.
 

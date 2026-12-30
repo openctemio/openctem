@@ -220,6 +220,9 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		{mcpoauth.ScopeWork, nil, false, "allows mcp:write"},
 		{mcpoauth.ScopeWork, []string{"mcp:work", "mcp:findings.work"}, false, "allows mcp:findings.work"},
 		{mcpoauth.ScopeWork, []string{"mcp:work"}, false, "their organization does not let"},
+		// The wider scope on the list allows it too.
+		{mcpoauth.ScopeFindingsWork, []string{"mcp:write"}, true, ""},
+		{mcpoauth.ScopeWork, []string{"mcp:write"}, false, "allows mcp:write"},
 		// Allowed once, and taken off the organization's list since.
 		{mcpoauth.ScopeFindingsWork, []string{"mcp:work"}, false, "their organization does not let"},
 	} {
@@ -228,6 +231,25 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		if (e == nil) != c.ok || h.offered(ctx, wtTenant, tool) != c.ok || (e != nil && !strings.Contains(e.Message, c.says)) {
 			t.Errorf("%s, offered %v: %+v", c.scope, c.offered, e)
 		}
+	}
+}
+
+// The organization's list names "mcp:write" and not "mcp:findings.work": a
+// connection that asked for the narrower one changes a status, and only after
+// its person has confirmed it.
+func TestUpdateFindings_UnderAListWithTheWiderScope(t *testing.T) {
+	h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
+	ctx := connectionWith(t, working(mcpoauth.ScopeFindingsWork), []string{"mcp:read", "mcp:write"}, "findings:status")
+	tool, args := h.toolNamed("update_findings"), statusArgs(id, "confirmed", "why")
+	if e := h.toolGate(ctx, wtTenant, tool); e != nil || !h.offered(ctx, wtTenant, tool) {
+		t.Fatalf("the tool is not there: %+v", e)
+	}
+	res, _, answered := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args)
+	if !answered || res == nil || m.calls != 0 {
+		t.Errorf("it did not ask first: answered %v, %d moves, %v", answered, m.calls, res)
+	}
+	if _, err := h.toolFindingStatus(ctx, wtTenant, args); err != nil || m.calls != 1 || m.in.Status != "confirmed" {
+		t.Errorf("once confirmed: %v, %d moves, %+v", err, m.calls, m.in)
 	}
 }
 

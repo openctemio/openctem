@@ -233,7 +233,7 @@ func Known(s Scope) bool {
 var inside = map[Scope][]Scope{ //nolint:gochecknoglobals // fixed scope table
 	ScopeRead:  {ScopeAssetsRead, ScopeComplianceRead, ScopeFindingsRead, ScopePathsRead, ScopePentestRead, ScopeScopeRead, ScopeTasksRead},
 	ScopeWork:  {ScopeFindingsComment, ScopeFindingsPropose},
-	ScopeWrite: {ScopeFindingsComment, ScopeFindingsPropose, ScopePentestDraft, ScopeWork},
+	ScopeWrite: {ScopeFindingsComment, ScopeFindingsPropose, ScopeFindingsWork, ScopePentestDraft, ScopeWork},
 }
 
 // Contains reports whether wide is narrow or contains it.

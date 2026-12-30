@@ -121,13 +121,18 @@ func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
 // connection may act, and only after asking, unless it holds a scope for working
 // without asking that the list names itself.
 func TestARemovedScopeUnderAWiderOneActsOnlyAfterAsking(t *testing.T) {
-	list := policyWithout(containing(mcpoauthdom.ScopeFindingsComment)...)
+	list := policyWithout(append(containing(mcpoauthdom.ScopeFindingsComment), mcpoauthdom.ScopeFindingsWork)...)
 	list.Scopes = append(list.Scopes, string(mcpoauthdom.ScopeWrite))
-	for asked, atOnce := range map[string]bool{
-		"mcp:findings.comment": false,
-		"mcp:work":             false,
-		"mcp:work mcp:write":   true,
+	for asked, c := range map[string]struct {
+		may    string
+		atOnce bool
+	}{
+		"mcp:findings.comment": {"findings:comment", false},
+		"mcp:work":             {"findings:comment", false},
+		"mcp:findings.work":    {"findings:status", false},
+		"mcp:work mcp:write":   {"findings:comment", true},
 	} {
+		atOnce := c.atOnce
 		t.Run(asked, func(t *testing.T) {
 			e := newFullDataEnv(t)
 			owner := e.member(e.tenant, "owner")
@@ -140,8 +145,8 @@ func TestARemovedScopeUnderAWiderOneActsOnlyAfterAsking(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(p.Permissions, "findings:comment") {
-				t.Error("the wider listed scope does not let the connection comment")
+			if !slices.Contains(p.Permissions, c.may) {
+				t.Errorf("the wider listed scope does not give the connection %s", c.may)
 			}
 			if p.RunsAtOnce != atOnce {
 				t.Errorf("runs at once %v, want %v", p.RunsAtOnce, atOnce)
