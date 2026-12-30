@@ -523,6 +523,8 @@
   "auditLog.action.member.suspended": "Đã tạm ngưng thành viên",
   "auditLog.action.notification_outbox.deleted": "Đã xóa thông báo",
   "auditLog.action.notification_outbox.retried": "Đã thử gửi lại thông báo",
+  "auditLog.action.organization.entered": "Đã vào tổ chức",
+  "auditLog.action.organization.entry_refused": "Bị từ chối vào tổ chức",
   "auditLog.action.pentest_report.deleted": "Đã xóa báo cáo kiểm thử xâm nhập",
   "auditLog.action.pentest_report.delivered": "Đã gửi báo cáo kiểm thử xâm nhập",
   "auditLog.action.pentest_report.downloaded": "Đã tải xuống báo cáo kiểm thử xâm nhập",

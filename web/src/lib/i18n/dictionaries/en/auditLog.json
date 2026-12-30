@@ -523,6 +523,8 @@
   "auditLog.action.member.suspended": "Member suspended",
   "auditLog.action.notification_outbox.deleted": "Notification deleted",
   "auditLog.action.notification_outbox.retried": "Notification retried",
+  "auditLog.action.organization.entered": "Organization entered",
+  "auditLog.action.organization.entry_refused": "Organization entry refused",
   "auditLog.action.pentest_report.deleted": "Pentest report deleted",
   "auditLog.action.pentest_report.delivered": "Pentest report delivered",
   "auditLog.action.pentest_report.downloaded": "Pentest report downloaded",

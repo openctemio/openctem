@@ -358,6 +358,7 @@ sensor_result_policies
 sensor_result_quarantine
 sensor_tool_settings
 sensors
+session_organization_marks
 settings
 signup_events
 sla_policies

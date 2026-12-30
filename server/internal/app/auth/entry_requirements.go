@@ -43,8 +43,17 @@ func (e *EntryRefusal) PublicMessage() string { return e.Message }
 // other federated sign-in is judged exactly as it would be at token issuance.
 // A refusal is an *EntryRefusal; any other error is a failure to decide and
 // the caller must refuse the request.
+// The organization's audit log gets both outcomes, once for each session.
 func (s *AuthService) CheckEntry(ctx context.Context, sessionID, userID, tenantID string) error {
-	return s.checkEntry(ctx, sessionID, userID, tenantID, nil)
+	sess, u, err := s.checkEntry(ctx, sessionID, userID, tenantID, func(sess *sessiondom.Session, u *userdom.User, refusal *EntryRefusal) error {
+		s.recordEntryRefused(ctx, sess, u, tenantID, refusal)
+		return refusal
+	})
+	if err != nil {
+		return err
+	}
+	s.recordEntered(ctx, sess, u, tenantID)
+	return nil
 }
 
 // CheckEntryToStopDeletion is CheckEntry for an owner who stops their
@@ -57,7 +66,7 @@ func (s *AuthService) CheckEntry(ctx context.Context, sessionID, userID, tenantI
 // verified email, a second factor, their own sign-in) holds as everywhere.
 func (s *AuthService) CheckEntryToStopDeletion(ctx context.Context, sessionID, userID, tenantID string) ([]string, error) {
 	var passed []string
-	err := s.checkEntry(ctx, sessionID, userID, tenantID, func(sess *sessiondom.Session, u *userdom.User, refusal *EntryRefusal) error {
+	_, _, err := s.checkEntry(ctx, sessionID, userID, tenantID, func(sess *sessiondom.Session, u *userdom.User, refusal *EntryRefusal) error {
 		if !beyondReachWhileClosed(sess, u, refusal) {
 			return refusal
 		}
@@ -93,43 +102,44 @@ func beyondReachWhileClosed(sess *sessiondom.Session, u *userdom.User, refusal *
 	}
 }
 
-// checkEntry applies the rules in order. onRefusal, when set, decides what a
-// refused rule means: nil goes on to the next rule.
+// checkEntry applies the rules in order and returns the session and account
+// they let in. onRefusal decides what a refused rule means: nil goes on to
+// the next rule.
 func (s *AuthService) checkEntry(ctx context.Context, sessionID, userID, tenantID string,
-	onRefusal func(*sessiondom.Session, *userdom.User, *EntryRefusal) error) error {
+	onRefusal func(*sessiondom.Session, *userdom.User, *EntryRefusal) error) (*sessiondom.Session, *userdom.User, error) {
 	sid, err := shared.IDFromString(sessionID)
 	if err != nil {
-		return &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
+		return nil, nil, &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
 			Message: "Your session is no longer valid. Sign in again.", cause: sessiondom.ErrSessionNotFound}
 	}
 	uid, err := shared.IDFromString(userID)
 	if err != nil {
-		return fmt.Errorf("%w: invalid user id", shared.ErrValidation)
+		return nil, nil, fmt.Errorf("%w: invalid user id", shared.ErrValidation)
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+		return nil, nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	sess, err := s.sessionRepo.GetByID(ctx, sid)
 	if err != nil {
 		if errors.Is(err, sessiondom.ErrSessionNotFound) || shared.IsNotFound(err) {
-			return &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
+			return nil, nil, &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
 				Message: "Your session is no longer valid. Sign in again.", cause: err}
 		}
-		return fmt.Errorf("failed to load session: %w", err)
+		return nil, nil, fmt.Errorf("failed to load session: %w", err)
 	}
 	if !sess.IsActive() || sess.UserID() != uid {
-		return &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
+		return nil, nil, &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
 			Message: "Your session is no longer valid. Sign in again.", cause: sessiondom.ErrSessionExpired}
 	}
 	m, err := s.tenantRepo.GetMembership(ctx, uid, tid)
 	if err != nil {
-		return fmt.Errorf("failed to load membership: %w", err)
+		return nil, nil, fmt.Errorf("failed to load membership: %w", err)
 	}
 
 	u, err := s.userRepo.GetByID(ctx, uid)
 	if err != nil {
-		return fmt.Errorf("failed to load user: %w", err)
+		return nil, nil, fmt.Errorf("failed to load user: %w", err)
 	}
 
 	for _, check := range []func() error{
@@ -146,14 +156,14 @@ func (s *AuthService) checkEntry(ctx context.Context, sessionID, userID, tenantI
 		}
 		err = EntryRefusalFor(err)
 		var refusal *EntryRefusal
-		if onRefusal != nil && errors.As(err, &refusal) {
+		if errors.As(err, &refusal) {
 			err = onRefusal(sess, u, refusal)
 		}
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 	}
-	return nil
+	return sess, u, nil
 }
 
 // Codes of entry refusals that token issuance answers with the same code

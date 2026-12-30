@@ -624,6 +624,11 @@ const (
 	// ActionSSOBreakGlassUsed: an owner signed in with a password and their
 	// second factor to an organization that requires SSO.
 	ActionSSOBreakGlassUsed Action = "sso.break_glass_used"
+	// ActionOrganizationEntered: a session entered the organization for the
+	// first time. ActionOrganizationEntryRefused: a sign-in rule of the
+	// organization refused a member (metadata: reason).
+	ActionOrganizationEntered      Action = "organization.entered"
+	ActionOrganizationEntryRefused Action = "organization.entry_refused"
 	// ActionSSOVerifiedDomainJITChanged: a domain's just-in-time provisioning
 	// (on/off, role) changed (RFC-058).
 	ActionSSOVerifiedDomainJITChanged Action = "sso.verified_domain_jit_changed"
@@ -1056,6 +1061,7 @@ func (a Action) IsValid() bool {
 		ActionSLAPolicyCreated, ActionSLAPolicyUpdated, ActionSLAPolicyDeleted,
 		ActionSavedViewCreated, ActionSavedViewUpdated, ActionSavedViewDeleted,
 		ActionScanStarted, ActionScanCompleted, ActionScanFailed,
+		ActionOrganizationEntered, ActionOrganizationEntryRefused,
 		ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
 		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
@@ -1212,7 +1218,8 @@ func (a Action) Category() string {
 		return "sla_policy"
 	case ActionScanStarted, ActionScanCompleted, ActionScanFailed:
 		return "scan"
-	case ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
+	case ActionOrganizationEntered, ActionOrganizationEntryRefused,
+		ActionAuthLogin, ActionAuthLogout, ActionAuthRegister, ActionAuthFailed, ActionPermissionDenied, ActionTokenRevoked,
 		ActionAuthMFAEnabled, ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
 		ActionAuthMFARecoveryCodesRegenerated, ActionAuthMFAReplaced, ActionAuthSessionRevoked, ActionAuthPasswordChanged,
 		ActionAuthStepUp, ActionAuthStepUpFailed, ActionAuthIdentityLinked, ActionAuthIdentityUnlinked:
@@ -1584,7 +1591,7 @@ func SeverityForAction(a Action) Severity {
 		ActionScannerTemplateDeprecated, ActionScannerTemplateDeleted,
 		ActionRuleSourceCreated, ActionRuleSourceUpdated, ActionRuleSourceDeleted,
 		ActionRuleOverrideCreated, ActionRuleOverrideUpdated, ActionRuleOverrideDeleted,
-		ActionIngestFailed, ActionIngestPartialSuccess:
+		ActionIngestFailed, ActionIngestPartialSuccess, ActionOrganizationEntryRefused:
 		return SeverityMedium
 
 	// Low - regular operations (including sensor.updated, sensor.connected, sensor.disconnected)
