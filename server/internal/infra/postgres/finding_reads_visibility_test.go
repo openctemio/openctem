@@ -591,6 +591,8 @@ var findingReadsReviewed = map[string]string{
 	"VEXStatementRepository.CandidateFindings":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VEXStatementRepository.FindingsByFingerprints":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VEXStatementRepository.FindingsWithStatement":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"VEXStatementRepository.UnbackedRequests":                  "system: the daily job, across tenants; returns ids only, each settled in its own tenant",
+	"governingStatements":                                      "system: the statement that stands behind a waiting VEX request, by finding id in the transaction that closes it; shows none to a person",
 	"WorkItemSubscriptionRepository.AssetOwners":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"accessReport":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"activePrimaryRowsInTx":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
