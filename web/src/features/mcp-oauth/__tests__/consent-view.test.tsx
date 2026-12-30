@@ -30,6 +30,11 @@ vi.mock('@/features/ai-access/api/use-ai-access', () => ({
   }),
   useChangeAccess: () => changeAccess,
 }))
+let mayOpenGuide = true
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => mayOpenGuide,
+}))
 vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
 const requestPublisherAccess = vi.fn()
@@ -97,6 +102,7 @@ describe('ConsentView', () => {
     assign.mockReset()
     own = { role: 'use', can_change: false }
     ownError = undefined
+    mayOpenGuide = true
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -693,6 +699,21 @@ describe('ConsentView', () => {
       expect(screen.getByText('The next page does not load. That is right.')).toBeVisible()
       expect(screen.getByText(/Copy the whole address of that page.*within 1 minute/)).toBeVisible()
       expect(screen.getByText(/Send that address to nobody/)).toBeVisible()
+    })
+
+    it('leads to every way to sign in, and keeps this request open', async () => {
+      await show({})
+      fireEvent.click(screen.getByRole('button', ask))
+      const link = screen.getByRole('link', { name: /Other ways to sign in/ })
+      expect(link).toHaveAttribute('href', '/settings/mcp?machine=other&signin=paste')
+      expect(link).toHaveAttribute('target', '_blank')
+    })
+
+    it('has no link for who may not open that page', async () => {
+      mayOpenGuide = false
+      await show({})
+      fireEvent.click(screen.getByRole('button', ask))
+      expect(screen.queryByRole('link', { name: /Other ways to sign in/ })).toBeNull()
     })
 
     it.each([

@@ -130,13 +130,71 @@ describe('Claude Code on another machine', () => {
     expect(code()).not.toContain('ssh -L')
   })
 
-  it('keeps the other two ways folded', async () => {
+  it('shows every way to sign in, and the steps of the chosen one only', async () => {
     await press('Next')
-    await press('Other ways')
-    expect(code()).toContain('ssh -L 33418:127.0.0.1:33418 you@that-machine')
-    expect(code()).toContain('"callbackPort":33418')
+    const names = within(screen.getByRole('radiogroup', { name: 'How do you want to sign in?' }))
+      .getAllByRole('radio')
+      .map((r) => r.textContent)
+    expect(names).toEqual([
+      'Paste the address',
+      'Through SSH',
+      'On that machine itself',
+      'With a code',
+    ])
+    expect(screen.getByRole('radio', { name: 'Paste the address' })).toBeChecked()
+    expect(screen.getByText('Works everywhere, with nothing to prepare.')).toBeVisible()
+    expect(code()).not.toContain('ssh -L')
+    expect(code()).not.toContain('mcp-remote')
+  })
+
+  it('pastes into a Claude that already runs, too', async () => {
+    await press('Next')
+    expect(screen.getByText(/type \/mcp, choose openctem, then Authenticate/)).toBeVisible()
+  })
+
+  it('goes through SSH: removes an older entry first, nothing to paste', async () => {
+    await press('Next')
+    await pick('Through SSH')
+    expect(window.location.search).toContain('signin=ssh')
+    expect(screen.getByText('Nothing to paste. You need SSH to that machine.')).toBeVisible()
+    const all = code()
+    expect(all).toContain('ssh -L 33418:127.0.0.1:33418 you@that-machine')
+    expect(all).toContain('"callbackPort":33418')
+    expect(screen.getByText(/Is openctem already added there\?/)).toBeVisible()
+    const remove = all.indexOf('claude mcp remove --scope user openctem')
+    expect(remove).toBeGreaterThan(-1)
+    expect(remove).toBeLessThan(all.indexOf('claude mcp add-json'))
+    expect(screen.queryByText(/The next page does not load/)).toBeNull()
+  })
+
+  it('does it all on that machine when it has a browser', async () => {
+    await press('Next')
+    await pick('On that machine itself')
+    expect(screen.getByText('For a machine with its own screen and browser.')).toBeVisible()
+    expect(code()).toContain('claude mcp login openctem')
+    expect(code()).not.toContain('--no-browser')
+    expect(screen.queryByText(/The next page does not load/)).toBeNull()
+  })
+
+  it('signs in with a code last, and says that it only reads', async () => {
+    await press('Next')
+    await pick('With a code')
+    expect(screen.getByText('Only reads. Needs npm and a way to the internet.')).toBeVisible()
     expect(code()).toContain('mcp-remote')
-    expect(screen.getByText(/Needs npm, and that machine must reach the internet/)).toBeVisible()
+    expect(code()).not.toContain('claude mcp login')
+  })
+
+  it('moves between the ways with the keyboard', async () => {
+    await press('Next')
+    screen.getByRole('radio', { name: 'Paste the address' }).focus()
+    await userEvent.keyboard('{ArrowRight>}')
+    expect(screen.getByRole('radio', { name: 'Through SSH' })).toBeChecked()
+  })
+
+  it('says why the page does not load, and that only the sign-in needs a browser', async () => {
+    expect(screen.getByText(/Only the sign-in needs a browser/)).toBeVisible()
+    await press('Next')
+    expect(screen.getByText(/It goes to localhost, the computer your browser runs on/)).toBeVisible()
   })
 
   it('says we ran it, with the sign-in', () => {
@@ -147,9 +205,30 @@ describe('Claude Code on another machine', () => {
 it('does not offer the code where the organization refuses it', async () => {
   show({ device_flow_allowed: false }, { query: '?machine=other' })
   await press('Next')
-  await press('Other ways')
+  expect(screen.getByRole('radio', { name: 'Through SSH' })).toBeVisible()
+  expect(screen.queryByRole('radio', { name: 'With a code' })).toBeNull()
+})
+
+it.each(['code', 'nonsense'])('falls back to pasting for signin=%s it cannot offer', (way) => {
+  show({ device_flow_allowed: false }, { query: `?machine=other&signin=${way}` })
+  expect(screen.getByRole('radio', { name: 'Paste the address' })).toBeChecked()
   expect(code()).not.toContain('mcp-remote')
-  expect(screen.getByText(/does not allow signing in with a code/)).toBeVisible()
+})
+
+it('opens at the sign-in from a link that names a way', () => {
+  show({}, { query: '?machine=other&signin=paste' })
+  expect(screen.getByRole('button', { name: 'Connect and sign in' })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
+  expect(screen.getByRole('radio', { name: 'Paste the address' })).toBeVisible()
+})
+
+it('names the case in plain words before anything is opened', () => {
+  show()
+  expect(
+    screen.getByText(/In a virtual machine, over SSH or in a container, while your browser is here/)
+  ).toBeVisible()
 })
 
 it('names no download where the certificate is not the one of the installation', () => {
@@ -168,7 +247,7 @@ it('Codex: its own variable, and what the server must read', async () => {
   expect(code()).toContain(`codex mcp add openctem --url ${ADDRESS}/api/v1/mcp`)
   expect(code()).toContain('codex mcp login openctem --no-browser --scopes mcp:read,mcp:work')
   expect(screen.getByText(/Codex does not show what you paste/)).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Other ways' })).toBeNull()
+  expect(screen.queryByRole('radio', { name: 'Through SSH' })).toBeNull()
 })
 
 describe('OpenCode', () => {
