@@ -29,6 +29,7 @@ func TestGroupHandler_TeamGrantRefusalCodes(t *testing.T) {
 		{fmt.Errorf("wrapped: %w", middleware.ErrStepUpRequired), "STEP_UP_REQUIRED"},
 		{middleware.ErrStepUpUnavailable, "STEP_UP_UNAVAILABLE"},
 		{accesscontrol.ErrPrivilegedTeamOwnerOnly, "TEAM_PRIVILEGED_OWNER_ONLY"},
+		{accesscontrol.ErrNewTeamPrivilegedOwnerOnly, "TEAM_NEW_PRIVILEGED_OWNER_ONLY"},
 		{accesscontrol.ErrExternalTeamFullData, "TEAM_EXTERNAL_FULL_DATA"},
 		{accesscontrol.ErrSelfJoinRoleTeam, "TEAM_SELF_JOIN"},
 		{accesscontrol.ErrSelfMemberRoleTeam, "TEAM_SELF_MEMBER"},
@@ -53,6 +54,12 @@ func TestGroupHandler_TeamGrantRefusalCodes(t *testing.T) {
 	h.handleServiceError(rec, accesscontrol.ErrPrivilegedTeamOwnerOnly)
 	if want := "Only the organization owner can change the members of a team that carries a privileged role."; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("owner-only message missing: %s", rec.Body.String())
+	}
+	// Creating a team changes nobody's members: it has its own sentence.
+	rec = httptest.NewRecorder()
+	h.handleServiceError(rec, accesscontrol.ErrNewTeamPrivilegedOwnerOnly)
+	if want := "Only the organization owner can give a new team this access."; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("new-team message missing: %s", rec.Body.String())
 	}
 }
 

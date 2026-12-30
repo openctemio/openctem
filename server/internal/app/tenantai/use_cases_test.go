@@ -158,6 +158,9 @@ func TestSaveUseCase_LooseningNeedsStepUp(t *testing.T) {
 	gate.err = errStepUp
 	_, err := svc.SaveUseCase(ctx, tid.String(), "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, errStepUp)
+	own := repo.rows[tid]
+	own.Mode = tenant.AIModeBYOK // where restricted is offered
+	repo.rows[tid] = own
 	_, err = svc.SaveUseCase(ctx, tid.String(), "summary", UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, errStepUp)
 	require.Zero(t, repo.saves, "a refused loosening writes nothing")
@@ -213,7 +216,7 @@ func TestUseCases_TenantIsolation(t *testing.T) {
 	repo.rows[b] = repo.rows[a]
 	_, err := svc.SaveUseCase(ctx, a.String(), "triage", UseCaseInput{Mode: "off", Ceiling: "public", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
-	got, err := svc.UseCaseSetting(ctx, b, aidom.UseCaseTriage)
+	got, err := svc.UseCaseSetting(ctx, b, aidom.UseCaseTriage, tenant.AIConnection{ID: tenant.AIConnectionPlatform})
 	require.NoError(t, err)
 	require.Equal(t, aidom.DefaultUseCaseSetting(), got)
 }

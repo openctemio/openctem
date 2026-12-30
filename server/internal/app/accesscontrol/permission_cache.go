@@ -64,7 +64,8 @@ func NewPermissionCacheService(
 
 // catalogDigest stands for the permissions and built-in roles of a build.
 func catalogDigest(all []permission.Permission, roles []permission.SystemRole) string {
-	lines := []string{"*=" + sortedList(all)}
+	lines := make([]string, 0, 1+len(roles))
+	lines = append(lines, "*="+sortedList(all))
 	for _, r := range roles {
 		lines = append(lines, r.ID+"="+sortedList(r.Permissions))
 	}

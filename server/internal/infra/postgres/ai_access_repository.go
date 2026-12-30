@@ -123,12 +123,11 @@ const aiAccessActingSQL = `(
 	  AND (SELECT u.status = 'active' AND u.kind <> 'service' FROM users u WHERE u.id = m.user_id))`
 
 // aiGiversSQL is everybody whose role in the tenant $1 lets them give findings to
-// AI, on the list or not. Owners and administrators by the role id, the rule of
-// v_user_effective_role.
+// AI, on the list or not: owners, administrators and who holds the permission.
 //
 //nolint:gochecknoglobals // a statement put together once
 var aiGiversSQL = `(
-	SELECT ur.user_id FROM user_roles ur WHERE ur.tenant_id = $1 AND ur.role_id IN (` + adminRoleIDsSQL + `)
+	SELECT a.user_id FROM ` + aiAccessAdminsSQL + ` a
 	UNION
 	SELECT v.user_id FROM v_user_role_grants v JOIN role_permissions rp ON rp.role_id = v.role_id
 	WHERE v.tenant_id = $1 AND rp.permission_id = 'ai_triage:trigger')`

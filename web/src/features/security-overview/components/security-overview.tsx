@@ -50,8 +50,9 @@ function CheckRow({ check }: { check: OverviewCheck }) {
   return (
     <SettingsRow
       id={`check-${check.id}`}
-      // The Review link follows the check's title, so it stays next to the
-      // text at every width instead of drifting to the far end of the row.
+      // The Review link is the row's action, in the shared row's action slot:
+      // level with the title's first line on a phone, at the row end on a
+      // wide screen, the same place on every row.
       label={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <HealthStatus
@@ -59,21 +60,22 @@ function CheckRow({ check }: { check: OverviewCheck }) {
             label={t(`securityOverview.status.${check.status}`, check.status)}
           />
           <span className="min-w-0">{title}</span>
-          {link && (
-            <TextLink
-              href={link}
-              className="text-dense font-medium text-signal-text"
-              aria-label={t('securityOverview.reviewNamed', 'Review: {name}', { name: title })}
-            >
-              {check.count && check.count > 0
-                ? t('securityOverview.reviewCount', 'Review {count}', { count: check.count })
-                : t('securityOverview.review', 'Review')}
-            </TextLink>
-          )}
         </span>
       }
       hint={desc || undefined}
-    />
+    >
+      {link ? (
+        <TextLink
+          href={link}
+          className="text-dense font-medium text-signal-text"
+          aria-label={t('securityOverview.reviewNamed', 'Review: {name}', { name: title })}
+        >
+          {check.count && check.count > 0
+            ? t('securityOverview.reviewCount', 'Review {count}', { count: check.count })
+            : t('securityOverview.review', 'Review')}
+        </TextLink>
+      ) : null}
+    </SettingsRow>
   )
 }
 

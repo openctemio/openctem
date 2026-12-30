@@ -13,36 +13,42 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
-import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { useAssets } from '@/features/assets/hooks/use-assets'
 import { toSearchFilters } from '@/features/assets/lib/inventory-search-filters'
 
 export const OWNED_ASSETS_HREF = '/assets?owned_by=me'
+
+export interface OwnedAssetCount {
+  total: number
+  /** The count stopped at `total`: the person owns more. */
+  capped: boolean
+}
 
 /**
  * The number of assets the person owns, or undefined while it loads, when it
  * is 0, when the read fails and without assets:read. No read is made without
  * assets:read, nor before `enabled` (the page's own content has arrived).
  */
-export function useOwnedAssetCount(enabled = true): number | undefined {
+export function useOwnedAssetCount(enabled = true): OwnedAssetCount | undefined {
   const { hasPermission } = usePermissions()
   const canRead = hasPermission(Permission.AssetsRead)
-  const { total, isLoading, isError, hasLoaded } = useAssets({
+  const { total, totalCapped, isLoading, isError, hasLoaded } = useAssets({
     ...toSearchFilters({ ownedBy: 'me' }),
     pageSize: 1,
     skip: !canRead || !enabled,
   })
   if (!canRead || !enabled || isLoading || isError || !hasLoaded || total <= 0) return undefined
-  return total
+  return { total, capped: totalCapped }
 }
 
-export function OwnedAssetsLinkButton({ count }: { count: number }) {
+export function OwnedAssetsLinkButton({ count }: { count: OwnedAssetCount }) {
   const { t } = useTranslation()
   return (
     <Button variant="outline" size="sm" asChild>
       <Link href={OWNED_ASSETS_HREF}>
         {t('myWork.ownedAssets', 'Assets I own')}
-        <span className="tabular-nums">{formatNumber(count)}</span>
+        <span className="tabular-nums">{formatTotal(count.total, count.capped, t)}</span>
       </Link>
     </Button>
   )

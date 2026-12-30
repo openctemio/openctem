@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import MCPSettingsPage from '../page'
 
 const mockCreate = vi.fn()
+const mockOrgConnections = vi.fn((_on: boolean) => ({ data: undefined, isLoading: false }))
 let perms = new Set<string>()
 let role = 'member'
 const ADMIN_AI = ['ai_settings:read', 'ai_connections:manage']
@@ -64,7 +65,7 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
   useMcpStatus: (on: boolean) => ({ data: on ? { enabled: mcpEnabled } : undefined }),
   useMyReach: () => ({ data: undefined }),
   useOrgClients: () => ({ data: undefined, isLoading: false }),
-  useOrgConnections: () => ({ data: undefined, isLoading: false }),
+  useOrgConnections: (on: boolean) => mockOrgConnections(on),
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
   scopeOrgConnection: vi.fn(),
@@ -128,7 +129,7 @@ describe('Outside AI apps (MCP) settings page', () => {
     // No page tabs for a member, only how to connect.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()
-    expect(screen.getByRole('radiogroup', { name: 'Where does your AI run?' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Where does your AI run?' })).toBeInTheDocument()
     expect(screen.queryByText('status strip')).toBeNull()
     expect(
       screen.getByRole('link', { name: /See and disconnect your connected applications/ })
@@ -141,7 +142,7 @@ describe('Outside AI apps (MCP) settings page', () => {
     const notice = screen.getByText('MCP is turned off for this organization')
     expect(screen.getByText(/Ask an owner of the organization/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Turn on in Policy' })).toBeNull()
-    const steps = screen.getByRole('radiogroup', { name: 'Where does your AI run?' })
+    const steps = screen.getByRole('combobox', { name: 'Where does your AI run?' })
     expect(notice.compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
@@ -186,9 +187,19 @@ describe('Outside AI apps (MCP) settings page', () => {
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(tabs)
   })
 
+  it('reads the connections of everyone only when their tab is open', async () => {
+    role = 'owner'
+    perms = new Set(['settings:read', ...ADMIN_AI])
+    render(<MCPSettingsPage />)
+    expect(mockOrgConnections).not.toHaveBeenCalledWith(true)
+    await userEvent.click(screen.getByRole('tab', { name: 'Connections' }))
+    expect(mockOrgConnections).toHaveBeenLastCalledWith(true)
+  })
+
   it('ignores a tab the caller may not see', () => {
     setTabParam('connections')
     render(<MCPSettingsPage />)
+    expect(mockOrgConnections).not.toHaveBeenCalledWith(true)
     expect(screen.queryByText('No connected applications')).toBeNull()
   })
 

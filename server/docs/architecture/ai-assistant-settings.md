@@ -12,7 +12,7 @@ default).
 | Setting | Default | Bounds |
 | --- | --- | --- |
 | `enabled` | off | members can ask the assistant only when it is on and the organization's AI is on |
-| `ceiling` | `internal` | `public`, `internal`, `restricted`; `restricted` only while the organization uses its own AI provider (400 `AI_RESTRICTED_NEEDS_OWN_PROVIDER`) |
+| `ceiling` | `internal` | `public`, `internal`, `restricted`; `restricted` only for the organization's own AI provider or a platform model marked as internal (400 `AI_RESTRICTED_NEEDS_OWN_PROVIDER`), and only until that connection changes ([rule](ai-use-cases.md#where-restricted-may-go)) |
 | `keep_prompts` | off | keeps the masked text sent to the AI provider with each answer |
 | `retention_days` | 30 | 1 to 365, counted from a conversation's last message |
 | `hourly_limit`, `daily_limit` | 30, 200 | questions one person may ask; 0 = unlimited, at most 100000 |

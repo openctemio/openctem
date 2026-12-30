@@ -49,6 +49,9 @@ const teamSelfMemberMessage = "You are a member of this team, so giving it roles
 func writeTeamGrantErrorFor(w http.ResponseWriter, r *http.Request, err error) bool {
 	var code apierror.Code
 	switch {
+	case errors.Is(err, accesscontrol.ErrNewTeamPrivilegedOwnerOnly):
+		// Before the case below, which it also matches.
+		code = apierror.CodeTeamNewPrivilegedOwnerOnly
 	case errors.Is(err, accesscontrol.ErrPrivilegedTeamOwnerOnly):
 		code = apierror.CodeTeamPrivilegedOwnerOnly
 	case errors.Is(err, accesscontrol.ErrExternalTeamFullData):
