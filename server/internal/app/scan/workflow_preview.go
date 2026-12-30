@@ -256,6 +256,10 @@ func (s *Service) previewStep(ctx context.Context, tenantID shared.ID, zoneID *s
 	node.MaxParallelSensors = maxParallelSensors(node.ChunkSize, ta.SensorsOnline)
 	if !ta.Runnable() && ta.Status != sensordom.ToolDisabled {
 		node.Blocking = &PreviewError{Code: CodeNoSensorForTool, Message: toolUnavailableMessage(ta, step.StepKey, zoneID != nil)}
+	} else if ta.Status != sensordom.ToolDisabled {
+		if gap := stepCapabilityGap(ta, step, resolved.Name, zoneID); gap != nil {
+			node.Blocking = &PreviewError{Code: CodeNoSensorForTool, Message: gap.Domain.Message}
+		}
 	}
 	return node
 }

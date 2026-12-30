@@ -309,7 +309,9 @@ organization settings (`tenant.MCPSettings`), audited as
 | `no_work_unverified` | off | on: the same for every application that is not verified, however often one registers. A `PUT` without the field keeps the stored value |
 
 `GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
-`require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who
+`require_dpop` are on, so the connect page shows no step the policy refuses. It also carries what is
+public about the installation: `address` (the origin of `APP_URL`), `address_internal` (told from the address alone, no
+look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`). Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
@@ -359,7 +361,7 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
+| Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
 | Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
@@ -367,7 +369,12 @@ A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
 Disconnecting revokes the grant and deletes its tokens at once (audited
-`mcp_grant.revoked` with reason `user` or `admin`). Someone else's
+`mcp_grant.revoked` with reason `user` or `admin`). An application that
+connects again with the same DPoP key ends its earlier connection of the same
+person in the same organization (reason `replaced`). Nothing else ends one: the
+same address, name or age does not prove that it is the same machine. Without a
+key the earlier connection stays until the application revokes it (Claude Code:
+`claude mcp logout openctem`), its person disconnects it or it expires. Someone else's
 connection, or another organization's, answers 404. A blocked client cannot
 be authorized and its tokens stop working everywhere until it is unblocked.
 API keys are refused on all of `/api/v1/mcp-access`.

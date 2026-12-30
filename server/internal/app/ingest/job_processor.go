@@ -103,8 +103,13 @@ func (p *JobProcessor) SetKind(kind ingestjob.Kind, kp KindProcessor) {
 	p.kinds[kind] = kp
 }
 
-// DeadLetter tells the job's kind processor that it failed for good.
+// DeadLetter tells the job's kind processor, or the report of a sensor's
+// results, that it failed for good.
 func (p *JobProcessor) DeadLetter(ctx context.Context, job *ingestjob.Job, publicErr string) {
+	if job.Kind() == ingestjob.KindSensor && job.V2() != nil && p.v2 != nil {
+		p.v2.failDead(ctx, job)
+		return
+	}
 	if kp := p.kinds[job.Kind()]; kp != nil {
 		kp.DeadLetter(ctx, job, publicErr)
 	}

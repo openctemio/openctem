@@ -120,7 +120,7 @@ func TestAssistantSettings_RestrictedNeedsOwnProvider(t *testing.T) {
 	s.Ceiling = aidom.DataClassRestricted
 
 	_, err := svc.SaveAssistant(ctx, tid.String(), s, actx)
-	require.ErrorIs(t, err, ErrRestrictedNeedsOwnProvider, "restricted data never goes to the platform's model")
+	require.ErrorIs(t, err, ErrRestrictedNotOffered, "restricted data never goes to the platform's model")
 	require.Zero(t, repo.saves)
 
 	own := repo.rows[tid]

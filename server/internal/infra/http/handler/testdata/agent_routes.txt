@@ -90,6 +90,7 @@
 /api/v1/admin/instance-scan-zones/{zone_id}/sensors PUT none: platform
 /api/v1/admin/keys GET none: platform
 /api/v1/admin/licenses GET none: platform
+/api/v1/admin/limits/without-previous GET none: platform
 /api/v1/admin/mcp-clients GET none: platform
 /api/v1/admin/mcp-clients/{id}/block POST none: platform
 /api/v1/admin/mcp-clients/{id}/unblock POST none: platform

@@ -102,6 +102,9 @@ const (
 	// CodeSourceNotRestorable is a 409 for using again a source that is not
 	// retired any more.
 	CodeSourceNotRestorable Code = "SOURCE_NOT_RESTORABLE"
+	// CodeLastSSOConnection is a 409 for a change that would leave an
+	// organization that requires single sign-on without a working connection.
+	CodeLastSSOConnection Code = "LAST_SSO_CONNECTION"
 	// CodeAssetGroupInUse is a 409 for deleting an asset group that scans
 	// still use: deleting it would delete or empty those scans.
 	CodeAssetGroupInUse Code = "ASSET_GROUP_IN_USE"

@@ -67,6 +67,7 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { AuditChainCheck } from '@/features/audit-log/components/audit-chain-check'
+import { PERIODS, periodSince, type AuditPeriod } from '@/features/audit-log/lib/periods'
 import {
   formatDate as localeFormatDate,
   formatDateTime,
@@ -88,20 +89,10 @@ const RESULT_OPTIONS: AuditResult[] = ['success', 'failure', 'denied']
 const SEVERITY_OPTIONS: readonly AuditSeverity[] = SEVERITY_LEVELS
 const FILTER_PARAMS = ['q', 'result', 'severity', 'period', 'hide_system']
 
-/** Periods the list can be narrowed to, newest events first. */
-export const PERIODS = { '24h': 1, '7d': 7, '30d': 30 } as const
-export type AuditPeriod = keyof typeof PERIODS
 const PERIOD_WORDS: Record<AuditPeriod, [string, string]> = {
   '24h': ['auditLog.period.24h', 'Last 24 hours'],
   '7d': ['auditLog.period.7d', 'Last 7 days'],
   '30d': ['auditLog.period.30d', 'Last 30 days'],
-}
-
-/** The start of a period ending at `end`, cut to the minute (a stable request key). */
-export function periodSince(period: AuditPeriod, end: number): string {
-  const start = new Date(end - PERIODS[period] * 86_400_000)
-  start.setUTCSeconds(0, 0)
-  return start.toISOString()
 }
 
 /** The clock, read only from event handlers (a new period ends now). */
@@ -769,8 +760,10 @@ export default function AuditLogPage() {
                 <DetailFieldGrid>
                   {Object.entries(selectedLog.metadata).map(([key, value]) => (
                     <DetailField key={key} label={canonicalAuditMetadataKey(key)}>
-                      <span className="font-mono text-xs break-all">
-                        {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                      <span className="font-mono text-xs [overflow-wrap:anywhere]">
+                        <BreakText>
+                          {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                        </BreakText>
                       </span>
                     </DetailField>
                   ))}

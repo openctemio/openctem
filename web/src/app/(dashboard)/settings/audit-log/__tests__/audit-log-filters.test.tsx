@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import AuditLogPage, { periodSince } from '../page'
+import { periodSince } from '@/features/audit-log/lib/periods'
+import AuditLogPage from '../page'
 import type { AuditLogFilters } from '@/features/organization'
 
 const mockUseAuditLogs = vi.fn()

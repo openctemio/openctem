@@ -28,6 +28,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/safego"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -201,7 +202,7 @@ func (e *Effects) Kick(tenantID shared.ID) {
 	}
 	e.inFlight[tenantID] = true
 	e.mu.Unlock()
-	go e.runKicked(tenantID)
+	safego.Go(safego.With(e.logger, "tenant_id", tenantID.String()), "scope_effects_kick", func() { e.runKicked(tenantID) })
 }
 
 // markChange records the change before Kick returns, so a page read right
@@ -215,6 +216,16 @@ func (e *Effects) markChange(tenantID shared.ID) {
 }
 
 func (e *Effects) runKicked(tenantID shared.ID) {
+	settled := false
+	defer func() {
+		// A pass that panicked leaves the tenant free for the next Kick.
+		if !settled {
+			e.mu.Lock()
+			delete(e.inFlight, tenantID)
+			delete(e.again, tenantID)
+			e.mu.Unlock()
+		}
+	}()
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), effectsKickTimeout)
 		res, err := e.ReconcileTenant(ctx, tenantID)
@@ -227,6 +238,7 @@ func (e *Effects) runKicked(tenantID shared.ID) {
 		if !e.again[tenantID] && (err != nil || !res.More) {
 			delete(e.inFlight, tenantID)
 			e.mu.Unlock()
+			settled = true
 			return
 		}
 		delete(e.again, tenantID)

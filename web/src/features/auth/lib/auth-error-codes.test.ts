@@ -106,6 +106,12 @@ describe('API table in step with the web codes', () => {
     for (const code of codes) expect(AUTH_ERROR_CODES, code).toContain(code)
   })
 
+  // Off, unknown and never configured are one answer: no text of its own.
+  it('has no code that tells a connection that is off from one that never was', () => {
+    expect(consts).not.toContain('SSO_PROVIDER_INACTIVE')
+    expect(AUTH_ERROR_CODES as readonly string[]).not.toContain('SSO_PROVIDER_INACTIVE')
+  })
+
   it('every login code the API redirects with is one the login page knows', () => {
     const logins = [...table.matchAll(/, "([a-z_]+)"\},?\n/g)].map((m) => m[1])
     expect(logins.length).toBeGreaterThan(8)

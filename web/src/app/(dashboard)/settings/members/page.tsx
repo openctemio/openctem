@@ -173,8 +173,8 @@ const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
   { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
-  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Fix lead' },
-  { value: 'fixer', key: 'org.role.fixer', en: 'Fixer' },
+  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Remediation lead' },
+  { value: 'fixer', key: 'org.role.fixer', en: 'Remediator' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
 
@@ -483,9 +483,9 @@ function EditUserRolesDialog({
       : r === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : r === 'fixer'
-          ? t('org.role.fixer', 'Fixer')
+          ? t('org.role.fixer', 'Remediator')
           : r === 'fix_lead'
-            ? t('org.role.fix_lead', 'Fix lead')
+            ? t('org.role.fix_lead', 'Remediation lead')
             : r === 'owner'
               ? t('org.role.owner', 'Owner')
               : t('org.role.member', 'Member')
@@ -589,8 +589,10 @@ function EditUserRolesDialog({
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
-                    <SelectItem value="fix_lead">{t('org.role.fix_lead', 'Fix lead')}</SelectItem>
-                    <SelectItem value="fixer">{t('org.role.fixer', 'Fixer')}</SelectItem>
+                    <SelectItem value="fix_lead">
+                      {t('org.role.fix_lead', 'Remediation lead')}
+                    </SelectItem>
+                    <SelectItem value="fixer">{t('org.role.fixer', 'Remediator')}</SelectItem>
                     <SelectItem value="viewer">{t('org.role.viewer', 'Viewer')}</SelectItem>
                   </SelectContent>
                 </Select>

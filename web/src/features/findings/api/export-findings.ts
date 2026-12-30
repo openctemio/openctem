@@ -21,7 +21,7 @@ export interface FindingsExportResult {
 }
 
 /** The API's refusal as an ApiClientError (code, status, details, request id). */
-async function exportError(res: Response): Promise<ApiClientError> {
+export async function exportError(res: Response): Promise<ApiClientError> {
   let code = `HTTP_${res.status}`
   let message = res.statusText || `Export failed (${res.status})`
   let details: Record<string, unknown> | undefined
@@ -95,7 +95,7 @@ export const FINDINGS_EXPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
   network_transport: 'Transport',
   network_service: 'Service',
   family: 'Family',
-  assigned_to: 'Assigned to',
+  assigned_to: 'Assignee',
   observation: 'Observation',
   validation: 'Validation',
   verification_state: 'Verification',

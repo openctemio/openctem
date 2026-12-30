@@ -22,32 +22,33 @@ type TenantProviderFactory interface {
 // SetTenantProviders wires the provider the assistant answers with.
 func (s *Service) SetTenantProviders(f TenantProviderFactory) { s.providers = f }
 
-// AssistantProvider builds the provider the organization chose and reports
-// whether it is the organization's own. It never falls back from an own
+// AssistantProvider builds the provider the organization chose and where
+// its requests go. It never falls back from an own
 // provider to the platform's: the organization chose where its data goes.
-func (s *Service) AssistantProvider(ctx context.Context, tenantID string) (llm.Provider, bool, error) {
+func (s *Service) AssistantProvider(ctx context.Context, tenantID string) (llm.Provider, tenant.AIConnection, error) {
 	if s.providers == nil {
-		return nil, false, llm.ErrProviderNotConfigured
+		return nil, tenant.AIConnection{}, llm.ErrProviderNotConfigured
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return nil, false, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
+		return nil, tenant.AIConnection{}, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
 	}
 	a, err := s.repo.Get(ctx, tid, s.autoTriageDefaults())
 	if err != nil {
-		return nil, false, err
+		return nil, tenant.AIConnection{}, err
 	}
+	// The mark of the platform's model: the provider checks it again before each call.
+	a = s.withPlatform(ctx, a)
 	// The effective mode: disabled until an administrator opted in.
 	a.Mode = a.EffectiveMode()
-	own := a.Mode == tenant.AIModeBYOK
-	if own && !s.ownAllowed(ctx) {
-		return nil, false, fmt.Errorf("%w: own AI providers are not allowed on this platform", llm.ErrProviderNotConfigured)
+	if a.Mode == tenant.AIModeBYOK && !s.ownAllowed(ctx) {
+		return nil, tenant.AIConnection{}, fmt.Errorf("%w: own AI providers are not allowed on this platform", llm.ErrProviderNotConfigured)
 	}
 	p, err := s.providers.CreateProviderForTenant(tenantID, a)
 	if err != nil {
-		return nil, false, err
+		return nil, tenant.AIConnection{}, err
 	}
-	return p, own, nil
+	return p, a.Connection(), nil
 }
 
 // RunMasker returns the masker of one assistant answer: a fresh random key,

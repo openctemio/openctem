@@ -21,6 +21,15 @@ What a person sees when they open the organization's settings, and what must sta
    phone menu, in the command search and in the breadcrumb too. Searching for "organization settings" still finds it.
    A person's own pages are never "Settings" alone: "Account settings", and "Notification settings" on the
    notifications page.
+10. A group name carries one icon, on the axis of the main sidebar's icons. The pages of an open group are indented
+    under the guide line of the main sidebar's sub rows, without icons. A line separates the clusters: you;
+    organization, AI, people, security; findings and assets, scanning; tools and sensors,
+    integrations. There is no line above the first or below the last group, nor beside a cluster the person has
+    nothing of. The plain list and search results keep the page icons and have no lines.
+11. In the folding menu a page is named without the noun its open group gives ("Scope" under Scanning). Its title,
+    breadcrumb, browser title and search results keep the full name, and search (menu and command palette) finds both,
+    and finds a renamed group by its former name. The plain list and the icon rail keep full names. No two pages of a
+    group share a menu name, and every menu name fits one line.
 
 ## Tests
 
@@ -30,3 +39,5 @@ What a person sees when they open the organization's settings, and what must sta
 | 3, 4, 6, 7, 8 | `web/src/components/layout/__tests__/settings-menu-folding.test.tsx` |
 | 5 | `web/src/config/__tests__/settings-nav.test.ts` ("nothing left the menu") |
 | 9 | `web/src/components/layout/__tests__/sidebar-footer-links.test.tsx`, `web/src/components/__tests__/command-menu.test.tsx` |
+| 10 | `web/src/components/layout/__tests__/settings-menu-folding.test.tsx` ("the look of the folding menu"), `web/src/config/__tests__/settings-nav.test.ts` |
+| 11 | `web/src/components/layout/__tests__/settings-menu-folding.test.tsx` ("short names"), `web/src/config/__tests__/settings-nav.test.ts` ("short menu names"), `web/src/hooks/__tests__/use-settings-nav.test.tsx`, `web/src/components/__tests__/command-menu.test.tsx` |

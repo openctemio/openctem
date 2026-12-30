@@ -106,15 +106,21 @@ func groupByObservedAt(fingerprints []string, at map[string]time.Time, fallback 
 
 // validFindingTimes maps each fingerprint of a file's findings to when the
 // file saw it (fileObserved: an upload); nil otherwise, so every finding
-// takes the report's time.
-func validFindingTimes[T any](items []T, of func(T) (string, *ctis.Finding), fileObserved bool) map[string]time.Time {
-	if !fileObserved {
+// takes the report's time. A report that failed and ran again later (ctx) saw
+// all of them when it was made.
+func validFindingTimes[T any](ctx context.Context, items []T, of func(T) (string, *ctis.Finding), fileObserved bool) map[string]time.Time {
+	old, ranAgain := vulnerability.OldReportSeenAt(ctx)
+	if !fileObserved && !ranAgain {
 		return nil
 	}
 	now := time.Now().UTC()
 	out := make(map[string]time.Time, len(items))
 	for _, it := range items {
 		fp, f := of(it)
+		if ranAgain {
+			out[fp] = old
+			continue
+		}
 		if f == nil || f.LastSeenAt == nil {
 			continue
 		}

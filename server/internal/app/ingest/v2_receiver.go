@@ -441,11 +441,20 @@ func (v *V2Receiver) replay(ctx context.Context, rep *ingestreport.Report, exist
 		if err := v.admit(ctx, rep.TenantID, true, 0, now); err != nil {
 			return nil, err
 		}
-		if _, err := v.jobs.RequeueDeadV2(ctx, rep.ID); err != nil {
+		queued, err := v.reports.RunAgain(ctx, ingestreport.FailedReport{ID: rep.ID, TenantID: rep.TenantID}, ingestreport.Attempt{Now: now, ExpiresAt: now.Add(v.uncommittedTTL())})
+		if err != nil {
 			return nil, err
 		}
-		if err := v.reports.Reopen(ctx, rep.ID, now.Add(v.uncommittedTTL())); err != nil {
-			return nil, err
+		if !queued {
+			// Another request queued it, or a job of it still runs: that
+			// job must end first, so the sensor tries again.
+			cur, err := v.reports.GetByID(ctx, rep.ID)
+			if err != nil {
+				return nil, err
+			}
+			if cur.State == protov2.StateFailed {
+				return nil, problem(protov2.ProblemUnavailable)
+			}
 		}
 		created = true
 	}

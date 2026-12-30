@@ -467,7 +467,8 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"Not every tool is in the list: find_tools finds more, for scans, tickets, tasks, reports, scope and pentest. A tool named in a " +
 			"guide that is not in your list runs with read_with or change_with. " +
 			"A tool that changes data does it at once or answers confirmation_required with a link where the person confirms the " +
-			"exact action in " + brand.Name() + "; the person and their organization decide which.",
+			"exact action in " + brand.Name() + "; the person and their organization decide which. " +
+			"What this connection may not do says nothing about the person's own rights: never tell them that they lack one unless an answer says so.",
 	}
 }
 
@@ -618,7 +619,7 @@ func (t *mcpTool) lacks(ctx context.Context) []string {
 	has := func(p string) bool { return middleware.HasPermission(ctx, p) }
 	out := []string{}
 	if perms := t.perms(); len(perms) > 0 && !slices.ContainsFunc(perms, has) {
-		out = append(out, strings.Join(perms, " or "))
+		out = append(out, strings.Join(perms, eitherPermission))
 	}
 	for _, p := range t.Also {
 		if !has(p) {
@@ -646,7 +647,7 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 			return &e
 		}
 		return &mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this tool needs (" + strings.Join(tool.lacks(ctx), " and ") + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
+			Message: "this connection may not run this tool. " + sayMissing(ctx, tool.changesData(), tool.lacks(ctx)...) + mcpPolicyDecision()}
 	}
 	return nil
 }

@@ -49,6 +49,26 @@ them denies. Rows are stored per organization and origin in `tenant_limits`
 and `tenant_feature_denies`; a source never sees or changes another origin's
 rows.
 
+### Temporary limits
+
+A limit with an end date keeps the limit an administrator had set before it, in
+the same row ([spec](../specs/temporary-limits.md)). `limits.Limit.At` decides
+what applies at a time and `entitlement.Service` asks it for every check, so
+the earlier limit applies again from the end date with no job.
+
+- A second temporary limit keeps the same earlier limit. Removing a temporary
+  limit early puts the earlier one back. A limit without an end date replaces both.
+- `limit_after` names the limit for afterwards instead (-1: unlimited).
+- Nothing set before: a source's limit applies again, otherwise none.
+- The trigger `keep_previous_tenant_limit` keeps it, so a server of the version
+  before keeps it too while an update runs. If that server removes a temporary
+  limit, the earlier limit goes with it.
+- Temporary limits stored before this was kept have lost the earlier limit, and
+  after their end date no administrator's limit applies.
+  `GET /api/v1/admin/limits/without-previous` lists them (the first 500, with the
+  total), and `limit_after_unknown` marks them in the organization's limits. Set
+  a limit without an end date, or with `limit_after`, to settle one.
+
 ### Over-limit behaviour (one rule)
 
 `limits.AllowAddition(limit, used, delta)` is the only over-limit rule:
@@ -237,11 +257,12 @@ not a security boundary; that overshoot is accepted.
 |----------|-----|
 | `GET /api/v1/admin/settings/limits` | any administrator (self-service defaults and the configured sources) |
 | `PUT /api/v1/admin/settings/limits` | **super_admin** + a fresh authenticator code; version read (409 when stale); audited **critical** |
-| `GET /api/v1/admin/tenants/{id}/limits` | any administrator (limits with origin and reason, usage, denies) |
-| `PUT/DELETE /api/v1/admin/tenants/{id}/limits/{key}` | **ops_admin+**, audited high (value, reason, optional expiry) |
+| `GET /api/v1/admin/tenants/{id}/limits` | any administrator (limits with origin, reason, end date and the limit after it, usage, denies) |
+| `GET /api/v1/admin/limits/without-previous` | any administrator (temporary limits, of every organization, whose earlier limit is not known) |
+| `PUT/DELETE /api/v1/admin/tenants/{id}/limits/{key}` | **ops_admin+**, audited high (value, reason, optional end date and `limit_after`) |
 | `GET /api/v1/admin/tenants/{id}/modules` | any administrator |
 | `PUT/DELETE /api/v1/admin/tenants/{id}/modules/{module}/deny` | **ops_admin+** + reason + a fresh authenticator code, audited high |
-| `GET /api/v1/organization/limits` | the organization's owners and admins: only the limits that apply and the unavailable features, without operator notes; `applies: false` when nothing applies |
+| `GET /api/v1/organization/limits` | the organization's owners and admins: only the limits that apply, with their end date and the limit after it, and the unavailable features, without operator notes; `applies: false` when nothing applies |
 
 A hosted service can set `ACCOUNT_PORTAL_URL` (an absolute https URL): when a limit or deny applies, `GET /api/v1/organization/limits` returns it as `account_portal_url` and Usage and limits links to it. Unset (the default) there is no link anywhere.
 

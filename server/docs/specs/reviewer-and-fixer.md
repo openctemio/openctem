@@ -1,4 +1,4 @@
-# Reviewer and fixer
+# Reviewer and assignee
 
 - Status: Draft
 - Design: none. Statuses: [finding-status-lifecycle.md](../architecture/finding-status-lifecycle.md)
@@ -14,7 +14,7 @@ exactly that.
 
 **Two people**
 
-- **R1.** A finding has a **reviewer**, a member or nobody, beside the **fixer**. `assigned_to` stays the fixer, with the rights
+- **R1.** A finding has a **reviewer**, a member or nobody, beside the **assignee**. `assigned_to` stays the assignee, with the rights
   it has today. The upgrade fills no reviewer and moves nobody.
 - **R2.** Being reviewer gives no access and no right. The person is an active member, not a service account or an AI agent,
   holds `findings:verify` and can already open the finding; being its assignee does not count for that.
@@ -29,7 +29,7 @@ exactly that.
   look at an AI answer is none. Nothing the platform does by itself fills it.
   Neither does what a person's application or API key decides by a standing permission: it is the person's decision (R17), but
   nobody looked at this finding. A press by the person for this finding counts as looking, and fills it.
-- **R6.** A reviewer who is also the fixer is allowed. The rule about checking one's own fix stays as it is
+- **R6.** A reviewer who is also the assignee is allowed. The rule about checking one's own fix stays as it is
   ([fix-verified-by-another-person.md](fix-verified-by-another-person.md)).
 - **R7.** A pentest finding has its tester and reviewer in the campaign. It gets no second pair: setting a reviewer is refused
   with that reason, so the word means one thing on one finding.
@@ -95,7 +95,7 @@ exactly that.
    reviewer.
 2. **Take and let go** (R3): a member with `findings:verify` takes a free finding, then lets go: both answer 200, two entries on the
    timeline, two in the audit log.
-3. **A Fix lead** (R3): holds `findings:assign` but not `findings:verify`: taking, giving and freeing answer 403, nothing changes.
+3. **A Remediation lead** (R3): holds `findings:assign` but not `findings:verify`: taking, giving and freeing answer 403, nothing changes.
 4. **From somebody** (R3, R14): a member with `findings:verify` only takes a finding somebody has: 409 `REVIEWER_TAKEN` with the
    name. With
    `findings:assign` too, and saying so, it moves.
@@ -182,7 +182,7 @@ exactly that.
   does not know.
 - The environment of a finding (its asset has one), a second person who reviews (the approver stands in
   the request) and a second priority.
-- The fixer who is known only in a ticket system, comments of developers in the list.
+- The assignee who is known only in a ticket system, comments of developers in the list.
 - Sharing free findings out automatically, moving today's assignees to the checking side, figures for each side, and notices when
   the turn changes.
 - The pages. They follow in the web change.

@@ -124,6 +124,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/target-mappings/stats":                                platformauthz.SettingsRead,
 	"GET /api/v1/admin/target-mappings/types":                                platformauthz.SettingsRead,
 	"GET /api/v1/admin/target-mappings/{id}":                                 platformauthz.SettingsRead,
+	"GET /api/v1/admin/limits/without-previous":                              platformauthz.TenantsRead,
 	"GET /api/v1/admin/tenants/":                                             platformauthz.TenantsRead,
 	"GET /api/v1/admin/tenants/{tenantId}":                                   platformauthz.TenantsRead,
 	"GET /api/v1/admin/tenants/{tenantId}/audit-chain":                       platformauthz.TenantsRead,
