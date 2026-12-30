@@ -438,6 +438,42 @@ describe('exposure flow and intake', () => {
   })
 })
 
+describe('widgetModel kpis', () => {
+  it('passes the parts of a figure on, with same-origin links only', () => {
+    const v: WidgetValue = {
+      ...base,
+      shape: 'kpis',
+      kpis: {
+        tiles: [
+          {
+            key: 'priority_open',
+            metric: 'exposure.priority_open',
+            state: 'ready',
+            value: 31,
+            unit: 'count',
+            polarity: 'lower_better',
+            parts: [
+              { key: 'P0', value: 10, drill: '/findings?priority_class=P0' },
+              { key: 'P1', value: 21, drill: 'https://evil.example/x' },
+            ],
+          },
+        ],
+      },
+    }
+    const m = widgetModel(v, spec('exposure.kpis'), false)
+    expect(m.result).toMatchObject({
+      tiles: [
+        {
+          parts: [
+            { key: 'P0', value: 10, href: '/findings?priority_class=P0' },
+            { key: 'P1', value: 21, href: null },
+          ],
+        },
+      ],
+    })
+  })
+})
+
 describe('legacyTileTitle', () => {
   const t = (_k: string, fb?: string) => fb ?? _k
   it('names a tile saved before typed widgets by its id', () => {

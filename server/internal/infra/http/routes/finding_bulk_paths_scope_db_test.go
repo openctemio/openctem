@@ -33,15 +33,23 @@ func TestBulkStatus_PentestFindingRefusedLikeSinglePath(t *testing.T) {
 		t.Fatalf("single-path status on pentest finding = %d %.200s, want refused", status, body)
 	}
 
+	// Somebody who is not on the campaign is told what they are told of an id
+	// that does not exist; its team keeps the reason.
 	for _, who := range []struct {
 		name  string
 		user  shared.ID
 		admin bool
-	}{{"owner", h.owner, true}, {"in-scope member not on the campaign", h.memberA, false}} {
+		says  string
+	}{{"owner", h.owner, true, "pentest"}, {"in-scope member not on the campaign", h.memberA, false, ": not found"},
+		{"tester of the campaign", h.memberA, false, "pentest"}} {
+		if who.name == "tester of the campaign" {
+			h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role)
+				SELECT tenant_id, pentest_campaign_id, $2, 'tester' FROM findings WHERE id = $1`, h.findingP.String(), who.user.String())
+		}
 		status, body := h.do(who.user, who.admin, http.MethodPost, "/api/v1/findings/bulk/status",
 			map[string]any{"finding_ids": []string{h.findingP.String()}, "status": "confirmed", "resolution": "back to triage"})
-		if status != http.StatusOK || !strings.Contains(body, `"updated":0`) || !strings.Contains(body, "pentest") {
-			t.Errorf("%s bulk status on pentest finding = %d %.300s, want updated 0 and a pentest error", who.name, status, body)
+		if status != http.StatusOK || !strings.Contains(body, `"updated":0`) || !strings.Contains(body, who.says) {
+			t.Errorf("%s bulk status on pentest finding = %d %.300s, want updated 0 and %q", who.name, status, body, who.says)
 		}
 		if st, _, _ := h.findingState(h.findingP); st != "in_progress" {
 			t.Fatalf("%s changed pentest finding FP to %s through the bulk path", who.name, st)

@@ -49,9 +49,11 @@ type MCPConnection struct {
 	// administrators.
 	LastUsedIP string    `json:"last_used_ip,omitempty"`
 	ExpiresAt  time.Time `json:"expires_at"`
-	// FullData: the connection may read all organization data while its
-	// person keeps a full-data role.
+	// FullData: the connection reads all organization data now.
 	FullData bool `json:"full_data"`
+	// FollowsPerson: it reads what its person may read; false for one that
+	// reads only the data given to them directly.
+	FollowsPerson bool `json:"follows_person"`
 	// FindingDetails: the connection reads descriptions, places and evidence
 	// of findings now.
 	FindingDetails bool `json:"finding_details"`
@@ -81,7 +83,7 @@ func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConne
 			ID: c.ID, ClientName: c.ClientName, ClientID: c.ClientID, ClientKind: string(c.ClientKind),
 			ClientHost: c.ClientHost, UserID: c.UserID, Scopes: scopes, CreatedAt: c.CreatedAt,
 			LastUsedAt: c.LastUsedAt, LastUsedIP: c.LastUsedIP, ExpiresAt: c.ExpiresAt,
-			FullData: c.FullData, FindingDetails: c.FindingDetails, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
+			FullData: c.FullData, FollowsPerson: c.FollowsPerson, FindingDetails: c.FindingDetails, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
 		}
 		if withUser {
 			m.UserName, m.UserEmail = c.UserName, c.UserEmail
@@ -169,7 +171,7 @@ type MCPReach struct {
 
 // MyReach serves GET /api/v1/mcp-access/my-reach.
 // @Summary      What an AI application I connect would read
-// @Description  The number of assets a connection of the caller reads, and whether the caller's role may allow all organization data. Only the caller's own figures; API keys are refused.
+// @Description  The number of assets a connection of the caller reads, and whether the caller's role reads all organization data, which a new connection then reads too. Only the caller's own figures; API keys are refused.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -330,6 +332,45 @@ func (h *MCPConnectionsHandler) AskFirstMine(w http.ResponseWriter, r *http.Requ
 // @Router       /mcp-access/my-connections/{id}/ask-first [delete]
 func (h *MCPConnectionsHandler) AskNoMoreMine(w http.ResponseWriter, r *http.Request) {
 	h.setAskFirst(w, r, false)
+}
+
+// WidenMine serves POST /api/v1/mcp-access/my-connections/{id}/person-reach.
+// @Summary      Let one of my AI applications read everything I may read
+// @Description  Turns a connection of the caller that reads only the data given to them directly into one that reads what they may read, checked at every call. Only the person of the connection; an administrator cannot do it for another. Needs a fresh step-up. Someone else's connection is not found. Audited.
+// @Tags         MCP
+// @Security     BearerAuth
+// @Param        id   path  string  true  "Connection id"
+// @Success      204
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /mcp-access/my-connections/{id}/person-reach [post]
+func (h *MCPConnectionsHandler) WidenMine(w http.ResponseWriter, r *http.Request) {
+	tenantID, userID, ok := h.caller(r)
+	if !ok || userID.IsZero() {
+		apierror.Unauthorized("Invalid credentials").WriteJSON(w)
+		return
+	}
+	grantID, err := shared.IDFromString(chi.URLParam(r, "id"))
+	if err != nil {
+		apierror.NotFound("Connection").WriteJSON(w)
+		return
+	}
+	err = h.svc.WidenConnection(r.Context(), tenantID, grantID, userID, oauthActor(r))
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case writeStepUpError(w, err):
+	case errors.Is(err, mcpoauthapp.ErrFullDataStepUp):
+		writeStepUpError(w, middleware.ErrStepUpUnavailable)
+	case errors.Is(err, mcpoauth.ErrNotFound):
+		apierror.NotFound("Connection").WriteJSON(w)
+	case errors.Is(err, mcpoauthapp.ErrNothingToWiden):
+		apierror.Conflict("You already read only the data given to you directly").WriteJSON(w)
+	default:
+		h.log.Error("widen mcp connection", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to change the connection").WriteJSON(w)
+	}
 }
 
 // ScopeAny serves POST /api/v1/mcp-access/connections/{id}/scoped.

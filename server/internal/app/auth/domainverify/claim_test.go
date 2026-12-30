@@ -157,8 +157,8 @@ func TestClaim_EASMRowsAreNotExclusive(t *testing.T) {
 	}
 }
 
-// A pre-exclusivity conflict keeps both organizations working and is cleared
-// by re-verify once only one claim is left.
+// A disputed domain proves no address for either organization until one claim
+// is left, then it is cleared by re-verify once only one claim is left.
 func TestClaim_ConflictSettlesWhenAlone(t *testing.T) {
 	f := newClaimFixture(t)
 	a, err := f.verify(t, f.holder, "acme.com")
@@ -180,8 +180,14 @@ func TestClaim_ConflictSettlesWhenAlone(t *testing.T) {
 		t.Fatal("both rows stay flagged while both hold the domain")
 	}
 	for _, tid := range []shared.ID{f.holder, f.other} {
-		if ok, _ := f.svc.IsVerifiedDomain(context.Background(), tid.String(), "acme.com"); !ok {
-			t.Fatal("a flagged conflict must not drop either organization's access")
+		if ok, _ := f.svc.IsVerifiedDomain(context.Background(), tid.String(), "acme.com"); ok {
+			t.Fatal("a disputed domain must prove no address")
+		}
+		if ok, _ := f.svc.HasVerifiedSSODomain(context.Background(), tid); ok {
+			t.Fatal("a disputed domain must not count as the organization's proved domain")
+		}
+		if admits, role, _ := f.svc.DomainJITPolicy(context.Background(), tid.String(), "acme.com"); admits {
+			t.Fatalf("a disputed domain must admit nobody, got role %q", role)
 		}
 	}
 	// The platform administrator removes one; the other settles.
@@ -193,6 +199,9 @@ func TestClaim_ConflictSettlesWhenAlone(t *testing.T) {
 	}
 	if a.ClaimConflict() {
 		t.Fatal("the remaining claim must be settled")
+	}
+	if ok, _ := f.svc.IsVerifiedDomain(context.Background(), f.holder.String(), "acme.com"); !ok {
+		t.Fatal("the settled claim proves its addresses again")
 	}
 }
 

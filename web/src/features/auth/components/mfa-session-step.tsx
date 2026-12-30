@@ -46,6 +46,8 @@ interface MfaSessionStepProps {
    * with 2FA on is not told to "set it up" and then asked only for a code.
    */
   onPurpose?: (purpose: MfaPurpose) => void
+  /** The person chose Cancel. Without it the step says so in place. */
+  onCancel?: () => void
 }
 
 type Phase =
@@ -66,6 +68,7 @@ export function MfaSessionStep({
   onSessionExpired,
   onReauthRequired,
   onPurpose,
+  onCancel,
 }: MfaSessionStepProps) {
   const { t } = useTranslation()
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' })
@@ -274,11 +277,12 @@ export function MfaSessionStep({
       backLabel={t('auth.mfaSession.cancel', 'Cancel')}
       pageTitled
       onDone={(result) => void finish(result)}
-      onCancel={(message) =>
+      onCancel={(message) => {
         // A message means the step ended on its own (the challenge expired);
         // none means the person chose Cancel.
-        setPhase(message ? { kind: 'error', message } : { kind: 'cancelled' })
-      }
+        if (!message && onCancel) onCancel()
+        else setPhase(message ? { kind: 'error', message } : { kind: 'cancelled' })
+      }}
     />
   )
 }
