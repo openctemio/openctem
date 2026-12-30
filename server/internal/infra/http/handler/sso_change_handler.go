@@ -53,6 +53,10 @@ func NewSSOChangeHandler(svc *auth.SSOChangeService, auditSvc *auditsvc.AuditSer
 // log: the change was theirs.
 func (h *SSOChangeHandler) SetPlatformLog(repo admin.AuditLogRepository) { h.platform = repo }
 
+// ssoChangeRequestedBy names the administrator who proposed a change, in both
+// audit logs.
+const ssoChangeRequestedBy = "requested_by"
+
 // logPlatform records the decision; the change is already decided, so the write
 // outlives the request and a failure is logged, not returned.
 func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, approve bool) {
@@ -63,7 +67,11 @@ func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, app
 	if approve {
 		action = "organization.sso_change_approved"
 	}
-	body := map[string]any{"change_id": c.ID.String(), "change_kind": string(c.Kind), "requested_by": c.RequestedByEmail}
+	body := map[string]any{
+		"change_id":          c.ID.String(),
+		"change_kind":        string(c.Kind),
+		ssoChangeRequestedBy: c.RequestedByEmail,
+	}
 	if u := middleware.GetLocalUser(r.Context()); u != nil {
 		body["decided_by_owner"] = u.ID().String()
 	}
@@ -301,7 +309,7 @@ func (h *SSOChangeHandler) decide(w http.ResponseWriter, r *http.Request, approv
 	event := auditsvc.NewSuccessEvent(action, audit.ResourceTypeSSOChange, c.ID.String()).
 		WithMessage(message+auth.DescribeSSOChange(c)).
 		WithMetadata("kind", string(c.Kind)).
-		WithMetadata("requested_by", c.RequestedByEmail)
+		WithMetadata(ssoChangeRequestedBy, c.RequestedByEmail)
 	if c.TargetID != "" {
 		event = event.WithMetadata("target_id", c.TargetID)
 	}

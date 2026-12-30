@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/safego"
+	_ "github.com/openctemio/openctem/server/pkg/apierror" // the API description names its Error
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
