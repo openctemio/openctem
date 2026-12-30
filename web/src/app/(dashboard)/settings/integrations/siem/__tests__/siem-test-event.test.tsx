@@ -52,7 +52,7 @@ vi.mock('@/lib/permissions', async (orig) => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
   usePermissions: () => ({
     can: () => true,
-    permissions: [],
+    permissions: ['integrations:manage'],
     isLoading: false,
     tenantRole: 'owner',
   }),
