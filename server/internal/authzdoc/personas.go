@@ -259,9 +259,9 @@ var Personas = []Persona{
 		Access:    "Permanent.",
 		MustNot:   []string{"change scope", "manage sensors", "change findings"},
 	},
-	// Owners and fixers.
+	// Owners and remediators.
 	{
-		ID: "asset-owner", Name: "Asset or system owner", Group: "Owners and fixers",
+		ID: "asset-owner", Name: "Asset or system owner", Group: "Owners and remediators",
 		Goal:      "Accountable for their systems: fixes or requests risk acceptance with a reason.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixerRole},
@@ -271,7 +271,7 @@ var Personas = []Persona{
 		MustNot:   []string{"verify their own fix", "approve their own risk request", "see other units' findings"},
 	},
 	{
-		ID: "it-ops", Name: "IT or infrastructure engineer", Group: "Owners and fixers",
+		ID: "it-ops", Name: "IT or infrastructure engineer", Group: "Owners and remediators",
 		Goal:      "Patches and reconfigures hosts, network devices and cloud resources.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixerRole},
@@ -281,7 +281,7 @@ var Personas = []Persona{
 		MustNot:   []string{"verify their own fix", "change scans or scope"},
 	},
 	{
-		ID: "developer", Name: "Developer", Group: "Owners and fixers",
+		ID: "developer", Name: "Developer", Group: "Owners and remediators",
 		Goal:      "Fixes code and dependency findings in their repositories.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixerRole},
@@ -291,7 +291,7 @@ var Personas = []Persona{
 		MustNot:   []string{"verify their own fix", "see other products' findings"},
 	},
 	{
-		ID: "engineering-manager", Name: "Engineering manager", Group: "Owners and fixers",
+		ID: "engineering-manager", Name: "Engineering manager", Group: "Owners and remediators",
 		Goal:      "Plans remediation work for a team and follows its SLA.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixLeadRole},
@@ -301,7 +301,7 @@ var Personas = []Persona{
 		MustNot:   []string{"approve risk acceptance", "verify their team's fixes"},
 	},
 	{
-		ID: "security-champion", Name: "Security champion", Group: "Owners and fixers",
+		ID: "security-champion", Name: "Security champion", Group: "Owners and remediators",
 		Goal:      "The security point of contact in a product team: plans the team's remediation tasks and assigns findings in the team.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixLeadRole},

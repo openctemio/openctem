@@ -9,6 +9,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
+// kindSystem marks a built-in role in RoleInfo.Kind.
+const kindSystem = "system"
+
 // RoleInfo is a built-in role or a role template, as the reference shows it.
 type RoleInfo struct {
 	ID                string   `json:"id"`
@@ -70,7 +73,7 @@ func Roles() []RoleInfo {
 	out := make([]RoleInfo, 0, len(sys)+len(tpls))
 	for _, r := range sys {
 		out = append(out, RoleInfo{
-			ID: rolekey.Shown(r.Slug), Kind: "system", Name: r.Name, Description: r.Description,
+			ID: rolekey.Shown(r.Slug), Kind: kindSystem, Name: r.Name, Description: r.Description,
 			HasFullDataAccess: r.HasFullDataAccess, AdminBypass: r.AdminBypass,
 			Permissions: sortedStrings(permission.ToStrings(r.Permissions)),
 		})
@@ -98,7 +101,7 @@ func sortedStrings(in []string) []string {
 // platform administrator) are not decided here.
 func (r RoleInfo) Passes(g Gate) bool {
 	if g.MinRole != "" {
-		if r.Kind != "system" || !r.AdminBypass {
+		if r.Kind != kindSystem || !r.AdminBypass {
 			return false
 		}
 		if g.MinRole == "owner" && r.ID != "owner" {
