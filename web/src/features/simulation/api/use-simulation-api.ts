@@ -28,6 +28,8 @@ export interface Simulation {
   detection_rate: number
   /** Share of runs a control prevented: a fraction in 0..1, shown with formatRate. */
   prevention_rate: number
+  /** Running it now would send a check; only on the read of one simulation. */
+  sends_traffic?: boolean
   tags: string[]
   created_at: string
   updated_at: string
@@ -119,6 +121,7 @@ export interface SimulationRun {
   id: string
   status: string
   result: string
+  /** One word (validation.simulation.observed.*). */
   detection: string
   prevention: string
   duration_ms: number

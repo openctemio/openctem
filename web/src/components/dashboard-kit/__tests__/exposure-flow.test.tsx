@@ -77,6 +77,18 @@ const intake: IntakeData = {
   false_positive: { value: 97, drill: '/findings?status=false_positive' },
 }
 
+const CORNERS = [
+  'rounded-md',
+  'before:rounded-tl-md',
+  'after:rounded-br-md',
+  'before:border-l-[3px]',
+  'before:border-t-[3px]',
+  'before:border-border-strong',
+  'after:border-r-[3px]',
+  'after:border-b-[3px]',
+  'after:border-border-strong',
+]
+
 const flow: FlowResult = {
   shape: 'flow',
   since,
@@ -343,18 +355,44 @@ describe('stages: the flag floats, it never adds height', () => {
     expect(surface.className).not.toMatch(/border-(l|t)-/)
   })
 
-  it('keeps room above the row for the flag, with or without one, and keeps it inside the card at both ends', () => {
+  it.each([
+    [0, 900],
+    [1, 900],
+    [2, 900],
+    [3, 900],
+    // The last stage flag would run into the outcomes column below 990.
+    [4, 990],
+  ])(
+    'centres the flag on stage %i where the card has room beside the strip (%ipx)',
+    (focus, from) => {
+      render(<ExposureFlowViz result={{ ...flow, stages: { ...flow.stages!, focus } }} />)
+      const flag = within(screen.getByTestId('flow-stages')).getByTestId('stage-act-here')
+      expect(flag.className.split(' ')).toEqual(
+        expect.arrayContaining([
+          `@min-[${from}px]:left-1/2`,
+          `@min-[${from}px]:right-auto`,
+          `@min-[${from}px]:-translate-x-1/2`,
+        ])
+      )
+      // One label on the surface's own tint, not a white cut in it.
+      expect(flag.className.split(' ')).toContain('bg-muted')
+      expect(flag.className.split(' ')).not.toContain('bg-card')
+    }
+  )
+
+  it('keeps room above the row for the flag, and lines it up with the surface edge at both ends of a narrower card', () => {
     for (const [focus, side] of [
-      [0, 'left-0'],
-      [4, 'right-0'],
+      [0, 'left-1'],
+      [4, 'right-1'],
     ] as const) {
       const { unmount } = render(
         <ExposureFlowViz result={{ ...flow, stages: { ...flow.stages!, focus } }} />
       )
       const stages = screen.getByTestId('flow-stages')
       expect(stages.className).toMatch(/\bpt-4\b/)
+      expect(screen.getByTestId('stage-surface').className).toContain('inset-x-1')
       const flag = within(stages).getByTestId('stage-act-here')
-      expect(flag.className).toContain(side)
+      expect(flag.className.split(' ')).toContain(`@min-[420px]:${side}`)
       unmount()
     }
   })
@@ -673,15 +711,98 @@ describe('ExposureFlowViz on a wide card', () => {
     expect(figure).toHaveTextContent('791')
   })
 
-  it('frames the sources and the outcomes alike: one thin dashed frame each', () => {
+  it.each([
+    ['a phone', 390],
+    ['a wide card', 1200],
+  ])('frames each figure beside the ring with the logo corners on %s', (_, width) => {
+    const restore = atWidth(width)
     render(<ExposureFlowViz result={flow} />)
-    for (const id of ['flow-sources', 'flow-outcomes']) {
-      const cls = screen.getByTestId(id).className
-      expect(cls).toContain('@min-[660px]:border-dashed')
-      expect(cls).toContain('@min-[660px]:border-border-strong')
-      expect(cls).toContain('@min-[660px]:rounded-lg')
-      expect(cls).toContain('@min-[660px]:p-1.5')
+    const rows = [...screen.getByTestId('flow-sources').querySelectorAll('li[data-key] > *')]
+    const tiles = within(screen.getByTestId('flow-outcomes')).getAllByRole('link')
+    expect(rows).toHaveLength(intake.sources.length)
+    expect(tiles).toHaveLength(6)
+    const usual = [...rows, ...tiles.filter((el) => !/^Past SLA/.test(el.textContent ?? ''))]
+    expect(usual).toHaveLength(intake.sources.length + 5)
+    for (const el of usual) {
+      // Top-left and bottom-right brackets, both in the strong border colour, shaped as in the app icon.
+      expect(el.className.split(' ')).toEqual(expect.arrayContaining(CORNERS))
     }
+    restore()
+  })
+
+  it('draws the corners around those figures only: no dashed frame, none around the ring', () => {
+    const restore = atWidth(1200)
+    const { container } = render(<ExposureFlowViz result={flow} />)
+    for (const id of ['flow-sources', 'flow-outcomes']) {
+      expect(screen.getByTestId(id).className).not.toContain('border-dashed')
+    }
+    const framed = [...container.querySelectorAll('*')].filter((el) =>
+      el.getAttribute('class')?.includes('before:size-[17px]')
+    )
+    expect(framed).toHaveLength(intake.sources.length + 6)
+    const ring = screen.getByRole('group', { name: /by priority class/ })
+    expect(framed.some((el) => el.contains(ring) || ring.contains(el))).toBe(false)
+    restore()
+  })
+
+  const MIRRORED = [
+    'before:right-0',
+    'before:border-r-[3px]',
+    'before:rounded-tr-md',
+    'before:border-destructive',
+    'after:left-0',
+    'after:border-l-[3px]',
+    'after:rounded-bl-md',
+    'after:border-destructive',
+  ]
+  const pastSla = (value: number) => {
+    render(<ExposureFlowViz result={{ ...flow, past_sla: { ...flow.past_sla, value } }} />)
+    const tile = within(screen.getByTestId('flow-outcomes')).getByRole('link', {
+      name: /^Past SLA/,
+    })
+    return tile.className.split(' ')
+  }
+
+  it.each([
+    ['a phone', 390],
+    ['a wide card', 1200],
+  ])('mirrors the corners of Past SLA, in red, while something is overdue on %s', (_, width) => {
+    const restore = atWidth(width)
+    const classes = pastSla(43)
+    expect(classes).toEqual(expect.arrayContaining(['rounded-md', ...MIRRORED]))
+    expect(classes).not.toContain('before:left-0')
+    expect(classes).not.toContain('after:right-0')
+    restore()
+  })
+
+  it.each([
+    ['nothing is overdue', 0],
+    ['it could not be counted', null],
+  ])('gives Past SLA the usual frame when %s', (_, value) => {
+    const restore = atWidth(1200)
+    const classes = pastSla(value as number)
+    expect(classes).toEqual(expect.arrayContaining(CORNERS))
+    for (const c of MIRRORED) expect(classes).not.toContain(c)
+    restore()
+  })
+
+  it('keeps one left edge and one top for the two columns, and air under the ring figure', () => {
+    const restore = atWidth(1200)
+    const sources = Array.from({ length: 8 }, (_, i) =>
+      source({ id: `sensor:t${i}`, tool: `t${i}`, origin: 'sensor', received: 100 - i })
+    )
+    render(<ExposureFlowViz result={{ ...flow, intake: { ...intake, sources } }} />)
+    const classes = (el: Element) => el.className.split(' ')
+    for (const name of [/^Sources/, 'Outcomes']) {
+      expect(classes(screen.getByRole('heading', { name }))).toContain('mb-1')
+    }
+    expect(classes(screen.getByText(/^Closed in /))).not.toContain('px-2.5')
+    const toggle = screen.getByRole('button', { name: 'Show all 8' })
+    expect(classes(toggle.parentElement!)).toContain('-ms-2')
+    const footer = screen.getByRole('link', { name: /still detected on import$/ }).parentElement!
+    expect(classes(footer)).not.toContain('px-2')
+    expect(classes(screen.getByText('by priority class'))).toContain('mt-1.5')
+    restore()
   })
 
   it('a funnel figure lights its whole ring', () => {
@@ -783,9 +904,12 @@ describe('IntakeViz', () => {
     const grid = container.querySelector('[data-band]') as HTMLElement
     // The rows' column is a fixed 20 rem, the curves' column takes what is left.
     expect(grid.className).toContain('@min-[560px]:grid-cols-[20rem_minmax(2.5rem,1fr)_')
-    // The sources and the summary keep the thin dashed frame.
-    expect(screen.getByTestId('intake-sources').className).toContain('@min-[560px]:border-dashed')
-    expect(screen.getByTestId('intake-summary').className).toContain('@min-[560px]:border-dashed')
+    // The sources and the summary sit on a tint, without a frame.
+    expect(screen.getByTestId('intake-sources').className).toContain('@min-[560px]:bg-muted/40')
+    expect(screen.getByTestId('intake-summary').className).toContain('bg-muted/40')
+    for (const id of ['intake-sources', 'intake-summary']) {
+      expect(screen.getByTestId(id).className).not.toContain('border')
+    }
   })
 
   it('shows assets for a discovery tool and folds the sources with nothing', () => {
@@ -910,7 +1034,7 @@ describe('flow layout bands', () => {
     for (const [file, side] of files) {
       const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
       const used = [...src.matchAll(/@min-\[(\d+)px\]/g)].map((m) => Number(m[1]))
-      for (const w of used) expect([FLOW_MID, FLOW_WIDE, INTAKE_SIDE, 420, 1100]).toContain(w)
+      for (const w of used) expect([FLOW_MID, FLOW_WIDE, INTAKE_SIDE, 420, 990, 1100]).toContain(w)
       expect(used).toContain(side)
     }
   })
@@ -1355,5 +1479,23 @@ describe('Exposure flow wires and light', () => {
     )
     expect(lit.length).toBeGreaterThan(0)
     for (const g of lit) expect(g.querySelector('.animate-flow-light')).not.toBeNull()
+  })
+
+  it('runs the light on every outcome wire with a figure, not on an empty one', async () => {
+    render(<ExposureFlowViz result={{ ...flow, accepted: { ...flow.accepted, value: 0 } }} />)
+    await waitFor(() => expect(document.querySelector('[data-wire-key^="w:o:"]')).not.toBeNull())
+    const motion = Object.fromEntries(
+      [...document.querySelectorAll('[data-wire-key^="w:o:"]')].map((g) => [
+        g.getAttribute('data-wire-key'),
+        g.getAttribute('data-wire-motion'),
+      ])
+    )
+    expect(motion).toEqual({
+      'w:o:open': 'on',
+      'w:o:in_progress': 'on',
+      'w:o:fixed': 'on',
+      'w:o:accepted': 'off',
+      'w:o:false_positive': 'on',
+    })
   })
 })

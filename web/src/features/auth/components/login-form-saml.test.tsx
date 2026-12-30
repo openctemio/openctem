@@ -56,7 +56,7 @@ describe('LoginForm SAML sign-in', () => {
     const user = userEvent.setup({ delay: null })
     render(<LoginForm orgSlug="acme" />)
     await user.click(screen.getByRole('button', { name: 'Continue with your organization' }))
-    expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login`)
+    expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login?org=acme`)
     expect(initiateSSOLogin).not.toHaveBeenCalled()
     expect(endCurrentSession).not.toHaveBeenCalled()
   })
@@ -66,7 +66,7 @@ describe('LoginForm SAML sign-in', () => {
     render(<LoginForm orgSlug="acme" reauth />)
     await user.click(screen.getByRole('button', { name: 'Continue with your organization' }))
     await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login?reauth=1`)
+      expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login?reauth=1&org=acme`)
     )
     // SAML answers past the web app: the former session ends before leaving.
     expect(endCurrentSession).toHaveBeenCalledTimes(1)
@@ -79,6 +79,6 @@ describe('LoginForm SAML sign-in', () => {
     const user = userEvent.setup({ delay: null })
     render(<LoginForm orgSlug="acme" />)
     await user.click(screen.getByRole('button', { name: 'Continue with your organization' }))
-    expect(assign).toHaveBeenCalledWith('/api/v1/auth/saml/a%2Fb%3Fc/login')
+    expect(assign).toHaveBeenCalledWith('/api/v1/auth/saml/a%2Fb%3Fc/login?org=acme')
   })
 })

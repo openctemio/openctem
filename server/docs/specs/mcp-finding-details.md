@@ -36,7 +36,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   | Web, outside surface, network, host | yes | address | request and answer, output |
   | Code, infrastructure code | yes | file, line | lines of code, output |
   | Dependency, container | yes | file, address | package, installed and repaired version |
-  | Leaked secret | no | file, line | never, also not the line |
+  | Leaked secret | R40 | file, line | R36 to R39: the lines with the value hidden; never the recorded texts |
   | Pentest | no | no | never; the answer names `get_pentest_finding` |
   | Red team, bug bounty, incident, threat intelligence | no | no | never |
   | Cloud posture, runtime protection, web firewall, SIEM, manual, audit, external, vendor | yes | yes | what is recorded: each text of the rows above |
@@ -45,7 +45,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   A finding with a secret on record counts as a leaked secret, whatever its kind. A new kind gives nothing until it has a row.
 
   Never: pictures, attachments, retest records, stored secret values, names of people.
-- **R28.** `comments` are the newest 20, oldest first, each cleaned like a description and at most 1,000 characters. The authors of one finding are `person 1`, `person 2`; a comment that came through an AI application, an AI agent or an API key says `through_agent`. A comment marked for the organization only (`is_internal`) goes to no one, with one exception (R31), and the answer does not tell that there are any. Comments follow the column `description` of R9: none of a leaked secret and none of a kind that is not shared.
+- **R28.** `comments` are the newest 20, oldest first, each cleaned like a description and at most 1,000 characters. The authors of one finding are `person 1`, `person 2`; a comment that came through an AI application, an AI agent or an API key says `through_agent`. A comment marked for the organization only (`is_internal`) goes to no one, with one exception (R31), and the answer does not tell that there are any. Comments follow the column `description` of R9: those of a leaked secret by R40, none of a kind that is not shared.
 - **R29.** `history` is the newest 20 steps, oldest first: when, what, by which kind of actor, from and to which status or severity. No name, no reason a person typed and no comment that came from a tracker. Only the kinds of step on a list come; a new kind is decided first. A leaked secret has a history, a kind that is not shared has none.
 - **R30.** When there are more, `left_out` says `more` and the total stands beside the rows. Both are read for a whole set in one query each.
 - **R31.** A connection reads back the internal comments that came through itself, marked `own`: that text came from it, so nothing new leaves, and an application that works through thousands of findings must know what it noted. Not those of another connection of the same person, of another person's application, or of the person. A connection that was removed and made again starts empty. When a person changes the text of such a comment, it is no longer the application's own.
@@ -67,6 +67,20 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. All findings of one answer together are at most 192 KB. Those that do not fit any more come later: whole findings and not cut ones, in the order they were asked for; the tool says that more follow, and they are counted when they go. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
 - **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
 - **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
+
+**Leaked secrets**
+
+The platform does not have the value of a leaked secret. The scanner hid it while it had it
+([secret-finding-lines.md](secret-finding-lines.md)). So nothing here looks for the value: a text leaves only when it can
+be seen that the value is hidden in it.
+
+- **R36.** With `evidence` comes `leak` (the guard of every answer empties a field whose name ends in "secret"): kind, service, rule, file, line, `where` (`in_files`, `only_in_history`, `unknown`), first and last seen, the `match` and the `lines` around it with the value replaced and the number of the first line, `placeholder` and `passphrase` as the scanner reported them, `works` when the platform checked it itself, and `reported_revoked`. The BEGIN and END lines of a key stay; its body is `[hidden, N lines]`.
+- **R37.** Never: the value, a part of it, its length, its entropy, the stored mask, the keyed hash. Characters that a producer left beside its mask go too, whatever signs they hold: everything back to the name with its `=`, `:` and quote, the whole line in front when there is no name (a name is a quoted key or the first word of the line), and on to the quote that closes the one behind the name, or the rest of the line. A value can be a phrase, and no scanner says that it is not, so a space never ends it. One limit is accepted: when a line has no name, the scanner left the first word of a phrase unmasked, and that word has five characters or more and ends in ":" or "=", it reads like a name and stays (`horse: battery ********`). Names without quotes are kept all the same, because an application needs them to judge the finding. Signs alone, such as `)`, cannot be told from the code; only a public beginning (`AKIA`, `ghp_`) may stay, and not where the rules for every text of an answer hide it too (`token=ghp_...`).
+- **R38.** The lines leave only when all of this holds, otherwise `secret_lines` is left out as `secret_not_located`: the scanner said that it read them knowing the value; a mask stands on a reported line; the rules of `ctis.SecretLines` find nothing more to hide. The `match` needs a mask in itself, and the same last rule.
+- **R39.** When there are no lines, `next` says why. "A new scan may bring the lines" is said only where it can: the finding is open, from a secret scanner, at a line of a file, and the last scan did not say why it read none. Not for a secret that is only in the history, for code switched off, and for lines that could not be read.
+- **R40.** Description, advice, closing note, comments and the words of the platform's own AI leave only when the value could be recognized in them: a private key, or a value of 16 characters or more whose kind is not a password and not a general one. Then every word is hidden (`words_hidden`) but plain words of up to 13 letters, small numbers, dates, CVE and CWE numbers, and the names that are sent anyway. Otherwise the whole text is left out, `secret_not_located`: a password can be a plain word, and no rule finds that.
+- **R41.** A part of the path, the title or the rule that may be a secret becomes `[hidden]`, in every tool and prompt that names a finding, and in the address of one. The name of a fix task is treated the same unless the platform gave it for an upgrade, a control or a written solution. A group or a task for one secret does not show the hash it is named by. The search and the filter by file do not find such a finding by its title or path.
+- **R42.** `note` says that the value is hidden on purpose and that evidence is recorded. No text, only the names of the parts, is in the audit; nothing of it is in a log or an error.
 
 **Filters**
 
@@ -94,7 +108,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 3. **Not ticked** (R5, R19): given a new connection without the line, then `not_consented`.
 4. **On and ticked** (R9): then each kind of finding gives what the table says and nothing else.
 5. **Login data** (R13): given a request with a cookie, an `Authorization` header and a sign-in form, then none of the values is in the answer.
-6. **Leaked secret** (R9): then file and line, no description, no line of code, `secret_finding`.
+6. **Leaked secret** (R9): then the rule, file, line and the lines with the value hidden, a note that says so, and no 4 characters of the value in the answer, the audit or the log. From an older scan: the same facts, the name in front of the value, and that a new scan may bring the lines. Of a password: no description and no comment.
 7. **Campaign** (R11): a finding above the TLP limit, with AI off, and for a person who is no member: `campaign_restricted`, `campaign_restricted`, `not_found`.
 8. **Another organization** (R10): its finding is `not_found`; its switch has no effect here.
 9. **Unverified application, `oct_` key, terminal code** (R6, R7): never details, also with the switch on.
@@ -154,4 +168,6 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 | R31 | `internal/server`: `TestMCP_AConnectionReadsBackItsOwnCommentsOnly` |
 | R32, R33, R35 | `internal/server`: `TestMCP_AnApplicationFiltersByWhatItIsSent`, `TestMCP_WithDetailsAnApplicationFiltersByTheFile` |
 | R34, R35 | `internal/server`: `TestSentSQL_NeverMatchesWhatIsNotSent` |
+| R36 to R41 | `internal/app/findingdetails`: `TestSecret_*`, `FuzzSecret_NoPartOfTheValueLeaves` |
+| R36 to R42 | `internal/server`: `TestMCP_LeakedSecretForAConnectedApplication`, `TestMCP_ALeakedSecretIsNotFoundByItsValue` |
 | R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

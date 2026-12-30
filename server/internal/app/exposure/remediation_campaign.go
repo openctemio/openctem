@@ -237,7 +237,7 @@ func (s *RemediationCampaignService) canEdit(ctx context.Context, c *remediation
 	if !v.Restricted() {
 		return true, nil
 	}
-	outside, err := s.repo.HasTaskOutsideScope(ctx, c.TenantID(), c.ID(), v.Scope)
+	outside, err := s.repo.HasTaskOutsideScope(s.summaryViewerCtx(ctx), c.TenantID(), c.ID(), v.Scope)
 	if err != nil {
 		return false, err
 	}

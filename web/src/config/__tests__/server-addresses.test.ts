@@ -38,6 +38,7 @@ const READS: Record<string, string[]> = {
   '/exposures': ['app/(dashboard)/(discovery)/exposures/page.tsx'],
   '/findings': ['app/(dashboard)/findings/page.tsx', 'features/findings/lib'],
   '/findings/imports': ['features/findings/components/receipt-history.tsx'],
+  '/leave': ['app/(auth)/leave/page.tsx'],
   '/login': ['app/(auth)', 'features/auth'],
   '/sensors': ['features/sensors/components/sensors-section.tsx'],
   '/settings/ai': ['app/(dashboard)/settings/ai/page.tsx'],
@@ -75,7 +76,9 @@ describe('addresses the server sends', () => {
       const code = READS[page].map(sources).join('\n')
       const filters = page === '/findings' ? findingFilters() : new Set<string>()
       for (const [name, values] of Object.entries(params)) {
-        const read = filters.has(name) || new RegExp(`['"\`]${name}['"\`]|\\b${name}:`).test(code)
+        const read =
+          filters.has(name) ||
+          new RegExp(`['"\`]${name}['"\`]|\\b${name}:|\\bquery\\.${name}\\b`).test(code)
         expect(read, `${page} does not read ?${name}=`).toBe(true)
         if (!['tab', 'view', 'section'].includes(name)) continue
         for (const v of values.filter((x) => x !== '*')) {

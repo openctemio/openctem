@@ -12,9 +12,10 @@
 
 'use client'
 
-import useSWR, { useSWRConfig } from 'swr'
+import { useSWRConfig } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { useTenant } from '@/context/tenant-provider'
 import type { FindingRetestListResponse, FindingRetestResponse } from '@/lib/api/generated'
 
@@ -104,22 +105,21 @@ function retestsEndpoint(findingId: string): string {
   return `/api/v1/findings/${findingId}/retests`
 }
 
-/**
- * Poll while the newest retest is pending. Module scope so its identity is
- * stable; SWR restarts its timer when `refreshInterval` changes identity.
- */
-function retestsInterval(latest?: FindingRetestList): number {
-  return latest?.data?.[0]?.status === 'pending' ? RETEST_POLL_MS : 0
+/** Poll while the newest retest is pending. */
+function retestsInterval(latest: FindingRetestList): number {
+  return latest.data?.[0]?.status === 'pending' ? RETEST_POLL_MS : 0
 }
 
 /** A finding's retests, newest first. Polls while the newest is pending. */
 export function useFindingRetests(findingId: string | null) {
   const { currentTenant } = useTenant()
   const key = currentTenant && findingId ? retestsEndpoint(findingId) : null
-  return useSWR<FindingRetestList>(key, (url: string) => get<FindingRetestList>(url), {
-    revalidateOnFocus: false,
-    refreshInterval: retestsInterval,
-  })
+  return useFollow<FindingRetestList>(
+    key,
+    (url: string) => get<FindingRetestList>(url),
+    retestsInterval,
+    { revalidateOnFocus: false }
+  )
 }
 
 /**
