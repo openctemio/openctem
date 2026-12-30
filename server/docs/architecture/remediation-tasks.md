@@ -211,7 +211,8 @@ The pentest member rule of the findings list applies on top of the asset scope, 
 no asset scope: a pentest finding is a visible member only for the members of its campaign, and a draft or in-review
 one never for the campaign's client role. Members, counters, `hidden_members` and the task list read through it
 (an administrator sees every pentest finding). A pentest finding is fixed through its pentest campaign, so it cannot
-be the primary member of a task (`400`).
+be the primary member of a task (`400`). The same rule decides which remediation campaigns a restricted person sees
+through their tasks and which they may change.
 
 ### Task owner access
 
@@ -352,7 +353,8 @@ In-app notices (`internal/app/remediation/task_notify.go`, wired with `TaskServi
 - Auto include additions and suspensions (Tasks from a query, below).
 
 A notice names the task and counts, never a finding title; the inbox and the live push show it only to members who
-can read at least one finding of the task (`notificationScopeCond`). The tracker comments
+can read at least one finding of the task (`notificationScopeCond`): in their data scope, and a pentest finding only
+as a member of its campaign (owners and administrators are not narrowed by the campaign). The tracker comments
 (`SetMoveNotifier`, above) are separate.
 
 ## Mark fixed and regressions
