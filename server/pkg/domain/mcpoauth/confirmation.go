@@ -18,7 +18,7 @@ const ConfirmationTTL = 5 * time.Minute
 const ChangeKept = 30 * 24 * time.Hour
 
 // MaxWaiting is how many changes of one connection can wait for its person.
-const MaxWaiting = 50
+const MaxWaiting = 10
 
 // ErrTooManyWaiting refuses one more.
 var ErrTooManyWaiting = fmt.Errorf("%w: %d changes of this application already wait for the user, so this one was not added; the user has to answer the waiting ones first",

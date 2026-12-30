@@ -4,7 +4,7 @@
 - If something changed since the page opened, nothing is done: the page shows the change as it is now and marks what differs, for you to confirm again. It runs with the rights the application has at that moment, once, also when you close the page.
 - "See all" lists every record of a change, not only findings.
 - A change that needs a sign-in always waits for you, and follows your organization's rules for confirming your identity.
-- At most 50 changes of one application wait for you at a time. Once you answered one, its page shows the result and no longer what it was about. Erasing an account removes them all.
+- At most 10 changes of one application wait for you at a time. Once you answered one, its page shows the result and no longer what it was about. Erasing an account removes them all.
 - For applications: `not_confirmed` no longer means "not answered yet". That is `confirmation_pending`, with `poll_after_seconds`; `not_confirmed` now has a `reason`. A call with a `confirmation_id` returns the stored result and never runs anything.
 - `POST /api/v1/mcp-access/confirmations/{id}/approve` needs the `digest` of the confirmation and answers with its result (200, was 204).
 - Upgrade: a migration adds columns to one small table. A change that waits for you during the upgrade has to be asked for again.

@@ -496,7 +496,7 @@ page. Confirm carries the change out:
 5. The confirmation is claimed, so that two presses run it once. It runs, also
    when the browser is closed, and its result is stored.
 
-At most 50 changes of a connection wait at a time; one more is refused
+At most 10 changes of a connection wait at a time; one more is refused
 (`conflict`). An answered confirmation no longer says on the page what it was
 about, and erasing an account removes all of its confirmations.
 

@@ -36,7 +36,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - **R10.** "See all" shows every record of a waiting change with its own values, for every kind of record.
 - **R11.** A change that runs at once with a list of records is stored in the same way.
 - **R12.** A proposal belongs to one connection.
-- **R13.** At most 50 changes of a connection wait at a time. One more is refused, and the application is told that the person has to answer
+- **R13.** At most 10 changes of a connection wait at a time. One more is refused, and the application is told that the person has to answer
   the waiting ones first.
 - **R14.** Once a change is answered, the page gets its result and no longer what it was about. Erasing an account removes all its changes,
   waiting and answered.
@@ -63,7 +63,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - What could be abused, and what stops it. An application that rewrites its request after the person read it: arguments are stored and the
   press names the version. A page in another site that presses: same-origin and CSRF checks, as for every write. Rights kept by a
   stale page: read again at the press, together with whether the connection still stands: a new password ends it. A flood of proposals: at
-  most 50 wait, and the limits of changes for each application count when one runs.
+  most 10 wait, and the limits of changes for each application count when one runs.
 - Audit: the confirmation, the call of the tool with its result, and a stopped press with its reason.
 
 ## Data
@@ -98,5 +98,5 @@ The page also says that a change is no longer as shown, but cannot show how it i
 | R9 | handler `TestAskingAgainWithAnID` |
 | R10 | server `TestMCP_ConfirmationRecords`; web `change-card.test.tsx` |
 | R12 | mcpoauth `TestConfirmation_IsForItsPersonAndConnection_DB` |
-| R13 | mcpoauth `TestConfirmation_AtMostFiftyWait_DB` |
+| R13 | mcpoauth `TestConfirmation_OnlySoManyWait_DB` |
 | R14 | handler `TestToMCPConfirmation_KeepsTheAnswerOut`; postgres `TestAccountErasureRemovesConfirmations_DB` |

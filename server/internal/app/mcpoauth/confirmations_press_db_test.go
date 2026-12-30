@@ -265,9 +265,9 @@ func TestPrincipalOfConnection_DB(t *testing.T) {
 	refused("removed", b.tenant, b.alice, grant)
 }
 
-// At most fifty changes of a connection wait, also when they are asked for at
+// At most MaxWaiting changes of a connection wait, also when they are asked for at
 // the same moment. One that was answered makes room.
-func TestConfirmation_AtMostFiftyWait_DB(t *testing.T) {
+func TestConfirmation_OnlySoManyWait_DB(t *testing.T) {
 	b, ctx := newPressBench(t), t.Context()
 	first := b.ask(mcpoauth.OriginOf(b.p), comment("x", nil))
 	one := func() error {
