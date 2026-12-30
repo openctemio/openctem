@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -108,6 +109,45 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 			Flow:           g.Flow, AsksFirst: err != nil || asksFirst(pol, &g),
 		})
 	}
+	return out, nil
+}
+
+// ToReconnect names the person's applications that work on findings for them
+// only once they are connected again: they have neither ScopeFindingsWork nor
+// ScopeWrite, the organization allows one of them, and the person may do some
+// of what it stands for. Sorted, each name once.
+func (s *Service) ToReconnect(ctx context.Context, tenantID, userID shared.ID) ([]string, error) {
+	store, err := s.connectionStore()
+	if err != nil {
+		return nil, err
+	}
+	pol, err := s.policy(ctx, tenantID)
+	if err != nil || pol.Disabled || !allowsScope(pol, mcpoauth.ScopeFindingsWork) && !allowsScope(pol, mcpoauth.ScopeWrite) {
+		return nil, err
+	}
+	list, err := store.ListConnections(ctx, tenantID, &userID, s.now())
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !all && !slices.ContainsFunc(mcpoauth.Permissions([]mcpoauth.Scope{mcpoauth.ScopeFindingsWork}), func(p string) bool { return slices.Contains(held, p) }) {
+		return nil, nil
+	}
+	works := map[string]bool{}
+	for _, c := range list {
+		g := c.Grant
+		works[g.Client.Name] = works[g.Client.Name] || slices.Contains(g.Scopes, mcpoauth.ScopeFindingsWork) || slices.Contains(g.Scopes, mcpoauth.ScopeWrite)
+	}
+	var out []string
+	for name, does := range works {
+		if !does {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
 	return out, nil
 }
 

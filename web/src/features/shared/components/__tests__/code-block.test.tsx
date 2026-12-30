@@ -44,6 +44,18 @@ describe('CodeBlock', () => {
     expect(pre.className).not.toMatch(/overflow-wrap|break-/)
   })
 
+  it('lets the settings inside a command break between their parts', () => {
+    const settings =
+      `claude mcp add-json openctem '{"type":"http","url":"https://ctem-01.example.com/api/v1/mcp",` +
+      `"oauth":{"scopes":"mcp:read mcp:work"}}'`
+    const { container } = render(<CodeBlock command>{settings}</CodeBlock>)
+    const pre = container.querySelector('pre')!
+    // Each part fits a phone, and the name of a host stays whole.
+    expect(Math.max(...pieces(pre).map((p) => p.length))).toBeLessThan(30)
+    expect(pre.innerHTML).toContain('ctem-01.example.com/')
+    expect(pre.textContent).toBe(settings)
+  })
+
   it('keeps the text of a command as it is copied', () => {
     const { container } = render(<CodeBlock command>{COMMAND}</CodeBlock>)
     expect(container.querySelector('pre')!.textContent).toBe(COMMAND)

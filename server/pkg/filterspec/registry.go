@@ -622,6 +622,31 @@ func (r *Registry) Fields() []*Field {
 	return out
 }
 
+// SortableFields returns the names a caller may sort by, in declaration
+// order. A field that needs a permission is named only when has says the
+// caller holds it.
+func (r *Registry) SortableFields(has func(permission string) bool) []string {
+	var out []string
+	for _, n := range r.order {
+		f := r.fields[n]
+		if f.Sortable && (f.Permission == "" || (has != nil && has(f.Permission))) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// notSortable is the refusal of a sort key, with the names the caller may
+// use. It reads the same for a name that does not exist and for one the
+// caller lacks the permission for, and holds nothing the caller sent.
+func (r *Registry) notSortable(has func(permission string) bool) string {
+	names := r.SortableFields(has)
+	if len(names) == 0 {
+		return "not a sortable field"
+	}
+	return "not a sortable field; choose from " + strings.Join(names, ", ")
+}
+
 // Params returns every flat param name the registry accepts: each field
 // with each of its operators' suffixes, the reserved params and the aliases.
 // It is the source for the OpenAPI drift check.

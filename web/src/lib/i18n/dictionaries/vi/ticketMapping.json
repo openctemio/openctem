@@ -173,7 +173,7 @@
   "ticketMapping.import.submit": "Nhập vào bản nháp",
   "ticketMapping.import.title": "Nhập ánh xạ",
   "ticketMapping.import.tooLarge": "Tệp lớn hơn 256 KiB",
-  "ticketMapping.inboundCap.assign": "Đặt người được giao khi tài khoản khớp với một thành viên",
+  "ticketMapping.inboundCap.assign": "Đặt người xử lý khi tài khoản khớp với một thành viên",
   "ticketMapping.inboundCap.never": "Không bao giờ bị Jira thay đổi",
   "ticketMapping.inboundCap.note": "Chỉ ghi lại như một ghi chú",
   "ticketMapping.inboundCap.request": "Thay đổi từ Jira trở thành một yêu cầu do người quyết định",

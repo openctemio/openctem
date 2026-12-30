@@ -49,16 +49,19 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 		findings = "mcp:findings.read"
 		wide     = "mcp:read"
 		work     = "mcp:work.take"
+		everyday = "mcp:read mcp:write"
 	)
 	yes, no := true, false
 	on, off := []aiagentwork.Kind{aiagentwork.KindCheck}, []aiagentwork.Kind{}
 	all := []string{"findings:read", "assets:read", "ai_work:take"}
+	every := append(slices.Clone(all), "findings:comment", "findings:status")
 	for _, c := range []struct {
 		name, asked string
 		held        []string
 		before      []aiagentwork.Kind
 		kinds       []aiagentwork.Kind
 		read        *bool
+		level       mcpoauth.AccessLevel
 		offered     bool
 		want        []string
 		err         error
@@ -76,6 +79,10 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 		{name: "work is not narrower reading", asked: wide, held: all, kinds: on, want: []string{wide, work}},
 		{name: "work is all the person can give", asked: wideAndNarrow, held: []string{"ai_work:take"}, kinds: on, read: &yes, want: []string{work}},
 
+		{name: "reading only, with work ticked", asked: everyday, held: every, kinds: on, level: mcpoauth.AccessRead, want: []string{wide}},
+		{name: "reading only, with work agreed before", asked: everyday, held: every, before: on, level: mcpoauth.AccessRead, want: []string{wide}},
+		{name: "proposing, with work agreed before", asked: everyday, held: every, before: on, level: mcpoauth.AccessPropose, want: []string{wide, "mcp:work", work}},
+
 		{name: "nothing to give", asked: wideAndNarrow, held: []string{"integrations:read"}, kinds: off, read: &yes, err: mcpoauth.ErrNothingToGrant},
 		{name: "the only scope is taken away", asked: wide, held: all, kinds: off, read: &no, err: mcpoauth.ErrNothingToGrant},
 		{name: "nothing to give, and an older page", asked: wideAndNarrow, held: nil, before: on, err: mcpoauth.ErrNothingToGrant},
@@ -91,7 +98,7 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 				t.Errorf("the page offers the reading choice: %v, want %v", view.WideReadAvailable, c.offered)
 			}
 			to, err := h.svc.ApproveChoice(t.Context(), id, user, shared.MustIDFromString(h.tenant),
-				mcpoauth.Choice{WideRead: c.read, Work: c.kinds}, mcpoauth.Actor{})
+				mcpoauth.Choice{WideRead: c.read, Work: c.kinds, Level: c.level}, mcpoauth.Actor{})
 			if !errors.Is(err, c.err) {
 				t.Fatalf("the answer: %v, want %v", err, c.err)
 			}
@@ -101,6 +108,9 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 					t.Errorf("a refused answer left: address %q, status %s, scopes %v, a code %v, %d agreements", to, status, granted, code, agreements.stored)
 				}
 				return
+			}
+			if c.level == mcpoauth.AccessRead && (agreements.stored > 0 || !slices.Equal(agreements.agreed, c.before)) {
+				t.Errorf("reading only changed the agreement: %v", agreements.agreed)
 			}
 			if status != "approved" || !slices.Equal(granted, c.want) {
 				t.Errorf("status %s with %v, want approved with %v", status, granted, c.want)

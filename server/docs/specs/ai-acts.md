@@ -49,7 +49,14 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   page says that the answer was not saved and offers to try again.
 - **R8c.** After the confirmation it is the same act as in the console, in the person's name, once. What follows a stored change goes on when the
   application ends the call.
-- **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
+- **R8d.** `update_findings` confirms one finding as real, or starts work on it. It is the status button of the console: the same
+  rights, lifecycle rules, history and effects, and somebody who may only apply fixes starts only a fix of their own. The person
+  always confirms it first, on a page with the finding, its status before and after, and what follows (R8a); R8b and R8c hold too.
+  A move the rules or the lifecycle refuse is refused before the person is asked, with the reason and the page where they can do
+  it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
+  was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
+  through a right it has for something else.
+- **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request. One filed by this same application runs at once. One the person filed
   in the console, or through another application, asks first.
 - **R11.** A comment runs at once. One that a pentest campaign's client will read asks first. Who reads it is decided from the
@@ -93,7 +100,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 ## Acceptance scenarios
 
-1. **Same as the console** (R1, R8): given a finding in progress of a Fixer, a Member and a Viewer, then each gets through the
+1. **Same as the console** (R1, R8): given a finding in progress of a Remediator, a Member and a Viewer, then each gets through the
    application what the console gives them, and the stored change is the same.
 2. **Not theirs** (R8): given a finding assigned to somebody else on an asset they do not own, then it is refused. A finding they
    may not open answers `not_found`.
@@ -134,6 +141,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 ## Permissions and isolation
 
+- `update_findings` needs `findings:status`, or `findings:fix_apply` to start a fix of one's own.
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.

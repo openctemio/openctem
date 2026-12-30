@@ -17,8 +17,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
+	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stage"
 )
 
 // CodeNoSensorForTool is the trigger refusal when no online sensor may run
@@ -121,6 +123,49 @@ func (s *Service) checkToolDispatchable(ctx context.Context, sc *scan.Scan, tool
 	}
 	e.Domain = shared.NewDomainError(CodeNoSensorForTool, toolUnavailableMessage(ta, stepKey, sc.ScanZoneID != nil), shared.ErrValidation)
 	return e
+}
+
+// stepCapabilityGap is why no sensor of the availability answer takes the
+// step's job although it has the tool: the job requires a capability none of
+// them reports, so nobody would ever claim it. nil when one does (an offline
+// one too: the job waits for it), or when that is unknown.
+func stepCapabilityGap(ta *sensordom.ToolAvailability, step *scanworkflow.Step, tool string, zoneID *shared.ID) *ToolUnavailableError {
+	missing := ta.MissingCapability(stage.RequiredCapabilities(tool, step.Capabilities))
+	if missing == "" {
+		return nil
+	}
+	e := &ToolUnavailableError{Tool: tool, Step: step.StepKey, Status: string(sensordom.ToolNoSensor),
+		SensorsTotal: ta.SensorsTotal, SensorsOnline: ta.SensorsOnline, SensorsExcluded: ta.SensorsExcluded}
+	where := ""
+	if zoneID != nil {
+		where, e.ZoneID = " in the scan's zone", zoneID.String()
+	}
+	e.Domain = shared.NewDomainError(CodeNoSensorForTool,
+		fmt.Sprintf("No sensor%s can run %s with %s. Update a sensor that has %s, or choose another tool.", where, missing, tool, tool),
+		shared.ErrValidation)
+	return e
+}
+
+// StepSensorSkip says why a step that is about to be queued for the
+// organization's own sensors must be skipped instead: none of them reports
+// what its job requires. An answer that cannot be read lets it through.
+func (s *Service) StepSensorSkip(ctx context.Context, tenantID shared.ID, zoneID *shared.ID, tool string, step *scanworkflow.Step) (StepSkip, bool) {
+	if s.toolAvailability == nil || step == nil || len(step.Capabilities) == 0 {
+		return StepSkip{}, false
+	}
+	ta, err := s.toolAvailability.ToolAvailabilityFor(ctx, tenantID, zoneID, tool)
+	if err != nil {
+		s.logger.Warn("tool availability unreadable at dispatch; the step is queued",
+			"tenant_id", tenantID.String(), "step_key", step.StepKey, "tool", tool, "error", err)
+		return StepSkip{}, false
+	}
+	if ta == nil || ta.Status == sensordom.ToolDisabled {
+		return StepSkip{}, false
+	}
+	if gap := stepCapabilityGap(ta, step, tool, zoneID); gap != nil {
+		return StepSkip{Code: scanrun.FailureNoSensorForTool, Reason: "skipped: " + lowerFirst(gap.Domain.Message)}, true
+	}
+	return StepSkip{}, false
 }
 
 // toolUnavailableMessage explains why no sensor can run the tool now.

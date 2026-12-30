@@ -41,11 +41,17 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-type aiExecSettings struct{ tenant.AISettingsRepository }
+type aiExecSettings struct {
+	tenant.AISettingsRepository
+	h *aiExecHarness
+}
 
-func (aiExecSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
+func (s aiExecSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
 	d.SetOptIn(true, "admin", time.Now())
 	d.Mode = tenant.AIModePlatform
+	if s.h.connection != nil {
+		s.h.connection(&d)
+	}
 	return d, nil
 }
 
@@ -135,6 +141,9 @@ type aiExecHarness struct {
 	// other answers instead of model when set.
 	other    llm.Provider
 	useCases *postgres.TenantAISettingsRepository
+	// connection, when set, changes where the organization's AI requests go
+	// (default: the platform's model, not marked as internal).
+	connection func(*tenant.AISettings)
 	// inputs is the asset as the platform knows it.
 	inputs aiFixedInputs
 }
@@ -205,7 +214,7 @@ func newAIExecHarness(t *testing.T) *aiExecHarness {
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
 	out.inputs = aiFixedInputs{host: aiExecHost}
 	out.executor = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
-		aiExecSettings{}, aiModelOf{out}, aiInputsOf{out},
+		aiExecSettings{h: out}, aiModelOf{out}, aiInputsOf{out},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
 	out.executor.SetAIAgents(out.aiAgents)
 	// The organization's use case settings, read from the database at every

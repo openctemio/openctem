@@ -7,7 +7,7 @@ import { test, expect } from '../fixtures/authenticated-page'
  *   - one scroller: the nav (header and footer pinned) upright, the whole
  *     column on its side, so the footer never clips the nav and iOS has no
  *     nested scroller to rubber-band;
- *   - exactly one filled row (Findings with its Active view fills only Active);
+ *   - exactly one filled row (Findings, on the findings list);
  *   - nothing moves once the slide-in has finished;
  *   - no pin glyph over the counts (pins are not offered in the drawer).
  * Runs on Chromium at phone sizes and on WebKit (iPhone 13) with E2E_WEBKIT=1.
@@ -19,8 +19,8 @@ async function openDrawer(page: Page) {
   await page.locator('[data-sidebar="trigger"]').first().click()
   const drawer = page.locator('[data-mobile="true"]')
   await expect(drawer).toBeVisible()
-  // The quick views under Findings arrive with their counts.
-  await expect(drawer.getByRole('list', { name: /findings views/i })).toBeVisible({
+  // The menu rows arrive with what the person may open.
+  await expect(drawer.getByRole('link', { name: /^Findings/ }).first()).toBeVisible({
     timeout: 20_000,
   })
   return drawer
@@ -92,7 +92,7 @@ for (const size of [
       })
       expect(layout.maxIconInset, 'row icons sit at the drawer inset').toBeLessThan(24)
       expect(layout.filled, 'exactly one filled row').toHaveLength(1)
-      expect(layout.filled[0]).toMatch(/^Active/)
+      expect(layout.filled[0]).toMatch(/^Findings/)
       expect(layout.scrollers, 'one scroller at most').toBeLessThanOrEqual(1)
       expect(layout.pins).toBe(0)
       expect(layout.sideways, 'nothing in the drawer scrolls sideways').toBe(0)

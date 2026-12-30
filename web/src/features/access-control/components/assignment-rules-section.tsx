@@ -516,13 +516,15 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
           <EmptyState
             icon={GitBranch}
             title={t('org.assignmentRules.emptyTitle', 'No assignment rules yet')}
-            // The header's Create rule is the page's one main action, so the
-            // empty state points to it in words instead of repeating it.
+            // The header's Create rule is the page's one main action: an icon
+            // on a phone, so the button is here with its label there.
+            headerIconBelow="sm"
+            action={canCreate ? createButton : undefined}
             description={
               canCreate
                 ? t(
                     'org.assignmentRules.emptyBody',
-                    'Rules route new findings to teams automatically, in priority order. Use Create rule above to add the first one.'
+                    'Rules send new findings to teams automatically, in priority order.'
                   )
                 : t(
                     'org.assignmentRules.emptyBodyAsk',

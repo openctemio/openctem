@@ -49,6 +49,7 @@ import { GroupDetailSheet } from '@/features/access-control/components/group-det
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Can, useCanMutate, usePermissions } from '@/lib/permissions'
 import { useTeamPresetTemplates } from '../api/use-team-access'
+import { listedTemplates, useTemplateText } from '../lib/role-templates'
 import { EMPTY_TEAM_ACCESS, TeamAccessFields, type TeamAccessValue } from './team-access-fields'
 import { confirmName } from '@/lib/confirm-name'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -104,6 +105,12 @@ export function TeamsSection({ frame }: SectionProps) {
   const { templates: presetTemplates, isLoading: presetsLoading } = useTeamPresetTemplates({
     skip: !createDialogOpen || !canSetAccess,
   })
+
+  const templateText = useTemplateText()
+  const offeredTemplates = useMemo(
+    () => listedTemplates(presetTemplates).map(templateText),
+    [presetTemplates, templateText]
+  )
 
   const { deleteGroup, isDeleting } = useDeleteGroup(groupToDelete?.id || null)
 
@@ -390,13 +397,15 @@ export function TeamsSection({ frame }: SectionProps) {
             <EmptyState
               icon={FolderKey}
               title={t('org.teams.emptyTitle', 'No teams yet')}
-              // The header's Create team is the page's one main action, so the
-              // empty state points to it in words instead of repeating it.
+              // The header's Create team is the page's one main action: an
+              // icon on a phone, so the button is here with its label there.
+              headerIconBelow="sm"
+              action={canCreate ? createButton : undefined}
               description={
                 canCreate
                   ? t(
                       'org.teams.emptyBody',
-                      'Teams decide which assets their members see. Use Create team above to add one for each group that owns systems.'
+                      'Teams decide which assets their members see: create one for each group that owns systems.'
                     )
                   : t(
                       'org.teams.emptyBodyAsk',
@@ -481,7 +490,7 @@ export function TeamsSection({ frame }: SectionProps) {
                   <h3 className="text-body font-semibold">{t('org.teamAccess.title', 'Access')}</h3>
                   <TeamAccessFields
                     idPrefix="create-team"
-                    templates={presetTemplates}
+                    templates={offeredTemplates}
                     loading={presetsLoading}
                     value={createAccess}
                     onChange={setCreateAccess}

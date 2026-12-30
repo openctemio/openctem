@@ -55,7 +55,8 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusForbidden)
 	_ = json.NewEncoder(w).Encode(jsonrpcResponse{
 		JSONRPC: "2.0", ID: id,
-		Error: &jsonrpcError{Code: rpcInsufficientScope, Message: "insufficient scope: " + mcpoauth.Join(needed)},
+		Error: &jsonrpcError{Code: rpcInsufficientScope, Message: "insufficient scope: " + mcpoauth.Join(needed) + ". The user has this right; only this connection does not carry it. " +
+			connectAgainWith + mcpoauth.Join(needed) + "."},
 	})
 	return true
 }

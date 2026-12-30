@@ -60,8 +60,15 @@ keys only and a refusal carries no challenge (logged at startup).
   `bearer_methods_supported: ["header"]`). Public, cacheable for 5 minutes,
   readable from any origin, rate limited per IP.
 - Every `401` from `POST /api/v1/mcp` carries
-  `WWW-Authenticate: Bearer resource_metadata="…", scope="…"` with the read
+  `WWW-Authenticate: Bearer resource_metadata="…", scope="…"` with the offered
   scopes (`middleware.MCPChallenge`). Other statuses never carry it.
+- **Offered scopes** (`mcpoauth.OfferedScopes`, in the challenge and in
+  `scopes_supported` of both documents): the read scopes and `mcp:write`.
+  Applications ask for what they are offered and the consent page never grants
+  more than was asked, so without `mcp:write` a connection could only read.
+  It is an offer: the person's choice (below), their rights and the
+  organization's policy decide, and nothing is granted before they allow it.
+  A terminal sign-in that names no scope gets the read scopes only.
 - The gateway sends `/.well-known/oauth-protected-resource*` to the API (plane
   `mcp`, generated `deploy/gateway/planes.caddy`); `next dev` rewrites it to
   the API, and the web proxy leaves `/.well-known/oauth-*` alone.
@@ -94,8 +101,9 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` or `mcp:write`; the person's own choice for the connection wins (below) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
 | `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
+| `mcp:findings.work` (write) | `findings:status`, `findings:assign`, `findings:triage`, `findings:bulk_update`, `findings:severity`, `findings:remediation:write`, `findings:verify`; obtained like the comment scope. Deleting, approving and scanning are not on it. `mcp:work` did not grow by it: a connection made before this scope existed works on findings only after its person connects it again |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
-| `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; obtained like the comment scope. Deleting, scanning, sending data out and changing many at once always ask ([agent-tools.md](../specs/agent-tools.md)). An existing connection has it only after its person allows it |
+| `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting, scanning, sending data out and changing many at once always ask ([agent-tools.md](../specs/agent-tools.md)). An existing connection has it only after its person allows it |
 | `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
@@ -114,6 +122,15 @@ A test fails when an MCP tool or prompt needs a permission no scope covers.
 | `POST /oauth/device_authorization` | RFC 8628 device authorization (below): `client_id`, `scope`, optional `resource`; public, rate limited per IP like the token endpoint |
 | `POST /api/v1/oauth/device` | The person enters a terminal's user code (signed-in session, CSRF; API keys refused); returns the request id the consent page shows |
 | `POST /oauth/revoke` | RFC 7009; a token of the presenting client revokes its whole grant; always `200` |
+
+**How much it may do.** When more than one answer is possible, the request carries `access_levels` (`all`, `findings`, `propose`,
+`read`, the widest first, each with its scopes) and `access_level`, where the choice starts: the widest, or `read` for an
+application that nobody vouches for. The approve body names the chosen one. Below `all` the person may give `mcp:findings.work` or
+`mcp:work` in place of the `mcp:write` that was asked for, because `mcp:write` contains them. No level holds a permission that was
+not asked for, or a scope the organization does not offer; a level that was not offered is refused. `read` also takes no work: neither what
+was agreed before nor what is ticked beside it gives `mcp:work.take`. The earlier agreement stays stored for the application's other
+connections and counts again on the next approval with a wider level; a connection allowed without work gets it only when its
+person agrees to work after that.
 
 The gateway sends these paths to the API (plane `mcp`); the consent page
 `/oauth/consent` is the web app's.
@@ -136,7 +153,8 @@ Checked in this order (`mcpoauth.Service.StartAuthorization`):
    character challenge (`plain` refused); `resource` equal to
    `${APP_URL}/api/v1/mcp` (scheme and host case-insensitive, trailing slash
    ignored; else `invalid_target`); `prompt=none` is `consent_required`;
-   unknown scopes are `invalid_scope`; no scope means the four read scopes.
+   `offline_access` is dropped (every connection gets a refresh token); other
+   unknown scopes are `invalid_scope`; no scope means the offered scopes.
 
 ### Terminal sign-in: device authorization grant (shipped)
 
@@ -311,7 +329,7 @@ organization settings (`tenant.MCPSettings`), audited as
 `GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
 `require_dpop` are on, so the connect page shows no step the policy refuses. It also carries what is
 public about the installation: `address` (the origin of `APP_URL`), `address_internal` (told from the address alone, no
-look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`). Hosts, scopes and lifetimes stay with those who
+look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`), and in `to_reconnect` the caller's own applications that may do less than their person, because they have neither `mcp:write` nor `mcp:findings.work`. Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
@@ -367,7 +385,7 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
+| Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
 | Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
