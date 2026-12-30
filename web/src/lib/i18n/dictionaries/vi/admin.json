@@ -1923,7 +1923,7 @@
   "admin.org.aiBudget.noLimit": "Không giới hạn",
   "admin.org.aiBudget.notApplied": "Không áp dụng",
   "admin.org.aiBudget.notEnforced": "Bản cài đặt này đã tắt hạn mức AI. Không có gì bị từ chối.",
-  "admin.org.aiBudget.ownKey": "Tổ chức này dùng khoá AI riêng. Hạn mức hằng tháng không áp dụng, trừ khi tổ chức chuyển sang AI của nền tảng.",
+  "admin.org.aiBudget.ownKey": "Tổ chức này dùng khóa AI riêng. Hạn mức hằng tháng không áp dụng, trừ khi tổ chức chuyển sang AI của nền tảng.",
   "admin.org.aiBudget.removeDesc": "Bỏ số đã đặt riêng cho tổ chức; phần đã dùng trong tháng vẫn được tính.",
   "admin.org.aiBudget.removeTitle": "Dùng số token AI mặc định?",
   "admin.org.aiBudget.restarts": "Bắt đầu lại",
