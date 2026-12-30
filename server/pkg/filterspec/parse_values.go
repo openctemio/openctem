@@ -46,6 +46,9 @@ type Options struct {
 	// then an unknown param (400 in strict mode). A route that never had
 	// the old names sets it, so no deprecation window opens on it.
 	NoAliases bool
+	// Has reports the caller's permissions, for a refusal that names the
+	// caller's choices. Without it a field that needs one is not named.
+	Has func(permission string) bool
 	// Cursor: the endpoint takes page.cursor in a document.
 	Cursor bool
 }
@@ -245,7 +248,7 @@ func parseSortParam(spec *Spec, reg *Registry, e *errs, name string, vals []stri
 			}
 		}
 	}
-	sk, reasons := parseSortKeys(reg, keys)
+	sk, reasons := parseSortKeys(reg, keys, opts.Has)
 	for _, r := range reasons {
 		e.param(name, r.reason, r.value, false)
 	}
@@ -254,7 +257,7 @@ func parseSortParam(spec *Spec, reg *Registry, e *errs, name string, vals []stri
 
 type sortProblem struct{ reason, value string }
 
-func parseSortKeys(reg *Registry, keys []string) ([]SortKey, []sortProblem) {
+func parseSortKeys(reg *Registry, keys []string, has func(permission string) bool) ([]SortKey, []sortProblem) {
 	if len(keys) > MaxSortKeys {
 		return nil, []sortProblem{{reason: "too many sort keys (max " + strconv.Itoa(MaxSortKeys) + ")"}}
 	}
@@ -271,7 +274,7 @@ func parseSortKeys(reg *Registry, keys []string) ([]SortKey, []sortProblem) {
 		}
 		f, ok := reg.fields[k]
 		if !ok || !f.Sortable {
-			probs = append(probs, sortProblem{reason: "not a sortable field", value: safeName(k)})
+			probs = append(probs, sortProblem{reason: reg.notSortable(has), value: safeName(k)})
 			continue
 		}
 		if seen[k] {
