@@ -18,7 +18,7 @@ import (
 type (
 	closedUsers      struct{ userdom.Repository }
 	closedIdentities struct{ useridentity.Repository }
-	closedMembers    struct{ membershipReader }
+	closedMembers    struct{ TenantMemberCreator }
 )
 
 // asksAboutPeople runs a sign-in whose stores of people are closed and says

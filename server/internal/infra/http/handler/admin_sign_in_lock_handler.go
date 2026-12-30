@@ -124,8 +124,6 @@ func (h *AdminSignInLockHandler) writeError(w http.ResponseWriter, err error, wh
 	switch {
 	case errors.Is(err, identityprovider.ErrNotFound):
 		apierror.NotFound("sign-in connection").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("organization").WriteJSON(w)
 	case errors.Is(err, consolesetting.ErrReasonRequired):
 		apierror.BadRequest("A reason of 1 to 500 characters is required").WriteJSON(w)
 	case errors.Is(err, signinlock.ErrNotLocked):
@@ -137,8 +135,7 @@ func (h *AdminSignInLockHandler) writeError(w http.ResponseWriter, err error, wh
 	case errors.Is(err, ssolock.ErrLocked):
 		apierror.Conflict("The sign-in connections of this organization are locked already").WriteJSON(w)
 	default:
-		h.logger.Error(what, "error", logger.SanitizeError(err))
-		apierror.InternalServerError("The request failed. Try again.").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger.With("action", what), err, "organization")
 	}
 }
 
