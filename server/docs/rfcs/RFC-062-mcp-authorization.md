@@ -334,7 +334,7 @@ organization and shows the exact action as the server describes it. When the
 person confirms, the server carries out exactly the stored call, once, with the
 rights the connection has at that moment ([agent-press](../specs/agent-press.md);
 before, the client had to call the tool again). A
-confirmation expires after 5 minutes. The client reads the outcome with
+confirmation waits 15 minutes for the person. The client reads the outcome with
 `get_status` or by calling again with the `confirmation_id`. A confirmation
 inside the client (form-mode elicitation) is not accepted as the control,
 because a compromised or prompt-injected agent can answer it.

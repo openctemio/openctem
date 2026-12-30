@@ -19,7 +19,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
   access was narrowed, or the organization switched the kind of work off, nothing runs and the page says so.
 - **R4.** Just before it runs, the server works the change out again for exactly the records that were shown, whichever tool it is. When the answer differs,
   nothing runs: the page shows the change as it is now, marks what differs, and one more press carries out exactly that. No record
-  joins. The five minutes do not start again.
+  joins. The 15 minutes do not start again.
 - **R5.** The press names the version of the change that the person saw. An older version is refused, also from a second open page.
 - **R6.** Two presses at the same moment run it once. The act goes on when the browser is closed.
 - **R7.** Each record has its own result: done, asked (another person decides), left out or failed, with a reason code. When every record
@@ -70,7 +70,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 ## Data
 
 - Migration: four columns on `mcp_action_confirmations`.
-- Existing data: a request made before the upgrade cannot be carried out and says so; it lives five minutes.
+- Existing data: a request made before the upgrade cannot be carried out and says so; it lives 15 minutes at most.
 - Kept: unanswered and refused ones for a day, carried out ones for 30 days. The arguments are removed after a day.
 - Size: at most 200 records and 1 MiB for their values.
 

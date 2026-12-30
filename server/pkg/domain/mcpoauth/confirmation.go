@@ -10,8 +10,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// ConfirmationTTL is how long a person has to confirm a write action.
-const ConfirmationTTL = 5 * time.Minute
+// ConfirmationTTL is how long a request to confirm a write action waits for
+// the person to answer.
+const ConfirmationTTL = 15 * time.Minute
 
 // ChangeKept is how long a change that was carried out is kept, with the
 // values before it.

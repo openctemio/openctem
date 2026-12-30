@@ -127,6 +127,9 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	if isErr || !strings.Contains(text, `"status":"confirmation_required"`) || !strings.Contains(text, "/mcp/confirm/"+conf.last) || len(comments.added) != 0 {
 		t.Fatalf("first call: %v %s (written %d)", isErr, text, len(comments.added))
 	}
+	if !strings.Contains(text, `"expires_in_seconds":900`) {
+		t.Errorf("the answer does not say the request waits 15 minutes: %s", text)
+	}
 	// The press runs it once, as an internal comment by the user.
 	if _, err := conf.press(h); err != nil || len(comments.added) != 1 {
 		t.Fatalf("press: %v, %d written", err, len(comments.added))

@@ -483,7 +483,7 @@ connection may do and never adds a right.
 |---|---|
 | Scope | `mcp:findings.comment` → `findings:comment` (not `findings:write` or `findings:severity`); not in `scopes_supported`; grantable only when the organization policy lists it |
 | First tool | `add_finding_comment` (`finding_id`, `content` ≤ 4000, optional `visibility` `team`/`client`, optional `confirmation_id`): an internal comment by the user, never sent to integrations. On a pentest finding it is team-only unless `visibility: "client"`, which only the campaign lead or a reviewer may set; the confirmation summary says whether the client reads it, and the visibility is part of the confirmed arguments. The activity records `source = mcp` and the AI client's name |
-| Store | `mcp_action_confirmations` (migrations `001487`, `mcp_confirmation_press`): connection, person, the tool, its exact arguments and their digest, the server-written summary, the records with their values before the change, the version shown (`view_digest`), status, result; answerable for 5 minutes |
+| Store | `mcp_action_confirmations` (migrations `001487`, `mcp_confirmation_press`): connection, person, the tool, its exact arguments and their digest, the server-written summary, the records with their values before the change, the version shown (`view_digest`), status, result; answerable for 15 minutes |
 | Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text; after the press, what became of it) |
 | API | `GET /api/v1/mcp-access/confirmations/{id}`, `GET …/records`, `POST …/approve` with `{"digest"}`, `POST …/deny` (API keys and applications refused) |
 | Press | `handler/mcp_press.go` ([agent-press](../specs/agent-press.md)) |

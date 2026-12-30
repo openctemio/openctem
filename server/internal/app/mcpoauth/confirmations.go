@@ -23,8 +23,8 @@ import (
 // presses Confirm in the console, outside the AI application: a compromised
 // or prompt-injected agent can answer an in-client prompt, but it cannot sign
 // in as the person. The press carries out the stored arguments. A
-// confirmation belongs to the person and their connection, lives five
-// minutes and runs once.
+// confirmation belongs to the person and their connection, waits
+// ConfirmationTTL for the press and runs once.
 
 // ConfirmPagePath is the web page that shows a confirmation.
 const ConfirmPagePath = "/mcp/confirm/"
