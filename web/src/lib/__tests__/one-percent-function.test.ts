@@ -39,7 +39,7 @@ const files = (dir: string): string[] =>
   })
 
 /** Widths and positions are drawing, not text. */
-const DRAWING = /(?:\b(?:width|height|left|right|top|bottom|insetInlineStart|inset|offset|transform)\b/
+const DRAWING = /\b(width|height|left|right|top|bottom|insetInlineStart|inset|offset|transform)\b/
 const BY_HAND = /(Math\.(round|floor)\(|toFixed\()[^`\n]*\)[^`\n]*\}%/
 const BARE = /[\w)]\}%(?=<|\)|`|\s*$)/
 
