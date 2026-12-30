@@ -77,3 +77,26 @@ describe('Sign-in changes that were closed with their connection', () => {
     expect(screen.queryByText('Nothing to approve')).not.toBeInTheDocument()
   })
 })
+
+describe('What a sign-in change does', () => {
+  const full = {
+    ...change,
+    payload: {
+      client_secret_changed: true,
+      target_provider: 'entra_id',
+      target_name: 'Example Corp sign-in',
+    },
+  }
+  const sentence =
+    'Change the Microsoft Entra ID identity provider "Example Corp sign-in" (client secret)'
+
+  it.each([
+    ['waiting', { changes: [full] }],
+    ['closed', { changes: [], closed: [{ ...full, status: 'superseded' }] }],
+  ])('is worded by the page while it is %s', (_state, data) => {
+    state.data = data
+    render(<SSOChangeApprovals canDecide />)
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+    expect(screen.queryByText('Microsoft on')).not.toBeInTheDocument()
+  })
+})

@@ -17,6 +17,7 @@ import {
   type SSOChange,
   type SSOChangeLock,
 } from '../api/use-sso-changes'
+import { changeSummary } from '../lib/change-summary'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateTime } from '@/lib/app-locale'
 
@@ -56,7 +57,7 @@ function LockedNotice({ lock }: { lock: SSOChangeLock }) {
 
 /** A change that was closed with its connection: what it was, when and why. */
 function ClosedChange({ change }: { change: SSOChange }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const at = change.decided_at ? formatDateTime(new Date(change.decided_at)) : ''
   return (
     <Card data-testid="sso-change-closed">
@@ -81,7 +82,7 @@ function ClosedChange({ change }: { change: SSOChange }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <p className="text-sm break-words">{change.summary}</p>
+        <p className="text-sm break-words">{changeSummary(t, locale, change)}</p>
       </CardContent>
     </Card>
   )
@@ -97,7 +98,7 @@ function ChangeCard({
   locked: boolean
   onDecided: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { currentTenant } = useTenant()
   const [confirm, setConfirm] = useState<'approve' | 'reject' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -149,7 +150,7 @@ function ChangeCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm">{change.summary}</p>
+        <p className="text-sm break-words">{changeSummary(t, locale, change)}</p>
         {change.certificate_sha256 && (
           <div className="space-y-1">
             <p className="text-muted-foreground text-xs">

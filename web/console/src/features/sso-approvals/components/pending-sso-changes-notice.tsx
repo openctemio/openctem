@@ -6,6 +6,7 @@ import { Check, CircleSlash, Clock, Copy } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { usePendingSSOChanges } from '@console/features/saml/api/use-saml-config'
 import type { SSOChange } from '@/features/sso-approvals/api/use-sso-changes'
+import { changeSummary } from '@/features/sso-approvals/lib/change-summary'
 import { Button } from '@/components/ui/button'
 import { copyToClipboard } from '@/lib/clipboard'
 import { formatDate } from '@/lib/app-locale'
@@ -37,7 +38,7 @@ export function PendingSSOChangesNotice({
 
 /** Changes that nobody can approve any more because their connection is off or gone. */
 function ClosedChanges({ changes }: { changes: SSOChange[] }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   return (
     <Alert data-testid="sso-changes-closed">
       <CircleSlash className="h-4 w-4" />
@@ -48,7 +49,7 @@ function ClosedChanges({ changes }: { changes: SSOChange[] }) {
         <ul className="list-disc space-y-1 pl-4">
           {changes.map((c) => (
             <li key={c.id} className="break-words">
-              {c.summary}.{' '}
+              {changeSummary(t, locale, c)}.{' '}
               {c.closed_reason === 'connection_removed'
                 ? t(
                     'admin.pendingSsoChangesNotice.closedRemoved',
@@ -67,7 +68,7 @@ function ClosedChanges({ changes }: { changes: SSOChange[] }) {
 }
 
 function WaitingChanges({ changes, appUrl }: { changes: SSOChange[]; appUrl?: string }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   return (
     <Alert>
       <Clock className="h-4 w-4" />
@@ -83,8 +84,8 @@ function WaitingChanges({ changes, appUrl }: { changes: SSOChange[]; appUrl?: st
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-4">
           {changes.map((c) => (
-            <li key={c.id}>
-              {c.summary}{' '}
+            <li key={c.id} className="break-words">
+              {changeSummary(t, locale, c)}{' '}
               {t('admin.pendingSsoChangesNotice.expires', '(expires {date})', {
                 date: formatDate(new Date(c.expires_at)),
               })}
