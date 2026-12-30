@@ -49,9 +49,7 @@ function isLastRequired(data: OrganizationSSO, c: OrganizationSSOConnection): bo
 export function OrganizationSSOSection() {
   const { t } = useTranslation()
   const { isOwner, isAtLeast } = usePermissions()
-  const allowed = useCanMutate(
-    'POST /api/v1/organization/settings/sso/connections/{id}/disconnect'
-  )
+  const allowed = useCanMutate('POST /api/v1/organization/settings/sso/connections/{id}/disconnect')
   const { data, error, isLoading, mutate } = useOrganizationSSO({ enabled: isAtLeast('admin') })
   const [chosen, setChosen] = useState<OrganizationSSOConnection | null>(null)
   const [lastRefused, setLastRefused] = useState(false)
@@ -65,7 +63,7 @@ export function OrganizationSSOSection() {
   const done = (result: OrganizationSSODisconnected) => {
     setChosen(null)
     if (result.own_session_ended) {
-      window.location.assign('/login')
+      window.location.replace('/login')
       return
     }
     toast.success(t('orgSso.disconnected', 'Disconnected'))

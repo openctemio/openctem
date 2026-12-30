@@ -26,9 +26,7 @@ export function useOrganizationSSO({ enabled = true } = {}) {
 export function useSSORemoval(connectionId: string | null) {
   const { currentTenant } = useTenant()
   const key =
-    currentTenant && connectionId
-      ? [`${connection(connectionId)}/removal`, currentTenant.id]
-      : null
+    currentTenant && connectionId ? [`${connection(connectionId)}/removal`, currentTenant.id] : null
   return useSWR<OrganizationSSORemoval>(key, ([url]: [string]) => get<OrganizationSSORemoval>(url))
 }
 

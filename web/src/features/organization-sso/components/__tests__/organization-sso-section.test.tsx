@@ -63,7 +63,7 @@ const button = () => screen.queryByRole('button', { name: 'Disconnect example.co
 describe('OrganizationSSOSection', () => {
   it('shows the connection and lets an owner disconnect it', () => {
     render(<OrganizationSSOSection />)
-    expect(screen.getByText('Microsoft')).toBeInTheDocument()
+    expect(screen.getByText('Microsoft', { selector: 'span' })).toBeInTheDocument()
     expect(screen.getByText('example.com. 31 of 42 people have used it.')).toBeInTheDocument()
     expect(button()).toBeInTheDocument()
   })
@@ -71,7 +71,7 @@ describe('OrganizationSSOSection', () => {
   it('gives an administrator no button', () => {
     owner = false
     render(<OrganizationSSOSection />)
-    expect(screen.getByText('Microsoft')).toBeInTheDocument()
+    expect(screen.getByText('Microsoft', { selector: 'span' })).toBeInTheDocument()
     expect(button()).toBeNull()
   })
 
