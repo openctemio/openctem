@@ -30,7 +30,8 @@ describe('Sign-in changes while the organization is locked', () => {
   it('says why, and offers rejecting but not approving', () => {
     render(<SSOChangeApprovals canDecide />)
     expect(screen.getByText('Locked by your platform administrator')).toBeInTheDocument()
-    expect(screen.getByText(/the directory was taken over/)).toBeInTheDocument()
+    // On its own line, not at the end of the explanation.
+    expect(screen.getByText('Reason: the directory was taken over')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
   })
