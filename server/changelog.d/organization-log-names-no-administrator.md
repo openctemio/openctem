@@ -17,5 +17,9 @@
 - **Upgrade note:** the search of the audit log gets a new index, built while the
   platform keeps working: about 25 seconds and 11 MB for a million entries. The older
   one is dropped afterwards. A server of the earlier version that still runs then
-  searches more slowly.
+  searches more slowly. If the update is cut off while it builds the index, start it
+  again: it removes the unfinished `idx_audit_logs_words` and builds it once more. If
+  it says that PostgreSQL still builds that index, wait for the end of that first. If
+  it stops at migration 20261230014503, it was cut off while it dropped the older
+  index: run `openctem-migrate force -1`, then start the update again.
 - Docs: server/docs/architecture/platform-console.md
