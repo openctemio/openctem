@@ -714,7 +714,7 @@
   "org.role.member": "Thành viên",
   "org.role.owner": "Chủ sở hữu",
   "org.role.viewer": "Người xem",
-  "org.roleAI.knowledge": "Kiến thức",
+  "org.roleAI.knowledge": "Tri thức",
   "org.roleAI.list": "Người giữ vai trò còn phải có trong danh sách Ai được dùng AI.",
   "org.roleAI.manage": "Quản lý",
   "org.roleAI.missing": "{count} trong {all} người giữ vai trò này chưa có.",

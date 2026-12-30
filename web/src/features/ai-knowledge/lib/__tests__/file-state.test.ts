@@ -29,7 +29,7 @@ describe('who reads a folder', () => {
     ['Everyone', { visibility: 'organization', data_class: 'internal', team_ids: [] }],
     // A sensitive folder open to everybody is not: the server gives it to its managers only.
     [
-      'Who manages knowledge',
+      'Managers',
       { visibility: 'organization', data_class: 'restricted', team_ids: [] },
     ],
     ['2 teams', { visibility: 'teams', data_class: 'restricted', team_ids: ['a', 'b'] }],

@@ -309,8 +309,12 @@ export function AIAccessPage() {
                 address={facts(e)}
                 facts={
                   <div className="space-y-1 text-body">
-                    <AccessRoles entry={e} />
-                    <AccessUse entry={e} />
+                    <div>
+                      <AccessRoles entry={e} />
+                    </div>
+                    <div>
+                      <AccessUse entry={e} />
+                    </div>
                   </div>
                 }
                 menu={menu(e)}

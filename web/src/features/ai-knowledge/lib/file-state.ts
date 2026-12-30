@@ -58,7 +58,7 @@ export function readersNote(
       : t('settings.ai.knowledge.folder.teams', 'Only some teams')
   }
   return s.data_class === 'restricted'
-    ? t('settings.ai.knowledge.managers', 'Who manages knowledge')
+    ? t('settings.ai.knowledge.managers', 'Managers')
     : t('settings.ai.knowledge.everyone', 'Everyone')
 }
 

@@ -260,6 +260,16 @@ describe('who can use AI', () => {
     expect(within(row('Group g')).queryByRole('link')).toBeNull()
   })
 
+  it('on a phone the role and what AI is used for stand on their own lines', async () => {
+    list([group('g')])
+    show()
+    await screen.findAllByText('Group g')
+    // The phone card is in the page at every width; a wide screen hides it.
+    const card = document.querySelector<HTMLElement>('[data-slot="person-card-facts"]')!
+    expect(within(card).getByText('Different roles')).toBeInTheDocument()
+    expect(within(card).getByText("Depends on each person's role")).toBeInTheDocument()
+  })
+
   it('says who has the role and is missing, and offers exactly them, none ticked', async () => {
     list([person('p')])
     missing = [
