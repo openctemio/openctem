@@ -668,10 +668,7 @@ export default function AuditLogPage() {
                   <SeverityBadge severity={selectedLog.severity} />
                 </>
               }
-              meta={[
-                actorText(selectedLog, t),
-                formatDateTime(new Date(selectedLog.timestamp)),
-              ]}
+              meta={[actorText(selectedLog, t), formatDateTime(new Date(selectedLog.timestamp))]}
               menu={[
                 {
                   label: t('auditLog.copyResourceId', 'Copy resource ID'),

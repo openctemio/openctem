@@ -204,7 +204,12 @@ export function AdminConfirmDialog({
                   'At least {min} characters. Kept in the administrator audit log.',
                   { min: REASON_MIN }
                 )}
-                {organizationSees && <> {t('admin.reason.organizationSees', 'The organization will see this reason.')}</>}
+                {organizationSees && (
+                  <>
+                    {' '}
+                    {t('admin.reason.organizationSees', 'The organization will see this reason.')}
+                  </>
+                )}
               </p>
             </div>
             {typeToConfirm && (
