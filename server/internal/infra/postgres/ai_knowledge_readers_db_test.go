@@ -122,7 +122,7 @@ func TestAIKnowledge_MembersReadUpgrade_DB(t *testing.T) {
 	for who, tenant := range map[shared.ID]shared.ID{admin: f.tA, outside: f.tB} {
 		f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, who.String(), tenant.String(), role.AdminRoleID.String())
 	}
-	up, down := readMigration(t, "_members_read_ai_knowledge.up.sql"), readMigration(t, "_members_read_ai_knowledge.down.sql")
+	up, down := readMigration(t, "_members_read_knowledge.up.sql"), readMigration(t, "_members_read_knowledge.down.sql")
 	tx, err := f.db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
