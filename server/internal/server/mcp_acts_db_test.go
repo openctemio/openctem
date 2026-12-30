@@ -643,6 +643,31 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 	}
 }
 
+// A finding the person may not see any more stops the press, and the answer
+// does not say what it is.
+func TestMCP_AFixIsNotConfirmedOutOfSight(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	asset := r.seedAsset(r.tenantA)
+	r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+	id := r.inProgress(asset, p.id.String())
+	r.exec(`UPDATE findings SET title = 'Hidden from them now' WHERE id = $1`, id)
+	asked := confirmationID(r.act(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "patched"}))
+	if asked == "" {
+		t.Fatal("it did not ask")
+	}
+	// Assigned to somebody else, on an asset that is not shared with them now.
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, id, r.userA.String())
+	r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
+	code, body := r.decide(p, asked, "approve")
+	if code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || !strings.Contains(body, `"gone"`) || strings.Contains(body, "Hidden from") {
+		t.Errorf("confirmed after the change: %d %.600s", code, body)
+	}
+	if got := r.statusOf(id); got != "in_progress" || r.ticketJobs(id) != "0" {
+		t.Errorf("the finding was changed: %s, %s ticket updates", got, r.ticketJobs(id))
+	}
+}
+
 // A campaign's client writes for the client also without saying so. Through an
 // application that is never silent, whatever the connection may do at once.
 func TestMCP_ACommentForTheClientIsNeverSilent(t *testing.T) {
