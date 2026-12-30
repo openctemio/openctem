@@ -22,7 +22,7 @@ import {
   trustCommand,
   type TriedElsewhere,
 } from '../lib/other-machine'
-import { Folded, Text } from './setup-parts'
+import { Folded, PasteBack, Text, Warning } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
 
 /** What the steps for an application on another machine are made of. */
@@ -125,15 +125,6 @@ export function CheckMachine({
   )
 }
 
-function Warning({ children }: { children: ReactNode }) {
-  return (
-    <Alert>
-      <AlertTriangle className="text-warning" aria-hidden />
-      <AlertDescription>{children}</AlertDescription>
-    </Alert>
-  )
-}
-
 /** The sign-in of Claude Code and Codex: the address of the failed page goes back by hand. */
 export function PasteSignIn({
   id,
@@ -158,30 +149,19 @@ export function PasteSignIn({
         )}
       </Text>
       <SnippetBlock label={commands} code={signInCommands(id, endpoint)} />
-      <ol className="list-decimal space-y-2 ps-5 text-sm">
-        <li>
-          {t(
-            'mcp.machine.openLink',
-            'Copy the link it prints, open it in the browser of the computer you sit at, and choose Allow.'
-          )}
-        </li>
-        <li>{t('mcp.machine.failsRight', 'The next page does not load. That is right.')}</li>
-        <li>
-          {t(
-            'mcp.machine.paste',
-            'Copy the whole address of that page, paste it into the terminal within 1 minute and press Enter.'
-          )}
-          {id === 'codex' && <> {t('mcp.machine.hidden', 'Codex does not show what you paste.')}</>}
-        </li>
-      </ol>
-      {id === 'claude-code' && (
-        <Text>
-          {t('mcp.machine.done', 'When it says {word}, you are done.', { word: 'Authenticated' })}
-        </Text>
-      )}
-      <Warning>
-        {t('mcp.machine.secret', 'Send that address to nobody. It holds your sign-in code.')}
-      </Warning>
+      <PasteBack
+        before={t(
+          'mcp.machine.openLink',
+          'Copy the link it prints, open it in the browser of the computer you sit at, and choose Allow.'
+        )}
+        hint={id === 'codex' && t('mcp.machine.hidden', 'Codex does not show what you paste.')}
+      >
+        {id === 'claude-code' && (
+          <Text>
+            {t('mcp.machine.done', 'When it says {word}, you are done.', { word: 'Authenticated' })}
+          </Text>
+        )}
+      </PasteBack>
       {id === 'claude-code' && (
         <Folded title={t('mcp.machine.moreWays', 'Other ways')}>
           <section className="space-y-3">

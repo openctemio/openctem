@@ -45,10 +45,12 @@ import {
   isRequestId,
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
+import { returnsToThisComputer } from '../lib/other-machine'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
+import { Folded, PasteBack } from './setup-parts'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -242,6 +244,13 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const noAI = !blocked && ownAccess?.role === 'none'
   // Not known because the read failed: Allow could make a connection that does nothing.
   const accessUnread = !blocked && !ownAccess && !!accessError
+  const pasteBack =
+    !device &&
+    !blocked &&
+    !noAI &&
+    !accessUnread &&
+    grantable.length > 0 &&
+    returnsToThisComputer(request.redirect_uri, request.redirect_host)
 
   return (
     <EntryCard>
@@ -544,6 +553,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
+        )}
+        {pasteBack && (
+          <Folded title={t('mcp.consent.otherMachine', 'Is the application on another machine?')}>
+            <PasteBack />
+          </Folded>
         )}
       </div>
 

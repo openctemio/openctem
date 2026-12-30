@@ -24,6 +24,8 @@ A virtual machine, a machine you reach over SSH, or a container: the browser on 
 sign-in to it. The steps for this were run with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6. For the others, the page
 says that we have not tried them; use Claude Code on that machine.
 
+The permission page has the way back too: open "Is the application on another machine?" above **Allow**.
+
 1. **Check that machine.** On it, run:
 
    ```sh

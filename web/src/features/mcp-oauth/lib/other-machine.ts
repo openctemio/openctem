@@ -66,6 +66,25 @@ export function forwardedSignIn(endpoint: string): string {
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
 
 /**
+ * The browser is sent back to a port of its own computer, where an application
+ * on another machine does not listen. `host` is the server's reading of `uri`;
+ * where the two do not agree the answer is no.
+ */
+export function returnsToThisComputer(uri: string, host: string): boolean {
+  let url: URL
+  try {
+    url = new URL(uri)
+  } catch {
+    return false
+  }
+  return (
+    url.protocol === 'http:' &&
+    LOOPBACK.includes(url.hostname) &&
+    (url.hostname === host || url.hostname === `[${host}]`)
+  )
+}
+
+/**
  * For an installation whose address is only on its own machine: shows that
  * address to the other machine too. Undefined for every other address.
  */
