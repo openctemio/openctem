@@ -78,6 +78,6 @@ looks the same as a run that found nothing.
 | Requirement | Test |
 |---|---|
 | R1, R3, R4, scenarios 1, 3 to 5 | `postgres`: `TestStepReportsNotSaved_DB`; `handler`: `TestRunMapNode_ReportsNotSaved`; web: `run-map.test.tsx` |
-| R2, scenario 2 | `integration`: `TestIngestV2_DeadJobFailsItsReport`, `TestIngestV2_ReportOfADeadJobIsFailedAfterARestart`; `postgres`: `TestStrandedReports_DB` |
+| R2, scenario 2 | `integration`: `TestIngestV2_DeadJobFailsItsReport`, `TestIngestV2_ReportOfADeadJobIsFailedAfterARestart`, `TestStrandedReport_RunGoesOnWithoutTheWakeUp`; `postgres`: `TestStrandedReports_DB` |
 | R5 | the figure is a number; the texts are the console's own |
 | R6 | `postgres`: `TestStepReportsNotSaved_FailedWithoutTheCount_DB` |
