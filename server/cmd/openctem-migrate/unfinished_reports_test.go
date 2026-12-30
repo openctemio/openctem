@@ -58,7 +58,7 @@ func TestUnfinishedReportsNotice(t *testing.T) {
 	report("receiving", "completed", "dead", 31)
 	report("processing", "completed", "completed", 31)
 	got := notice(db, time.Minute)
-	if !strings.Contains(got, "3 were left unfinished") || !strings.Contains(got, "backup") || strings.Contains(strings.ToLower(got), "secret") {
+	if !strings.Contains(got, "3 were left unfinished") || !strings.Contains(got, "30 more days") || strings.Contains(strings.ToLower(got), "secret") {
 		t.Errorf("notice: %q", got)
 	}
 	if got := notice(db, time.Nanosecond); got != "" && !strings.Contains(got, "could not be counted") {
