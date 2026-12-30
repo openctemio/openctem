@@ -128,6 +128,7 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
 import { formatNumber } from '@/lib/app-locale'
 import { ListSettle } from '@/features/shared/components/settle-group'
+import { formatPercent } from '@/lib/format-metric'
 
 type ActionType = ExposureActionType
 
@@ -1001,7 +1002,7 @@ function EventTypeDistribution({ byEventType }: EventTypeDistributionProps) {
   return (
     <div className="space-y-2">
       {entries.slice(0, 10).map(([type, count]) => {
-        const percentage = ((count / total) * 100).toFixed(1)
+        const percentage = (count / total) * 100
         const label = exposureEventTypeLabel(t, type)
         return (
           <div key={type} className="flex items-center gap-3">
@@ -1013,7 +1014,7 @@ function EventTypeDistribution({ byEventType }: EventTypeDistributionProps) {
               />
             </div>
             <div className="w-24 text-end text-sm text-muted-foreground tabular-nums">
-              {formatNumber(count)} ({percentage}%)
+              {formatNumber(count)} ({formatPercent(percentage)})
             </div>
           </div>
         )

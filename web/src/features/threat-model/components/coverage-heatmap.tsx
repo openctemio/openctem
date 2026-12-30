@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/features/shared'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 import { Download, Grid3x3 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useThreatModelCoverage } from '../hooks/use-threat-model-coverage'
@@ -51,10 +52,10 @@ export function CoverageHeatmap({ modelId, modelName }: CoverageHeatmapProps) {
             <CardDescription>
               {t(
                 'threatModel.heatmap.description',
-                'Columns are kill-chain tactics. Each cell is a technique colored by its worst-case threat status. {techniques, plural, one {# technique} other {# techniques}}, {pct}% coverage.',
+                'Columns are kill-chain tactics. Each cell is a technique colored by its worst-case threat status. {techniques, plural, one {# technique} other {# techniques}}, {pct} coverage.',
                 {
                   techniques: coverage.totals.techniques,
-                  pct: Math.round(coverage.totals.coverage_pct),
+                  pct: formatPercent(coverage.totals.coverage_pct),
                 }
               )}
             </CardDescription>

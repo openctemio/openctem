@@ -1535,7 +1535,7 @@
   "assets.suggestions.changeType": "Change relationship type",
   "assets.suggestions.col.confidence": "Confidence",
   "assets.suggestions.col.link": "Suggested link",
-  "assets.suggestions.confidenceValue": "Confidence {value}%",
+  "assets.suggestions.confidenceValue": "Confidence {value}",
   "assets.suggestions.currentType": "The current type",
   "assets.suggestions.dismiss": "Dismiss",
   "assets.suggestions.empty.hintReader": "No relationships are waiting for review.",

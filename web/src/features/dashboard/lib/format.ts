@@ -1,4 +1,5 @@
 import { formatDate } from '@/lib/app-locale'
+import { formatPercent } from '@/lib/format-metric'
 /**
  * Number and period formatting shared by the executive summary, program health
  * and the reports page, so one figure reads the same wherever it appears.
@@ -17,9 +18,8 @@ export const PERIOD_OPTIONS: readonly { value: Period; labelKey: string; fallbac
 export const MIN_RATE_SAMPLE = 5
 
 /**
- * A 0-100 rate as the dashboards show it: whole percent, "<1%" for a non-zero
- * value that would round to zero, and "—" when it is not measured or rests on
- * fewer than MIN_RATE_SAMPLE items (`n`, when the caller knows it).
+ * A 0-100 rate as the dashboards show it: formatPercent, and "—" when it is
+ * not measured or rests on fewer than MIN_RATE_SAMPLE items (`n`, when the caller knows it).
  */
 export function formatPct(
   value: number | null | undefined,
@@ -27,8 +27,7 @@ export function formatPct(
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   if (opts.n !== null && opts.n !== undefined && opts.n < MIN_RATE_SAMPLE) return '—'
-  if (value > 0 && value < 1) return '<1%'
-  return `${new Intl.NumberFormat(opts.locale, { maximumFractionDigits: 0 }).format(Math.round(value))}%`
+  return formatPercent(value, opts.locale)
 }
 
 /** A count in the app locale (thousands separators follow the language). */

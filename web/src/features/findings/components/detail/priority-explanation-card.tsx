@@ -16,6 +16,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { HintText } from '@/components/ui/hint-text'
 import { PRIORITY_DOT_CLASS, scoreBand, type PriorityClass } from '@/lib/priority-colors'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 import type { PriorityScoreBreakdown } from '../../api/use-finding-priority-explanation'
 import { PriorityClassBadge } from '../priority-class-badge'
 
@@ -71,7 +72,7 @@ export function ScoreBreakdown({
   priorityClass?: PriorityClass | null
 }) {
   const { t } = useTranslation()
-  const reductionPct = Math.round(breakdown.control_reduction * 100)
+  const reductionPct = breakdown.control_reduction * 100
   // The total takes the finding's class colour; without one, its own band.
   const total = priorityClass ?? scoreBand(breakdown.score, 15)
   return (
@@ -123,7 +124,7 @@ export function ScoreBreakdown({
           'Sum of three 0 to 5 scores. Explains the class only.'
         )}
         {reductionPct > 0 &&
-          ` ${t('findings.priorityCard.formulaControls', 'Reduced by {pct}% for controls.', { pct: reductionPct })}`}
+          ` ${t('findings.priorityCard.formulaControls', 'Reduced by {pct} for controls.', { pct: formatPercent(reductionPct) })}`}
       </p>
     </div>
   )

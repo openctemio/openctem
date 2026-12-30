@@ -1,5 +1,6 @@
 import type { ScanRun } from '@/lib/api/scan-types'
 import type { ScanRunListFilters } from '@/lib/api/scan-workflow-types'
+import { formatPercent } from '@/lib/format-metric'
 import { formatScanDuration, scanSuccessRate } from './format'
 import { MIN_RUNS_FOR_RATE } from './run-history'
 import { enTranslate, type Translate } from './translate'
@@ -151,7 +152,7 @@ export function successRateStat(
       value: t('scanDetail.fact.rateNotYet'),
       caption: t('scanDetail.fact.rateTooFew', undefined, { count: MIN_RUNS_FOR_RATE }),
     }
-  return { value: `${counts.successRate}%`, caption: t('scanDetail.fact.rateNote') }
+  return { value: formatPercent(counts.successRate), caption: t('scanDetail.fact.rateNote') }
 }
 
 /** Task counts as the runs page reads them (GET /scan-runs). */
