@@ -4,4 +4,4 @@
 - All skills also work for a team that tracks its findings in Jira only, and for both systems together.
 - `get_guide` returns the instructions first and each further file on request (`file`), so an application reads only what it needs.
 - An application that connects is told never to repeat or use an API key, password or token from a conversation or a result. It tells the person to delete a pasted key and to connect by signing in.
-- Docs: [spec](docs/specs/agent-skills.md), [MCP server](docs/architecture/mcp-server.md#skills-for-connected-applications), [verify a finding with an agent](docs/how-to/verify-a-finding-with-an-agent.md)
+- Docs: server/docs/specs/agent-skills.md, server/docs/architecture/mcp-server.md, server/docs/how-to/verify-a-finding-with-an-agent.md
