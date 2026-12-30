@@ -313,7 +313,7 @@ func (h *MCPHandler) promptExecSummary(ctx context.Context, tenantID string, arg
 		if len(top) == cap(top) {
 			break
 		}
-		top = append(top, map[string]any{"title": findingdetails.Title(f, f.Title(), false), "severity": string(f.Severity()), "status": string(f.Status())})
+		top = append(top, map[string]any{"title": findingdetails.Title(f, f.Title(), false), paramSeverity: string(f.Severity()), "status": string(f.Status())})
 	}
 	data, err := dataMessage("pentest campaign context and the delivered report's finding statistics", map[string]any{
 		"campaign":     toCampaignDTO(campaign, members, role),

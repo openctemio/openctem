@@ -344,8 +344,8 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 		} {
 			for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSAST, vulnerability.FindingSourceSecret} {
 				want := 1
-				if source == vulnerability.FindingSourceSecret && (strings.ContainsAny(text, "=%") || name == "file" && strings.Contains(text, ":")) {
-					want = 0 // a value can be written with or behind these, so such a text of a leaked secret is not searched
+				if source == vulnerability.FindingSourceSecret && (strings.ContainsAny(text, "=%") || name == "file" && strings.Contains(text[2:], ":")) {
+					want = 0 // a value can be written with or behind these, so such a text of a leaked secret is not searched; the ":" of a drive hides nothing
 				}
 				if got := len(matched(source, text, clause, []string{needle})); got != want {
 					t.Errorf("%s of %s: %q is found %d times in %q, want %d", name, source, needle, got, text, want)
