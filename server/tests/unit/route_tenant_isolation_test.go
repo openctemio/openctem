@@ -304,8 +304,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  "scope: platform console read under the console's tenant scope middleware; the lock is read by the organization in the path",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 "scope: platform console write under the console's tenant scope middleware; it locks that organization and ends its own sessions only (TestLockByItself)",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               "scope: platform console write under the console's tenant scope middleware; it removes that organization's lock only",
-	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  "TestEmergencyOff_CountsAndDefaultsToLocked (routes): another organization's connection is 404",
-	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": "TestEmergencyOff_CountsAndDefaultsToLocked (routes): another organization's connection is 404 and stays on",
+	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  "test: TestEmergencyOff_CountsAndDefaultsToLocked",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": "test: TestEmergencyOff_CountsAndDefaultsToLocked",
 
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          "test: TestSSOTest_OnlyRequesterInOrganization",
