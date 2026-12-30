@@ -265,7 +265,7 @@
   "org.chooser.mfa": "Needs two-factor sign-in",
   "org.chooser.more": "{n} more, type to find them",
   "org.chooser.openNow": "Open now",
-  "org.chooser.search": "Search {n} organizations",
+  "org.chooser.search": "{n, plural, one {Search # organization} other {Search # organizations}}",
   "org.chooser.sso": "Sign in through the organization",
   "org.copied": "Copied",
   "org.copyFailed": "Could not copy the organization ID",

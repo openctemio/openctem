@@ -262,6 +262,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       <TerminalDone
         approved={done === 'approved'}
         client={request.client_id === TERMINAL_CLIENT_ID ? null : request.client_name}
+        org={currentTenant?.name ?? t('mcp.consent.yourOrganization', 'your organization')}
       />
     )
   }
@@ -337,6 +338,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             onChange={(id) => void choose(id)}
             disabled={isSwitching || deciding !== null}
           />
+          {tenants.length > 1 && !refused && (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'mcp.consent.seesOnly',
+                '{client} sees only {org}. Changing it here also changes your other {product} tabs.',
+                { client: request.client_name, org: orgName }
+              )}
+            </p>
+          )}
         </section>
 
         {refused && (
@@ -610,7 +620,9 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             }
           >
             {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {t('mcp.consent.allow', 'Allow')}
+            <span className="truncate">
+              {t('mcp.consent.allowFor', 'Allow for {org}', { org: orgName })}
+            </span>
           </Button>
         )}
       </EntryActions>
@@ -709,7 +721,15 @@ function DeviceOrigin({ request }: { request: ConsentRequest }) {
   )
 }
 
-function TerminalDone({ approved, client }: { approved: boolean; client: string | null }) {
+function TerminalDone({
+  approved,
+  client,
+  org,
+}: {
+  approved: boolean
+  client: string | null
+  org: string
+}) {
   const { t } = useTranslation()
   return (
     <EntryCard>
@@ -724,8 +744,10 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
             {!approved
               ? t('mcp.consent.device.refusedTitle', 'Not connected')
               : client
-                ? t('mcp.consent.device.doneTitle', '{client} is connected', { client })
-                : t('mcp.consent.device.doneTerminal', 'The terminal is connected')}
+                ? t('mcp.consent.connectedTo', '{client} is connected to {org}', { client, org })
+                : t('mcp.consent.terminalConnectedTo', 'The terminal is connected to {org}', {
+                    org,
+                  })}
           </span>
         }
       />

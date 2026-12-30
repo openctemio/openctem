@@ -4,7 +4,13 @@ import { useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command'
 import { useTranslation } from '@/context/i18n-provider'
 import { ResponsivePopover } from '@/features/shared/components/responsive-popover'
 import { cn } from '@/lib/utils'
@@ -51,10 +57,11 @@ function Mark({ name }: { name: string }) {
     .slice(0, 2)
     .map((w) => [...w][0])
     .join('')
+    .toUpperCase()
   return (
     <span
       aria-hidden
-      className="bg-surface-sunken text-cap flex size-6 shrink-0 items-center justify-center rounded-sm uppercase"
+      className="bg-surface-sunken text-cap flex size-6 shrink-0 items-center justify-center rounded-sm"
     >
       {letters}
     </span>
@@ -144,9 +151,13 @@ export function OrganizationChooser({
           <CommandInput
             value={query}
             onValueChange={setQuery}
-            placeholder={t('org.chooser.search', 'Search {n} organizations', {
-              n: organizations.length,
-            })}
+            placeholder={t(
+              'org.chooser.search',
+              '{n, plural, one {Search # organization} other {Search # organizations}}',
+              {
+                n: organizations.length,
+              }
+            )}
           />
         )}
         <CommandList>
@@ -175,11 +186,9 @@ export function OrganizationChooser({
               </CommandItem>
             )
           })}
-          {rows.length === 0 && (
-            <p className="text-dense text-muted-foreground px-2 py-4 text-center">
-              {t('auth.selectTenant.noMatch', 'No organizations match “{query}”', { query })}
-            </p>
-          )}
+          <CommandEmpty className="text-muted-foreground px-2 py-4">
+            {t('auth.selectTenant.noMatch', 'No organizations match “{query}”', { query })}
+          </CommandEmpty>
         </CommandList>
         {more > 0 && (
           <p className="text-cap text-muted-foreground border-t px-3 py-2">

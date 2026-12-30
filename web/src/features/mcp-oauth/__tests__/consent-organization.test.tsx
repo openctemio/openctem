@@ -177,3 +177,37 @@ describe('the organization changed in another tab', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 })
+
+describe('the page names the organization', () => {
+  it('on the button, and says what changing it does', async () => {
+    await show()
+    expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/^Desk Assistant sees only Acme\. Changing it here also changes your other/)
+    ).toBeInTheDocument()
+  })
+
+  it('without a chooser or that note for a person of one organization', async () => {
+    const all = tenant.tenants
+    tenant.tenants = [acme]
+    try {
+      await show()
+      expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Organization' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/also changes your other/)).not.toBeInTheDocument()
+    } finally {
+      tenant.tenants = all
+    }
+  })
+
+  it('on the page that says a terminal is connected', async () => {
+    fetchFn.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/approve')
+        ? new Response(JSON.stringify({ redirect_to: '' }))
+        : new Response(JSON.stringify(consent))
+    )
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: /^Allow/ }))
+    expect(await screen.findByText('Desk Assistant is connected to Acme')).toBeInTheDocument()
+  })
+})
