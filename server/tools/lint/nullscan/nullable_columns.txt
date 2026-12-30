@@ -2302,6 +2302,11 @@ tenant_invitations.last_sent_at
 tenant_invitations.revoked_at
 tenant_invitations.role_ids
 tenant_limits.expires_at
+tenant_limits.previous_reason
+tenant_limits.previous_set_at
+tenant_limits.previous_set_by
+tenant_limits.previous_state
+tenant_limits.previous_value
 tenant_limits.set_by
 tenant_members.expires_at
 tenant_members.expiry_reason

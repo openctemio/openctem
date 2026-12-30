@@ -22,6 +22,7 @@ export function campaign(over: Partial<RemediationCampaign> = {}): RemediationCa
       done_tasks: 3,
       overdue_tasks: 1,
       hidden_tasks: 0,
+      archived_tasks: 0,
       findings: 20,
       closed_findings: 12,
       verified_findings: 10,

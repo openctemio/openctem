@@ -52,6 +52,7 @@ import {
   Pencil,
   Tag,
   Loader2,
+  Plus,
   Radar,
   RefreshCw,
   SearchX,
@@ -61,7 +62,8 @@ import { cn } from '@/lib/utils'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useListParams } from '@/hooks/use-list-params'
 import { replaceUrlSearch, useUrlParams } from '@/hooks/use-url-param'
-import { Permission, usePermissions } from '@/lib/permissions'
+import { Can, Permission, usePermissions } from '@/lib/permissions'
+import { requestOpenForm } from '@/hooks/use-open-form'
 import {
   useScanConfigs,
   useScanConfigStats,
@@ -1202,6 +1204,17 @@ function ConfigurationsTab() {
                 icon={Radar}
                 title={t('scans.list.empty')}
                 description={t('scans.list.emptyHint')}
+                // The header's New scan is an icon below md: the hint's
+                // button is here with its label there.
+                headerIconBelow="md"
+                action={
+                  <Can permission={Permission.ScansWrite} mode="disable">
+                    <Button size="sm" onClick={() => requestOpenForm('scan')}>
+                      <Plus aria-hidden />
+                      {t('scans.header.newScan')}
+                    </Button>
+                  </Can>
+                }
               />
             ),
             noMatch: (

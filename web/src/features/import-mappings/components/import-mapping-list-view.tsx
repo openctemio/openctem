@@ -40,7 +40,6 @@ export function ImportMappingListView() {
             'Turn any CSV, JSON, JSON Lines or XML export into findings and assets. Choose a mapping as the format when you import results.'
           )}
         >
-          {/* The create button stays in the header; the empty state only explains. */}
           {newButton}
         </PageHeader>
 
@@ -65,6 +64,9 @@ export function ImportMappingListView() {
                 'importMappings.list.emptyDescription',
                 'Start from a template for a generic CSV, findings JSON or test-results XML, and check it on a sample before saving.'
               )}
+              // The header's New mapping is an icon on a phone.
+              headerIconBelow="sm"
+              action={newButton}
             />
           ) : (
             <div className="grid gap-3">

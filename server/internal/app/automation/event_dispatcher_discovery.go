@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -47,18 +47,11 @@ func (d *WorkflowEventDispatcher) DispatchAssetsDiscovered(_ context.Context, te
 	if len(assets) == 0 {
 		return
 	}
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_dispatch")
-				d.logger.Error("panic recovered in asset_discovered dispatch",
-					"tenant_id", tenantID, "panic", r)
-			}
-		}()
+	safego.Go(safego.With(d.logger, "tenant_id", tenantID), "workflow_dispatch", func() {
 		dispatchCtx, cancel := context.WithTimeout(context.Background(), dispatchTimeout)
 		defer cancel()
 		d.dispatchAssetsDiscovered(dispatchCtx, tenantID, assets)
-	}()
+	})
 }
 
 // dispatchAssetsDiscovered is the synchronous body of DispatchAssetsDiscovered.
@@ -219,18 +212,11 @@ func (d *WorkflowEventDispatcher) DispatchScanCompleted(_ context.Context, run *
 	if run == nil {
 		return
 	}
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_dispatch")
-				d.logger.Error("panic recovered in scan_completed dispatch",
-					"run_id", run.ID, "panic", r)
-			}
-		}()
+	safego.Go(safego.With(d.logger, "run_id", run.ID), "workflow_dispatch", func() {
 		dispatchCtx, cancel := context.WithTimeout(context.Background(), dispatchTimeout)
 		defer cancel()
 		d.dispatchScanCompleted(dispatchCtx, run)
-	}()
+	})
 }
 
 // dispatchScanCompleted is the synchronous body of DispatchScanCompleted. It

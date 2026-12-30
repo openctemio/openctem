@@ -41,6 +41,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/orgtrust"
@@ -114,14 +115,9 @@ func NewService(repo orgtrust.Repository, owners DomainOwnerLookup, members Memb
 func (s *Service) SetSideEffectRunner(run func(func())) { s.later = run }
 
 func (s *Service) inBackground(f func()) {
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				s.logger.Error("trust side effect panicked", "panic", fmt.Sprint(r))
-			}
-		}()
+	safego.Go(s.logger, "orgtrust_side_effect", func() {
 		f()
-	}()
+	})
 }
 
 // View is a trust seen from one of its organizations.

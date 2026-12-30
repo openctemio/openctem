@@ -747,6 +747,16 @@ admin enforcing SSO with no way for anyone to sign in. If the checker is not
 wired the guard is skipped (logged) — the owner break-glass below is the real
 lock-out guarantee.
 
+**The last connection stays while SSO is required.** Deleting or turning off the
+organization's last working connection (OpenID Connect or SAML), saving values
+that stop it from working, or approving a waiting change that does so, answers
+409 `LAST_SSO_CONNECTION` and changes nothing. A connection works when the login
+page would offer it. The check, the write and turning the requirement on take the
+organization's row lock (`internal/infra/postgres/sso_connection_guard.go`), so two
+people acting at once cannot get past it. An organization that already has no
+working connection can still correct or remove what it has. Spec:
+[organization-connection-removal.md](../specs/organization-connection-removal.md).
+
 **Verified-domain precondition** (research/232 D11): turning enforcement on
 (off → on, today from the platform console,
 `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement`) also needs at least one

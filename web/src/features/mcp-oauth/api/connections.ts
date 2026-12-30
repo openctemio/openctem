@@ -171,11 +171,19 @@ export function useMcpPolicy(enabled: boolean) {
   )
 }
 
-/** Which ways to connect work: on or off, readable by every member. */
+/** Which ways to connect work, and the address to use; readable by every member. */
 export type McpStatus = Pick<
   McpPolicy,
   'enabled' | 'api_keys_allowed' | 'device_flow_allowed' | 'require_dpop'
->
+> & {
+  /** The public address applications must use; an older server sends none. */
+  address?: string
+  /** The internet plainly cannot reach the address. */
+  address_internal?: boolean
+  sign_in?: 'on' | 'no_https_address'
+  /** SHA-256 (hex) of the installation's own certificate authorities. */
+  private_ca?: string[] | null
+}
 
 export function useMcpStatus(enabled: boolean) {
   const { currentTenant } = useTenant()
