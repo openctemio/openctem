@@ -240,8 +240,8 @@ function LicenseRow({ row, part }: { row: Row; part: string }) {
             {part}
           </span>
           <span className="flex max-w-28 shrink-0 justify-end sm:w-28">
-            <Badge variant="outline" className="max-w-full">
-              <span className="truncate">
+            <Badge variant="outline" className="max-w-full whitespace-normal text-start">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {row.license === 'Unknown' ? t('help.licenses.unknown', 'Unknown') : row.license}
               </span>
             </Badge>

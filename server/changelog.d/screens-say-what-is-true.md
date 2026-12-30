@@ -16,4 +16,5 @@
   refused. A name that is not accepted is now marked at its field before it is sent.
 - Request an exception: a long finding title no longer makes the dialog wider than the screen, and
   while the preview loads the button says that it is checking.
+- Open-source licenses: on a phone a long license is written in full instead of being cut off.
 - Docs: web/docs/ui-style-contract.md
