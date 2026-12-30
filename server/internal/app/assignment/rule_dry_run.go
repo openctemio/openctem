@@ -68,7 +68,9 @@ type TestRuleFindingSummary struct {
 // TestRule counts the findings a rule matches (a dry run; nothing is
 // assigned). It looks at every finding the caller may see, up to the limits,
 // and says how many it looked at. A read that fails is an error, never "no
-// match". One person runs one test at a time on this server.
+// match". One person runs one test at a time per server process: the mark is in
+// memory, so with several replicas behind a load balancer a person can run one
+// on each.
 func (s *RuleService) TestRule(ctx context.Context, tenantIDStr, ruleID string) (*TestRuleResult, error) {
 	tenantID, err := shared.IDFromString(tenantIDStr)
 	if err != nil {

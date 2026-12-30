@@ -365,35 +365,50 @@ func (s *RunService) ValidateFinding(ctx context.Context, tenantID, findingID sh
 }
 
 // CanCheckSimulation reports whether a run of a simulation with this target
-// and technique would send a check now (nil), or why not. Nothing is sent.
+// and technique would send a check now (nil), or why not. It asks the function
+// DispatchSimulationCheck asks before it sends. Nothing is sent.
 func (s *RunService) CanCheckSimulation(ctx context.Context, tenantID, assetID shared.ID, technique string) error {
-	_, _, err := s.simulationCheck(ctx, tenantID, assetID, technique)
+	_, err := s.simulationJob(ctx, tenantID, assetID, technique)
 	return err
 }
 
-// simulationCheck finds the target and the executor of a simulation's check:
-// a target with a network address, a validation sensor online for the
+// simulationJob is the one decision whether a simulation's check is sent: a
+// target with a network address, a validation sensor online for the
 // organization (otherwise the run would wait in "running" behind a command
-// nothing executes) and a technique the safe-check executor supports.
-func (s *RunService) simulationCheck(ctx context.Context, tenantID, assetID shared.ID, technique string) (*asset.Asset, ExecutorKind, error) {
+// nothing executes), a technique the safe-check executor supports, and a target
+// the active-probe gate lets through.
+func (s *RunService) simulationJob(ctx context.Context, tenantID, assetID shared.ID, technique string) (ValidationJob, error) {
 	a, err := s.assets.GetByID(ctx, tenantID, assetID)
 	if err != nil {
-		return nil, "", fmt.Errorf("asset lookup: %w", err)
+		return ValidationJob{}, fmt.Errorf("asset lookup: %w", err)
 	}
 	if !isNetworkAddressable(a.Type()) {
-		return nil, "", ErrNotNetworkAddressable
+		return ValidationJob{}, ErrNotNetworkAddressable
 	}
-	if strings.TrimSpace(a.Name()) == "" {
-		return nil, "", fmt.Errorf("%w: asset has no address to validate against", shared.ErrValidation)
+	address := strings.TrimSpace(a.Name())
+	if address == "" {
+		return ValidationJob{}, fmt.Errorf("%w: asset has no address to validate against", shared.ErrValidation)
 	}
 	if err := s.ensureSensorAvailable(ctx, tenantID); err != nil {
-		return nil, "", err
+		return ValidationJob{}, err
 	}
 	kind, err := s.selector.Select(TechniqueID(technique), nil, s.available)
 	if err != nil {
-		return nil, "", fmt.Errorf("no safe-check executor for technique %s: %w", technique, err)
+		return ValidationJob{}, fmt.Errorf("no safe-check executor for technique %s: %w", technique, err)
 	}
-	return a, kind, nil
+	job := ValidationJob{
+		TenantID:     tenantID,
+		ExecutorKind: kind,
+		Technique:    TechniqueID(technique),
+		Target: Target{
+			AssetID:   assetID,
+			Type:      a.Type().String(),
+			Address:   address,
+			AssetName: a.Name(),
+		},
+		TimeoutSeconds: defaultTimeoutSeconds,
+	}
+	return job, s.dispatcher.Preflight(ctx, tenantID, job.Target)
 }
 
 // DispatchSimulationCheck dispatches a real safe-check probe for an
@@ -408,25 +423,11 @@ func (s *RunService) DispatchSimulationCheck(ctx context.Context, tenantID, simR
 		return shared.ID{}, fmt.Errorf("%w: tenant, run and asset ids are required", shared.ErrValidation)
 	}
 
-	a, kind, err := s.simulationCheck(ctx, tenantID, assetID, technique)
+	job, err := s.simulationJob(ctx, tenantID, assetID, technique)
 	if err != nil {
 		return shared.ID{}, err
 	}
-
-	job := ValidationJob{
-		JobID:           shared.NewID(),
-		TenantID:        tenantID,
-		SimulationRunID: simRunID,
-		ExecutorKind:    kind,
-		Technique:       TechniqueID(technique),
-		Target: Target{
-			AssetID:   assetID,
-			Type:      a.Type().String(),
-			Address:   strings.TrimSpace(a.Name()),
-			AssetName: a.Name(),
-		},
-		TimeoutSeconds: defaultTimeoutSeconds,
-	}
+	job.JobID, job.SimulationRunID = shared.NewID(), simRunID
 
 	cmdID, err := s.dispatcher.Dispatch(ctx, job)
 	if err != nil {
@@ -437,7 +438,7 @@ func (s *RunService) DispatchSimulationCheck(ctx context.Context, tenantID, simR
 		"tenant_id", tenantID.String(),
 		"simulation_run_id", simRunID.String(),
 		"asset_id", assetID.String(),
-		"executor_kind", string(kind),
+		"executor_kind", string(job.ExecutorKind),
 		"technique", technique,
 		"command_id", cmdID.String(),
 	)

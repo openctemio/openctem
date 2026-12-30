@@ -152,18 +152,34 @@ func TestSendsTraffic(t *testing.T) {
 	if svc.SendsTraffic(t.Context(), sim) {
 		t.Error("sends without anything that can send")
 	}
-	svc.safeCheck = fakeSafeCheck{refuse: errors.New("no sensor")}
-	if svc.SendsTraffic(t.Context(), sim) {
-		t.Error("sends though the check is refused")
+	if err := sim.Activate(); err != nil {
+		t.Fatal(err)
 	}
-	svc.safeCheck = fakeSafeCheck{}
-	if !svc.SendsTraffic(t.Context(), sim) {
-		t.Error("does not send though the check is allowed")
+	untargeted := newSim(t, simulation.SimulationTypeAtomic, nil)
+	if err := untargeted.Activate(); err != nil {
+		t.Fatal(err)
 	}
-	if svc.SendsTraffic(t.Context(), newSim(t, simulation.SimulationTypeAtomic, nil)) {
-		t.Error("sends without a target")
+	for name, tc := range map[string]struct {
+		sim   *simulation.Simulation
+		check fakeSafeCheck
+		sends bool
+	}{
+		"allowed":   {sim, fakeSafeCheck{}, true},
+		"refused":   {sim, fakeSafeCheck{refuse: errors.New("no sensor")}, false},
+		"no target": {untargeted, fakeSafeCheck{}, false},
+	} {
+		svc.safeCheck = tc.check
+		if got := svc.SendsTraffic(t.Context(), tc.sim); got != tc.sends {
+			t.Errorf("%s: says it sends = %v, want %v", name, got, tc.sends)
+		}
+		run := simulation.NewSimulationRun(tc.sim.TenantID(), tc.sim.ID())
+		run.Start()
+		if sent, err := svc.tryDispatchLive(t.Context(), tc.sim.TenantID(), tc.sim, run); err != nil || sent != tc.sends {
+			t.Errorf("%s: the run sent = %v (%v), want %v", name, sent, err, tc.sends)
+		}
 	}
 
+	svc.safeCheck = fakeSafeCheck{}
 	runs.createErr = errors.New("database away")
 	run := simulation.NewSimulationRun(sim.TenantID(), sim.ID())
 	run.Start()
