@@ -3050,7 +3050,7 @@ existing members, invitations and defaults do not change.
   `PATCH /findings/{id}/status` for two moves of the caller's own finding,
   `confirmed` → `in_progress` and `in_progress` → `fix_applied` (with a note).
   The transition engine refuses every other target.
-- An assignee must already be able to open the finding, so a fix lead cannot
+- An assignee must already be able to open the finding, so a remediation lead cannot
   widen what anyone sees.
 
 `TestFixerRoles_AreBounded` pins both permission lists.
