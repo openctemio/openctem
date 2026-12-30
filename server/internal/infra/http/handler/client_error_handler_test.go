@@ -80,11 +80,11 @@ func TestClientErrorReportRefusesAMalformedOrOversizedBody(t *testing.T) {
 // their fixed shapes: a concrete address, an id, a query, an e-mail or an
 // unknown class never does.
 func TestClientErrorReportLogsOnlyFixedShapes(t *testing.T) {
-	rec, logs := postClientError(t, `{"kind":"unhandled","error_class":"TypeError","route":"/findings/[id]","web_version":"v0.33.0-dev+0a1b2c3d","origin":"app"}`)
+	rec, logs := postClientError(t, `{"kind":"unhandled","error_class":"TypeError","route":"/findings/[id]","web_version":"v0.33.0-dev+0a1b2c3d","origin":"app","place":"0a-b_c~1.f2.js:12:345"}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	for _, want := range []string{`"error_class":"TypeError"`, `"route":"/findings/[id]"`, `"web_version":"v0.33.0-dev+0a1b2c3d"`, `"origin":"app"`} {
+	for _, want := range []string{`"error_class":"TypeError"`, `"route":"/findings/[id]"`, `"web_version":"v0.33.0-dev+0a1b2c3d"`, `"origin":"app"`, `"place":"0a-b_c~1.f2.js:12:345"`} {
 		if !strings.Contains(logs, want) {
 			t.Fatalf("log lacks %s: %s", want, logs)
 		}
@@ -102,6 +102,15 @@ func TestClientErrorReportLogsOnlyFixedShapes(t *testing.T) {
 		"version":      {`{"kind":"unhandled","web_version":"alice@example.com"}`, "alice", `"web_version":"unknown"`},
 		"origin":       {`{"kind":"unhandled","origin":"alice@example.com"}`, "alice", `"origin":"other"`},
 		"no origin":    {`{"kind":"unhandled"}`, "", `"origin":"none"`},
+		"no place":     {`{"kind":"unhandled"}`, "", `"place":"none"`},
+		"outside":      {`{"kind":"unhandled","place":"outside"}`, "", `"place":"outside"`},
+		"place words":  {`{"kind":"unhandled","place":"alice@example.com"}`, "alice", `"place":"unknown"`},
+		"place url":    {`{"kind":"unhandled","place":"https://app.example.com/a.js:1:2"}`, "app.example.com", `"place":"unknown"`},
+		"place path":   {`{"kind":"unhandled","place":"payroll/a.js:1:2"}`, "payroll", `"place":"unknown"`},
+		"place query":  {`{"kind":"unhandled","place":"a.js?q=alice:1:2"}`, "alice", `"place":"unknown"`},
+		"place long":   {`{"kind":"unhandled","place":"` + strings.Repeat("a", 81) + `.js:1:2"}`, strings.Repeat("a", 20), `"place":"unknown"`},
+		"place digits": {`{"kind":"unhandled","place":"a.js:12345678:2"}`, "12345678", `"place":"unknown"`},
+		"place line":   {`{"kind":"unhandled","place":"a.js:1:2\nforged"}`, "forged", `"place":"unknown"`},
 		"control char": {`{"kind":"unhandled","route":"/findings\n/[id]"}`, "", `"route":"unknown"`},
 	} {
 		t.Run(name, func(t *testing.T) {
