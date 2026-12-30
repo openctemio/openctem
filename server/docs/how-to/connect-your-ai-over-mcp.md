@@ -4,7 +4,8 @@ Open **Settings, Outside AI apps (MCP)**, tab **Connect**, and answer one questi
 only the steps of that answer, with the address of your installation filled in. This page holds the same steps.
 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
-it and never sees more than that person's teams allow, unless the person allows all organization data.
+it and reads what that person may read in the console, never more. This is checked at every call: when the person's role
+changes, so does the connection.
 
 That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, the
 sign-in page offers no **Allow** and names whom to ask. An application connected before gets no answers
@@ -84,10 +85,12 @@ These steps follow what the server does. They have not been tried with a particu
    `http` on any other host is refused: others on the network could read the sign-in code. Registered addresses cannot be
    changed; register again instead. The dialog then shows the client id (`octc_...`). It is not a secret.
 2. **Fill in its settings:** the address, the client id, a return address, transport "streamable HTTP".
-3. **Choose the data it sees.** The step shows the number of assets of your teams and those you own. At 0, join a team that has
-   assets. This is also true for owners and administrators.
-   A person whose role has access to all organization data can instead tick **Allow access to all organization data** when
-   signing in. Such a connection lasts at most 7 days and ends after 24 hours without use.
+3. **Know what it reads.** The connection reads what you may read in the console. There is nothing to choose. If that is
+   everything in the organization, **Allow** asks you to confirm it is you first. At 0 assets, join a team that has assets.
+   A connection made before this rule keeps reading only the data given to you directly. To change that, open
+   **Settings, You, AI apps** and press **Read everything I may read** (it asks you to confirm it is you). Only you can do
+   this for your connections. An owner or administrator who wants to stop an application ends its connection or changes
+   the organization's AI policy.
 4. **Sign in.** Start the AI agent and open the link it prints. If your browser is on another machine, bring the sign-in back:
 
    | Way | How |
@@ -95,7 +98,7 @@ These steps follow what the server does. They have not been tried with a particu
    | Over SSH | On the machine with the browser: `ssh -N -L 33418:127.0.0.1:33418 you@your-server`, with the port of the return address, then open the link |
    | Paste the address | After **Allow** the page does not load. Copy its whole address into the AI agent within 1 minute. Never send it to anyone |
    | An https address | Register the AI agent with its https address |
-   | Enter a code | The AI agent prints 8 letters, good for 10 minutes. Your organization may have turned this off, and it cannot allow all organization data |
+   | Enter a code | The AI agent prints 8 letters, good for 10 minutes. Your organization may have turned this off |
 5. **Check** with **Test connection**.
 
 ## In a job without a person
@@ -127,7 +130,7 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 | `invalid_grant` | The sign-in code works for 1 minute, once. Sign in again |
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
-| It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
+| It connects but sees 0 assets | The person may read no asset in the console, or the connection is older and reads only their own data: see step 3 |
 | Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [How much it may do](#how-much-it-may-do) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

@@ -7,6 +7,7 @@ import (
 
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	"github.com/openctemio/openctem/server/internal/config"
@@ -121,14 +122,18 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 		// Codes and tokens are stored as HMAC-SHA256 with the application
 		// key; tokens hashed under a previous key keep working during a
 		// rotation.
-		Pepper:       cfg.Encryption.Key,
-		OldPeppers:   cfg.Encryption.PreviousKeys,
-		Fetcher:      mcpoauthapp.NewHTTPMetadataFetcher(),
-		Members:      apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
-		Permissions:  apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
-		AIAccess:     svc.AIAccess,
-		FullData:     fullData,
-		Reach:        reach,
+		Pepper:      cfg.Encryption.Key,
+		OldPeppers:  cfg.Encryption.PreviousKeys,
+		Fetcher:     mcpoauthapp.NewHTTPMetadataFetcher(),
+		Members:     apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
+		Permissions: apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
+		AIAccess:    svc.AIAccess,
+		FullData:    fullData,
+		Reach:       reach,
+		Roles: mcpoauthapp.TeamRoles{
+			Admin: datascope.MembershipAdminLookup(repos.Tenant),
+			Owner: datascope.MembershipOwnerLookup(repos.Tenant),
+		},
 		Audit:        audit,
 		Logger:       log,
 		Policies:     policies,
