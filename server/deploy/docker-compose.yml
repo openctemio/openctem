@@ -238,6 +238,34 @@ services:
     logging: *default-logging
 
   # ---------------------------------------------------------------------------
+  # Refuses a database a newer release migrated (a downgrade), before anything
+  # touches it: db-roles re-grants rights with this release's rules on every
+  # table and function, which would undo what a newer release restricted, and
+  # migrate's own refusal comes after it. It reads the applied migrations and
+  # changes nothing; it runs this release's migrations image, as the superuser
+  # because on a fresh database the migrator does not exist yet.
+  db-check:
+    image: ${MIGRATIONS_IMAGE:-ghcr.io/openctemio/migrations}:${API_VERSION:-${OPENCTEM_VERSION:?OPENCTEM_VERSION is not set (run ./setup.sh, or set it in .env)}}
+    command:
+      - "-path=/migrations"
+      - "-database"
+      - "postgres://${DB_SUPERUSER:-${DB_USER:-openctem}}@${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-openctem}?sslmode=${DB_SSLMODE:-require}"
+      - "check"
+    environment:
+      PGPASSWORD: ${DB_SUPERUSER_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD is required}}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - openctem
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
   # Least-privilege roles (D-6, docs/deployment/database-roles.md). When
   # DB_MIGRATE_USER is set, this one-shot job connects as the Postgres
   # superuser and (re)applies postgres/least-privilege-roles.sql: the migrator
@@ -290,6 +318,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-check:
+        condition: service_completed_successfully
     networks:
       - openctem
     restart: "no"
