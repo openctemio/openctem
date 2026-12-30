@@ -455,6 +455,9 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'sso.owner_setup_changed': 'Owners setting up sign-in changed',
+  'sso.connection_turned_off': 'Sign-in connection turned off by the platform',
+  'sso.locked': 'Sign-in connections locked by the platform',
+  'sso.unlocked': 'Sign-in connections unlocked by the platform',
   'integration.disconnected': 'Integration disconnected, history kept',
 }
 
