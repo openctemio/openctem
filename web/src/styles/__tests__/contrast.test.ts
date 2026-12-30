@@ -207,8 +207,9 @@ describe('brand tokens', () => {
           4.5
         )
         for (const bg of SURFACES) pair(`--prio-${n}`, bg, 3)
-        // P2 and P3 boxes are tints: their edge must separate them from the card.
-        if (n >= 2) pair(`--prio-${n}-border`, '--card', 3)
+        // P1 is an outlined box: its edge must separate it from the card. P2 and
+        // P3 use the plain border, which is quiet on purpose; the text carries.
+        if (n === 1) pair(`--prio-${n}-border`, '--card', 3)
       }
     })
 
@@ -222,6 +223,8 @@ describe('brand tokens', () => {
         ]) {
           const v = t[name]
           if (v === 'transparent') continue
+          // P2 and P3 take the plain divider colour, which belongs to the neutral ramp.
+          if (name.endsWith('-border') && n >= 2) continue
           const [, chroma, hue] = oklch(hex(t, name)) as number[]
           // Not in the accent band (teal).
           expect(chroma >= 0.04 && hue >= ACCENT_BAND[0] && hue <= ACCENT_BAND[1], name).toBe(false)
@@ -376,10 +379,29 @@ describe('brand tokens', () => {
       })
     }
 
-    it(`${mode}: the priority box uses the chart steps (badge and chart agree)`, () => {
-      expect(hex(t, '--prio-0-bg')).toBe(hex(t, '--prio-0'))
-      for (const n of PRIO) expect(hex(t, `--prio-${n}-border`)).toBe(hex(t, `--prio-${n}`))
+    it(`${mode}: the priority box: P0 a pale fill, P1 a violet edge, P2 and P3 the plain border`, () => {
+      const P0 = mode === 'light' ? ['#e4dafd', '#3e0d78'] : ['#43307d', '#efe9ff']
+      expect([hex(t, '--prio-0-bg'), hex(t, '--prio-0-fg')]).toEqual(P0)
+      expect(t['--prio-0-border']).toBe('transparent')
+      for (const n of [1, 2, 3]) expect(t[`--prio-${n}-bg`]).toBe('transparent')
+      expect(hex(t, '--prio-1-fg')).toBe(mode === 'light' ? '#4c1d95' : '#ddd6fe')
+      expect(hex(t, '--prio-1-border')).toBe(hex(t, '--viz-prio-2'))
+      expect(hex(t, '--prio-2-fg')).toBe(mode === 'light' ? '#5b21b6' : '#c4b5fd')
+      for (const n of [2, 3]) expect(t[`--prio-${n}-border`]).toBe('var(--border)')
       pair('--viz-prio-none', '--card', 3)
+    })
+
+    it(`${mode}: the chart steps of priority are unchanged`, () => {
+      const steps =
+        mode === 'light'
+          ? ['#3e0d78', '#5e0dbd', '#7945df', '#878e9a']
+          : ['#ded3fe', '#baa5ff', '#9a79f6', '#687284']
+      expect(PRIO.map((n) => hex(t, `--viz-prio-${n}`))).toEqual(steps)
+    })
+
+    it(`${mode}: a chip with no box reads at AA on the card`, () => {
+      for (const fg of ['--muted-foreground', '--warning']) pair(fg, '--card', 4.5)
+      expect(hex(t, '--st-triage-fg')).toBe(hex(t, '--muted-foreground'))
     })
 
     it(`${mode}: health ok, warn and down stay apart for colour blindness`, () => {

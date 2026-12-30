@@ -128,7 +128,7 @@ describe('StatusLozenge and FindingStatusBadge', () => {
     const el = label.closest('[data-slot="status-lozenge"]') as HTMLElement
     expect(el.getAttribute('data-tone')).toBe(tone)
     expect(el.className).toContain(`text-st-${tone}-fg`)
-    expect(el.className).toContain('rounded-md')
+    expect(el.className).toContain('rounded-sm')
   })
 
   it('shows every finding status as a sentence-case label with an icon and no animation', () => {
@@ -236,11 +236,11 @@ describe('label components source', () => {
 })
 
 describe('SLA state classes', () => {
-  it('give each state its own state-token pill and read unknown as n/a', () => {
-    expect(SLA_STATE_CLASS.on_track).toContain('success')
+  it('fill only the late states and read unknown as n/a', () => {
+    expect(SLA_STATE_CLASS.on_track).toContain('text-muted-foreground')
     expect(SLA_STATE_CLASS.warning).toContain('warning')
-    expect(SLA_STATE_CLASS.overdue).toContain('destructive')
-    expect(SLA_STATE_CLASS.exceeded).toContain('destructive')
+    expect(SLA_STATE_CLASS.overdue).toContain('bg-tone-danger-bg')
+    expect(SLA_STATE_CLASS.exceeded).toContain('bg-tone-danger-bg')
     expect(slaStateClass('nonsense')).toBe(SLA_STATE_CLASS.not_applicable)
     expect(slaStateClass(undefined)).toBe(SLA_STATE_CLASS.not_applicable)
     expect(slaStateClass('OVERDUE')).toBe(SLA_STATE_CLASS.overdue)

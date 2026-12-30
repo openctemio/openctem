@@ -136,7 +136,8 @@ describe('KevBadge and EpssChip presets', () => {
     expect(el.getAttribute('aria-label')).toBe('KEV, ransomware, past due')
     expect(el.getAttribute('data-segmented')).toBe('true')
     const q = el.querySelector('[data-slot="signal-chip-qualifier"]') as HTMLElement
-    expect(q.className).toContain('border-l')
+    // Segments are set apart by space, not by a dividing line.
+    expect(q.className).not.toContain('border')
     expect(screen.getByText('Past due')).toBeTruthy()
     expect(screen.getByText('Ransomware')).toBeTruthy()
     expect(el.textContent).not.toMatch(/[·•∙│|]/)

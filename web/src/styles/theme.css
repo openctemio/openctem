@@ -94,24 +94,24 @@
   --prio-1: var(--viz-prio-1);
   --prio-2: var(--viz-prio-2);
   --prio-3: var(--viz-prio-3);
-  --prio-0-bg: var(--prio-0);
-  --prio-0-fg: #ffffff;
-  --prio-0-border: var(--prio-0);
-  --prio-1-bg: #ede9fe;
+  --prio-0-bg: #e4dafd;
+  --prio-0-fg: #3e0d78;
+  --prio-0-border: transparent;
+  --prio-1-bg: transparent;
   --prio-1-fg: #4c1d95;
-  --prio-1-border: var(--prio-1);
+  --prio-1-border: var(--viz-prio-2);
   --prio-2-bg: transparent;
   --prio-2-fg: #5b21b6;
-  --prio-2-border: var(--prio-2);
+  --prio-2-border: var(--border);
   --prio-3-bg: transparent;
   --prio-3-fg: #525252;
-  --prio-3-border: var(--prio-3);
+  --prio-3-border: var(--border);
 
   /* Workflow status by category (a lozenge tint, not one colour per status):
      triage (untouched, dashed edge), open, progress, resolved, accepted, closed
      (not fixed). -fg on -bg and on the card >= 4.5:1. A transparent -bg sits on the card. */
   --st-triage-bg: transparent;
-  --st-triage-fg: #0a1628;
+  --st-triage-fg: var(--muted-foreground);
   --st-triage-border: #7d8799;
   --st-open-bg: #eef0f3;
   --st-open-fg: #0a1628;
@@ -427,21 +427,21 @@
   --prio-1: var(--viz-prio-1);
   --prio-2: var(--viz-prio-2);
   --prio-3: var(--viz-prio-3);
-  --prio-0-bg: var(--prio-0);
-  --prio-0-fg: #0a1628;
-  --prio-0-border: var(--prio-0);
-  --prio-1-bg: #2a2150;
+  --prio-0-bg: #43307d;
+  --prio-0-fg: #efe9ff;
+  --prio-0-border: transparent;
+  --prio-1-bg: transparent;
   --prio-1-fg: #ddd6fe;
-  --prio-1-border: var(--prio-1);
+  --prio-1-border: var(--viz-prio-2);
   --prio-2-bg: transparent;
   --prio-2-fg: #c4b5fd;
-  --prio-2-border: var(--prio-2);
+  --prio-2-border: var(--border);
   --prio-3-bg: transparent;
   --prio-3-fg: #a9b4c4;
-  --prio-3-border: var(--prio-3);
+  --prio-3-border: var(--border);
 
   --st-triage-bg: transparent;
-  --st-triage-fg: #fafaf9;
+  --st-triage-fg: var(--muted-foreground);
   --st-triage-border: #63728a;
   --st-open-bg: #1e2c45;
   --st-open-fg: #fafaf9;

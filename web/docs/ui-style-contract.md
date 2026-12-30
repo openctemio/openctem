@@ -295,8 +295,8 @@ kind.
 
 | Role                      | Token             | px  |
 | ------------------------- | ----------------- | --- |
-| Small (chips inside text) | `--radius-sm`     | 4   |
-| Controls, chips           | `--radius-md`     | 6   |
+| Chips (rows, inside text) | `--radius-sm`     | 4   |
+| Controls                  | `--radius-md`     | 6   |
 | Cards, menus              | `--radius-lg`     | 8   |
 | Dialogs (open: 10 or 8)   | `--dialog-radius` | 8   |
 
@@ -321,6 +321,31 @@ border.
 - No tint of the border colour as a background (`bg-input/30`).
 
 `components/ui/__tests__/calm-controls.test.tsx` checks all of it.
+
+### Row chips
+
+Chips side by side keep 8px between them: a chip with no frame is told apart by
+the space.
+
+The chips of a list row are 20 px high (`h-5`) with radius 4, 12 px text. A chip
+has a fill or an edge, never both.
+
+| Value                  | Look                                                        |
+| ---------------------- | ----------------------------------------------------------- |
+| Priority P0            | pale violet fill                                            |
+| Priority P1            | violet edge                                                 |
+| Priority P2, P3        | plain border                                                |
+| Status                 | tint without an edge; "New" is secondary text, dashed circle |
+| KEV and other signals  | icon and text, no frame                                     |
+| Overdue                | pale red fill (`--tone-danger-*`)                           |
+| Due soon               | warning-colour text                                         |
+| Due later              | secondary text                                              |
+| Unknown or quiet value | edge (dashed when unknown), no fill                         |
+
+A row carries at most two coloured fills that call for action: priority P0 and
+overdue. Severity keeps its shapes. "Whose turn" is secondary text until a
+person is named. `components/ui/__tests__/calm-row-chips.test.tsx` and
+`styles/__tests__/contrast.test.ts` check it.
 
 ### The list surface
 
