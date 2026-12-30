@@ -255,11 +255,13 @@ function methodHint(m: SSOMethod, t: Translate): string {
 /** OIDC: register the app at the provider, then enter its details (one panel per provider). */
 function OidcStep({
   tenantId,
+  organization,
   canManage,
   ownerCount,
   onChanged,
 }: {
   tenantId: string
+  organization: string
   canManage: boolean
   ownerCount: number
   onChanged: () => void

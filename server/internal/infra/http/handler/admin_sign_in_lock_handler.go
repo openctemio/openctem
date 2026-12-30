@@ -124,6 +124,8 @@ func (h *AdminSignInLockHandler) writeError(w http.ResponseWriter, err error, wh
 	switch {
 	case errors.Is(err, identityprovider.ErrNotFound):
 		apierror.NotFound("sign-in connection").WriteJSON(w)
+	case errors.Is(err, shared.ErrNotFound):
+		apierror.NotFound("organization").WriteJSON(w)
 	case errors.Is(err, consolesetting.ErrReasonRequired):
 		apierror.BadRequest("A reason of 1 to 500 characters is required").WriteJSON(w)
 	case errors.Is(err, signinlock.ErrNotLocked):
@@ -258,6 +260,7 @@ func (h *AdminSignInLockHandler) LockSetup(w http.ResponseWriter, r *http.Reques
 // @Param        request   body  SignInUnlockRequest  true  "Reason, and the lock it saw"
 // @Success      200  {object}  SignInLockResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error "Not locked, or locked again meanwhile"
 // @Security     BearerAuth
 // @Router       /admin/tenants/{tenantId}/sso/unlock [post]

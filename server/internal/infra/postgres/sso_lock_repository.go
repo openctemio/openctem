@@ -171,12 +171,12 @@ func (r *SSOLockRepository) TurnOff(ctx context.Context, in ssolock.TurnOff) (ss
 
 // holdOrganization takes the same first lock as every other write of a connection
 // (keepLastConnection), so none of them passes the lock check while tx is under
-// way. identityprovider.ErrNotFound when there is no such organization.
+// way. shared.ErrNotFound when there is no such organization.
 func holdOrganization(ctx context.Context, tx *sql.Tx, tenantID shared.ID) error {
 	var id string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM tenants WHERE id = $1 FOR NO KEY UPDATE`, tenantID.String()).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return identityprovider.ErrNotFound
+		return fmt.Errorf("organization: %w", shared.ErrNotFound)
 	}
 	if err != nil {
 		return fmt.Errorf("hold organization for its sign-in lock: %w", err)
