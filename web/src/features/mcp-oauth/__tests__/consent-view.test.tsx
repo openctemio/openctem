@@ -513,17 +513,35 @@ describe('ConsentView', () => {
   })
 
   it.each([
-    ['en', 'Comment, report fixes, send requests', 'It can also take back your own requests.'],
+    [
+      'en',
+      'mcp:work',
+      'Comment, report fixes, send requests',
+      'It can also take back your own requests.',
+    ],
+    [
+      'en',
+      'mcp:findings.work',
+      'Work on findings for you',
+      'Confirm, assign, tag, create fix tasks, ask for a re-check. It asks you each time unless you allow otherwise.',
+    ],
     [
       'vi',
+      'mcp:findings.work',
+      'Xử lý phát hiện thay bạn',
+      'Xác nhận, giao, gắn nhãn, tạo tác vụ, xin kiểm tra lại. Ứng dụng hỏi bạn mỗi lần, trừ khi bạn cho phép khác.',
+    ],
+    [
+      'vi',
+      'mcp:work',
       'Bình luận, báo đã sửa, gửi yêu cầu',
       'Ứng dụng cũng rút lại được yêu cầu của chính bạn.',
     ],
   ] as const)(
-    'names every act of the scope that works for the person (%s)',
-    async (locale, title, line) => {
+    'names every act of a scope that works for the person (%s, %s)',
+    async (locale, scope, title, line) => {
       const work = {
-        scope: 'mcp:work',
+        scope,
         title: 'from the server',
         write: true,
         granted: true,
@@ -542,7 +560,8 @@ describe('ConsentView', () => {
       )
       const act = (await screen.findByText(new RegExp(title))).closest('li')
       expect(act).toHaveTextContent(title)
-      expect(act).toHaveTextContent(line)
+      // Its lines stand below each other, without a space in the text.
+      expect(act?.textContent?.replace(/\s/g, '')).toContain(line.replace(/\s/g, ''))
     }
   )
 
@@ -555,6 +574,7 @@ describe('ConsentView', () => {
     ['mcp:work', true, /^You confirm each change in OpenCTEM, except/],
     ['mcp:write', true, /^You confirm each change in OpenCTEM, except/],
     ['mcp:work', false, /^Each change still asks you/],
+    ['mcp:findings.work', true, /^Each change still asks you/],
   ])('says whether changes ask first: %s, granted %s', async (scope, granted, says) => {
     const scopes = ['mcp:findings.comment', scope].map((s, i) => ({
       scope: s,

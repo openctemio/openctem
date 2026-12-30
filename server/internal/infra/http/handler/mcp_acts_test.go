@@ -55,6 +55,23 @@ func TestScopesToAskFor(t *testing.T) {
 	if got := scopesToAskFor(nil, "findings:request", false); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsPropose {
 		t.Errorf("filing a request: %v", got)
 	}
+	// Work on findings has a scope that deletes and scans nothing. It is the one
+	// to ask for, unless the organization offers only the wide one.
+	for _, c := range []struct {
+		offered []string
+		want    mcpoauth.Scope
+	}{
+		{nil, "mcp:findings.work"},
+		{[]string{"mcp:findings.work", string(wide)}, "mcp:findings.work"},
+		{[]string{string(wide), string(work)}, wide},
+	} {
+		if got := scopesToAskFor(c.offered, "findings:status", true); len(got) != 1 || got[0] != c.want {
+			t.Errorf("work on findings with %v offered: %v, want %s", c.offered, got, c.want)
+		}
+	}
+	if got := scopesToAskFor(nil, "findings:delete", true); len(got) != 1 || got[0] != wide {
+		t.Errorf("deleting: %v", got)
+	}
 	if got := scopesToAskFor(nil, "findings:read", false); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsRead {
 		t.Errorf("reading: %v", got)
 	}
