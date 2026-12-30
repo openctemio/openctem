@@ -306,7 +306,7 @@ func TestAdminSSOChange_RequiresOwnerApproval_DB(t *testing.T) {
 		_, body = putSAML(org, testCertPEM(t, "second"))
 		id, _ := body["id"].(string)
 		var connection string
-		if err := raw.QueryRow(`SELECT id FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&connection); err != nil {
+		if err := raw.QueryRowContext(ctx, `SELECT id FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&connection); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := postgres.NewSSOLockRepository(pg).TurnOff(ctx, ssolock.TurnOff{TenantID: org, ConnectionID: connection,
@@ -334,7 +334,7 @@ func TestAdminSSOChange_RequiresOwnerApproval_DB(t *testing.T) {
 		if c, b := decide("approve", org, owner, body["id"].(string)); c != http.StatusOK {
 			t.Fatalf("approve: %d (%v)", c, b)
 		}
-		if _, err := raw.Exec(`UPDATE saml_providers SET enabled = false WHERE tenant_id = $1`, org.String()); err != nil {
+		if _, err := raw.ExecContext(ctx, `UPDATE saml_providers SET enabled = false WHERE tenant_id = $1`, org.String()); err != nil {
 			t.Fatal(err)
 		}
 		cert := testCertPEM(t, "renewed")
@@ -354,7 +354,7 @@ func TestAdminSSOChange_RequiresOwnerApproval_DB(t *testing.T) {
 			t.Fatalf("approve: %d (%v)", c, b)
 		}
 		var on bool
-		if err := raw.QueryRow(`SELECT enabled FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&on); err != nil || on || liveCert(org) != cert {
+		if err := raw.QueryRowContext(ctx, `SELECT enabled FROM saml_providers WHERE tenant_id = $1`, org.String()).Scan(&on); err != nil || on || liveCert(org) != cert {
 			t.Errorf("on %v, %v; the new certificate must be saved and the connection stay off", on, err)
 		}
 	})

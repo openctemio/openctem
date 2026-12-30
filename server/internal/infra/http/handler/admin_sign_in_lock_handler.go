@@ -162,7 +162,7 @@ func (h *AdminSignInLockHandler) PreviewTurnOff(w http.ResponseWriter, r *http.R
 	}
 	q := r.URL.Query()
 	res, err := h.svc.Preview(r.Context(), signinlock.Request{TenantID: tenantID, ConnectionID: r.PathValue("connection_id"),
-		Lock: q.Get("locked") != "false", StopRequiring: q.Get("stop_requiring") == "true"})
+		Lock: q.Get("locked") != queryParamFalse, StopRequiring: q.Get("stop_requiring") == queryParamTrue})
 	if err != nil {
 		h.writeError(w, err, "preview turning a sign-in connection off")
 		return

@@ -119,7 +119,7 @@ func TestSCIMLockGate(t *testing.T) {
 	locked, open := shared.NewID(), shared.NewID()
 	locks := scimLocks{locked: map[shared.ID]bool{locked: true}}
 	ask := func(locks SCIMLocks, tenant *shared.ID, method string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/scim/v2/Users/"+shared.NewID().String(), nil)
+		r := httptest.NewRequestWithContext(context.Background(), method, "/scim/v2/Users/"+shared.NewID().String(), nil)
 		if tenant != nil {
 			r = r.WithContext(context.WithValue(r.Context(), scimTenantCtxKey, *tenant))
 		}

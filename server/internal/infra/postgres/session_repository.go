@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,9 +12,13 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-const sessionColumns = `id, user_id, access_token_hash, ip_address, user_agent,
-	device_fingerprint, expires_at, last_activity_at, status, auth_method,
+const (
+	sessionColumnsToStatus = `id, user_id, access_token_hash, ip_address, user_agent,
+	device_fingerprint, expires_at, last_activity_at, `
+	sessionColumnsFromMethod = `, auth_method,
 	idp_issuer, idp_sid, idp_sub, idp_tenant_id, created_at, updated_at, mfa_evidence, own_factor_at, idp_connection_id`
+	sessionColumns = sessionColumnsToStatus + `status` + sessionColumnsFromMethod
+)
 
 // SessionRepository implements session.Repository using PostgreSQL.
 type SessionRepository struct {
@@ -92,8 +95,8 @@ func insertSession(ctx context.Context, exec executor, s *session.Session) error
 // an organization's sign-on is over while the organization is locked, unless it
 // names a connection that is on. Turning a connection off ends its sessions itself;
 // this stops one that an API instance of an older version opened or revived.
-var sessionCheckedColumns = strings.Replace(sessionColumns, "status,",
-	"CASE WHEN status = 'active' AND "+outlivedConnectionSQL+" THEN 'revoked' ELSE status END,", 1)
+const sessionCheckedColumns = sessionColumnsToStatus +
+	`CASE WHEN status = 'active' AND ` + outlivedConnectionSQL + ` THEN 'revoked' ELSE status END` + sessionColumnsFromMethod
 
 // GetByID retrieves a session by its ID. Every renewal of access reads it here.
 //
