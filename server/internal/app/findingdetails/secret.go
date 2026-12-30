@@ -157,24 +157,9 @@ func (b *builder) secretText(name, stored, file string, hidden func(string) bool
 }
 
 var (
-	keyLine    = regexp.MustCompile(`^\s*-----(?:BEGIN|END) (?:(?:RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY(?: BLOCK)?-----\s*$`)
-	hiddenKey  = regexp.MustCompile(`^\s*\[hidden, ([0-9]{1,6}) lines\]\s*$`)
-	maskRE     = regexp.MustCompile(`[*•]{3,}`)
-	besideMask = regexp.MustCompile("([^\\s=:\"'`@,;()<>\\[\\]{}|&*•]*)([*•]{3,})([^\\s\"'`@,;()<>\\[\\]{}|&]*)")
-	publicMark = regexp.MustCompile(`^(?:AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|xapp-|[srp]k_(?:live|test)_|AIza|ya29\.)$`)
+	keyLine   = regexp.MustCompile(`^\s*-----(?:BEGIN|END) (?:(?:RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY(?: BLOCK)?-----\s*$`)
+	hiddenKey = regexp.MustCompile(`^\s*\[hidden, ([0-9]{1,6}) lines\]\s*$`)
 )
-
-// onlyMasks takes the characters away that a producer left beside its mask,
-// the first four or the last ones of the value. A public beginning such as
-// "ghp_" stays. Every mask gets the same length.
-func onlyMasks(s string) string {
-	return besideMask.ReplaceAllStringFunc(s, func(m string) string {
-		if g := besideMask.FindStringSubmatch(m); publicMark.MatchString(g[1]) {
-			return g[1] + codesecret.Hidden
-		}
-		return codesecret.Hidden
-	})
-}
 
 // cleanAroundKeys is clean for code that shows the first and last line of a
 // private key: clean takes those for the key itself.
@@ -312,12 +297,32 @@ func secretPath(f *vulnerability.Finding) string {
 // Title is a title of f as an application is sent it, before the rules for
 // every text of an answer. whole: see Address.
 func Title(f *vulnerability.Finding, title string, whole bool) string {
-	title = InText(title, whole)
 	if leakedSecret(f) {
-		seen, _ := safetext.CleanForModel(title)
+		seen, _ := safetext.CleanForModel(InText(title, false))
 		return hideParts(seen, titleSeps)
 	}
-	return title
+	return InText(title, whole)
+}
+
+// SecretTitle is Title for a text that is, or can be, about a leaked secret:
+// the name of a task, or the title of a finding whose kind is not known.
+func SecretTitle(title string) string {
+	seen, _ := safetext.CleanForModel(InText(title, false))
+	return hideParts(rotateHash.ReplaceAllString(seen, "$1"), titleSeps)
+}
+
+// rotateHash is the beginning of the keyed hash the platform puts at the end of
+// the title of a group of one secret (remediation.secretTitle).
+var rotateHash = regexp.MustCompile(`(?i)(\brotate the leaked (?:.* )?secret) [0-9a-f]{1,64}\b`)
+
+// SecretTarget is the address a leaked secret was found at.
+func SecretTarget(f *vulnerability.Finding, address string) (shown string, incomplete, ok bool) {
+	if !leakedSecret(f) {
+		return "", false, false
+	}
+	shown, incomplete = Address(address, false)
+	hidden := hideParts(shown, "/?&;")
+	return hidden, incomplete || hidden != shown, true
 }
 
 const (

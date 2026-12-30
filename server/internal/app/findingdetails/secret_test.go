@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -212,6 +213,60 @@ func TestSecret_NothingBesideTheMask(t *testing.T) {
 	}
 }
 
+// besideTheMask is two characters of kept, one of them a letter or a number,
+// that are in text, or "". Signs alone cannot be told from the code around.
+func besideTheMask(text, kept string) string {
+	for i := 0; i+2 <= len(kept); i++ {
+		if two := kept[i : i+2]; strings.ContainsFunc(two, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) && strings.Contains(text, two) {
+			return two
+		}
+	}
+	return ""
+}
+
+// A value can hold any sign, and a producer can keep the first or the last
+// characters. All of them go, back to what opens the value.
+func TestSecret_NothingBesideTheMask_Signs(t *testing.T) {
+	const mask = "********"
+	shapes := map[string]string{ // %s: the masked value, and what is left of the line
+		"SHOP_KEY=%s":                "SHOP_KEY=" + mask,
+		"shop.key: %s":               "shop.key: " + mask,
+		`"key": "%s",`:               `"key": "` + mask + `",`,
+		`{"mode":"live","key":"%s"}`: `{"mode":"live","key":"` + mask + `"}`,
+		"$cfg['key'] = '%s';":        "$cfg['key'] = '" + mask + "';",
+		"X-Shop: Bearer %s":          "X-Shop: Bearer " + mask,
+		"MODE=live SHOP_KEY=%s":      "MODE=live SHOP_KEY=" + mask,
+		"%s":                         mask,
+	}
+	for _, sign := range "@,;()[]{}<>|&:=\"'`#%$!?/\\~^+-_. " {
+		for shape := range shapes {
+			for kept, value := range map[string]string{
+				"Q" + string(sign) + "7z": "Q" + string(sign) + "7z" + mask,
+				string(sign) + "Q7z":      string(sign) + "Q7z" + mask,
+				"7z" + string(sign) + "Q": mask + "7z" + string(sign) + "Q",
+				"Q7z" + string(sign):      "Q7z" + string(sign) + mask,
+			} {
+				in := strings.Replace(shape, "%s", value, 1)
+				s, text, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{})
+				shown, _ := s["match"].(string)
+				if two := besideTheMask(shown, kept); two != "" {
+					t.Errorf("%q: %q is left: %q", in, two, shown)
+				}
+				if two := besideTheMask(strings.TrimPrefix(fmt.Sprint(s["lines"]), "a\nb\n"), kept); two != "" {
+					t.Errorf("%q: %q is left in the lines: %s", in, two, text)
+				}
+			}
+		}
+	}
+	// A producer that hides everything loses nothing of the line.
+	for shape, want := range shapes {
+		in := strings.Replace(shape, "%s", mask, 1)
+		if s, _, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{}); s["match"] != want {
+			t.Errorf("%q became %q, want %q", in, s["match"], want)
+		}
+	}
+}
+
 // A finding of a scan older than the lines: still enough to go on, and what to do.
 func TestSecret_OlderScan(t *testing.T) {
 	const hint = "a new scan may bring the lines"
@@ -342,6 +397,43 @@ func FuzzSecret_NoPartOfTheValueLeaves(f *testing.F) {
 		fd.SetLocation("config/app.env", line, line, 0, 0)
 		if _, out, _ := told(t, fd, said{}); holdsPart(out, leakedValue) != "" {
 			t.Errorf("%q: %s", shape, out)
+		}
+	})
+}
+
+// keptShapes are the lines a value stands in: %n is a name, %s the value. A
+// value glued to another word is not one of them, nothing says where it begins.
+var keptShapes = []string{"%n=%s", "%n: %s", "%n = '%s';", `"%n": "%s",`, `{"a":"b","%n":"%s"}`, "export %n=%s", "%n: Bearer %s", `%n := "%s"`, "%s",
+	"f('u', '%s')", "- %s", "%n=%s # old one", `{"%n":"%s","z":"y"}`, "x=1 %n=%s", "https://%n:%s@host.example.com/x"}
+
+// A producer that keeps four characters of the value before or after its mask:
+// not two of them are left.
+func FuzzSecret_KeptCharactersGo(f *testing.F) {
+	for _, value := range []string{"P@ss", "a;b1", "x,y2", "(Z9)", "q\"7k", "r:4=", "&u8|", "w'3`", "/m5\\", "[n6]", `",0Q`, "7=:Q"} {
+		for shape := range keptShapes {
+			f.Add(value, "SHOP_KEY", shape, true)
+			f.Add(value, "k", shape, false)
+		}
+	}
+	f.Fuzz(func(t *testing.T, kept, name string, shape int, before bool) {
+		if len(kept) != 4 || strings.ContainsFunc(kept, func(r rune) bool { return r <= ' ' || r > '~' || r == '*' }) ||
+			name == "" || len(name) > 40 || strings.ContainsFunc(name, func(r rune) bool { return r != '_' && r != '.' && (r < 'A' || r > 'z' || r > 'Z' && r < 'a') }) {
+			t.Skip()
+		}
+		line := func(value string) string {
+			return strings.NewReplacer("%n", name, "%s", value).Replace(keptShapes[uint(shape)%uint(len(keptShapes))])
+		}
+		in := line(kept + "********")
+		if !before {
+			in = line("********" + kept)
+		}
+		// What the line has without the value cannot be told from it.
+		if besideTheMask(line("********")+"[hidden][REDACTED]", kept) != "" {
+			t.Skip()
+		}
+		s, _, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{})
+		if shown, _ := s["match"].(string); besideTheMask(shown, kept) != "" {
+			t.Errorf("%q: %q is left: %q", in, besideTheMask(shown, kept), shown)
 		}
 	})
 }

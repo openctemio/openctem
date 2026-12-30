@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -887,7 +888,20 @@ func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID str
 	page, limit := pageOf(a.Page, a.Limit)
 	lo := min((page-1)*limit, len(groups))
 	hi := min(lo+limit, len(groups))
-	return untrustedResult(map[string]any{"groups": groups[lo:hi]}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+	return untrustedResult(map[string]any{"groups": shownGroups(groups[lo:hi])}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+}
+
+// shownGroups are groups without the keyed hash of a secret, which its group is
+// named by. The slice of the service stays as it is.
+func shownGroups(groups []remediationdom.Group) []remediationdom.Group {
+	const rotate = remediationdom.KindRotate + ":secret"
+	out := slices.Clone(groups)
+	for i, g := range out {
+		if strings.HasPrefix(g.Key, rotate) {
+			out[i].Key, out[i].Title = rotate, findingdetails.SecretTitle(g.Title)
+		}
+	}
+	return out
 }
 
 type assetListArgs struct {

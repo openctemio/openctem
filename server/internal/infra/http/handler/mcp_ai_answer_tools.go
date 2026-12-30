@@ -253,11 +253,12 @@ func (h *MCPHandler) toolListAIQuestions(ctx context.Context, tenantID string, r
 	}
 	rows := make([]mcpAIQuestion, 0, len(list))
 	for i, q := range list {
-		if readable[ids[i]] == nil {
+		f := readable[ids[i]]
+		if f == nil {
 			meta[mcpSomeLeftOut] = true
 			continue
 		}
-		rows = append(rows, mcpAIQuestion{FindingID: ids[i], Title: q.Title, Severity: q.Severity, State: string(q.State), NeedsLook: q.NeedsLook,
+		rows = append(rows, mcpAIQuestion{FindingID: ids[i], Title: findingdetails.Title(f, q.Title, false), Severity: q.Severity, State: string(q.State), NeedsLook: q.NeedsLook,
 			Verdict: q.Verdict, SuggestedSeverity: q.Suggested, ErrorCode: aitriage.PublicFailureCode(q.Failure), AskedAt: q.AskedAt, EndedAt: q.EndedAt,
 			Waiting: toWaiting(q.Waiting), ConsoleURL: h.findingURL(ctx, tenantID, ids[i])})
 	}

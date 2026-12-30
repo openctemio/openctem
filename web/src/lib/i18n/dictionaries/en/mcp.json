@@ -349,7 +349,7 @@
   "mcp.details.title": "Details and evidence of findings",
   "mcp.details.turnedOff": "No application reads details of findings any more",
   "mcp.details.turnedOn": "Applications may read details when their person agrees",
-  "mcp.details.warning": "Login data is removed first, and most passwords written in ordinary words, but not all. For a leaked secret, the lines around it go, with its value hidden. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.",
+  "mcp.details.warning": "Login data is removed first, and most passwords written in ordinary words, but not all. For a leaked secret, the lines around it are sent with its value hidden. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.",
   "mcp.device.codeLabel": "Code",
   "mcp.device.continue": "Continue",
   "mcp.device.description": "Enter the code your AI assistant shows in its terminal. You will see where the request came from before anything is connected.",

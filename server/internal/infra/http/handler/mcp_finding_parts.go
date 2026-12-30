@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -163,8 +164,19 @@ type mcpTaskDTO struct {
 	ConsoleURL    string     `json:"console_url,omitempty"`
 }
 
+// taskTitle is the name of t. The platform names an upgrade, a control or a
+// written solution without looking at a secret; every other name can hold one: a
+// person took it from the title of a finding, or it names the hash of one.
+func taskTitle(t *remediationdom.Task) string {
+	switch t.ActionKind {
+	case remediationdom.KindUpgrade, remediationdom.KindControl, remediationdom.KindSol:
+		return findingdetails.InText(t.Title, false)
+	}
+	return findingdetails.SecretTitle(t.Title)
+}
+
 func (h *MCPHandler) toTaskDTO(t *remediationdom.Task, tenantID string) mcpTaskDTO {
-	return mcpTaskDTO{ID: t.ID.String(), Title: t.Title, State: string(t.State), Deadline: t.Deadline,
+	return mcpTaskDTO{ID: t.ID.String(), Title: taskTitle(t), State: string(t.State), Deadline: t.Deadline,
 		Findings: t.Counts.Total, OpenFindings: t.Counts.Open, FixApplied: t.Counts.FixApplied,
 		HiddenMembers: t.HiddenMembers, ConsoleURL: h.consoleURL("/remediation/tasks/"+t.ID.String(), tenantID)}
 }

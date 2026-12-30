@@ -94,6 +94,9 @@ func shownTarget(f *vulnerability.Finding, assetName string, whole bool) (target
 	if !strings.Contains(target, "://") {
 		return target, false
 	}
+	if shown, incomplete, ok := findingdetails.SecretTarget(f, target); ok {
+		return shown, incomplete
+	}
 	return findingdetails.Address(target, whole)
 }
 

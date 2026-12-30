@@ -137,3 +137,43 @@ func TestMCP_ALeakedSecretIsNotFoundByItsValue(t *testing.T) {
 		}
 	}
 }
+
+// Every tool that names a finding, a task or a group, with the value in the
+// names.
+func TestMCP_NoToolNamesALeakedSecretByItsValue(t *testing.T) {
+	r := newMCPPermRig(t)
+	r.enableAITriage(r.tenantA)
+	const hash = "5f3c9a7e1b2d4f60718293a4b5c6d7e8"
+	r.exec(`UPDATE findings SET source = 'secret', finding_type = 'secret', secret_type = 'stripe-access-token', title = $2, message = $2, file_path = 'config/shop.env', start_line = 3
+		WHERE id = $1`, r.findingIn, "Token "+leakedKey+" in the shop")
+	r.seedAIAnswer(r.tenantA, r.findingIn)
+	task := r.seedTaskFor(r.findingIn, r.member.String(), "Remove "+leakedKey)
+	r.exec(`INSERT INTO finding_remediation_keys (tenant_id, finding_id, remediation_key, title) VALUES ($1, $2, $3, $4)`,
+		r.tenantA.String(), r.findingIn, "rotate:secret:"+hash, "Rotate the leaked stripe-access-token secret "+hash[:8])
+	perms := []string{"findings:read", "findings:remediation:read"}
+	for name, args := range map[string]map[string]any{
+		"list_findings": {}, "get_finding": {"finding_id": r.findingIn, "include": []string{"task"}}, "list_tasks": {}, "get_task": {"task_id": task},
+		"my_work": {}, "list_ai_questions": {}, "list_remediation_groups": {}, "explain_finding_priority": {"finding_id": r.findingIn},
+		"list_finding_transitions": {"finding_id": r.findingIn}, "get_exposure_chains": {},
+	} {
+		for way, call := range map[string]struct {
+			tool string
+			args map[string]any
+		}{"directly": {name, args}, "through read_with": {"read_with", map[string]any{"tool": name, "arguments": args}}} {
+			out, _ := r.read(call.tool, call.args, perms...)
+			if part := partOfKey(out); part != "" || strings.Contains(out, hash[:8]) {
+				t.Errorf("%s %s holds %q: %.1500s", name, way, part, out)
+			}
+			switch name {
+			case "list_findings", "get_finding", "list_tasks", "get_task", "my_work", "list_ai_questions":
+				if !strings.Contains(out, "[hidden]") {
+					t.Errorf("%s %s does not name it, so nothing is proved: %.900s", name, way, out)
+				}
+			case "list_remediation_groups":
+				if !strings.Contains(out, "Rotate the leaked stripe-access-token secret") {
+					t.Errorf("%s %s has no group: %.900s", name, way, out)
+				}
+			}
+		}
+	}
+}
