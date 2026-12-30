@@ -21,7 +21,12 @@ func TestRoleTemplate_RetiredTemplateStartsNoRole(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, tid, owner, _ := templateService(t)
 	before := len(repo.roles)
-	for id, instead := range map[string]string{"bounty-triager": "Security analyst", "remediation-owner": "Fixer"} {
+	for id, replacedBy := range map[string]string{"bounty-triager": "security-analyst", "remediation-owner": "fixer"} {
+		tpl, _ := permission.RoleTemplateByID(id)
+		instead := permission.ReplacementName(tpl)
+		if tpl.ReplacedBy != replacedBy || instead == "" {
+			t.Fatalf("%s is replaced by %q %q, want %s", id, tpl.ReplacedBy, instead, replacedBy)
+		}
 		_, err := svc.CreateRole(ctx, accesscontrol.CreateRoleInput{
 			TenantID: tid.String(), Slug: "new-" + id, Name: "New", Permissions: []string{string(permission.FindingsRead)}, TemplateID: id,
 		}, owner.String(), audit.AuditContext{ActorID: owner.String()})
