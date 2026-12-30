@@ -1,17 +1,39 @@
 # OpenCTEM skills
 
-Short instructions that show an AI application how to work with [OpenCTEM](https://docs.openctem.io): which tool to ask, in which order, and what an empty answer means. They are plain text in the open [Agent Skills](https://agentskills.io/specification) format, without scripts.
+Short instructions that show an AI application how to finish the daily work with security findings: check every one until none is left, fix them, look into a system, write the report. They say which tool to ask, in which order, which evidence a judgement needs, when to stop, and what stays with a person. They are plain text in the open [Agent Skills](https://agentskills.io/specification) format, without scripts.
 
-| Skill | What it does | Needs OpenCTEM |
+| Skill | You say, for example | May change |
 |---|---|---|
-| `openctem-my-work-today` | Lists what you should work on now, most urgent first, and why | 0.36.4 or later |
-| `openctem-check-cve` | Says where a CVE was found, whether a fix is known, and what was not checked | 0.36.4 or later |
+| `openctem-my-work-today` | "What needs me today?" | Nothing |
+| `openctem-verify-findings` | "Check all findings assigned to me until none is left" | Comments, confirmations, requests |
+| `openctem-fix-findings` | "Fix my findings in this repository" | Your code, comments, reported fixes, requests |
+| `openctem-check-cve` | "Do we have CVE-2026-0001?" | Nothing |
+| `openctem-check-assets` | "What is shop.example.com, and was it scanned?" | Nothing |
+| `openctem-write-findings` | "Write up what I found as a pentest finding" | New drafts or tickets |
+| `openctem-weekly-report` | "How did last week go?" | Nothing |
+| `openctem-setup` | "Why can I not see this finding?", "Set it up for our Jira project" | One settings file |
 
-Both only read. What an application may see is decided by OpenCTEM for every call, by your rights and the choices you made when you connected it, never by a skill. No measurement with real models exists yet: check important answers in OpenCTEM.
+You can write in any language. The answer comes in yours.
+
+## With OpenCTEM, with Jira, or with both
+
+| Connected | What works |
+|---|---|
+| [OpenCTEM](https://docs.openctem.io) 0.38.2 or later | Everything, with the evidence of scans, the inventory, the coverage and the approvals |
+| Only Jira, through the MCP connector of Atlassian | The work on tickets: check, fix, write up, report. There is no scan evidence, no inventory and no scope check behind a ticket, so "not enough data" comes more often |
+| Both | OpenCTEM holds the truth about a finding and nothing is written twice. Tickets that OpenCTEM does not know are done in Jira |
+
+For Jira every project has its own names for statuses, types and fields. Say "Set it up for our Jira project" once: the skill `openctem-setup` reads the names, asks you what they mean, and writes one small file, `ctem-config.json`.
+
+## What an application may do
+
+A skill gives no rights. OpenCTEM and Jira decide for every call what the application may see and change: at most what you may do yourself, and less if you chose so when you connected it. Closing a finding, a false positive and an accepted risk are decided by people.
+
+Applications make mistakes. Read a result before you act on it, above all a "false positive".
 
 ## Install
 
-You need two things: the connection to your OpenCTEM, and this folder. OpenCTEM shows the same steps with your own address, and has this folder as a zip file, under Settings, Outside AI apps (MCP). That works without internet access.
+You need two things: the connection to your OpenCTEM, and this folder. Only Jira? Add the Atlassian connector of your application instead of the address below, and install the skills in the same way. OpenCTEM shows the same steps with your own address, and has this folder as a zip file, under Settings, Outside AI apps (MCP). That works without internet access.
 
 - **Your address.** Wherever `https://openctem.example.com` stands below, put the address of your own OpenCTEM. Keep the ending `/api/v1/mcp`.
 - **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, Outside AI apps (MCP).
@@ -198,9 +220,9 @@ Use one way per application, the plugin or the copy, or it lists every skill twi
 
 ## What is in this folder
 
-- `skills/`: the skills. The only source.
+- `skills/`: the skills. Each one is complete and works alone.
 - `manifest.json`: name, version and the SHA-256 checksum of every file.
-- `plugin.json`, `gemini-extension.json`, `.claude-plugin/`, `.agents/`: package files for the applications, generated from the same source.
+- `plugin.json`, `gemini-extension.json`, `.claude-plugin/`, `.agents/`: package files for the applications, generated.
 - [LICENSE](LICENSE): Apache License 2.0, for this folder only.
 
-Changes are made in the [main repository of OpenCTEM](https://github.com/openctemio/openctem), in the folder `server/internal/app/skillpack/files`. A copy of this folder elsewhere is only a copy: please send corrections there.
+OpenCTEM holds a copy of these files and hands them out itself. The source repository of the skills holds more: the shared texts, the checks and the trials. Its file `CONTRIBUTING.md` says how to change a skill.

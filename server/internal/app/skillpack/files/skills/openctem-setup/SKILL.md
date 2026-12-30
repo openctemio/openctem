@@ -1,0 +1,64 @@
+---
+name: openctem-setup
+description: Gets the connection of an AI application to OpenCTEM or to a Jira project for findings working, and explains why something cannot be seen or done and who can change it. Also fills in the settings file with the names of the Jira project. Use when someone connects for the first time, the sign-in ended or a tool is missing, asks why they cannot see or change something or what the connection may do, or wants to set up the skills for a Jira project, in any language, even if they do not name OpenCTEM. Not for installing the OpenCTEM server, and not for daily work with findings.
+license: Apache-2.0
+compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or neither yet. Reads only, apart from the one settings file it writes for the person. No scripts.
+metadata:
+  version: "1.0.0"
+  openctem-min-version: "0.38.2"
+  openctem-tools: "about_connection find_tools list_findings"
+  openctem-optional-tools: "about_connection find_tools list_findings"
+---
+
+# Connect, and find out why something does not work
+
+Find the one reason, say who can solve it, and prove that it works afterwards.
+
+Read [references/working-rules.md](references/working-rules.md) first, for which system is connected.
+
+## Nothing is connected
+
+Your application cannot connect itself. Tell the person:
+
+- **OpenCTEM:** in OpenCTEM open Settings, Outside AI apps (MCP). The page shows the steps for each application with the right address. They sign in on the page of OpenCTEM and choose there what the application may do.
+- **Jira:** add the Atlassian connector in the settings of the application and sign in with the own account.
+
+Never ask for a password, a key or a code in the conversation, and never accept one. If one was pasted: say that it should be replaced, and do not repeat it.
+
+## OpenCTEM is connected
+
+```json
+{"tool": "about_connection", "arguments": {}}
+```
+
+It names the organization, the person, how the connection signed in (`sign_in`), the version, and whose data it reads: `data_scope` all_organization or own_groups, and `visible_assets`. Then find the reason:
+
+| What the person sees | Reason | Who solves it |
+|---|---|---|
+| Fewer findings than on the page, or none | `data_scope` own_groups: only what their groups own, and assets they own. Or no group at all | The person allows all organization data when connecting again, if they have that right. An administrator adds them to a group |
+| "Sign in again", 401 | The sign-in ended or was revoked | The person connects again |
+| A tool for changes is missing or refuses | The connection only reads: chosen at sign-in, or an API key, which never changes data | The person disconnects, connects again and allows more, under Settings, Outside AI apps (MCP) |
+| The connection may do it, the person may not | Their role | An administrator of the organization |
+| Refused with `ai_act_off`, or no AI at all | The organization keeps this from AI applications, or the person is not on the list of those who may use AI | An administrator of the organization |
+| `campaign_restricted` | The campaign is kept away from AI applications | The lead of the campaign |
+| `module_disabled` | This part of OpenCTEM is switched off | An administrator |
+| No description or evidence of findings | Details are not sent to this application. The answer of the finding says why and how to change it | As it says |
+| A tool of a skill is not in the list | It can still be reached: `find_tools` with a few words in `job` | You |
+
+Not in this table, and the answer gives no reason: say that you do not know it, and repeat the exact message for the administrator. Do not guess, and do not try other ways to the same thing.
+
+Prove it with one small question, and say what came back:
+
+```json
+{"tool": "list_findings", "arguments": {"state": "open", "limit": 1}}
+```
+
+## Jira is connected
+
+Work with tickets needs the settings file `ctem-config.json`. To make a new one or repair one, follow [references/jira-setup.md](references/jira-setup.md), with [references/jira-tools.md](references/jira-tools.md) for the tools.
+
+## Answer
+
+The reason in one sentence, who can solve it, what exactly they have to do, and what works already. No list of everything that could be wrong.
+
+At the end of a first connection say in three lines what the person can ask now: "What needs me today?", "Check all findings assigned to me", "Do we have CVE-2026-0001?".
