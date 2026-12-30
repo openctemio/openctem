@@ -19,7 +19,7 @@
   "dashboardKit.brief.chip.opened": "Mới",
   "dashboardKit.brief.chip.past_sla": "Quá SLA",
   "dashboardKit.brief.chip.sla_breached": "Quá SLA",
-  "dashboardKit.brief.footer": "7 ngày qua, dựng từ ảnh chụp số liệu của bảng điều khiển này theo mẫu câu cố định; không dùng AI.",
+  "dashboardKit.brief.footer": "7 ngày qua, dựng từ ảnh chụp số liệu của dashboard này theo mẫu câu cố định; không dùng AI.",
   "dashboardKit.brief.kev": "{count} phát hiện đang bị khai thác vẫn mở.",
   "dashboardKit.brief.lever": "Việc tác động lớn nhất: {sentence}",
   "dashboardKit.brief.quiet": "Tuần này không có thay đổi nào cần chú ý.",
