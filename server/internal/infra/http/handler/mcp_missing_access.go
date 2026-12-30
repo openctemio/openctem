@@ -149,6 +149,18 @@ func sayMissing(ctx context.Context, write bool, needs ...string) string {
 	return strings.TrimSpace("The user has this right" + named + "; only this connection does not carry it." + page + " " + connectAgain(ctx, write, perms...))
 }
 
+// sayNoScope is sayMissing for a tool that is opened by a kind of access, not
+// by a permission alone: the user may do it, and one of scopes would allow it.
+func sayNoScope(ctx context.Context, scopes []mcpoauth.Scope) string {
+	page := " They can do it themselves in " + brand.Name() + "."
+	for _, s := range scopes {
+		if offeredByPolicy(ctx, s) {
+			return "The user may do this; only this connection was not allowed to." + page + " " + connectAgainWith + string(s) + "."
+		}
+	}
+	return "The user may do this, but their organization does not let AI applications do it." + page
+}
+
 // Why a move is not possible for this connection though its person holds the
 // permission.
 const (
