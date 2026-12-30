@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/internal/app/entitlement"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
@@ -165,17 +167,22 @@ func TestFederatedAdmission_DB(t *testing.T) {
 	// The account cannot be stored (its address is taken), or the membership
 	// cannot (no such organization): neither part of the others is left.
 	for name, c := range map[string]struct {
-		email string
-		org   shared.ID
+		email   string
+		org     shared.ID
+		refused func(error) bool
 	}{
-		"account refused":    {mail("late"), id},
-		"membership refused": {mail("nowhere"), shared.NewID()},
+		"account refused": {mail("late"), id, func(err error) bool { return errors.Is(err, shared.ErrAlreadyExists) }},
+		// The last write refuses, after the account and the link.
+		"membership refused": {mail("nowhere"), shared.NewID(), func(err error) bool {
+			var pqErr *pq.Error
+			return errors.As(err, &pqErr) && pqErr.Constraint == "tenant_members_tenant_id_fkey"
+		}},
 	} {
 		u, _ := userdom.New(c.email, "New")
 		link, _ := useridentity.New(u.ID(), useridentity.Key{Issuer: "https://idp.corp.example/saml", Subject: "nid-" + c.email, ScopeTenantID: &id})
 		m, _ := tenantdom.NewMembership(u.ID(), c.org, tenantdom.RoleViewer, nil)
-		if err := storeAdmission(ctx, tenants, u, link, m); err == nil {
-			t.Fatalf("%s: stored", name)
+		if err := storeAdmission(ctx, tenants, u, link, m); !c.refused(err) {
+			t.Fatalf("%s: got %v", name, err)
 		}
 		var left int
 		if err := sqlDB.QueryRowContext(ctx, `
