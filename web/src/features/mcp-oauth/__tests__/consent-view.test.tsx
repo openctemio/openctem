@@ -160,6 +160,15 @@ describe('ConsentView', () => {
       expect(screen.getByText(/starts at Read only/)).toBeInTheDocument()
     })
 
+    it('says that reading only takes no work, and lists that work at the other levels', async () => {
+      serve({ access_levels: levels, access_level: 'all', work: { agreed: true } })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByText('Take work you give, report back')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: 'Read only' }))
+      expect(screen.queryByText('Take work you give, report back')).toBeNull()
+      expect(screen.getByText(/takes no work/)).toBeInTheDocument()
+    })
+
     it('keeps in view what the organization does not allow', async () => {
       serve({
         scopes: [scope('mcp:read'), scope('mcp:write', false)],
