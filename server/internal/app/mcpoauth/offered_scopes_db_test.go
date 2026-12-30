@@ -19,7 +19,7 @@ func offeredAsk() string { return mcpoauthdom.Join(mcpoauthdom.OfferedScopes()) 
 func (h *harness) offeredGrants(user shared.ID) int {
 	h.t.Helper()
 	var n int
-	if err := h.db.QueryRow(`SELECT count(*) FROM mcp_oauth_grants WHERE user_id = $1`, user.String()).Scan(&n); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM mcp_oauth_grants WHERE user_id = $1`, user.String()).Scan(&n); err != nil {
 		h.t.Fatal(err)
 	}
 	return n
@@ -84,7 +84,7 @@ func TestAuthorize_NoScope_Device_ReadsOnly(t *testing.T) {
 		t.Fatal(oerr)
 	}
 	var writes int
-	if err := h.db.QueryRow(`SELECT count(*) FROM mcp_oauth_requests WHERE requester_ip = '203.0.113.87' AND 'mcp:write' = ANY(scopes)`).Scan(&writes); err != nil || writes != 0 {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM mcp_oauth_requests WHERE requester_ip = '203.0.113.87' AND 'mcp:write' = ANY(scopes)`).Scan(&writes); err != nil || writes != 0 {
 		t.Fatalf("terminal request asks for work: %d %v", writes, err)
 	}
 }
