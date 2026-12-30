@@ -237,33 +237,41 @@ func (m *matrixRun) cell(t testing.TB, r route, p *principal, variant, reqPath s
 	}
 	res := result{Method: r.Method, Path: r.Path, Feature: r.Feature, Class: r.Class, Principal: p.Name, Variant: variant,
 		Expected: exp, Rule: rule, Request: r.Method + " " + reqPath}
-	resp, err := m.w.c.do(p.cred, r.Method, reqPath, body)
+	// The limits of the sign-in, invitation and administrator routes count per
+	// client address. Each cell has its own, so a route is judged on its gate and
+	// not refused for what other cells sent; the limits stay as the product sets
+	// them.
+	cred := withIP(p.cred, nextIP())
+	resp, err := m.w.c.do(cred, r.Method, reqPath, body)
 	// API keys have a per-key budget: wait as told and retry.
 	for i := 0; i < 8 && err == nil && resp.Status == 429 && p.Kind == kindAPIKey; i++ {
 		wait, _ := strconv.Atoi(resp.RetryAfter)
 		time.Sleep(time.Duration(min(max(wait, 1), 5)) * time.Second)
-		resp, err = m.w.c.do(p.cred, r.Method, reqPath, body)
+		resp, err = m.w.c.do(cred, r.Method, reqPath, body)
 	}
 	if err == nil && resp.Status == 401 && p.Kind == kindUser && strings.Contains(string(resp.Body), "Token has expired") {
 		// The matrix outlived the access token: sign in again and retry.
 		m.w.resignIn(t, p)
-		resp, err = m.w.c.do(p.cred, r.Method, reqPath, body)
+		cred = withIP(p.cred, nextIP())
+		resp, err = m.w.c.do(cred, r.Method, reqPath, body)
 	}
 	if err == nil && resp.Status == 409 && resp.Code == codePermissionsStale && p.Kind == kindUser {
 		// Grants changed since the token was issued (seeding, scenarios):
 		// sign in again, as the web client does, and retry once.
 		m.w.resignIn(t, p)
+		cred = withIP(p.cred, nextIP())
 		m.mu.Lock()
 		m.stepped[p] = time.Now()
 		m.mu.Unlock()
-		resp, err = m.w.c.do(p.cred, r.Method, reqPath, body)
+		resp, err = m.w.c.do(cred, r.Method, reqPath, body)
 	}
 	if err == nil && resp.Status == 403 && resp.Code == "STEP_UP_REQUIRED" && p.Kind == kindUser {
 		m.mu.Lock()
 		m.stepped[p] = time.Time{}
 		m.mu.Unlock()
 		m.refreshStepUp(t, p)
-		resp, err = m.w.c.do(p.cred, r.Method, reqPath, body)
+		cred = withIP(p.cred, nextIP())
+		resp, err = m.w.c.do(cred, r.Method, reqPath, body)
 	}
 	if err != nil {
 		res.Outcome, res.Detail = outInconclusive, err.Error()

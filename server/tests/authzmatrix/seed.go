@@ -165,6 +165,16 @@ func (w *world) seedResources(t testing.TB, ten *tenant) {
 	r = call("remediation campaign", "POST", "/api/v1/remediation/campaigns", map[string]any{"name": ten.Name + " campaign",
 		"description": "matrix", "priority": "high"}, 200, 201)
 	ten.set("campaign", jsonID(r, "id"))
+	r = call("pentest campaign", "POST", "/api/v1/pentest/campaigns", map[string]any{"name": ten.Name + " pentest",
+		"description": "matrix", "asset_ids": []string{ten.get("asset.scoped")}}, 200, 201)
+	ten.set("pentest", jsonID(r, "id"))
+	r = call("checklist templates", "GET", "/api/v1/pentest/checklist-templates", nil)
+	templates := harvestIDs(r.Body)
+	if len(templates) == 0 {
+		t.Fatalf("%s: no checklist template to add to the campaign", ten.Name)
+	}
+	call("campaign checklist", "POST", "/api/v1/pentest/campaigns/"+ten.get("pentest")+"/checklists",
+		map[string]any{"template_ids": templates[:1]}, 200, 201)
 	r = call("victim role", "POST", "/api/v1/roles", map[string]any{"slug": "victim-role", "name": "victim-role",
 		"hierarchy_level": 10, "permissions": []string{"assets:read"}})
 	ten.set("role.victim", jsonID(r, "id"))

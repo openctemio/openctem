@@ -49,6 +49,7 @@ var fixedIDs = map[string]string{
 	"/api/v1/assets": "asset.scoped", "/api/v1/findings": "finding.scoped", "/api/v1/sensors": "sensor.victim",
 	"/api/v1/groups": "group.victim", "/api/v1/roles": "role.victim", "/api/v1/asset-groups": "assetgroup",
 	"/api/v1/scans": "scan", "/api/v1/remediation/campaigns": "campaign", "/api/v1/users": "user.victim",
+	"/api/v1/pentest/campaigns":        "pentest",
 	"/api/v1/tenants/{tenant}/members": "user.victim", "/api/v1/organization/members": "user.victim",
 }
 
