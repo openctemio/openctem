@@ -11,7 +11,9 @@ import (
 // skillContract is what the repository of the skills knows about this server:
 // its checks and its test server run against it, without the server.
 type skillContract struct {
-	Tools []skillContractTool `json:"tools"`
+	// Instructions are what the server says to every application that connects.
+	Instructions string              `json:"instructions"`
+	Tools        []skillContractTool `json:"tools"`
 	// Words are the result fields and error codes a skill may name.
 	Words []string `json:"words"`
 }
@@ -27,7 +29,7 @@ type skillContractTool struct {
 func newSkillContract(t *testing.T) skillContract {
 	t.Helper()
 	h := newFullMCP()
-	var c skillContract
+	c := skillContract{Instructions: h.initializeResult()["instructions"].(string)}
 	for i := range h.tools {
 		tool := &h.tools[i]
 		c.Tools = append(c.Tools, skillContractTool{

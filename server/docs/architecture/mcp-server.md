@@ -451,7 +451,8 @@ An application gets them in three ways, all from the same files, which are built
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
 - **Read when needed.** The tool `get_guide`: the instructions first, then only the files that the
   work needs, one call each. The server's `instructions` name it first, because
-  some applications show the model only the first 512 characters.
+  some applications show the model only the first 512 characters. The same 512 characters say that
+  a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
 - **As prompts** with the names of the skills, for applications that show prompts to the person.
 
 A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
