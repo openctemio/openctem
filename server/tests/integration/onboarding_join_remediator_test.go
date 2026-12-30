@@ -32,7 +32,7 @@ func TestJoinRequest_Remediator(t *testing.T) {
 	domain := "onb-" + uuid.NewString()[:8] + ".example"
 	t.Cleanup(func() {
 		for _, table := range []string{"organization_join_requests", "verified_domains", "tenant_members"} {
-			_, _ = db.Exec(`DELETE FROM `+table+` WHERE tenant_id = $1`, org.String())
+			_, _ = db.ExecContext(ctx, `DELETE FROM `+table+` WHERE tenant_id = $1`, org.String())
 		}
 		cleanupTestData(db.DB, org)
 	})
@@ -86,7 +86,7 @@ func TestJoinRequestRoleCheck(t *testing.T) {
 	for role, ok := range map[string]bool{"viewer": true, "member": true, "fixer": true, "remediator": true,
 		"admin": false, "owner": false, "fix_lead": false, "remediation_lead": false} {
 		u := onbUser(t, db, "c-"+uuid.NewString()[:8]+"@onb.example", true)
-		_, err := db.Exec(`INSERT INTO organization_join_requests (id, tenant_id, user_id, status, requested_role, decided_role, expires_at)
+		_, err := db.ExecContext(t.Context(), `INSERT INTO organization_join_requests (id, tenant_id, user_id, status, requested_role, decided_role, expires_at)
 			VALUES ($1, $2, $3, 'approved', $4, $4, now())`, uuid.NewString(), org.String(), u.ID().String(), role)
 		if (err == nil) != ok {
 			t.Errorf("%s: %v", role, err)

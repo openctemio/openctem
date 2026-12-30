@@ -27,7 +27,7 @@ func TestRoleKeys_EveryDatabaseObjectIsKnown(t *testing.T) {
 	const key = `'(fixer|fix_lead|remediator|remediation_lead)'`
 	find := func(extra string) (found []string) {
 		t.Helper()
-		rows, err := db.Query(`WITH def(name, body) AS (
+		rows, err := db.QueryContext(t.Context(), `WITH def(name, body) AS (
 				SELECT 'check ' || conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'c'
 				UNION ALL SELECT 'view ' || viewname, definition FROM pg_views WHERE schemaname = 'public'
 				UNION ALL SELECT 'materialized view ' || matviewname, definition FROM pg_matviews WHERE schemaname = 'public'

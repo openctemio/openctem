@@ -37,7 +37,7 @@ func TestMemberRoleKeys_DB(t *testing.T) {
 				t.Errorf("role %s answers %s, want %s", key, body, shown)
 			}
 			var row string
-			if err := h.db.QueryRow(`SELECT role FROM tenant_members WHERE id = $1`, u.membershipID).Scan(&row); err != nil || row != stored {
+			if err := h.db.QueryRowContext(t.Context(), `SELECT role FROM tenant_members WHERE id = $1`, u.membershipID).Scan(&row); err != nil || row != stored {
 				t.Errorf("role %s is stored as %q (%v), the previous release reads %q", key, row, err, stored)
 			}
 			if n := h.count(`SELECT count(*) FROM user_roles WHERE user_id = $1 AND tenant_id = $2 AND role_id = $3`, u.id, tid, roleID); n != 1 {

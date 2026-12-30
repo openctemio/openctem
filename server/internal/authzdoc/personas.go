@@ -36,6 +36,9 @@ type TeamPattern struct {
 	Expiring  bool     `json:"expiring,omitempty"` // memberships should carry an end date
 }
 
+// ownersGroup is the display group of the people who own and fix.
+const ownersGroup = "Owners and remediators"
+
 // Roles recommended to several personas.
 const (
 	analystTemplate = "security-analyst"
@@ -261,7 +264,7 @@ var Personas = []Persona{
 	},
 	// Owners and remediators.
 	{
-		ID: "asset-owner", Name: "Asset or system owner", Group: "Owners and remediators",
+		ID: "asset-owner", Name: "Asset or system owner", Group: ownersGroup,
 		Goal:      "Accountable for their systems: fixes or requests risk acceptance with a reason.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixerRole},
@@ -271,7 +274,7 @@ var Personas = []Persona{
 		MustNot:   []string{"verify their own fix", "approve their own risk request", "see other units' findings"},
 	},
 	{
-		ID: "it-ops", Name: "IT or infrastructure engineer", Group: "Owners and remediators",
+		ID: "it-ops", Name: "IT or infrastructure engineer", Group: ownersGroup,
 		Goal:      "Patches and reconfigures hosts, network devices and cloud resources.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixerRole},
@@ -281,7 +284,7 @@ var Personas = []Persona{
 		MustNot:   []string{"verify their own fix", "change scans or scope"},
 	},
 	{
-		ID: "developer", Name: "Developer", Group: "Owners and remediators",
+		ID: "developer", Name: "Developer", Group: ownersGroup,
 		Goal:      "Fixes code and dependency findings in their repositories.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixerRole},
@@ -291,7 +294,7 @@ var Personas = []Persona{
 		MustNot:   []string{"verify their own fix", "see other products' findings"},
 	},
 	{
-		ID: "engineering-manager", Name: "Engineering manager", Group: "Owners and remediators",
+		ID: "engineering-manager", Name: "Engineering manager", Group: ownersGroup,
 		Goal:      "Plans remediation work for a team and follows its SLA.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixLeadRole},
@@ -301,7 +304,7 @@ var Personas = []Persona{
 		MustNot:   []string{"approve risk acceptance", "verify their team's fixes"},
 	},
 	{
-		ID: "security-champion", Name: "Security champion", Group: "Owners and remediators",
+		ID: "security-champion", Name: "Security champion", Group: ownersGroup,
 		Goal:      "The security point of contact in a product team: plans the team's remediation tasks and assigns findings in the team.",
 		Stages:    []string{StageMobilization},
 		Roles:     []string{fixLeadRole},

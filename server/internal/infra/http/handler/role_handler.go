@@ -21,6 +21,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
+// roleNameParam is the parameter of ROLE_NAME_RESERVED the console prints.
+const roleNameParam = "name"
+
 // RoleHandler handles role-related HTTP requests.
 type RoleHandler struct {
 	service   *accesscontrol.RoleService
@@ -334,7 +337,7 @@ func (h *RoleHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if errors.As(err, &reserved) {
 		refusal := apierror.FromCode(apierror.CodeRoleNameReserved)
 		refusal.Message = reserved.Name + " is the name of a built-in role. Choose another name."
-		refusal.WithParams(apierror.Params{"name": reserved.Name}).WriteJSON(w)
+		refusal.WithParams(apierror.Params{roleNameParam: reserved.Name}).WriteJSON(w)
 		return
 	}
 	switch {
