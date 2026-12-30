@@ -56,12 +56,6 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   AI_ACCESS_REQUIRED: ['noAccess', 'You cannot use AI yet', ''],
   no_ai_access: ['noAccess', 'You cannot use AI yet', ''],
   ASSISTANT_NO_MODEL: ['noModel', 'No AI model is set up', ''],
-  setup_ai: ['setupAI', 'AI is not set up yet', 'Only administrators see this button until it is.'],
-  setup_assistant: [
-    'setupAssistant',
-    'Nobody can ask yet',
-    'Only administrators see this button until the assistant is on.',
-  ],
 }
 const OTHER = ['other', 'Something went wrong', 'Ask again.'] as const
 
@@ -88,8 +82,6 @@ const SETTINGS: Record<string, readonly [key: string, label: string, href: strin
   refused: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   noAccess: ['openAccess', 'Who can use AI', '/settings/ai/access'],
   noModel: ['setUp', 'Set up AI', '/settings/ai'],
-  setupAI: ['setUp', 'Set up AI', '/settings/ai'],
-  setupAssistant: ['openSettings', 'Open the settings', '/settings/ai?tab=assistant'],
 }
 
 /** "15:20", with the day when it is another one. */

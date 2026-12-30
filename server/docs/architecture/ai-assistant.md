@@ -5,8 +5,9 @@ Status: shipped, off by default for every organization.
 In the web console a round button in the lower right corner opens a window that
 floats above the page (a sheet from below on a phone). `/me/bootstrap` says
 whether the person may ask, so a page load sends no request for the assistant.
-While AI or the assistant is not set up, a member gets no button; `offer_setup`
-gives it to an administrator who may set it up, unless one saved it as off.
+While the assistant is not switched on, or no AI provider is set up, nobody gets
+a button, administrators included: it is set up in **Settings > AI**. A used up
+budget keeps the button, which says when it starts again.
 Who is not on [the list of who can use AI](../specs/ai-access-list.md) gets no
 button either (`no_ai_access`), administrators included. The list is read again
 before each call of the model, and one that cannot be read refuses.
