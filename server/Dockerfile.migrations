@@ -21,6 +21,7 @@
 #   force V  - Clear the dirty flag and record V as applied (-1: only clear it)
 #   version  - Show the highest applied version
 #   status   - Show the pending migrations
+#   check    - Refuse a database a newer release migrated; changes nothing
 #
 # checkov:skip=CKV_DOCKER_2: One-time migration container, no healthcheck needed
 # =============================================================================
