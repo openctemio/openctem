@@ -126,14 +126,19 @@ func (r *MCPOAuthRepository) GetConfirmation(ctx context.Context, tenantID, user
 
 // DecideConfirmation implements mcpoauth.ConfirmationRepository.
 func (r *MCPOAuthRepository) DecideConfirmation(ctx context.Context, tenantID, userID, id shared.ID, approve bool, now time.Time) error {
+	// An approval starts the time the application has to use it; a refusal
+	// leaves the expiry as it was. Only a pending row is decided, so a second
+	// press cannot extend it.
 	status := mcpoauth.ConfirmationDenied
+	var useUntil any
 	if approve {
 		status = mcpoauth.ConfirmationApproved
+		useUntil = now.Add(mcpoauth.ConfirmationUseTTL)
 	}
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE mcp_action_confirmations SET status = $4, decided_at = $5
+		UPDATE mcp_action_confirmations SET status = $4, decided_at = $5, expires_at = COALESCE($6::timestamptz, expires_at)
 		 WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND status = 'pending' AND expires_at > $5`,
-		tenantID.String(), userID.String(), id.String(), string(status), now)
+		tenantID.String(), userID.String(), id.String(), string(status), now, useUntil)
 	if err != nil {
 		return fmt.Errorf("decide mcp confirmation: %w", err)
 	}
