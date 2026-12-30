@@ -50,7 +50,7 @@ func (s *Service) breakdown(ctx context.Context, v *WidgetValue, m dashboard.Met
 	case "findings.closure_quality":
 		v.Window = &win
 		return s.closureQuality(ctx, v, win, compare, scope)
-	case "remediation.campaign_progress":
+	case metricCampaignProgress:
 		return s.campaignProgress(ctx, v, scope)
 	case "detection.fp_rate_by_tool":
 		v.Window = &win
