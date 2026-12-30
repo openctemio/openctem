@@ -414,6 +414,22 @@ describe('ConfirmView', () => {
       },
       ['It did not work', /Sign in again and ask the application once more/],
     ],
+    [
+      'every record left out',
+      {
+        status: 'used',
+        result: {
+          outcome: 'nothing_changed',
+          counts: { left_out: 3 },
+          records: [
+            { id: 'f1', outcome: 'left_out', code: 'closed' },
+            { id: 'f2', outcome: 'left_out', code: 'closed' },
+            { id: 'f3', outcome: 'left_out', code: 'a_code_without_words' },
+          ],
+        },
+      },
+      ['Nothing changed', '2 already closed', '1 left as they are'],
+    ],
     ['nobody knows', { status: 'unknown' }, ['Result not known']],
     ['refused before', { status: 'denied' }, ['Refused']],
   ])('says what became of a change that was answered: %s', async (_, state, texts) => {

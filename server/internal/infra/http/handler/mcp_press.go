@@ -41,6 +41,8 @@ const (
 	outcomeFailed  = "failed"
 	// outcomePartly is of the whole change only: some records failed.
 	outcomePartly = "partly"
+	// outcomeNothing is of the whole change only: every record was left out.
+	outcomeNothing = "nothing_changed"
 )
 
 // resultNoAnswer is the code of a record the tool said nothing about.
@@ -330,6 +332,8 @@ func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpToo
 		res.Records = append(res.Records, c)
 	}
 	switch n := res.Counts[outcomeFailed]; {
+	case res.Counts[outcomeLeftOut] == len(items):
+		res.Outcome = outcomeNothing
 	case n == 0 && err == nil:
 		res.Outcome = outcomeDone
 	case n == len(items):

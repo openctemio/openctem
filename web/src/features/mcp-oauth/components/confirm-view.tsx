@@ -23,7 +23,7 @@ import {
   type McpConfirmation,
 } from '../api/confirmations'
 import { isRequestId } from '../api/consent'
-import { type ChangeView, parseChange } from '../lib/change-view'
+import { type ChangeView, MISSING, parseChange } from '../lib/change-view'
 import { ChangeCard } from './change-card'
 import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 
@@ -259,6 +259,28 @@ const ICONS: Record<EndIcon, ReactNode> = {
   busy: <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />,
 }
 
+/** The records left as they are, by reason where the page has words for it. */
+function leftOutLines(result: McpConfirmation['result'], t: ReturnType<typeof useTranslation>['t']): string[] {
+  const reasons: Record<string, number> = {}
+  let rest = result?.counts?.left_out ?? 0
+  for (const r of result?.records ?? []) {
+    if (
+      r.outcome !== 'left_out' ||
+      !r.code ||
+      t(`mcp.change.counted.${r.code}`, MISSING) === MISSING
+    )
+      continue
+    reasons[r.code] = (reasons[r.code] ?? 0) + 1
+    rest--
+  }
+  const lines = Object.entries(reasons).map(([code, count]) =>
+    t(`mcp.change.counted.${code}`, undefined, { count })
+  )
+  if (rest > 0)
+    lines.push(t('mcp.confirm.counted.leftOut', '{count} left as they are', { count: rest }))
+  return lines
+}
+
 /** What became of a change that was answered. */
 function Outcome({ item }: { item: McpConfirmation }) {
   const { t } = useTranslation()
@@ -310,8 +332,7 @@ function Outcome({ item }: { item: McpConfirmation }) {
       t('mcp.confirm.counted.asked', '{count} waiting for another person to decide', {
         count: counts.asked,
       }),
-    counts.left_out &&
-      t('mcp.confirm.counted.leftOut', '{count} left as they are', { count: counts.left_out }),
+    ...leftOutLines(item.result, t),
     counts.failed && t('mcp.confirm.counted.failed', '{count} failed', { count: counts.failed }),
   ].filter(Boolean)
   return (
@@ -321,10 +342,12 @@ function Outcome({ item }: { item: McpConfirmation }) {
           ? t('mcp.confirm.done', 'Done')
           : outcome === 'partly'
             ? t('mcp.confirm.partly', 'Partly done')
-            : t('mcp.confirm.notDone', 'It did not work')
+            : outcome === 'nothing_changed'
+              ? t('mcp.confirm.nothingChanged', 'Nothing changed')
+              : t('mcp.confirm.notDone', 'It did not work')
       }
       text={t('mcp.confirm.resultDesc', '{client} can see the result.', { client })}
-      icon={outcome === 'done' ? 'ok' : 'warn'}
+      icon={outcome === 'done' ? 'ok' : outcome === 'nothing_changed' ? 'no' : 'warn'}
     >
       {lines.length > 0 && (
         <ul className="space-y-1 text-sm">

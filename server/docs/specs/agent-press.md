@@ -22,7 +22,8 @@ The page also says that a change is no longer as shown, but cannot show how it i
   joins. The five minutes do not start again.
 - **R5.** The press names the version of the change that the person saw. An older version is refused, also from a second open page.
 - **R6.** Two presses at the same moment run it once. The act goes on when the browser is closed.
-- **R7.** Each record has its own result: done, asked (another person decides), left out or failed, with a reason code. The result and the
+- **R7.** Each record has its own result: done, asked (another person decides), left out or failed, with a reason code. When every record
+  was left out, the change says that nothing changed, with the reasons, and never that it is done. The result and the
   values before the change are kept for 30 days. An answer that cannot be kept, because it is too large or not valid, never hides that
   the change was made: its outcome and counts are kept without it.
 - **R8.** A tool can require the sign-in of the organization's rule for critical acts (deleting for good) or for sensitive ones. A critical

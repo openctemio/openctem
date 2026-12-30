@@ -127,7 +127,7 @@ const KINDS =
   )
 const TYPES = 'text person group status severity date tags reason choice number'.split(' ')
 
-const MISSING = '\u0000'
+export const MISSING = '\u0000'
 
 /**
  * The change of a stored message, or null when a value is missing, unknown,

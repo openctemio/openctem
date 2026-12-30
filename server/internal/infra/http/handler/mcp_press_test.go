@@ -434,6 +434,25 @@ func TestPress_ResultForEachRecord(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 
+	// Every record left out: nothing changed, and each says why.
+	b = newAssignBench(t, "1", "2")
+	b.ask(t)
+	b.answer = func([]string) ([]ChangeResult, error) {
+		return []ChangeResult{{ID: "1", Outcome: outcomeLeftOut, Code: "closed"}, {ID: "2", Outcome: outcomeLeftOut, Code: "not_yours"}}, nil
+	}
+	if v, err = b.conf.press(b.h); err != nil {
+		t.Fatal(err)
+	}
+	var told struct {
+		Status  string         `json:"status"`
+		NotDone []ChangeResult `json:"not_done"`
+	}
+	r := resultOf(t, v)
+	if err := json.Unmarshal(r.Answer, &told); err != nil || r.Outcome != outcomeNothing || told.Status != outcomeNothing ||
+		len(told.NotDone) != 2 || told.NotDone[0].Code != "closed" || told.NotDone[1].Code != "not_yours" {
+		t.Errorf("all left out: %v %+v, the application reads %s", err, r, r.Answer)
+	}
+
 	// A tool that fails, or panics, leaves no record without an answer.
 	for name, answer := range map[string]func([]string) ([]ChangeResult, error){
 		"error": func([]string) ([]ChangeResult, error) { return nil, shared.ErrConflict },

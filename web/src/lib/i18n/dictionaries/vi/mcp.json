@@ -236,6 +236,7 @@
   "mcp.confirm.notShown": "Trang này không hiển thị được đầy đủ thay đổi, nên không thể xác nhận tại đây. Hãy từ chối, hoặc để yêu cầu tự hết hạn.",
   "mcp.confirm.notSignedIn": "Việc này cần bạn đăng nhập lại. Chưa làm gì cả.",
   "mcp.confirm.nothing": "Không có gì để xác nhận",
+  "mcp.confirm.nothingChanged": "Không có gì thay đổi",
   "mcp.confirm.partly": "Xong một phần",
   "mcp.confirm.refuse": "Từ chối",
   "mcp.confirm.refused": "Đã từ chối",

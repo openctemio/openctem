@@ -236,6 +236,7 @@
   "mcp.confirm.notShown": "This page cannot show the change in full, so it cannot be confirmed here. Refuse it, or let it expire.",
   "mcp.confirm.notSignedIn": "This needs you to sign in again. Nothing was done.",
   "mcp.confirm.nothing": "Nothing to confirm",
+  "mcp.confirm.nothingChanged": "Nothing changed",
   "mcp.confirm.partly": "Partly done",
   "mcp.confirm.refuse": "Refuse",
   "mcp.confirm.refused": "Refused",
