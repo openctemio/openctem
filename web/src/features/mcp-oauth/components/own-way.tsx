@@ -387,7 +387,12 @@ export function OwnWay({
           state={state(connected)}
           {...stepProps(5)}
         >
-          <ConnectionTest mcpOff={mcpOff} onRead={setMine} onTrouble={onTrouble} />
+          <ConnectionTest
+            endpoint={endpoint}
+            mcpOff={mcpOff}
+            onRead={setMine}
+            onTrouble={onTrouble}
+          />
         </GuidedStep>
       </GuidedSteps>
       <p className="text-muted-foreground text-xs">

@@ -309,7 +309,9 @@ organization settings (`tenant.MCPSettings`), audited as
 | `no_work_unverified` | off | on: the same for every application that is not verified, however often one registers. A `PUT` without the field keeps the stored value |
 
 `GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
-`require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who
+`require_dpop` are on, so the connect page shows no step the policy refuses. It also carries what is
+public about the installation: `address` (the origin of `APP_URL`), `address_internal` (told from the address alone, no
+look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`). Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
