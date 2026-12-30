@@ -3,8 +3,8 @@
  * it: it is listed last, says Suspended, and cannot be chosen (choosing it
  * only led back to the suspension page).
  */
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { I18nProvider } from '@/context/i18n-provider'
 import SelectTenantPage from '../page'
@@ -87,5 +87,33 @@ describe('SelectTenantPage with a suspended organization', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Cancel deletion' }))
     expect(cancelDeletion).toHaveBeenCalledWith('d1')
     expect(navigate).toHaveBeenCalledWith('/auth/continue')
+  })
+})
+
+describe('SelectTenantPage reached on the way somewhere', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/')
+    navigate.mockClear()
+    select.mockResolvedValue({ success: false })
+  })
+
+  it.each([
+    [
+      '?next=%2Foauth%2Fconsent%3Frequest%3Dabc',
+      '/oauth/consent?request=abc',
+    ],
+    ['?next=https%3A%2F%2Fevil.example%2Fx', '/'],
+    ['?next=%2F%2Fevil.example', '/'],
+    ['', '/'],
+  ])('%s goes on to %s', async (query, to) => {
+    window.history.replaceState(null, '', `/select-tenant${query}`)
+    select.mockResolvedValue({ success: true })
+    render(
+      <I18nProvider locale="en">
+        <SelectTenantPage />
+      </I18nProvider>
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /Open Org/ }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(to, expect.anything()))
   })
 })
