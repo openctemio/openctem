@@ -10,8 +10,9 @@
  * its own few retries are used up. This hook has neither gap:
  *
  * - before the first answer, and after a failed read, it reads again;
- * - `every` is asked about each answer: how long until the next read, 0 when
- *   the work has ended and there is nothing more to ask;
+ * - `every` is asked after each read, also one that brought the same answer (it
+ *   may look at the clock): how long until the next read, 0 when the work has
+ *   ended and there is nothing more to ask;
  * - when an answer changes from ended to running, the reads begin again;
  * - a hidden tab does not ask, and a refusal (a 4xx) is not asked again.
  *
@@ -19,7 +20,7 @@
  * decided here, once. A plain number is SWR's own fixed interval, for a caller
  * that follows nothing.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import useSWR, { type Fetcher, type SWRConfiguration, type SWRResponse } from 'swr'
 
 /** How long until a read that has not answered, or has failed, is tried again. */
@@ -39,30 +40,30 @@ export function useFollow<T>(
   every: number | ((answer: T) => number),
   config?: Omit<SWRConfiguration<T>, 'refreshInterval'>
 ): SWRResponse<T> {
-  const [interval, setInterval] = useState(typeof every === 'number' ? every : FOLLOW_RETRY_MS)
+  const follows = typeof every === 'function'
+  const [interval, setInterval] = useState(FOLLOW_RETRY_MS)
   const swr = useSWR<T>(key, read, {
     ...config,
-    refreshInterval: interval,
+    refreshInterval: follows ? interval : every,
     refreshWhenHidden: false,
   })
   const { data, error, isValidating, mutate } = swr
 
-  const next = useMemo(
-    () =>
-      typeof every === 'number'
-        ? every
-        : refused(error)
-          ? 0
-          : data === undefined
-            ? FOLLOW_RETRY_MS
-            : every(data),
-    [data, error, every]
-  )
-  if (next !== interval) setInterval(next)
+  // SWR keeps the same `data` when an answer is equal, so the end of a read,
+  // not a new `data`, is what asks `every`. Once per read: its answer may
+  // change with the clock, so asking on every render would never settle.
+  const [seen, setSeen] = useState<{ data?: T; error?: unknown; reading: boolean }>()
+  if (
+    follows &&
+    (!seen || seen.data !== data || seen.error !== error || seen.reading !== isValidating)
+  ) {
+    setSeen({ data, error, reading: isValidating })
+    if (refused(error)) setInterval(0)
+    else setInterval(data === undefined ? FOLLOW_RETRY_MS : every(data))
+  }
 
   // SWR does not poll a key whose last read failed.
   const failures = useRef(0)
-  const follows = typeof every === 'function'
   useEffect(() => {
     if (!error) failures.current = 0
     if (!key || !follows || !error || isValidating || refused(error)) return

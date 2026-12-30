@@ -9,6 +9,11 @@ import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 
 import { swrDefaultConfig } from '@/lib/swr-config'
+import {
+  dashboardRefreshInterval,
+  MIN_POLL_MS,
+  type DashboardData,
+} from '@/features/dashboards/api/widget-data'
 import { FOLLOW_RETRY_MS, useFollow } from '../use-follow'
 
 type Work = { state: 'none' | 'running' | 'done' }
@@ -69,6 +74,23 @@ describe('useFollow', () => {
     expect(reads).toBe(3)
     await advance(300_000)
     expect(read).toHaveBeenCalledTimes(reads)
+  })
+
+  it('asks again soon when the answer at the due time is still the old one', async () => {
+    const due = new Date(Date.now() + 60 * 60_000).toISOString()
+    const figures = { facts_built_at: '2026-01-01T00:00:00Z', next_refresh_at: due }
+    const get = vi.fn(async () => ({ ...figures }) as DashboardData)
+    renderHook(() => useFollow<DashboardData>('/figures', get, dashboardRefreshInterval), {
+      wrapper,
+    })
+    await advance(1_000)
+    expect(get).toHaveBeenCalledTimes(1)
+    await advance(60 * 60_000 + 6_000)
+    expect(get).toHaveBeenCalledTimes(2)
+    await advance(MIN_POLL_MS + 1_000)
+    expect(get).toHaveBeenCalledTimes(3)
+    await advance(MIN_POLL_MS + 1_000)
+    expect(get).toHaveBeenCalledTimes(4)
   })
 
   it('does not ask twice while the first answer is on its way', async () => {
