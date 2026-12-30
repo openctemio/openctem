@@ -146,7 +146,9 @@ func TestAIAccessAdmins_SameAsTheTeamRole_DB(t *testing.T) {
 		id := role.NewID()
 		f.exec(`INSERT INTO roles (id, tenant_id, slug, name, has_full_data_access) VALUES ($1, $2, $3, 'Administrator', true)`,
 			id.String(), f.tenant.String(), slug)
-		f.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT $1, permission_id FROM role_permissions WHERE role_id = $2`,
+		// Everything of the administrator but the area with permissions a custom role never has.
+		f.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT $1, permission_id FROM role_permissions
+			WHERE role_id = $2 AND permission_id NOT LIKE 'sensors:%' AND permission_id <> 'scans:ci:write'`,
 			id.String(), role.AdminRoleID.String())
 		return id
 	}
