@@ -297,7 +297,9 @@ func TestSessionKinds_Matrix(t *testing.T) {
 			"social":                            onlyB,
 			"B's session that opens A by trust": onlyB,
 			"B's own provider":                  onlyB,
-			"only in A":                         {alive: true},
+			// No other organization is left: every session ends with the
+			// membership (tenant.endTenantSessions).
+			"only in A": {},
 		})
 	})
 }
