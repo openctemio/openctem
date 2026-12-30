@@ -62,7 +62,8 @@ describe('useFollow', () => {
     const { result } = open()
     await advance(3_500)
     expect(result.current.data?.state).toBe('running')
-    await advance(11_000)
+    // The tick at 5 s falls into SWR's own 2 s of not asking twice after an answer.
+    await advance(12_500)
     expect(result.current.data?.state).toBe('done')
     const reads = read.mock.calls.length
     expect(reads).toBe(3)
