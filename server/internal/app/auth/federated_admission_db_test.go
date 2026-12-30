@@ -162,6 +162,32 @@ func TestFederatedAdmission_DB(t *testing.T) {
 		t.Fatalf("a taken link left account, link, membership: %v", got)
 	}
 
+	// The account cannot be stored (its address is taken), or the membership
+	// cannot (no such organization): neither part of the others is left.
+	for name, c := range map[string]struct {
+		email string
+		org   shared.ID
+	}{
+		"account refused":    {mail("late"), id},
+		"membership refused": {mail("nowhere"), shared.NewID()},
+	} {
+		u, _ := userdom.New(c.email, "New")
+		link, _ := useridentity.New(u.ID(), useridentity.Key{Issuer: "https://idp.corp.example/saml", Subject: "nid-" + c.email, ScopeTenantID: &id})
+		m, _ := tenantdom.NewMembership(u.ID(), c.org, tenantdom.RoleViewer, nil)
+		if err := storeAdmission(ctx, tenants, u, link, m); err == nil {
+			t.Fatalf("%s: stored", name)
+		}
+		var left int
+		if err := sqlDB.QueryRowContext(ctx, `
+			SELECT (SELECT COUNT(*) FROM users WHERE id = $1) + (SELECT COUNT(*) FROM user_identities WHERE user_id = $1)
+			     + (SELECT COUNT(*) FROM tenant_members WHERE user_id = $1)`, u.ID().String()).Scan(&left); err != nil {
+			t.Fatal(err)
+		}
+		if left != 0 {
+			t.Errorf("%s: %d of account, link and membership left", name, left)
+		}
+	}
+
 	// Two first sign-ins of the same person at once.
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
