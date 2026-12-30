@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"slices"
 	"testing"
 
@@ -16,7 +17,9 @@ import (
 // A member who sees many findings gets a page without the database reading all
 // of them, and the page holds the same findings in the same order as the whole
 // list cut into pages: for a member of every asset, of assets whose findings
-// all sort last, of few assets, of none, and with assigned findings only.
+// all sort last, of few assets, of none, and with assigned findings only. The
+// console's "most urgent first" sort gets the same; "least urgent first" has no
+// index to take the first findings from and is read as before.
 func TestFindingList_ScopedWindow_DB(t *testing.T) {
 	db := testdb.PrivateDatabase(t, "findingwindow", "../../../migrations")
 	ctx := context.Background()
@@ -77,68 +80,79 @@ func TestFindingList_ScopedWindow_DB(t *testing.T) {
 		// Every asset but hidden ones: the list's index serves that already.
 		{"no limit", 16000, true, "none"},
 	} {
-		t.Run(tc.member, func(t *testing.T) {
-			spec, err := filterspec.ParseValues(nil, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
-			if err != nil {
-				t.Fatal(err)
-			}
-			in := filterspec.UserActorInput{TenantID: mustID(t, tenant), UserID: mustID(t, members[tc.member])}
-			in.Scope = &shared.DataScope{TenantID: in.TenantID, UserID: in.UserID, Unrestricted: tc.member == "no limit"}
-			actor, err := filterspec.UserActor(in)
-			if err != nil {
-				t.Fatal(err)
-			}
-			w, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var whole []string
-			rows, err := db.QueryContext(ctx, `SELECT id FROM findings WHERE `+w.SQL+` ORDER BY `+w.OrderBy, w.Args...)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var id string
-				if err := rows.Scan(&id); err != nil {
+		for _, sort := range []string{"", "priority_class,-created_at", "-priority_class,-created_at"} {
+			t.Run(tc.member+" "+sort, func(t *testing.T) {
+				window := tc.window
+				if sort == "-priority_class,-created_at" {
+					window = "none"
+				}
+				values := url.Values{}
+				if sort != "" {
+					values.Set("sort", sort)
+				}
+				spec, err := filterspec.ParseValues(values, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
+				if err != nil {
 					t.Fatal(err)
 				}
-				whole = append(whole, id)
-			}
-			if err := rows.Err(); err != nil || len(whole) != tc.want {
-				t.Fatalf("%d findings match, want %d (%v)", len(whole), tc.want, err)
-			}
-			// The first, the last within and the first beyond the window, and the end of the list.
-			for _, p := range []int{1, 2, findingWindowRows / 25, findingWindowRows/25 + 1, tc.want/25 + 1} {
-				res, more, err := repo.ListWhereCapped(ctx, w, pagination.New(p, 25))
+				in := filterspec.UserActorInput{TenantID: mustID(t, tenant), UserID: mustID(t, members[tc.member])}
+				in.Scope = &shared.DataScope{TenantID: in.TenantID, UserID: in.UserID, Unrestricted: tc.member == "no limit"}
+				actor, err := filterspec.UserActor(in)
 				if err != nil {
-					t.Fatalf("page %d: %v", p, err)
+					t.Fatal(err)
 				}
-				from := min((p-1)*25, len(whole))
-				if got, want := listIDs(res), whole[from:min(from+25, len(whole))]; !slices.Equal(got, want) || more != tc.more {
-					t.Errorf("page %d (more %t):\n got %v\nwant %v", p, more, got, want)
+				w, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
+				if err != nil {
+					t.Fatal(err)
 				}
-			}
 
-			first := findingWindowWhere(w, pagination.New(1, 25), tc.more)
-			if tc.window == "none" {
-				if first != "" {
-					t.Error("the window is read for nothing")
+				var whole []string
+				rows, err := db.QueryContext(ctx, `SELECT id FROM findings WHERE `+w.SQL+` ORDER BY `+w.OrderBy, w.Args...)
+				if err != nil {
+					t.Fatal(err)
 				}
-				return
-			}
-			if first == "" {
-				t.Fatal("the page sorts every finding the member sees")
-			}
-			returned, read := rowsOfFindings(t, repo, first, w)
-			if read > 3*findingWindowRows {
-				t.Errorf("the first step reads %.0f findings, want at most %d", read, 3*findingWindowRows)
-			}
-			if want := map[string]float64{"full": 25, "empty": 0}[tc.window]; returned != want {
-				t.Errorf("the first step gives %.0f findings, want %.0f", returned, want)
-			}
-		})
+				defer func() { _ = rows.Close() }()
+				for rows.Next() {
+					var id string
+					if err := rows.Scan(&id); err != nil {
+						t.Fatal(err)
+					}
+					whole = append(whole, id)
+				}
+				if err := rows.Err(); err != nil || len(whole) != tc.want {
+					t.Fatalf("%d findings match, want %d (%v)", len(whole), tc.want, err)
+				}
+				// The first, the last within and the first beyond the window, and the end of the list.
+				for _, p := range []int{1, 2, findingWindowRows / 25, findingWindowRows/25 + 1, tc.want/25 + 1} {
+					res, more, err := repo.ListWhereCapped(ctx, w, pagination.New(p, 25))
+					if err != nil {
+						t.Fatalf("page %d: %v", p, err)
+					}
+					from := min((p-1)*25, len(whole))
+					if got, want := listIDs(res), whole[from:min(from+25, len(whole))]; !slices.Equal(got, want) || more != tc.more {
+						t.Errorf("page %d (more %t):\n got %v\nwant %v", p, more, got, want)
+					}
+				}
+
+				first := findingWindowWhere(w, pagination.New(1, 25), tc.more)
+				if window == "none" {
+					if first != "" {
+						t.Error("the window is read for nothing")
+					}
+					return
+				}
+				if first == "" {
+					t.Fatal("the page sorts every finding the member sees")
+				}
+				returned, read := rowsOfFindings(t, repo, first, w)
+				// A chosen order may be read another way in a database this small.
+				if sort == "" && read > 3*findingWindowRows {
+					t.Errorf("the first step reads %.0f findings, want at most %d", read, 3*findingWindowRows)
+				}
+				if want := map[string]float64{"full": 25, "empty": 0}[window]; returned != want {
+					t.Errorf("the first step gives %.0f findings, want %.0f", returned, want)
+				}
+			})
+		}
 	}
 }
 

@@ -86,9 +86,10 @@ const findingWindowRows = 2000
 // full proves nothing, and the caller runs w alone.
 //
 // "" means w alone: a short list is read quickly as it is, a page behind the
-// window cannot come from it, and another order may have no index.
+// window cannot come from it, and an order that does not start as the list's
+// own order does may have no index to give its first findings.
 func findingWindowWhere(w *filterspec.Where, page pagination.Pagination, more bool) string {
-	if !more || w.Unscoped == "" || !w.DefaultOrder || page.Offset()+page.Limit() > findingWindowRows {
+	if !more || w.Unscoped == "" || !w.LeadsDefault || page.Offset()+page.Limit() > findingWindowRows {
 		return ""
 	}
 	//nolint:gosec // G202: both conditions come only from filterspec.Compile (registry SQL, bound values)

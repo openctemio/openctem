@@ -99,8 +99,10 @@ type Where struct {
 	Args []any
 	// OrderBy is "expr [DESC], ..., id" (without the ORDER BY keyword).
 	OrderBy string
-	// DefaultOrder: OrderBy is the registry's own order, not a chosen one.
-	DefaultOrder bool
+	// LeadsDefault: OrderBy starts as the registry's default order does (it is
+	// that order, or one chosen with the same first key), so the index of the
+	// default order gives its first rows without reading all of them.
+	LeadsDefault bool
 	// Unscoped is SQL without the caller's data scope, "" when they may see
 	// every asset (but hidden ones).
 	// It selects rows the caller may not see: use it only to narrow a query
@@ -172,11 +174,17 @@ func compileWith(spec *Spec, reg *Registry, actor Actor, first int) (*Where, *co
 	if err := c.e.err(); err != nil {
 		return nil, nil, err
 	}
-	w := &Where{SQL: strings.Join(parts, " AND "), Args: c.args, OrderBy: order, DefaultOrder: len(spec.Sort) == 0 || slices.Equal(spec.Sort, reg.DefaultSort), First: first, NextArg: c.next}
+	w := &Where{SQL: strings.Join(parts, " AND "), Args: c.args, OrderBy: order, LeadsDefault: leadsDefault(spec.Sort, reg.DefaultSort), First: first, NextArg: c.next}
 	if scopeAt > 0 {
 		w.Unscoped = strings.Join(slices.Delete(parts, scopeAt, scopeAt+1), " AND ")
 	}
 	return w, c, nil
+}
+
+// leadsDefault reports whether sort is the default order or starts with its
+// first key, in the same direction.
+func leadsDefault(sort, def []SortKey) bool {
+	return len(sort) == 0 || (len(def) > 0 && sort[0] == def[0])
 }
 
 // search renders the registry's search template for q.
