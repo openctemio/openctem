@@ -20,22 +20,24 @@ const buttonVariants = cva(
       variant: {
         // The filled button: ink in light; in dark a toned paper (--primary-fill),
         // never a glaring white slab.
-        default: 'bg-primary-fill text-primary-foreground hover:bg-primary-fill-hover',
+        default:
+          'bg-primary-fill text-primary-foreground hover:bg-primary-fill-hover forced-colors:border',
         // The one primary call to action of an entry page (sign in, continue):
         // the teal fill. Entry pages only: app pages keep `default` (ink).
-        signal: 'bg-signal text-signal-ink hover:bg-signal-hover',
+        signal: 'bg-signal text-signal-ink hover:bg-signal-hover forced-colors:border',
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
-        outline: 'border border-border bg-card hover:bg-accent hover:text-accent-foreground',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 forced-colors:border',
+        outline: 'border border-button-border bg-card hover:bg-accent hover:text-accent-foreground',
         // An irreversible action that is offered, not pushed: the outline box with a red label.
         'destructive-outline':
           'border border-destructive/50 bg-card text-destructive hover:bg-destructive/10 focus-visible:ring-destructive/20 dark:hover:bg-destructive/15',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        secondary:
+          'bg-secondary text-secondary-foreground hover:bg-secondary/80 forced-colors:border',
         // An on/off button (`aria-pressed`): the outline box in both states,
         // filled while pressed. The border stays, so pressing it never
         // changes its width (outline and secondary differ by the border).
         toggle:
-          'border border-border bg-card hover:bg-accent hover:text-accent-foreground aria-pressed:bg-secondary aria-pressed:text-secondary-foreground aria-pressed:hover:bg-secondary/80 dark:aria-pressed:bg-secondary dark:aria-pressed:hover:bg-secondary/80',
+          'border border-button-border bg-card hover:bg-accent hover:text-accent-foreground aria-pressed:bg-secondary aria-pressed:text-secondary-foreground aria-pressed:hover:bg-secondary/80 dark:aria-pressed:bg-secondary dark:aria-pressed:hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A standalone link: plain at rest, underlined on hover and focus.
         link: 'text-signal-text underline-offset-4 hover:underline focus-visible:underline',

@@ -306,13 +306,18 @@ A button and a field sit on the card surface (`--card`) and differ by their
 border.
 
 - A button (`Button` `outline` and `toggle`, `Toggle` `outline`, a toolbar
-  choice) has the pale border `--border`. Its label or icon says what it is, so
-  the border may be below 3:1.
+  choice, a filter token) has the pale border `--button-border`. Its label or icon says what it
+  is, so the border may be below 3:1. In light it is `--border`, the line of a
+  card; in dark it is one step brighter, between `--border` and
+  `--border-strong`, so a button stands out on the page and on a card. Card
+  edges and row lines keep `--border`.
 - A field (input, textarea, select, checkbox, radio, code boxes, the markdown
   editor, the chosen segment of a `ChoiceGroup`) has the clear border `--input`,
   3:1 against the surface (`contrast.test.ts`).
 - Neither casts a shadow: shadows are for floating layers (menus, popovers,
   sheets, dialogs).
+- A filled button has no border of its own; in forced colours, where the fill
+  is gone, it draws one (`forced-colors:border`).
 - No tint of the border colour as a background (`bg-input/30`).
 
 `components/ui/__tests__/calm-controls.test.tsx` checks all of it.

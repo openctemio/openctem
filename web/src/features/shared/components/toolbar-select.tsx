@@ -88,8 +88,8 @@ export function ToolbarSelect<V extends string>({
         data-toolbar-select=""
         data-testid={testId}
         className={cn(
-          // A choice in a toolbar is a button: the pale border, not a field's.
-          'max-w-64 min-w-24 gap-2 border-border hover:bg-accent',
+          // A choice in a toolbar is a button: the button border, not a field's.
+          'max-w-64 min-w-24 gap-2 border-button-border hover:bg-accent',
           className
         )}
         aria-label={name}

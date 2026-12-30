@@ -433,3 +433,18 @@ describe('brand tokens', () => {
     })
   }
 })
+
+describe('button border', () => {
+  it('light: the same pale line as a card edge', () => {
+    expect(hex(light, '--button-border')).toBe(hex(light, '--border'))
+  })
+
+  it.each(['--background', '--card'])(
+    'dark: on %s it stands out more than a card edge and less than a field border',
+    (surface) => {
+      const on = (token: string) => contrast(hex(dark, token), hex(dark, surface))
+      expect(on('--button-border')).toBeGreaterThan(on('--border') * 1.2)
+      expect(on('--button-border')).toBeLessThan(on('--border-strong'))
+    }
+  )
+})

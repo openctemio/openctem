@@ -10,11 +10,12 @@ import { RadioGroup, RadioGroupItem } from '../radio-group'
 import { Select, SelectTrigger, SelectValue } from '../select'
 import { Textarea } from '../textarea'
 import { toggleVariants } from '../toggle'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 
 /**
- * Calm controls ("Buttons and fields" in web/docs/ui/visual-style.md): a button
- * has a pale border, a field a clear one (3:1, contrast.test.ts), both sit on
+ * Calm controls ("Buttons and fields" in web/docs/ui-style-contract.md): a button
+ * has a pale border (its own token, a step brighter in dark), a field a clear one (3:1, contrast.test.ts), both sit on
  * the card surface, and only floating layers cast a shadow.
  */
 
@@ -42,23 +43,47 @@ const offenders = (re: RegExp) =>
 describe('buttons', () => {
   const variants = ['default', 'signal', 'destructive', 'destructive-outline', 'secondary'] as const
 
-  it.each(['outline', 'toggle'] as const)('%s: pale border on the card surface', (variant) => {
-    const c = buttonVariants({ variant }).split(/\s+/)
-    expect(c).toContain('border-border')
-    expect(c).toContain('bg-card')
-    expect(c.join(' ')).not.toMatch(/shadow-(xs|sm|md)|bg-input|border-input/)
-  })
+  it.each(['outline', 'toggle'] as const)(
+    '%s: the button border on the card surface',
+    (variant) => {
+      const c = buttonVariants({ variant }).split(/\s+/)
+      expect(c).toContain('border-button-border')
+      expect(c).toContain('bg-card')
+      expect(c.join(' ')).not.toMatch(/shadow-(xs|sm|md)|bg-input|border-input/)
+    }
+  )
 
   it.each(variants)('%s casts no shadow and takes no field colour', (variant) => {
     expect(buttonVariants({ variant })).not.toMatch(/shadow-(xs|sm|md)|bg-input|border-input/)
   })
 
-  it('an outline toggle is a button: pale border, no shadow', () => {
+  it('an outline toggle is a button: the button border, no shadow', () => {
     const c = toggleVariants({ variant: 'outline' }).split(/\s+/)
-    expect(c).toContain('border-border')
+    expect(c).toContain('border-button-border')
     expect(c).toContain('bg-card')
     expect(c.join(' ')).not.toMatch(/shadow-(xs|sm|md)|border-input/)
   })
+
+  it('a filter token is a button: the same edge', () => {
+    const { container } = render(
+      <FilterSelect
+        label="State"
+        value="a"
+        onChange={() => {}}
+        options={[{ value: 'a', label: 'Open' }]}
+      />
+    )
+    expect(classes(container.querySelector('[data-slot="filter-select"]')!)).toContain(
+      'border-button-border'
+    )
+  })
+
+  it.each(['default', 'signal', 'destructive', 'secondary'] as const)(
+    '%s, a filled button, keeps an edge in forced colours',
+    (variant) => {
+      expect(buttonVariants({ variant }).split(/\s+/)).toContain('forced-colors:border')
+    }
+  )
 
   it('a toolbar choice is a button, not a field', () => {
     const { container } = render(
@@ -71,7 +96,7 @@ describe('buttons', () => {
       />
     )
     const c = classes(container.querySelector('[data-slot="select-trigger"]')!)
-    expect(c).toContain('border-border')
+    expect(c).toContain('border-button-border')
     expect(c).not.toContain('border-input')
   })
 })
