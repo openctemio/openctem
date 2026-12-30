@@ -114,7 +114,9 @@ membership routes write; a trigger copies it into `user_roles`.
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
 - **A service account may take two of them.** It has no team role: its
-  membership label gives nothing. `POST` and `DELETE /api/v1/users/{id}/roles`
+  membership label gives nothing, and the membership route answers 400 for it
+  whichever role is asked for (an AI's account too, and a directory group
+  sync). `POST` and `DELETE /api/v1/users/{id}/roles`
   therefore accept `viewer` and `fixer` (`role.IsServiceAccountRoleID`, an
   allow-list) for a service account of the caller's own organization, read from
   the database in the transaction that writes the role. The giver holds every
@@ -1069,7 +1071,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/tenants/{tenant}/members` | Team viewer+; **emails, last sign-in and second-factor status only for owner/admin** (others get ids, names, avatars, roles; `search` matches names only) |
 | `GET /api/v1/tenants/{tenant}/invitations` | Team viewer+ |
 | `PATCH /api/v1/tenants/{tenant}` | Team admin+ (a new `slug`: owner only + **step-up**) |
-| `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator** |
+| `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator**; people only, 400 for a service account |
 | `POST /api/v1/tenants/{tenant}/members/{id}/suspend` · `/reactivate` | Team admin+; **owner only when the target is an administrator** |
 | `GET /api/v1/tenants/{tenant}/members/{id}/access-report` | Team admin+ (`members:read`): what the member holds and owns. `full_data` says the member sees every asset, by a role of their own or a team's (`visible_assets` counts scope rows and is then not their reach); false while disabled |
 | `POST /api/v1/tenants/{tenant}/members/{id}/offboard` | Team admin+ (`members:write`); **owner only when the target is an administrator**; reassignment targets must be active members of the same organization |
