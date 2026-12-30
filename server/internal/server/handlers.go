@@ -1338,7 +1338,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Limits.SetAccountPortalURL(cfg.AccountPortalURL)
 	}
 	if svc.AIBudget != nil {
-		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, log)
+		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, svc.PlatformChanges, log)
 	}
 	// Security overview: posture checks for owners and administrators. A nil
 	// source omits the checks that need it.

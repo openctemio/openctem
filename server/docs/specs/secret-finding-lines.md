@@ -74,7 +74,8 @@ around it and the facts the scanner knows, and the secret itself has not left th
   replaced together, by the tool that owns the text. A producer without R8 never replaces a picture that has it. `off`
   removes stored lines. This holds for the update of existing findings too, not only for new ones.
 - **R15.** The secret is never stored or logged and there is no way to reveal it. AI, tickets, exports and notifications
-  leave the match and the lines of a secret finding out. The assistant and MCP tools do too.
+  leave the match and the lines of a secret finding out. The assistant does too. An application over MCP that may read
+  details of findings gets them by the rules of [R36 to R42](mcp-finding-details.md).
 
 **Page**
 
@@ -108,7 +109,7 @@ around it and the facts the scanner knows, and the secret itself has not left th
 12. **Two keys in one file** (R13): still two findings before and after.
 13. **Same secret elsewhere** (R11): three findings, the reader's scope holds two: the page says 1 other place. A person
     of another organization gets 404.
-14. **Leaving the platform** (R15): the prompt of each AI use, a ticket, each export, a notification and a tool answer
+14. **Leaving the platform** (R15): the prompt of each AI use, a ticket, each export, a notification and an answer of the assistant
     hold neither the match nor a line.
 
 ## Permissions and isolation

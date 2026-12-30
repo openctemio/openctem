@@ -79,7 +79,7 @@ type authorizationServerMetadata struct {
 // ServerMetadata serves GET /.well-known/oauth-authorization-server.
 func (h *MCPOAuthHandler) ServerMetadata(w http.ResponseWriter, _ *http.Request) {
 	e := h.svc.Endpoints()
-	scopes := mcpoauth.ReadScopes()
+	scopes := mcpoauth.OfferedScopes()
 	names := make([]string, len(scopes))
 	for i, s := range scopes {
 		names[i] = string(s)

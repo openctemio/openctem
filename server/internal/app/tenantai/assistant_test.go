@@ -10,6 +10,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -21,6 +22,8 @@ type assistantRepo struct {
 	mu    sync.Mutex
 	asst  map[shared.ID]assistant.Settings
 	saves int
+	// racing: another change lands between the read and the write.
+	racing bool
 }
 
 func (r *assistantRepo) GetAssistant(_ context.Context, tid shared.ID) (assistant.Settings, error) {
@@ -32,12 +35,15 @@ func (r *assistantRepo) GetAssistant(_ context.Context, tid shared.ID) (assistan
 	return assistant.DefaultSettings(), nil
 }
 
-func (r *assistantRepo) SaveAssistant(_ context.Context, tid shared.ID, s assistant.Settings) error {
+func (r *assistantRepo) SaveAssistant(_ context.Context, tid shared.ID, before, s assistant.Settings) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.racing {
+		return false, nil
+	}
 	r.asst[tid] = s
 	r.saves++
-	return nil
+	return true, nil
 }
 
 func newAssistantHarness(t *testing.T) (*Service, *assistantRepo, *stepUpGate, *notifier, shared.ID) {
@@ -70,15 +76,15 @@ func TestAssistantSettings_LooseningNeedsStepUp(t *testing.T) {
 	on.Enabled = true
 
 	gate.err = errStepUp
-	_, err := svc.SaveAssistant(ctx, tid.String(), on, actx)
+	_, err := svc.SaveAssistant(ctx, tid.String(), on, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, errStepUp)
 	require.Zero(t, repo.saves, "a refused loosening writes nothing")
 
 	gate.err = nil
-	_, err = svc.SaveAssistant(ctx, tid.String(), on, auditapp.AuditContext{})
+	_, err = svc.SaveAssistant(ctx, tid.String(), on, auditapp.AuditContext{}, ailimit.MayLoosen)
 	require.ErrorIs(t, err, ErrNoActor, "no signed-in person, no loosening")
 
-	v, err := svc.SaveAssistant(ctx, tid.String(), on, actx)
+	v, err := svc.SaveAssistant(ctx, tid.String(), on, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	require.Equal(t, []string{assistant.LoosenEnabled}, v.Loosened)
 	require.Equal(t, actx.ActorID, v.UpdatedBy)
@@ -88,7 +94,7 @@ func TestAssistantSettings_LooseningNeedsStepUp(t *testing.T) {
 	gate.err, gate.calls = errStepUp, 0
 	off := on
 	off.Enabled, off.RetentionDays, off.HourlyLimit = false, 7, 5
-	v, err = svc.SaveAssistant(ctx, tid.String(), off, actx)
+	v, err = svc.SaveAssistant(ctx, tid.String(), off, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	require.Empty(t, v.Loosened)
 	require.Zero(t, gate.calls)
@@ -107,7 +113,7 @@ func TestAssistantSettings_LooseningNeedsStepUp(t *testing.T) {
 		next := cur
 		change(&next)
 		gate.calls = 0
-		_, err := svc.SaveAssistant(ctx, tid.String(), next, actx)
+		_, err := svc.SaveAssistant(ctx, tid.String(), next, actx, ailimit.MayLoosen)
 		require.ErrorIs(t, err, errStepUp, name)
 		require.Equal(t, 1, gate.calls, name)
 	}
@@ -119,14 +125,14 @@ func TestAssistantSettings_RestrictedNeedsOwnProvider(t *testing.T) {
 	s := assistant.DefaultSettings()
 	s.Ceiling = aidom.DataClassRestricted
 
-	_, err := svc.SaveAssistant(ctx, tid.String(), s, actx)
+	_, err := svc.SaveAssistant(ctx, tid.String(), s, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, ErrRestrictedNotOffered, "restricted data never goes to the platform's model")
 	require.Zero(t, repo.saves)
 
 	own := repo.rows[tid]
 	own.Mode = tenant.AIModeBYOK
 	repo.rows[tid] = own
-	v, err := svc.SaveAssistant(ctx, tid.String(), s, actx)
+	v, err := svc.SaveAssistant(ctx, tid.String(), s, actx, ailimit.MayLoosen)
 	require.NoError(t, err)
 	require.Equal(t, aidom.DataClassRestricted, v.Ceiling)
 }
@@ -140,10 +146,10 @@ func TestAssistantSettings_Validation(t *testing.T) {
 		{Ceiling: aidom.DataClassInternal, RetentionDays: 366},
 		{Ceiling: aidom.DataClassInternal, RetentionDays: 30, HourlyLimit: -1},
 	} {
-		_, err := svc.SaveAssistant(ctx, tid.String(), bad, actx)
+		_, err := svc.SaveAssistant(ctx, tid.String(), bad, actx, ailimit.MayLoosen)
 		require.ErrorIs(t, err, shared.ErrValidation, "%+v", bad)
 	}
 	require.Zero(t, repo.saves)
-	_, err := svc.SaveAssistant(ctx, "not-an-id", assistant.DefaultSettings(), actx)
+	_, err := svc.SaveAssistant(ctx, "not-an-id", assistant.DefaultSettings(), actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, shared.ErrValidation)
 }

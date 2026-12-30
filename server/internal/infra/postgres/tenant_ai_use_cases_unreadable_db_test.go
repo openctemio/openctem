@@ -28,7 +28,7 @@ func TestTenantAIUseCases_UnreadableKeyFailsClosed(t *testing.T) {
 	triage := aidom.DefaultUseCaseSetting()
 	triage.MinConfidence = 0.8
 	for _, uc := range []aidom.UseCase{aidom.UseCaseTriage, aidom.UseCaseSummary} {
-		if err := repo.SaveUseCase(ctx, tenant, uc, triage); err != nil {
+		if ok, err := repo.SaveUseCase(ctx, tenant, uc, aidom.DefaultUseCaseSetting(), triage); err != nil || !ok {
 			t.Fatal(err)
 		}
 	}

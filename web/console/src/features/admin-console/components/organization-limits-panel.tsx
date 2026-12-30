@@ -207,7 +207,6 @@ export function OrganizationLimitsPanel({ tenantId, canManage }: OrganizationLim
           tenantId={tenantId}
           limitKey={editing}
           current={editingRow?.limit}
-          currentReason={editingRow?.origin === 'operator' ? editingRow.reason : undefined}
           onClose={() => setEditing(null)}
           onSaved={(next) => {
             void mutate(next, { revalidate: false })
@@ -245,14 +244,12 @@ function LimitDialog({
   tenantId,
   limitKey,
   current,
-  currentReason,
   onClose,
   onSaved,
 }: {
   tenantId: string
   limitKey: LimitKey
   current?: number
-  currentReason?: string
   onClose: () => void
   onSaved: (next: AdminLimitsResponse) => void
 }) {
@@ -261,7 +258,8 @@ function LimitDialog({
   const standard = defaultLimit(limitKey)
   const id = useId()
   const [value, setValue] = useState(current === undefined || current < 0 ? '' : String(current))
-  const [reason, setReason] = useState(currentReason ?? '')
+  // Starts empty: an earlier reason may have been written for administrators only.
+  const [reason, setReason] = useState('')
   const [expires, setExpires] = useState('')
   const [busy, setBusy] = useState(false)
   // Local yyyy-mm-dd, read once when the dialog opens.
@@ -357,7 +355,8 @@ function LimitDialog({
                 {t(
                   'limits.console.reasonRequired',
                   'Required. Say why this limit changes; it is kept in the admin audit log.'
-                )}
+                )}{' '}
+                {t('admin.reason.organizationSees', 'The organization will see this reason.')}
               </p>
             </div>
             <div className="space-y-2">

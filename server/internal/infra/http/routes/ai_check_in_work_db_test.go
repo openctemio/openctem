@@ -22,6 +22,7 @@ func TestAITriageRead_SaysTheLargeWork_DB(t *testing.T) {
 		log := logger.NewNop()
 		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
 			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		svc.SetDataScope(reachScopes(db))
 		svc.SetAISettingsRepository(postgres.NewTenantAISettingsRepository(db))
 		svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		hs.AITriage = handler.NewAITriageHandler(svc, log)

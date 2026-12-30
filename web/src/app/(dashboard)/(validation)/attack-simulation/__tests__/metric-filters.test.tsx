@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 
 let show = ''
 let total = 3
+let extra: Record<string, unknown>[] = []
 const setUrl = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-url-param', () => ({
   useUrlFilter: (_key: string, fallback: string) => [show || fallback, setUrl],
@@ -27,6 +28,7 @@ const sim = (id: string, over: Record<string, unknown>) => ({
 })
 
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulation: () => ({ data: undefined, isValidating: false }),
   useSimulationRuns: () => ({
     data: undefined,
     error: undefined,
@@ -39,6 +41,7 @@ vi.mock('@/features/simulation/api/use-simulation-api', () => ({
         sim('a', { last_result: 'bypassed' }),
         sim('b', { last_result: 'detected' }),
         sim('c', { status: 'draft' }),
+        ...extra,
       ],
       total,
     },
@@ -53,6 +56,7 @@ const { default: AttackSimulationPage } = await import('../page')
 beforeEach(() => {
   show = ''
   total = 3
+  extra = []
   setUrl.mockReset()
 })
 
@@ -80,5 +84,16 @@ describe('attack simulation metric strip', () => {
     expect(screen.getByText('Sim a')).toBeInTheDocument()
     expect(screen.queryByText('Sim b')).toBeNull()
     expect(screen.queryByText('Sim c')).toBeNull()
+  })
+
+  it('gives no detection rate when no run measured one', () => {
+    extra = [
+      sim('d', { last_result: 'expected', detection_rate: 0 }),
+      sim('e', { last_result: 'prevented', detection_rate: 0 }),
+    ]
+    render(<AttackSimulationPage />)
+    expect(screen.getByText('Expected')).toBeInTheDocument()
+    expect(screen.getAllByTitle('Not measured').length).toBeGreaterThanOrEqual(2)
+    expect(screen.queryByText('0%')).toBeNull()
   })
 })
