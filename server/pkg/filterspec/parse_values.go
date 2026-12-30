@@ -116,7 +116,7 @@ func ParseValues(q url.Values, reg *Registry, opts Options) (*Spec, error) {
 			parseQ(spec, &e, name, values)
 			continue
 		case "sort":
-			parseSortParam(spec, reg, &e, name, values)
+			parseSortParam(spec, reg, &e, name, values, opts)
 			continue
 		case paramPage, paramPerPage, paramCursor, "fields", "view":
 			parsePaging(spec, &e, target, values, opts)
@@ -239,7 +239,7 @@ func parseQ(spec *Spec, e *errs, name string, vals []string) {
 	spec.Q = v
 }
 
-func parseSortParam(spec *Spec, reg *Registry, e *errs, name string, vals []string) {
+func parseSortParam(spec *Spec, reg *Registry, e *errs, name string, vals []string, opts Options) {
 	keys := make([]string, 0, 4)
 	for _, v := range vals {
 		for _, p := range strings.Split(v, ",") {
