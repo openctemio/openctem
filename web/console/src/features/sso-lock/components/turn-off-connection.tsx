@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatNumber } from '@/lib/app-locale'
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import { turnOffConnection, useSignInLock, useTurnOffPreview } from '../api/use-sign-in-lock'
 
@@ -112,18 +113,18 @@ function TurnOffDialog({
           <dt className="text-muted-foreground">
             {t('admin.ssoLock.signedOut', 'Signed out now')}
           </dt>
-          <dd className="text-end tabular-nums">{numbers.signed_out}</dd>
+          <dd className="text-end tabular-nums">{formatNumber(numbers.signed_out)}</dd>
           <dt className="text-muted-foreground">
             {t('admin.ssoLock.mayLose', 'May be left without a way in')}
           </dt>
-          <dd className="text-end tabular-nums">{numbers.may_lose_access}</dd>
+          <dd className="text-end tabular-nums">{formatNumber(numbers.may_lose_access)}</dd>
           <dt className="text-muted-foreground">
             {t('admin.ssoLock.ownersIn', 'Owners who can get in')}
           </dt>
           <dd className="text-end tabular-nums">
             {t('admin.ssoLock.ofOwners', '{in} of {all}', {
-              in: numbers.owners_still_in,
-              all: numbers.owners,
+              in: formatNumber(numbers.owners_still_in),
+              all: formatNumber(numbers.owners),
             })}
           </dd>
         </dl>
