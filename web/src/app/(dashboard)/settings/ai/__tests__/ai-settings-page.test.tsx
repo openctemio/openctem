@@ -260,7 +260,7 @@ describe('Settings > AI', () => {
     it('says so when only the own role is missing it', () => {
       settings = on
       reason = undefined
-      perms = []
+      perms = ['ai_settings:read']
       render(<AISettingsPage />)
       expect(screen.getByRole('status', { name: title })).toHaveTextContent(
         'Your role does not include starting AI triage.'
@@ -288,7 +288,7 @@ describe('Settings > AI', () => {
   })
 
   it('shows Knowledge and Activity only to those who may read them', () => {
-    perms = []
+    perms = ['ai_settings:read']
     render(<AISettingsPage />)
     expect(screen.getByRole('tab', { name: 'Provider' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Knowledge' })).not.toBeInTheDocument()
