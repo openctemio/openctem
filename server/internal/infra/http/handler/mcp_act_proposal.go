@@ -205,12 +205,13 @@ const (
 
 const unknownOutcomeText = "the server stopped while the change was being made. Read the records again to see what was done; do not repeat it blindly."
 
-// confirmationState is the state of v now.
+// confirmationState is the state of v now. A change has pressTimeout from the
+// press, and a minute to store its result.
 func confirmationState(v *mcpoauthapp.ConfirmationView) string {
 	switch {
 	case v.Status == mcpoauth.ConfirmationUsed && len(v.Result) > 0, v.Status == mcpoauth.ConfirmationDenied:
 		return string(v.Status)
-	case v.Status == mcpoauth.ConfirmationUsed && time.Since(v.ExpiresAt) > pressTimeout:
+	case v.Status == mcpoauth.ConfirmationUsed && time.Since(v.DecidedAt) > pressTimeout+time.Minute:
 		return statusUnknown
 	case v.Status == mcpoauth.ConfirmationUsed:
 		return statusRunning

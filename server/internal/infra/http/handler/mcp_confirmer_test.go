@@ -45,6 +45,9 @@ func (f *fakeConfirmer) add(o mcpoauthapp.Origin, a mcpoauthapp.Proposal, st mcp
 	}
 	c := mcpoauth.Confirmation{ID: shared.NewID(), TenantID: o.TenantID, UserID: o.UserID, GrantID: o.GrantID,
 		Tool: a.Tool, Args: a.Args, ArgsDigest: a.ArgsDigest, Status: st, ExpiresAt: time.Now().Add(mcpoauth.ConfirmationTTL)}
+	if st == mcpoauth.ConfirmationUsed {
+		c.DecidedAt = time.Now()
+	}
 	setFakeShown(&c, a)
 	f.last = c.ID.String()
 	f.rows[f.last] = &mcpoauthapp.ConfirmationView{Confirmation: c}
@@ -112,7 +115,7 @@ func (f *fakeConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.Co
 	if !row.Waits() || row.ViewDigest != v.ViewDigest {
 		return mcpoauth.ErrNotFound
 	}
-	row.Status = mcpoauth.ConfirmationUsed
+	row.Status, row.DecidedAt = mcpoauth.ConfirmationUsed, time.Now()
 	return ctx.Err() // as a database that wrote the row and lost the caller
 }
 

@@ -85,15 +85,16 @@ func (r *MCPOAuthRepository) GetConfirmation(ctx context.Context, tenantID, user
 	var (
 		grant, st                   string
 		args, items, params, result []byte
+		decided                     sql.NullTime
 	)
 	err := r.db.QueryRowContext(ctx, `
-		SELECT a.grant_id::text, a.tool, a.args_digest, a.args, a.items, COALESCE(a.view_digest, ''), a.summary, a.status, a.created_at, a.expires_at,
+		SELECT a.grant_id::text, a.tool, a.args_digest, a.args, a.items, COALESCE(a.view_digest, ''), a.summary, a.status, a.created_at, a.expires_at, a.decided_at,
 		       COALESCE(cl.name, ''), COALESCE(a.summary_code, ''), a.summary_params, a.result
 		  FROM mcp_action_confirmations a
 		  LEFT JOIN mcp_oauth_grants g ON g.id = a.grant_id AND g.tenant_id = a.tenant_id
 		  LEFT JOIN mcp_oauth_clients cl ON cl.id = g.client_ref
 		 WHERE a.tenant_id = $1 AND a.user_id = $2 AND a.id = $3`, tenantID.String(), userID.String(), id.String()).
-		Scan(&grant, &c.Tool, &c.ArgsDigest, &args, &items, &c.ViewDigest, &c.Summary, &st, &c.CreatedAt, &c.ExpiresAt,
+		Scan(&grant, &c.Tool, &c.ArgsDigest, &args, &items, &c.ViewDigest, &c.Summary, &st, &c.CreatedAt, &c.ExpiresAt, &decided,
 			&c.ClientName, &c.SummaryCode, &params, &result)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, mcpoauth.ErrNotFound
@@ -101,7 +102,7 @@ func (r *MCPOAuthRepository) GetConfirmation(ctx context.Context, tenantID, user
 	if err != nil {
 		return nil, fmt.Errorf("get mcp confirmation: %w", err)
 	}
-	c.GrantID = shared.MustIDFromString(grant)
+	c.GrantID, c.DecidedAt = shared.MustIDFromString(grant), decided.Time
 	c.Status, c.Args, c.Items, c.Result = mcpoauth.ConfirmationStatus(st), args, items, result
 	if c.SummaryCode != "" && len(params) > 0 {
 		_ = json.Unmarshal(params, &c.SummaryParams) // values that do not decode leave the code with none

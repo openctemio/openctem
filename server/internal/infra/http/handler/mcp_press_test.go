@@ -616,11 +616,12 @@ func TestToMCPConfirmation_KeepsTheAnswerOut(t *testing.T) {
 	if out := toMCPConfirmation(v); out.Status != "used" || out.Result == nil || out.Result.Outcome != outcomeDone || out.Result.Answer != nil {
 		t.Errorf("%+v", out)
 	}
-	v.Result, v.ExpiresAt = nil, time.Now()
+	// Counted from the press, not from the end of the request.
+	v.Result, v.DecidedAt, v.ExpiresAt = nil, time.Now().Add(-pressTimeout), time.Now().Add(-time.Hour)
 	if s := toMCPConfirmation(v).Status; s != statusRunning {
 		t.Errorf("no result yet: %s", s)
 	}
-	v.ExpiresAt = time.Now().Add(-2 * pressTimeout)
+	v.DecidedAt, v.ExpiresAt = time.Now().Add(-pressTimeout-2*time.Minute), time.Now().Add(time.Hour)
 	if s := toMCPConfirmation(v).Status; s != statusUnknown {
 		t.Errorf("no result for long: %s", s)
 	}

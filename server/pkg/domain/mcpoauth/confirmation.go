@@ -60,6 +60,9 @@ type Confirmation struct {
 	Status        ConfirmationStatus
 	CreatedAt     time.Time
 	ExpiresAt     time.Time
+	// DecidedAt is when the person answered, or when a change that needs no
+	// answer started; zero before that.
+	DecidedAt time.Time
 	// Result is what became of it (a JSON object). A used confirmation
 	// without one still runs, or the server stopped in between.
 	Result json.RawMessage

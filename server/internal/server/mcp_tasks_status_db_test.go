@@ -128,6 +128,10 @@ func TestMCP_StatusOfAConfirmationIsForItsConnection(t *testing.T) {
 	if out := status(p); !strings.Contains(out, `"status":"running"`) {
 		t.Errorf("running: %.600s", out)
 	}
+	r.exec(`UPDATE mcp_action_confirmations SET decided_at = now() - interval '10 minutes', expires_at = now() + interval '1 hour' WHERE id = $1`, asked.ID)
+	if out := status(p); !strings.Contains(out, `"status":"unknown"`) {
+		t.Errorf("stopped in between: %.600s", out)
+	}
 	r.exec(`UPDATE mcp_action_confirmations SET result = '{"outcome":"done","answer":{"comment_id":"c-1"}}' WHERE id = $1`, asked.ID)
 	if out := status(p); !strings.Contains(out, `"status":"used"`) || !strings.Contains(out, "c-1") {
 		t.Errorf("used: %.600s", out)
