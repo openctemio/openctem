@@ -10,6 +10,7 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -19,7 +20,7 @@ type fakeUseCases struct {
 	err error
 }
 
-func (f fakeUseCases) UseCaseSetting(context.Context, shared.ID, aidom.UseCase) (aidom.UseCaseSetting, error) {
+func (f fakeUseCases) UseCaseSetting(context.Context, shared.ID, aidom.UseCase, tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	return f.set, f.err
 }
 

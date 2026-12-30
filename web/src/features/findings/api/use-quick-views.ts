@@ -26,7 +26,7 @@ export function quickViewsUrl(
  * practice view the list shows (the server counts under it, so "Active" here
  * is the list's own total; the default is the list's default view). One call,
  * private-cacheable for 60 s by the server; fetched only while `enabled` (the
- * sidebar asks on the Findings pages), so no other page pays for it.
+ * findings list asks), so no other page pays for it.
  */
 export function useFindingQuickViews(
   enabled: boolean,
@@ -40,7 +40,7 @@ export function useFindingQuickViews(
     revalidateOnReconnect: false,
     dedupingInterval: 60_000,
     errorRetryCount: 1,
-    // The sidebar shows nothing for a failed count; a toast would be noise.
+    // The picker shows nothing for a failed count; a toast would be noise.
     onError: () => {},
   })
 }

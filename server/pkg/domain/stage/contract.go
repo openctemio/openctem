@@ -20,6 +20,7 @@ package stage
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/openctemio/contract/capability"
 
@@ -375,23 +376,52 @@ func ToolWordlists(tool string) []WordlistRequest {
 // and runs capability jobs on the sensor.
 func TakesCapabilityJobs(s Stage, tool string) bool {
 	tool = normalizeTool(tool)
-	return capabilityJobTools[tool] && s.Implements(tool) && !stageToolConfig[s.Key][tool].asToolJob
+	return capabilityJobTools[tool] && s.Implements(tool) && stageToolConfig[s.Key][tool].runsAs == ""
+}
+
+// RunsAsOther reports whether tool runs the stage as a job of another
+// capability (nuclei runs a takeover check as a template scan): the sensor
+// is asked for that one, and the job says which stage it serves.
+func RunsAsOther(s Stage, tool string) bool {
+	return stageToolConfig[s.Key][normalizeTool(tool)].runsAs != ""
+}
+
+// RequiredCapabilities is what a sensor must report to run a step with caps
+// on tool: the step's capabilities, each replaced by the one the tool really
+// runs it as. No sensor reports check.takeover, so a job that asked for it
+// would wait until its run's deadline.
+func RequiredCapabilities(tool string, caps []string) []string {
+	if len(caps) == 0 {
+		return caps
+	}
+	tool = normalizeTool(tool)
+	out := make([]string, 0, len(caps))
+	for _, c := range caps {
+		if as := stageToolConfig[Key(strings.ToLower(strings.TrimSpace(c)))][tool].runsAs; as != "" {
+			c = string(as)
+		}
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // stageToolConfig is the tool config an implementation always runs a stage
 // with, set over the step's own config at dispatch so a step cannot widen
-// it. asToolJob: the job does not name the capability (the sensor's
-// descriptor of the tool does not declare it yet); the tool runs its own
-// default capability with this config, which every sensor version accepts.
+// it. runsAs: the capability the tool runs the stage as, for a stage its
+// descriptor on the sensor does not declare; the job asks the sensor for
+// that one and does not name the stage as its capability, which every
+// sensor version accepts.
 var stageToolConfig = map[Key]map[string]stageConfig{
 	// nuclei with only its takeover templates (the "takeover" tag); the
 	// sensor checks the tags again and refuses intrusive ones.
-	CheckTakeover: {"nuclei": {config: map[string]any{"tags": []string{"takeover"}}, asToolJob: true}},
+	CheckTakeover: {"nuclei": {config: map[string]any{"tags": []string{"takeover"}}, runsAs: VulnTemplates}},
 }
 
 type stageConfig struct {
-	config    map[string]any
-	asToolJob bool
+	config map[string]any
+	runsAs Key
 }
 
 // WithStageToolConfig returns config with the settings tool always runs

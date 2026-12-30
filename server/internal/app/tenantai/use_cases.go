@@ -7,7 +7,7 @@ package tenantai
 //
 // Security model: reading needs settings:read; writing needs an owner or
 // administrator with settings:write (route). A loosening (auto-apply on,
-// ceiling above internal, lower confidence while auto-applying) is a
+// a higher ceiling, lower confidence while auto-applying) is a
 // person's decision on a fresh sign-in: it needs a recent re-authentication,
 // is audited critical and every owner and administrator is told. Tightening
 // (off, suggest, a lower ceiling) needs neither, so it is one click in an
@@ -40,6 +40,8 @@ type UseCaseView struct {
 	// Effective is the mode in force: off while AI is turned off for the
 	// organization, whatever the stored mode.
 	Effective aidom.UseCaseMode
+	// RestrictedOffered: restricted can be chosen for the connection in use.
+	RestrictedOffered bool
 	// Loosened (answer of a change) lists why the change was a loosening.
 	Loosened []string
 }
@@ -74,22 +76,23 @@ func (s *Service) UseCases(ctx context.Context, tenantID string) ([]UseCaseView,
 	if err != nil {
 		return nil, err
 	}
+	conn := s.withPlatform(ctx, settings).ConfiguredConnection()
 	on := settings.EffectiveMode() != tenant.AIModeDisabled
 	out := make([]UseCaseView, 0, len(aidom.UseCases()))
 	for _, uc := range aidom.UseCases() {
-		set := pol.For(uc)
+		set := pol.For(uc).At(conn)
 		eff := set.Mode
 		if !on {
 			eff = aidom.UseCaseOff
 		}
-		out = append(out, UseCaseView{UseCase: uc, UseCaseSetting: set, Effective: eff})
+		out = append(out, UseCaseView{UseCase: uc, UseCaseSetting: set, Effective: eff, RestrictedOffered: conn.MayHaveTopLevel()})
 	}
 	return out, nil
 }
 
-// UseCaseSetting returns one use case's setting for an executor. It does not
-// look at the organization's consent (the executor checks that itself).
-func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error) {
+// UseCaseSetting returns one use case's setting for an executor whose requests go
+// to conn: the ceiling is the one in force there. It does not look at the organization's consent (the executor checks that itself).
+func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	store, ok := s.useCaseStore()
 	if !ok {
 		return aidom.UseCaseSetting{}, ErrUseCasesUnavailable
@@ -98,7 +101,7 @@ func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aid
 	if err != nil {
 		return aidom.UseCaseSetting{}, err
 	}
-	return pol.For(uc), nil
+	return pol.For(uc).At(conn), nil
 }
 
 // SaveUseCase changes one use case. Turning auto-apply on (also after an
@@ -121,10 +124,18 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 	if err != nil {
 		return UseCaseView{}, err
 	}
-	before := pol.For(uc)
+	conn, err := s.connection(ctx, tid)
+	if err != nil {
+		return UseCaseView{}, err
+	}
+	before := pol.For(uc).At(conn)
 	next := before
 	next.Mode, next.Ceiling, next.MinConfidence = aidom.UseCaseMode(in.Mode), aidom.DataClass(in.Ceiling), in.MinConfidence
 	if err := next.Validate(); err != nil {
+		return UseCaseView{}, err
+	}
+	next.RestrictedEnded = false
+	if next.RestrictedFor, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
 		return UseCaseView{}, err
 	}
 	loosened := aidom.UseCaseLoosened(before, next)
@@ -169,7 +180,7 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 			fmt.Sprintf("AI use case %s: %s", notifymsg.Words(string(uc)), strings.Join(loosenedText(loosened, next), "; ")),
 			"/settings/ai?tab=use-cases", "use_case", string(uc), "changes", loosenedMessage(loosened, next))
 	}
-	return UseCaseView{UseCase: uc, UseCaseSetting: next, Effective: next.Mode, Loosened: loosened}, nil
+	return UseCaseView{UseCase: uc, UseCaseSetting: next, Effective: next.Mode, RestrictedOffered: conn.MayHaveTopLevel(), Loosened: loosened}, nil
 }
 
 func useCaseMessage(uc aidom.UseCase, before, next aidom.UseCaseSetting, loosened []string) string {

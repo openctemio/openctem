@@ -227,7 +227,7 @@ func reportLostAssets(rep *ingestreport.Report) bool {
 // collector was committed, the assets its source created that the report no
 // longer lists. Best effort: a failure is logged and never fails the report.
 func (s *Service) sweepCollectorReport(ctx context.Context, rep *ingestreport.Report, header V2Header, guard BlindingGuard) {
-	if s.collectorAssets == nil || rep == nil || rep.CommandID != nil || !completeCoverage(header.Metadata) {
+	if s.collectorAssets == nil || rep == nil || rep.CommandID != nil || rep.FailedAt != nil || !completeCoverage(header.Metadata) {
 		return
 	}
 	// An empty report never says everything is gone.

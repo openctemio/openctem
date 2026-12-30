@@ -13,32 +13,35 @@ import (
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // ErrUseCaseOff: the organization turned the triage AI use case off.
 var ErrUseCaseOff = errors.New("the triage AI use case is turned off for this organization")
 
 // UseCaseSettings reads an organization's setting of one AI use case
-// (tenantai.Service).
+// for the connection its requests go to (tenantai.Service).
 type UseCaseSettings interface {
-	UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error)
+	UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error)
 }
 
 // SetUseCases wires the per-use-case settings (nil: the default, suggest).
 func (s *AITriageService) SetUseCases(u UseCaseSettings) { s.useCases = u }
 
-// triageSetting returns the organization's triage use case setting; without
+// triageSetting returns the organization's triage use case setting for the
+// connection its requests go to; without
 // a source the default (suggest, internal, 0.85).
-func (s *AITriageService) triageSetting(ctx context.Context, tenantID shared.ID) (aidom.UseCaseSetting, error) {
+func (s *AITriageService) triageSetting(ctx context.Context, tenantID shared.ID, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	if s.useCases == nil {
 		return aidom.DefaultUseCaseSetting(), nil
 	}
-	return s.useCases.UseCaseSetting(ctx, tenantID, aidom.UseCaseTriage)
+	return s.useCases.UseCaseSetting(ctx, tenantID, aidom.UseCaseTriage, conn)
 }
 
 // requireTriageOn refuses a request while the triage use case is off.
 func (s *AITriageService) requireTriageOn(ctx context.Context, tenantID shared.ID) error {
-	set, err := s.triageSetting(ctx, tenantID)
+	// Only the mode is read: the zero connection gets no restricted data.
+	set, err := s.triageSetting(ctx, tenantID, tenant.AIConnection{})
 	if err != nil {
 		return err
 	}

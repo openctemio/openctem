@@ -510,9 +510,6 @@ type V2Repository interface {
 	// V2SegmentContents returns the decoded SHA-256 and size of every
 	// segment of a report, by segment number.
 	V2SegmentContents(ctx context.Context, reportRef shared.ID) (map[int]V2SegmentContent, error)
-	// RequeueDeadV2 returns a report's dead jobs to pending with a fresh
-	// retry budget, for a sensor that re-sends a failed report.
-	RequeueDeadV2(ctx context.Context, reportRef shared.ID) (int, error)
 	// ClearV2Payloads drops the stored payloads of a finished report's
 	// segments: the digests stay for replay checks, the bytes are not needed.
 	// The processor never re-runs a segment of a completed report.

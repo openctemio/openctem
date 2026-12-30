@@ -110,7 +110,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		for _, perm := range tool.more(canonical) {
 			if !middleware.HasPermission(ctx, perm) {
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-					Message: "this call also needs the permission " + perm + "; with these arguments the connection may not make it." + mcpPolicyDecision()}), nil, true
+					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + mcpPolicyDecision()}), nil, true
 			}
 		}
 	}

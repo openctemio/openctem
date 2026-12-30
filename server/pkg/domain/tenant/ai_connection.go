@@ -51,6 +51,15 @@ func (s AISettings) Connection() AIConnection {
 	return AIConnection{}
 }
 
+// ConfiguredConnection is where AI requests go once AI is on: for settings made
+// while it is off.
+func (s AISettings) ConfiguredConnection() AIConnection {
+	if s.EnabledAt == nil {
+		s.EnabledAt = &time.Time{}
+	}
+	return s.Connection()
+}
+
 // MayHaveRealData reports whether the connection can be allowed to get real
 // data: an address the organization entered itself, or the platform's model
 // while the platform administrator's mark as internal is in force. The named

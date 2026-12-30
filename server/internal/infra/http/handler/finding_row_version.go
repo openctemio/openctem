@@ -25,6 +25,16 @@ const CodeFindingChanged apierror.Code = "FINDING_CHANGED"
 // and the server does not retry it. Without the header the server writes on
 // the version it reads itself (and retries a lost race). `*` is ignored.
 func FindingIfMatch(next http.Handler) http.Handler {
+	return findingIfMatch("id", next)
+}
+
+// PentestFindingIfMatch is FindingIfMatch for the pentest routes, whose path
+// names the finding {findingId}.
+func PentestFindingIfMatch(next http.Handler) http.Handler {
+	return findingIfMatch("findingId", next)
+}
+
+func findingIfMatch(param string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := strings.TrimSpace(r.Header.Get("If-Match"))
 		if raw == "" || raw == "*" {
@@ -36,7 +46,7 @@ func FindingIfMatch(next http.Handler) http.Handler {
 			apierror.BadRequest("If-Match must be the finding's row_version").WriteJSON(w)
 			return
 		}
-		id, err := shared.IDFromString(r.PathValue("id"))
+		id, err := shared.IDFromString(r.PathValue(param))
 		if err != nil {
 			// The handler answers a malformed id.
 			next.ServeHTTP(w, r)

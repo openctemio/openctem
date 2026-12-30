@@ -483,4 +483,6 @@ A report that was accepted and could not be saved for good (its job is dead)
 is counted on the step as `reports_not_saved`: the step stays done and is
 drawn as a warning, because results are missing
 ([lost-report-on-its-run.md](../specs/lost-report-on-its-run.md)). The count
-goes down when the report is sent again.
+goes down when the report is sent again or runs again by itself. A run with
+such a report never proves that a finding is gone, also not after the report
+was saved later ([failed-report-runs-again.md](../specs/failed-report-runs-again.md)).

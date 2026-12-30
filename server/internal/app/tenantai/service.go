@@ -102,6 +102,8 @@ type Service struct {
 	defaults  func() tenant.AISettings
 	// providers builds the provider of an assistant answer (SetTenantProviders).
 	providers TenantProviderFactory
+	// internal is the platform's mark of its model (SetInternalModel).
+	internal InternalModelReader
 
 	mu       sync.Mutex
 	limiters map[string]*rate.Limiter
@@ -462,6 +464,14 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		}
 	}
 
+	// So does restricted data, when its requests go somewhere else.
+	restrictedEnded := false
+	if !sameAIConnection(cur, next) {
+		if restrictedEnded, err = s.restrictedInForce(ctx, tid, s.withPlatform(ctx, cur).ConfiguredConnection()); err != nil {
+			return View{}, err
+		}
+	}
+
 	now := s.stamp()
 	next.UpdatedAt, next.UpdatedBy = &now, actx.ActorID
 	if err := s.repo.Save(ctx, tid, next, cur.UpdatedAt); err != nil {
@@ -487,6 +497,7 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 			WithMetadata("key_changed", keyChanged).                            // never the key
 			WithMetadata("real_data_ended", realDataEnded).
 			WithMetadata("evidence_ended", evidenceEnded).
+			WithMetadata("restricted_ended", restrictedEnded).
 			WithMessage(auditMessage(cur, next, keyChanged)).
 			WithSeverity(audit.SeverityCritical)
 		s.logAudit(ctx, actx, event)
@@ -497,6 +508,9 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	}
 	if evidenceEnded {
 		v.Ended = append(v.Ended, "evidence")
+	}
+	if restrictedEnded {
+		v.Ended = append(v.Ended, "restricted")
 	}
 	return v, nil
 }

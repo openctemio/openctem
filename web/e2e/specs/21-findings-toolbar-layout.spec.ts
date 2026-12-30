@@ -4,7 +4,7 @@ import type { Page, TestInfo } from '@playwright/test'
 /**
  * Findings list toolbar layout. Two rows that never reflow into each other:
  * row 1 = view title + page actions, row 2 = search, the fixed scopes
- * (Practice, State) and Add filter, then saved views, Group and the table's
+ * (Practice, State) and Add filter, then Group and the table's
  * View menu. Below 1024px the Filters button (the sheet) is joined to the
  * search field, so the field can never drop onto a line of its own under the
  * button (the bug this guards); from 1024px there is no Filters button, Add
