@@ -151,12 +151,11 @@ describe('OpenCode signs in with an id that an administrator registered', () => 
     expect(connect).toBe('opencode mcp auth openctem')
   })
 
-  it('says who registers it, with which address, and that it only reads', async () => {
+  it('says who registers it, and with which address', async () => {
     show()
     await pick('OpenCode')
     expect(screen.getByText(/Ask an administrator to register OpenCode/)).toBeInTheDocument()
     expect(screen.getByText(OPENCODE_RETURN_ADDRESS)).toBeInTheDocument()
-    expect(screen.getByText(/OpenCode can only read/)).toBeInTheDocument()
     expect(screen.getByText(/with version 1\.19\.6, with the sign-in/)).toBeInTheDocument()
     const [settings, command] = ['"clientId"', 'opencode mcp auth'].map((s) =>
       screen.getByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(s))
@@ -202,10 +201,18 @@ describe('the others ask for the same where their settings can name it', () => {
     )
   })
 
-  it('Copilot CLI cannot name it, and its steps say so', async () => {
-    show()
-    await pick('Copilot CLI')
-    expect(screen.getByText(/It asks for reading only/)).toBeInTheDocument()
+  it.each([
+    ['en', en],
+    ['vi', vi_],
+  ])('no step says that an application only reads: the sign-in page asks (%s)', (_, words) => {
+    const steps = Object.entries(words).filter(([key]) =>
+      /^mcp\.(setup\.\w+\.connect|machine\.(openCodeConfig|bridgeNeeds)|signIn\.codeWhen)$/.test(
+        key
+      )
+    )
+    expect(steps.length).toBeGreaterThan(8)
+    for (const [key, text] of steps)
+      expect(text, key).not.toMatch(/only reads?|reading only|chỉ (để )?đọc|chỉ xin quyền đọc/i)
   })
 })
 

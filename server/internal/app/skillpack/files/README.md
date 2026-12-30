@@ -64,7 +64,7 @@ codex plugin marketplace add ./
 codex plugin add openctem@openctem
 ```
 
-- `codex mcp add` opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
+- `codex mcp add` opens the sign-in page, where you choose how much it may do. To sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
 - Update: replace this folder with the new one, then run the last command again.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
 - Remove the connection: `codex mcp remove openctem`.
@@ -91,7 +91,6 @@ copilot plugin marketplace add ./
 copilot plugin install openctem@openctem
 ```
 
-- It asks for reading only.
 - Update: replace this folder with the new one.
 - Remove the skills: `copilot plugin uninstall openctem@openctem` and `copilot plugin marketplace remove openctem`.
 - Remove the connection: `copilot mcp remove openctem`.
@@ -138,7 +137,7 @@ Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is 
    {"mcp": {"openctem": {"type": "remote", "url": "https://openctem.example.com/api/v1/mcp", "oauth": {"clientId": "CLIENT_ID"}}}}
    ```
 
-3. Sign in. OpenCode can only read.
+3. Sign in.
 
    ```sh
    opencode mcp auth openctem

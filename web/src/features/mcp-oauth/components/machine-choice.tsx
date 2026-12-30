@@ -102,10 +102,7 @@ export function SignInWayChoice({
                 {
                   value: 'code' as const,
                   label: t('mcp.signIn.code', 'With a code'),
-                  hint: t(
-                    'mcp.signIn.codeWhen',
-                    'Only reads. Needs npm and a way to the internet.'
-                  ),
+                  hint: t('mcp.signIn.codeWhen', 'Needs npm and a way to the internet.'),
                 },
               ]
             : []),

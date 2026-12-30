@@ -48,7 +48,7 @@ other machine. The permission page says so too: open "Is the application on anot
    | Paste the address | Works everywhere, with nothing to prepare |
    | Through SSH | Nothing to paste; you need SSH to that machine |
    | On that machine itself | It has its own screen and browser |
-   | With a code | Only reads; needs npm and a way to the internet. Not shown where your organization does not allow it |
+   | With a code | Needs npm and a way to the internet. Not shown where your organization does not allow it |
 
    **Paste the address.** It needs a terminal you can type into, such as one opened with `ssh -t` or `docker exec -it`:
 
@@ -88,9 +88,9 @@ than your role and your organization allow.
 Deleting, scanning, sending data out and changing many at once still wait for you. Administration, decisions on other people's
 requests and secrets stay on the pages.
 
-An application whose settings name nothing asks for reading only, and shows no tool that changes something. This is also true
-for Claude Code when it was added with an earlier command of this page. A connection never gets more by itself. To change that,
-remove the connection and add it again:
+An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
+A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
+keeps reading only and shows no tool that changes something. To change that, remove the connection and add it again:
 
 ```sh
 claude mcp logout openctem
@@ -193,6 +193,6 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
 | It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
-| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [How much it may do](#how-much-it-may-do) |
+| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Was the connection allowed for reading only? See [How much it may do](#how-much-it-may-do) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

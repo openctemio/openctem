@@ -276,10 +276,7 @@ function Bridge({
   return (
     <>
       <Text>
-        {t(
-          'mcp.machine.bridgeNeeds',
-          'Needs npm, and that machine must reach the internet. It only reads: no comments, no reported fixes.'
-        )}
+        {t('mcp.machine.bridgeNeeds', 'Needs npm, and that machine must reach the internet.')}
       </Text>
       <SnippetBlock label={t('mcp.steps.command', 'Command')} code={s.deviceBridge} />
       <SnippetBlock

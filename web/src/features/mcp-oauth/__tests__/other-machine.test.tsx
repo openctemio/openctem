@@ -176,10 +176,10 @@ describe('Claude Code on another machine', () => {
     expect(screen.queryByText(/The next page does not load/)).toBeNull()
   })
 
-  it('signs in with a code last, and says that it only reads', async () => {
+  it('signs in with a code last, and says what it needs', async () => {
     await press('Next')
     await pick('With a code')
-    expect(screen.getByText('Only reads. Needs npm and a way to the internet.')).toBeVisible()
+    expect(screen.getByText('Needs npm and a way to the internet.')).toBeVisible()
     expect(code()).toContain('mcp-remote')
     expect(code()).not.toContain('claude mcp login')
   })

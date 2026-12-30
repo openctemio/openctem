@@ -83,8 +83,9 @@ export interface SetupCode {
 
 /**
  * What an application asks for when its settings can name it: whatever the
- * person may do. On the sign-in page the person gives that or less. Without it
- * an application asks for the advertised scopes, which only read.
+ * person may do. On the sign-in page the person gives that or less. An
+ * application whose settings name nothing asks for the advertised scopes: the
+ * read scopes and mcp:write.
  */
 export const ASKED_SCOPES = ['mcp:read', 'mcp:write'] as const
 

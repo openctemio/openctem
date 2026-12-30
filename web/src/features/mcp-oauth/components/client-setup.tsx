@@ -258,7 +258,7 @@ function ApplicationSteps({
     ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login {server} --scopes mcp:read,mcp:write.',
+      'Run this in a terminal. Codex opens the sign-in page, where you choose how much it may do. To sign in again later, run codex mcp login {server} --scopes mcp:read,mcp:write.',
       { server }
     ),
     cursor: t(
@@ -271,7 +271,7 @@ function ApplicationSteps({
     ),
     'copilot-cli': t(
       'mcp.setup.copilotCli.connect',
-      'Run this in a terminal. Copilot CLI opens the sign-in page when it connects. It asks for reading only.'
+      'Run this in a terminal. Copilot CLI opens the sign-in page when it connects.'
     ),
     gemini: t(
       'mcp.setup.gemini.connect',
@@ -280,7 +280,7 @@ function ApplicationSteps({
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
-      'Ask an administrator to register OpenCode with the return address below and give you the client id. Put it in the configuration in place of CLIENT_ID, then run the command. OpenCode can only read.'
+      'Ask an administrator to register OpenCode with the return address below and give you the client id. Put it in the configuration in place of CLIENT_ID, then run the command.'
     ),
     kiro: t(
       'mcp.setup.kiro.connect',
@@ -471,7 +471,7 @@ function ApplicationSteps({
                 {elsewhere
                   ? t(
                       'mcp.machine.openCodeConfig',
-                      'On that machine, add this to ~/.config/opencode/opencode.jsonc with your client id in place of CLIENT_ID. OpenCode can only read.'
+                      'On that machine, add this to ~/.config/opencode/opencode.jsonc with your client id in place of CLIENT_ID.'
                     )
                   : connectText[id]}
               </Text>
