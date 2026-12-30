@@ -221,7 +221,7 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 			return
 		}
 		h.writeError(w, req.ID, rpcInvalidParams, promptErrorText(mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this prompt needs (" + missing + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}))
+			Message: "this connection may not use this prompt. " + sayMissing(ctx, false, missing) + mcpPolicyDecision()}))
 		return
 	}
 
@@ -368,7 +368,7 @@ func (h *MCPHandler) promptFindingWriteup(ctx context.Context, tenantID string, 
 	payload := map[string]any{"finding": toPentestFindingDTO(f, true)}
 	label := "pentest finding fields"
 	if !middleware.HasPermission(ctx, string(permission.PentestTemplatesRead)) {
-		payload["matching_template"] = noAccessSection("finding templates", permission.PentestTemplatesRead)
+		payload["matching_template"] = noAccessSection(ctx, "finding templates", permission.PentestTemplatesRead)
 	} else if tmpl := h.matchTemplate(ctx, tenantID, f); tmpl != nil {
 		payload["matching_template"] = toTemplateDTO(tmpl)
 		label += " and a matching house-style template"

@@ -14,8 +14,9 @@ looks the same as a run that found nothing.
 - **R1.** A step says how many of its reports could not be saved. The step keeps its state: the sensor did its work.
 - **R2.** Whatever ended the job, the report is marked failed: refused, out of attempts, a crash while saving, or a
   worker that disappeared on the last attempt. A step that waits for the report goes on with what there is.
-- **R3.** When the report is sent again and accepted, the figure goes down again.
-- **R4.** The figure stays when the failed report itself is cleaned up after 7 days, also when another report of the
+- **R3.** When the report is sent again and accepted, or runs again by itself
+  ([failed-report-runs-again.md](failed-report-runs-again.md)), the figure goes down again.
+- **R4.** The figure stays when the failed report itself is cleaned up after 30 days, also when another report of the
   step fails or is sent again later.
 - **R5.** It never says why in words of the report or of the database.
 - **R6.** When the figure cannot be written, the report is failed all the same and the error is logged. The next report

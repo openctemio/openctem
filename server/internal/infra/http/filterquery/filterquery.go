@@ -86,6 +86,17 @@ type Route struct {
 	NoEchoValues bool
 }
 
+// options are the route's options for this request: a refusal names only the
+// fields this caller may use.
+func (rt Route) options(r *http.Request) filterspec.Options {
+	o := rt.Options
+	if o.Has == nil {
+		ctx := r.Context()
+		o.Has = func(p string) bool { return middleware.HasPermission(ctx, p) }
+	}
+	return o
+}
+
 // ParseQuery decodes the GET params. On a bad filter it writes the 400 and
 // returns ok=false.
 func (rt Route) ParseQuery(w http.ResponseWriter, r *http.Request) (*filterspec.Spec, bool) {
@@ -95,7 +106,7 @@ func (rt Route) ParseQuery(w http.ResponseWriter, r *http.Request) (*filterspec.
 // ParseValues is ParseQuery for params the handler has already rewritten
 // (a legacy param that maps onto two fields).
 func (rt Route) ParseValues(w http.ResponseWriter, r *http.Request, q url.Values) (*filterspec.Spec, bool) {
-	spec, err := filterspec.ParseValues(q, rt.Registry, rt.Options)
+	spec, err := filterspec.ParseValues(q, rt.Registry, rt.options(r))
 	if err != nil {
 		rt.WriteError(w, err)
 		return nil, false
@@ -117,7 +128,7 @@ func (rt Route) ParseBody(w http.ResponseWriter, r *http.Request) (*filterspec.S
 		apierror.BadRequest("Could not read the request body").WriteJSON(w)
 		return nil, false
 	}
-	spec, err := filterspec.ParseDocument(body, rt.Registry, rt.Options)
+	spec, err := filterspec.ParseDocument(body, rt.Registry, rt.options(r))
 	if err != nil {
 		rt.WriteError(w, err)
 		return nil, false

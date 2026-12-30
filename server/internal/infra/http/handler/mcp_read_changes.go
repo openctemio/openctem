@@ -76,7 +76,7 @@ func (a myWorkArgs) changesAfter(since, now time.Time) (vulnerability.ChangePlac
 // may not open, or that is kept away from AI applications, is not there.
 func (h *MCPHandler) workChanges(ctx context.Context, tenantID, user string, after vulnerability.ChangePlace, now time.Time, out *myWorkAnswer) error {
 	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-		out.notIncluded = append(out.notIncluded, "changes")
+		out.leaveOut(ctx, string(permission.FindingsRead), "changes")
 		return nil
 	}
 	if h.work.Changes == nil {

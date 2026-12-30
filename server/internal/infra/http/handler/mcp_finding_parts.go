@@ -403,7 +403,7 @@ func (h *MCPHandler) tasksRefusal(ctx context.Context, tenantID string) *mcpSect
 		return &mcpSectionError{Error: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
 	if !middleware.HasPermission(ctx, string(permission.RemediationRead)) {
-		e := noAccessSection("remediation tasks", permission.RemediationRead)
+		e := noAccessSection(ctx, "remediation tasks", permission.RemediationRead)
 		return &e
 	}
 	return nil

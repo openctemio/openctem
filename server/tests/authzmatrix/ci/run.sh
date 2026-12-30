@@ -8,7 +8,8 @@
 #
 # Usage: server/tests/authzmatrix/ci/run.sh [go test args...]
 # Env: MATRIX_KEEP=1 keeps the stack up (prints how to stop it),
-#      MATRIX_REPORT=<file> writes the JSON report there.
+#      MATRIX_REPORT=<file.json> writes one JSON report per pass next to it:
+#      <file>-reads.json, -writes.json, -ai-gate.json and -scenarios.json.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)

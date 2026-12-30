@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { openSavedViewFromTitle } from '../helpers/view-picker'
 
 /**
  * The list search field's Query mode on Findings: syntax help, expand and run
@@ -56,9 +57,15 @@ test.describe('Query editor controls', { tag: ['@findings'] }, () => {
     await expect(help).toContainText('severity')
     await page.keyboard.press('Escape')
 
-    // Expand: over the list, the toolbar (Views) does not move.
-    const addFilter = page.getByRole('button', { name: /^views$/i })
-    const before = (await addFilter.boundingBox())!
+    // Expand: over the list, the toolbar (Refresh above the field, Display in
+    // its row) does not move.
+    const refresh = page
+      .getByTestId('findings-toolbar-primary')
+      .getByRole('button', { name: /^refresh$/i })
+    const display = page
+      .locator('main [data-slot="list-toolbar"]')
+      .getByRole('button', { name: /^display: density/i })
+    const before = [(await refresh.boundingBox())!, (await display.boundingBox())!]
     // The text and the caret carry over into the expanded editor.
     await box.fill('severity>=high')
     await box.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 3))
@@ -89,7 +96,7 @@ test.describe('Query editor controls', { tag: ['@findings'] }, () => {
         )
       ),
     })
-    expect(await addFilter.boundingBox()).toEqual(before)
+    expect([await refresh.boundingBox(), await display.boundingBox()]).toEqual(before)
 
     // Colours: every kind readable (4.5:1) on the editor, light and dark.
     await big.fill('severity>=high -status:accepted OR tool="nuclei"')
@@ -232,8 +239,7 @@ test.describe('Query editor controls', { tag: ['@findings'] }, () => {
     expect(id.status).toBe(201)
     expect(id.params).toEqual({ mode: 'query' })
     try {
-      await page.getByRole('button', { name: /^views$/i }).click()
-      await page.getByRole('menuitem', { name }).click()
+      await openSavedViewFromTitle(page, name)
       await expect(page).toHaveURL(new RegExp(`view=${id.id}`))
       await expect(page).toHaveURL(/[?&]mode=query/)
       const box = page.getByRole('combobox', { name: /filter as query text/i })
@@ -328,8 +334,7 @@ test.describe('Query editor controls', { tag: ['@findings'] }, () => {
 
       // Reopened from scratch: the new text, in Query mode.
       await page.goto('/findings')
-      await page.getByRole('button', { name: /^views$/i }).click()
-      await page.getByRole('menuitem', { name }).click()
+      await openSavedViewFromTitle(page, name)
       await expect(box).toBeEnabled({ timeout: 20_000 })
       await expect(box).toHaveValue(/severity=critical OR (is_in_)?kev=true/)
       await expect(modified).toHaveCount(0)

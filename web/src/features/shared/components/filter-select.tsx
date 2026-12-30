@@ -64,14 +64,13 @@ export interface FilterSelectProps<V extends string> {
   /**
    * Every value label the control can ever show (default: the options, and
    * "All" when clearable). The token's place in the toolbar is as wide as the
-   * longest (up to 7rem of value), so choosing a value, or options arriving
+   * longest (up to 7rem of value, 8rem with `holdWidth`), so choosing a value, or options arriving
    * later, never moves what follows. Pass the whole set when `options` lists
    * only some of it.
    */
   sizeLabels?: readonly string[]
   /**
-   * The value is cut to the reserved 7rem (a fixed scope chip): a longer one
-   * (a saved view's "Set by the view") ends in an ellipsis, whole in its
+   * The value is cut to 8rem (a fixed scope chip): a longer one ends in an ellipsis, whole in its
    * title, so even it never widens the token's place. Without it a value
    * longer than the reserve is shown whole (up to 15rem) and widens it.
    */
@@ -143,8 +142,8 @@ export function FilterSelect<V extends string>({
   //   longest of its values (up to 7rem) with the clear button's square, or
   //   as the value shown when that is longer (whole up to 15rem; never with
   //   `holdWidth`, which cuts it to the reserve). It is what the toolbar lays
-  //   out, so choosing a value, adding a filter, a saved view's "Set by the
-  //   view" or options arriving never move what follows, and the toolbar
+  //   out, so choosing a value, adding a filter or options
+  //   arriving never move what follows, and the toolbar
   //   never folds because a value changed;
   // - the token itself, drawn over the whole place: its box is as wide as
   //   the place, so two filters side by side show no empty gap between them.
@@ -168,7 +167,7 @@ export function FilterSelect<V extends string>({
           {/* Generated content only: the copy adds no text to the page. */}
           {valueCopy(`${label}:`, cn('truncate', foldLabel && FOLD_HIDDEN))}
           <ToolbarSlot
-            className={cn(holdWidth ? 'max-w-28' : 'max-w-60', 'font-medium')}
+            className={cn(holdWidth ? 'max-w-32' : 'max-w-60', 'font-medium')}
             reserveClassName={holdWidth ? undefined : 'max-w-28'}
             options={[
               ...(sizeLabels ?? [...(clearable ? [all] : []), ...options.map((o) => o.label)]),
@@ -216,13 +215,13 @@ export function FilterSelect<V extends string>({
             >
               {label}:
             </span>
-            {/* Whole up to 15rem (7rem with `holdWidth`), then an ellipsis;
+            {/* Whole up to 15rem (8rem with `holdWidth`), then an ellipsis;
                 the full value stays in its title and the accessible name. */}
             <span
               data-slot="filter-select-value"
               data-cut-tooltip=""
               title={value}
-              className={cn('min-w-0 truncate font-medium', holdWidth ? 'max-w-28' : 'max-w-60')}
+              className={cn('min-w-0 truncate font-medium', holdWidth ? 'max-w-32' : 'max-w-60')}
             >
               {shown}
             </span>

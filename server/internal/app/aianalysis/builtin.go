@@ -112,9 +112,10 @@ type MaskMaps interface {
 }
 
 // UseCaseSettings reads an organization's setting of one AI use case
-// (tenantai.Service): mode, data class ceiling, minimum confidence.
+// for the connection its data goes to (tenantai.Service): mode, data class ceiling,
+// minimum confidence.
 type UseCaseSettings interface {
-	UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error)
+	UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error)
 }
 
 // TokenBudget is the organization's monthly AI token budget.
@@ -200,11 +201,11 @@ func (e *BuiltinExecutor) SetUseCases(u UseCaseSettings) { e.useCases = u }
 
 // useCase reads the run's use case setting; without a source every use case
 // is at its default (suggest: nothing applies on its own).
-func (e *BuiltinExecutor) useCase(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error) {
+func (e *BuiltinExecutor) useCase(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	if e.useCases == nil {
 		return aidom.DefaultUseCaseSetting(), nil
 	}
-	return e.useCases.UseCaseSetting(ctx, tenantID, uc)
+	return e.useCases.UseCaseSetting(ctx, tenantID, uc, conn)
 }
 
 // SetOwnProviderPolicy wires the platform policy on organizations' own providers.
@@ -341,7 +342,7 @@ func (e *BuiltinExecutor) readyToApply(ctx context.Context, run *aidom.Run) (*Pr
 	if settings.EffectiveMode() == tenant.AIModeDisabled {
 		return nil, none, &runError{code: RunErrNotConfigured, status: aidom.RunRefused}
 	}
-	uc, err := e.useCase(ctx, run.TenantID, run.UseCase)
+	uc, err := e.useCase(ctx, run.TenantID, run.UseCase, settings.Connection())
 	if err != nil {
 		return nil, none, unread("AI use case", err)
 	}
@@ -627,10 +628,17 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	if executor == aidom.ExecutorBuiltin && settings.Mode == tenant.AIModeBYOK && e.ownProviderAllowed != nil && !e.ownProviderAllowed(ctx) {
 		return nil, refused(RunErrNotConfigured)
 	}
+	// The connection the bundle goes to: the one of the settings read above, which
+	// the provider is built from, or the AI workers. The data class and the masking
+	// are its settings.
+	conn := settings.Connection()
+	if executor != aidom.ExecutorBuiltin {
+		conn = tenant.AIWorkerConnection()
+	}
 	// The organization's setting of this use case: off refuses the run; the
 	// data class sent is the lower of the use case's and the AI agent's
 	// ceilings. An unreadable setting fails the run (fail closed).
-	uc, err := e.useCase(ctx, run.TenantID, run.UseCase)
+	uc, err := e.useCase(ctx, run.TenantID, run.UseCase, conn)
 	if err != nil {
 		return nil, err
 	}
@@ -652,13 +660,6 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
-	}
-	// Masking is the setting of the connection the bundle goes to: the one of
-	// the settings read above, which the provider is built from, or the AI
-	// workers.
-	conn := settings.Connection()
-	if executor != aidom.ExecutorBuiltin {
-		conn = tenant.AIWorkerConnection()
 	}
 	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, conn, key)
 	if err != nil {

@@ -38,6 +38,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { RATED_CRITICALITY_LEVELS } from '@/lib/criticality'
 import { useGroups } from '@/features/access-control/api/use-groups'
 import { useRoles } from '@/features/access-control/api/use-roles'
+import { roleDisplayName } from '@/features/access-control/lib/system-role'
 import { useServiceAccounts } from '@/features/service-accounts/api/use-service-accounts'
 import { TimezoneSelect } from '@/features/scans/components/timezone-select'
 import {
@@ -104,11 +105,11 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
   const names = useMemo(() => {
     const m: Record<string, string> = {}
     for (const g of groups ?? []) m[g.id] = g.name
-    for (const r of roles ?? []) m[r.id] = r.name
+    for (const r of roles ?? []) m[r.id] = roleDisplayName(t, r)
     for (const a of accounts?.data ?? []) m[a.id] = a.name
     for (const z of zones?.data ?? []) m[z.id] = z.name
     return m
-  }, [groups, roles, accounts, zones])
+  }, [groups, roles, accounts, zones, t])
 
   if (!draft) return null
   // A rule the API has not saved yet (Add rule) has no id.

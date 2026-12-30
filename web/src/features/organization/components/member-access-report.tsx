@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DetailChipList, DetailSection, DetailStat, DetailStatGrid } from '@/features/shared'
 import type { LifecycleRef, MemberAccessReport } from '../types/member.types'
 import { ownedScheduleCount } from '../lib/member-lifecycle'
+import { roleRefDisplayName } from '@/features/access-control/lib/system-role'
 import { useUserTeamAccess } from '@/features/access-control/api/use-team-access'
 import { formatDate } from '@/lib/app-locale'
 
@@ -96,7 +97,10 @@ export function MemberAccessReportView({
             count={report.roles?.length ?? 0}
           >
             <DetailChipList
-              chips={chips(report.roles, false)}
+              chips={chips(
+                report.roles?.map((r) => ({ ...r, name: roleRefDisplayName(t, r) })),
+                false
+              )}
               label={t('org.accessReport.roles', 'Roles')}
             />
           </DetailSection>
