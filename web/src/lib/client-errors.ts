@@ -122,7 +122,8 @@ const BUILT_IN = /\(<anonymous>\)$|@?\[native code\]$/
 function topFrameOf(error: Error): RegExpExecArray | null {
   let stack = error.stack ?? ''
   // Chrome puts the name and message first; a message may read like a frame.
-  const header = `${error.name}: ${error.message}`
+  // Cut off here only; never sent or shown.
+  const header = [error.name, error.message].join(': ')
   if (stack.startsWith(header)) stack = stack.slice(header.length)
   for (const line of stack.split('\n')) {
     if (BUILT_IN.test(line)) continue
