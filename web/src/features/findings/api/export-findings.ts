@@ -21,7 +21,7 @@ export interface FindingsExportResult {
 }
 
 /** The API's refusal as an ApiClientError (code, status, details, request id). */
-async function exportError(res: Response): Promise<ApiClientError> {
+export async function exportError(res: Response): Promise<ApiClientError> {
   let code = `HTTP_${res.status}`
   let message = res.statusText || `Export failed (${res.status})`
   let details: Record<string, unknown> | undefined
