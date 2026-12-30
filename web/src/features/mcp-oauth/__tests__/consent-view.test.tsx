@@ -602,13 +602,13 @@ describe('ConsentView', () => {
       'en',
       'mcp:findings.work',
       'Work on findings for you',
-      'Confirm, assign, tag, create fix tasks, ask for a re-check. It asks you each time unless you allow otherwise.',
+      'Confirm, assign, change severity, create fix tasks, ask for a re-check. It asks you each time unless you allow otherwise.',
     ],
     [
       'vi',
       'mcp:findings.work',
       'Xử lý phát hiện thay bạn',
-      'Xác nhận, giao, gắn nhãn, tạo tác vụ, xin kiểm tra lại. Ứng dụng hỏi bạn mỗi lần, trừ khi bạn cho phép khác.',
+      'Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại. Ứng dụng hỏi bạn mỗi lần, trừ khi bạn cho phép khác.',
     ],
     [
       'vi',
