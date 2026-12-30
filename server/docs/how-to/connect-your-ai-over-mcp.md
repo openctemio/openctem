@@ -72,6 +72,11 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
+### Which organization it works in
+
+A connection works in one organization. The application is told its name when it connects and with every answer, whatever
+you called the connection. Ask "which organization is this?" and it calls `about_connection`.
+
 ## In your own AI agent
 
 These steps follow what the server does. They have not been tried with a particular AI agent yet.
