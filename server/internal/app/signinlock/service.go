@@ -204,12 +204,12 @@ func (s *Service) TurnOff(ctx context.Context, actor *admin.AdminUser, in Reques
 	}
 
 	facts := map[string]any{
-		"reason": reason, "connection_id": in.ConnectionID, "provider": off.Provider, "name": off.Name,
+		"connection_id": in.ConnectionID, "provider": off.Provider, "name": off.Name,
 		"locked": off.Locked, "sessions_ended": len(off.Sessions), "people_signed_out": off.People(),
 		"changes_closed": off.ChangesClosed, "stopped_requiring": out.StoppedRequiring, "stop_requiring_failed": out.StopRequiringFailed,
 	}
 	s.record(ctx, actor, in.TenantID, ActionTurnedOff, auditdom.ActionSSOConnectionTurnedOff, auditdom.SeverityCritical,
-		"The platform administrator turned a sign-in connection off", facts, actx)
+		"The platform administrator turned a sign-in connection off", facts, reason, actx)
 	s.tell(ctx, auth.ConnectionChange{TenantID: in.TenantID, Action: auth.ConnectionStopped, Provider: off.Provider, Name: off.Name,
 		ByPlatform: true, Reason: reason, Locked: off.Locked})
 	return out, nil
@@ -249,7 +249,7 @@ func (s *Service) LockNow(ctx context.Context, actor *admin.AdminUser, tenantID 
 	people := ssolock.People(ended)
 	s.record(ctx, actor, tenantID, ActionLocked, auditdom.ActionSSOLocked, auditdom.SeverityCritical,
 		"The platform administrator locked the sign-in connections",
-		map[string]any{"reason": reason, "sessions_ended": len(ended), "people_signed_out": people}, actx)
+		map[string]any{"sessions_ended": len(ended), "people_signed_out": people}, reason, actx)
 	s.tell(ctx, auth.ConnectionChange{TenantID: tenantID, Action: auth.ConnectionsLocked, ByPlatform: true, Reason: reason, Locked: true})
 	return people, nil
 }
@@ -284,7 +284,7 @@ func (s *Service) Unlock(ctx context.Context, actor *admin.AdminUser, tenantID s
 	}
 	ctx = context.WithoutCancel(ctx)
 	s.record(ctx, actor, tenantID, ActionUnlocked, auditdom.ActionSSOUnlocked, auditdom.SeverityHigh,
-		"The platform administrator unlocked the sign-in connections", map[string]any{"reason": reason}, actx)
+		"The platform administrator unlocked the sign-in connections", map[string]any{}, reason, actx)
 	s.tell(ctx, auth.ConnectionChange{TenantID: tenantID, Action: auth.ConnectionUnlocked, ByPlatform: true, Reason: reason})
 	return nil
 }
@@ -308,10 +308,11 @@ func (s *Service) tell(ctx context.Context, c auth.ConnectionChange) {
 	}
 }
 
-// record writes the act to both audit logs. It happened, so a failure is
+// record writes the act, with its reason among the facts, to both audit logs. It happened, so a failure is
 // logged, not returned.
 func (s *Service) record(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, platformAction string,
-	action auditdom.Action, severity auditdom.Severity, message string, facts map[string]any, actx auditapp.AuditContext) {
+	action auditdom.Action, severity auditdom.Severity, message string, facts map[string]any, reason string, actx auditapp.AuditContext) {
+	facts["reason"] = reason
 	if s.PlatformLog != nil {
 		entry := admin.NewAuditLogBuilder(actor, platformAction).
 			Resource("tenant", &tenantID, "").
