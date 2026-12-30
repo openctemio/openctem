@@ -52,6 +52,8 @@ export interface IdentityProvider {
   tenant_identifier: string
   /** The domain the Entra ID directory was found by, when it was. */
   directory_domain?: string
+  /** The stored client secret cannot be decrypted: sign-in is refused until it is entered again. */
+  client_secret_unreadable?: boolean
   scopes: string[]
   allowed_domains: string[]
   auto_provision: boolean
@@ -138,6 +140,6 @@ export interface SSOCallbackResponse {
 
 export const SSO_DEFAULT_ROLES = [
   { value: 'viewer', label: 'Viewer' },
-  { value: 'fixer', label: 'Fixer' },
+  { value: 'fixer', label: 'Remediator' },
   { value: 'member', label: 'Member' },
 ] as const

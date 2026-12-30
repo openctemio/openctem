@@ -2,12 +2,16 @@ package ingest
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/openctemio/ctis/v2"
 
+	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -149,5 +153,32 @@ func TestSanitizeToolContractImplements(t *testing.T) {
 	}
 	if (*sensor.ToolContract)(nil).ImplementsCapability("scan.ports@1") {
 		t.Fatal("nil contract")
+	}
+}
+
+// A takeover check runs as a nuclei template scan, so the sensor names
+// vuln.templates in its report; the finding still belongs to the check the
+// command was for. A report of another job cannot name the check itself.
+func TestBoundCapability_TakeoverCheckKeepsItsSource(t *testing.T) {
+	for name, tc := range map[string]struct {
+		payload, claimed, want string
+		source                 vulnerability.FindingSource
+	}{
+		"takeover check":     {`{"scanner":"nuclei","step_capability":"check.takeover@1"}`, "vuln.templates@1", "check.takeover@1", vulnerability.FindingSourceEASM},
+		"template scan":      {`{"scanner":"nuclei","capability":"vuln.templates@1"}`, "vuln.templates@1", "vuln.templates@1", vulnerability.FindingSourceDAST},
+		"not the tool's own": {`{"scanner":"nuclei","step_capability":"scan.ports@1"}`, "vuln.templates@1", "vuln.templates@1", vulnerability.FindingSourceDAST},
+	} {
+		s := &Service{logger: logger.NewNop()}
+		b := CommandBinding(&command.Command{ID: shared.NewID(), Type: command.CommandTypeScan, Payload: json.RawMessage(tc.payload)})
+		r := &ctis.Report{Metadata: ctis.ReportMetadata{ID: testReportID}, Tool: &ctis.Tool{Name: "nuclei"},
+			Findings: []ctis.Finding{{ID: "f", Type: ctis.FindingTypeVulnerability, Title: "x"}}}
+		setReportCapability(r, tc.claimed)
+		got, _, _ := s.bindOutputTypes(context.Background(), &sensor.Sensor{ID: shared.NewID()}, shared.NewID(), b, r, Options{})
+		if c := reportCapability(got); c != tc.want {
+			t.Errorf("%s: capability %q, want %q", name, c, tc.want)
+		}
+		if src := reportFindingSource(got); src != tc.source {
+			t.Errorf("%s: source %q, want %q", name, src, tc.source)
+		}
 	}
 }

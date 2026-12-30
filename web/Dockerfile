@@ -240,9 +240,9 @@ RUN addgroup -S -g 1001 nodejs && \
   adduser -S -D -H -u 1001 -G nodejs -h /app nextjs
 
 # The application is owned by root and read-only to the runtime user, which
-# cannot rewrite its own server code. The standalone server writes only under
-# .next/cache (image and fetch caches) and /tmp, so .next/cache is the one
-# directory it owns, and the image runs with a read-only root filesystem when
+# cannot rewrite its own server code. The standalone server keeps what it makes
+# again in memory (isrFlushToDisk in next.config.ts). .next/cache is the one
+# directory it owns, for what Next.js may still keep there, and the image runs with a read-only root filesystem when
 # those two are writable mounts:
 #   read_only: true
 #   tmpfs: [/tmp, "/app/.next/cache:uid=1001,gid=1001"]

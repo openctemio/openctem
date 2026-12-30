@@ -39,6 +39,8 @@ import { useMyGroups } from '@/features/access-control/api/use-groups'
 import { useNavPins } from '@/features/nav-pins/api/use-nav-pins'
 import { Permission, usePermissions } from '@/lib/permissions'
 import type { ViewChange } from '../lib/view-changes'
+import { ViewPicker } from './view-picker'
+import type { PickerView } from './view-picker-rows'
 
 import {
   createSavedView,
@@ -83,6 +85,20 @@ interface SavedViewsMenuProps {
   resolveFilter?: () => Promise<{ query?: string; filter?: Record<string, unknown> }>
   /** The page's own params saved beside the filter (the search mode, `modePageParams`). */
   pageParams?: Record<string, string>
+  /**
+   * Draw the menu as the list's title instead of the toolbar's Views button:
+   * the title opens the picker (`ViewPicker`). A changed view is saved or reset
+   * beside the title (`ListViewChanged`), not in the picker.
+   */
+  picker?: {
+    /** The name of the view the list shows; empty while it loads. */
+    title: string
+    /** Name of the picker, e.g. "Findings views". */
+    label: string
+    views: PickerView[]
+    /** The picker is about to open: load what only it shows. */
+    onWanted?: () => void
+  }
   /** Views the page ships with, listed first under `builtInLabel`. */
   builtIn?: BuiltInView[]
   builtInLabel?: string
@@ -147,6 +163,7 @@ export function summarizeChanges(
  */
 export function SavedViewsMenu({
   page,
+  picker,
   actionsRef,
   resolveFilter,
   pageParams,
@@ -396,116 +413,144 @@ export function SavedViewsMenu({
     </DropdownMenuItem>
   )
 
+  const wantPicker = () => {
+    setWanted(true)
+    picker?.onWanted?.()
+  }
+
   return (
     <>
-      <DropdownMenu
-        open={menuOpen}
-        onOpenChange={(open) => {
-          setMenuOpen(open)
-          if (open) setWanted(true)
-        }}
-      >
-        <DropdownMenuTrigger asChild>
-          <Button
-            iconOnlyBelow="@5xl/toolbar"
-            variant="outline"
-            size="sm"
-            title={triggerName}
-            data-testid="saved-views-trigger"
-            // The name stays readable when only the icon shows (narrow toolbar).
-            aria-label={
-              active
-                ? dirty
-                  ? t('confirm.savedView.triggerDirty', '{name}, unsaved changes', {
-                      name: active.name,
-                    })
-                  : active.name
-                : triggerName
-            }
-            data-dirty={dirty ? 'true' : undefined}
-            onPointerEnter={() => setWanted(true)}
-            onFocus={() => setWanted(true)}
-          >
-            {/* Label by the list toolbar's width (DataTable's size container). */}
-            <Bookmark className="h-4 w-4 @5xl/toolbar:me-2 group-data-[fold=true]/toolbar:me-0" />
-            <span className="hidden @5xl/toolbar:inline group-data-[fold=true]/toolbar:hidden">
-              {triggerLabel}
-            </span>
-            {/* Unsaved changes: a dot on the corner, out of the layout, so the
+      {picker ? (
+        <ViewPicker
+          title={picker.title}
+          label={picker.label}
+          views={picker.views}
+          mine={mine}
+          shared={shared}
+          activeId={activeId}
+          open={menuOpen}
+          onOpenChange={(open) => {
+            setMenuOpen(open)
+            if (open) wantPicker()
+          }}
+          onWanted={wantPicker}
+          isPinned={navPins.isPinned}
+          onTogglePin={(pin) => void navPins.toggle(pin)}
+          onSelect={onSelect}
+          onDelete={setPendingDelete}
+          onDuplicate={(view) => void duplicate(view)}
+          onSaveNew={() => setSaveOpen(true)}
+        />
+      ) : (
+        <DropdownMenu
+          open={menuOpen}
+          onOpenChange={(open) => {
+            setMenuOpen(open)
+            if (open) setWanted(true)
+          }}
+        >
+          <DropdownMenuTrigger asChild>
+            <Button
+              iconOnlyBelow="@5xl/toolbar"
+              variant="outline"
+              size="sm"
+              title={triggerName}
+              data-testid="saved-views-trigger"
+              // The name stays readable when only the icon shows (narrow toolbar).
+              aria-label={
+                active
+                  ? dirty
+                    ? t('confirm.savedView.triggerDirty', '{name}, unsaved changes', {
+                        name: active.name,
+                      })
+                    : active.name
+                  : triggerName
+              }
+              data-dirty={dirty ? 'true' : undefined}
+              onPointerEnter={() => setWanted(true)}
+              onFocus={() => setWanted(true)}
+            >
+              {/* Label by the list toolbar's width (DataTable's size container). */}
+              <Bookmark className="h-4 w-4 @5xl/toolbar:me-2 group-data-[fold=true]/toolbar:me-0" />
+              <span className="hidden @5xl/toolbar:inline group-data-[fold=true]/toolbar:hidden">
+                {triggerLabel}
+              </span>
+              {/* Unsaved changes: a dot on the corner, out of the layout, so the
                 icon stays centred in its square (the button's name says it too). */}
-            {dirty && <CornerDot data-testid="saved-view-dirty-dot" />}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {builtIn && builtIn.length > 0 && (
-            <>
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                {builtInLabel}
-              </DropdownMenuLabel>
-              {builtIn.map((b) => {
-                const Icon = b.icon
-                return (
-                  <DropdownMenuCheckboxItem
-                    key={b.id}
-                    checked={b.checked}
-                    onCheckedChange={b.onToggle}
-                    // Keep the menu open so several views can be combined.
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
-                    {b.label}
-                  </DropdownMenuCheckboxItem>
-                )
-              })}
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {dirty && active && (
-            <>
-              {/* A sentence, not an item: it wraps at a reading measure and never widens the menu. */}
-              <DropdownMenuLabel className="max-w-64 text-xs font-normal whitespace-normal text-muted-foreground">
-                {t('confirm.savedView.unsaved', 'Unsaved changes to “{name}”: {changes}', {
-                  name: active.name,
-                  changes: changes ? summarizeChanges(changes, t) : '',
+              {dirty && <CornerDot data-testid="saved-view-dirty-dot" />}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {builtIn && builtIn.length > 0 && (
+              <>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                  {builtInLabel}
+                </DropdownMenuLabel>
+                {builtIn.map((b) => {
+                  const Icon = b.icon
+                  return (
+                    <DropdownMenuCheckboxItem
+                      key={b.id}
+                      checked={b.checked}
+                      onCheckedChange={b.onToggle}
+                      // Keep the menu open so several views can be combined.
+                      onSelect={(e) => e.preventDefault()}
+                    >
+                      {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
+                      {b.label}
+                    </DropdownMenuCheckboxItem>
+                  )
                 })}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {dirty && active && (
+              <>
+                {/* A sentence, not an item: it wraps at a reading measure and never widens the menu. */}
+                <DropdownMenuLabel className="max-w-64 text-xs font-normal whitespace-normal text-muted-foreground">
+                  {t('confirm.savedView.unsaved', 'Unsaved changes to “{name}”: {changes}', {
+                    name: active.name,
+                    changes: changes ? summarizeChanges(changes, t) : '',
+                  })}
+                </DropdownMenuLabel>
+                {active.is_owner && (
+                  <DropdownMenuItem disabled={saving} onSelect={() => void saveChanges()}>
+                    {t('confirm.savedView.saveChanges', 'Save changes')}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => setSaveOpen(true)}>
+                  {t('confirm.savedView.saveAsNew', 'Save as new view…')}
+                </DropdownMenuItem>
+                {onDiscard && (
+                  <DropdownMenuItem onSelect={onDiscard}>
+                    {t('confirm.savedView.discard', 'Discard changes')}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {mine.length > 0 && (
+              <DropdownMenuLabel>{t('confirm.savedView.mine', 'My views')}</DropdownMenuLabel>
+            )}
+            {mine.map(item)}
+            {shared.length > 0 && (
+              <DropdownMenuLabel>
+                {t('confirm.savedView.sharedWithMyGroups', 'Shared with my groups')}
               </DropdownMenuLabel>
-              {active.is_owner && (
-                <DropdownMenuItem disabled={saving} onSelect={() => void saveChanges()}>
-                  {t('confirm.savedView.saveChanges', 'Save changes')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={() => setSaveOpen(true)}>
-                {t('confirm.savedView.saveAsNew', 'Save as new view…')}
+            )}
+            {shared.map(item)}
+            {views.length > 0 && <DropdownMenuSeparator />}
+            {active && (
+              <DropdownMenuItem onSelect={() => onSelect(null)}>
+                {t('confirm.savedView.clear', 'Clear view')}
               </DropdownMenuItem>
-              {onDiscard && (
-                <DropdownMenuItem onSelect={onDiscard}>
-                  {t('confirm.savedView.discard', 'Discard changes')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {mine.length > 0 && (
-            <DropdownMenuLabel>{t('confirm.savedView.mine', 'My views')}</DropdownMenuLabel>
-          )}
-          {mine.map(item)}
-          {shared.length > 0 && (
-            <DropdownMenuLabel>
-              {t('confirm.savedView.sharedWithMyGroups', 'Shared with my groups')}
-            </DropdownMenuLabel>
-          )}
-          {shared.map(item)}
-          {views.length > 0 && <DropdownMenuSeparator />}
-          {active && (
-            <DropdownMenuItem onSelect={() => onSelect(null)}>
-              {t('confirm.savedView.clear', 'Clear view')}
+            )}
+            <DropdownMenuItem onSelect={() => setSaveOpen(true)}>
+              {t('confirm.savedView.saveCurrent', 'Save current filters as a view')}
             </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={() => setSaveOpen(true)}>
-            {t('confirm.savedView.saveCurrent', 'Save current filters as a view')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
       <Dialog
         open={saveOpen}

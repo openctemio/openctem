@@ -178,9 +178,6 @@ type Status struct {
 	Reason string
 	// ResetsAt is when the used up budget starts again (reason budget).
 	ResetsAt *time.Time
-	// Declined: an administrator saved the assistant as off, so setting it up
-	// is not offered again.
-	Declined bool
 }
 
 // Reasons of a status.
@@ -200,9 +197,9 @@ func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
 	case err == nil:
 		return Status{Enabled: true}, nil
 	case errors.Is(err, ErrOff):
-		return s.declined(ctx, tenantID, Status{Reason: ReasonOff})
+		return Status{Reason: ReasonOff}, nil
 	case errors.Is(err, ErrAIOff):
-		return s.declined(ctx, tenantID, Status{Reason: ReasonAIOff})
+		return Status{Reason: ReasonAIOff}, nil
 	case errors.Is(err, ErrNoModel):
 		return Status{Reason: ReasonNoModel}, nil
 	case errors.Is(err, ErrNoAccess):
@@ -215,16 +212,6 @@ func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
 		return st, nil
 	}
 	return Status{}, err
-}
-
-// declined says whether an administrator chose off, or nobody chose yet.
-func (s *Service) declined(ctx context.Context, tenantID string, st Status) (Status, error) {
-	set, err := s.d.Settings.Assistant(ctx, tenantID)
-	if err != nil {
-		return Status{}, err
-	}
-	st.Declined = !set.Enabled && set.UpdatedAt != nil
-	return st, nil
 }
 
 // allowed refuses who is not on the list of who can use AI now (ErrNoAccess).

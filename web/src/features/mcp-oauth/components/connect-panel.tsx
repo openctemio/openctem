@@ -139,6 +139,7 @@ export function ConnectPanel({
     steps = (
       <ClientSetup
         installation={installation}
+        toReconnect={status?.to_reconnect}
         access={{ orgName, canReadClients, canRegister, onRegister: () => setRegisterOpen(true) }}
         mcpOff={mcpOff}
         onTrouble={showTrouble}

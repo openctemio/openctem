@@ -14,7 +14,12 @@ globalThis.ResizeObserver ??= class {
 const templates = vi.fn()
 // Stable objects: the tab resets its form when the loaded access changes.
 const teamAccess = {
-  access: { presets: [], scope_mode: 'specific', other_roles: 1, privileged: false },
+  access: {
+    presets: [] as { template_id: string }[],
+    scope_mode: 'specific',
+    other_roles: 1,
+    privileged: false,
+  },
   error: undefined,
   isLoading: false,
   mutate: vi.fn(),
@@ -55,6 +60,19 @@ const fullDataPreset = {
 }
 
 const withFullData = [fullDataPreset]
+const preset = (id: string, name: string, group: string) => ({
+  id,
+  name,
+  group,
+  offered: group !== 'retired',
+  has_full_data_access: false,
+  description: '',
+})
+const oldAndNew = [
+  preset('security-analyst', 'Security analyst', 'first'),
+  preset('bounty-triager', 'Bug-bounty triager', 'retired'),
+  preset('ci-integrator', 'CI integrator', 'retired'),
+]
 const none: never[] = []
 
 function renderPanel() {
@@ -95,5 +113,20 @@ describe('TeamAccessPanel', () => {
     const notices = screen.getAllByTestId('team-outside-notice')
     expect(notices).toHaveLength(1)
     expect(notices[0]).toHaveTextContent('Pat Contractor')
+  })
+
+  it('keeps a template that is no longer offered when the team carries it', () => {
+    const before = teamAccess.access
+    teamAccess.access = { ...before, presets: [{ template_id: 'bounty-triager' }] }
+    try {
+      templates.mockReturnValue(oldAndNew)
+      renderPanel()
+      expect(screen.getByRole('checkbox', { name: /Bug-bounty triager/ })).toBeChecked()
+      expect(screen.getByText(/No longer offered/)).toBeInTheDocument()
+      expect(screen.getByRole('checkbox', { name: /Security analyst/ })).not.toBeChecked()
+      expect(screen.queryByText('CI integrator')).not.toBeInTheDocument()
+    } finally {
+      teamAccess.access = before
+    }
   })
 })

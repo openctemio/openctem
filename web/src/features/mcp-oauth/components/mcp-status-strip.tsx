@@ -7,6 +7,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useProfileLabels } from '@/features/pentest/lib/use-pentest-labels'
 
 import type { McpPolicy } from '../api/connections'
+import { MCP_FINDINGS_WORK_SCOPE, MCP_WRITE_SCOPE } from '../lib/use-mcp-labels'
 import { effectiveScopes } from './mcp-policy-card'
 
 /** The policy at a glance, under the page header. */
@@ -15,6 +16,7 @@ export function McpStatusStrip({ policy }: { policy: McpPolicy }) {
   const { tlpLabel } = useProfileLabels()
   const scopes = effectiveScopes(policy)
   const writes = policy.available_scopes.some((s) => s.write && scopes.includes(s.scope))
+  const changes = [MCP_WRITE_SCOPE, MCP_FINDINGS_WORK_SCOPE].some((s) => scopes.includes(s))
 
   if (!policy.enabled) {
     return (
@@ -55,9 +57,11 @@ export function McpStatusStrip({ policy }: { policy: McpPolicy }) {
       </li>
       <li>
         <Badge variant="outline">
-          {writes
-            ? t('mcp.status.canComment', 'Read and comment')
-            : t('mcp.status.readOnly', 'Read-only')}
+          {changes
+            ? t('mcp.status.canChange', 'Read and change')
+            : writes
+              ? t('mcp.status.canComment', 'Read and comment')
+              : t('mcp.status.readOnly', 'Read-only')}
         </Badge>
       </li>
       <li>

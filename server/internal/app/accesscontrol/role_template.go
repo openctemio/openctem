@@ -31,7 +31,38 @@ type TemplateStatus struct {
 	UpdateAvailable bool
 	// Retired: the template is no longer in the catalog; the role stays as is.
 	Retired bool
-	Diff    permission.TemplateDiff
+	// Offered: the template may be chosen for something new. A role made from
+	// one that is not stays as it is; ReplacedBy says what to use instead.
+	Offered    bool
+	ReplacedBy string
+	Diff       permission.TemplateDiff
+}
+
+// ErrTemplateNotOffered refuses starting something new from a template that is
+// kept only for the roles and teams made from it.
+var ErrTemplateNotOffered = fmt.Errorf("%w: this template is no longer offered", shared.ErrValidation)
+
+// TemplateNotOfferedError is ErrTemplateNotOffered with the names the person
+// needs to choose again.
+type TemplateNotOfferedError struct {
+	Template    string
+	Replacement string
+}
+
+func (e *TemplateNotOfferedError) Error() string {
+	return fmt.Sprintf("%v: %s was replaced by %s", ErrTemplateNotOffered, e.Template, e.Replacement)
+}
+
+func (e *TemplateNotOfferedError) Unwrap() error { return ErrTemplateNotOffered }
+
+// requireOffered refuses a template that may not start something new. Ids that
+// are not role templates (the all-assets scope of a team) pass.
+func requireOffered(templateID string) error {
+	tpl, ok := permission.RoleTemplateByID(templateID)
+	if !ok || tpl.Offered() {
+		return nil
+	}
+	return &TemplateNotOfferedError{Template: tpl.Name, Replacement: permission.ReplacementName(tpl)}
 }
 
 // TemplateStatusOf returns the template status of a role, or nil for a role
@@ -50,6 +81,8 @@ func TemplateStatusOf(r *roledom.Role) *TemplateStatus {
 	}
 	st.TemplateName = tpl.Name
 	st.CurrentVersion = tpl.Version
+	st.Offered = tpl.Offered()
+	st.ReplacedBy = tpl.ReplacedBy
 	if tpl.Version > origin.Version {
 		st.Diff = permission.DiffTemplate(origin.Permissions, tpl)
 		st.UpdateAvailable = true

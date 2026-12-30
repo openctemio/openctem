@@ -61,6 +61,12 @@ export interface ConsentRequest {
   wide_read_available?: boolean
   /** How that choice starts: the person's last answer for this application. */
   wide_read?: boolean
+  /** How much it may do, the widest first; missing when there is nothing to choose. */
+  access_levels?: ConsentAccessLevel[]
+  /** Where that choice starts. */
+  access_level?: AccessLevel
+  /** Work the person can give it; `agreed` when they agreed to some before. */
+  work?: { agreed?: boolean } | null
   expires_at: string
   /**
    * "code": the application sent the browser here. "device": a terminal
@@ -73,6 +79,14 @@ export interface ConsentRequest {
   requested_at?: string
   your_ip?: string
   same_address?: boolean
+}
+
+export type AccessLevel = 'all' | 'findings' | 'propose' | 'read'
+
+export interface ConsentAccessLevel {
+  level: AccessLevel
+  /** What the connection gets with it. */
+  scopes: string[]
 }
 
 export class ConsentError extends Error {
@@ -118,6 +132,7 @@ export interface ConsentChoice {
   findingDetails?: boolean
   /** The answer to "Read for you"; without it the server gives the narrower reading. */
   wideRead?: boolean
+  accessLevel?: AccessLevel
 }
 
 async function decide(
@@ -131,6 +146,7 @@ async function decide(
     ...(choice.fullData && { full_data: true }),
     ...(choice.findingDetails && { finding_details: true }),
     ...(choice.wideRead !== undefined && { wide_read: choice.wideRead }),
+    ...(choice.accessLevel && { access_level: choice.accessLevel }),
   }
   if (Object.keys(body).length > 0) {
     init.headers = { 'Content-Type': 'application/json' }

@@ -1,4 +1,4 @@
-import type { Page, Route as PlaywrightRoute } from '@playwright/test'
+import type { Locator, Page, Route as PlaywrightRoute } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { needsSeeded } from './seed'
 
@@ -308,17 +308,20 @@ async function snap(page: Page): Promise<Snap> {
         !b.closest('[data-slot="list-toolbar-region"], [data-slot="list-toolbar"], nav, header')
     )
     const name = (b: HTMLElement) =>
-      // A metric tile by its label: its count and detail line arrive after it.
-      // Without numbers otherwise: a count arrives after its label.
-      (
-        b.querySelector('[data-slot="metric-label"]')?.textContent ||
-        b.getAttribute('aria-label') ||
-        b.textContent ||
-        ''
-      )
-        .replace(/\d[\d,.]*\+?/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+      // The view picker reads the view it shows: it is one button whatever it says.
+      b.matches('[data-testid="view-picker"]')
+        ? 'view picker'
+        : // A metric tile by its label: its count and detail line arrive after it.
+          // Without numbers otherwise: a count arrives after its label.
+          (
+            b.querySelector('[data-slot="metric-label"]')?.textContent ||
+            b.getAttribute('aria-label') ||
+            b.textContent ||
+            ''
+          )
+            .replace(/\d[\d,.]*\+?/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
     const mid = main.getBoundingClientRect().left + main.getBoundingClientRect().width / 2
     const titleEnd: Record<string, Box> = {}
     const titleStart: string[] = []
@@ -745,8 +748,37 @@ export function headerHoldsStill(route: Route) {
             })
           }
 
-          // A view: a quick view of the list in the sidebar, then the first
-          // built-in view of the Views menu, then a saved view.
+          // A view: from the list's title when that is the picker (Findings).
+          const picker = page.getByTestId('view-picker')
+          if (await picker.isVisible()) {
+            const choose = async (item: Locator) => {
+              await expect(async () => {
+                if ((await picker.getAttribute('aria-expanded')) !== 'true') await picker.click()
+                await item.click({ timeout: 5_000 })
+              }).toPass({ timeout: 30_000 })
+            }
+            const panel = page.getByRole('dialog', { name: /findings views|chế độ xem phát hiện/i })
+            await step('choose a view', async () => {
+              await choose(panel.getByRole('link').nth(1))
+              await page.waitForURL((u) => u.search !== `?${params.toString()}`)
+            })
+            await sync()
+            if (saved) {
+              const { id, name } = saved
+              await step('open a saved view', async () => {
+                await choose(panel.getByRole('button', { name, exact: true }))
+                await page.waitForURL((u) => u.searchParams.get('view') === id)
+              })
+              await step('leave the saved view', async () => {
+                await choose(panel.getByRole('link').first())
+                await page.waitForURL((u) => u.searchParams.get('view') !== id)
+              })
+              await sync()
+            }
+          }
+
+          // A quick view of the list in the sidebar, then the first built-in
+          // view of the Views menu, then a saved view.
           const quick = page.locator(`[data-slot="sidebar"] a[href^="${route}?"]:visible`).nth(1)
           if (await quick.isVisible().catch(() => false)) {
             await step('open a quick view', async () => {
@@ -1134,7 +1166,10 @@ export function changedViewSaysSo() {
       compare(`/findings ${width} ${locale}: a filter added`, before, changed)
       // The name is read whole beside Modified and the menu (from a tablet up).
       if (width >= 768) {
-        const cut = await title.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
+        const cut = await title
+          .locator('span')
+          .first()
+          .evaluate((el) => el.scrollWidth > el.clientWidth + 1)
         expect(cut, `view name "${baseName}" cut at ${width}px ${locale}`).toBe(false)
       }
 
@@ -1291,27 +1326,33 @@ export function saysItsCountOnce(route: Route) {
 }
 
 /**
- * The sidebar's quick views: on the hovered row the pin takes the count's
- * place; the count is never drawn under it (counts of 1 to 4 digits).
+ * The sidebar's pinned views: on the hovered row the pin button takes the
+ * count's place; the count is never drawn under it (counts of 1 to 4 digits).
  */
-export function quickViewPinNeverCoversTheCount() {
-  test('a quick view row: the pin never covers its count', async ({ page }) => {
+export function pinNeverCoversTheCount() {
+  test('a pinned view: the pin button never covers its count', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
     const counts = [7, 26, 345, 1234]
-    await page.route('**/api/v1/findings/quick-views*', async (route) => {
+    const views = ['active', 'needs_triage', 'my_queue', 'closed']
+    // The bootstrap carries the pins.
+    await page.route(/\/api\/v1\/me\/bootstrap(\?|$)/, async (route) => {
       const response = await route.fetch()
       const json = await response.json()
-      ;(json.views ?? []).forEach((v: { count?: number }, i: number) => {
-        v.count = counts[i % counts.length]
-      })
+      json.pins = {
+        ...json.pins,
+        data: views.map((ref, i) => ({
+          kind: 'quick_view',
+          ref,
+          params: 'state=open',
+          count: counts[i],
+        })),
+      }
       await route.fulfill({ response, json })
     })
     await page.goto('/findings')
-    const rows = page.locator(
-      '[data-slot="sidebar"] [data-slot="sidebar-menu-sub-item"]:has([data-slot="pin-action"])'
-    )
-    await expect(rows.first()).toBeVisible({ timeout: 30_000 })
+    const rows = page.locator('[data-slot="nav-pinned-item"]:has([data-slot="pin-action"])')
+    await expect(rows).toHaveCount(views.length, { timeout: 30_000 })
     const n = Math.min(await rows.count(), counts.length)
     expect(n).toBeGreaterThan(0)
     for (let i = 0; i < n; i++) {

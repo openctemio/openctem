@@ -106,9 +106,6 @@ type AssistantStatusResponse struct {
 	Reason string `json:"reason,omitempty"`
 	// CanConfigure: the person may change the organization's AI settings.
 	CanConfigure bool `json:"can_configure"`
-	// OfferSetup: AI or the assistant is not set up, nobody chose to leave it
-	// off, and the person may set it up.
-	OfferSetup bool `json:"offer_setup,omitempty"`
 	// ResetsAt is when the used up monthly AI budget starts again.
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
 }
@@ -309,8 +306,7 @@ func (h *AssistantHandler) StatusOf(ctx context.Context, tenantID string) (Assis
 		return AssistantStatusResponse{}, err
 	}
 	can := middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))
-	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, CanConfigure: can,
-		OfferSetup: can && !st.Enabled && !st.Declined && st.Reason != assistantapp.ReasonBudget && st.Reason != assistantapp.ReasonNoAccess}, nil
+	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, CanConfigure: can}, nil
 }
 
 // Answering reports whether questions can be answered at all (SetAnswers).
