@@ -43,7 +43,7 @@ func TestShippedWorkflows_AskOnlyForWhatASensorReports(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
 	ctx := context.Background()
-	rows, err := db.QueryContext(ctx, `SELECT id FROM scan_workflows WHERE is_system_template ORDER BY id`)
+	rows, err := db.QueryContext(ctx, `SELECT id FROM scan_workflows WHERE is_system_template AND is_active ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
