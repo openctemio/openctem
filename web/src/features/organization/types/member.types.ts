@@ -197,12 +197,12 @@ export const ROLE_DISPLAY: Record<
     color: 'bg-blue-500/20 text-blue-400',
   },
   fix_lead: {
-    label: 'Fix lead',
+    label: 'Remediation lead',
     description: 'Fixes, assigns and plans work',
     color: 'bg-muted text-muted-foreground',
   },
   fixer: {
-    label: 'Fixer',
+    label: 'Remediator',
     description: 'Fixes assigned findings',
     color: 'bg-muted text-muted-foreground',
   },

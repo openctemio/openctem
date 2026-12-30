@@ -52,6 +52,8 @@ const REVIEWED: Record<string, string> = {
   'features/scan-workflows/components/readiness-badge.tsx PopoverContent':
     'explanation text needs a reading measure',
   'features/scans/components/timezone-select.tsx PopoverContent': 'a picker with a search field',
+  'features/saved-views/components/view-picker.tsx PopoverContent':
+    'a list of views whose long names wrap at one measure',
   'features/shared/components/multi-select.tsx PopoverContent': 'a picker with a search field',
   'features/tools/components/tool-availability.tsx PopoverContent':
     'a list of sensors with details',

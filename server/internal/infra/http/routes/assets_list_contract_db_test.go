@@ -128,6 +128,9 @@ func TestAssetsList_CursorByID(t *testing.T) {
 		t.Fatalf("by id: status %d: %s", code, first)
 	}
 	byID := next(first)
+	if !strings.Contains(first, `"text_order":"bytes"`) && !strings.Contains(first, `"text_order":"language"`) {
+		t.Errorf("the first page by id does not say how text is sorted: %s", first)
+	}
 	code, doc := h.do(h.owner, true, http.MethodPost, "/api/v1/assets/search",
 		map[string]any{"sort": []string{"-id"}, "page": map[string]any{"cursor": "", "per_page": 1}})
 	if code != http.StatusOK || next(doc) != byID {

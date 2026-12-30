@@ -6,9 +6,11 @@
  * rejection) it tells the API fixed values only: the error KIND, the error
  * CLASS from a fixed list, the ROUTE TEMPLATE of the page (/findings/[id],
  * never its address: ids and other dynamic values are replaced by their
- * [param] names), the web build VERSION and the ORIGIN (what caught it). No message, stack, address,
- * query or user detail leaves the browser, so a report cannot carry personal
- * or organization data; the API checks every field's shape again. The API
+ * [param] names), the web build VERSION, the ORIGIN (what caught it) and the
+ * PLACE (the console's own script file, line and column, or "outside"). No
+ * message, stack, address, query or user detail leaves the browser, so a
+ * report cannot carry personal or organization data; the API checks every
+ * field's shape again. The API
  * counts the kinds and the operator is alerted when they spike
  * (server/docs/operations/monitoring.md, WebClientErrors); the log line
  * with the route and version says where to look.
@@ -97,6 +99,62 @@ export function errorClassOf(error: unknown): ClientErrorClass {
     : 'other'
 }
 
+/** The place of an error whose top frame is not one of the console's files. */
+const OUTSIDE = 'outside'
+
+/** Where the console's own scripts are served. */
+const OWN_FILES = '/_next/static/'
+
+/**
+ * What a named place looks like. Mirrors the API's check
+ * (server/internal/infra/http/handler/client_error_handler.go,
+ * clientErrorPlacePattern).
+ */
+const PLACE = /^[0-9A-Za-z_.~-]{1,80}\.js:\d{1,7}:\d{1,7}$/
+
+/** A frame's file, line and column: "at fn (file:1:2)", "at file:1:2", "fn@file:1:2". */
+const FRAMES = [/^\s*at (?:.*\()?(.+):(\d+):(\d+)\)?$/, /^[^@]*@(.+):(\d+):(\d+)$/]
+
+/** A function of the browser itself (Array.map): it has no file; its caller is the place. */
+const BUILT_IN = /\(<anonymous>\)$|@?\[native code\]$/
+
+/** topFrameOf returns the first frame of a stack that has a file. */
+function topFrameOf(error: Error): RegExpExecArray | null {
+  let stack = error.stack ?? ''
+  // Chrome puts the name and message first; a message may read like a frame.
+  // Cut off here only; never sent or shown.
+  const header = [error.name, error.message].join(': ')
+  if (stack.startsWith(header)) stack = stack.slice(header.length)
+  for (const line of stack.split('\n')) {
+    if (BUILT_IN.test(line)) continue
+    const frame = FRAMES[0].exec(line) ?? FRAMES[1].exec(line)
+    if (frame) return frame
+  }
+  return null
+}
+
+/**
+ * errorPlaceOf says where an error was thrown: the file name, line and column
+ * when the top frame is one of the console's own scripts, else "outside" (a
+ * browser extension, another site's script). Nothing of a file that is not
+ * ours is named. Undefined when there is no stack to read.
+ */
+export function errorPlaceOf(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined
+  try {
+    const frame = topFrameOf(error)
+    if (!frame) return undefined
+    const [, file, line, column] = frame
+    if (!URL.canParse(file)) return OUTSIDE
+    const url = new URL(file)
+    if (url.origin !== window.location.origin || !url.pathname.startsWith(OWN_FILES)) return OUTSIDE
+    const place = `${url.pathname.slice(url.pathname.lastIndexOf('/') + 1)}:${line}:${column}`
+    return PLACE.test(place) ? place : OUTSIDE
+  } catch {
+    return undefined
+  }
+}
+
 /** A static segment of a console route: lower-case letters and hyphens. */
 const STATIC_SEGMENT = /^[a-z][a-z-]{0,39}$/
 
@@ -164,7 +222,7 @@ export function classifyError(error: unknown, fallback: ClientErrorKind): Client
 /**
  * reportClientError sends one error report to the API, throttled: the kind,
  * the class of `error` (errorClassOf), the route template of the page, the
- * web build version and what caught it, when known.
+ * web build version, and what caught it and where it was thrown, when known.
  */
 export function reportClientError(
   kind: ClientErrorKind,
@@ -186,6 +244,7 @@ export function reportClientError(
       route: currentRoute || routePatternOf(window.location.pathname),
       web_version: getAppVersion().version ?? DEV_VERSION,
       origin,
+      place: errorPlaceOf(error),
     }
     void fetch(CLIENT_ERRORS_ENDPOINT, {
       method: 'POST',

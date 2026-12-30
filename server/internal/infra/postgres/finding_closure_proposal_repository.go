@@ -186,11 +186,12 @@ const proposalReadFromSQL = `
 	WHERE p.tenant_id = $1 AND (f.tenant_id = p.tenant_id) IS TRUE AND `
 
 // confirmChosenSQL selects and locks the pending, eligible proposals named in
-// $2 that a confirm decides, with their findings, in finding order. cond is the
+// $2 that a confirm decides, with their findings. The rows are locked in the
+// order of every batched writer of findings (finding_lock_order.go). cond is the
 // caller's data scope.
 func confirmChosenSQL(cond string) string {
 	return `SELECT p.id, p.finding_id, p.method` + proposalFromSQL + proposalEligibleSQL + ` AND p.id = ANY($2::uuid[]) AND ` + cond + `
-		ORDER BY p.finding_id
+		ORDER BY f.` + findingLockOrderSQL + `, p.finding_id
 		FOR UPDATE OF p, f`
 }
 
@@ -311,7 +312,7 @@ func (r *FindingRepository) ConfirmClosureProposals(ctx context.Context, tenantI
 	}
 	cond, args := proposalScope(scope, 4)
 	args = append([]any{tenantID.String(), pq.Array(proposalIDStrings(ids)), actorID.String()}, args...)
-	err := r.db.withFindingTransition(ctx, t, func(tx *sql.Tx) error {
+	decide := func(tx *sql.Tx) error {
 		// A person's move: the regression trigger does not count it.
 		if _, err := tx.ExecContext(ctx, `SELECT set_config('openctem.person_move', 'on', true)`); err != nil {
 			return fmt.Errorf("mark person move: %w", err)
@@ -337,6 +338,11 @@ func (r *FindingRepository) ConfirmClosureProposals(ctx context.Context, tenantI
 		}
 		out.Skipped, err = r.decideSkipped(ctx, tx, tenantID, scope, ids, decided)
 		return err
+	}
+	// A writer outside the lock order can still meet these rows: run again.
+	err := retryWriteConflict(ctx, func() error {
+		out = vulnerability.ClosureDecisionResult{}
+		return r.db.withFindingTransition(ctx, t, decide)
 	})
 	if err != nil {
 		return vulnerability.ClosureDecisionResult{}, fmt.Errorf("confirm closure proposals: %w", err)

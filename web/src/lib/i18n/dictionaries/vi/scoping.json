@@ -271,7 +271,7 @@
   "scoping.next.open": "Mở",
   "scoping.next.owners.action": "Giao",
   "scoping.next.owners.title": "{n, plural, other {Giao người phụ trách cho # tài sản trọng yếu}}",
-  "scoping.next.owners.why": "Người phụ trách là người sửa các phát hiện của nó.",
+  "scoping.next.owners.why": "Người phụ trách khắc phục các phát hiện của nó.",
   "scoping.next.scope.action": "Thêm",
   "scoping.next.scope.title": "Thêm những gì bạn sở hữu",
   "scoping.next.scope.why": "Chỉ quét những gì nằm trong phạm vi.",

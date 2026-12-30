@@ -40,6 +40,9 @@ type Choice struct {
 	FindingDetails bool
 	// WideRead answers "Read for you"; nil when the page did not ask.
 	WideRead *bool
+	// Level is how much the application may do; empty when the page did not
+	// offer the choice.
+	Level AccessLevel
 	// Work is the kinds of work the person ticked. nil means that the page said
 	// nothing about work: what they agreed to before stays.
 	Work []aiagentwork.Kind

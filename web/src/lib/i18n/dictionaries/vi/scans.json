@@ -1352,6 +1352,7 @@
   "scans.clone.groupOne": "{count} nhóm tài sản",
   "scans.clone.namePlaceholder": "Nhập một tên không trùng",
   "scans.clone.nameRequired": "Đặt tên cho bản sao.",
+  "scans.clone.namesHidden": "Quét này có tài sản ngoài quyền xem của bạn nên bạn không nhân bản được. Hãy hỏi chủ sở hữu, hoặc tự tạo quét mới.",
   "scans.clone.newName": "Tên quét mới",
   "scans.clone.noneConfigured": "Chưa cấu hình",
   "scans.clone.schedule": "Lịch chạy",

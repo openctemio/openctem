@@ -51,7 +51,7 @@ sequenceDiagram
     PA->>API: 4 Turn on sign-in and save
     alt organization has an owner
         API-->>OO: pending change (in-app + email)
-        OO->>API: Settings > Sign-in and security > Sign-in > Joining > SSO changes > Approve (step-up)
+        OO->>API: Settings > Security > Sign-in > Joining > SSO changes > Approve (step-up)
     end
     PA->>API: 5 Verify the email domain: add it, publish TXT, Verify now
     API->>API: DNS TXT lookup (_openctem-verify.domain)
@@ -138,11 +138,11 @@ sequenceDiagram
     end
     API->>API: account: bound oid, else email under proof-before-link
     break password account, or another Entra user bound to the email
-        API-->>B: refused (ACCOUNT_LINK_REQUIRED / SSO_DIFFERENT_METHOD)
+        API-->>B: refused (ACCOUNT_LINK_REQUIRED)
     end
     API->>API: membership: member, or just-in-time when auto-provision is on<br/>and the email domain is DNS-verified for the organization
     break domain not verified, not allowed, or JIT off
-        API-->>B: refused (SSO_NOT_A_MEMBER / SSO_DOMAIN_NOT_ALLOWED)
+        API-->>B: refused (ACCOUNT_LINK_REQUIRED, or SSO_DOMAIN_NOT_ALLOWED<br/>when the provider narrows domains)
     end
     API->>API: session for this organization, MFA evidence recorded<br/>(OIDC amr contains mfa; SAML AuthnContext multipleauthn)
     API-->>B: signed in
@@ -190,7 +190,7 @@ In OpenCTEM:
    with copy buttons. Enter the display name, Directory (tenant) ID, Client ID
    and the secret, then save.
 4. If the organization already has an owner, the save waits: an owner approves
-   it in the organization's own app under **Settings > Sign-in and security >
+   it in the organization's own app under **Settings > Security >
    Sign-in**, tab **Joining**, **SSO changes** (§3). Until then the provider reads
    **Waiting for an owner's approval**. **Copy approval link** in the notice above
    gives you the address of that page to send to an owner; the link itself
@@ -358,7 +358,7 @@ an organization that already has an owner. Creating or updating an identity
 provider (and saving a SAML config) is then stored as a pending change (HTTP 202,
 `sso_pending_changes`), every active owner is notified (in-app, plus email when
 SMTP is configured), and nothing is applied until an owner approves it under
-**Settings > Sign-in and security > Sign-in**, tab **Joining**, **SSO changes**, in
+**Settings > Security > Sign-in**, tab **Joining**, **SSO changes**, in
 the organization's own app. Changes expire after 7
 days and a newer submission replaces an older one. An organization with no owner
 yet (first-time setup) is applied directly, and so are deletes, SSO enforcement
@@ -413,8 +413,8 @@ Auto-provisioning decision (`jitProvisioningAllowed`), all branches fail-closed:
 - If the provider also set `allowed_domains`, the domain must be on that list too.
 - The organization's email-domain security setting must allow the address.
 
-If JIT isn't permitted, the login is refused with "not a member of this
-organization": the user must be **invited** first (Settings > People and
+If JIT isn't permitted, the login is refused with "You cannot sign in
+this way yet": the user must be **invited** first (Settings > People and
 access > Members, in the organization's app). Also: with the sign-up policy at
 `admin_only`, a federated login can only bind to an existing/pre-invited
 account; it will never create a brand-new user.
@@ -509,7 +509,8 @@ whether the organization exists. Checklist:
    the same 404; a missing one is a 400 "org parameter is required"
 2. **Path B, tenant config** — does the tenant have an **active** `entra_id`
    provider in the admin console (organization, Single sign-on tab)? Inactive or absent
-   ⇒ 404.
+   ⇒ 404. "Needs client secret" there means the stored secret cannot be read
+   (the encryption key was replaced): enter it again.
 3. **Path A social button** — the button only shows when
    `OAUTH_MICROSOFT_CLIENT_ID` **and** `OAUTH_MICROSOFT_CLIENT_SECRET` are set and
    `OAUTH_ENABLED=true`. If the OAuth handler isn't wired the `/auth/oauth/*`
@@ -537,9 +538,17 @@ The frontend callback isn't on the exact-match allow-list. Add it to
 origins / `OAUTH_FRONTEND_CALLBACK_URL` / `SMTP_BASE_URL`, which seed the derived
 list). It must match the URL the UI sends: `FRONTEND/auth/sso/callback/entra_id`.
 
-### User authenticates but can't get in ("not a member of this organization")
+### User authenticates but can't get in ("You cannot sign in this way yet", `ACCOUNT_LINK_REQUIRED`)
 
-JIT provisioning was refused (§4). Either **verify the email domain** (admin
+The answer is the same whatever the reason, so that it does not tell whether the
+address has an account here. The API log names the reason ("organization sign-in
+refused", `reason`).
+
+**The person has an account with a password.** SSO never takes it over: the
+person signs in with the password and second factor and links the organization's
+sign-in from their account, with a fresh proof.
+
+**The person has no account, or is not a member.** JIT provisioning was refused (§4). Either **verify the email domain** (admin
 console, organization, Single sign-on, Verify the email domain) with `auto_provision=true`
 and the domain's JIT switch on, or **invite** the user (Settings > People and
 access > Members). Confirm the email's domain matches a verified/allowed domain.
@@ -550,12 +559,6 @@ The provider has no Directory (tenant) ID GUID: an empty value, `common`,
 `organizations`, `consumers` or a domain name was saved before the GUID became
 required. Such a provider is not offered and refuses sign-in; enter the GUID
 (the owner approves the change).
-
-### "An account with this email already exists" (`ACCOUNT_LINK_REQUIRED`)
-
-The address belongs to an account with a password. SSO never takes it over:
-the person signs in with the password and second factor and links the
-organization's sign-in from their account, with a fresh proof.
 
 ### "Your identity provider must confirm a second factor" (`MFA_IDP_EVIDENCE_REQUIRED`)
 

@@ -1417,7 +1417,7 @@
   "assets.selection.field.tag_all": "Thẻ (có đủ tất cả)",
   "assets.selection.field.technology": "Công nghệ",
   "assets.selection.field.type": "Loại",
-  "assets.selection.hiddenHelp": "Một phần quy tắc nằm ngoài quyền xem của bạn: giữ nguyên hoặc làm lại",
+  "assets.selection.hiddenHelp": "Một phần quy tắc nằm ngoài quyền xem của bạn; hãy nhờ chủ sở hữu của lượt quét sửa.",
   "assets.selection.hideList": "Ẩn danh sách",
   "assets.selection.imports": "Dữ liệu nhập vào có thể thêm tài sản vào lựa chọn này",
   "assets.selection.living": "Kiểm tra lại ở mỗi lần chạy",

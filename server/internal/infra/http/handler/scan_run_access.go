@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
@@ -44,11 +45,8 @@ func (h *ScanWorkflowHandler) runVisible(ctx context.Context, tenantID shared.ID
 		return false
 	}
 	findingID, ok := subjectID(run.Subject, "finding_id")
-	if !ok {
+	if !ok || h.findingScope == nil {
 		return false
-	}
-	if h.findingScope == nil {
-		return true
 	}
 	return h.findingScope.AssertFinding(ctx, tenantID, findingID) == nil &&
 		h.findingScope.AssertFindingCampaign(ctx, tenantID, findingID) == nil
@@ -85,14 +83,20 @@ func (h *ScanWorkflowHandler) guardRun(w http.ResponseWriter, r *http.Request) b
 // scope (each such run would need its own finding check; the caller opens
 // them from the finding instead).
 func (h *ScanWorkflowHandler) listHidesFindingRuns(ctx context.Context, tenantID shared.ID) bool {
-	if !middleware.HasPermission(ctx, "findings:read") {
+	if h.findingScope == nil || !middleware.HasPermission(ctx, "findings:read") {
 		return true
-	}
-	if h.findingScope == nil {
-		return false
 	}
 	scope, err := h.findingScope.Resolve(ctx, tenantID)
 	return err != nil || scope != nil
+}
+
+// runAssetScope is the data scope that limits the assets a run's map and outputs
+// show. A handler that cannot tell who asks refuses.
+func (h *ScanWorkflowHandler) runAssetScope(ctx context.Context, tenantID shared.ID) (*shared.DataScope, error) {
+	if h.findingScope == nil {
+		return nil, datascope.ErrNotConfigured
+	}
+	return h.findingScope.Resolve(ctx, tenantID)
 }
 
 // runCampaignReader is the person whose pentest campaigns limit the runs and
