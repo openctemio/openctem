@@ -362,6 +362,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
@@ -370,7 +371,6 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/address` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata` | `platform.tenants.read` |
-| `POST /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/verified-domains` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/verified-domains` | `platform.tenants.sso.write` |
