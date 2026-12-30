@@ -49,6 +49,10 @@ privileged permission. Because anyone added to it gets that access:
   falls under your two-factor rules for outside members;
 - owner and administrator are never granted through a team.
 
+To let a service account see a team's assets, open the account in **Settings,
+Service accounts** and choose **Add to team**. The line under **Access** says how
+many assets it sees; its keys read those and no others.
+
 ## 4. Updates and limits
 
 - When a preset's template changes, the team shows **Update available** with the

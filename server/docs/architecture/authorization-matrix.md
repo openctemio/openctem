@@ -113,6 +113,14 @@ membership routes write; a trigger copies it into `user_roles`.
   `PUT` replaces the user's custom roles and leaves their team role alone; an
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
+- **A service account may take two of them.** It has no team role: its
+  membership label gives nothing. `POST` and `DELETE /api/v1/users/{id}/roles`
+  therefore accept `viewer` and `fixer` (`role.IsServiceAccountRoleID`, an
+  allow-list) for a service account of the caller's own organization, read from
+  the database in the transaction that writes the role. The giver holds every
+  right of the role, as for a custom role. Every other system role, a person, an
+  AI agent's account and an unknown id get the same 400; `PUT` and bulk
+  assignment refuse system roles for everybody.
 - **A role held through a team counts the same.** Who may approve or verify, which
   approval rule matches a requester and who gets the threat digest are read from
   `v_user_role_grants` (direct and through an active team), for active members
