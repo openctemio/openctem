@@ -172,6 +172,7 @@
   "scans.assets.searchPlaceholder": "Search assets by name...",
   "scans.assets.selectAllMatching": "Select all {count} matching",
   "scans.assets.selectAllShown": "Select all shown",
+  "scans.assets.selectFirstMatching": "Select the first {count} matching",
   "scans.assets.selectPage": "Select this page",
   "scans.assets.selectedFirst": "Selected the first {max} of {total, plural, one {# asset} other {# assets}}: a scan takes at most {max} direct targets. Narrow the filter, or scan an asset group.",
   "scans.assets.selectedOnly": "Selected only ({count})",

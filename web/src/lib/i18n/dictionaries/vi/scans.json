@@ -172,6 +172,7 @@
   "scans.assets.searchPlaceholder": "Tìm tài sản theo tên...",
   "scans.assets.selectAllMatching": "Chọn tất cả {count} tài sản khớp",
   "scans.assets.selectAllShown": "Chọn tất cả đang hiển thị",
+  "scans.assets.selectFirstMatching": "Chọn {count} tài sản khớp đầu tiên",
   "scans.assets.selectPage": "Chọn trang này",
   "scans.assets.selectedFirst": "Đã chọn {max} trên {total} tài sản đầu tiên: mỗi lượt quét tối đa {max} đích trực tiếp. Hãy thu hẹp bộ lọc, hoặc quét theo nhóm tài sản.",
   "scans.assets.selectedOnly": "Chỉ mục đã chọn ({count})",

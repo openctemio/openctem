@@ -47,13 +47,14 @@ const assets = vi.hoisted(() => ({
   updateAsset: vi.fn(),
   fetchAllAssets: vi.fn(),
   exposures: { total: 3, error: undefined as unknown },
+  count: { total: 1, totalCapped: false },
 }))
 vi.mock('@/features/assets', () => ({
   createAsset: assets.createAsset,
   updateAsset: assets.updateAsset,
   useAssets: () => ({
     assets: [asset],
-    total: 1,
+    ...assets.count,
     isLoading: false,
     error: undefined,
     mutate: vi.fn(),
@@ -94,11 +95,24 @@ beforeEach(() => {
   assets.updateAsset.mockReset().mockResolvedValue({})
   assets.exposures.total = 3
   assets.exposures.error = undefined
+  assets.count = { total: 1, totalCapped: false }
   perms.exposures = true
   window.history.replaceState(null, '', '/attack-surface/external')
 })
 
 describe('external attack surface', () => {
+  it('says "10,000+" on its tiles and its list where a count stopped', () => {
+    assets.count = { total: 10_000, totalCapped: true }
+    render(<Page />)
+    for (const label of ['Internet-facing assets', 'Critical risk', 'With open findings']) {
+      const tile = screen.getByText(label).closest('[data-slot="metric-tile"]')
+      expect(tile, label).toHaveTextContent('10,000+')
+    }
+    // The three tiles, and the list's own count.
+    expect(document.body.textContent!.match(/10,000\+/g)!.length).toBeGreaterThan(3)
+    expect(document.body.textContent).not.toMatch(/10,000(?!\+)/)
+  })
+
   it('the certificates tile opens the exposures list', async () => {
     render(<Page />)
     expect(screen.getByRole('link', { name: /Expiring certificates/ })).toHaveAttribute(
