@@ -109,6 +109,7 @@ const (
 	coverageReservedTool        = "reserved_tool"
 	coverageNoCoveredAssets     = "no_covered_assets"
 	coverageUncoveredTargets    = "uncovered_targets"
+	coverageReportRanAgain      = "report_ran_again"
 )
 
 // coverageDecision is the pure verdict on one command's run.
@@ -133,6 +134,25 @@ func decideCoverage(c *ingestreport.CommandCoverage) coverageDecision {
 // be an explicitly full scan of a default branch.
 func decideRepoCoverage(c *ingestreport.CommandCoverage) coverageDecision {
 	return decideRunCoverage(c, true)
+}
+
+// reportsLost says why what a run did not report proves nothing: a report of it
+// could not be saved, or was saved later than newer scans may have looked
+// (docs/specs/failed-report-runs-again.md). "" when neither.
+func reportsLost(c *ingestreport.CommandCoverage) string {
+	why := ""
+	if c == nil {
+		return why
+	}
+	for _, r := range c.Reports {
+		if r.State == protov2.StateFailed {
+			return coverageReportNotCompleted
+		}
+		if r.RanAgain {
+			why = coverageReportRanAgain
+		}
+	}
+	return why
 }
 
 // decideRunCoverage says whether a command's run proves coverage, and of what.
@@ -173,6 +193,9 @@ func decideRunCoverage(c *ingestreport.CommandCoverage, repo bool) coverageDecis
 	}
 	if len(c.Reports) == 0 {
 		return coverageDecision{reason: coverageNoReports}
+	}
+	if why := reportsLost(c); why != "" {
+		return coverageDecision{reason: why}
 	}
 
 	q := ingestreport.CoverageQuery{ProfileID: c.ProfileID}
@@ -540,6 +563,14 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 	// coverage mode.
 	s.releaseRunFindings(ctx, tenantID, commandID, cov)
 	s.holdRunFindings(ctx, tenantID, commandID, cov.Result, "")
+	// Everything below reads what the run did not report.
+	if why := reportsLost(cov); why != "" {
+		out.Reason = why
+		metrics.CoverageAutoResolveEvaluations.WithLabelValues(string(mode), out.Reason).Inc()
+		s.logger.Info("coverage auto-resolve: a report of the run was not saved in time, nothing closes",
+			"command_id", commandID.String(), "reason", why)
+		return out
+	}
 	// A finished filtered resolution marks the names it did not report
 	// (wildcard_dns.go), whatever the coverage mode.
 	s.evaluateWildcardDNS(ctx, tenantID, commandID, cov)

@@ -2048,22 +2048,27 @@ func (r *FindingRepository) UpsertBranchOccurrences(ctx context.Context, tenantI
 	// not the last commit. Nothing is recorded for a closed finding that the
 	// newer run never saw on the branch.
 	ctes, status, skip := "", "'open'", ""
-	args := []any{tenantID.String(), pq.Array(fingerprints), pq.Array(branchIDs), pq.Array(scanIDs), pq.Array(commits)}
+	args := []any{tenantID.String(), pq.Array(fingerprints), pq.Array(branchIDs), pq.Array(scanIDs), pq.Array(commits), oldReportTime(ctx)}
 	if run := items[0].CIRunID; !run.IsZero() {
 		const known = `EXISTS (SELECT 1 FROM finding_branch_occurrences ko WHERE ko.finding_id = f.id AND ko.branch_id = b.id)`
-		ctes = "WITH " + newerScansCTE("$6")
+		ctes = "WITH " + newerScansCTE("$7")
 		status = "CASE WHEN " + known + " AND " + scannedNewerSQL("f") + " THEN 'auto_fixed' ELSE 'open' END"
 		skip = "WHERE NOT (f.status = 'resolved' AND " + scannedNewerSQL("f") + " AND NOT " + known + ")"
 		args = append(args, run.String())
 	}
+	// A report that failed and ran again later never undoes what a newer scan
+	// recorded for the branch: its sighting, or that the finding is gone.
+	const later = `($6::timestamptz IS NOT NULL AND finding_branch_occurrences.last_seen_at > $6
+		AND finding_branch_occurrences.last_seen_scan_id IS DISTINCT FROM EXCLUDED.last_seen_scan_id)`
+	const fixedSince = `($6::timestamptz IS NOT NULL AND finding_branch_occurrences.updated_at > $6)`
 	query := ctes + `
 		INSERT INTO finding_branch_occurrences (
 			tenant_id, finding_id, branch_id, repository_id, status,
-			first_seen_scan_id, first_commit_sha, last_seen_scan_id, last_commit_sha
+			first_seen_scan_id, first_commit_sha, last_seen_scan_id, last_commit_sha, first_seen_at, last_seen_at
 		)
 		SELECT f.tenant_id, f.id, b.id, b.repository_id, ` + status + `,
 			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, ''),
-			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, '')
+			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, ''), COALESCE($6::timestamptz, NOW()), COALESCE($6::timestamptz, NOW())
 		FROM unnest($2::text[], $3::uuid[], $4::text[], $5::text[])
 			AS inp(fingerprint, branch_id, scan_id, commit_sha)
 		JOIN findings f ON f.tenant_id = $1 AND f.fingerprint = inp.fingerprint
@@ -2071,11 +2076,12 @@ func (r *FindingRepository) UpsertBranchOccurrences(ctx context.Context, tenantI
 		` + skip + `
 		ORDER BY inp.fingerprint COLLATE "C", inp.branch_id::text COLLATE "C"
 		ON CONFLICT (finding_id, branch_id) DO UPDATE SET
-			last_seen_at = NOW(),
-			last_seen_scan_id = EXCLUDED.last_seen_scan_id,
-			last_commit_sha = CASE WHEN EXCLUDED.status = 'open' THEN EXCLUDED.last_commit_sha
+			last_seen_at = GREATEST(finding_branch_occurrences.last_seen_at, EXCLUDED.last_seen_at),
+			last_seen_scan_id = CASE WHEN ` + later + ` THEN finding_branch_occurrences.last_seen_scan_id
+			                         ELSE EXCLUDED.last_seen_scan_id END,
+			last_commit_sha = CASE WHEN EXCLUDED.status = 'open' AND NOT ` + later + ` THEN EXCLUDED.last_commit_sha
 			                       ELSE finding_branch_occurrences.last_commit_sha END,
-			status = CASE WHEN finding_branch_occurrences.status = 'auto_fixed' AND EXCLUDED.status = 'open'
+			status = CASE WHEN finding_branch_occurrences.status = 'auto_fixed' AND EXCLUDED.status = 'open' AND NOT ` + fixedSince + `
 			              THEN 'open' ELSE finding_branch_occurrences.status END,
 			updated_at = NOW()
 	`
@@ -2421,9 +2427,10 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 	query := `
 		WITH ` + findingLockCTE("findings f", "f.tenant_id = $2 AND f.fingerprint = ANY($3)") + `
 		UPDATE findings f
-		SET scan_id = COALESCE(NULLIF($1, ''), f.scan_id), updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
+		SET scan_id = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.scan_id ELSE COALESCE(NULLIF($1, ''), f.scan_id) END,
+			updated_at = NOW(), last_seen_at = GREATEST(f.last_seen_at, COALESCE($5::timestamptz, NOW())), observation_state = 'present',
 			occurrence_count = f.occurrence_count + 1,` + decisionSightingSetSQL("f") + `,
-			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
+			last_seen_tool = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.last_seen_tool ELSE COALESCE(NULLIF($4, ''), f.last_seen_tool) END
 		FROM locked l
 		WHERE f.id = l.locked_id AND f.tenant_id = $2
 	`
@@ -2431,7 +2438,7 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 	var result sql.Result
 	err := retryWriteConflict(ctx, func() error {
 		var execErr error
-		result, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName)
+		result, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName, oldReportTime(ctx))
 		return execErr
 	})
 	if err != nil {
@@ -4075,14 +4082,15 @@ func (r *FindingRepository) MarkDuplicateTargetsSeen(ctx context.Context, tenant
 					WHERE d.tenant_id = $2 AND d.fingerprint = ANY($3) AND d.status = 'duplicate'
 						AND d.duplicate_of IS NOT NULL AND d.asset_id = f.asset_id)`) + `
 		UPDATE findings f
-		SET scan_id = $1, updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
-			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
+		SET scan_id = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.scan_id ELSE $1 END,
+			updated_at = NOW(), last_seen_at = GREATEST(f.last_seen_at, COALESCE($5::timestamptz, NOW())), observation_state = 'present',
+			last_seen_tool = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.last_seen_tool ELSE COALESCE(NULLIF($4, ''), f.last_seen_tool) END
 		FROM locked l
 		WHERE f.id = l.locked_id AND f.tenant_id = $2`
 	var res sql.Result
 	err := retryWriteConflict(ctx, func() error {
 		var execErr error
-		res, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName)
+		res, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName, oldReportTime(ctx))
 		return execErr
 	})
 	if err != nil {
