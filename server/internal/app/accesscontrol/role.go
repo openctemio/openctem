@@ -303,6 +303,9 @@ func (s *RoleService) CreateRole(ctx context.Context, input CreateRoleInput, cre
 		if !ok {
 			return nil, fmt.Errorf("%w: unknown role template %q", shared.ErrValidation, input.TemplateID)
 		}
+		if err := requireOffered(input.TemplateID); err != nil {
+			return nil, err
+		}
 		origin = &roledom.TemplateOrigin{ID: tpl.ID, Version: tpl.Version, Permissions: permission.ToStrings(tpl.Permissions)}
 	}
 

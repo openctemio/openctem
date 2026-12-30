@@ -23,6 +23,10 @@ type TeamPresetResponse struct {
 	UpdateAvailable   bool   `json:"update_available"`
 	Privileged        bool   `json:"privileged"`
 	HasFullDataAccess bool   `json:"has_full_data_access"`
+	// Offered: the template may be given to another team. A team keeps one that
+	// is not; replaced_by says what to use instead.
+	Offered    bool   `json:"offered"`
+	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
 // TeamAccessResponse is the access a team carries.

@@ -9,11 +9,11 @@ OpenCTEM exposes a **Model Context Protocol** server so an AI client (a
 desktop or IDE assistant, or any MCP host) can read an organization's CTEM
 data and the pentest campaigns of the signed-in person, and draft report
 sections from them. It reuses the tenant-scoped read services: no new data
-path. Five tools write. `add_finding_comment` and `withdraw_request` run at once
+path. Six tools write. `add_finding_comment` and `withdraw_request` run at once
 or after the person confirms the exact action in the web UI: the person decides
 that for each application, within what the organization allows
 ([ai-acts.md](../specs/ai-acts.md)); a comment that a pentest client reads
-always asks. `report_fix` always asks. `propose_finding_status` and
+always asks. `report_fix` and `update_findings` always ask. `propose_finding_status` and
 `draft_pentest_finding` create a proposal that another person decides. None of
 them runs with an API key.
 
@@ -114,6 +114,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
 | `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)) |
 | `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). The person always confirms it on a page that shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
+| `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms one finding as real, or starts work on it (`finding_ids`, `status`, `reason`). The person always confirms it on a page ([R8d](../specs/ai-acts.md)). Needs a connection with `mcp:write` or `mcp:findings.work` |
 | `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/lib/pq"
@@ -355,7 +356,7 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 		if n, _ := res.RowsAffected(); n == 0 {
 			return mcpoauth.ErrCodeReused
 		}
-		if g.Scopes, err = storeAIAgentWorkScope(ctx, tx, g.TenantID, g.ID.String()); err != nil {
+		if g.Scopes, err = storeAIAgentWorkScope(ctx, tx, g.TenantID, g.ID.String(), slices.Contains(g.Scopes, mcpoauth.ScopeWorkTake)); err != nil {
 			return err
 		}
 		if replaced, err = endSameKeyGrants(ctx, tx, g); err != nil {
@@ -500,11 +501,16 @@ func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.
 			return fmt.Errorf("rotate mcp refresh token: %w", err)
 		}
 		if scopes != nil {
+			var had bool
+			if err := tx.QueryRowContext(ctx, `SELECT $3 = ANY(scopes) FROM mcp_oauth_grants WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+				grantID, tenantID.String(), string(mcpoauth.ScopeWorkTake)).Scan(&had); err != nil {
+				return fmt.Errorf("read mcp grant: %w", err)
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE mcp_oauth_grants SET scopes = $2 WHERE id = $1 AND tenant_id = $3`,
 				grantID, pq.Array(scopeStrings(scopes)), tenantID.String()); err != nil {
 				return fmt.Errorf("narrow mcp grant: %w", err)
 			}
-			if stored, err = storeAIAgentWorkScope(ctx, tx, tenantID, grantID); err != nil {
+			if stored, err = storeAIAgentWorkScope(ctx, tx, tenantID, grantID, had); err != nil {
 				return err
 			}
 		}
