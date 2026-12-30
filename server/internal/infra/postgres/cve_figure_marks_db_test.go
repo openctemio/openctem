@@ -121,10 +121,11 @@ func TestCVEFigureMarks_SayWhatChanged_DB(t *testing.T) {
 		f.updateFinding(ctx, t, id, "last_seen_at = now() + interval '3 hours', cvss_score = 4")
 		check(t, 0)
 	})
+	// It leaves the dates of the CVE as well as its counts.
 	t.Run("a finding that loses its CVE", func(t *testing.T) {
 		id := f.seedFinding(ctx, t, "CVE-2026-0003")
 		f.updateFinding(ctx, t, id, "cve_id = NULL")
-		check(t, markCVE)
+		check(t, markCVE|markLastSeen)
 	})
 }
 
@@ -154,10 +155,44 @@ func TestCVEFigureMarks_RemediationKeysAndTasks_DB(t *testing.T) {
 	f.exec(ctx, t, `INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, join_source) VALUES ($1, $2, $3, 'manual')`,
 		tenant, task, finding)
 	check("member joins", true)
-	f.exec(ctx, t, `UPDATE remediation_task_members SET left_at = now() WHERE tenant_id = $1 AND finding_id = $2`, tenant, finding)
+	f.exec(ctx, t, `UPDATE remediation_task_members SET left_at = now(), left_reason = 'removed' WHERE tenant_id = $1 AND finding_id = $2`, tenant, finding)
 	check("member leaves", true)
 	f.exec(ctx, t, `DELETE FROM remediation_task_members WHERE tenant_id = $1 AND finding_id = $2`, tenant, finding)
 	check("member row removed", true)
+}
+
+// The dashboard refresh takes marks of the CVE figures off the queue and
+// recomputes nothing for them; with a mark of its own beside them it does.
+func TestCVEFigureMarks_RefreshIgnoresThem_DB(t *testing.T) {
+	ctx := context.Background()
+	f := newMarkFixture(ctx, t, openGroupsDB(t))
+	for _, c := range []struct {
+		reasons    []int
+		recomputed int
+	}{
+		{[]int{markCVE}, 0},
+		{[]int{markLastSeen}, 0},
+		{[]int{markCVE | markLastSeen}, 0},
+		{[]int{markDashboard | markCVE}, 1},
+		{[]int{markCVE, markDashboard}, 1},
+	} {
+		for _, reasons := range c.reasons {
+			f.exec(ctx, t, `INSERT INTO dash_dirty_assets (tenant_id, asset_id, reasons) VALUES ($1, $2, $3)`,
+				f.tenant.String(), f.asset.String(), reasons)
+		}
+		var claimed, recomputed int
+		if err := f.db.QueryRowContext(ctx, `SELECT claimed, recomputed FROM dash_process_dirty($1, 100)`,
+			f.tenant.String()).Scan(&claimed, &recomputed); err != nil {
+			t.Fatal(err)
+		}
+		if claimed != len(c.reasons) || recomputed != c.recomputed {
+			t.Errorf("reasons %v: claimed %d, recomputed %d, want %d and %d",
+				c.reasons, claimed, recomputed, len(c.reasons), c.recomputed)
+		}
+		if left := f.marks(ctx, t); len(left) != 0 {
+			t.Errorf("reasons %v: still queued %v", c.reasons, left)
+		}
+	}
 }
 
 // The database's "a fix is known" is the one the list reads.
@@ -169,6 +204,9 @@ func TestCVEFigureInputs_FixKnownMatchesList_DB(t *testing.T) {
 		`remediation = '{"fix_available": true}'`,
 		`remediation = '{"fix_available": false}', metadata = '{"fixed_versions": []}'`,
 		`metadata = '{"fixed_versions": "1.2"}'`,
+		`metadata = '{"fixed_versions": {"a": "1.2"}}'`,
+		`metadata = '{"fixed_versions": 12}'`,
+		`metadata = '{"fixed_versions": null}'`,
 		`metadata = '{"fixed_versions": ["1.2"]}'`,
 	} {
 		f.updateFinding(ctx, t, f.finding, set)
@@ -320,8 +358,13 @@ func TestCVEFigureMarks_DashboardReadsOnlyItsInputs_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	inputs := viewColumns(ctx, t, db, "dash_figure_inputs")
+	// g also names finding_open_gaps there: this column is one of its own.
+	notFindings := []string{"g.kind"}
 	read := 0
 	for _, m := range regexp.MustCompile(`\b[fg]\.([a-z_]+)`).FindAllStringSubmatch(source, -1) {
+		if slices.Contains(notFindings, m[0]) {
+			continue
+		}
 		var isFindingColumn bool
 		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'findings' AND column_name = $1)`, m[1]).Scan(&isFindingColumn); err != nil {

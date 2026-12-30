@@ -6,17 +6,25 @@
 -- dashboard refresh ignores both bits. Also marks closure_reason and
 -- created_at changes, which the dashboard facts read and nothing marked.
 --
+-- Nothing reads bits 64 and 128 yet: the refresh deletes such marks without
+-- using them. That loses nothing only because the upgrade that adds the
+-- figure tables fills them by a full recount of every asset, which counts
+-- whatever changed between the two upgrades. That upgrade has to do so.
+--
 -- Live impact: catalog changes only (functions, triggers, two views); no data
 -- changed. CREATE TRIGGER takes a short SHARE ROW EXCLUSIVE lock on
 -- finding_remediation_keys and remediation_task_members.
 
 -- The part of "a fix is known" that the finding row itself holds; the other
 -- part is a row in finding_remediation_keys (vulnerability.FindingFixKnownSQL).
+-- CASE, not AND: the order in which AND is evaluated is not promised, and
+-- jsonb_array_length of anything but an array fails the write of the finding.
 CREATE OR REPLACE FUNCTION finding_row_fix_known(p_remediation jsonb, p_metadata jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT COALESCE(p_remediation->>'fix_available' = 'true'
-        OR (jsonb_typeof(p_metadata->'fixed_versions') = 'array'
-            AND jsonb_array_length(p_metadata->'fixed_versions') > 0), FALSE)
+        OR CASE WHEN jsonb_typeof(p_metadata->'fixed_versions') = 'array'
+                THEN jsonb_array_length(p_metadata->'fixed_versions') > 0
+                ELSE FALSE END, FALSE)
 $$;
 COMMENT ON FUNCTION finding_row_fix_known(jsonb, jsonb) IS
     'Whether the finding row itself says a fix is known (scanner remediation or fixed versions).';
