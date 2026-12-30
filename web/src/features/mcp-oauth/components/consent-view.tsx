@@ -32,6 +32,7 @@ import { useTenant } from '@/context/tenant-provider'
 import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
 import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { Permission, useHasPermission } from '@/lib/permissions'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
@@ -69,6 +70,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
   const { clientKind, blockedMessage } = useMcpLabels()
   const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
+  const mayOpenGuide = useHasPermission(Permission.ApiKeysRead)
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -557,6 +559,16 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         {pasteBack && (
           <Folded title={t('mcp.consent.otherMachine', 'Is the application on another machine?')}>
             <PasteBack />
+            {mayOpenGuide && (
+              <Button asChild variant="link" size="inline">
+                <Link href="/settings/mcp?machine=other&signin=paste" target="_blank">
+                  {t('mcp.consent.otherWays', 'Other ways to sign in')}
+                  <span className="sr-only">
+                    {t('common.link.opensInNewTab', '(opens in a new tab)')}
+                  </span>
+                </Link>
+              </Button>
+            )}
           </Folded>
         )}
       </div>

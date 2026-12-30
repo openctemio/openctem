@@ -30,6 +30,7 @@ import { InstallationAddress } from './installation-address'
 import { MachineChoice, useMachine, type Machine } from './machine-choice'
 import {
   CheckMachine,
+  ClaudeSignIn,
   ForwardSignIn,
   MachineNotes,
   NotTriedElsewhere,
@@ -423,13 +424,10 @@ function ApplicationSteps({
           title={t('mcp.setup.connectTitle', 'Connect and sign in')}
           {...stepProps(first)}
         >
-          {elsewhere === 'claude-code' || elsewhere === 'codex' ? (
-            <PasteSignIn
-              id={elsewhere}
-              endpoint={endpoint}
-              deviceUrl={deviceUrl}
-              codeAllowed={codeAllowed}
-            />
+          {elsewhere === 'claude-code' ? (
+            <ClaudeSignIn endpoint={endpoint} deviceUrl={deviceUrl} codeAllowed={codeAllowed} />
+          ) : elsewhere === 'codex' ? (
+            <PasteSignIn id="codex" endpoint={endpoint} />
           ) : (
             <>
               <Text>

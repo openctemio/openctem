@@ -98,6 +98,8 @@ export function ConnectPanel({
   const [origin, setOrigin] = useState('')
   useEffect(() => {
     setOrigin(window.location.origin)
+    // A link that names a way to sign in leads straight to that step.
+    if (new URLSearchParams(window.location.search).has('signin')) setSignInAgain(1)
   }, [])
   const installation = describeInstallation(status, origin)
   const { endpoint, signIn } = installation

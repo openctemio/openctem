@@ -1,6 +1,7 @@
 ### Added: connect an AI application that runs on another machine
 
 - Settings, Outside AI apps (MCP), Connect asks where the application runs. For a virtual machine, a machine over SSH or a container, the steps begin with a check of that machine, and the sign-in is brought back by hand or over SSH.
+- For Claude Code the ways to sign in stand side by side: paste the address (also inside a Claude that already runs), through SSH, on that machine itself, or with a code.
 - The permission page says it too, where the browser goes back to its own computer: the next page does not load, and its address goes into the terminal.
 - Run from start to end with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6. The page says so for every application it was not tried with.
 - "It does not connect?" begins with "You pressed Allow, but the application still waits".

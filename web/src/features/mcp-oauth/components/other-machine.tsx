@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { PLATFORM_CA_DOWNLOAD_PATH } from '@/features/sensors/components/platform-ca-panel'
 
+import { buildSetup } from '../lib/client-setup'
 import { buildSnippets, CALLBACK_PORT } from '../lib/client-snippets'
 import { CERTIFICATE_FILE, fingerprintGroups, type Installation } from '../lib/installation'
 import {
@@ -22,6 +23,7 @@ import {
   trustCommand,
   type TriedElsewhere,
 } from '../lib/other-machine'
+import { SignInWayChoice, useSignInWay, type SignInWay } from './machine-choice'
 import { Folded, PasteBack, Text, Warning } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
 
@@ -49,6 +51,12 @@ export function CheckMachine({
   const command = t('mcp.steps.command', 'Command')
   return (
     <>
+      <Text>
+        {t(
+          'mcp.machine.onlySignIn',
+          'Only the sign-in needs a browser. Afterwards that machine calls {product} itself, so check it first.'
+        )}
+      </Text>
       <Text>{t('mcp.machine.checkHow', 'Open a terminal on that machine and run:')}</Text>
       <SnippetBlock label={command} code={reachCommand(address)} />
       <ul>
@@ -125,21 +133,10 @@ export function CheckMachine({
   )
 }
 
-/** The sign-in of Claude Code and Codex: the address of the failed page goes back by hand. */
-export function PasteSignIn({
-  id,
-  endpoint,
-  deviceUrl,
-  codeAllowed,
-}: {
-  id: 'claude-code' | 'codex'
-  endpoint: string
-  deviceUrl: string
-  /** The organization lets people sign in with a code. */
-  codeAllowed: boolean
-}) {
+/** The address of the failed page goes back by hand. */
+export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; endpoint: string }) {
   const { t } = useTranslation()
-  const commands = t('mcp.connect.commands', 'Commands')
+  const claude = id === 'claude-code'
   return (
     <>
       <Text>
@@ -148,56 +145,107 @@ export function PasteSignIn({
           'Run this on that machine. It needs a terminal you can type into, for example one opened with ssh -t or docker exec -it.'
         )}
       </Text>
-      <SnippetBlock label={commands} code={signInCommands(id, endpoint)} />
+      <SnippetBlock
+        label={t('mcp.connect.commands', 'Commands')}
+        code={signInCommands(id, endpoint)}
+      />
       <PasteBack
         before={t(
           'mcp.machine.openLink',
           'Copy the link it prints, open it in the browser of the computer you sit at, and choose Allow.'
         )}
-        hint={id === 'codex' && t('mcp.machine.hidden', 'Codex does not show what you paste.')}
+        hint={!claude && t('mcp.machine.hidden', 'Codex does not show what you paste.')}
       >
-        {id === 'claude-code' && (
+        {claude && (
           <Text>
             {t('mcp.machine.done', 'When it says {word}, you are done.', { word: 'Authenticated' })}
           </Text>
         )}
       </PasteBack>
-      {id === 'claude-code' && (
-        <Folded title={t('mcp.machine.moreWays', 'Other ways')}>
-          <section className="space-y-3">
-            <h4 className="text-sm font-medium">
-              {t('mcp.machine.forwardTitle', 'Forward the port over SSH')}
-            </h4>
-            <SnippetBlock
-              label={t('mcp.machine.forwardFrom', 'On the computer you sit at')}
-              code={forwardCommand(CALLBACK_PORT)}
-            />
-            <SnippetBlock
-              label={t('mcp.machine.forwardIn', 'In that SSH session')}
-              code={forwardedSignIn(endpoint)}
-            />
-            <Text>
-              {t(
-                'mcp.machine.forwardDone',
-                'Open the link on the computer you sit at and choose Allow. The page then says it worked.'
-              )}
-            </Text>
-          </section>
-          <section className="space-y-3 border-t pt-3">
-            <h4 className="text-sm font-medium">
-              {t('mcp.machine.bridge', 'The bridge mcp-remote, sign in with a code')}
-            </h4>
-            <Bridge endpoint={endpoint} deviceUrl={deviceUrl} allowed={codeAllowed} />
-          </section>
-          <Text>
-            {t(
-              'mcp.machine.job',
-              'Nobody at the keyboard, as in a CI job? Choose "A job without a person" above.'
-            )}
-          </Text>
-        </Folded>
+      {claude && (
+        <Text>
+          {t(
+            'mcp.machine.inside',
+            'Claude already runs there with openctem added? In it, type /mcp, choose openctem, then Authenticate, and paste the address the same way.'
+          )}
+        </Text>
       )}
     </>
+  )
+}
+
+/** Claude Code: the ways to sign in side by side, and the steps of one. */
+export function ClaudeSignIn({
+  endpoint,
+  deviceUrl,
+  codeAllowed,
+}: {
+  endpoint: string
+  deviceUrl: string
+  /** The organization lets people sign in with a code. */
+  codeAllowed: boolean
+}) {
+  const { t } = useTranslation()
+  const [way, setWay] = useSignInWay(codeAllowed)
+  const { connect, removeEntry } = buildSetup(endpoint)['claude-code']
+  const steps: Record<SignInWay, ReactNode> = {
+    paste: <PasteSignIn id="claude-code" endpoint={endpoint} />,
+    ssh: (
+      <>
+        <SnippetBlock
+          label={t('mcp.machine.forwardFrom', 'On the computer you sit at')}
+          code={forwardCommand(CALLBACK_PORT)}
+        />
+        <Text>
+          {t(
+            'mcp.machine.addedBefore',
+            'Is openctem already added there? In that SSH session, remove it first:'
+          )}
+        </Text>
+        <SnippetBlock label={t('mcp.steps.command', 'Command')} code={removeEntry!} />
+        <SnippetBlock
+          label={t('mcp.machine.forwardIn', 'In that SSH session')}
+          code={forwardedSignIn(endpoint)}
+        />
+        <ForwardDone />
+      </>
+    ),
+    there: (
+      <>
+        <Text>
+          {t(
+            'mcp.machine.there',
+            'Do all of it on that machine: run this in its terminal, and choose Allow in the browser that opens there. The sign-in gets back by itself.'
+          )}
+        </Text>
+        <SnippetBlock label={t('mcp.connect.commands', 'Commands')} code={connect!} />
+      </>
+    ),
+    code: <Bridge endpoint={endpoint} deviceUrl={deviceUrl} allowed={codeAllowed} />,
+  }
+  return (
+    <>
+      <SignInWayChoice value={way} onChange={setWay} codeAllowed={codeAllowed} />
+      {steps[way]}
+      <Text>
+        {t(
+          'mcp.machine.job',
+          'Nobody at the keyboard, as in a CI job? Choose "A job without a person" above.'
+        )}
+      </Text>
+    </>
+  )
+}
+
+function ForwardDone() {
+  const { t } = useTranslation()
+  return (
+    <Text>
+      {t(
+        'mcp.machine.forwardDone',
+        'Open the link on the computer you sit at and choose Allow. The page then says it worked.'
+      )}
+    </Text>
   )
 }
 
@@ -260,12 +308,7 @@ export function ForwardSignIn({ endpoint }: { endpoint: string }) {
         label={t('mcp.machine.forwardIn', 'In that SSH session')}
         code={signInCommands('opencode', endpoint)}
       />
-      <Text>
-        {t(
-          'mcp.machine.forwardDone',
-          'Open the link on the computer you sit at and choose Allow. The page then says it worked.'
-        )}
-      </Text>
+      <ForwardDone />
     </>
   )
 }

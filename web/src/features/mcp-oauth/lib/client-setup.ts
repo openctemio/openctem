@@ -75,6 +75,8 @@ export interface SetupCode {
   update?: string
   removeSkills?: string
   removeConnection?: string
+  /** Takes only the entry away, to add it with other settings. */
+  removeEntry?: string
 }
 
 /**
@@ -96,6 +98,8 @@ export function claudeCodeSettings(url: string, oauth: { callbackPort?: number }
  */
 export const OPENCODE_RETURN_ADDRESS = 'http://127.0.0.1:19876/mcp/oauth/callback'
 
+const REMOVE_FROM_CLAUDE = 'claude mcp remove --scope user openctem'
+
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
 /** The code of every application for the MCP endpoint at url; clientId is the one registered for OpenCode. */
@@ -114,10 +118,8 @@ export function buildSetup(url: string, clientId = 'CLIENT_ID'): Record<Applicat
         'claude plugin uninstall openctem@openctem',
         'claude plugin marketplace remove openctem'
       ),
-      removeConnection: lines(
-        'claude mcp logout openctem',
-        'claude mcp remove --scope user openctem'
-      ),
+      removeConnection: lines('claude mcp logout openctem', REMOVE_FROM_CLAUDE),
+      removeEntry: REMOVE_FROM_CLAUDE,
     },
     'claude-app': {},
     codex: {

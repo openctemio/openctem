@@ -68,7 +68,13 @@ export function PasteBack({
     <>
       <ol className="list-decimal space-y-2 ps-5 text-sm">
         {before && <li>{before}</li>}
-        <li>{t('mcp.machine.failsRight', 'The next page does not load. That is right.')}</li>
+        <li>
+          {t('mcp.machine.failsRight', 'The next page does not load. That is right.')}{' '}
+          {t(
+            'mcp.machine.failsWhy',
+            'It goes to localhost, the computer your browser runs on. The application waits on the other machine.'
+          )}
+        </li>
         <li>
           {t(
             'mcp.machine.paste',

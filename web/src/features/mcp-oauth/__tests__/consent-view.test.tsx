@@ -696,7 +696,7 @@ describe('ConsentView', () => {
       expect(line.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(screen.queryByText(/does not load/)).toBeNull()
       fireEvent.click(line)
-      expect(screen.getByText('The next page does not load. That is right.')).toBeVisible()
+      expect(screen.getByText(/The next page does not load. That is right./)).toBeVisible()
       expect(screen.getByText(/Copy the whole address of that page.*within 1 minute/)).toBeVisible()
       expect(screen.getByText(/Send that address to nobody/)).toBeVisible()
     })

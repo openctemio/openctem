@@ -24,9 +24,10 @@ A virtual machine, a machine you reach over SSH, or a container: the browser on 
 sign-in to it. The steps for this were run with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6. For the others, the page
 says that we have not tried them; use Claude Code on that machine.
 
-The permission page has the way back too: open "Is the application on another machine?" above **Allow**.
+After **Allow** the browser goes to `localhost`, which is the computer the browser runs on, while the application waits on the
+other machine. The permission page says so too: open "Is the application on another machine?" above **Allow**.
 
-1. **Check that machine.** On it, run:
+1. **Check that machine.** Only the sign-in needs a browser; afterwards that machine calls OpenCTEM itself. On it, run:
 
    ```sh
    curl -sS -o /dev/null -w '%{http_code}\n' https://openctem.example.com/.well-known/oauth-protected-resource/api/v1/mcp
@@ -40,7 +41,16 @@ The permission page has the way back too: open "Is the application on another ma
    scp openctem-platform-ca.pem you@that-machine:
    echo 'export NODE_EXTRA_CA_CERTS=~/openctem-platform-ca.pem' >> ~/.bashrc
    ```
-2. **Sign in.** It needs a terminal you can type into, such as one opened with `ssh -t` or `docker exec -it`:
+2. **Sign in.** For Claude Code the page shows four ways side by side:
+
+   | Way | When |
+   |---|---|
+   | Paste the address | Works everywhere, with nothing to prepare |
+   | Through SSH | Nothing to paste; you need SSH to that machine |
+   | On that machine itself | It has its own screen and browser |
+   | With a code | Only reads; needs npm and a way to the internet. Not shown where your organization does not allow it |
+
+   **Paste the address.** It needs a terminal you can type into, such as one opened with `ssh -t` or `docker exec -it`:
 
    ```sh
    claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
@@ -49,14 +59,21 @@ The permission page has the way back too: open "Is the application on another ma
 
    Open the link on the computer you sit at and choose **Allow**. The next page does not load, and that is right. Copy its
    whole address and paste it into the terminal within 1 minute. Send that address to nobody: it holds your sign-in code.
+   Claude already runs there with openctem added? In it, type `/mcp`, choose openctem, then **Authenticate**, and paste the
+   address the same way.
+
+   **Through SSH.** Connect with `ssh -L 33418:127.0.0.1:33418 you@that-machine`. If openctem is already added there, run
+   `claude mcp remove --scope user openctem` first. Then run the commands above with `"callbackPort":33418,` in front of
+   `"scopes"`.
+
+   **On that machine itself.** Run `claude mcp login openctem` without `--no-browser` and choose **Allow** in the browser
+   there.
+
+   **With a code.** The bridge `mcp-remote` prints a code that you type in the browser.
 
 Codex: `codex mcp login openctem --no-browser --scopes mcp:read,mcp:work`, the same way. It does not show what you paste, and your
 OpenCTEM server must be able to read `chatgpt.com`. OpenCode cannot take a pasted address: connect with
 `ssh -L 19876:127.0.0.1:19876 you@that-machine`, then run `opencode mcp auth openctem` in that session.
-
-Two other ways for Claude Code. Forward the port, then there is nothing to paste: connect with
-`ssh -L 33418:127.0.0.1:33418 you@that-machine` and add `"callbackPort":33418,` in front of `"scopes"`. Or start the bridge
-`mcp-remote`, which signs in with a code; it needs npm and a way to the internet on that machine, and it only reads.
 
 The address of your installation is `http://localhost`? Then it exists only on its own machine. Show it to the other one with
 `ssh -R 8080:127.0.0.1:8080 you@that-machine`, with your port, and keep that session open.
