@@ -48,12 +48,14 @@ type SSOChangeResponse struct {
 	Payload json.RawMessage `json:"payload" swaggertype:"object"`
 	// CertificateSHA256 identifies the IdP signing certificate a SAML change
 	// installs; compare it with the certificate your IdP shows.
-	CertificateSHA256 string  `json:"certificate_sha256,omitempty"`
-	RequestedBy       string  `json:"requested_by"`
-	CreatedAt         string  `json:"created_at"`
-	ExpiresAt         string  `json:"expires_at"`
-	DecidedAt         *string `json:"decided_at,omitempty"`
-	DecidedBy         string  `json:"decided_by,omitempty"`
+	CertificateSHA256 string `json:"certificate_sha256,omitempty"`
+	// RequestedBy is always empty: a platform administrator, who is not named
+	// to the organization.
+	RequestedBy string  `json:"requested_by"`
+	CreatedAt   string  `json:"created_at"`
+	ExpiresAt   string  `json:"expires_at"`
+	DecidedAt   *string `json:"decided_at,omitempty"`
+	DecidedBy   string  `json:"decided_by,omitempty"`
 }
 
 // SSOChangeListResponse lists SSO changes, newest first.
@@ -63,15 +65,14 @@ type SSOChangeListResponse struct {
 
 func toSSOChangeResponse(c *ssochange.Change) SSOChangeResponse {
 	resp := SSOChangeResponse{
-		ID:          c.ID.String(),
-		Kind:        string(c.Kind),
-		TargetID:    c.TargetID,
-		Status:      string(c.EffectiveStatus(time.Now())),
-		Summary:     auth.DescribeSSOChange(c),
-		Payload:     c.Payload,
-		RequestedBy: c.RequestedByEmail,
-		CreatedAt:   c.CreatedAt.UTC().Format(time.RFC3339),
-		ExpiresAt:   c.ExpiresAt.UTC().Format(time.RFC3339),
+		ID:        c.ID.String(),
+		Kind:      string(c.Kind),
+		TargetID:  c.TargetID,
+		Status:    string(c.EffectiveStatus(time.Now())),
+		Summary:   auth.DescribeSSOChange(c),
+		Payload:   c.Payload,
+		CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339),
+		ExpiresAt: c.ExpiresAt.UTC().Format(time.RFC3339),
 	}
 	if len(resp.Payload) == 0 {
 		resp.Payload = json.RawMessage("{}")

@@ -1493,7 +1493,7 @@ for 1 to 72 hours, read-only, with a reason and the data scopes (`findings`,
   `assets` there is no asset count and a finding row names no asset.
 - Grant-bypass paths (RFC-063 section 11.5): the console user list, first owner
   create or recovery and identity provider creation do not need a grant. They
-  write `admin_console.tenant_access` (actor `console:<email>`) to the
+  write `admin_console.tenant_access` (stored actor `console:<email>`, not shown to the organization) to the
   organization's audit log and email its owners before running; a failed audit
   write refuses the use.
 
@@ -1526,7 +1526,9 @@ organization member, and those handlers write `created_by` columns that
 reference `users(id)`). Writes are
 recorded in `admin_audit_logs`, and in the organization's own audit log with
 `actor_email = platform-admin:<email>`, `actor_id` NULL and `actor_ip` the
-resolved client IP (forwarding headers only from a trusted proxy). The
+resolved client IP (forwarding headers only from a trusted proxy). Both are
+taken out when the organization reads its log, which says "Platform
+administrator" ([spec](../specs/organization-log-names-no-administrator.md)). The
 organization's log gets: `sso.saml_config_updated` / `_deleted`,
 `sso.identity_provider_created` / `_updated` / `_deleted`,
 `sso.verified_domain_added` / `_verified` / `_deleted` (severity high; written
@@ -1568,7 +1570,7 @@ forgot-password). Only when email cannot be sent at all is `setup_token`
 returned once: there is no other way to reach the new owner, and nobody in the
 organization can invite them yet. The same delivery rule applies to the owner
 created with `POST /admin/tenants`. Each is written to the organization's audit
-log (`user.created`, `bootstrap_owner: true`, actor `platform-admin:<email>`).
+log (`user.created`, `bootstrap_owner: true`, stored actor `platform-admin:<email>`).
 
 **Owner recovery** (RFC-022 revision 7). A suspended owner still owns the
 organization, so the bootstrap is refused. When every owner is suspended, a
