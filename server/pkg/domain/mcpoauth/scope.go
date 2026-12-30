@@ -124,7 +124,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopeFindingsPropose: {
 		perms: []permission.Permission{permission.FindingsWrite, permission.FindingsRequest},
-		title: "Propose or withdraw false positives and accepted risks, each decided by another person",
+		title: "Propose false positives and accepted risks, or withdraw a proposal; another person decides each",
 		write: true,
 	},
 	ScopePentestDraft: {

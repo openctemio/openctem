@@ -699,14 +699,14 @@ describe('ConsentView', () => {
       'en',
       'Add comments to findings',
       ', each one confirmed by you in OpenCTEM',
-      'Propose or withdraw false positives and accepted risks, each decided by another person',
+      'Propose false positives and accepted risks, or withdraw a proposal; another person decides each',
       'Save pentest findings as drafts, each confirmed by another campaign member',
     ],
     [
       'vi',
       'Thêm bình luận vào phát hiện',
       ', mỗi bình luận do bạn xác nhận trong OpenCTEM',
-      'Đề xuất hoặc rút lại dương tính giả và chấp nhận rủi ro, mỗi đề xuất do người khác quyết định',
+      'Đề xuất, hoặc rút lại đề xuất, dương tính giả và chấp nhận rủi ro; mỗi đề xuất do người khác quyết định',
       'Lưu phát hiện pentest dưới dạng bản nháp, mỗi bản do một thành viên khác của chiến dịch xác nhận',
     ],
   ] as const)('promises only what holds (%s)', (locale, comment, promise, propose, draft) => {
