@@ -410,6 +410,7 @@
   "mcp.key.purpose": "Khóa dùng để làm gì?",
   "mcp.myConnections.description": "Các ứng dụng bạn đã cho phép làm việc với dữ liệu của tổ chức này với tư cách của bạn. Chúng mất quyền khi bạn ngắt kết nối hoặc khi quyền của chính bạn thay đổi.",
   "mcp.myConnections.empty": "Khi bạn kết nối một trợ lý AI với {product}, nó sẽ xuất hiện ở đây.",
+  "mcp.myConnections.howToConnect": "Cách kết nối trợ lý AI",
   "mcp.notOnList.body": "Ứng dụng AI của bạn chưa nhận được câu trả lời nào cho đến khi chủ sở hữu hoặc quản trị viên thêm bạn vào “Ai được dùng AI”.",
   "mcp.notOnList.open": "Mở danh sách",
   "mcp.off.askOwner": "Hãy nhờ chủ sở hữu tổ chức bật MCP.",

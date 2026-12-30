@@ -18,7 +18,7 @@ import (
 // of the list it opens, tenant first, values bound:
 //   - finding figures start from findingWhere (data scope, campaign rule);
 //   - Ready to close uses the Ready to close list's own statement
-//     (proposalFromSQL, proposalEligibleSQL, proposalScope);
+//     (proposalReadFromSQL, proposalEligibleSQL, proposalScope);
 //   - campaigns use the campaign list's visibility (campaignVisibleCond) and
 //     summary (RemediationCampaignRepository.Summaries).
 
@@ -64,7 +64,7 @@ func (r *DashboardWidgetRepository) ClosureQuality(ctx context.Context, scope da
 	cond, args := proposalScope(scope.Assets, 2)
 	args = append([]any{scope.TenantID.String()}, args...)
 	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
-	rq := "SELECT COUNT(*)" + proposalFromSQL + proposalEligibleSQL + " AND " + cond
+	rq := "SELECT COUNT(*)" + proposalReadFromSQL + proposalEligibleSQL + " AND " + cond
 	if err := r.db.QueryRowContext(qctx, rq, args...).Scan(&out.ReadyToClose); err != nil {
 		return out, fmt.Errorf("closure quality ready to close: %w", err)
 	}

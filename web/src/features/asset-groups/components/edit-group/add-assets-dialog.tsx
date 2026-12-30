@@ -56,6 +56,7 @@ import type { Asset, AssetType } from '@/features/assets/types'
 import { ASSET_TYPE_LABELS, ASSET_TYPE_TILE } from '@/features/assets/types'
 import { useActiveAssetTypes } from '@/features/asset-types/api/use-asset-type-api'
 import { useAssets } from '@/features/assets/hooks/use-assets'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { useSearchQuery } from '@/hooks/use-search-query'
 
 /**
@@ -154,7 +155,7 @@ export function AddAssetsDialog({
 
   // Fetch assets. The page keeps the closed dialog mounted: nothing is read
   // before it opens.
-  const { assets, isLoading, hasLoaded, total, totalPages } = useAssets({
+  const { assets, isLoading, hasLoaded, total, totalCapped, totalPages } = useAssets({
     search: searchQuery || undefined,
     page,
     pageSize: PAGE_SIZE,
@@ -464,7 +465,11 @@ export function AddAssetsDialog({
                     ? t(
                         'assetGroups.manage.summary',
                         '"{name}" - {inGroup} in group, {total} total',
-                        { name: groupName, inGroup: safeGroupAssets.length, total }
+                        {
+                          name: groupName,
+                          inGroup: safeGroupAssets.length,
+                          total: formatTotal(total, totalCapped, t),
+                        }
                       )
                     : t('assetGroups.manage.summaryNoTotal', '"{name}" - {inGroup} in group', {
                         name: groupName,

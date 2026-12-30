@@ -24,12 +24,10 @@ func TestDashboardFacts_RecomputeLinkedAssetIsIndexed_DB(t *testing.T) {
 
 	// 20k findings on another asset make a scan of the tenant's findings
 	// expensive; 400 findings on the asset, in same-issue groups of 20.
-	if _, err := db.ExecContext(ctx, `
+	execInParts(ctx, t, db, 20000, `
 		INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
 		SELECT $1::uuid, $2::uuid, 'dast', 'tool', 'perf filler ' || g, 'medium', 'perf-o-' || $2::text || '-' || g, 'new'
-		FROM generate_series(1, 20000) g`, tenant.String(), others.String()); err != nil {
-		t.Fatal(err)
-	}
+		FROM generate_series($3::int, $4::int) g`, tenant.String(), others.String())
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
 		SELECT $1::uuid, $2::uuid, 'dast', 'tool', 'perf ' || g, (ARRAY['high','medium','low'])[1 + g % 3],
