@@ -9,6 +9,8 @@ import (
 	"context"
 	"fmt"
 
+	"golang.org/x/sync/errgroup"
+
 	dashboardapp "github.com/openctemio/openctem/server/internal/app/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -111,21 +113,10 @@ func (s *Service) limitNames(ctx context.Context, d *DashboardData, c dashboarda
 		return nil
 	}
 
-	seen := namedRead{campaigns: map[string]bool{}}
 	viewer := dashboard.ReadScope{TenantID: c.TenantID, Assets: scope, CampaignViewer: s.campaignViewer(ctx, c)}
-	if len(assetIDs) > 0 {
-		if seen.visible, err = s.facts.VisibleAssets(ctx, viewer, assetIDs); err != nil {
-			return fmt.Errorf("names visible to viewer: %w", err)
-		}
-	}
-	if wantCampaigns {
-		own, err := s.facts.ActiveCampaignIDs(ctx, viewer)
-		if err != nil {
-			return fmt.Errorf("campaigns visible to viewer: %w", err)
-		}
-		for _, x := range own {
-			seen.campaigns[x.String()] = true
-		}
+	seen, err := s.seenNames(ctx, viewer, assetIDs, wantCampaigns)
+	if err != nil {
+		return err
 	}
 	for i, may := range limited {
 		if may {
@@ -135,6 +126,54 @@ func (s *Service) limitNames(ctx context.Context, d *DashboardData, c dashboarda
 		}
 	}
 	return nil
+}
+
+// seenNames asks what of the named things the viewer may see. The two checks
+// are independent reads and run together, so one read holds at most two
+// connections and neither waits while holding one. Either failing fails the
+// whole read: no name is shown on an incomplete answer.
+func (s *Service) seenNames(ctx context.Context, viewer dashboard.ReadScope, assetIDs []shared.ID, wantCampaigns bool) (namedRead, error) {
+	var (
+		visible map[shared.ID]bool
+		own     []shared.ID
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	if len(assetIDs) > 0 {
+		g.Go(guarded("names visible to viewer", func() (err error) {
+			visible, err = s.facts.VisibleAssets(gctx, viewer, assetIDs)
+			return err
+		}))
+	}
+	if wantCampaigns {
+		g.Go(guarded("campaigns visible to viewer", func() (err error) {
+			own, err = s.facts.ActiveCampaignIDs(gctx, viewer)
+			return err
+		}))
+	}
+	if err := g.Wait(); err != nil {
+		return namedRead{}, err
+	}
+	seen := namedRead{visible: visible, campaigns: map[string]bool{}}
+	for _, id := range own {
+		seen.campaigns[id.String()] = true
+	}
+	return seen, nil
+}
+
+// guarded runs one check on its own goroutine: a panic there is not caught by
+// the request's recovery, so it is turned into the check's error.
+func guarded(what string, check func() error) func() error {
+	return func() (err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				err = fmt.Errorf("%s: panic: %v", what, p)
+			}
+		}()
+		if err := check(); err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		return nil
+	}
 }
 
 // appendAssetIDs adds the assets a widget's rows name.

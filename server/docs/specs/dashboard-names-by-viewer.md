@@ -62,7 +62,10 @@ other requirements of that design here.
 - Migration: none.
 - Existing data: unchanged.
 - Size: at most one visibility query per read for a restricted viewer, over the
-  few hundred asset ids the lists can hold, plus one campaign list read.
+  few hundred asset ids the lists can hold, plus one campaign list read. The
+  two run together, so a read holds at most two connections. If either fails,
+  the read fails and no name is returned. The visibility query looks the ids
+  up by index, so its cost does not grow with the number of assets.
 
 ## Interface
 
@@ -81,4 +84,6 @@ other requirements of that design here.
 | R4 | `routes`: `TestOrgData_SameTotalsForAll_DB` |
 | R6 | `routes`: `TestOrgData_NoHiddenRowCount_DB` |
 | Cost: campaign progress is not computed to hide names | `routes`: `TestOrgData_HidingNamesComputesNoProgress_DB` |
+| Either name check failing shows no name | `widgets`: `TestSeenNames_AFailedCheckShowsNoName` |
+| Cost: the two name checks run together | `widgets`: `TestSeenNames_ChecksRunTogether` |
 | R22 | `widgets`: `TestCatalog_PersonMetricRefused`, `TestCatalog_MetricNeedsItsPermission`, `TestCatalog_EveryNamingMetricIsLimited` |
