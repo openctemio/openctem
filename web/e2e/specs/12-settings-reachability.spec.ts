@@ -169,7 +169,7 @@ for (const vp of [
       await expect(open).toHaveText(/^People/)
       await expect(nav.getByRole('link', { name: 'Members', exact: true })).toBeVisible()
       for (const [label, subs, rows] of [
-        ['Findings and assets', ['Risk and threats', 'Assets'], ['SLA policies', 'Risk scoring']],
+        ['Findings and assets', ['Risk and threats', 'Assets'], ['SLA', 'Risk scoring']],
         [
           'Tools and sensors',
           ['Detection content', 'Freshness and keys'],
@@ -180,10 +180,8 @@ for (const vp of [
         await expect(open).toHaveText(new RegExp(`^${label}`))
         await expect(open).toBeInViewport()
         for (const sub of subs) {
-          await expect(
-            nav.locator('span.text-xs').getByText(sub, { exact: true }),
-            sub
-          ).toBeVisible()
+          // A sub-heading is the row of the open list that is no link.
+          await expect(nav.locator('li > span').getByText(sub, { exact: true }), sub).toBeVisible()
         }
         for (const name of rows) {
           await expect(nav.getByRole('link', { name, exact: true }), name).toBeVisible()
