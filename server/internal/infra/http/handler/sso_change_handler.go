@@ -63,7 +63,7 @@ func (h *SSOChangeHandler) logPlatform(r *http.Request, c *ssochange.Change, app
 	if approve {
 		action = "organization.sso_change_approved"
 	}
-	body := map[string]any{"change_id": c.ID.String(), "kind": string(c.Kind), "requested_by": c.RequestedByEmail}
+	body := map[string]any{"change_id": c.ID.String(), "change_kind": string(c.Kind), "requested_by": c.RequestedByEmail}
 	if u := middleware.GetLocalUser(r.Context()); u != nil {
 		body["decided_by_owner"] = u.ID().String()
 	}
