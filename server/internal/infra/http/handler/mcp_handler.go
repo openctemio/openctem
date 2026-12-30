@@ -621,10 +621,13 @@ func (t *mcpTool) permitted(ctx context.Context) bool {
 	return len(t.lacks(ctx)) == 0 && t.inScope(ctx)
 }
 
-// inScope reports whether the caller's connection has one of t.Scopes.
+// inScope reports whether the caller's connection has one of t.Scopes that the
+// organization offers now, not only when the person agreed.
 func (t *mcpTool) inScope(ctx context.Context) bool {
 	p := middleware.GetMCPPrincipal(ctx)
-	return len(t.Scopes) == 0 || p == nil || slices.ContainsFunc(t.Scopes, func(s mcpoauth.Scope) bool { return slices.Contains(p.Scopes, s) })
+	return len(t.Scopes) == 0 || p == nil || slices.ContainsFunc(t.Scopes, func(s mcpoauth.Scope) bool {
+		return slices.Contains(p.Scopes, s) && offeredByPolicy(ctx, s)
+	})
 }
 
 // lacks are the permissions the caller would need for the tool and has not:
