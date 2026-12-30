@@ -309,7 +309,7 @@ func (p *docParser) sort(spec *Spec, v any) {
 		p.e.path("sort", "must be an array of strings", "", true)
 		return
 	}
-	sk, probs := parseSortKeys(p.reg, keys)
+	sk, probs := parseSortKeys(p.reg, keys, p.opts.Has)
 	for _, pr := range probs {
 		p.e.path("sort", pr.reason, pr.value, false)
 	}

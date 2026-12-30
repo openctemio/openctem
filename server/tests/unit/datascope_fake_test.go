@@ -114,3 +114,12 @@ func (scopeRowsFromMock) AssetIDsVisible(_ context.Context, _, _ shared.ID, ids 
 func (scopeRowsFromMock) FindingIDsVisible(_ context.Context, _, _ shared.ID, ids []shared.ID) ([]shared.ID, error) {
 	return ids, nil
 }
+
+// adminEnforcer is an enforcer whose caller is an administrator: every finding is
+// theirs to see, and nothing else is asked.
+func adminEnforcer() *datascope.Enforcer {
+	return datascope.New(struct {
+		datascope.Repository
+		datascope.PentestAccessReader
+	}{}, func(context.Context) datascope.Caller { return datascope.Caller{IsAdmin: true} }, logger.NewNop())
+}

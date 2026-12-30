@@ -260,13 +260,41 @@ export function AIUseCasesSection({
                           </SelectTrigger>
                           <SelectContent>
                             {AI_DATA_CEILINGS.map((c) => (
-                              <SelectItem key={c} value={c}>
+                              <SelectItem
+                                key={c}
+                                value={c}
+                                disabled={
+                                  c === 'restricted' &&
+                                  it.restricted_offered === false &&
+                                  it.ceiling !== 'restricted'
+                                }
+                              >
                                 {ceilingName(t, c)}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                         <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
+                        {it.restricted_offered === false && (
+                          <p className="text-sm text-muted-foreground">
+                            {t(
+                              'settings.ai.useCases.restrictedNotOffered',
+                              '{level} needs your own AI provider, or a platform AI marked as internal.',
+                              { level: ceilingName(t, 'restricted') }
+                            )}
+                          </p>
+                        )}
+                        {it.restricted_ended && (
+                          <Alert role="status">
+                            <AlertDescription>
+                              {t(
+                                'settings.ai.useCases.restrictedEnded',
+                                '{level} is off: it has not been chosen for this AI connection.',
+                                { level: ceilingName(t, 'restricted') }
+                              )}
+                            </AlertDescription>
+                          </Alert>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">

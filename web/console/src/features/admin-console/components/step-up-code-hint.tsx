@@ -188,7 +188,9 @@ export function ReasonAndCodeFields({
               'admin.reasonAndCode.reasonHint',
               'Required: say why you make this change. It is kept in the audit log.'
             )}
-            {organizationSees && <> {t('admin.reason.organizationSees', 'The organization will see this reason.')}</>}
+            {organizationSees && (
+              <> {t('admin.reason.organizationSees', 'The organization will see this reason.')}</>
+            )}
           </p>
         </div>
       )}

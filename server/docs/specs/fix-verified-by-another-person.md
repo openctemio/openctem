@@ -100,7 +100,7 @@ who that is.
 ## Interface
 
 - "Proof needed to close" gets the level "Every finding", with the hint
-  "Someone other than the fixer closes it", in English and Vietnamese.
+  "Someone other than the person who fixed it closes it", in English and Vietnamese.
 - The close reads "Closed by the person who fixed it".
 
 ## Out of scope

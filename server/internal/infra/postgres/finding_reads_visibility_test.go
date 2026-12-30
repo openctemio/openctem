@@ -452,6 +452,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.GetStats":                               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.GetStatsWhere":                          "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.HumanResolvedFingerprints":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.FindingsSeenLater":                      "system: a report that ran again later asks at ingest which of its own findings a newer scan saw; tenant-scoped, returns fingerprints to the ingest, nothing to a person",
 	"FindingRepository.IDsWhere":                               "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.ImportCoverageCandidates":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ImportCoverageUntouched":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

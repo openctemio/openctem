@@ -102,7 +102,7 @@ func TestMigrationFixerRoles_KeepsCustomRolesOfTheSameName(t *testing.T) {
 		"fixer":    "b1111111-1111-4111-8111-111111111111",
 		"fix_lead": "b2222222-2222-4222-8222-222222222222",
 	}
-	names := map[string]string{"fixer": "Fixer", "fix_lead": "Fix lead"} // the names of the built-in roles too
+	names := map[string]string{"fixer": "Fixer", "fix_lead": "Fix lead"} // the names this migration gave the built-in roles
 	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'own roles', 'mig-fixer-own')`, tenant)
 	for id, role := range map[string]string{owner: "owner", holder: "viewer"} {
 		exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, $2)`, id, role+"@migfixerown.test")

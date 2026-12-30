@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -475,5 +476,73 @@ func TestAssetListWhere_KeysetByIDHoldsEveryAsset(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%s came %d times", name, n)
 		}
+	}
+}
+
+// Who reads by id and sorts afterwards must sort text as the list does, and
+// that depends on the database.
+func TestAssetListWhere_TextOrderIsTheListsOrder(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	t.Cleanup(func() { removeManyAssets(t, db, tenant) })
+	names := []string{"b.example.com", "B.example.org", "a-b.example.com", "ab.example.com", "a_b.example.com", "a.example.com", "\u00e9.example.com", "z.example.com", "10.example.com", "9.example.com"}
+	for _, n := range names {
+		if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, scope, exposure)
+			VALUES (uuid_generate_v7(), $1, $2, 'subdomain', 'low', 'active', 'external', 'public')`, tenant.String(), n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(spec *filterspec.Spec, q asset.WhereQuery) asset.WhereResult {
+		t.Helper()
+		w, err := filterspec.Compile(spec, assetlist.Fields, filterspec.SystemActor(tenant, "text order test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q.Where, q.PerPage = w, 5
+		res, err := repo.ListWhere(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	walk := list(&filterspec.Spec{}, asset.WhereQuery{Keyset: true, KeysetByID: true})
+	c, err := asset.DecodeCursor(walk.NextCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next := list(&filterspec.Spec{}, asset.WhereQuery{Keyset: true, KeysetByID: true, After: &c}); next.TextOrder != "" {
+		t.Errorf("the second page says %q again", next.TextOrder)
+	}
+	byName := &filterspec.Spec{Sort: []filterspec.SortKey{{Field: "name"}}}
+	first := list(byName, asset.WhereQuery{Page: 1})
+	if first.TextOrder != "" {
+		t.Errorf("a page of the list says %q", first.TextOrder)
+	}
+	var got []string
+	for _, a := range append(first.Data, list(byName, asset.WhereQuery{Page: 2}).Data...) {
+		got = append(got, a.Name())
+	}
+	want := slices.Clone(names)
+	slices.Sort(want) // by bytes
+	switch inBytes := slices.Equal(got, want); walk.TextOrder {
+	case asset.TextOrderBytes:
+		if !inBytes {
+			t.Errorf("says bytes, but the list reads %q", got)
+		}
+	case asset.TextOrderLanguage:
+		if inBytes {
+			t.Errorf("says language, but the list reads %q", got)
+		}
+	default:
+		t.Errorf("text order %q", walk.TextOrder)
+	}
+
+	// The same question to a database set up for a language.
+	var language string
+	ask := strings.Replace(textOrderSQL, "'B'", `'B' COLLATE "en-x-icu"`, 1)
+	if err := db.QueryRowContext(ctx, ask, asset.TextOrderLanguage, asset.TextOrderBytes).Scan(&language); err != nil || language != asset.TextOrderLanguage {
+		t.Errorf("with a language's rules: %q, %v", language, err)
 	}
 }

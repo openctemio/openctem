@@ -4,7 +4,7 @@
  * usual steps per application are in client-setup.ts.
  */
 
-import { claudeCodeSettings } from './client-setup'
+import { ASKED_SCOPES, claudeCodeSettings } from './client-setup'
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
@@ -41,6 +41,7 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
           httpUrl: url,
           oauth: {
             enabled: true,
+            scopes: ASKED_SCOPES,
             clientId,
             redirectUri: `http://localhost:${CALLBACK_PORT}/oauth/callback`,
           },

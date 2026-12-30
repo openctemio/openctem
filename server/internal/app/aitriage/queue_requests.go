@@ -96,7 +96,7 @@ func (s *AITriageService) lastAnswer(ctx context.Context, tenantID shared.ID, f 
 	if last.Input() == "" || !s.outputValidator.complete(last) {
 		return nil
 	}
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, a.settings.Connection())
 	if err != nil {
 		return nil
 	}
