@@ -55,7 +55,7 @@ func TestComponentVersions_RowsRead(t *testing.T) {
 		scope *shared.DataScope
 	}{{"administrator", admin, nil}, {"member", member, &shared.DataScope{TenantID: tenant, UserID: user}}} {
 		t.Run(c.name, func(t *testing.T) {
-			atMostRowsRead(ctx, t, db, limit, tables, func(tx *sql.Tx) error {
+			atMostRowsRead(ctx, t, limit, tables, func(tx *sql.Tx) error {
 				got, err := listVersions(c.ctx, tx, tenant, shared.MustIDFromString(product), c.scope)
 				if err == nil && (len(got) != 1 || got[0].Upgrade == nil || got[0].Assets != assets) {
 					t.Errorf("versions = %+v", got)

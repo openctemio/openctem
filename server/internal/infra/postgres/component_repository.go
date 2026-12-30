@@ -504,7 +504,7 @@ func listVersions(ctx context.Context, q groupQuerier, tenantID, productID share
 		), vf AS (
 			SELECT f.component_id AS version_id, f.severity, `+pkgKEVExpr+` AS kev,
 			       COALESCE(v.fixed_versions, '{}'::text[]) AS fixed
-			FROM `+findingsOnLinksSQL(`SELECT f.* FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+` AND f.status NOT IN `+closedStatusesSQL)+`
+			FROM `+findingsOnLinksSQL(`SELECT `+packageFindingCols+` FROM findings f WHERE f.tenant_id = `+tenant+` AND `+linkVersionsCond+` AND f.status NOT IN `+closedStatusesSQL)+`
 			LEFT JOIN vulnerabilities v ON v.id = f.vulnerability_id
 		)
 		SELECT sv.id, sv.raw, COALESCE(sv.purl, ''), count(DISTINCT l.asset_id),

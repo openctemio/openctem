@@ -6,15 +6,24 @@ import (
 	"testing"
 
 	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
 // A statement that reads two large tables can compare every row of one with
 // every row of the other when the planner has no statistics, as right after a
 // large import. atMostRowsRead runs read with statistics and as if the tables
-// had never been analysed, and fails when it reads more rows of tables than
-// limit. Both states are made in a transaction that is rolled back.
-func atMostRowsRead(ctx context.Context, t *testing.T, db *sql.DB, limit int, tables []string, read func(tx *sql.Tx) error) {
+// had never been analyzed, and fails when it reads more rows of tables than
+// limit. Both states are made in a transaction that is rolled back, over a
+// connection of the superuser: the role of the server may neither ANALYZE nor
+// change the statistics.
+func atMostRowsRead(ctx context.Context, t *testing.T, limit int, tables []string, read func(tx *sql.Tx) error) {
 	t.Helper()
+	db, err := sql.Open("postgres", testdb.AdminURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
 	for _, state := range []string{"with statistics", "without statistics"} {
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {

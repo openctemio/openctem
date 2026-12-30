@@ -48,7 +48,7 @@ vulnerability page) and keeps its own label.
    3.0.0. The advice is 3.0.0, fixes 1 of 2, and 1 is fixed only in another version
 5. **Nothing usable** (R3, R6): an installed version that cannot be ordered, a fix
    given as text, or only older fixes give no version and the right group
-6. **Does not count** (R7): a closed finding, a licence finding, a held
+6. **Does not count** (R7): a closed finding, a license finding, a held
    finding, a finding on an out-of-scope asset
 7. **Not visible** (R8): another organization's finding, a finding on an asset
    outside the caller's scope, and a finding the caller may not open change nothing

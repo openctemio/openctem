@@ -5,4 +5,4 @@
   the version fixes, which higher version fixes more, and how many have no known or no comparable fix.
 - API: `upgrade` in `GET /api/v1/components/{id}/versions` has new counts, and its `version` can be empty when no
   known fix can be advised.
-- Docs: `server/docs/architecture/software-components.md`
+- Docs: server/docs/architecture/software-components.md
