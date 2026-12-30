@@ -3014,7 +3014,7 @@
   "findings.triageMode.undoFailed": "Could not undo",
   "findings.triageMode.undoNoInverse": "Not undone: \"{title}\" stays {outcome}. Open the finding to change it.",
   "findings.triageMode.windowFailed": "The next findings could not be loaded.",
-  "findings.turn.approver": "Approver's turn",
+  "findings.turn.approver": "Waiting for approval",
   "findings.turn.check": "Waiting for review",
   "findings.turn.fix": "Waiting for a fix",
   "findings.turn.noFixer": "No assignee yet",

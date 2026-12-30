@@ -3014,7 +3014,7 @@
   "findings.triageMode.undoFailed": "Không hoàn tác được",
   "findings.triageMode.undoNoInverse": "Chưa hoàn tác: \"{title}\" vẫn là {outcome}. Hãy mở phát hiện để thay đổi.",
   "findings.triageMode.windowFailed": "Không tải được các phát hiện tiếp theo.",
-  "findings.turn.approver": "Đến lượt người phê duyệt",
+  "findings.turn.approver": "Chờ phê duyệt",
   "findings.turn.check": "Chờ kiểm tra",
   "findings.turn.fix": "Chờ khắc phục",
   "findings.turn.noFixer": "Chưa giao cho ai",

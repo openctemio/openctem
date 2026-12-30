@@ -19,7 +19,7 @@ function useTurnText() {
     ({
       check: t('findings.turn.check', 'Waiting for review'),
       fix: t('findings.turn.fix', 'Waiting for a fix'),
-      approver: t('findings.turn.approver', "Approver's turn"),
+      approver: t('findings.turn.approver', 'Waiting for approval'),
       platform: t('findings.turn.platform', 'Being retested'),
     })[turn]
 }

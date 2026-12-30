@@ -6,7 +6,7 @@ describe('FindingTurnLine', () => {
   it.each([
     ['check', 'Waiting for review'],
     ['fix', 'Waiting for a fix'],
-    ['approver', "Approver's turn"],
+    ['approver', 'Waiting for approval'],
     ['platform', 'Being retested'],
   ])('%s reads "%s"', (turn, text) => {
     render(<FindingTurnLine turn={turn} />)
