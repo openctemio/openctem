@@ -241,6 +241,9 @@ type guardedDialer struct {
 	// perRequest makes the private-range decision per connection from the
 	// dial context (see RequestPolicyHTTPClient).
 	perRequest bool
+	// publicOnly refuses every private address, whatever the installation or
+	// the request opens (see PublicOnlyHTTPClient).
+	publicOnly bool
 	// dial connects to an already-vetted IP literal; it never resolves.
 	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
@@ -679,7 +682,7 @@ func (d guardedDialer) dialContext(ctx context.Context, network, addr string) (n
 		return nil, err
 	}
 	var ips []net.IP
-	if d.perRequest && !instancePrivateAllowed(ctx) {
+	if d.publicOnly || (d.perRequest && !instancePrivateAllowed(ctx)) {
 		ips, err = resolveSafeIPsWith(ctx, d.resolver, host, isIPBlockedStrict)
 	} else {
 		ips, err = resolveSafeIPsPolicy(ctx, d.resolver, host, d.privateOK)

@@ -795,7 +795,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	}
 	// The triage use case, checked again: an administrator may have turned
 	// it off or lowered its ceiling since the request (fail closed).
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: failed to read the triage use case", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)

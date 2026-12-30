@@ -70,6 +70,27 @@ own `data_class_ceiling` (`aipolicy` is the one field registry):
 Withheld fields are recorded on the run (`fields_withheld`, shown in the Why view). A leaked-secret
 finding never sends its snippet, whatever the ceiling; its description goes through the secret
 redactor. When nothing is within the ceiling, AI triage fails with `nothing_to_send` and no call is made.
+
+#### Where `restricted` may go
+
+One rule for AI triage, the AI agents and the assistant (`tenant.AITopLevel`):
+
+- It is offered for the organization's own provider, and for the platform's model only while a platform
+  administrator's mark as internal is in force
+  ([spec](../specs/ai-internal-platform-model.md)). Otherwise a change to it answers 400
+  `AI_RESTRICTED_NEEDS_OWN_PROVIDER`. A mark that cannot be read is no mark.
+- The choice counts for the connection it was made for (`restricted_for`: source, provider, address and
+  model, or the mark). After another one the ceiling in force is `internal` until an administrator chooses
+  `restricted` again, which is a loosening. Going back to the earlier connection does not bring the choice
+  back: saving another connection forgets `restricted_for` in the same statement. A new key changes nothing.
+- A run on an AI worker gets what the organization chose: that machine is its own. A stored `restricted`
+  that names no connection (from before the upgrade, or ended) is no choice there either.
+- `restricted` stored for the platform's model without a mark, or from before the mark was needed, does not
+  count: `internal` is sent, and the stored value is left as it is. `restricted_ended` says so for every
+  stored `restricted` that does not count, `restricted_offered` whether it can be chosen now.
+
+Every reader asks for the setting together with the connection its request goes to, and gets the
+ceiling in force there. `tests/unit/ai_model_call_guard_test.go` lists every place that asks a model.
 The organization's AI egress policy (pentest TLP, campaign opt-out) and masking apply on top.
 
 ## Who may change it
@@ -83,7 +104,7 @@ A **loosening** needs re-verification when the organization requires it (403 `ST
 `ai_use_case.updated` at critical severity, and every owner and administrator is told:
 
 - turning `auto_apply` on (also after an automatic downgrade);
-- raising the ceiling above `internal`;
+- raising the ceiling, by one step or two, also while the use case is off;
 - lowering `min_confidence` while `auto_apply` stays on.
 
 Tightening (off, suggest, a lower ceiling, a higher confidence) needs neither and is audited at
@@ -116,6 +137,9 @@ downgrade and restarts the window.
   critical audit event and notifies every owner and administrator.
 - **Cross-tenant reads or writes.** Every query is scoped by `tenant_id`; the tenant comes from the
   token; the sweep reads across organizations but writes one row per organization, conditionally.
+- **Restricted data at another receiver than the chosen one.** The choice names its connection and is
+  compared at every run; saving other connection settings ends it in the same statement, for good. A choice
+  written at the same moment for the connection before does not count at the new one.
 - **A stale setting after a change.** Executors read the setting at every run and the AI triage
   worker reads it again before the call; an unreadable setting refuses the run.
 - **Runaway auto-apply.** The downgrade falls back to suggest when people keep overriding results.
@@ -127,6 +151,9 @@ ceilings, loosening rules, downgrade threshold); `internal/app/tenantai/use_case
 no actor, notifications, validation, isolation, the sweep); `internal/app/aitriage/use_case_test.go`
 and `fp_proposal_test.go` (off on every path, fail closed, ceiling filters the prompt, secret
 snippet, auto-apply and confidence gate the false-positive request);
+`pkg/domain/tenant/ai_top_level_test.go`, `internal/app/tenantai/top_level_test.go`,
+`internal/app/aitriage/top_level_test.go` and `internal/infra/postgres/tenant_ai_top_level_db_test.go`
+(where `restricted` may go, for every place that sends it; the upgrade and the way back);
 `internal/infra/postgres/tenant_ai_use_cases_db_test.go` (per-key writes, isolation, conditional
 downgrade, sweep listing, override counts);
 `internal/infra/http/routes/ai_use_case_executor_db_test.go` (off refuses before the model, suggest

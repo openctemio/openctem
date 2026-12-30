@@ -124,7 +124,7 @@
   "assistant.setUp": "Set up AI",
   "assistant.settings.ceilingHint.internal": "Also findings, assets, scans and sensors.",
   "assistant.settings.ceilingHint.public": "Product help and the vulnerability catalog only.",
-  "assistant.settings.ceilingHint.restricted": "Also campaign write-ups. Only with your own AI provider.",
+  "assistant.settings.ceilingHint.restricted": "Also campaign write-ups.",
   "assistant.settings.daily": "Questions a day",
   "assistant.settings.description": "Answers members from what each of them can open, and changes nothing.",
   "assistant.settings.enabled": "Members can ask",

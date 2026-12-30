@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // UseCaseMode is what happens to a use case's results.
@@ -67,6 +68,11 @@ type UseCaseSetting struct {
 	Mode          UseCaseMode
 	Ceiling       DataClass
 	MinConfidence float64
+	// RestrictedFor is the connection the ceiling restricted was chosen for.
+	RestrictedFor *tenant.AITopLevel
+	// RestrictedEnded (At): restricted is stored and does not count for the
+	// connection. It is not stored.
+	RestrictedEnded bool
 
 	// AutoApplySince is when auto_apply was last turned on. Only decisions
 	// on results made since count toward an automatic downgrade.
@@ -124,6 +130,24 @@ func (s UseCaseSetting) Normalized() UseCaseSetting {
 	return s
 }
 
+// CeilingFor is the class of data the connection may get. Restricted counts only for
+// the connection it was chosen for; any other gets internal
+// (tenant.AIConnection.GetsTopLevel).
+func CeilingFor(ceiling DataClass, chosen *tenant.AITopLevel, conn tenant.AIConnection) DataClass {
+	if ceiling == DataClassRestricted && !conn.GetsTopLevel(chosen) {
+		return DataClassInternal
+	}
+	return ceiling
+}
+
+// At is the setting in force for a connection.
+func (s UseCaseSetting) At(conn tenant.AIConnection) UseCaseSetting {
+	stored := s.Ceiling
+	s.Ceiling = CeilingFor(stored, s.RestrictedFor, conn)
+	s.RestrictedEnded = s.RestrictedEnded || s.Ceiling != stored
+	return s
+}
+
 // EffectiveCeiling is the lower of the use case's ceiling and another one
 // (an AI agent's own ceiling).
 func (s UseCaseSetting) EffectiveCeiling(other DataClass) DataClass {
@@ -153,7 +177,8 @@ const (
 )
 
 // UseCaseLoosened lists why a change loosens a use case: turning auto_apply
-// on, raising the ceiling above internal, or lowering the minimum confidence
+// on, raising the ceiling (also while it is off: it would be in force the moment
+// it is turned on), or lowering the minimum confidence
 // while auto_apply stays on. Turning a use case off or down, and lowering the
 // ceiling, are never loosening (one click in an incident).
 func UseCaseLoosened(before, after UseCaseSetting) []string {
@@ -161,7 +186,7 @@ func UseCaseLoosened(before, after UseCaseSetting) []string {
 	if after.Mode == UseCaseAutoApply && before.Mode != UseCaseAutoApply {
 		out = append(out, LoosenAutoApplyOn)
 	}
-	if after.Mode != UseCaseOff && after.Ceiling.Rank() > before.Ceiling.Rank() && after.Ceiling.Rank() > DataClassInternal.Rank() {
+	if after.Ceiling.Rank() > before.Ceiling.Rank() {
 		out = append(out, LoosenCeilingRaised)
 	}
 	if after.Mode == UseCaseAutoApply && before.Mode == UseCaseAutoApply && after.MinConfidence < before.MinConfidence {

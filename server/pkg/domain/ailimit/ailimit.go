@@ -44,6 +44,8 @@ var rules = map[reflect.Type]map[string]rule{ //nolint:gochecknoglobals // fixed
 		"Mode":               lowerMode,
 		"Ceiling":            lowerCeiling,
 		"MinConfidence":      higherConfidence,
+		"RestrictedFor":      keptOrCleared,
+		"RestrictedEnded":    setByServer,
 		"AutoApplySince":     setByServer,
 		"DowngradedAt":       setByServer,
 		"DowngradeReason":    setByServer,
@@ -58,12 +60,14 @@ var rules = map[reflect.Type]map[string]rule{ //nolint:gochecknoglobals // fixed
 		"PerDay":   lowerOptional,
 	}),
 	reflect.TypeFor[assistant.Settings](): stamped(map[string]rule{
-		"Enabled":       turnedOffOnly,
-		"Ceiling":       lowerCeiling,
-		"KeepPrompts":   turnedOffOnly,
-		"RetentionDays": lower,
-		"HourlyLimit":   lowerZeroIsNone,
-		"DailyLimit":    lowerZeroIsNone,
+		"Enabled":         turnedOffOnly,
+		"Ceiling":         lowerCeiling,
+		"KeepPrompts":     turnedOffOnly,
+		"RetentionDays":   lower,
+		"HourlyLimit":     lowerZeroIsNone,
+		"DailyLimit":      lowerZeroIsNone,
+		"RestrictedFor":   keptOrCleared,
+		"RestrictedEnded": setByServer,
 	}),
 	reflect.TypeFor[Queue](): {"Paused": turnedOnOnly},
 }
@@ -99,6 +103,14 @@ func OnlyTightens(before, after any) bool {
 func setByServer(_, _ any) bool { return true }
 
 func same(before, after any) bool { return before == after }
+
+// keptOrCleared: the connection restricted data was chosen for. Naming one, or
+// another one, sends that data somewhere new.
+func keptOrCleared(before, after any) bool {
+	b, ok := before.(*tenant.AITopLevel)
+	a, ok2 := after.(*tenant.AITopLevel)
+	return ok && ok2 && (a == nil || b != nil && *a == *b)
+}
 
 func turnedOffOnly(before, after any) bool {
 	b, ok := before.(bool)

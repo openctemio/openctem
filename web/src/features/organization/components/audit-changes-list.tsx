@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { breakLongWords } from '@/features/shared/components/break-text'
 import { DetailField, DetailFieldGrid } from '@/features/shared/components/detail-sheet'
 import {
   auditFieldLabel,
@@ -32,9 +33,11 @@ export function AuditChangesList({ changes }: { changes: AuditFieldChange[] }) {
           </p>
           <DetailFieldGrid className="grid-cols-2">
             <DetailField label={t('auditLog.detail.before', 'Before')}>
-              {show(c.before)}
+              <span className="break-words">{breakLongWords(show(c.before))}</span>
             </DetailField>
-            <DetailField label={t('auditLog.detail.after', 'After')}>{show(c.after)}</DetailField>
+            <DetailField label={t('auditLog.detail.after', 'After')}>
+              <span className="break-words">{breakLongWords(show(c.after))}</span>
+            </DetailField>
           </DetailFieldGrid>
         </li>
       ))}

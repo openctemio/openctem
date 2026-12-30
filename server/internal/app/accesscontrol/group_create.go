@@ -13,6 +13,7 @@ package accesscontrol
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,6 +23,10 @@ import (
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
+
+// ErrNewTeamPrivilegedOwnerOnly is ErrPrivilegedTeamOwnerOnly for a team
+// being created, where nobody's membership changes.
+var ErrNewTeamPrivilegedOwnerOnly = fmt.Errorf("%w (new team)", ErrPrivilegedTeamOwnerOnly)
 
 // MaxNewTeamMembers bounds the members given when a team is created.
 const MaxNewTeamMembers = 100
@@ -123,6 +128,9 @@ func (s *GroupService) newTeamRoles(ctx context.Context, g *groupdom.Group, a gr
 		return nil, false, nil
 	}
 	privileged, err := s.authorizeAccessChange(ctx, g, a, ch)
+	if errors.Is(err, ErrPrivilegedTeamOwnerOnly) {
+		return nil, false, ErrNewTeamPrivilegedOwnerOnly
+	}
 	if err != nil {
 		return nil, false, err
 	}

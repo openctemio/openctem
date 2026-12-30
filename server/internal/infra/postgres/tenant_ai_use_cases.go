@@ -16,6 +16,7 @@ import (
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 var _ aidom.UseCaseRepository = (*TenantAISettingsRepository)(nil)
@@ -32,6 +33,8 @@ type useCaseJSON struct {
 	DowngradeOverrides int        `json:"downgrade_overrides,omitempty"`
 	UpdatedAt          *time.Time `json:"updated_at,omitempty"`
 	UpdatedBy          string     `json:"updated_by,omitempty"`
+
+	RestrictedFor *tenant.AITopLevel `json:"restricted_for,omitempty"`
 }
 
 func toUseCaseJSON(s aidom.UseCaseSetting) useCaseJSON {
@@ -39,7 +42,7 @@ func toUseCaseJSON(s aidom.UseCaseSetting) useCaseJSON {
 		Mode: string(s.Mode), Ceiling: string(s.Ceiling), MinConfidence: s.MinConfidence,
 		AutoApplySince: s.AutoApplySince, DowngradedAt: s.DowngradedAt, DowngradeReason: s.DowngradeReason,
 		DowngradeDecisions: s.DowngradeDecisions, DowngradeOverrides: s.DowngradeOverrides,
-		UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy,
+		UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy, RestrictedFor: s.RestrictedFor,
 	}
 }
 
@@ -48,7 +51,7 @@ func (j useCaseJSON) setting() aidom.UseCaseSetting {
 		Mode: aidom.UseCaseMode(j.Mode), Ceiling: aidom.DataClass(j.Ceiling), MinConfidence: j.MinConfidence,
 		AutoApplySince: j.AutoApplySince, DowngradedAt: j.DowngradedAt, DowngradeReason: j.DowngradeReason,
 		DowngradeDecisions: j.DowngradeDecisions, DowngradeOverrides: j.DowngradeOverrides,
-		UpdatedAt: j.UpdatedAt, UpdatedBy: j.UpdatedBy,
+		UpdatedAt: j.UpdatedAt, UpdatedBy: j.UpdatedBy, RestrictedFor: j.RestrictedFor,
 	}
 }
 

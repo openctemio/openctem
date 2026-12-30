@@ -49,6 +49,12 @@ type AIUseCaseResponse struct {
 	// Ceiling is the most sensitive data class sent: public, internal or
 	// restricted.
 	Ceiling string `json:"ceiling"`
+	// RestrictedOffered: restricted can be chosen: the organization uses its own
+	// provider, or the platform's model is marked as internal.
+	RestrictedOffered bool `json:"restricted_offered"`
+	// RestrictedEnded: restricted is stored and does not count for the AI connection
+	// in use, so internal is in force until it is chosen for this one.
+	RestrictedEnded bool `json:"restricted_ended,omitempty"`
 	// MinConfidence is the confidence (0.50 to 0.99) from which a result may
 	// apply on its own.
 	MinConfidence float64 `json:"min_confidence"`
@@ -83,7 +89,8 @@ func toAIUseCaseResponse(v tenantai.UseCaseView) AIUseCaseResponse {
 	out := AIUseCaseResponse{
 		UseCase: string(v.UseCase), Mode: string(v.Mode), EffectiveMode: string(v.Effective), Ceiling: string(v.Ceiling),
 		MinConfidence: v.MinConfidence, AutoApplySince: v.AutoApplySince, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
-		Loosened: v.Loosened,
+		Loosened:          v.Loosened,
+		RestrictedOffered: v.RestrictedOffered, RestrictedEnded: v.RestrictedEnded,
 	}
 	if v.DowngradedAt != nil {
 		out.Downgrade = &AIUseCaseDowngrade{At: v.DowngradedAt, Reason: v.DowngradeReason,
@@ -145,7 +152,7 @@ func (h *AISettingsHandler) SetConfirmFollowers(f func(ctx context.Context, tena
 
 // UpdateUseCase handles PUT /api/v1/organization/settings/ai/use-cases/{use_case}
 // @Summary      Change one AI use case
-// @Description  Replaces the mode, the data class ceiling and the minimum confidence of triage, remediation or summary. Turning auto-apply on (also after an automatic downgrade, which it clears), raising the ceiling above internal, or lowering the minimum confidence while auto-applying needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Turning a use case off or to suggest and lowering the ceiling apply at once. Auto-apply never applies a severity change, a risk-lowering change or a flagged result. Owners and administrators with settings:write.
+// @Description  Replaces the mode, the data class ceiling and the minimum confidence of triage, remediation or summary. Turning auto-apply on (also after an automatic downgrade, which it clears), raising the ceiling, or lowering the minimum confidence while auto-applying needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Turning a use case off or to suggest and lowering the ceiling apply at once. Restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Auto-apply never applies a severity change, a risk-lowering change or a flagged result. Owners and administrators with settings:write.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -178,6 +185,10 @@ func (h *AISettingsHandler) UpdateUseCase(w http.ResponseWriter, r *http.Request
 		}
 		if errors.Is(err, tenantai.ErrNoActor) {
 			apierror.Forbidden("A signed-in owner or administrator must make this change.").WriteJSON(w)
+			return
+		}
+		if errors.Is(err, tenantai.ErrRestrictedNotOffered) {
+			writeRestrictedNotOffered(w)
 			return
 		}
 		if errors.Is(err, shared.ErrValidation) {

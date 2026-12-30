@@ -134,8 +134,8 @@ func TestNoNewTenantlessStatements(t *testing.T) {
 //   - maxAllowlistEntries goes up only together with a reviewed permanent
 //     exception whose reason says why the id alone is safe.
 const (
-	maxBaselineEntries  = 48
-	maxAllowlistEntries = 58
+	maxBaselineEntries  = 47
+	maxAllowlistEntries = 57
 )
 
 // baselineMarker starts the reason of an entry that predates the guard.

@@ -29,6 +29,11 @@ func TestOnlyTightens_EveryField(t *testing.T) {
 		off, suggest, auto    = aianalysis.UseCaseOff, aianalysis.UseCaseSuggest, aianalysis.UseCaseAutoApply
 		public, inner, secret = aianalysis.DataClassPublic, aianalysis.DataClassInternal, aianalysis.DataClassRestricted
 	)
+	chosen := func(c *tenant.AITopLevel) aianalysis.UseCaseSetting {
+		return aianalysis.UseCaseSetting{Mode: suggest, Ceiling: secret, MinConfidence: .9, RestrictedFor: c}
+	}
+	m1, m2 := &tenant.AITopLevel{Connection: tenant.AIConnectionOwn, Model: "m1"}, &tenant.AITopLevel{Connection: tenant.AIConnectionOwn, Model: "m2"}
+	alsoM1 := *m1
 	for _, c := range []struct {
 		name          string
 		before, after any
@@ -55,6 +60,12 @@ func TestOnlyTightens_EveryField(t *testing.T) {
 		{"higher confidence", useCase(suggest, inner, .8), useCase(suggest, inner, .9), true},
 		{"lower confidence without applying", useCase(suggest, inner, .9), useCase(suggest, inner, .8), false},
 		{"confidence that is no number", useCase(suggest, inner, .9), useCase(suggest, inner, math.NaN()), false},
+		{"restricted for the same connection", chosen(m1), chosen(&alsoM1), true},
+		{"restricted for no connection any more", chosen(m1), chosen(nil), true},
+		{"restricted for a connection", chosen(nil), chosen(m1), false},
+		{"restricted for another connection", chosen(m1), chosen(m2), false},
+		{"assistant, restricted for a connection", own, with(func(s *assistant.Settings) { s.RestrictedFor = m1 }), false},
+		{"assistant, choice cleared", with(func(s *assistant.Settings) { s.RestrictedFor = m1 }), own, true},
 		{"changes paused", aianalysis.Autonomy{PerHour: n(5)}, aianalysis.Autonomy{Paused: true, PerHour: n(5)}, true},
 		{"changes resumed", aianalysis.Autonomy{Paused: true}, aianalysis.Autonomy{}, false},
 		{"limit set", aianalysis.Autonomy{}, aianalysis.Autonomy{PerHour: n(5), PerDay: n(0)}, true},

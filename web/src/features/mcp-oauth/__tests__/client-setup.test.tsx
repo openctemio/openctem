@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ClientSetup } from '../components/client-setup'
+import { describeInstallation } from '../lib/installation'
 import {
   APPLICATION_IDS,
   APPLICATION_NAMES,
@@ -44,13 +45,21 @@ const section = (title: string) => {
 }
 
 function show() {
-  render(<ClientSetup endpoint={URL_HERE} deviceUrl="https://ctem.example/oauth/device" />)
+  render(
+    <ClientSetup
+      installation={describeInstallation(undefined, 'https://ctem.example')}
+      access={{
+        orgName: 'Example',
+        canReadClients: false,
+        canRegister: false,
+        onRegister: vi.fn(),
+      }}
+    />
+  )
 }
 
 async function pick(name: string) {
-  const user = userEvent.setup()
-  await user.click(screen.getByRole('combobox'))
-  await user.click(await screen.findByRole('option', { name }))
+  await userEvent.click(screen.getByRole('radio', { name }))
 }
 
 const openSkills = () => fireEvent.click(screen.getByRole('button', { name: /^Add the skills/ }))
@@ -136,7 +145,6 @@ describe('ClientSetup', () => {
     openSkills()
     expect(screen.getByText(/claude plugin install openctem@openctem/)).toBeInTheDocument()
     await pick('Codex')
-    fireEvent.click(screen.getByRole('button', { name: 'Connect and sign in' }))
     expect(
       screen.getByText(new RegExp(`codex mcp add openctem --url ${URL_HERE}`))
     ).toBeInTheDocument()
@@ -170,7 +178,7 @@ describe('ClientSetup', () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
     show()
-    await pick('Claude (web, desktop)')
+    await pick('Claude app (web, desktop)')
     openSkills()
     fireEvent.click(screen.getByRole('button', { name: 'openctem-check-cve' }))
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'))
@@ -187,7 +195,7 @@ describe('ClientSetup', () => {
       vi.fn(() => new Promise<Response>((resolve) => (finish = resolve)))
     )
     show()
-    await pick('Claude (web, desktop)')
+    await pick('Claude app (web, desktop)')
     openSkills()
     const pressed = screen.getByRole('button', { name: 'openctem-check-cve' })
     const other = screen.getByRole('button', { name: 'openctem-my-work-today' })

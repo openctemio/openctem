@@ -540,10 +540,6 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 	if err != nil {
 		return sectionError(err)
 	}
-	bySeverity := map[string]int64{}
-	for k, v := range stats.OpenBySeverity {
-		bySeverity[string(k)] = v
-	}
 	top := make([]mcpFindingDTO, 0, len(list.Data))
 	for _, f := range list.Data {
 		dto := toFindingDTO(f, "", h.wholeAddresses(ctx, f))
@@ -551,7 +547,7 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 		top = append(top, dto)
 	}
 	return map[string]any{
-		"open": stats.OpenCount, "open_by_severity": bySeverity, "kev_open": stats.KevOpen,
+		"open": stats.OpenCount, "open_by_severity": severityCounts(stats.OpenBySeverity), "kev_open": stats.KevOpen,
 		"top": top, "more": list.Total > int64(len(top)),
 	}
 }

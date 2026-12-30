@@ -81,6 +81,6 @@ expiry_reason}]` on `POST /api/v1/groups`. The create team form sends `access`.
 | Requirement | Test |
 |---|---|
 | R1, R4 | `routes.TestCreateTeamWithAccess_AdminWhoIsNotOwner`, `_OwnerAndMembers`, `_OneTransaction` |
-| R2, R3 | `routes.TestCreateTeamWithAccess_RefusedWritesNothing`, `routes.TestCreateTeamWithMembers_AsksWhatAddingThemAsks`, `routes.TestGroupCreateRoute_AccessAndMembersAreGated` |
+| R2, R3 | `routes.TestCreateTeamWithAccess_RefusedWritesNothing`, `routes.TestCreateTeamWithAccess_OwnerOnlyRefusalIsAboutTheNewTeam`, `routes.TestCreateTeamWithMembers_AsksWhatAddingThemAsks`, `routes.TestGroupCreateRoute_AccessAndMembersAreGated` |
 | R5 | `routes.TestGroupCreateRoute_AccessAndMembersAreGated`, `unit.TestGroupService*` |
 | R6 | `web/e2e/specs/team-create-access.spec.ts` |
