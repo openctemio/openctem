@@ -228,18 +228,16 @@ func (r *IngestReportRepository) Finish(ctx context.Context, id shared.ID, state
 // counted from its first failure. After the last one it waits for a person.
 const runAgainDelays = `ARRAY[interval '1 hour', interval '6 hours', interval '24 hours']`
 
-// markReportFailedSQL marks report $1 failed for reason $2 by version $3
-// unless it already finished, and plans the server's next attempt while the
-// report is kept (reportKeptSQL). at is when it failed; the first failure
-// keeps its time: what is kept and planned counts from there.
-func markReportFailedSQL(at string) string {
-	return `
-	UPDATE ingest_reports ir SET state = 'failed', updated_at = NOW(),
+// reportFailedSetSQL is what an UPDATE of report $1 (ir) sets to fail it for
+// reason $2 by version $3, with the server's next attempt while the report is
+// kept (reportKeptSQL). at is when it failed; the first failure keeps its
+// time: what is kept and planned counts from there.
+func reportFailedSetSQL(at string) string {
+	return `state = 'failed', updated_at = NOW(),
 		failed_at = COALESCE(failed_at, ` + at + `), fail_reason = $2,
 		redrive_at = CASE WHEN $2 = 'not_saved' AND redrive_count < 3 AND ` + reportKeptSQL("COALESCE(failed_at, "+at+")", "NOW()") + ` THEN
 			GREATEST(COALESCE(failed_at, ` + at + `) + (` + runAgainDelays + `)[redrive_count + 1], NOW() + interval '1 hour') END,
-		tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END
-	WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`
+		tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END`
 }
 
 // reportKeptSQL says whether a report that first failed at failedAt is still
@@ -253,12 +251,14 @@ func reportKeptSQL(failedAt, now string) string {
 // report, so an error while counting never keeps the report from being failed:
 // it is logged, and the next report of the step that fails counts this one too.
 func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID, f ingestreport.Failure) error {
+	update := `UPDATE ingest_reports ir SET ` + reportFailedSetSQL("NOW()") + `
+		WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`
 	args := []any{id.String(), string(f.Reason), f.Version}
-	_, countErr := r.changeAndCount(ctx, id, 1, nil, markReportFailedSQL("NOW()"), args...)
+	_, countErr := r.changeAndCount(ctx, id, 1, nil, update, args...)
 	if countErr == nil {
 		return nil
 	}
-	if _, err := r.db.ExecContext(ctx, markReportFailedSQL("NOW()"), args...); err != nil {
+	if _, err := r.db.ExecContext(ctx, update, args...); err != nil {
 		return fmt.Errorf("mark ingest report failed: %w", errors.Join(err, countErr))
 	}
 	slog.ErrorContext(ctx, "ingest: a failed report is not counted on its step", "report_ref", id.String(), "error", countErr)

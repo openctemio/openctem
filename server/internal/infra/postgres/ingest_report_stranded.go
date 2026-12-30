@@ -37,7 +37,8 @@ func (r *IngestReportRepository) ListStranded(ctx context.Context, idle time.Dur
 // MarkFailed it changes nothing when the count fails: the next look finds the
 // report again.
 func (r *IngestReportRepository) FailStranded(ctx context.Context, rep ingestreport.FailedReport, idle time.Duration, f ingestreport.Failure) (bool, error) {
-	ok, err := r.changeAndCount(ctx, rep.ID, 1, nil, markReportFailedSQL("updated_at")+` AND ir.tenant_id = $5 AND `+strandedReportSQL("$4"),
+	ok, err := r.changeAndCount(ctx, rep.ID, 1, nil, `UPDATE ingest_reports ir SET `+reportFailedSetSQL("updated_at")+`
+		WHERE ir.id = $1 AND ir.tenant_id = $5 AND `+strandedReportSQL("$4"),
 		rep.ID.String(), string(f.Reason), f.Version, idle.Seconds(), rep.TenantID.String())
 	if err != nil {
 		return false, fmt.Errorf("fail a stranded ingest report: %w", err)
