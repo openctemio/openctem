@@ -97,20 +97,8 @@ func (w *entryWorld) organization(t *testing.T, requireSSO bool, members ...*use
 
 func (w *entryWorld) requireSSO(t *testing.T, orgID string, on bool) {
 	t.Helper()
-	id, err := shared.IDFromString(orgID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	org, err := w.orgs.GetByID(w.ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	settings := org.TypedSettings()
-	settings.Security.SSOEnforced = on
-	if err := org.UpdateSettings(settings); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.orgs.Update(w.ctx, org); err != nil {
+	if _, err := w.db.Exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{security}',
+		COALESCE(settings->'security', '{}') || jsonb_build_object('sso_enforced', $2::boolean)) WHERE id = $1`, orgID, on); err != nil {
 		t.Fatalf("save the organization's sign-in rule: %v", err)
 	}
 }
