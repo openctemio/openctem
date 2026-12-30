@@ -3,14 +3,18 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -129,7 +133,9 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 		"no change":       {ok, "new", "status must be"},
 		"no such move":    {nil, "confirmed", "cannot become confirmed"},
 		"a second person": {one(func(d *findinglifecycle.Decision) { d.Mode = vulnerability.TransitionRequest }), "confirmed", "asks for more"},
-		"more to fill in": {one(func(d *findinglifecycle.Decision) { d.Fields = []findinglifecycle.RequiredField{{}} }), "confirmed", "asks for more"},
+		"more to fill in": {one(func(d *findinglifecycle.Decision) {
+			d.Fields = []findinglifecycle.RequiredField{findinglifecycle.RequiredFields()[0]}
+		}), "confirmed", "asks for more"},
 		"a reason": {one(func(d *findinglifecycle.Decision) {
 			d.Requires, d.NoteMinLen = []vulnerability.TransitionRequirement{vulnerability.RequireNote}, 20
 		}), "confirmed", "at least 20 characters"},
@@ -219,6 +225,38 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 		e := h.toolGate(ctx, wtTenant, tool)
 		if (e == nil) != c.ok || h.offered(ctx, wtTenant, tool) != c.ok || (e != nil && !strings.Contains(e.Message, c.says)) {
 			t.Errorf("%s, offered %v: %+v", c.scope, c.offered, e)
+		}
+	}
+}
+
+// SECURITY: a status can move tickets and start automations, so it waits for
+// one press also on a connection whose comments run at once, and whatever the
+// organization chose for this kind of work.
+func TestUpdateFindings_WaitsWhereCommentsRunAtOnce(t *testing.T) {
+	scopes := []mcpoauth.Scope{mcpoauth.ScopeWork, mcpoauth.ScopeFindingsWork}
+	never := false
+	for name, g := range map[string]mcpoauth.Grant{"nothing chosen": {}, "the person chose no questions": {AskFirst: &never}} {
+		if g.AsksFirst(scopes) {
+			t.Fatalf("%s: comments ask first, so this test shows nothing", name)
+		}
+		for setting, pol := range map[string]tenant.MCPSettings{
+			"the default": {}, "a run stored for status": {Acts: map[string]string{string(aiact.GroupStatus): string(aiact.WayRun)}},
+		} {
+			h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
+			p := &mcpoauthapp.Principal{HeldAll: true, Scopes: scopes, RunsAtOnce: !g.AsksFirst(scopes)}
+			ctx := connectionWith(t, p, nil, "findings:status", "findings:comment")
+			ctx = context.WithValue(ctx, mcpPolicyKey{}, pol)
+			tool := h.toolNamed("update_findings")
+			if way, err := h.actWay(ctx, wtTenant, tool, statusArgs(id, "confirmed", "why")); err != nil || way != aiact.WayAsk {
+				t.Errorf("%s, %s: %v %v", name, setting, way, err)
+			}
+			if way, err := h.actWay(ctx, wtTenant, h.toolNamed("add_finding_comment"), json.RawMessage(`{"finding_id":"`+id+`","content":"x"}`)); err != nil || way != aiact.WayRun {
+				t.Errorf("%s, %s: a comment: %v %v", name, setting, way, err)
+			}
+			res, _, answered := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, statusArgs(id, "confirmed", "why"))
+			if !answered || res == nil || m.calls != 0 {
+				t.Errorf("%s, %s: answered %v, %d moves, %v", name, setting, answered, m.calls, res)
+			}
 		}
 	}
 }
