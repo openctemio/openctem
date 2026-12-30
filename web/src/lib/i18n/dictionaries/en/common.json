@@ -430,6 +430,8 @@
   "common.scopedEmpty.assets": "Your organization has not shared any assets with you. Ask an organization administrator to add you to a team that sees them.",
   "common.scopedEmpty.assetsTitle": "You cannot see any assets yet",
   "common.scopedEmpty.components": "No packages are shared with you. Ask an organization administrator to add you to a team.",
+  "common.scopedEmpty.exposures": "If you expected some, ask an organization administrator to add you to a team that sees those assets.",
+  "common.scopedEmpty.exposuresTitle": "No exposures on assets you see",
   "common.scopedEmpty.findings": "No findings are shared with you. Ask an organization administrator to add you to a team.",
   "common.scopedEmpty.imports": "You see the imports of your teams, and you have no team. Ask an organization administrator to add you to a team.",
   "common.scopedEmpty.teamComponents": "The assets shared with you have no packages yet. They appear when a dependency scan or an SBOM import covers those assets.",
