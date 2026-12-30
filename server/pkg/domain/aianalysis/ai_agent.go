@@ -211,6 +211,7 @@ var deniedExact = map[string]bool{
 var deniedPrefixes = []string{
 	"settings:", "team:", "integrations:", "audit:", "sensors:", "service_accounts:",
 	"findings:suppressions:", "scans:", "ai_knowledge:",
+	"ai_settings:", "ai_access:", "ai_connections:",
 }
 
 var deniedSuffixes = []string{":approve", ":delete", ":export", ":reveal"}

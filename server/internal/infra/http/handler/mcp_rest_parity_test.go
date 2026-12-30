@@ -131,8 +131,14 @@ var mcpPromptTwins = map[string]mcpTwin{
 	"finding_writeup":      {routes: []string{rPentestOne, rTemplates}, partial: []string{pTemplates}},
 	"remediation_guidance": {routes: []string{rPentestOne}},
 
-	"openctem-check-cve":     {everyone: "a guide, as get_guide returns it"},
-	"openctem-my-work-today": {everyone: "a guide, as get_guide returns it"},
+	"openctem-check-assets":    {everyone: "a guide, as get_guide returns it"},
+	"openctem-check-cve":       {everyone: "a guide, as get_guide returns it"},
+	"openctem-fix-findings":    {everyone: "a guide, as get_guide returns it"},
+	"openctem-my-work-today":   {everyone: "a guide, as get_guide returns it"},
+	"openctem-setup":           {everyone: "a guide, as get_guide returns it"},
+	"openctem-verify-findings": {everyone: "a guide, as get_guide returns it"},
+	"openctem-weekly-report":   {everyone: "a guide, as get_guide returns it"},
+	"openctem-write-findings":  {everyone: "a guide, as get_guide returns it"},
 }
 
 func assetSectionRoutes() []string {

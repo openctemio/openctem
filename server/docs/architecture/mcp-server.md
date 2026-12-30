@@ -117,7 +117,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms one finding as real, or starts work on it (`finding_ids`, `status`, `reason`). The person always confirms it on a page ([R8d](../specs/ai-acts.md)). Needs a connection with `mcp:write` or `mcp:findings.work` |
 | `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
-| `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
+| `get_guide` (`name`, `file`) | none | the guides (the skills below), one guide, or one of the files it names; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
@@ -429,22 +429,36 @@ Short instructions in the open Agent Skills format
 how to use these tools together. They are text: they hold no credential, grant nothing, and every
 limit on this page applies to a call whether the application read a skill or not.
 `TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
-fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
-renamed tool or field changes the skill in the same pull request. Rules and format:
-[spec](../specs/agent-skills.md).
+fails when a skill names a tool, an argument, a value or a result field that does not exist, or a
+tool that changes data without saying so.
+
+The skills are written in a repository of their own. The folder here is a copy of one commit of it,
+named in `internal/app/skillpack/pack.lock.json`; `scripts/skills_manifest.py --check` fails when the
+copy was changed. To rename a tool or a field:
+
+1. Change it here and export the new contract, in `server/`:
+   `SKILL_CONTRACT_OUT=/tmp/openctem-tools.json go test ./internal/infra/http/handler/ -run TestSkillContract`.
+2. Put the file into `contracts/` of the skills, correct the texts and commit there.
+3. Take that commit in the same pull request as the rename:
+   `python3 scripts/skills_manifest.py --from <clone of the skills>`.
+
+Rules and format: [spec](../specs/agent-skills.md).
 
 An application gets them in three ways, all from the same files, which are built into the server
 (`internal/app/skillpack`):
 
 - **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
-- **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
-  some applications show the model only the first 512 characters.
+- **Read when needed.** The tool `get_guide`: the instructions first, then only the files that the
+  work needs, one call each. The server's `instructions` name it first, because
+  some applications show the model only the first 512 characters. The same 512 characters say that
+  a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
 - **As prompts** with the names of the skills, for applications that show prompts to the person.
 
 A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
 result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
-has no exported field, and `trustedGuide` compares the result with the package. Everything else,
+has no exported field, and `trustedGuide` compares the result with the package, the name of the file
+included. Everything else,
 also a field with the same name, is cut and cleaned as before.
 
 ## Security model (the key invariants)
