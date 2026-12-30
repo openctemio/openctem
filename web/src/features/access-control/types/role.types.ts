@@ -205,13 +205,13 @@ export const RoleTypeConfig: Record<
     bgColor: 'bg-blue-500/10',
   },
   fix_lead: {
-    label: 'Fix lead',
+    label: 'Remediation lead',
     description: 'Fixes, assigns and plans work',
     color: 'text-muted-foreground',
     bgColor: 'bg-muted',
   },
   fixer: {
-    label: 'Fixer',
+    label: 'Remediator',
     description: 'Fixes assigned findings',
     color: 'text-muted-foreground',
     bgColor: 'bg-muted',
