@@ -221,18 +221,18 @@ asset's open findings; an asset with no open finding scores 0, and
 
 ### Scope notice
 
-An MCP connection reads only the assets its person's groups and scope rules
-grant ([mcp-authorization.md](mcp-authorization.md)), unless the person
-allowed it to read all organization data at consent. Assets are granted
-through owner groups, so a person whose role reads everything in the console
-can see few or no assets over MCP while findings assigned to them still show.
-`list_assets`, `list_findings`, `finding_stats` and `list_active_cves` then
-add one `scope_notice` line:
+An MCP connection reads what its person may read
+([mcp-authorization.md](mcp-authorization.md#data-reach)). An `oct_` key, and
+a connection made before that rule, read only the assets their person's groups
+and scope rules grant, so a person whose role reads everything in the console
+can see few or no assets through them while findings assigned to them still
+show. `list_assets`, `list_findings`, `finding_stats` and `list_active_cves`
+then add one `scope_notice` line:
 
 - a person who holds a full-data role, on a connection that may read assets:
   "You can see N of M assets; the rest are not assigned to a group you belong
-  to." (M is the count they see in the console; an OAuth connection is told it
-  can be reconnected with access to all organization data);
+  to." (M is the count they see in the console; a narrow sign-in connection is
+  also told where to let it read everything they may read);
 - anyone else whose scope covers no asset: "You can see 0 assets", never the
   organization's total;
 - no notice when the connection reads all organization data, or the scope
@@ -555,7 +555,7 @@ has one entry for each part that was asked for and did not come: `[{"part": "evi
 | Condition | Else `left_out` says |
 |---|---|
 | The organization's switch is on (`POST /api/v1/mcp-access/settings/finding-details`, second factor, off by default; `DELETE` turns it off) | `off` |
-| The application is verified and did not sign in with a terminal code | `unverified_application` |
+| The application is verified, or the sign-in was by device code (the person then ticks it on a page that shows the address, program and time and says the name cannot be checked, with a fresh step-up) | `unverified_application` |
 | The person agreed on the consent page after the switch was last turned on | `not_consented` |
 | The connection is no `oct_` key | `api_key` |
 

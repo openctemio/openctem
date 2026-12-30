@@ -357,6 +357,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'member.offboarded': 'Member removed from the organization',
   'mcp_grant.details_removed': 'Details of findings taken from an AI application',
   'mcp_grant.details_limit_reached': 'AI applications read as many findings as allowed in an hour',
+  'mcp_grant.reach_widened': 'MCP connection now reads what its person reads',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',

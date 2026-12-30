@@ -67,6 +67,12 @@ vi.mock('@/hooks/use-display-user', () => ({
   useDisplayUser: () => ({ id: 'u1', name: 'Jane', email: 'jane@example.com' }),
 }))
 
+const leaveFor = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/session-navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-navigation')>()),
+  navigateAfterSessionChange: leaveFor,
+}))
+
 const copy = vi.fn(async (_value: string) => true)
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: (v: string) => copy(v) }))
 
@@ -242,6 +248,29 @@ describe('TeamSwitcher', () => {
     expect(items[1]).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(tenantState.switchTeam).toHaveBeenCalledWith('t2')
+  })
+
+  it('leads to the set-up page of an organization that asks for two-factor', async () => {
+    tenantState.tenants = [org(ORG_ID, 'ORG tenant', 'owner'), org('t2', 'Second org')]
+    tenantState.switchTeam.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'MFA_ENROLLMENT_REQUIRED' })
+    )
+    renderSwitcher()
+    const { user, card } = await openCard()
+    await user.click(within(card).getAllByTestId('org-card-switch-item')[1])
+    expect(leaveFor).toHaveBeenCalledWith('/two-factor-setup?next=%2F&org=t2')
+  })
+
+  it('stays on the page when a switch fails for another reason', async () => {
+    leaveFor.mockClear()
+    tenantState.tenants = [org(ORG_ID, 'ORG tenant', 'owner'), org('t2', 'Second org')]
+    tenantState.switchTeam.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'SSO_REQUIRED' })
+    )
+    renderSwitcher()
+    const { user, card } = await openCard()
+    await user.click(within(card).getAllByTestId('org-card-switch-item')[1])
+    expect(leaveFor).not.toHaveBeenCalled()
   })
 
   it('asks first when the page has unsaved changes', async () => {

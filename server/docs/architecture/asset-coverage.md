@@ -116,7 +116,8 @@ Each pass, per tenant, after reconciling:
    the sensor says challenged), `rate_floor` as `rate_limited`,
    `breaker_open` as `unreachable` and `proxy_unavailable` as
    `sensor_network_fault` (platform side); `slots_full` (the sensor's own
-   per-host connection limit stayed full) settles as `unfinished`, not
+   per-host connection limit stayed full) and `checks_unanswered` (too many
+   checks got no answer to list them) settle as `unfinished`, not
    covered and never the target's doing. When per-target outcomes say
    done for a host the gaps also list, the gap wins. A gap list shorter than
    `coverage_gaps_total` leaves unknown hosts, so no target of that task is

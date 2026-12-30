@@ -40,13 +40,12 @@ func (e toolInputError) Error() string { return e.msg }
 func actingUser(ctx context.Context) string { return middleware.GetUserID(ctx) }
 
 // callerIsAdmin is the administrator bypass a tool read passes to the
-// services: exactly what the person's own REST request passes
-// (middleware.IsAdmin) when the tools run on the person's session, and never
-// for a delegated credential (an `oct_` key or an MCP connection), whatever the
-// context says. A tool therefore returns what the same caller gets from the
-// REST endpoint, never more (docs/architecture/ai-assistant.md).
+// finding and asset services: the one of the person's REST request
+// (middleware.IsAdmin) when the tools run on their session, and of a
+// connection that reads what its person reads while that person is an
+// administrator. Never for a key or a narrow connection.
 func callerIsAdmin(ctx context.Context) bool {
-	return !middleware.IsDelegatedCredential(ctx) && middleware.IsAdmin(ctx)
+	return !middleware.ReadsOnOwnScope(ctx) && middleware.ReadsAsAdmin(ctx)
 }
 
 // mcpDefaultLimit / mcpMaxLimit bound how many rows a list tool returns, so an
@@ -929,7 +928,7 @@ func (h *MCPHandler) toolListAssets(ctx context.Context, tenantID string, raw js
 	in := asset.ListAssetsInput{
 		TenantID:     tenantID,
 		ActingUserID: actingUser(ctx),    // confine to the caller's data scope
-		IsAdmin:      callerIsAdmin(ctx), // never for a key or MCP connection
+		IsAdmin:      callerIsAdmin(ctx), // never for a key or a narrow connection
 		Search:       a.Search,
 		Sort:         "-risk_score", // riskiest first
 		Page:         page,
@@ -979,11 +978,6 @@ const mcpScopeNoticeEmpty = "You can see 0 assets: none is assigned to a group y
 // organization data in the web console: they may see the total there.
 const mcpScopeNoticePartial = "You can see %d of %d assets; the rest are not assigned to a group you belong to."
 
-// mcpScopeNoticeReconnect follows the partial notice on an MCP OAuth
-// connection, which its person can allow to read all organization data.
-const mcpScopeNoticeReconnect = " This connection reads only your groups' assets: reconnect and allow access " +
-	"to all organization data to read them all."
-
 // noteScope adds scope_notice to meta when the connection reads on its
 // person's own scope rows and those leave assets out. It is best effort: a
 // lookup failure leaves the result as it is. The visible count reads the
@@ -991,7 +985,8 @@ const mcpScopeNoticeReconnect = " This connection reads only your groups' assets
 // count only, when the person holds a full-data role (they see it in the
 // web console) and the connection may read assets; anyone else is told
 // only that their scope covers nothing. It returns the visible count, and
-// whether it was made.
+// whether it was made. A connection that reads less than its person may also
+// says so (narrowNotice).
 func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[string]any) (int64, bool) {
 	if h.assets == nil || !middleware.ReadsOnOwnScope(ctx) {
 		return 0, false
@@ -1000,17 +995,15 @@ func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[st
 	if !ok {
 		return 0, false
 	}
-	if total, ok := h.orgAssetTotal(ctx, tenantID, actingUser(ctx)); ok {
-		if visible < total {
-			n := fmt.Sprintf(mcpScopeNoticePartial, visible, total)
-			if middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth {
-				n += mcpScopeNoticeReconnect
-			}
-			meta["scope_notice"] = n
-		}
-		return visible, true
-	}
-	if visible == 0 {
+	narrow := h.narrowNotice(ctx, tenantID)
+	total, ok := h.orgAssetTotal(ctx, tenantID, actingUser(ctx))
+	switch {
+	case ok && visible < total:
+		meta["scope_notice"] = strings.TrimSpace(fmt.Sprintf(mcpScopeNoticePartial, visible, total) + " " + narrow)
+	case ok:
+	case narrow != "":
+		meta["scope_notice"] = narrow
+	case visible == 0:
 		meta["scope_notice"] = mcpScopeNoticeEmpty
 	}
 	return visible, true
