@@ -26,6 +26,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -158,6 +159,10 @@ type mcpTool struct {
 	// OrPerm opens the tool too, where the REST route takes either of two
 	// permissions. Empty for a tool with one.
 	OrPerm string
+	// Scopes are the kinds of access of which a connection needs one, besides
+	// the permission: a connection made before the tool was there does not get
+	// it through a permission it had for something else. Empty: any.
+	Scopes []mcpoauth.Scope
 	// Module is the module the tool belongs to ("" = core): the same module
 	// that gates the tool's REST route. A tool of a module the organization
 	// has off is neither listed nor run.
@@ -284,6 +289,9 @@ type MCPHandler struct {
 	policies        mcpAIPolicyReader
 	actHour, actDay ActCounter
 	acts            MCPActServices
+	// mover and moveFollows back update_findings (SetFindingStatusTool).
+	mover       MCPFindingMover
+	moveFollows finding.MoveFollowers
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
@@ -533,7 +541,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
+		if terr.Code == mcpErrPermissionDenied && len(tool.lacks(ctx)) > 0 && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
 			return
 		}
 		if runner {
@@ -611,7 +619,18 @@ func (t *mcpTool) perms() []string {
 func (t *mcpTool) changesData() bool { return t.Write || t.Propose || t.OwnConnection }
 
 // permitted reports whether the caller holds what opens the tool.
-func (t *mcpTool) permitted(ctx context.Context) bool { return len(t.lacks(ctx)) == 0 }
+func (t *mcpTool) permitted(ctx context.Context) bool {
+	return len(t.lacks(ctx)) == 0 && t.inScope(ctx)
+}
+
+// inScope reports whether the caller's connection has one of t.Scopes that the
+// organization offers now, not only when the person agreed.
+func (t *mcpTool) inScope(ctx context.Context) bool {
+	p := middleware.GetMCPPrincipal(ctx)
+	return len(t.Scopes) == 0 || p == nil || slices.ContainsFunc(t.Scopes, func(s mcpoauth.Scope) bool {
+		return slices.Contains(p.Scopes, s) && offeredByPolicy(ctx, s)
+	})
+}
 
 // lacks are the permissions the caller would need for the tool and has not:
 // either of the two that open it, and each of Also.
@@ -645,6 +664,10 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 		if slices.ContainsFunc(slices.Concat(tool.perms(), tool.Also), func(p string) bool { return middleware.KeptFromAIAgents(ctx, p) }) {
 			e := actOffError()
 			return &e
+		}
+		if len(tool.lacks(ctx)) == 0 {
+			return &mcpError{Code: mcpErrPermissionDenied,
+				Message: "this connection may not run this tool. " + sayNoScope(ctx, tool.Scopes) + mcpPolicyDecision()}
 		}
 		return &mcpError{Code: mcpErrPermissionDenied,
 			Message: "this connection may not run this tool. " + sayMissing(ctx, tool.changesData(), tool.lacks(ctx)...) + mcpPolicyDecision()}
