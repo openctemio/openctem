@@ -164,6 +164,7 @@ func (fx *fixture) serviceWith(sensors retestapp.SensorAvailability) *retestapp.
 		fx.t.Fatal(err)
 	}
 	svc.SetEvidenceStore(evidenceapp.NewService(postgres.NewFindingEvidenceRepository(fx.pg), cipher, nil, nil, nil, logger.NewNop()))
+	svc.SetDetectionURLs(postgres.NewFindingEvidenceRepository(fx.pg))
 	return svc
 }
 

@@ -2253,6 +2253,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
+	s.Retest.SetDetectionURLs(repos.FindingEvidence)
 	if s.Pentest != nil {
 		s.Pentest.SetEvidenceState(s.Evidence)       // a write-up records the evidence version it was written against
 		s.Pentest.SetManualEvidenceStore(s.Evidence) // recorded request/responses: masked, secrets encrypted
