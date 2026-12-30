@@ -78,6 +78,11 @@ func TestLeavingPage_OnlyTwoHostsAreExempt(t *testing.T) {
 		"https://login.microsoftonline.com.example.com/x":           true,
 		"https://evil.example.com/login.microsoftonline.com":        true,
 		"https://login.microsoftonline.com@example.com/x":           true,
+		"https://xlogin.microsoftonline.com/x":                      true,
+		"https://x.login.microsoftonline.com/x":                     true,
+		"https://accounts.google.com.example.com/x":                 true,
+		"https://xaccounts.google.com/x":                            true,
+		"https://x.accounts.google.com/x":                           true,
 		"https://sites.google.com/x":                                true,
 		"https://acme.okta.com/oauth2/default/v1/authorize":         true,
 	} {
