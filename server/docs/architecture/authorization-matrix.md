@@ -1018,7 +1018,7 @@ Organization dashboards belong to the organization.
 | `POST /api/v1/me/dashboards/{id}/share` | self; recipients must be active members of the tenant; each gets a layout copy of their own (audited) |
 | `GET /api/v1/me/dashboards/widget-catalog` | self (static catalog, no data) |
 | `GET /api/v1/me/dashboards/{id}/data`, `POST …/{id}/refresh`, `POST /api/v1/me/dashboards/widget-preview` | `dashboard:read`; self (owner only); a widget whose metric counts findings needs `findings:read`, one that counts assets needs `assets:read` (otherwise it is returned as unsupported with reason `forbidden` and no figure); figures follow the caller's own data scope and pentest campaign membership; Refresh now budgeted (1/min per person and dashboard, 30/h per organization) |
-| `GET /api/v1/organization/dashboards`, `GET …/{id}`, `GET …/{id}/data`, `POST …/{id}/refresh` | `dashboards:org:view` (or `dashboards:org:manage`); a viewer outside the dashboard's audience gets it left out of the list and 404 by id; managers see every one with its audience |
+| `GET /api/v1/organization/dashboards`, `GET …/{id}`, `GET …/{id}/data`, `POST …/{id}/refresh` | `dashboards:org:view` (or `dashboards:org:manage`); a viewer outside the dashboard's audience gets it left out of the list and 404 by id; managers see every one with its audience. Data and refresh name only what the viewer can open |
 | `POST /api/v1/me/dashboards` with `from_organization_dashboard_id` ("duplicate to mine") | `dashboards:org:view` + audience; copies the layout into a new personal dashboard of the caller |
 | `POST /api/v1/organization/dashboards`, `PUT/DELETE …/{id}`, `POST …/{id}/default`, `PUT …/order`, `PUT …/{id}/audience`, `PUT …/{id}/schedule` | `dashboards:org:manage` (owner and admin by default), audited |
 | `GET /api/v1/organization/settings/dashboards` | `dashboard:read` |
@@ -1028,6 +1028,11 @@ Organization dashboards belong to the organization.
 `dashboard_ownership`) and counts as full-data grade (`permission.IsFullDataGrade`):
 a role holding it is privileged, so an outside member holding it needs a
 second factor and binding it to a team is owner-only.
+
+Totals on an organization dashboard are the same for every viewer. The names
+in its lists are limited to what the viewer can open: their data scope, their
+campaigns and the entity permission of the metric
+([dashboards](dashboards.md#scope-and-isolation)).
 
 ### URL-Tenant Routes (Tenant from URL)
 
