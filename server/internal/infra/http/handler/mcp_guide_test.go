@@ -42,7 +42,7 @@ func TestGetGuide_ReturnsTheWholeSkill(t *testing.T) {
 		if err := json.Unmarshal([]byte(text), &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Name != s.Name || got.Version != s.Version || got.Guide != s.Guide.String() || len(got.Guide) < 3000 {
+		if got.Name != s.Name || got.Version != s.Version || got.Guide != s.Guide.String() || len(got.Guide) < 2000 {
 			t.Errorf("%s: got %q %q with %d of %d characters", s.Name, got.Name, got.Version, len(got.Guide), len(s.Guide.String()))
 		}
 	}

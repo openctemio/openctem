@@ -1,6 +1,6 @@
 ---
 name: openctem-fix-findings
-description: Fixes confirmed security findings one group at a time until none is left, in the code or as a hand-over, and reports each fix with its commit in OpenCTEM or in the Jira project that tracks them. Use when someone asks to fix, repair or work off a finding, a security ticket or their fix tasks, to report something as fixed, to hand a fix to another team, or to ask for more time or an accepted risk, in any language, even if they do not name OpenCTEM. Not for deciding whether a finding is real, and not for bugs that are not security findings.
+description: Fixes confirmed security findings one group at a time until none is left, in the code or as a hand-over, and reports each fix with its commit in OpenCTEM or in the Jira project that tracks them. Use when someone asks to fix, repair or work off a finding, a security ticket or their fix tasks, to report something as fixed, to hand a fix to another team, or says that something cannot be fixed in time and needs more time or an accepted risk, in any language, even if they do not name OpenCTEM. Start here before asking for details. Not for deciding whether a finding is real, and not for bugs that are not security findings.
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Changing code needs an application that can edit the repository. Changes findings only as the person asked - start of work, reported fixes, comments and requests that people decide. No scripts.
 metadata:

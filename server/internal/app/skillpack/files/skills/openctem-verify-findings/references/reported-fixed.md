@@ -16,7 +16,7 @@ The rules for a live check are the same as for a new finding.
 | Result | Evidence it needs |
 |---|---|
 | the fix holds | Something from after the fix shows the good state: a passed retest, a newer version, the changed code in what is delivered |
-| the fix does not hold | Something from after the fix still shows the problem. A scan from before says nothing |
+| the fix does not hold | Something from after the fix still shows the problem. A finding last seen later than the report of the fix is enough. A scan from before says nothing |
 | not enough data | Only the word of the person who fixed it, or a change that is not delivered yet |
 
 "Not seen any more" counts only if a scan of that kind worked after the fix.

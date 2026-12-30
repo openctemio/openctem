@@ -1,6 +1,6 @@
 ---
 name: openctem-my-work-today
-description: Lists what one person should work on now, most urgent first, with the reason for each item, from OpenCTEM or from the Jira project that tracks findings. Use when someone asks what needs them today, what is overdue, what is new since yesterday, what waits for their decision or what to do next with their security findings, tickets, tasks or pentest campaigns, in any language, even if they do not name OpenCTEM. Not for a report about the whole organization, one known finding or one CVE.
+description: Lists what one person should work on now, most urgent first, with the reason for each item, from OpenCTEM or from the Jira project that tracks findings. Use when someone asks what needs them today, which findings, tickets or tasks are overdue, what is new since yesterday, what waits for their decision or what to do next with their security findings, tickets, tasks or pentest campaigns, in any language, even if they do not name OpenCTEM. Not for a report about the whole organization, one known finding or one CVE.
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:

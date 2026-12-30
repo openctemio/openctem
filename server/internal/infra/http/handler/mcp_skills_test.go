@@ -25,8 +25,10 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
 // skillsRoot is the package folder, from this directory.
@@ -255,11 +257,11 @@ const skillSettingsFile = "references/jira-setup.md"
 
 var skillJiraToolRE = regexp.MustCompile(`^[a-z]+([A-Z][a-z]*)+$`)
 
-func jsonKeys(v any, out map[string]bool) {
+func skillResultKeys(v any, out map[string]bool) {
 	if m, ok := v.(map[string]any); ok {
 		for k, sub := range m {
 			out[k] = true
-			jsonKeys(sub, out)
+			skillResultKeys(sub, out)
 		}
 	}
 }
@@ -274,7 +276,7 @@ func skillSettings(t *testing.T) map[string]bool {
 			if err := json.Unmarshal([]byte(m[1]), &v); err != nil {
 				t.Fatalf("%s: %v", skillSettingsFile, err)
 			}
-			jsonKeys(v, out)
+			skillResultKeys(v, out)
 		}
 	}
 	if !out["jira"] {
@@ -375,12 +377,17 @@ func (c *skillTextCheck) call(name string, args map[string]any) {
 		return
 	}
 	raw, _ := json.Marshal(args)
-	if _, terr := c.h.callTool(skillCallContext(), wtTenant, tool, raw); terr != nil && terr.Code == mcpErrInvalidArgument {
-		c.bad("call %s %s: %s", name, raw, terr.Message)
-	}
-	if inner, _ := args["tool"].(string); name == "read_with" || name == "change_with" {
+	if name == toolReadWith || name == toolChangeWith {
+		if _, _, err := c.h.unwrapRunner(name, raw); err != nil {
+			c.bad("call %s %s: %s", name, raw, err.Message)
+		}
+		inner, _ := args["tool"].(string)
 		sub, _ := args["arguments"].(map[string]any)
 		c.call(inner, sub)
+		return
+	}
+	if _, terr := c.h.callTool(skillCallContext(), wtTenant, tool, raw); terr != nil && terr.Code == mcpErrInvalidArgument {
+		c.bad("call %s %s: %s", name, raw, terr.Message)
 	}
 }
 
@@ -421,7 +428,7 @@ func (c *skillTextCheck) spans(text string) {
 		}
 		if c.tools[span] == nil {
 			c.bad("`%s` is no tool, argument, result field or error code", span)
-		} else if !c.named(span) {
+		} else if !c.named(span) && (!c.settings || !c.known(span)) { // a move of the settings file can have the name of a tool
 			c.bad("the text names the tool %s, openctem-tools does not", span)
 		}
 	}
@@ -447,10 +454,16 @@ func (c *skillTextCheck) run(text string) {
 	c.spans(text[pos:])
 }
 
+// skillCallContext is a connected application that may use every tool.
 func skillCallContext() context.Context {
+	perms := allToolPerms(newFullMCP())
 	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
-	return context.WithValue(ctx, middleware.PermissionsKey, allToolPerms(newFullMCP()))
+	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
+	ctx = context.WithValue(ctx, middleware.AuthProviderKey, middleware.AuthProviderMCPOAuth)
+	return context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{
+		GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser,
+		Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}})
 }
 
 func TestSkillsKeepTheCommonSubset(t *testing.T) {

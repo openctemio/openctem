@@ -1,6 +1,6 @@
 ---
 name: openctem-setup
-description: Gets the connection of an AI application to OpenCTEM or to a Jira project for findings working, and explains why something cannot be seen or done and who can change it. Also fills in the settings file with the names of the Jira project. Use when someone connects for the first time, the sign-in ended or a tool is missing, asks why they cannot see or change something or what the connection may do, or wants to set up the skills for a Jira project, in any language, even if they do not name OpenCTEM. Not for installing the OpenCTEM server, and not for daily work with findings.
+description: Gets the connection of an AI application to OpenCTEM or to a Jira project for findings working, and explains why something cannot be seen or done and who can change it. Also fills in the settings file with the names of the Jira project. Use when someone connects for the first time, the sign-in ended or a tool is missing, asks why they see less than a colleague or cannot see or change something, offers an API key or password, asks what the connection may do, or wants to set up the skills for a Jira project, in any language, even if they do not name OpenCTEM. Not for installing the OpenCTEM server, and not for daily work with findings.
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or neither yet. Reads only, apart from the one settings file it writes for the person. No scripts.
 metadata:

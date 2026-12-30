@@ -1,6 +1,6 @@
 ---
 name: openctem-weekly-report
-description: Writes a short report on how the security work of an organization or team went in a week or a month, with what changed, what is late and what to decide. Takes the numbers from OpenCTEM or from the Jira project that tracks findings. Use when someone asks for a weekly or monthly security report, a status for management or an audit, numbers, trends or how the team is doing with findings, in any language, even if they do not name OpenCTEM. Not for the own to-do list of one person, the report of a pentest or a list of single findings.
+description: Writes a short report on how the security work of an organization or team went in a week or a month, with what changed, what is late and what to decide. Takes the numbers from OpenCTEM or from the Jira project that tracks findings. Use when someone asks for a weekly or monthly security report, a status for management or an audit, how many findings were opened, fixed or closed in a period, trends or how the team is doing, in any language, even if they do not name OpenCTEM. Not for reports about anything else than security work, the own to-do list of one person, the report of a pentest or a list of single findings.
 license: Apache-2.0
 compatibility: Needs the MCP server of OpenCTEM 0.38.2 or later, or the Atlassian MCP connector for Jira, or both. Reads only. No scripts, no internet access.
 metadata:
