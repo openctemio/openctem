@@ -93,9 +93,7 @@ func TestConfirmations_WaitingLimit(t *testing.T) {
 	a.refused()
 
 	// One answered, and one expired, no longer wait.
-	if err := a.svc.DecideConfirmation(t.Context(), shared.MustIDFromString(h.tenant), alice, shared.MustIDFromString(last.ID), false, mcpoauth.Actor{}); err != nil {
-		t.Fatal(err)
-	}
+	a.decide(last, false)
 	last = a.must(1)
 	a.refused()
 	h.exec(`UPDATE mcp_action_confirmations SET expires_at = now() - interval '1 second' WHERE id = $1`, last.ID)
@@ -103,19 +101,47 @@ func TestConfirmations_WaitingLimit(t *testing.T) {
 	a.refused()
 }
 
+func (a asker) decide(c *mcpoauth.PendingConfirmation, approve bool) {
+	a.h.t.Helper()
+	if err := a.svc.DecideConfirmation(a.h.t.Context(), shared.MustIDFromString(a.p.TenantID), shared.MustIDFromString(a.p.UserID), shared.MustIDFromString(c.ID), approve, mcpoauth.Actor{}); err != nil {
+		a.h.t.Fatal(err)
+	}
+}
+
+// Only what the person did not approve counts for the hour: one who presses yes
+// each time goes on working.
 func TestConfirmations_HourLimit(t *testing.T) {
 	h := newHarness(t)
-	a := h.asker(h.member(h.tenant, "owner"), h.tenant)
-	for range mcpoauthdom.MaxConfirmationsPerHour {
-		a.must(1)
-		h.exec(`UPDATE mcp_action_confirmations SET status = 'used' WHERE tenant_id = $1`, h.tenant)
-	}
-	within(t, a.refused(), time.Hour)
+	for name, unanswered := range map[string]func(asker, *mcpoauth.PendingConfirmation){
+		"denied": func(a asker, c *mcpoauth.PendingConfirmation) { a.decide(c, false) },
+		"expired": func(_ asker, c *mcpoauth.PendingConfirmation) {
+			h.exec(`UPDATE mcp_action_confirmations SET expires_at = now() - interval '1 second' WHERE id = $1`, c.ID)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := h.asker(h.member(h.tenant, "owner"), h.tenant)
+			for i := range mcpoauthdom.MaxConfirmationsPerHour + 5 {
+				c := a.must(1)
+				a.decide(c, true)
+				if i%2 == 0 {
+					h.exec(`UPDATE mcp_action_confirmations SET status = 'used' WHERE id = $1`, c.ID)
+				}
+			}
+			var first *mcpoauth.PendingConfirmation
+			for range mcpoauthdom.MaxConfirmationsPerHour {
+				c := a.must(1)
+				unanswered(a, c)
+				if first == nil {
+					first = c
+				}
+			}
+			within(t, a.refused(), time.Hour)
 
-	h.exec(`UPDATE mcp_action_confirmations SET created_at = created_at - interval '61 minutes'
-		WHERE id = (SELECT id FROM mcp_action_confirmations WHERE tenant_id = $1 ORDER BY created_at LIMIT 1)`, h.tenant)
-	a.must(1)
-	a.refused()
+			h.exec(`UPDATE mcp_action_confirmations SET created_at = created_at - interval '61 minutes' WHERE id = $1`, first.ID)
+			a.must(1)
+			a.refused()
+		})
+	}
 }
 
 func TestConfirmations_LimitHoldsWhenCallsCross(t *testing.T) {

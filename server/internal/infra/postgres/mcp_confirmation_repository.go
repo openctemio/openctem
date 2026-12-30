@@ -49,7 +49,9 @@ func (r *MCPOAuthRepository) CreateConfirmation(ctx context.Context, c *mcpoauth
 
 // confirmationAllowed checks the limits of c's application and person, over
 // every connection they have in the organization: connecting again does not
-// start a new count. Requests of one person take turns, so calls that cross
+// start a new count. The hour counts what the person did not approve (an
+// expired one stays pending); approved ones are changes, which have their own
+// limit. Requests of one person take turns, so calls that cross
 // cannot go over a limit together.
 func confirmationAllowed(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmation) error {
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('mcp-confirm:' || $1 || ':' || $2, 0))`,
@@ -57,20 +59,20 @@ func confirmationAllowed(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmati
 		return fmt.Errorf("count mcp confirmations: %w", err)
 	}
 	var (
-		waiting, asked   int
-		nextEnd, firstAt sql.NullTime
+		waiting, unapproved int
+		nextEnd, firstAt    sql.NullTime
 	)
 	err := tx.QueryRowContext(ctx, `
 		SELECT count(*) FILTER (WHERE a.status = 'pending' AND a.expires_at > $4),
 		       min(a.expires_at) FILTER (WHERE a.status = 'pending' AND a.expires_at > $4),
-		       count(*) FILTER (WHERE a.created_at > $5),
-		       min(a.created_at) FILTER (WHERE a.created_at > $5)
+		       count(*) FILTER (WHERE a.created_at > $5 AND a.status IN ('pending', 'denied')),
+		       min(a.created_at) FILTER (WHERE a.created_at > $5 AND a.status IN ('pending', 'denied'))
 		  FROM mcp_action_confirmations a
 		  JOIN mcp_oauth_grants g ON g.id = a.grant_id
 		 WHERE a.tenant_id = $1 AND a.user_id = $2 AND g.tenant_id = $1 AND g.user_id = $2
 		   AND g.client_ref = (SELECT client_ref FROM mcp_oauth_grants WHERE id = $3 AND tenant_id = $1)`,
 		c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.CreatedAt, c.CreatedAt.Add(-time.Hour)).
-		Scan(&waiting, &nextEnd, &asked, &firstAt)
+		Scan(&waiting, &nextEnd, &unapproved, &firstAt)
 	if err != nil {
 		return fmt.Errorf("count mcp confirmations: %w", err)
 	}
@@ -78,7 +80,7 @@ func confirmationAllowed(ctx context.Context, tx *sql.Tx, c *mcpoauth.Confirmati
 	if waiting >= mcpoauth.MaxWaitingConfirmations {
 		retry = nextEnd.Time
 	}
-	if asked >= mcpoauth.MaxConfirmationsPerHour {
+	if unapproved >= mcpoauth.MaxConfirmationsPerHour {
 		if at := firstAt.Time.Add(time.Hour); at.After(retry) {
 			retry = at
 		}

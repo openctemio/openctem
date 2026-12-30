@@ -100,7 +100,7 @@ func classifyMCPError(err error) mcpError {
 	case errors.As(err, &le):
 		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
 	case errors.As(err, &ce):
-		return mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application asked the user to confirm too many changes (at most %d waiting and %d an hour); "+
+		return mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application asked the user to confirm too many changes (at most %d waiting and %d unanswered or refused in an hour); "+
 			"nothing was changed. Ask the user to answer the ones that wait, or try again in %d minutes.",
 			mcpoauth.MaxWaitingConfirmations, mcpoauth.MaxConfirmationsPerHour, waitMinutes(ce.RetryAt))}
 	case errors.Is(err, aiagentwork.ErrDescribedTooOften):

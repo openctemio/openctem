@@ -15,6 +15,7 @@ const ConfirmationTTL = 5 * time.Minute
 // organization, over all its connections.
 const (
 	MaxWaitingConfirmations = 5
+	// Those the person did not approve: waiting, denied or expired.
 	MaxConfirmationsPerHour = 20
 )
 
