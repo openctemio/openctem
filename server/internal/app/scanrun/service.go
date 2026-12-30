@@ -185,6 +185,9 @@ func (s *Service) SetSharedUseObserver(o SharedUseObserver) { s.sharedUse = o }
 // may): an organization switch the step needs is off (scan.Service).
 type StepGate interface {
 	StepSkipReason(ctx context.Context, tenantID shared.ID, step *scanworkflow.Step) string
+	// StepSensorSkip is the skip of a step whose job no sensor of the
+	// organization (in zoneID when set) could ever take.
+	StepSensorSkip(ctx context.Context, tenantID shared.ID, zoneID *shared.ID, tool string, step *scanworkflow.Step) (scanapp.StepSkip, bool)
 }
 
 // SetStepGate sets the gate. Without one a step is never skipped by it.
