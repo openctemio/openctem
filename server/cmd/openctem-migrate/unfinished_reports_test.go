@@ -28,7 +28,7 @@ func TestUnfinishedReportsNotice(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO tenants (id, name, slug) VALUES (md5('t')::uuid, 'Secret name', 'reports-notice')`)
-	exec(`INSERT INTO sensors (id, tenant_id, name, api_key_hash, api_key_prefix) VALUES (md5('s')::uuid, md5('t')::uuid, 'secret-sensor', 'h', 'p')`)
+	exec(`INSERT INTO sensors (id, tenant_id, name, status, api_key_hash, api_key_prefix) VALUES (md5('s')::uuid, md5('t')::uuid, 'secret-sensor', 'active', 'h', 'p')`)
 	// A report of one segment and its commit, with the state of their jobs.
 	report := func(state, segment, commit string, days int) {
 		t.Helper()
