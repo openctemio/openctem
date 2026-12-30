@@ -274,7 +274,7 @@ func TestOIDCCallback_JIT_VerifiedDomainAdmittedAsViewer(t *testing.T) {
 
 func TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated(t *testing.T) {
 	_, users, members, err := runOktaCallback(t, "new@other.com", map[string]bool{"corp.com": true}, true)
-	if !errors.Is(err, ErrSSONotAMember) {
+	if !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("unverified domain must be refused, got %v", err)
 	}
 	if len(users.byEmail) != 0 || len(members.created) != 0 {
@@ -284,7 +284,7 @@ func TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated(t *testing.T) {
 
 func TestOIDCCallback_JIT_AutoProvisionOffRefused(t *testing.T) {
 	_, users, _, err := runOktaCallback(t, "new@corp.com", map[string]bool{"corp.com": true}, false)
-	if !errors.Is(err, ErrSSONotAMember) {
+	if !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("auto-provision off must refuse a new person, got %v", err)
 	}
 	if len(users.byEmail) != 0 {
