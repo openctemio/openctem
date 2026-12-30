@@ -161,6 +161,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	middleware.WholeOrBroken(ctx)
 	started := false
 	var csvw *csv.Writer
 	enc := json.NewEncoder(w)
@@ -207,9 +208,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if fl, ok := w.(http.Flusher); ok {
-			fl.Flush()
-		}
+		_ = http.NewResponseController(w).Flush()
 		return nil
 	}
 
@@ -229,6 +228,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.logger.Warn("audit log export ended early", "rows", rows, "error", err)
+		middleware.AbortResponse(ctx)
 	}
 
 	// Recorded after the stream, so the export does not list its own event;

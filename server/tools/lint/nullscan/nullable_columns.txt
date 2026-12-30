@@ -1380,9 +1380,12 @@ ingest_reports.command_id
 ingest_reports.command_lease_epoch
 ingest_reports.committed_at
 ingest_reports.content_sha256
+ingest_reports.fail_reason
+ingest_reports.failed_at
 ingest_reports.integrity
 ingest_reports.late_command_id
 ingest_reports.late_lease_epoch
+ingest_reports.redrive_at
 ingest_reports.scan_zone_id
 ingest_reports.segment_count
 instance_enrollment_tokens.created_by
@@ -2300,6 +2303,11 @@ tenant_invitations.last_sent_at
 tenant_invitations.revoked_at
 tenant_invitations.role_ids
 tenant_limits.expires_at
+tenant_limits.previous_reason
+tenant_limits.previous_set_at
+tenant_limits.previous_set_by
+tenant_limits.previous_state
+tenant_limits.previous_value
 tenant_limits.set_by
 tenant_members.expires_at
 tenant_members.expiry_reason

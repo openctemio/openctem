@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -51,6 +52,83 @@ type AdminOrganizationHandler struct {
 	appBaseURL string
 	// roster tells the other platform administrators of an owner email change.
 	roster adminRosterNotifier
+	// approvals is the second platform owner's approval of an owner recovery
+	// soon after the platform blocked an owner. Nil refuses that recovery.
+	approvals ownerRecoveryGate
+}
+
+// ownerRecoveryGate is the four-eyes gate, with who may approve what.
+type ownerRecoveryGate interface {
+	approvalGate
+	// Approvable reports whether somebody else can approve action on target.
+	Approvable(ctx context.Context, actor *admin.AdminUser, action admin.ApprovalAction, target string) (bool, error)
+}
+
+// WithApprovals wires the second platform owner's approval.
+func (h *AdminOrganizationHandler) WithApprovals(g ownerRecoveryGate) *AdminOrganizationHandler {
+	h.approvals = g
+	return h
+}
+
+// approveOwnerRecovery asks for a second platform owner's approval when the
+// platform blocked an owner of the organization recently. Without somebody else
+// who was a platform owner before the block it is refused until the time has
+// passed. It writes
+// the refusal and returns ok=false when the recovery must not run; a nil grant
+// means none was needed.
+func (h *AdminOrganizationHandler) approveOwnerRecovery(w http.ResponseWriter, r *http.Request, orgID shared.ID, email, reason string) (*adminapproval.Grant, bool) {
+	blockedAt, err := h.provisioning.OwnerRecoveryApprovalFor(r.Context(), orgID)
+	if err != nil {
+		h.writeCreateOwnerError(w, err, true)
+		return nil, false
+	}
+	if blockedAt == nil {
+		return nil, true
+	}
+	actor := middleware.GetAdminUser(r.Context())
+	if h.approvals == nil {
+		writeOwnerBlockedRecently(w, *blockedAt)
+		return nil, false
+	}
+	target := admin.OwnerRecoveryTarget(orgID, email, *blockedAt)
+	if !admin.ApprovalOwnerRecovery.ValidTarget(target) {
+		apierror.BadRequest("Give a valid, shorter email address.").WriteJSON(w)
+		return nil, false
+	}
+	approvable, err := h.approvals.Approvable(r.Context(), actor, admin.ApprovalOwnerRecovery, target)
+	if err != nil {
+		h.logger.Error("owner recovery approval", "error", sanitizeLogField(err.Error()))
+		apierror.ServiceUnavailable("The approval check could not run, so the change was not made. Try again.").WriteJSON(w)
+		return nil, false
+	}
+	if !approvable {
+		writeOwnerBlockedRecently(w, *blockedAt)
+		return nil, false
+	}
+	grant, ok := requireSecondApprovalWithReason(w, r, h.approvals, actor, admin.ApprovalOwnerRecovery, target, reason, h.logger)
+	if !ok {
+		return nil, false
+	}
+	if grant == nil || grant.ApprovalID == nil {
+		// The other platform owner went away in between: nobody approved.
+		writeOwnerBlockedRecently(w, *blockedAt)
+		return nil, false
+	}
+	return grant, true
+}
+
+// OwnerBlockedRecentlyDetails are the details of an OWNER_BLOCKED_RECENTLY
+// refusal.
+type OwnerBlockedRecentlyDetails struct {
+	// Until is when an owner recovery no longer needs an approval.
+	Until time.Time `json:"until"`
+}
+
+func writeOwnerBlockedRecently(w http.ResponseWriter, blockedAt time.Time) {
+	until := blockedAt.Add(tenant.OwnerRecoveryAfterBlock).UTC()
+	apierror.New(http.StatusConflict, "OWNER_BLOCKED_RECENTLY", fmt.Sprintf(
+		"An owner of this organization was blocked here, so a new owner can be created from %s UTC. To restore the organization sooner, unblock the owner.",
+		until.Format("2 January 2006, 15:04"))).WithDetails(OwnerBlockedRecentlyDetails{Until: until}).WriteJSON(w)
 }
 
 // WithEmailDelivery says whether the installation can send email.
@@ -624,7 +702,7 @@ func (h *AdminOrganizationHandler) ListUsers(w http.ResponseWriter, r *http.Requ
 
 // CreateUser handles POST /api/v1/admin/tenants/{tenantId}/users.
 // @Summary Create the first owner of an organization (platform admin)
-// @Description Bootstrap only: creates the owner of an organization that has no owner, and nothing else (409 when it has one, active or suspended: its owner and administrators add users themselves). The one-time set-password link is emailed when the organization can send email and is then never returned; only when email cannot be sent is setup_token returned, once. Written to the organization's audit log. With "recovery": true (super admin only, 403 otherwise) it creates a new owner of an organization whose owners are all suspended (409 while any owner is active); the link is then emailed only and never returned (400 when the organization cannot send email), and the action is audited as organization.owner_recovery in the admin audit log and at critical severity in the organization's audit log. For an organization waiting for its first owner (created with an ownership invitation, nobody in it yet), an email that already has an account replaces the pending invitation with one to that account (202 with owner_invitation); for any other organization an existing account is refused (409).
+// @Description Bootstrap only: creates the owner of an organization that has no owner, and nothing else (409 when it has one, active or suspended: its owner and administrators add users themselves). The one-time set-password link is emailed when the organization can send email and is then never returned; only when email cannot be sent is setup_token returned, once. Written to the organization's audit log. With "recovery": true (super admin only, 403 otherwise) it creates a new owner of an organization whose owners are all suspended (409 while any owner is active; for 7 days after the platform blocked an owner who had used the account, somebody else who was a platform owner before the block must approve first: 428 SECOND_APPROVAL_REQUIRED, action organization.recover_owner, or 409 OWNER_BLOCKED_RECENTLY with details.until when there is nobody); the link is then emailed only and never returned (400 when the organization cannot send email), and the action is audited as organization.owner_recovery in the admin audit log and at critical severity in the organization's audit log. For an organization waiting for its first owner (created with an ownership invitation, nobody in it yet), an email that already has an account replaces the pending invitation with one to that account (202 with owner_invitation); for any other organization an existing account is refused (409).
 // @Tags Admin Organizations
 // @Accept json
 // @Produce json
@@ -672,7 +750,20 @@ func (h *AdminOrganizationHandler) CreateUser(w http.ResponseWriter, r *http.Req
 		if !confirmAdminStepUp(w, r, h.stepUp, req.TOTPCode, stepUpPurposeOwnerRecovery, h.logger) {
 			return
 		}
+		grant, ok := h.approveOwnerRecovery(w, r, id, req.Email, req.Reason)
+		if !ok {
+			return
+		}
 		create = h.provisioning.RecoverOwner
+		if grant != nil {
+			create = func(ctx context.Context, tenantID, email, name string, actx audit.AuditContext) (*tenantapp.ProvisionedUser, error) {
+				res, err := h.provisioning.RecoverOwnerApproved(ctx, tenantID, email, name, *grant.ApprovalID, actx)
+				if err != nil {
+					releaseSecondApproval(r, h.approvals, middleware.GetAdminUser(ctx), grant)
+				}
+				return res, err
+			}
+		}
 	}
 	result, err := create(r.Context(), id.String(), req.Email, req.Name, adminAuditContext(r, id.String()))
 	if err != nil && !req.Recovery && errors.Is(err, tenantapp.ErrAccountExists) {
@@ -684,28 +775,27 @@ func (h *AdminOrganizationHandler) CreateUser(w http.ResponseWriter, r *http.Req
 		}
 	}
 	if err != nil {
-		switch {
-		case errors.Is(err, tenant.ErrOrganizationHasOwner) && req.Recovery:
-			apierror.Conflict("This organization has an active owner. Owner recovery is only for an organization whose owners are all suspended.").WriteJSON(w)
-		case errors.Is(err, tenant.ErrOrganizationHasOwner):
-			apierror.Conflict("This organization already has an owner (active or suspended). Its owner and administrators invite or create users themselves; if every owner is suspended, a super admin can use owner recovery.").WriteJSON(w)
-		case errors.Is(err, tenantapp.ErrAccountExists):
-			apierror.Conflict("An account with this email already exists. The first owner of this organization must be a new account; only an organization created waiting for its owner can invite an existing account.").WriteJSON(w)
-		case errors.Is(err, shared.ErrNotFound):
-			apierror.NotFound("organization").WriteJSON(w)
-		case shared.IsValidation(err):
-			msg := err.Error()
-			if idx := strings.Index(msg, ": "); idx != -1 {
-				msg = msg[idx+2:]
-			}
-			apierror.BadRequest(msg).WriteJSON(w)
-		default:
-			h.logger.Error("create organization user", "error", sanitizeLogField(err.Error()))
-			apierror.InternalError(err).WriteJSON(w)
-		}
+		h.writeCreateOwnerError(w, err, req.Recovery)
 		return
 	}
 	h.writeOwnerProvisioned(w, http.StatusCreated, result)
+}
+
+// writeCreateOwnerError writes the refusal of a first owner or an owner recovery.
+func (h *AdminOrganizationHandler) writeCreateOwnerError(w http.ResponseWriter, err error, recovery bool) {
+	switch {
+	case errors.Is(err, tenant.ErrOwnerBlockedRecently):
+		// The block or the approval changed since it was asked for.
+		apierror.New(http.StatusConflict, "OWNER_BLOCKED_RECENTLY", "An owner of this organization was blocked here in the last 7 days, and this new owner has not been approved. Try again to ask for the approval.").WriteJSON(w)
+	case errors.Is(err, tenant.ErrOrganizationHasOwner) && recovery:
+		apierror.Conflict("This organization has an active owner. Owner recovery is only for an organization whose owners are all suspended.").WriteJSON(w)
+	case errors.Is(err, tenant.ErrOrganizationHasOwner):
+		apierror.Conflict("This organization already has an owner (active or suspended). Its owner and administrators invite or create users themselves; if every owner is suspended, a super admin can use owner recovery.").WriteJSON(w)
+	case errors.Is(err, tenantapp.ErrAccountExists):
+		apierror.Conflict("An account with this email already exists. The first owner of this organization must be a new account; only an organization created waiting for its owner can invite an existing account.").WriteJSON(w)
+	default:
+		apierror.WriteServiceError(w, h.logger, err, "organization")
+	}
 }
 
 // AdminOwnerSetupLinkRequest asks for a new hand-over link for the owner
@@ -719,7 +809,7 @@ type AdminOwnerSetupLinkRequest struct {
 
 // IssueOwnerSetupLink handles POST /api/v1/admin/platform-users/{user_id}/setup-link.
 // @Summary Hand over a new set-password link for an organization's new owner (platform admin)
-// @Description For an installation that cannot send email: replaces the one-time set-password link of an organization's owner account that the console created and that has never been used, and returns it once (setup_token, 24 hours, single use; the earlier link stops working). Hand it to the person over a channel you trust. 409 EMAIL_AVAILABLE when email works (the link is then only ever emailed); 409 when the account is in use or belongs to another organization too; 404 when the account is not an owner in organization_id. ops_admin+ (platform.tenants.owner_bootstrap), fresh step-up, reason required (10 to 500 characters), support rate limit. The admin audit log records who issued it, for which account and organization, never the link; the organization's audit log records it too. Never cached.
+// @Description For an installation that cannot send email: replaces the one-time set-password link of an organization's owner account that the console created and that has never been used, and returns it once (setup_token, 24 hours, single use; the earlier link stops working). Hand it to the person over a channel you trust. 409 EMAIL_AVAILABLE when email works (the link is then only ever emailed); 409 when the account is in use or belongs to another organization too; 409 ORGANIZATION_IN_USE when anybody else has used the organization; 404 when the account is not an owner in organization_id. ops_admin+ (platform.tenants.owner_bootstrap), fresh step-up, reason required (10 to 500 characters), support rate limit. The admin audit log records who issued it, for which account and organization, never the link; the organization's audit log records it too. Never cached.
 // @Tags Admin Organizations
 // @Accept json
 // @Produce json
@@ -764,6 +854,8 @@ func (h *AdminOrganizationHandler) IssueOwnerSetupLink(w http.ResponseWriter, r 
 		switch {
 		case errors.Is(err, tenantapp.ErrSetupLinkEmailAvailable):
 			writeSetupLinkEmailAvailable(w)
+		case errors.Is(err, tenantapp.ErrOrganizationInUse):
+			writeOrganizationInUse(w)
 		case errors.Is(err, tenantapp.ErrNotPendingSetup):
 			apierror.Conflict("This account is not a new owner waiting to set a password: it is in use, or it belongs to another organization too. The person uses forgot-password.").WriteJSON(w)
 		case errors.Is(err, shared.ErrNotFound):
@@ -779,6 +871,10 @@ func (h *AdminOrganizationHandler) IssueOwnerSetupLink(w http.ResponseWriter, r 
 	h.writeOwnerProvisioned(w, http.StatusOK, result)
 }
 
+func writeOrganizationInUse(w http.ResponseWriter) {
+	apierror.New(http.StatusConflict, "ORGANIZATION_IN_USE", "Other people have already used this organization, so this owner cannot get a new email or link here. Block this account and use owner recovery instead.").WriteJSON(w)
+}
+
 // AdminOwnerEmailChangeRequest replaces the e-mail address of the pending
 // owner account of OrganizationID.
 type AdminOwnerEmailChangeRequest struct {
@@ -792,7 +888,7 @@ type AdminOwnerEmailChangeRequest struct {
 
 // ChangePendingOwnerEmail handles POST /api/v1/admin/platform-users/{user_id}/owner-email.
 // @Summary Change the e-mail of an organization's owner who has not set a password yet (platform admin)
-// @Description For an organization created with a wrong owner address: replaces the e-mail of the owner account that the console created and that has never been used (no password, never signed in), then issues a new one-time set-password link for the new address, emailed when the organization can send email and else returned once (setup_token, 24 hours, single use). Every earlier set-password link and verification link of the account stops working, and so does every unaccepted invitation to the old address in this organization. No other member is touched. 404 when the account is not an owner in organization_id; 409 when the account is in use (has a password or signed in) or belongs to another organization too, or when the new address already has an account; 400 when the new address is invalid, unchanged or not allowed by the organization. ops_admin+ (platform.tenants.owner_bootstrap), fresh step-up, reason required (10 to 500 characters), support rate limit. The admin audit log records who changed it, for which account and organization; both addresses are masked and the link is never recorded. The organization's audit log records it too, and the other platform administrators are told by email. Never cached.
+// @Description For an organization created with a wrong owner address: replaces the e-mail of the owner account that the console created and that has never been used (no password, never signed in), then issues a new one-time set-password link for the new address, emailed when the organization can send email and else returned once (setup_token, 24 hours, single use). Every earlier set-password link and verification link of the account stops working, and so does every unaccepted invitation to the old address in this organization. No other member is touched. 404 when the account is not an owner in organization_id; 409 when the account is in use (has a password or signed in) or belongs to another organization too, or when the new address already has an account; 409 ORGANIZATION_IN_USE when anybody else has used the organization; 400 when the new address is invalid, unchanged or not allowed by the organization. ops_admin+ (platform.tenants.owner_bootstrap), fresh step-up, reason required (10 to 500 characters), support rate limit. The admin audit log records who changed it, for which account and organization; both addresses are masked and the link is never recorded. The organization's audit log records it too, and the other platform administrators are told by email. Never cached.
 // @Tags Admin Organizations
 // @Accept json
 // @Produce json
@@ -837,6 +933,8 @@ func (h *AdminOrganizationHandler) ChangePendingOwnerEmail(w http.ResponseWriter
 	result, oldEmail, err := h.provisioning.ChangePendingOwnerEmail(r.Context(), orgID, userID, req.NewEmail, adminAuditContext(r, orgID.String()))
 	if err != nil {
 		switch {
+		case errors.Is(err, tenantapp.ErrOrganizationInUse):
+			writeOrganizationInUse(w)
 		case errors.Is(err, tenantapp.ErrNotPendingSetup):
 			apierror.Conflict("This owner has already set a password or signed in, or belongs to another organization too. Only an owner who has not set a password yet can get a new email here.").WriteJSON(w)
 		case errors.Is(err, tenantapp.ErrAccountExists):

@@ -28,6 +28,7 @@ attacker profiles to a cycle and needs to list and unlink them.
 | `internal/infra/postgres/scoping_summary_repository.go` | The single aggregate query and the written definitions |
 | `internal/infra/http/handler/scoping_handler.go` | `GET /api/v1/scoping/summary` |
 | `internal/infra/http/handler/ctem_cycle_handler.go` | `ListProfiles`, `UnlinkProfile` |
+| `internal/infra/postgres/ctem_cycle_repository.go` | Their SQL; the link table has no `tenant_id`, so each statement joins the cycle on the tenant |
 | `internal/infra/http/handler/scoping_db_test.go` | Fixtures with known answers, cross-tenant checks |
 
 ## `GET /api/v1/scoping/summary`

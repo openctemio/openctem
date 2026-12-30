@@ -151,6 +151,16 @@ const RULES: Rule[] = [
     vars: (m) => ({ was: m[1] }),
   },
   {
+    re: /^Version-based match below 80% confidence and not known exploited: capped at P2 until a scan or validation confirms it$/,
+    key: 'versionMatchCap',
+    en: 'Matched by version only, not confirmed yet: held at P2 until a scan confirms it',
+  },
+  {
+    re: /^Version-based match on a host the provider's shared front end serves: attributed to the provider, shown as context$/,
+    key: 'sharedHosting',
+    en: "Matched by version on the hosting provider's shared server: the provider's to fix",
+  },
+  {
     re: /^the asset was reached from the internet$/,
     key: 'reachedFromInternet',
     en: 'The asset was reached from the internet',

@@ -11,6 +11,11 @@
 import { useState, useMemo, useEffect, useCallback, type ReactNode } from 'react'
 import { post } from '@/lib/api/client'
 import { fetchAllPages } from '@/lib/api/fetch-all-pages'
+import {
+  exportFailedText,
+  exportFileName,
+  exportLimitedText,
+} from '@/features/shared/lib/export-result'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import {
@@ -47,6 +52,10 @@ import {
 } from '@/features/assets'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import Link from '@/components/link'
+import { IMPORT_ACTION } from '@/features/dashboards/metrics'
+import { openFormHref } from '@/lib/open-form'
+import { safeInternalHref } from '@/lib/safe-href'
 import { Badge } from '@/components/ui/badge'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -62,6 +71,7 @@ import {
   Layers,
   MoreHorizontal,
   RefreshCw,
+  FileUp,
 } from 'lucide-react'
 import type { Asset } from '@/features/assets'
 import type { CredentialLeakRow } from '@/features/credentials/lib'
@@ -109,7 +119,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { Permission, usePermissions } from '@/lib/permissions'
-import { formatDate as localeFormatDate, formatNumber } from '@/lib/app-locale'
+import { formatDate as localeFormatDate } from '@/lib/app-locale'
 import { ListSettle } from '@/features/shared/components/settle-group'
 
 const PAGE_SIZES = [...DEFAULT_PAGE_SIZES]
@@ -255,6 +265,9 @@ export default function CredentialsPage() {
 
   const [selectedCredential, setSelectedCredential] = useState<CredentialLeakRow | null>(null)
   const { can } = usePermissions()
+  // Leaks arrive through import: the empty list offers it to who may import
+  // (the gate of the Create menu's Import results).
+  const canImport = IMPORT_ACTION.needs.every((p) => can(p))
   const canResolve = can(Permission.CredentialsWrite)
 
   const { setFilter, setSearch } = list
@@ -488,18 +501,15 @@ export default function CredentialsPage() {
     if (isExporting) return
     setIsExporting(true)
     try {
+      let limited = false
       const items = await fetchAllPages<ApiCredential>(
         (page, per_page) => buildCredentialsEndpoint({ ...listFilters, page, per_page }),
         {
           rowsKey: 'items',
-          onTruncated: (loaded) =>
-            toast.warning(
-              t(
-                'credentials.export.truncated',
-                'Export limited to the first {count} leaks. Refine the filters to export the rest.',
-                { count: formatNumber(loaded) }
-              )
-            ),
+          onTruncated: (loaded) => {
+            limited = true
+            toast.warning(exportLimitedText(t, loaded))
+          },
         }
       )
       exportToCsv(
@@ -530,10 +540,17 @@ export default function CredentialsPage() {
             accessor: (c) => c.metadata.severity,
           },
         ],
-        'credential-leaks'
+        exportFileName('credential-leaks', items.length, limited),
+        t
       )
-    } catch {
-      toast.error(t('credentials.export.failed', 'Could not export the credential leaks.'))
+    } catch (e) {
+      toast.error(
+        exportFailedText(
+          t,
+          e,
+          t('credentials.export.failed', 'Could not export the credential leaks.')
+        )
+      )
     } finally {
       setIsExporting(false)
     }
@@ -824,6 +841,18 @@ export default function CredentialsPage() {
             'credentials.empty.none',
             'Leaked credentials appear here once imported or discovered.'
           )}
+          action={
+            canImport ? (
+              <Button asChild size="sm">
+                <Link
+                  href={safeInternalHref(openFormHref(IMPORT_ACTION.path, 'import')) ?? '/findings'}
+                >
+                  <FileUp aria-hidden />
+                  {t(IMPORT_ACTION.labelKey, IMPORT_ACTION.fallback)}
+                </Link>
+              </Button>
+            ) : undefined
+          }
         />
       ),
       noMatch: {

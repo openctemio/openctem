@@ -36,12 +36,13 @@ You need two things: the connection to your OpenCTEM, and this folder. OpenCTEM 
 ### Claude Code
 
 ```sh
-claude mcp add --transport http --scope user openctem https://openctem.example.com/api/v1/mcp
+claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
 claude mcp login openctem
 claude plugin marketplace add ./
 claude plugin install openctem@openctem
 ```
 
+- The first command works in bash, zsh and PowerShell 7.3 or later. `mcp:read mcp:work` asks to read, and to comment, report fixes and file requests. The sign-in page shows it, and you allow it or not. For reading only, name `mcp:read` alone.
 - Update: replace this folder with the new one, then `claude plugin update openctem@openctem`.
 - Remove the skills: `claude plugin uninstall openctem@openctem` and `claude plugin marketplace remove openctem`.
 - Remove the connection: `claude mcp logout openctem` and `claude mcp remove --scope user openctem`.
@@ -62,7 +63,7 @@ codex plugin marketplace add ./
 codex plugin add openctem@openctem
 ```
 
-- `codex mcp add` opens the sign-in page. To sign in again later, run `codex mcp login openctem`.
+- `codex mcp add` opens the sign-in page, for reading only. To let it comment and report fixes too, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:work`.
 - Update: replace this folder with the new one, then run the last command again.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
 - Remove the connection: `codex mcp remove openctem`.

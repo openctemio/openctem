@@ -2,6 +2,7 @@ import { test, type Page } from '@playwright/test'
 import { submitSignIn } from './auth'
 import { findTextClasses, type TextClassBreaks } from './text-classes'
 import { findTextSizes, type TextSizeBreaks } from './text-size'
+import { findHeaderGaps, type HeaderGapBreaks } from './header-gap'
 
 /**
  * MVP acceptance v2: the viewport matrix
@@ -289,10 +290,12 @@ import { findTextSizes, type TextSizeBreaks } from './text-size'
  * edgeDisagree and noticeOffColumn are reported only for now
  * (MATRIX_REPORT_ONLY), and so are the kinds of
  * helpers/text-classes.ts (actionOverlap, tinyText, rawI18n, blankName,
- * brokenTokens, ungroupedNumber).
+ * brokenTokens, ungroupedNumber). headerGap (helpers/header-gap.ts: two
+ * neighbouring table header targets overlapping or less than 2 px apart)
+ * fails the run like the kinds above.
  */
 
-type TextBreaks = TextClassBreaks & TextSizeBreaks
+type TextBreaks = TextClassBreaks & TextSizeBreaks & HeaderGapBreaks
 
 export type MatrixBreaks = TextBreaks & {
   pastPanel: string[]
@@ -378,6 +381,7 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'controlDeadRoom',
   'frameEdges',
   'pageDeadRoom',
+  'headerGap',
 ]
 
 /**
@@ -3917,5 +3921,6 @@ export async function findMatrixBreaks(
     ...found,
     ...(await findTextClasses(page, { scope })),
     ...(await findTextSizes(page, { scope })),
+    ...(await findHeaderGaps(page, { scope })),
   }
 }

@@ -54,10 +54,9 @@ type KEVData struct {
 }
 
 // assetLookup is the minimal slice of asset.Repository the enricher needs. The
-// concrete asset repository satisfies it.
-type assetLookup interface {
-	GetByID(ctx context.Context, tenantID, id shared.ID) (*asset.Asset, error)
-}
+// concrete asset repository satisfies it, and its asset.BatchReader too, so a
+// page of events loads its assets in one query.
+type assetLookup = asset.SingleReader
 
 // businessContextLookup resolves per-asset business-unit / business-service
 // criticality so an asset's EFFECTIVE criticality can be raised. Satisfied by
@@ -121,7 +120,7 @@ func (e *ExposureEnricher) SetThreatIntel(epss epssLookup, kev kevLookup) {
 var cveIDKeys = []string{"cve_id", "cve"}
 
 // EnrichBatch computes Enrichment for a batch of exposure events, keyed by event
-// id. It is batch-first — one asset load per distinct asset, one reachability
+// id. It is batch-first — one asset query for the batch, one reachability
 // lookup, one business-context lookup, one EPSS + one KEV lookup for the whole
 // batch — so it adds no per-event N+1. Best-effort: any dependency error is
 // logged and that signal is simply omitted; a nil enricher yields an empty map.
@@ -147,16 +146,15 @@ func (e *ExposureEnricher) EnrichBatch(ctx context.Context, tenantID shared.ID, 
 		}
 	}
 
-	// Load assets (one GetByID per distinct asset; a missing asset is skipped).
-	assets := make(map[shared.ID]*asset.Asset, len(assetIDs))
+	// Load assets in one tenant-scoped batch; a missing asset gives no asset
+	// signal, a read error drops the asset signals of the page.
+	var assets map[shared.ID]*asset.Asset
 	if e.assetRepo != nil {
-		for _, aid := range assetIDs {
-			a, err := e.assetRepo.GetByID(ctx, tenantID, aid)
-			if err != nil {
-				continue // asset gone / cross-tenant → simply no asset signal
-			}
-			assets[aid] = a
+		found, err := asset.LoadByIDs(ctx, e.assetRepo, tenantID, assetIDs)
+		if err != nil {
+			e.logger.Warn("exposure enrichment: assets could not be read", "error", logger.SanitizeError(err))
 		}
+		assets = found
 	}
 
 	// Batch business-context + reachability (each one tenant-scoped query).

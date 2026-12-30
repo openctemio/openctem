@@ -278,6 +278,9 @@ func (r *AssetGroupRepository) scanAssetGroup(row interface{ Scan(...any) error 
 // unknown name gives: a label without a link. The condition is empty for an
 // unrestricted writer; its arguments are numbered from first.
 func unitLinkCond(g *assetgroup.AssetGroup, first int) (string, []any) {
+	if g.UnitLinkKept() {
+		return " AND " + sqlFalse, nil
+	}
 	scope := g.UnitLinkScope()
 	if !scope.Restricted() {
 		return "", nil
@@ -302,6 +305,27 @@ func (r *AssetGroupRepository) UnitVisible(ctx context.Context, tenantID, groupI
 		return false, fmt.Errorf("asset group unit visible: %w", err)
 	}
 	return ok, nil
+}
+
+// UnitLinks implements assetgroup.Repository.
+func (r *AssetGroupRepository) UnitLinks(ctx context.Context, tenantID, groupID shared.ID, label string, scope *shared.DataScope) (current, named *shared.ID, err error) {
+	visible, args := "", []any{tenantID.String(), groupID.String(), label}
+	if scope.Restricted() {
+		cond, condArgs := filterspec.BusinessUnitVisibleSQL("bu.id", scope, len(args)+1)
+		visible, args = " AND "+cond, append(args, condArgs...)
+	}
+	var cur, next sql.NullString
+	//nolint:gosec // G202: fixed SQL and the shared visibility predicate, values are bound
+	err = r.db.QueryRowContext(ctx, `SELECT
+		(SELECT bu.id FROM asset_groups g JOIN business_units bu ON bu.id = g.business_unit_id AND bu.tenant_id = $1
+		 WHERE g.tenant_id = $1 AND g.id = $2`+visible+`),
+		(SELECT bu.id FROM business_units bu
+		 WHERE bu.tenant_id = $1 AND $3::text <> '' AND lower(bu.name) = lower($3::text)`+visible+` LIMIT 1)`,
+		args...).Scan(&cur, &next)
+	if err != nil {
+		return nil, nil, fmt.Errorf("asset group unit links: %w", err)
+	}
+	return parseNullID(cur), parseNullID(next), nil
 }
 
 // Create creates a new asset group.
@@ -389,7 +413,9 @@ func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g
 	// A writer limited to some assets who leaves the label as it is keeps the
 	// link, also one to a unit they do not see.
 	keepLink := sqlFalse
-	if linkable != "" {
+	if g.UnitLinkKept() {
+		keepLink = sqlTrue
+	} else if linkable != "" {
 		keepLink = "lower(COALESCE(business_unit, '')) = lower(COALESCE($7::text, ''))"
 	}
 	query := `

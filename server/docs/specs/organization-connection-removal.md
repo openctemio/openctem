@@ -36,7 +36,8 @@ required, and when the numbers are known before any connection is removed.
   member's temporary exception does not count: it ends.
 - **R8.** Only numbers leave the function, never names. Another organization's connection
   is not found.
-- **R9.** Counting takes one query and stays under two seconds for 10,000 members.
+- **R9.** Counting takes one query, which reads the members once and not one by one, and stays under two seconds for 10,000 members.
+  The numbers are exact: an owner decides with them.
 
 ## Acceptance scenarios
 
@@ -102,5 +103,5 @@ None.
 | R1, R3, R4, R5 | `internal/infra/postgres`: `TestLastConnection_CannotBeRemovedWhileRequired` |
 | R2 | `internal/infra/postgres`: `TestLastConnection_TwoAtOnce` |
 | R1 | `internal/infra/http/handler`: `TestLastConnection_AnswersConflict` |
-| R6, R7, R8 | `internal/infra/postgres`: `TestConnectionUsage_OwnOrganizationOnly`, `TestConnectionUsage_WhenRequired` |
+| R6, R7, R8 | `internal/infra/postgres`: `TestConnectionUsage_OwnOrganizationOnly`, `TestConnectionUsage_WhenRequired`, `TestConnectionUsage_EveryMix` (every mix of ways to sign in against the rules written out) |
 | R9 | `internal/infra/postgres`: `TestConnectionUsage_TenThousandMembers` |

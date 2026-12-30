@@ -34,6 +34,8 @@ type v2Rig struct {
 	reports *postgres.IngestReportRepository
 	jobs    *postgres.IngestJobRepository
 	proc    *ingest.V2JobProcessor
+	// newProc is the job processor of a server that just started.
+	newProc func() *ingest.V2JobProcessor
 }
 
 type v2Tenant struct {
@@ -88,7 +90,10 @@ func newV2RigRepos(t *testing.T, guard ingest.BlindingGuard, repos *v2RigRepos, 
 		configure(svc, db)
 	}
 	r := &v2Rig{t: t, svc: svc, db: sqldb, reports: postgres.NewIngestReportRepository(db), jobs: postgres.NewIngestJobRepository(db)}
-	r.proc = ingest.NewV2JobProcessor(svc, r.reports, r.jobs, protov2.DefaultLimits(), guard, log)
+	r.newProc = func() *ingest.V2JobProcessor {
+		return ingest.NewV2JobProcessor(svc, r.reports, r.jobs, protov2.DefaultLimits(), guard, log)
+	}
+	r.proc = r.newProc()
 	return r
 }
 

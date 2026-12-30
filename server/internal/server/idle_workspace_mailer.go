@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/lifecycle"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	lifecycledom "github.com/openctemio/openctem/server/pkg/domain/lifecycle"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -64,12 +65,12 @@ func (m idleWorkspaceMailer) NotifyIdle(_ context.Context, n lifecycle.Notice) e
 		return nil
 	}
 	to := append([]string(nil), n.Recipients...)
-	go func() {
+	safego.Go(m.log, "mail_idle_workspace", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", to, subject, body); err != nil {
 			m.log.Warn("idle workspace email failed", "stage", string(n.Stage), "error", err)
 		}
-	}()
+	})
 	return nil
 }

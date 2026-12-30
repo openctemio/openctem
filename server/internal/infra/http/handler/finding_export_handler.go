@@ -227,7 +227,9 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Description  INVALID_FILTER. Each row has the export allowlist only: no evidence, snippets, stack traces, fix
 // @Description  code, metadata or secret details. Needs findings:export (403 names it). One export per user at a
 // @Description  time across replicas (429 otherwise). Audit-logged without filter values. CSV formula cells are
-// @Description  neutralized.
+// @Description  neutralized. An export that cannot be finished breaks the connection instead of ending the
+// @Description  body: the client gets a transfer error (curl exits with an error), and neither trailer. Use a file
+// @Description  only when the transfer ended without an error; X-Export-Rows then holds its number of rows.
 // @Tags         Findings
 // @Produce      text/csv
 // @Produce      application/x-ndjson
@@ -435,6 +437,7 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 	started := false
 	var csvw *csv.Writer
 	enc := json.NewEncoder(w)
+	middleware.WholeOrBroken(ctx)
 	start := func() {
 		started = true
 		hdr := w.Header()
@@ -492,9 +495,7 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 				return err
 			}
 		}
-		if fl, ok := w.(http.Flusher); ok {
-			fl.Flush()
-		}
+		_ = http.NewResponseController(w).Flush()
 		return nil
 	}
 
@@ -521,11 +522,13 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 	if csvw != nil {
 		csvw.Flush()
 	}
-	w.Header().Set("X-Export-Rows", strconv.Itoa(res.Rows))
-	w.Header().Set("X-Export-Truncated", strconv.FormatBool(res.Truncated))
 	if err != nil {
 		h.logger.Warn("findings export ended early", "rows", res.Rows, "error", err)
+		middleware.AbortResponse(ctx)
+		return
 	}
+	w.Header().Set("X-Export-Rows", strconv.Itoa(res.Rows))
+	w.Header().Set("X-Export-Truncated", strconv.FormatBool(res.Truncated))
 }
 
 // exportAuditContext is the audit context of an export request.

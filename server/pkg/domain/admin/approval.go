@@ -103,6 +103,10 @@ const (
 	// network ranges and platform roles is turned off ("off"). Turning it on
 	// never needs it.
 	ApprovalSecondApprovalOff ApprovalAction = "second_approval.off"
+	// ApprovalOwnerRecovery: an organization gets a new owner while the platform
+	// blocked one of its owners recently. The target is the recovery
+	// (OwnerRecoveryTarget): organization, new owner's address and the block.
+	ApprovalOwnerRecovery ApprovalAction = "organization.recover_owner"
 )
 
 var (
@@ -145,6 +149,8 @@ func (a ApprovalAction) ValidTarget(target string) bool {
 		return validPrivateNetworksTarget(target)
 	case ApprovalPlatformRoleAssign:
 		return validPlatformRoleTarget(target)
+	case ApprovalOwnerRecovery:
+		return validOwnerRecoveryTarget(target)
 	case ApprovalSignupOpen:
 		return approvalSignupTarget.MatchString(target)
 	case ApprovalAuditChainRebaseline, ApprovalOrgPurge:
@@ -162,7 +168,8 @@ func (a ApprovalAction) IsValid() bool {
 		ApprovalPlatformIdPRemove, ApprovalSignupOpen, ApprovalAuditChainRebaseline, ApprovalOrgPurge,
 		ApprovalPlatformIdPChange, ApprovalResetCredentials, ApprovalUserMFAReset, ApprovalPlatformAIDestination,
 		ApprovalPlatformEmailRelay, ApprovalScopeNameException, ApprovalScopeGovernmentRuleOff,
-		ApprovalPromoteSuperAdmin, ApprovalPrivateNetworksOpen, ApprovalPlatformRoleAssign, ApprovalSecondApprovalOff:
+		ApprovalPromoteSuperAdmin, ApprovalPrivateNetworksOpen, ApprovalPlatformRoleAssign, ApprovalSecondApprovalOff,
+		ApprovalOwnerRecovery:
 		return true
 	}
 	return false
@@ -478,6 +485,50 @@ func PlatformAIDestinationLabel(target string) string {
 	return out
 }
 
+// ownerRecovery is the canonical form of an owner recovery target.
+type ownerRecovery struct {
+	Organization string `json:"recover_organization"`
+	Email        string `json:"email"`
+	// BlockedAt is when the platform last blocked an owner. An approval for an
+	// earlier block does not cover a later one.
+	BlockedAt string `json:"blocked_at"`
+}
+
+// OwnerRecoveryTarget is the approval target of an owner recovery: the
+// organization, the new owner's address (lower case) and the block of an owner
+// that made it need an approval. It is never shortened to a hash: who may approve
+// depends on the time of the block. ValidTarget refuses one that is too long.
+func OwnerRecoveryTarget(tenantID shared.ID, email string, blockedAt time.Time) string {
+	raw, _ := json.Marshal(ownerRecovery{Organization: tenantID.String(), Email: strings.ToLower(strings.TrimSpace(email)),
+		BlockedAt: blockedAt.UTC().Format(time.RFC3339Nano)}) // plain strings always marshal
+	return string(raw)
+}
+
+// ParseOwnerRecoveryTarget returns the organization, the new owner's address and
+// the block of a target.
+func ParseOwnerRecoveryTarget(target string) (tenantID shared.ID, email string, blockedAt time.Time, ok bool) {
+	var c ownerRecovery
+	dec := json.NewDecoder(strings.NewReader(target))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil || c.Email == "" {
+		return shared.ID{}, "", time.Time{}, false
+	}
+	id, err := shared.IDFromString(c.Organization)
+	if err != nil {
+		return shared.ID{}, "", time.Time{}, false
+	}
+	at, err := time.Parse(time.RFC3339Nano, c.BlockedAt)
+	if err != nil || OwnerRecoveryTarget(id, c.Email, at) != target {
+		return shared.ID{}, "", time.Time{}, false
+	}
+	return id, c.Email, at, true
+}
+
+func validOwnerRecoveryTarget(target string) bool {
+	_, _, _, ok := ParseOwnerRecoveryTarget(target)
+	return ok
+}
+
 // TargetID returns the id in an "admin:<id>" or "tenant:<id>" target.
 func TargetID(target string) (shared.ID, bool) {
 	_, raw, ok := strings.Cut(target, ":")
@@ -554,6 +605,9 @@ var (
 	ErrSelfApproval = fmt.Errorf("%w: another super admin must decide on your request", shared.ErrForbidden)
 	// ErrApproverNotEligible: break-glass and inactive administrators do not approve.
 	ErrApproverNotEligible = fmt.Errorf("%w: only an active super admin who is not a break-glass account can approve", shared.ErrForbidden)
+	// ErrApproverTooNew: the action asks for an administrator who was a platform
+	// owner before what it is about happened.
+	ErrApproverTooNew = fmt.Errorf("%w: you became a platform owner after the owner was blocked", shared.ErrForbidden)
 	// ErrApprovalNotPending: already decided, used or expired.
 	ErrApprovalNotPending = fmt.Errorf("%w: this request is no longer pending", shared.ErrConflict)
 	// ErrNotRequester: only the requester cancels a request.

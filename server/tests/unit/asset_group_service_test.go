@@ -197,6 +197,10 @@ func (m *mockAssetGroupServiceRepo) AddAssets(_ context.Context, groupID shared.
 	return own, nil
 }
 
+func (m *mockAssetGroupServiceRepo) UnitLinks(_ context.Context, _, _ shared.ID, _ string, _ *shared.DataScope) (current, named *shared.ID, err error) {
+	return nil, nil, nil
+}
+
 func (m *mockAssetGroupServiceRepo) UnitVisible(_ context.Context, _, _ shared.ID, _ *shared.DataScope) (bool, error) {
 	return true, nil
 }
@@ -740,7 +744,7 @@ func TestDeleteAssetGroup(t *testing.T) {
 
 		existing := seedAssetGroup(repo, tenantID, "To Delete", assetgroup.EnvironmentTesting, assetgroup.CriticalityLow)
 
-		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID())
+		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID(), true)
 		if err != nil {
 			t.Fatalf("DeleteAssetGroup failed: %v", err)
 		}
@@ -759,7 +763,7 @@ func TestDeleteAssetGroup(t *testing.T) {
 		repo := newMockAssetGroupServiceRepo()
 		svc := newTestAssetGroupService(repo)
 
-		_, err := svc.DeleteAssetGroup(context.Background(), shared.NewID().String(), shared.NewID())
+		_, err := svc.DeleteAssetGroup(context.Background(), shared.NewID().String(), shared.NewID(), true)
 		if err == nil {
 			t.Fatal("expected error for non-existent group")
 		}
@@ -776,7 +780,7 @@ func TestDeleteAssetGroup(t *testing.T) {
 
 		existing := seedAssetGroup(repo, tenantID, "Error Delete", assetgroup.EnvironmentProduction, assetgroup.CriticalityHigh)
 
-		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID())
+		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID(), true)
 		if err == nil {
 			t.Fatal("expected error from repo")
 		}
@@ -1455,7 +1459,7 @@ func TestBulkDeleteAssetGroups(t *testing.T) {
 
 		groupIDs := []string{g1.ID().String(), g2.ID().String(), nonExistentID.String()}
 
-		res := svc.BulkDeleteAssetGroups(context.Background(), tenantID.String(), groupIDs)
+		res := svc.BulkDeleteAssetGroups(context.Background(), tenantID.String(), groupIDs, true)
 		// 2 succeed, 1 fails (not found)
 		if res.Succeeded != 2 {
 			t.Errorf("expected 2 deleted, got %d", res.Succeeded)
@@ -1474,7 +1478,7 @@ func TestBulkDeleteAssetGroups(t *testing.T) {
 		repo := newMockAssetGroupServiceRepo()
 		svc := newTestAssetGroupService(repo)
 
-		res := svc.BulkDeleteAssetGroups(context.Background(), shared.NewID().String(), []string{"bad-id", "worse-id"})
+		res := svc.BulkDeleteAssetGroups(context.Background(), shared.NewID().String(), []string{"bad-id", "worse-id"}, true)
 		if res.Succeeded != 0 {
 			t.Errorf("expected 0 deleted for all invalid IDs, got %d", res.Succeeded)
 		}

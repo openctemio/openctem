@@ -5,13 +5,19 @@ const state = vi.hoisted(() => ({
   calls: [] as unknown[],
   assets: [] as unknown[],
   total: 0,
+  totalCapped: false,
   members: [] as unknown[],
 }))
 
 vi.mock('@/features/assets/hooks/use-assets', () => ({
   useAssets: (filters: unknown) => {
     state.calls.push(filters)
-    return { assets: state.assets, total: state.total, isLoading: false }
+    return {
+      assets: state.assets,
+      total: state.total,
+      totalCapped: state.totalCapped,
+      isLoading: false,
+    }
   },
 }))
 vi.mock('../../hooks/use-asset-groups', () => ({
@@ -32,6 +38,7 @@ beforeEach(() => {
   state.calls = []
   state.assets = [asset('a1', 'alpha'), asset('a2', 'beta')]
   state.total = 2
+  state.totalCapped = false
   state.members = []
 })
 
@@ -60,5 +67,12 @@ describe('GroupAddAssetsDialog', () => {
     state.total = 340
     render(<GroupAddAssetsDialog group={group} onClose={() => {}} onSuccess={() => {}} />)
     expect(screen.getByText(/Showing 2 of 340/)).toBeInTheDocument()
+  })
+
+  it('says "10,000+" when the count of the results stopped', () => {
+    state.total = 10_000
+    state.totalCapped = true
+    render(<GroupAddAssetsDialog group={group} onClose={() => {}} onSuccess={() => {}} />)
+    expect(screen.getByText(/Showing 2 of 10,000\+\./)).toBeInTheDocument()
   })
 })

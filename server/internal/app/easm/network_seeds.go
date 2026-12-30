@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/easmseed"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -138,9 +139,11 @@ func NewNetworkSeedService(store NetworkSeedStore, source NetworkDataSource, gua
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &NetworkSeedService{store: store, source: source, guardrails: guardrails, log: log,
-		now:   func() time.Time { return time.Now().UTC() },
-		async: func(f func()) { go f() }}
+	s := &NetworkSeedService{store: store, source: source, guardrails: guardrails, log: log,
+		now: func() time.Time { return time.Now().UTC() },
+	}
+	s.async = func(f func()) { safego.Go(s.log, "easm_network_seed_expand", f) }
+	return s
 }
 
 // expandTimeout bounds one expansion.
