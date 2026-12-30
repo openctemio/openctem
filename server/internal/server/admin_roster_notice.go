@@ -6,6 +6,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -32,7 +33,7 @@ func (m rosterChangeMailer) NotifyRosterChange(_ context.Context, c adminconsole
 
 	// Never hold up the change on SMTP.
 	recipients := append([]string(nil), c.Recipients...)
-	go func() {
+	safego.Go(m.log, "mail_admin_roster_change", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", recipients, subject, body); err != nil {
@@ -40,6 +41,6 @@ func (m rosterChangeMailer) NotifyRosterChange(_ context.Context, c adminconsole
 			return
 		}
 		m.log.Info("administrator roster change email sent", "alert", adminconsole.AlertRosterChange, "recipients", len(recipients))
-	}()
+	})
 	return nil
 }

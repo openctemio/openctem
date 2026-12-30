@@ -145,6 +145,7 @@
   "remediationCampaigns.statusLabel": "Status",
   "remediationCampaigns.taskLink.named": "Campaign: {name}",
   "remediationCampaigns.taskLink.unnamed": "Open the campaign",
+  "remediationCampaigns.tasks.archived": "{count} archived",
   "remediationCampaigns.tasks.count.one": "1 task",
   "remediationCampaigns.tasks.count.other": "{count, plural, one {# task} other {# tasks}}",
   "remediationCampaigns.tasks.hidden": "{count} hidden",

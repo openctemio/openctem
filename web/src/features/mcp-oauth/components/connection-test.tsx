@@ -15,20 +15,26 @@ type CheckState = 'ok' | 'fail' | 'idle'
 interface Result {
   discovery: CheckState
   device: CheckState
+  /** The address the server publishes, when it is not the one in use. */
+  published?: string
 }
 
 /**
  * "Test connection": checks from this browser that the server's sign-in
  * discovery answers (what every client reads first) and that terminal
  * sign-in with a code is offered, then shows the newest connection the
- * person has, so after setting a client up they see it arrive. A check that
+ * person has, so after setting a client up they see it arrive. It also says
+ * when the server publishes another address than the one in use. A check that
  * fails leads to its entry in the list of what to do.
  */
 export function ConnectionTest({
+  endpoint,
   mcpOff = false,
   onRead,
   onTrouble,
 }: {
+  /** The address applications are told to use. */
+  endpoint?: string
   mcpOff?: boolean
   /** The person's connections, as just read. */
   onRead?: (mine: McpConnection[]) => void
@@ -49,6 +55,8 @@ export function ConnectionTest({
       const as = await fetch('/.well-known/oauth-authorization-server', { credentials: 'omit' })
       if (prm.ok && as.ok) {
         next.discovery = 'ok'
+        const { resource } = (await prm.json()) as { resource?: string }
+        if (endpoint && resource && resource !== endpoint) next.published = resource
         const doc = (await as.json()) as { device_authorization_endpoint?: string }
         next.device = doc.device_authorization_endpoint ? 'ok' : 'fail'
       }
@@ -107,6 +115,17 @@ export function ConnectionTest({
               result.discovery === 'fail' && onTrouble ? () => onTrouble('address') : undefined
             }
           />
+          {result.published && (
+            <Row
+              state="fail"
+              text={t(
+                'mcp.test.otherAddress',
+                'The server accepts only {published}, not the address on this page.',
+                { published: result.published }
+              )}
+              onFix={onTrouble ? () => onTrouble('address') : undefined}
+            />
+          )}
           <Row
             state={result.device}
             text={

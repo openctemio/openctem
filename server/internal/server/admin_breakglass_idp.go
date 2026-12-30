@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -60,7 +61,7 @@ func (m breakGlassMailer) NotifyBreakGlassSignIn(_ context.Context, a adminconso
 
 	// Never hold up the sign-in on SMTP.
 	recipients := append([]string(nil), a.Recipients...)
-	go func() {
+	safego.Go(m.log, "mail_break_glass_sign_in", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", recipients, subject, body); err != nil {
@@ -68,7 +69,7 @@ func (m breakGlassMailer) NotifyBreakGlassSignIn(_ context.Context, a adminconso
 			return
 		}
 		m.log.Info("break-glass sign-in email sent", "alert", adminconsole.AlertBreakGlassSignIn, "recipients", len(recipients))
-	}()
+	})
 	return nil
 }
 
@@ -94,12 +95,12 @@ func (m breakGlassMailer) NotifyNewNetworkSignIn(_ context.Context, a adminconso
 		html.EscapeString(who), html.EscapeString(name),
 		html.EscapeString(a.At.UTC().Format(time.RFC1123)), html.EscapeString(a.IP), html.EscapeString(a.PreviousIP))
 	recipients := append([]string(nil), a.Recipients...)
-	go func() {
+	safego.Go(m.log, "mail_new_network_sign_in", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", recipients, subject, body); err != nil {
 			m.log.Warn("new-network sign-in email failed", "alert", adminconsole.AlertNewNetworkSignIn, "error", err)
 		}
-	}()
+	})
 	return nil
 }

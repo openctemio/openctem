@@ -3,6 +3,7 @@ package middleware
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -227,6 +228,11 @@ func RecoveryWithConfig(log *logger.Logger, isProduction bool) func(http.Handler
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if err := recover(); err != nil {
+					// Not a fault: the handler asked net/http to break the
+					// connection (AbortResponse).
+					if e, ok := err.(error); ok && errors.Is(e, http.ErrAbortHandler) {
+						panic(http.ErrAbortHandler)
+					}
 					metrics.RecordPanic("http")
 					if isProduction {
 						// SECURITY: Don't log stack traces in production
