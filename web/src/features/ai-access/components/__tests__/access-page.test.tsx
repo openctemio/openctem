@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -261,10 +261,14 @@ describe('who can use AI', () => {
   })
 
   it('on a phone the role and what AI is used for stand on their own lines', async () => {
+    const width = window.innerWidth
+    onTestFinished(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
     list([group('g')])
     show()
     await screen.findAllByText('Group g')
-    // The phone card is in the page at every width; a wide screen hides it.
     const card = document.querySelector<HTMLElement>('[data-slot="person-card-facts"]')!
     expect(within(card).getByText('Different roles')).toBeInTheDocument()
     expect(within(card).getByText("Depends on each person's role")).toBeInTheDocument()
