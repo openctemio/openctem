@@ -286,7 +286,15 @@ IP) is recorded at most once a minute.
 A call the user could make with a scope the token lacks answers `403` with
 `WWW-Authenticate: Bearer error="insufficient_scope", scope="…",
 resource_metadata="…"` (re-verification when the organization requires it); a call no scope would allow is an ordinary
-tool error.
+tool error that says what is missing: the person's right, the organization's policy or this connection.
+`scope` names the narrowest scope that gives what the call needs, never a wider one where that does, and repeats the scopes the
+connection has that the policy still offers and the person can still use. The protocol does not ask for the repetition ("servers are
+not required to include the client's previously granted scopes"), and asks clients to add what they were granted before; one that
+asks for exactly what the challenge names would lose the rest. The same scope is asked for once in ten minutes for each person,
+organization and application (Redis; when it cannot be counted, not at all); a call in between gets the ordinary error.
+A tool that changes something, that only this connection's scopes keep away, is listed with "Not allowed for this connection yet" in
+its description, so that an application connected to read only can ask. A connection made with a code typed on another device is
+not shown them, nor is an API key.
 
 ### Audit
 

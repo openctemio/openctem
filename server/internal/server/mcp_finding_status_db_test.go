@@ -82,7 +82,7 @@ func TestMCP_UpdateFindingsStaysInItsLimits(t *testing.T) {
 	old := r.person(r.tenantA, r.slugA, "member", workScopes...)
 	mine := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'confirmed', assigned_to = $2 WHERE id = $1`, mine, old.id.String())
-	if out := r.act(old, "update_findings", args(mine)); strings.Contains(out, "confirmation_id") || !strings.Contains(out, "mcp:write") || r.statusOf(mine) != "confirmed" {
+	if out := r.act(old, "update_findings", args(mine)); strings.Contains(out, "confirmation_id") || !strings.Contains(out, "mcp:findings.work") || r.statusOf(mine) != "confirmed" {
 		t.Errorf("a connection for everyday work: %.500s", out)
 	}
 }

@@ -222,7 +222,7 @@ func (h *MCPHandler) toolSearchAssets(ctx context.Context, tenantID string, raw 
 	}
 	if c := strings.TrimSpace(a.CVE); c != "" {
 		if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-			return nil, toolInputError{"the cve filter reads findings; search without it. " + sayMissing(ctx, false, string(permission.FindingsRead))}
+			return nil, toolInputError{"the cve filter reads findings; search without it. " + sayMissing(ctx, string(permission.FindingsRead))}
 		}
 		ids, err := h.assetIDsWithOpenCVE(ctx, tenantID, c)
 		if err != nil {
@@ -317,7 +317,7 @@ type mcpSectionError struct {
 // missing.
 func noAccessSection(ctx context.Context, what string, perm permission.Permission) mcpSectionError {
 	return mcpSectionError{Error: mcpErrPermissionDenied, Message: "no access: this connection may not read " + what +
-		". It does not mean there are none. " + sayMissing(ctx, false, string(perm))}
+		". It does not mean there are none. " + sayMissing(ctx, string(perm))}
 }
 
 func (h *MCPHandler) toolGetAsset(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {

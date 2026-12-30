@@ -100,7 +100,7 @@ func TestMCPInsufficientScopeChallenge(t *testing.T) {
 	rec := mcpCall(mux, "Bearer octm_at_good", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_findings","arguments":{}}}`, nil)
 	ch := rec.Header().Get("WWW-Authenticate")
 	if rec.Code != http.StatusForbidden || !strings.Contains(ch, `error="insufficient_scope"`) ||
-		!strings.Contains(ch, `scope="mcp:findings.read"`) || !strings.Contains(ch, `resource_metadata="https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp"`) {
+		!strings.Contains(ch, `scope="mcp:assets.read mcp:findings.read"`) || !strings.Contains(ch, `resource_metadata="https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp"`) {
 		t.Fatalf("status %d, challenge %q", rec.Code, ch)
 	}
 

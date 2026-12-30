@@ -609,7 +609,7 @@
   "mcp.scope.pentestDraft.short": "Pentest drafts",
   "mcp.scope.pentestDraft.title": "Save pentest findings as drafts, each confirmed by another campaign member",
   "mcp.scope.propose.short": "Proposals",
-  "mcp.scope.propose.title": "Propose false positives and accepted risks, each decided by another person",
+  "mcp.scope.propose.title": "Propose or withdraw false positives and accepted risks, each decided by another person",
   "mcp.scope.read.limitDesc": "Not included: administration and secrets.",
   "mcp.scope.read.short": "Read for you",
   "mcp.scope.read.title": "Read what you may read yourself",

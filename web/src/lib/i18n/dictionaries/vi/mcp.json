@@ -609,7 +609,7 @@
   "mcp.scope.pentestDraft.short": "Bản nháp pentest",
   "mcp.scope.pentestDraft.title": "Lưu phát hiện pentest dưới dạng bản nháp, mỗi bản do một thành viên khác của chiến dịch xác nhận",
   "mcp.scope.propose.short": "Đề xuất",
-  "mcp.scope.propose.title": "Đề xuất dương tính giả và chấp nhận rủi ro, mỗi đề xuất do người khác quyết định",
+  "mcp.scope.propose.title": "Đề xuất hoặc rút lại dương tính giả và chấp nhận rủi ro, mỗi đề xuất do người khác quyết định",
   "mcp.scope.read.limitDesc": "Không gồm: quản trị và khóa bí mật.",
   "mcp.scope.read.short": "Đọc thay bạn",
   "mcp.scope.read.title": "Đọc những gì chính bạn được đọc",

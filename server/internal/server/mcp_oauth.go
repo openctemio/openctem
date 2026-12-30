@@ -222,4 +222,10 @@ func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBack
 		return
 	}
 	h.SetActLimits(hour, day)
+	challenges, err := backend.Counter("mcp-challenge", 1, handler.MCPChallengeWait)
+	if err != nil {
+		log.Warn("MCP: requests for more access are counted per process", "error", err.Error())
+		return
+	}
+	h.SetChallengeLimit(challenges)
 }

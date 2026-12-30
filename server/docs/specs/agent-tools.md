@@ -27,13 +27,20 @@ it happens, and what keeps it that way. The tools of each area come with their o
 
 - **R4.** The tool list holds the tools of a normal day, at most 20 and 26,000 bytes. A test measures both.
 - **R5.** `find_tools` takes a job in a few words, in English or Vietnamese, with or without accents, and answers up to five tools
-  with their description and arguments, the best first. It names only what this connection can run now: the rule is the one of the
-  tool list.
+  with their description and arguments, the best first. It names what this connection can run now, and what it could if its person allowed it one more scope (R7a): the rule is
+  the one of the tool list.
 - **R6.** `read_with` runs a found tool that reads, `change_with` one that changes something. A runner is replaced by the named tool before
   any check: permission, module, kind of work, confirmation and audit entry are those of the named tool with its own arguments.
   `read_with` refuses a tool that changes something. `change_with` is announced as able to delete, so no application shows it as harmless.
 - **R7.** Through a runner, a name that does not exist and a tool that this connection may not run get the same answer. The one other
   answer is the request for a wider scope, given only when the person holds the permission.
+- **R7a.** A tool that changes something and that the person may use, that the organization offers, and that only this connection does not
+  carry is shown with the words "Not allowed for this connection yet". Calling it changes nothing and asks for the narrowest scope that gives it,
+  together with the scopes the connection has. (`TestMCPList_ShowsWhatThePersonCouldAllow`, `TestMCPChallenge_NarrowestScope`,
+  `TestMCPChallenge_RepeatsWhatTheConnectionHas`)
+- **R7b.** The same scope is asked for once in ten minutes for a person, organization and application. A call in between answers in words that
+  the person has the right and only the connection lacks it. (`TestMCPChallenge_AsksOnce`)
+- **R7c.** For an API key and a connection made with a code from another device, the list stays as it was.
 - **R8.** A tool that is not in the list still answers under its own name.
 
 ### What a connection may carry

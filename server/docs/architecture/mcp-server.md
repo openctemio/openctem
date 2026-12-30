@@ -401,7 +401,7 @@ result guard too, since it can quote a name people wrote.
 | `invalid_argument` | a missing or malformed argument, an unknown status or severity; the message names it |
 | `not_found` | the item does not exist **or** the caller may not read it (one answer, so existence is never confirmed) |
 | `forbidden` | the campaign role does not allow the action |
-| `permission_denied` | the credential lacks the tool's permission (OAuth connections also get an `insufficient_scope` step-up challenge) |
+| `permission_denied` | the credential lacks the tool's permission (when only the scopes of an OAuth connection are missing, the first call gets an `insufficient_scope` challenge instead) |
 | `module_disabled` | the organization has the tool's module off |
 | `not_confirmed` | a write call whose confirmation is missing, refused, expired, used or for other arguments |
 | `campaign_restricted` | the campaign is above the organization's TLP limit for AI applications, or its lead turned AI assistants off |
