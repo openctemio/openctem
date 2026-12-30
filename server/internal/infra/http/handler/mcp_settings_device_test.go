@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,7 +10,9 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -119,6 +122,43 @@ func TestMCPStatus_Installation(t *testing.T) {
 		h.Status(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/mcp-access/status", nil))
 		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != on+c.want {
 			t.Errorf("%s: %d %s, want %s", c.url, rec.Code, got, on+c.want)
+		}
+	}
+}
+
+type reconnectList struct {
+	names []string
+	err   error
+	asked [2]shared.ID
+}
+
+func (l *reconnectList) ToReconnect(_ context.Context, tenantID, userID shared.ID) ([]string, error) {
+	l.asked = [2]shared.ID{tenantID, userID}
+	return l.names, l.err
+}
+
+// The status also names the caller's own applications that were connected
+// before they could work on findings. Without an answer the steps still show.
+func TestMCPStatus_ToReconnect(t *testing.T) {
+	org, me := shared.NewID(), shared.NewID()
+	ctx := context.WithValue(context.WithValue(t.Context(), middleware.TenantIDKey, org.String()), middleware.UserIDKey, me.String())
+	for name, c := range map[string]struct {
+		list *reconnectList
+		want string
+	}{
+		"one":       {&reconnectList{names: []string{"Claude Code"}}, `,"to_reconnect":["Claude Code"]}`},
+		"none":      {&reconnectList{}, `"private_ca":null}`},
+		"no answer": {&reconnectList{err: errors.New("down")}, `"private_ca":null}`},
+	} {
+		h := NewMCPSettingsHandler(&memMCPSettings{}, nil, logger.NewNop())
+		h.SetReconnect(c.list)
+		rec := httptest.NewRecorder()
+		h.Status(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/mcp-access/status", nil))
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || !strings.HasSuffix(got, c.want) {
+			t.Errorf("%s: %d %s", name, rec.Code, got)
+		}
+		if c.list.asked != [2]shared.ID{org, me} {
+			t.Errorf("%s: asked for %v", name, c.list.asked)
 		}
 	}
 }

@@ -459,6 +459,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'sso.locked': 'Sign-in connections locked by the platform',
   'sso.unlocked': 'Sign-in connections unlocked by the platform',
   'integration.disconnected': 'Integration disconnected, history kept',
+  'platform.setting_changed': 'Setting changed by a platform administrator',
 }
 
 /**

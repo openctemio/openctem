@@ -18,6 +18,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -157,16 +158,19 @@ func campaignVisibleCond(v remediation.CampaignViewer, args []any) (string, []an
 		return sqlTrue, args
 	}
 	conds := make([]string, 0, 3)
+	// Without a person on the caller, no pentest finding counts.
+	pentest := "vf.source <> 'pentest'"
 	if v.UserID != nil {
 		args = append(args, v.UserID.String())
 		p := fmt.Sprintf("$%d", len(args))
 		conds = append(conds, "c.created_by = "+p, "c.assigned_to = "+p)
+		pentest = vulnerability.FindingMemberVisibilitySQL("vf", "c.tenant_id", p)
 	}
 	scopeCond, args := dataScopeCond("vf.asset_id", v.Scope, args)
 	conds = append(conds, `EXISTS (SELECT 1 FROM remediation_tasks vt
 		JOIN remediation_task_members vm ON vm.tenant_id = vt.tenant_id AND vm.task_id = vt.id AND vm.left_at IS NULL
 		JOIN findings vf ON vf.tenant_id = vm.tenant_id AND vf.id = vm.finding_id
-		WHERE vt.tenant_id = c.tenant_id AND vt.campaign_id = c.id AND `+scopeCond+`)`)
+		WHERE vt.tenant_id = c.tenant_id AND vt.campaign_id = c.id AND `+scopeCond+` AND `+pentest+`)`)
 	return "(" + strings.Join(conds, " OR ") + ")", args
 }
 
@@ -278,13 +282,15 @@ func (r *RemediationCampaignRepository) Visible(ctx context.Context, tenantID, i
 }
 
 // HasTaskOutsideScope reports whether a task of the campaign has a finding
-// outside the scope.
+// outside the scope, or a pentest finding the finding viewer on ctx may not
+// open.
 func (r *RemediationCampaignRepository) HasTaskOutsideScope(ctx context.Context, tenantID, id shared.ID, scope *shared.DataScope) (bool, error) {
 	if scope == nil {
 		return false, nil
 	}
 	args := []any{tenantID.String(), id.String()}
 	cond, args := dataScopeCond("f.asset_id", scope, args)
+	cond = "(" + cond + " AND " + pentestVisibilityCond(ctx, "f", "t.tenant_id") + ")"
 	var out bool
 	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM remediation_tasks t
 		JOIN remediation_task_members m ON m.tenant_id = t.tenant_id AND m.task_id = t.id AND m.left_at IS NULL

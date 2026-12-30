@@ -67,6 +67,7 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { AuditChainCheck } from '@/features/audit-log/components/audit-chain-check'
+import { PERIODS, periodSince, type AuditPeriod } from '@/features/audit-log/lib/periods'
 import {
   formatDate as localeFormatDate,
   formatDateTime,
@@ -88,20 +89,10 @@ const RESULT_OPTIONS: AuditResult[] = ['success', 'failure', 'denied']
 const SEVERITY_OPTIONS: readonly AuditSeverity[] = SEVERITY_LEVELS
 const FILTER_PARAMS = ['q', 'result', 'severity', 'period', 'hide_system']
 
-/** Periods the list can be narrowed to, newest events first. */
-export const PERIODS = { '24h': 1, '7d': 7, '30d': 30 } as const
-export type AuditPeriod = keyof typeof PERIODS
 const PERIOD_WORDS: Record<AuditPeriod, [string, string]> = {
   '24h': ['auditLog.period.24h', 'Last 24 hours'],
   '7d': ['auditLog.period.7d', 'Last 7 days'],
   '30d': ['auditLog.period.30d', 'Last 30 days'],
-}
-
-/** The start of a period ending at `end`, cut to the minute (a stable request key). */
-export function periodSince(period: AuditPeriod, end: number): string {
-  const start = new Date(end - PERIODS[period] * 86_400_000)
-  start.setUTCSeconds(0, 0)
-  return start.toISOString()
 }
 
 /** The clock, read only from event handlers (a new period ends now). */
@@ -130,8 +121,14 @@ function ResultBadge({ result }: { result: AuditResult }) {
   return <Badge variant={result === 'success' ? 'secondary' : 'destructive'}>{label}</Badge>
 }
 
-const actorText = (log: AuditLog, t: TFn) =>
-  log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+/** The actor the API gives for a platform administrator, who is not named. */
+const PLATFORM_ACTOR = 'platform-admin'
+
+const actorText = (log: AuditLog, t: TFn) => {
+  if (log.actor_email === PLATFORM_ACTOR)
+    return t('auditLog.platformAdministrator', 'Platform administrator')
+  return log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+}
 // An event without a resource name shows the kind of resource, never its id.
 const resourceText = (log: AuditLog, typeLabel: (type: string) => string) =>
   toDisplayText(log.resource_name || typeLabel(log.resource_type), 200)
@@ -662,10 +659,7 @@ export default function AuditLogPage() {
                   <SeverityBadge severity={selectedLog.severity} />
                 </>
               }
-              meta={[
-                selectedLog.actor_email || t('auditLog.system', 'System'),
-                formatDateTime(new Date(selectedLog.timestamp)),
-              ]}
+              meta={[actorText(selectedLog, t), formatDateTime(new Date(selectedLog.timestamp))]}
               menu={[
                 {
                   label: t('auditLog.copyResourceId', 'Copy resource ID'),
@@ -705,9 +699,7 @@ export default function AuditLogPage() {
               <DetailFieldGrid>
                 <DetailField label={t('auditLog.col.actor', 'Actor')}>
                   <span className="break-words">
-                    <BreakText>
-                      {selectedLog.actor_email || t('auditLog.system', 'System')}
-                    </BreakText>
+                    <BreakText>{actorText(selectedLog, t)}</BreakText>
                   </span>
                 </DetailField>
                 {selectedLog.actor_ip && (

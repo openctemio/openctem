@@ -7,7 +7,6 @@ import dynamic from 'next/dynamic'
 import { useTranslation } from '@/context/i18n-provider'
 import { enTranslate, type Translate } from '../lib/translate'
 import Link from '@/components/link'
-import useSWR from 'swr'
 import { CircleAlert, Hash, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -34,6 +33,7 @@ import {
   useDetailTab,
 } from '@/features/shared'
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { scanRunEndpoints } from '@/lib/api/endpoints'
 import type { ScanRun } from '@/lib/api/scan-types'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -126,15 +126,13 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
     error,
     isLoading,
     mutate,
-  } = useSWR<ScanRun>(
+  } = useFollow<ScanRun>(
     runId ? scanRunEndpoints.get(runId) : null,
     (url: string) => get<ScanRun>(url),
-    {
-      revalidateOnFocus: false,
-      // Live while the run is: status, task counts and duration refresh every
-      // 5 s until it settles, then polling stops (a finished run never moves).
-      refreshInterval: runRefreshInterval,
-    }
+    // Live while the run is: status, task counts and duration refresh every
+    // 5 s until it settles, then polling stops (a finished run never moves).
+    runRefreshInterval,
+    { revalidateOnFocus: false }
   )
   const [tab, setTab] = useDetailTab('run_tab', RUN_TABS)
   const duration = run ? durationOf(run, t) : null

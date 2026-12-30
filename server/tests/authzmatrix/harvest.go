@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	paramRe = regexp.MustCompile(`\{[A-Za-z_]+\}`)
-	uuidRe  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	builtinTemplateRe = regexp.MustCompile(`"id":"(builtin:[^"]+)"`)
+	paramRe           = regexp.MustCompile(`\{[A-Za-z_]+\}`)
+	uuidRe            = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 // harvestIDs collects the "id" values of a JSON document, in order.
@@ -49,20 +50,34 @@ var fixedIDs = map[string]string{
 	"/api/v1/assets": "asset.scoped", "/api/v1/findings": "finding.scoped", "/api/v1/sensors": "sensor.victim",
 	"/api/v1/groups": "group.victim", "/api/v1/roles": "role.victim", "/api/v1/asset-groups": "assetgroup",
 	"/api/v1/scans": "scan", "/api/v1/remediation/campaigns": "campaign", "/api/v1/users": "user.victim",
+	"/api/v1/pentest/campaigns":        "pentest",
 	"/api/v1/tenants/{tenant}/members": "user.victim", "/api/v1/organization/members": "user.victim",
 }
 
 // byParam names a seeded resource by the parameter's own name, for
 // collections that have no list route of their own.
 var byParam = map[string]string{
-	"findingId": "finding.scoped", "finding_id": "finding.scoped", "assetId": "asset.scoped", "asset_id": "asset.scoped",
+	"evidence_id": "evidence.web", "triageId": "triage.scoped", "findingId": "finding.scoped", "finding_id": "finding.scoped", "assetId": "asset.scoped", "asset_id": "asset.scoped",
 	"groupId": "group.victim", "group_id": "group.victim", "roleId": "role.victim", "role_id": "role.victim",
 	"userId": "user.victim", "user_id": "user.victim", "sensorId": "sensor.victim", "sensor_id": "sensor.victim",
 	"member_id": "member.victim",
 }
 
+// byRoute names the resource of a route that needs one of a particular kind,
+// where the collection's usual resource would answer 404.
+var byRoute = map[string]string{
+	"/api/v1/findings/{id}/ai-triage/{triageId}":                "finding.scoped",
+	"/api/v1/assets/{id}/repository":                            "asset.repository",
+	"/api/v1/assets/{id}/risk-requests/pending":                 "asset.risk",
+	"/api/v1/assets/{id}/web-evidence":                          "asset.web",
+	"/api/v1/assets/{id}/web-evidence/{evidence_id}/screenshot": "asset.web",
+}
+
 // paramValue is the tenant's value for one parameter of a route.
 func (ten *tenant) paramValue(path, name string) string {
+	if k, ok := byRoute[path]; ok && name == "id" {
+		return ten.get(k)
+	}
 	if v := ten.coll[templateUpTo(path, name)]; v != "" {
 		return v
 	}

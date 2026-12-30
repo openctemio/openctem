@@ -284,7 +284,7 @@ func (s *Service) ChangePolicy(ctx context.Context, actor *admin.AdminUser, tena
 			WithMetadata("enabled", enabled).
 			WithMetadata("reason", reason).
 			WithSeverity(auditdom.SeverityMedium)
-		actx := auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: actor.Email()}
+		actx := auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: auditapp.PlatformActor}
 		if err := s.audit.LogEvent(ctx, actx, event); err != nil {
 			s.log.Error("audit idle policy", "error", err)
 		}

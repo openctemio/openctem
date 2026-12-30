@@ -79,7 +79,7 @@ function WaitingChanges({ changes, appUrl }: { changes: SSOChange[]; appUrl?: st
         <p>
           {t(
             'admin.pendingSsoChangesNotice.theseChangesDoNotTake',
-            'These changes do not take effect until an owner of the organization approves them under Settings › Sign-in and security › Sign-in › Joining › SSO changes.'
+            'These changes do not take effect until an owner of the organization approves them under Settings › Security › Sign-in › Joining › SSO changes.'
           )}
         </p>
         <ul className="mt-2 list-disc space-y-1 pl-4">

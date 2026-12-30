@@ -90,7 +90,7 @@ The agent calls `check_scope` with the target and `passive`, `active` or `intrus
 | `passive_only` | looks, and sends nothing active |
 | `refused`, or no answer | sends nothing to the target |
 
-The roles Fixer and Fix lead can read findings and comment, but not read the scope. An agent connected by them does not test:
+The roles Remediator and Remediation lead can read findings and comment, but not read the scope. An agent connected by them does not test:
 ask someone who may read the scope.
 
 If a target is refused, ask someone who manages Scoping. The agent cannot change the scope.

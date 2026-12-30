@@ -443,7 +443,7 @@ export function SamlConfigForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="fixer">{t('admin.samlConfigForm.fixer', 'Fixer')}</SelectItem>
+            <SelectItem value="fixer">{t('admin.samlConfigForm.fixer', 'Remediator')}</SelectItem>
             <SelectItem value="viewer">{t('admin.samlConfigForm.viewer', 'Viewer')}</SelectItem>
             <SelectItem value="member">{t('admin.samlConfigForm.member', 'Member')}</SelectItem>
           </SelectContent>
@@ -963,7 +963,7 @@ export function SamlConfigForm({
                     ? data.default_role === 'viewer'
                       ? t('admin.samlConfigForm.viewer', 'Viewer')
                       : data.default_role === 'fixer'
-                        ? t('admin.samlConfigForm.fixer', 'Fixer')
+                        ? t('admin.samlConfigForm.fixer', 'Remediator')
                         : t('admin.samlConfigForm.member', 'Member')
                     : '',
                 },

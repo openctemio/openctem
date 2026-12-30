@@ -139,6 +139,7 @@ export function ReasonAndCodeFields({
   maxLength = 1000,
   codeHint,
   codeRequired = false,
+  organizationSees = false,
 }: {
   id: string
   state: ReasonAndCode
@@ -147,6 +148,8 @@ export function ReasonAndCodeFields({
   codeHint?: ReactNode
   /** Always ask for the code, even when a security key could confirm. */
   codeRequired?: boolean
+  /** The reason goes to the organization's own audit log too: say so. */
+  organizationSees?: boolean
 }) {
   const { t } = useTranslation()
   const reasonRef = useRef<HTMLTextAreaElement>(null)
@@ -184,6 +187,9 @@ export function ReasonAndCodeFields({
             {t(
               'admin.reasonAndCode.reasonHint',
               'Required: say why you make this change. It is kept in the audit log.'
+            )}
+            {organizationSees && (
+              <> {t('admin.reason.organizationSees', 'The organization will see this reason.')}</>
             )}
           </p>
         </div>

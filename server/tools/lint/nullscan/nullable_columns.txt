@@ -62,6 +62,7 @@ ai_agents.attested_by
 ai_agents.created_by
 ai_agents.pause_reason
 ai_answer_looks.person_id
+ai_assistant_messages.data_class
 ai_assistant_messages.sent_prompt
 ai_budget_limits.set_by
 ai_check_decisions.bulk_id

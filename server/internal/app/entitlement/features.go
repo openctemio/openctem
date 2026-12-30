@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -329,7 +330,18 @@ func (s *Service) PutDeny(ctx context.Context, actor *admin.AdminUser, tenantID 
 	id := actor.ID()
 	d := limits.FeatureDeny{TenantID: tenantID, Feature: in.Feature, Origin: limits.OriginOperator, Reason: reason,
 		ExpiresAt: in.ExpiresAt, SetBy: &id, SetAt: now}
-	if err := s.withGrace(ctx, tenantID, func() error { return s.repo.SetDeny(ctx, d) }); err != nil {
+	before, _, err := s.featureValues(ctx, tenantID, in.Feature)
+	if err != nil {
+		return err
+	}
+	after := platformchange.Values{valueAvailable: false}
+	if in.ExpiresAt != nil {
+		after["until"] = in.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "feature." + in.Feature, Name: "Feature: " + in.Feature,
+		Before: before, After: after, Reason: reason}, func() error {
+		return s.withGrace(ctx, tenantID, func() error { return s.repo.SetDeny(ctx, d) })
+	}); err != nil {
 		return err
 	}
 	body := map[string]any{"feature": in.Feature, "reason": reason}
@@ -346,12 +358,67 @@ func (s *Service) DeleteDeny(ctx context.Context, actor *admin.AdminUser, tenant
 	if actor == nil || !limits.IsFeature(feature) || !ValidReason(reason) {
 		return limits.ErrInvalid
 	}
-	if err := s.withGrace(ctx, tenantID, func() error {
-		return s.repo.DeleteDeny(ctx, tenantID, feature, limits.OriginOperator)
+	before, otherwise, err := s.featureValues(ctx, tenantID, feature)
+	if err != nil {
+		return err
+	}
+	if !otherwise.set {
+		return shared.ErrNotFound
+	}
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "feature." + feature, Name: "Feature: " + feature,
+		Before: before, After: platformchange.Values{valueAvailable: !otherwise.denied}, Reason: reason}, func() error {
+		return s.withGrace(ctx, tenantID, func() error {
+			return s.repo.DeleteDeny(ctx, tenantID, feature, limits.OriginOperator)
+		})
 	}); err != nil {
 		return err
 	}
 	s.writeAudit(ctx, actor, ActionFeatureDenyRemoved, &tenantID, "tenant",
 		map[string]any{"feature": feature, "reason": strings.TrimSpace(reason)}, ip, ua)
 	return nil
+}
+
+// withoutOperator is a feature without the administrator's deny.
+type withoutOperator struct {
+	set    bool // the administrator has a deny, ended or not
+	denied bool // a source denies the feature too
+}
+
+// valueAvailable names, in the organization's log, whether it may use a feature.
+const valueAvailable = "available"
+
+// featureValues returns whether the organization may use the feature now, and
+// what holds without the administrator's deny.
+func (s *Service) featureValues(ctx context.Context, tenantID shared.ID, feature string) (platformchange.Values, withoutOperator, error) {
+	var out withoutOperator
+	now := s.now()
+	v := platformchange.Values{valueAvailable: true}
+	for _, src := range s.sources {
+		list, err := src.Denies(ctx, tenantID)
+		if err != nil {
+			return nil, out, err
+		}
+		for _, d := range list {
+			if d.TenantID == tenantID && d.Feature == feature && d.Active(now) {
+				out.denied, v[valueAvailable] = true, false
+			}
+		}
+	}
+	ops, err := s.repo.ListDenies(ctx, tenantID, limits.OriginOperator)
+	if err != nil {
+		return nil, out, err
+	}
+	for _, d := range ops {
+		if d.Feature != feature {
+			continue
+		}
+		out.set = true
+		if d.Active(now) {
+			v[valueAvailable] = false
+			if d.ExpiresAt != nil && !out.denied {
+				v["until"] = d.ExpiresAt.UTC().Format(time.RFC3339)
+			}
+		}
+	}
+	return v, out, nil
 }

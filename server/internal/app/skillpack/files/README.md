@@ -36,15 +36,16 @@ You need two things: the connection to your OpenCTEM, and this folder. OpenCTEM 
 ### Claude Code
 
 ```sh
-claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
+claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:write"}}'
 claude mcp login openctem
 claude plugin marketplace add ./
 claude plugin install openctem@openctem
 ```
 
-- The first command works in bash, zsh and PowerShell 7.3 or later. `mcp:read mcp:work` asks to read, and to comment, report fixes and file requests. The sign-in page shows it, and you allow it or not. For reading only, name `mcp:read` alone.
+- The first command works in bash, zsh and PowerShell 7.3 or later. `mcp:read mcp:write` asks for whatever you may do yourself. On the sign-in page you choose that or less, down to reading only. Deleting, scanning, sending data out and changing many at once still wait for you.
 - Update: replace this folder with the new one, then `claude plugin update openctem@openctem`.
 - Remove the skills: `claude plugin uninstall openctem@openctem` and `claude plugin marketplace remove openctem`.
+- Connected it before? It may do less than you: to change that, remove the connection, then add it again.
 - Remove the connection: `claude mcp logout openctem` and `claude mcp remove --scope user openctem`.
 
 ### Claude on the web and desktop
@@ -63,7 +64,7 @@ codex plugin marketplace add ./
 codex plugin add openctem@openctem
 ```
 
-- `codex mcp add` opens the sign-in page, for reading only. To let it comment and report fixes too, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:work`.
+- `codex mcp add` opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run `codex mcp login openctem --scopes mcp:read,mcp:write`.
 - Update: replace this folder with the new one, then run the last command again.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
 - Remove the connection: `codex mcp remove openctem`.
@@ -90,6 +91,7 @@ copilot plugin marketplace add ./
 copilot plugin install openctem@openctem
 ```
 
+- It asks for reading only.
 - Update: replace this folder with the new one.
 - Remove the skills: `copilot plugin uninstall openctem@openctem` and `copilot plugin marketplace remove openctem`.
 - Remove the connection: `copilot mcp remove openctem`.
@@ -109,10 +111,17 @@ VS Code:
 
 ### Gemini CLI
 
-```sh
-gemini mcp add --transport http --scope user openctem https://openctem.example.com/api/v1/mcp
-gemini extensions install .
-```
+1. Add this to `~/.gemini/settings.json`:
+
+   ```json
+   {"mcpServers": {"openctem": {"httpUrl": "https://openctem.example.com/api/v1/mcp", "oauth": {"enabled": true, "scopes": ["mcp:read", "mcp:write"]}}}}
+   ```
+
+2. Add the skills:
+
+   ```sh
+   gemini extensions install .
+   ```
 
 Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is refused, ask an administrator to register Gemini CLI under Settings, Outside AI apps (MCP), and put the id into the settings as OpenCTEM shows it.
 
