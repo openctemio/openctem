@@ -48,6 +48,15 @@ func Go(log *logger.Logger, name string, fn func()) {
 	go func() { _ = Run(log, name, fn) }()
 }
 
+// With returns log with args added (the ids of the work, for the panic
+// log), or nil when log is nil, so a call site needs no nil check.
+func With(log *logger.Logger, args ...any) *logger.Logger {
+	if log == nil {
+		return nil
+	}
+	return log.With(args...)
+}
+
 // Recovered logs and counts a panic value a caller's own recover() caught,
 // and returns it as an error wrapping ErrPanic. Call it from the deferred
 // function that called recover(), so the stack still shows the panic site.

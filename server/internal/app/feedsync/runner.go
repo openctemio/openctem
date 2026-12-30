@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -95,7 +96,7 @@ func (r *Runner) Trigger(source string) (Outcome, error) {
 	r.running[source] = true
 	r.started[source] = r.now()
 	r.wg.Add(1)
-	go r.run(source, job)
+	safego.Go(safego.With(r.log, "source", source), "feedsync_run", func() { r.run(source, job) })
 	return Queued, nil
 }
 

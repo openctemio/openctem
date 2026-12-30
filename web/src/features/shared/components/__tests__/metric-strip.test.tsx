@@ -172,11 +172,11 @@ describe('MetricStrip', () => {
     }
   })
 
-  it('keeps a compact strip in thirds with two label lines, the caption in the tooltip', () => {
+  it('keeps a compact strip without captions in thirds with two label lines', () => {
     const { container } = render(
       <MetricStrip
         items={[
-          { key: 'a', label: 'Zones', value: 0, hint: 'covered' },
+          { key: 'a', label: 'Zones', value: 0 },
           { key: 'b', label: 'Inventory addresses', value: 0 },
           { key: 'c', label: 'Inside a zone', value: 0 },
         ]}
@@ -187,7 +187,50 @@ describe('MetricStrip', () => {
       expect(tile).toHaveClass('col-span-2')
       expect(tile.querySelector('[data-slot="metric-label"]')).toHaveClass('min-h-8')
     }
-    expect(screen.getByText('covered')).toHaveClass('hidden')
+  })
+
+  it('shows a caption on a phone too, in halves: never only a tooltip', () => {
+    const { container } = render(
+      <MetricStrip
+        items={[
+          { key: 'score', label: 'Security score', value: 46, hint: '/ 100' },
+          { key: 'risk', label: 'Checks at risk', value: 2 },
+          { key: 'warn', label: 'Checks with a warning', value: 1 },
+          { key: 'pass', label: 'Checks passed', value: 6 },
+        ]}
+      />
+    )
+    const caption = screen.getByText('/ 100')
+    expect(caption.className).not.toMatch(/(?:^| )hidden(?: |$)/)
+    const tiles = Array.from(container.querySelectorAll('[data-slot="metric-tile"]'))
+    expect(tiles.map((t) => t.className.match(/(?:^| )(col-span-\d)/)?.[1])).toEqual([
+      'col-span-3',
+      'col-span-3',
+      'col-span-3',
+      'col-span-3',
+    ])
+    expect(
+      container.querySelector('[data-slot="metric-strip"]')!.getAttribute('data-detailed')
+    ).toBe('true')
+  })
+
+  it('gives a three-tile strip with a caption halves, the first tile full', () => {
+    const { container } = render(
+      <MetricStrip
+        items={[
+          { key: 'a', label: 'Zones', value: 0, hint: 'covered' },
+          { key: 'b', label: 'Inventory addresses', value: 0 },
+          { key: 'c', label: 'Inside a zone', value: 0 },
+        ]}
+      />
+    )
+    const tiles = Array.from(container.querySelectorAll('[data-slot="metric-tile"]'))
+    expect(tiles.map((t) => t.className.match(/(?:^| )(col-span-\d)/)?.[1])).toEqual([
+      'col-span-6',
+      'col-span-3',
+      'col-span-3',
+    ])
+    expect(screen.getByText('covered').className).not.toMatch(/(?:^| )hidden(?: |$)/)
   })
 
   it('shows skeletons instead of values while loading', () => {

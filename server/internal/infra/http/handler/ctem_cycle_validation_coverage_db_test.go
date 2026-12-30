@@ -66,7 +66,7 @@ func TestComputeValidationCoverage_CountsValidationEvidence(t *testing.T) {
 	seedFinding(otherTenant, "P0", "resolved", true)
 
 	repo := postgres.NewCTEMCycleMetricsRepository(&postgres.DB{DB: raw})
-	h := NewCTEMCycleHandler(raw, repo, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: raw}), repo, logger.NewNop())
 
 	cov, err := h.computeValidationCoverage(ctx, tenantID, "", "")
 	if err != nil {

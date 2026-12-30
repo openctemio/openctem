@@ -155,7 +155,7 @@ describe('automatic phone card: compact lines', () => {
     expect(subtitle).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('keeps the field line, with no label, when no field says anything', () => {
+  it('has no field line (no blank line) when no field says anything', () => {
     const { container } = render(
       <DataTable
         columns={columns}
@@ -164,7 +164,7 @@ describe('automatic phone card: compact lines', () => {
       />
     )
     expect(fieldLabels(container)).toEqual([])
-    expect(container.querySelector('[data-slot="mobile-card"] dl')?.className).toContain('h-5')
+    expect(container.querySelector('[data-slot="mobile-card"] dl')).toBeNull()
   })
 
   it('never makes an unmarked column the subtitle', () => {
