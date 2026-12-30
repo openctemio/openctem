@@ -27,7 +27,7 @@
   "threatModel.filter.clear": "Xóa bộ lọc",
   "threatModel.generatedWithVersion": "Tạo lúc {date}, {version}",
   "threatModel.heatmap.coveredMitigated": "Đã bao phủ/Đã giảm thiểu",
-  "threatModel.heatmap.description": "Mỗi cột là một chiến thuật trong chuỗi tấn công. Mỗi ô là một kỹ thuật, tô màu theo trạng thái mối đe dọa xấu nhất. {techniques, plural, other {# kỹ thuật}}, bao phủ {pct}.",
+  "threatModel.heatmap.description": "{techniques, plural, other {# kỹ thuật}}, bao phủ {pct}: mỗi cột là một chiến thuật trong chuỗi tấn công, mỗi ô là một kỹ thuật tô màu theo trạng thái mối đe dọa xấu nhất.",
   "threatModel.heatmap.download": "Tải lớp Navigator",
   "threatModel.heatmap.emptyDescription": "Mô hình này chưa suy ra được kỹ thuật ATT&CK nào. Hãy làm mới sau khi có đường tấn công và hồ sơ kẻ tấn công.",
   "threatModel.heatmap.emptyTitle": "Chưa có kỹ thuật trong phạm vi",

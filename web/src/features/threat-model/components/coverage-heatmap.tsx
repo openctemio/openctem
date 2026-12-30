@@ -52,7 +52,7 @@ export function CoverageHeatmap({ modelId, modelName }: CoverageHeatmapProps) {
             <CardDescription>
               {t(
                 'threatModel.heatmap.description',
-                'Columns are kill-chain tactics. Each cell is a technique colored by its worst-case threat status. {techniques, plural, one {# technique} other {# techniques}}, {pct} coverage.',
+                '{techniques, plural, one {# technique} other {# techniques}}, {pct} coverage: columns are kill-chain tactics, cells are techniques colored by their worst threat status.',
                 {
                   techniques: coverage.totals.techniques,
                   pct: formatPercent(coverage.totals.coverage_pct),
