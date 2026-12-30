@@ -78,8 +78,8 @@ func (f *aiAccessFixture) set(level aiaccess.Level, who ...aiaccess.Subject) {
 func (f *aiAccessFixture) want(who shared.ID, level aiaccess.Level, why string) {
 	f.t.Helper()
 	got, err := f.repo.LevelOf(context.Background(), f.tenant, who)
-	if err != nil || got != level {
-		f.t.Errorf("%s: level %q (%v), want %q", why, got, err, level)
+	if err != nil || got.Level != level {
+		f.t.Errorf("%s: level %q (%v), want %q", why, got.Level, err, level)
 	}
 }
 
@@ -133,8 +133,8 @@ func TestAIAccess_Ways_DB(t *testing.T) {
 	f.want(binh, aiaccess.None, "suspended")
 	f.exec(`UPDATE tenant_members SET status = 'active' WHERE user_id = $1`, binh.String())
 	f.want(binh, aiaccess.Use, "active again")
-	if got, err := f.repo.LevelOf(context.Background(), f.other, binh); err != nil || got != aiaccess.None {
-		t.Errorf("another organization: %q %v", got, err)
+	if got, err := f.repo.LevelOf(context.Background(), f.other, binh); err != nil || got.Level != aiaccess.None {
+		t.Errorf("another organization: %q %v", got.Level, err)
 	}
 	f.exec(`UPDATE users SET kind = 'service', service_tenant_id = $2 WHERE id = $1`, binh.String(), f.tenant.String())
 	f.want(binh, aiaccess.None, "a service account never holds one")
@@ -195,6 +195,83 @@ func TestAIAccess_BesideTheOtherRoles_DB(t *testing.T) {
 		t.Errorf("a person with nothing but an AI role may act: %v %v", may, err)
 	}
 	f.want(an, aiaccess.None, "nothing but an AI role")
+}
+
+// A service account counts by the person accountable for it, and only while that
+// person may act and use AI in the account's own organization.
+func TestAIAccess_ServiceAccountCountsByItsOwner_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	account := func(tenant shared.ID, owner any) shared.ID {
+		id := shared.NewID()
+		f.exec(`INSERT INTO users (id, email, name, kind, service_tenant_id, service_owner_id)
+			VALUES ($1::uuid, 'svc-' || $1::text || '@service-accounts.invalid', 'robot', 'service', $2, $3)`, id.String(), tenant.String(), owner)
+		f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'viewer')`, id.String(), tenant.String())
+		t.Cleanup(func() { _, _ = f.db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, id.String()) })
+		return id
+	}
+	an := f.person(f.tenant, "An")
+	robot := account(f.tenant, an.String())
+	members := func(set string) {
+		f.exec(`UPDATE tenant_members SET `+set+` WHERE user_id = $1 AND tenant_id = $2`, an.String(), f.tenant.String())
+	}
+
+	f.want(robot, aiaccess.None, "owner without a role")
+	if h, err := f.repo.LevelOf(ctx, f.tenant, robot); err != nil || !h.ByOwner {
+		t.Errorf("not named a service account: %+v %v", h, err)
+	}
+	if h, err := f.repo.LevelOf(ctx, f.tenant, an); err != nil || h.ByOwner {
+		t.Errorf("a person named a service account: %+v %v", h, err)
+	}
+	f.set(aiaccess.Use, aiaccess.Person(an))
+	f.want(robot, aiaccess.Use, "owner on the list")
+	f.want(account(f.tenant, nil), aiaccess.None, "nobody is accountable")
+	f.want(account(f.tenant, robot.String()), aiaccess.None, "owned by another service account")
+
+	// Every way the owner stops, read again on each call.
+	members(`status = 'suspended'`)
+	f.want(robot, aiaccess.None, "owner suspended")
+	members(`status = 'active', expires_at = now() - interval '1 minute'`)
+	f.want(robot, aiaccess.None, "membership of the owner ended by its date")
+	members(`expires_at = NULL`)
+	f.want(robot, aiaccess.Use, "owner back")
+	f.exec(`UPDATE users SET status = 'suspended' WHERE id = $1`, an.String())
+	f.want(robot, aiaccess.None, "account of the owner suspended")
+	f.exec(`UPDATE users SET status = 'active' WHERE id = $1`, an.String())
+	f.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, robot.String())
+	f.want(robot, aiaccess.None, "the service account itself is suspended")
+	f.exec(`UPDATE tenant_members SET status = 'active' WHERE user_id = $1`, robot.String())
+
+	// It is no holder: the page counts and offers the person alone.
+	page, err := f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 50})
+	if err != nil || page.Total != 1 || page.People != 1 || page.Entries[0].Subject.ID != an {
+		t.Errorf("the list: %+v %v, want the person alone", page, err)
+	}
+	found, _, err := f.repo.Candidates(ctx, f.tenant, "robot", 50)
+	if err != nil || len(found) != 0 {
+		t.Errorf("a service account can be chosen: %+v %v", found, err)
+	}
+
+	// The same person in the other organization, where they are not on the list.
+	f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, an.String(), f.other.String())
+	there := account(f.other, an.String())
+	for name, who := range map[string]shared.ID{"account there": there, "account of this one": robot} {
+		if h, err := f.repo.LevelOf(ctx, f.other, who); err != nil || h.Level != aiaccess.None {
+			t.Errorf("%s asked in the other organization: %+v %v", name, h, err)
+		}
+	}
+	f.want(there, aiaccess.None, "an account of the other organization")
+	// Now a member of the other organization only.
+	f.exec(`DELETE FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`, an.String(), f.tenant.String())
+	f.want(robot, aiaccess.None, "owner removed: the account still names them")
+
+	binh := f.person(f.tenant, "Binh")
+	f.set(aiaccess.Work, aiaccess.Person(binh))
+	aiAgent := account(f.tenant, binh.String())
+	f.exec(`DELETE FROM user_roles WHERE user_id = $1`, aiAgent.String()) // an AI agent starts without a role
+	f.want(aiAgent, aiaccess.Work, "the level is the owner's")
+	f.exec(`INSERT INTO ai_agents (user_id, tenant_id, attest_due_at) VALUES ($1, $2, now() + interval '1 day')`, aiAgent.String(), f.tenant.String())
+	f.want(aiAgent, aiaccess.None, "the account of an AI agent")
 }
 
 // All or none, and never across organizations.

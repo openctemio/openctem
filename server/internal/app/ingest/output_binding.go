@@ -28,6 +28,7 @@ package ingest
 // before.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -353,7 +354,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	}
 	// The capability the report answers is the platform's, from the
 	// command's tool: the sensor's metadata.capability is only a hint.
-	setReportCapability(report, boundCapability(rules, reportCapability(report), tool))
+	setReportCapability(report, boundCapability(rules, cmp.Or(binding.StepCapability, reportCapability(report)), tool))
 	s.checkCapabilityContract(ctx, agt, tenantID, tool, report)
 	if rules.empty() {
 		return report, 0, 0, nil, nil // no contract: a tool the catalog does not know, without a declaration

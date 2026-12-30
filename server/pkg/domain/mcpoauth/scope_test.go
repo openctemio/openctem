@@ -135,6 +135,7 @@ func TestNewEndpoints(t *testing.T) {
 		t.Fatalf("loopback IP http refused: %v", err)
 	}
 	for _, bad := range []string{
+		"https://[fe80::1%25eth0]",
 		"", "openctem.example", "http://openctem.example", "ftp://openctem.example",
 		"https://openctem.example/app", "https://openctem.example?x=1", "https://openctem.example#f",
 		"https://user:pw@openctem.example",

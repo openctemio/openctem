@@ -204,6 +204,9 @@ type AssistantMessageResponse struct {
 	AI        bool      `json:"ai"`
 	Model     string    `json:"model,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// NotSentUpTo: this new answer was written without the messages up to that
+	// one, as in AssistantConversationDetailResponse. In the answer event only.
+	NotSentUpTo string `json:"not_sent_up_to,omitempty"`
 }
 
 // AssistantConversationDetailResponse is a conversation with its messages,
@@ -211,12 +214,16 @@ type AssistantMessageResponse struct {
 type AssistantConversationDetailResponse struct {
 	AssistantConversationResponse
 	Messages []AssistantMessageResponse `json:"messages"`
+	// NotSentUpTo is the id of the last message that does not go to the AI model
+	// with the next question; nothing above it does either. Absent when all of it
+	// goes. It follows from the settings alone, and changes with them.
+	NotSentUpTo string `json:"not_sent_up_to,omitempty"`
 }
 
 func toAssistantMessage(m assistantapp.Message) AssistantMessageResponse {
 	out := AssistantMessageResponse{
 		ID: m.ID, Role: string(m.Role), Content: m.Content, Status: string(m.Status), UncheckedNumbers: m.UncheckedNumbers,
-		PartOfData: m.PartOfData, LeftOut: m.LeftOut, EarlierNumbers: m.EarlierNumbers, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
+		PartOfData: m.PartOfData, LeftOut: m.LeftOut, EarlierNumbers: m.EarlierNumbers, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt, NotSentUpTo: m.NotSentUpTo,
 		Citations: make([]AssistantCitationResponse, 0, len(m.Citations)), Steps: make([]AssistantStepResponse, 0, len(m.Steps)),
 	}
 	for _, c := range m.Citations {
@@ -340,7 +347,7 @@ func (h *AssistantHandler) StartConversation(w http.ResponseWriter, r *http.Requ
 
 // GetConversation handles GET /api/v1/assistant/conversations/{id}
 // @Summary      Read one of my assistant conversations
-// @Description  The conversation's messages, oldest first. Each record an answer used is checked again with your current access: an answer that used something you can no longer open comes back with hidden true and no text. Another person's conversation answers 404.
+// @Description  The conversation's messages, oldest first. Each record an answer used is checked again with your current access: an answer that used something you can no longer open comes back with hidden true and no text. not_sent_up_to names the last message that does not go to the AI model again, because it was written from more sensitive data than your organization sends now. Another person's conversation answers 404.
 // @Tags         Assistant
 // @Produce      json
 // @Security     BearerAuth
@@ -359,7 +366,7 @@ func (h *AssistantHandler) GetConversation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	out := AssistantConversationDetailResponse{AssistantConversationResponse: toAssistantConversation(view.Conversation),
-		Messages: make([]AssistantMessageResponse, 0, len(view.Messages))}
+		Messages: make([]AssistantMessageResponse, 0, len(view.Messages)), NotSentUpTo: view.NotSentUpTo}
 	for _, m := range view.Messages {
 		out.Messages = append(out.Messages, toAssistantMessage(m))
 	}

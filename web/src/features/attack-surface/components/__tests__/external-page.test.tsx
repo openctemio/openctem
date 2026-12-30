@@ -45,21 +45,23 @@ const asset = {
 const assets = vi.hoisted(() => ({
   createAsset: vi.fn(),
   updateAsset: vi.fn(),
+  fetchAllAssets: vi.fn(),
   exposures: { total: 3, error: undefined as unknown },
+  count: { total: 1, totalCapped: false },
 }))
 vi.mock('@/features/assets', () => ({
   createAsset: assets.createAsset,
   updateAsset: assets.updateAsset,
   useAssets: () => ({
     assets: [asset],
-    total: 1,
+    ...assets.count,
     isLoading: false,
     error: undefined,
     mutate: vi.fn(),
   }),
 }))
 vi.mock('@/features/assets/hooks/use-assets', () => ({
-  fetchAllAssets: vi.fn(),
+  fetchAllAssets: assets.fetchAllAssets,
   updateAsset: assets.updateAsset,
 }))
 vi.mock('@/features/assets/components/service-cells', () => ({
@@ -81,6 +83,8 @@ vi.mock('@/context/tenant-provider', () => ({
 vi.mock('@/context/risk-scoring-provider', () => ({
   useRiskThresholds: () => ({ critical_min: 80, high_min: 60, medium_min: 40, low_min: 10 }),
 }))
+const saved = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-csv-export', () => ({ exportToCsv: saved }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const { default: Page } = await import('@/app/(dashboard)/(scoping)/attack-surface/external/page')
@@ -91,11 +95,24 @@ beforeEach(() => {
   assets.updateAsset.mockReset().mockResolvedValue({})
   assets.exposures.total = 3
   assets.exposures.error = undefined
+  assets.count = { total: 1, totalCapped: false }
   perms.exposures = true
   window.history.replaceState(null, '', '/attack-surface/external')
 })
 
 describe('external attack surface', () => {
+  it('says "10,000+" on its tiles and its list where a count stopped', () => {
+    assets.count = { total: 10_000, totalCapped: true }
+    render(<Page />)
+    for (const label of ['Internet-facing assets', 'Critical risk', 'With open findings']) {
+      const tile = screen.getByText(label).closest('[data-slot="metric-tile"]')
+      expect(tile, label).toHaveTextContent('10,000+')
+    }
+    // The three tiles, and the list's own count.
+    expect(document.body.textContent!.match(/10,000\+/g)!.length).toBeGreaterThan(3)
+    expect(document.body.textContent).not.toMatch(/10,000(?!\+)/)
+  })
+
   it('the certificates tile opens the exposures list', async () => {
     render(<Page />)
     expect(screen.getByRole('link', { name: /Expiring certificates/ })).toHaveAttribute(
@@ -207,5 +224,17 @@ describe('external attack surface', () => {
       description: 'notes EU',
       expected: { description: 'moved' },
     })
+  })
+
+  it('the CSV keeps the order of the list: highest risk first', async () => {
+    const row = (id: string, riskScore: number) => ({ ...asset, id, riskScore })
+    assets.fetchAllAssets.mockResolvedValue({
+      assets: [row('c', 10), row('b', 90), row('a', 10)],
+      limited: false,
+    })
+    render(<Page />)
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    await waitFor(() => expect(saved).toHaveBeenCalled())
+    expect(saved.mock.calls[0][0].map((a: { id: string }) => a.id)).toEqual(['b', 'a', 'c'])
   })
 })

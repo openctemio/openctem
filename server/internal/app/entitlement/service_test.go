@@ -52,11 +52,11 @@ func (m *memRepo) ListLimits(_ context.Context, t shared.ID, o limits.Origin) ([
 	return out, nil
 }
 func (m *memRepo) SetLimit(_ context.Context, l limits.Limit) error {
-	_ = m.DeleteLimit(context.Background(), l.TenantID, l.Key, l.Origin)
+	_ = m.DeleteLimit(context.Background(), l.TenantID, l.Key, l.Origin, time.Time{})
 	m.lims = append(m.lims, l)
 	return nil
 }
-func (m *memRepo) DeleteLimit(_ context.Context, t shared.ID, k limits.Key, o limits.Origin) error {
+func (m *memRepo) DeleteLimit(_ context.Context, t shared.ID, k limits.Key, o limits.Origin, _ time.Time) error {
 	for i, l := range m.lims {
 		if l.TenantID == t && l.Key == k && l.Origin == o {
 			m.lims = append(m.lims[:i], m.lims[i+1:]...)
@@ -64,6 +64,9 @@ func (m *memRepo) DeleteLimit(_ context.Context, t shared.ID, k limits.Key, o li
 		}
 	}
 	return shared.ErrNotFound
+}
+func (m *memRepo) ListWithoutPrevious(context.Context, time.Time, int) ([]limits.WithoutPrevious, int, error) {
+	return nil, 0, m.err
 }
 func (m *memRepo) ListDenies(_ context.Context, t shared.ID, o limits.Origin) ([]limits.FeatureDeny, error) {
 	if m.err != nil {

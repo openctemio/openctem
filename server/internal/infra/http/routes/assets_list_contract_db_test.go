@@ -7,6 +7,7 @@ package routes
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -106,4 +107,55 @@ func TestAssetsNetworks_Scoped(t *testing.T) {
 	if code, body = h.do(h.owner, true, http.MethodGet, "/api/v1/assets/networks?nonsense=1", nil); code != http.StatusBadRequest {
 		t.Fatalf("unknown param: status %d: %s", code, body)
 	}
+}
+
+// Paging by id is the same walk through GET and through a filter document, and
+// a position of one order is refused in the other.
+func TestAssetsList_CursorByID(t *testing.T) {
+	h := newDSHarness(t)
+	next := func(body string) string {
+		t.Helper()
+		var res struct {
+			NextCursor string `json:"next_cursor"`
+		}
+		if err := json.Unmarshal([]byte(body), &res); err != nil || res.NextCursor == "" {
+			t.Fatalf("no next_cursor (%v): %s", err, body)
+		}
+		return res.NextCursor
+	}
+	code, first := h.do(h.owner, true, http.MethodGet, "/api/v1/assets?cursor=&sort=-id&per_page=1", nil)
+	if code != http.StatusOK {
+		t.Fatalf("by id: status %d: %s", code, first)
+	}
+	byID := next(first)
+	code, doc := h.do(h.owner, true, http.MethodPost, "/api/v1/assets/search",
+		map[string]any{"sort": []string{"-id"}, "page": map[string]any{"cursor": "", "per_page": 1}})
+	if code != http.StatusOK || next(doc) != byID {
+		t.Fatalf("document by id: status %d: %s", code, doc)
+	}
+	if code, body := h.do(h.owner, true, http.MethodGet, "/api/v1/assets?sort=-id&per_page=1&cursor="+byID, nil); code != http.StatusOK || strings.Contains(first, `"id":"`+firstAssetID(t, body)+`"`) {
+		t.Fatalf("second page: status %d: %s", code, body)
+	}
+	for _, path := range []string{"/api/v1/assets?cursor=" + byID, "/api/v1/assets?cursor=&sort=id"} {
+		if code, body := h.do(h.owner, true, http.MethodGet, path, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d: %s", path, code, body)
+		}
+	}
+	if code, body := h.do(h.owner, true, http.MethodPost, "/api/v1/assets/search",
+		map[string]any{"page": map[string]any{"cursor": 7}}); code != http.StatusBadRequest {
+		t.Errorf("cursor that is no text: status %d: %s", code, body)
+	}
+}
+
+func firstAssetID(t *testing.T, body string) string {
+	t.Helper()
+	var res struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &res); err != nil || len(res.Data) == 0 {
+		t.Fatalf("no asset (%v): %s", err, body)
+	}
+	return res.Data[0].ID
 }

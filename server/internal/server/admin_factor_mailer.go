@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -51,12 +52,12 @@ func (m adminFactorMailer) NotifyFactorChange(_ context.Context, n adminconsole.
 		what, html.EscapeString(n.At.UTC().Format(time.RFC1123)), html.EscapeString(oneLine.Replace(n.IP)))
 
 	to := []string{n.AdminEmail}
-	go func() {
+	safego.Go(m.log, "mail_console_factor_change", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", to, subject, body); err != nil {
 			m.log.Warn("console factor change email failed", "kind", n.Kind, "error", err)
 		}
-	}()
+	})
 	return nil
 }

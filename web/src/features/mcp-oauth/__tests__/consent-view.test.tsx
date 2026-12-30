@@ -17,8 +17,20 @@ const tenant = {
 }
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
-let own: { role: string; can_change: boolean } | undefined
-vi.mock('@/features/ai-access/api/use-ai-access', () => ({ useOwnAccess: () => ({ data: own }) }))
+let own: { role: string; can_change: boolean; ask?: string[] } | undefined
+let ownError: Error | undefined
+const readOwn = vi.fn()
+const changeAccess = vi.fn()
+vi.mock('@/features/ai-access/api/use-ai-access', () => ({
+  useOwnAccess: () => ({
+    data: own,
+    error: ownError,
+    isLoading: own === undefined && !ownError,
+    mutate: readOwn,
+  }),
+  useChangeAccess: () => changeAccess,
+}))
+vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
 const requestPublisherAccess = vi.fn()
 const allowPublisher = vi.fn()
@@ -84,6 +96,7 @@ describe('ConsentView', () => {
     })
     assign.mockReset()
     own = { role: 'use', can_change: false }
+    ownError = undefined
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -101,13 +114,80 @@ describe('ConsentView', () => {
     expect(String(fetchFn.mock.calls[0][0])).toBe(`/api/v1/oauth/requests/${REQUEST_ID}`)
   })
 
-  it('tells who is not on the list of who can use AI, and still connects', async () => {
-    own = { role: 'none', can_change: true }
+  it.each(['stored', 'shipped'])('names the day of a %s description', async (source) => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, document: source, document_date: '2026-12-20' }),
+          { status: 200 }
+        )
+    )
     render(<ConsentView requestId={REQUEST_ID} />)
-    expect(await screen.findByText(/gets no answers until an owner/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open the list' })).toHaveAttribute('target', '_blank')
+    expect(
+      await screen.findByText(
+        /could not read the publisher's page\. It used the description from .*20.*2026/
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing about a description read from the publisher', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, document: 'published', document_date: '2026-12-29' }),
+          { status: 200 }
+        )
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText('Published by assistant.example')).toBeInTheDocument()
+    expect(screen.queryByText(/could not read the publisher/)).toBeNull()
+  })
+
+  it('stops for who cannot use AI: whom to ask, and no Allow', async () => {
+    own = { role: 'none', can_change: false, ask: ['Dana Example'] }
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText('You cannot use AI yet')).toBeInTheDocument()
+    expect(screen.getByText('Ask one of them for it: Dana Example.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
+
+  it('goes on once who may change the list has added themselves', async () => {
+    own = { role: 'none', can_change: true }
+    changeAccess.mockResolvedValue(1)
+    const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Assign to me' }))
+    await waitFor(() =>
+      expect(changeAccess).toHaveBeenCalledWith({
+        role: 'use',
+        entries: [{ kind: 'person', id: 'me' }],
+      })
+    )
+    own = { role: 'use', can_change: true }
+    rerender(<ConsentView requestId={REQUEST_ID} />)
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
+  })
+
+  it('offers no Allow to press while that is not known', async () => {
+    own = undefined
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
+  })
+
+  it('shows a failed read with a retry, and no Allow until it answers', async () => {
+    own = undefined
+    ownError = new TypeError('Failed to fetch')
+    const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText("Couldn't load your AI access")).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(readOwn).toHaveBeenCalled()
+    own = { role: 'use', can_change: false }
+    ownError = undefined
+    rerender(<ConsentView requestId={REQUEST_ID} />)
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled()
   })
 
   it('posts the approval with the CSRF header and follows the returned address', async () => {

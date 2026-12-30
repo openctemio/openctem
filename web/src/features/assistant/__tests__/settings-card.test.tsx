@@ -23,8 +23,10 @@ const STORED = {
 // The select scrolls to its option; jsdom has no layout.
 Element.prototype.scrollIntoView = vi.fn()
 
-async function show(props: { canEdit?: boolean; ownProvider?: boolean } = {}) {
-  get.mockResolvedValue(STORED)
+async function show(
+  props: { canEdit?: boolean; ownProvider?: boolean; stored?: Record<string, unknown> } = {}
+) {
+  get.mockResolvedValue({ ...STORED, ...props.stored })
   put.mockImplementation(async (_url: string, body: unknown) => body)
   render(
     <SWRConfig value={{ provider: () => new Map() }}>
@@ -138,5 +140,31 @@ describe('AssistantSettingsCard', () => {
     fireEvent.keyDown(ceiling, { key: 'Enter' })
     const option = await screen.findByRole('option', { name: 'Restricted' })
     expect(option.getAttribute('aria-disabled')).toBe(disabled)
+  })
+
+  // The server decides: a platform AI marked as internal may get it too.
+  it.each([
+    [true, false],
+    [false, true],
+  ])('follows what the server offers (%s)', async (offered, needs) => {
+    await show({ ownProvider: !offered, stored: { restricted_offered: offered } })
+    expect(screen.queryByText(/platform AI marked as internal/) !== null).toBe(needs)
+    const ceiling = screen.getByRole('combobox', { name: 'Most sensitive data sent' })
+    ceiling.focus()
+    fireEvent.keyDown(ceiling, { key: 'Enter' })
+    const option = await screen.findByRole('option', { name: 'Restricted' })
+    expect(option.getAttribute('aria-disabled')).toBe(needs ? 'true' : null)
+  })
+
+  it('says when restricted no longer counts, and only then', async () => {
+    await show({ stored: { restricted_offered: true, restricted_ended: true } })
+    expect(
+      screen.getByText('Restricted is off: it has not been chosen for this AI connection.')
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing about an ended choice otherwise', async () => {
+    await show({ stored: { restricted_offered: true } })
+    expect(screen.queryByText(/is off: it has not been chosen/)).toBeNull()
   })
 })

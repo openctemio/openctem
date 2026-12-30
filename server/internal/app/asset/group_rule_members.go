@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -20,15 +20,9 @@ func (s *AssetGroupService) reconcileScopeRules(tenantID, groupID shared.ID) {
 	if s.scopeRuleReconciler == nil {
 		return
 	}
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("scope_reconcile")
-				s.logger.Error("panic in scope rule reconciliation", "group_id", groupID.String(), "recover", r)
-			}
-		}()
+	safego.Go(safego.With(s.logger, "group_id", groupID.String()), "scope_reconcile", func() {
 		s.scopeRuleReconciler(context.Background(), tenantID, groupID)
-	}()
+	})
 }
 
 // PasteLine is one line of a pasted list in the answer.

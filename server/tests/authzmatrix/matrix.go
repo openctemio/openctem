@@ -302,6 +302,12 @@ func classify(r route, exp verdict, variant string, resp response) string {
 		return outInconclusive
 	}
 	denied := s == 401 || s == 403
+	if exp == vNoAI {
+		if s == 403 && resp.Code == codeAIAccessRequired {
+			return outOK
+		}
+		return outWrongAllow
+	}
 	if variant == varCross && r.Method != http.MethodGet && s >= 200 && s < 300 && strings.Contains(r.Path, "{") {
 		return outCrossWrite
 	}
@@ -398,15 +404,31 @@ func (m *matrixRun) runPrincipal(t *testing.T, routes []route, p *principal, wri
 		}
 		m.refreshStepUp(t, p)
 		own, _ := home.fill(r.Path, true)
+		// A finding named by id is looked up before the route's own checks
+		// (the data scope guard: 404), so a refusal by the list of who can
+		// use AI shows only with a finding the principal can see: the scoped
+		// one, for who sees everything or is in its group. The others are
+		// refused as not found.
+		byFinding := exp == vNoAI && strings.HasPrefix(r.Path, "/api/v1/findings/{")
+		if byFinding && !fullScope(p) && !p.inScopeGroup {
+			byFinding, exp, rule = false, vDeny, rule+" (sees no finding)"
+		}
 		if isWrite {
 			own = freshIDs(home, r.Path)
+		}
+		if byFinding {
+			own = paramRe.ReplaceAllString(r.Path, home.get("finding.scoped"))
 		}
 		m.cell(t, r, p, varOwn, own, exp, rule)
 		if other != nil {
 			// Only when some parameter takes a real value of the other
 			// organization (a random id says nothing about isolation).
 			if cross, real := other.fillCross(r.Path); real {
-				m.cell(t, r, p, varCross, cross, crossVerdict(exp), rule+" (other organization's ids)")
+				want := crossVerdict(exp)
+				if byFinding {
+					want = vDeny // another organization's finding is not found
+				}
+				m.cell(t, r, p, varCross, cross, want, rule+" (other organization's ids)")
 			}
 		}
 		if p.scoped && !isWrite && exp == vAllow {
@@ -447,6 +469,45 @@ func markUnreachable(results []result) {
 type summary struct {
 	Routes, Principals, Cells int
 	ByOutcome                 map[string]int
+	NotJudged                 []notJudged
+}
+
+// notJudged is a route with cells that say nothing about authorization: the
+// request got no verdict (inconclusive) or the route was not reached
+// (unreachable).
+type notJudged struct {
+	Outcome, Route string
+	Cells          int
+	First          string // status and code, or the error, of the first such cell
+}
+
+func listNotJudged(results []result) []notJudged {
+	at := map[string]int{}
+	var out []notJudged
+	for _, r := range results {
+		if r.Outcome != outInconclusive && r.Outcome != outUnreachable {
+			continue
+		}
+		route := r.Method + " " + r.Path
+		i, seen := at[r.Outcome+" "+route]
+		if !seen {
+			first := r.Detail
+			if r.Status != 0 {
+				first = strings.TrimSpace(fmt.Sprintf("%d %s", r.Status, r.Code))
+			}
+			i = len(out)
+			at[r.Outcome+" "+route] = i
+			out = append(out, notJudged{Outcome: r.Outcome, Route: route, First: first})
+		}
+		out[i].Cells++
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Outcome != out[j].Outcome {
+			return out[i].Outcome < out[j].Outcome
+		}
+		return out[i].Route < out[j].Route
+	})
+	return out
 }
 
 func summarize(results []result) summary {
@@ -458,6 +519,7 @@ func summarize(results []result) summary {
 		s.ByOutcome[r.Outcome]++
 	}
 	s.Routes, s.Principals, s.Cells = len(routes), len(principals), len(results)
+	s.NotJudged = listNotJudged(results)
 	return s
 }
 
@@ -500,6 +562,9 @@ func failOnMismatches(t *testing.T, results []result) {
 	}
 	s := summarize(results)
 	t.Logf("matrix: %d routes x %d principals, %d cells, outcomes %v", s.Routes, s.Principals, s.Cells, s.ByOutcome)
+	for _, j := range s.NotJudged {
+		t.Logf("not judged: %s %s (%d cells, first: %s)", j.Outcome, j.Route, j.Cells, j.First)
+	}
 	if n > 200 {
 		t.Errorf("... %d mismatches in all", n)
 	}

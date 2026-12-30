@@ -415,3 +415,65 @@ func TestAssetListWhere_CountCap(t *testing.T) {
 		t.Fatalf("capped=%v total=%d rows=%d", res.Capped, res.Total, len(res.Data))
 	}
 }
+
+// A walk by id holds every asset once at any size, whatever happens to others
+// meanwhile: page numbers and the total stop at asset.CountCap, and an asset
+// seen again moves in the last seen order.
+func TestAssetListWhere_KeysetByIDHoldsEveryAsset(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	t.Cleanup(func() { removeManyAssets(t, db, tenant) })
+	insert := func(prefix string, n int) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, scope, exposure, last_seen)
+			SELECT uuid_generate_v7(), $1, $3::text || g || '.example.com', 'subdomain', 'low', 'active', 'external', 'public', now() - g * interval '1 second'
+			FROM generate_series(1, $2) g`, tenant.String(), n, prefix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := asset.CountCap + 105
+	insert("walk-", want)
+	w, err := filterspec.Compile(&filterspec.Spec{}, assetlist.Fields, filterspec.SystemActor(tenant, "walk test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	var after *asset.Cursor
+	for n := 1; ; n++ {
+		page, err := repo.ListWhere(ctx, asset.WhereQuery{Where: w, PerPage: 100, Keyset: true, KeysetByID: true, After: after})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range page.Data {
+			seen[a.Name()]++
+		}
+		if n == 3 {
+			insert("new-", 1)
+			if _, err := db.ExecContext(ctx, `DELETE FROM assets WHERE tenant_id = $1 AND name = $2`, tenant.String(), page.Data[0].Name()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.ExecContext(ctx, `UPDATE assets SET last_seen = now() + interval '1 hour' WHERE tenant_id = $1 AND name IN ('walk-5000.example.com', 'walk-5.example.com')`, tenant.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		c, err := asset.DecodeCursor(page.NextCursor)
+		if err != nil || !c.ByID() {
+			t.Fatalf("cursor %+v: %v", c, err)
+		}
+		after = &c
+	}
+	delete(seen, "new-1.example.com")
+	if len(seen) != want {
+		t.Errorf("the walk held %d assets, want %d", len(seen), want)
+	}
+	for name, n := range seen {
+		if n != 1 {
+			t.Errorf("%s came %d times", name, n)
+		}
+	}
+}

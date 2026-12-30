@@ -58,7 +58,10 @@ one, and when nothing is called gone without a list that can prove it.
   checks that `complete_observed_at` is later than the finding's last sighting: a
   package can have been seen after the complete list without a list that says so.
 - **R10.** A partial list removes only packages its own source listed. A list
-  that only adds packages moves no time.
+  that only adds packages moves no time. A report that failed and runs again
+  only adds, and proves nothing. Without a time of its own it counts from when it
+  was received, the latest it can have been made: received before the known list
+  was made, it is older and changes nothing.
 - **R11.** Merging assets keeps, per source and file, the newest stated time and
   the newest import. The complete times of all of them are withdrawn: one asset
   may have lost a package after the other's complete list. The next complete list
@@ -175,7 +178,7 @@ else is partial.
 | R6 | `_ParallelLists_DB`, `_LargeListIsOneStep_DB`, `_MergeDuringImport_DB` |
 | R7, R9 | `_SourcesAreOrderedOnTheirOwn_DB`, `_RemovalWithdrawsForeignProof_DB`, `_IncompleteRemovalLeavesNoProof_DB`, `_DevelopmentPackagesAreNoProof_DB` |
 | R8 | `_CompleteIsTheOnlyProof_DB`; `TestParseSBOM_Complete`; `TestCompletePackageLists` |
-| R10 | `_PartialList_DB`, `_AdditionsMoveNoTime_DB` |
+| R10 | `_PartialList_DB`, `_AdditionsMoveNoTime_DB`; `tests/integration` `TestSensorInventoryFollowsDefaultBranch`, "a report that runs again only adds, and only when it is not older" |
 | R11 | `_Merge_DB`, `_MergeKnownBeatsNone_DB`, `_MergeLeavesNoProof_DB`, `_DeleteAndRestore_DB`, `_RestoreWithAHoleIsNoProof_DB` |
 | R4, findings | `tests/integration` `TestSensorInventoryFollowsDefaultBranch`, "an older report leaves the list alone and closes nothing" |
 | R13 | `TestPackageListTimes_Preview_DB`; `TestImportSBOM_OlderListIsSaidInThePreview` |

@@ -20,11 +20,17 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/safego"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // splitHandshakeTimeout bounds the TLS handshake before a connection is
 // handed to a server.
 const splitHandshakeTimeout = 10 * time.Second
+
+// splitHandshakeTask names the handshake goroutine in the panic log and metric.
+const splitHandshakeTask = "sensortransport_handshake"
 
 // SplitTLS terminates TLS on ln (raw TCP) for one port shared by the API and
 // the gRPC binding. It returns the listener of the API's connections (TLS
@@ -42,7 +48,7 @@ func (s *Server) SplitTLS(ln net.Listener, public *tls.Config) (net.Listener, er
 	if err != nil {
 		return nil, err
 	}
-	sp := &splitter{raw: ln, public: public, sensorTLS: s.mtlsTLS, log: s.log.Debug}
+	sp := &splitter{raw: ln, public: public, sensorTLS: s.mtlsTLS, log: s.log.Debug, panicLog: s.log}
 	sp.api = newQueueListener(ln.Addr(), func() { _ = ln.Close() })
 	if s.mtls != nil && s.mtlsTLS != nil {
 		sp.sensor = newQueueListener(ln.Addr(), nil)
@@ -59,6 +65,7 @@ type splitter struct {
 	api       *queueListener
 	sensor    *queueListener // nil: no gRPC binding
 	log       func(msg string, args ...any)
+	panicLog  *logger.Logger // nil: a recovered panic is only counted
 }
 
 func (sp *splitter) acceptLoop() {
@@ -81,13 +88,20 @@ func (sp *splitter) acceptLoop() {
 			continue
 		}
 		backoff = 0
-		go sp.handshake(c)
+		safego.Go(sp.panicLog, splitHandshakeTask, func() { sp.handshake(c) })
 	}
 }
 
 // handshake picks the TLS config by the ClientHello's ALPN ids, completes
 // the handshake and hands the connection to its server.
 func (sp *splitter) handshake(c net.Conn) {
+	defer func() {
+		// One connection's panic closes that connection only.
+		if v := recover(); v != nil {
+			_ = c.Close()
+			_ = safego.Recovered(sp.panicLog, splitHandshakeTask, v)
+		}
+	}()
 	sensor := false
 	tc := tls.Server(c, &tls.Config{
 		MinVersion: tls.VersionTLS12,

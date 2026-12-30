@@ -161,14 +161,33 @@ final redirect address back when the client offers that.
 
 - **Client ID Metadata Document**: a `client_id` that is an `https` URL with
   a path (no user info, query, fragment or dot segments). The document is
-  fetched through `pkg/httpsec` (special-use addresses refused before the
-  lookup and again at connection time), without following redirects, 5 KB
+  fetched through `pkg/httpsec` (special names, and names with a private or
+  special answer, refused before a connection or a proxy is asked), without
+  following redirects, 5 KB
   and 5 seconds at most, cached for `max-age` bounded to 5 minutes..24 hours
   (default 1 hour), errors never cached. It must repeat the URL as
   `client_id`, name the client, list 1..20 redirect URIs (`https`, or `http`
   on loopback) and be a public client (no secret, `token_endpoint_auth_method`
   absent or `none`). The name is cleaned of control and bidirectional
   characters. The stored copy is in `mcp_oauth_clients`. A fetched document is stored there only when a signed-in person approves the consent (migration `mcp_oauth_pending_client`); until then it is kept on the authorization request (`pending_client`).
+- **A publisher this server cannot read** ([spec](../specs/mcp-inside-a-network.md)):
+  an installation inside a network connects well-known applications with a copy
+  of their document. The published document always comes first. Only when nothing
+  of the publisher comes through (no address, no connection, a time-out, a
+  certificate that does not verify, 401, 403, 407, 408, 429, 5xx, a redirect, a
+  page that is not a JSON object) the more recent of two copies serves: the
+  stored one, at most 90 days after this server read it, or the one shipped in
+  `internal/app/mcpoauth/documents/`. 404, 410 and a document that fails the
+  checks are final. A name that leads to a private address uses the shipped copy
+  only. With a copy a person waits 2 seconds at most, and the publisher is asked
+  again after 5 minutes. A copy approves nothing: the publisher's approval, the
+  policy, the blocked mark and the return address are checked as always. The
+  consent page names the day of the copy, the audit entry `mcp_grant.authorized`
+  has `document` (`published`, `stored`, `shipped`), and a document read later is
+  never replaced by a copy.
+  401 and 403 count as not read because blocking proxies answer that way. So a
+  publisher who withdraws a document must answer 404 or 410; otherwise the
+  platform operator blocks the application here.
 - **Organization clients** (`octc_…`): an owner or administrator registers
   them under Settings, Outside AI apps (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,
@@ -281,7 +300,7 @@ organization settings (`tenant.MCPSettings`), audited as
 | `finding_details` | off | on: verified applications may read descriptions, places and evidence of findings when their person agrees ([details of a finding](mcp-server.md#details-of-a-finding)). Own address and second factor; saving the policy never changes it |
 | `any_client` | off | off: only verified applications. Verified = registered by this organization (or by the platform operator), or a metadata document whose host is in `client_hosts` or in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. On: any application, unverified ones marked |
 | `client_hosts` | none | host names (no scheme, path or wildcard), at most 50 |
-| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is never granted by default: the application asks for it by name and the member approves it. Whether a write waits for a confirmation is decided by "When an application has to ask" below |
+| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A wide scope in the list (`mcp:read`, `mcp:write`, `mcp:work`) goes on carrying what a narrower one names, so taking only the narrower one away changes nothing for a connection that has the wide one; the card shows those boxes ticked and locked while the wide one is ticked, and saving keeps the list's own entries. A write scope is never granted by default: the application asks for it by name and the member approves it. Whether a write waits for a confirmation is decided by "When an application has to ask" below |
 | `api_keys_allowed` | on | off: `oct_` keys are `403` on the MCP endpoint (`middleware.MCPKeyPolicyGate`); still valid on the REST API |
 | `refresh_days` | 90 | a connection ends this many days after the person approved it |
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
@@ -290,7 +309,9 @@ organization settings (`tenant.MCPSettings`), audited as
 | `no_work_unverified` | off | on: the same for every application that is not verified, however often one registers. A `PUT` without the field keeps the stored value |
 
 `GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
-`require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who
+`require_dpop` are on, so the connect page shows no step the policy refuses. It also carries what is
+public about the installation: `address` (the origin of `APP_URL`), `address_internal` (told from the address alone, no
+look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`). Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
@@ -340,7 +361,7 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
+| Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
 | Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
@@ -348,7 +369,12 @@ A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
 Disconnecting revokes the grant and deletes its tokens at once (audited
-`mcp_grant.revoked` with reason `user` or `admin`). Someone else's
+`mcp_grant.revoked` with reason `user` or `admin`). An application that
+connects again with the same DPoP key ends its earlier connection of the same
+person in the same organization (reason `replaced`). Nothing else ends one: the
+same address, name or age does not prove that it is the same machine. Without a
+key the earlier connection stays until the application revokes it (Claude Code:
+`claude mcp logout openctem`), its person disconnects it or it expires. Someone else's
 connection, or another organization's, answers 404. A blocked client cannot
 be authorized and its tokens stop working everywhere until it is unblocked.
 API keys are refused on all of `/api/v1/mcp-access`.

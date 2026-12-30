@@ -243,7 +243,7 @@ func (w *world) seedPrincipals(t testing.TB, ten *tenant, full bool) {
 	}
 
 	scoped := sys("scoped-member", "member", roleMember)
-	scoped.scoped = true
+	scoped.scoped, scoped.inScopeGroup = true, true
 	must(t, "scope group member")(w.as(t, ten.owner, "POST", "/api/v1/groups/"+ten.get("group.scope")+"/members",
 		map[string]any{"user_id": scoped.userID, "role": "member"}))
 

@@ -497,7 +497,7 @@ type AdminPlatformUserResetLinkResponse struct {
 // IssueResetLink handles POST /api/v1/admin/platform-users/{user_id}/reset-link.
 //
 // @Summary      Copy a password reset link (platform admin)
-// @Description  For an installation that cannot send email: issues a one-hour reset link for a local account and returns it once; the previous reset link stops working. The link is a bearer secret (shown once, never logged, never cached): hand it to the account's owner over a channel you trust. Following it does not bypass the account's two-factor authentication. 409 EMAIL_AVAILABLE when email works (use the email action). super_admin, fresh step-up, reason required, audited.
+// @Description  For an installation that cannot send email: issues a one-hour reset link for a local account and returns it once; the previous reset link stops working. The link is a bearer secret (shown once, never logged, never cached): hand it to the account's owner over a channel you trust. Following it does not bypass the account's two-factor authentication. 409 EMAIL_AVAILABLE when email works (use the email action), and 409 for 7 days after email was turned off. super_admin, fresh step-up, reason required, audited.
 // @Tags         Admin
 // @Accept       json
 // @Produce      json

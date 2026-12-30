@@ -130,6 +130,47 @@ func TestDashboardSnapshots_ServeRefreshBudgetScope_DB(t *testing.T) {
 	}
 }
 
+// A list that cannot be read keeps its last rows for the same scope and is
+// tried again within minutes; once the owner's scope changed, the rows of the
+// earlier scope are neither shown nor stored.
+func TestDashboardSnapshots_FailedWidgetKeepsRowsWithinScope_DB(t *testing.T) {
+	e := newWidgetEnv(t)
+	h := e.h
+	e.addFinding(t, h.assetA, "snap-keep-A")
+	id := e.createPersonal(t, h.memberA, false, []any{metricWidget("w_open", "findings.open", nil), metricWidget("w_next", "fix.next", nil)})
+	path := "/api/v1/me/dashboards/" + id
+	first := byID(t, e.data(t, h.memberA, false, nil, path+"/data"), "w_next")
+	if first.State != widgets.StateReady || first.Items == nil || len(first.Items.Rows) == 0 {
+		t.Fatalf("first open: %+v", first)
+	}
+
+	e.lists.down.Store(true)
+	code, body := e.call(h.memberA, false, nil, http.MethodPost, path+"/refresh", nil)
+	if code != http.StatusOK {
+		t.Fatalf("refresh = %d %s", code, body)
+	}
+	var out dataResp
+	_ = json.Unmarshal([]byte(body), &out)
+	if w := byID(t, out, "w_next"); w.State != widgets.StateReady || w.Items == nil || len(w.Items.Rows) != len(first.Items.Rows) {
+		t.Errorf("list that failed: state %s (%s), items %+v, want the last %d rows", w.State, w.Reason, w.Items, len(first.Items.Rows))
+	}
+	var soon bool
+	if err := h.db.QueryRowContext(context.Background(), `SELECT next_refresh_at BETWEEN now() + interval '4 minutes' AND now() + interval '7 minutes'
+		FROM dash_snapshots WHERE dashboard_id = $1`, id).Scan(&soon); err != nil || !soon {
+		t.Errorf("next try within minutes = %v (%v)", soon, err)
+	}
+
+	h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+		h.memberA.String(), h.tenant.String(), h.assetB.String())
+	if w := byID(t, e.data(t, h.memberA, false, nil, path+"/data"), "w_next"); w.State != widgets.StateError || w.Items != nil {
+		t.Errorf("after the scope changed: state %s, items %+v, want an error and no rows", w.State, w.Items)
+	}
+	var kept bool
+	if err := h.db.QueryRowContext(context.Background(), `SELECT data::text LIKE '%snap-keep-A%' FROM dash_snapshots WHERE dashboard_id = $1`, id).Scan(&kept); err != nil || kept {
+		t.Errorf("rows of the earlier scope are stored = %v (%v)", kept, err)
+	}
+}
+
 // One organization snapshot serves every permitted viewer; list rows are
 // filtered per viewer on read and the campaign fields never leave the server.
 func TestDashboardSnapshots_OrganizationShared_DB(t *testing.T) {

@@ -15,6 +15,9 @@ package tenant
 // Owner recovery is the one exception: when every owner is suspended (so
 // nobody can manage the organization), a super admin may create a new owner
 // with an explicit recovery request. It is refused while any owner is active,
+// and for a week after the platform blocked an owner who used the account
+// (tenantdom.OwnerRecoveryAfterBlock) unless a second platform owner approved
+// it. It is
 // written to the organization's audit log at critical severity (and to the
 // platform admin audit log by the route), and its set-password link goes by
 // email only: it is never returned, so the administrator cannot take over an
@@ -58,6 +61,36 @@ type FirstOwnerStore interface {
 	// returning tenantdom.ErrOrganizationHasOwner when an owner exists (with
 	// recovery: when an active owner exists).
 	CreateFirstOwnerMembership(ctx context.Context, m *tenantdom.Membership, recovery bool) error
+	// CreateApprovedOwnerMembership is CreateFirstOwnerMembership for a recovery
+	// that a second platform owner approved; the approval is asked under the lock
+	// and held until the insert is committed.
+	CreateApprovedOwnerMembership(ctx context.Context, m *tenantdom.Membership, approval tenantdom.OwnerRecoveryApproval) error
+	// AnotherMemberUsedAccount reports whether anybody but userID ever used
+	// their account as a member of the organization.
+	AnotherMemberUsedAccount(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+}
+
+// ErrOrganizationInUse is returned when the platform console asks to replace
+// the address or the link of an owner who has not set a password, in an
+// organization other people have used. The account would open their data, so it
+// takes an owner recovery instead.
+var ErrOrganizationInUse = fmt.Errorf("%w: other people have already used this organization", shared.ErrConflict)
+
+// onlyInUnusedOrganization refuses when anybody but userID has used the
+// organization.
+func (s *UserProvisioningService) onlyInUnusedOrganization(ctx context.Context, tenantID, userID shared.ID) error {
+	store, err := s.firstOwnerStore()
+	if err != nil {
+		return err
+	}
+	used, err := store.AnotherMemberUsedAccount(ctx, tenantID, userID)
+	if err != nil {
+		return err
+	}
+	if used {
+		return ErrOrganizationInUse
+	}
+	return nil
 }
 
 // ErrOwnerRecoveryNeedsEmail is returned when an owner recovery is requested
@@ -79,19 +112,71 @@ func (s *UserProvisioningService) firstOwnerStore() (FirstOwnerStore, error) {
 // ErrAccountExists when the email already has an account, and
 // ErrEmailDomainNotAllowed when the organization restricts email domains.
 func (s *UserProvisioningService) CreateFirstOwner(ctx context.Context, tenantIDStr, email, name string, actx auditapp.AuditContext) (*ProvisionedUser, error) {
-	return s.createOwner(ctx, tenantIDStr, email, name, actx, false)
+	return s.createOwner(ctx, tenantIDStr, email, name, actx, false, nil)
 }
 
 // RecoverOwner creates a new owner for an organization whose owners are all
 // suspended. The caller must have checked that the actor is a super admin.
-// It returns tenantdom.ErrOrganizationHasOwner while any owner is active, and
+// It returns tenantdom.ErrOrganizationHasOwner while any owner is active,
+// tenantdom.ErrOwnerBlockedRecently for a week after the platform blocked one
+// (RecoverOwnerApproved then), and
 // ErrOwnerRecoveryNeedsEmail when the organization cannot send email; the
 // set-password link is emailed and never returned.
 func (s *UserProvisioningService) RecoverOwner(ctx context.Context, tenantIDStr, email, name string, actx auditapp.AuditContext) (*ProvisionedUser, error) {
-	return s.createOwner(ctx, tenantIDStr, email, name, actx, true)
+	return s.createOwner(ctx, tenantIDStr, email, name, actx, true, nil)
 }
 
-func (s *UserProvisioningService) createOwner(ctx context.Context, tenantIDStr, email, name string, actx auditapp.AuditContext, recovery bool) (*ProvisionedUser, error) {
+// RecoverOwnerApproved is RecoverOwner within OwnerRecoveryAfterBlock of a
+// block, with the second platform owner's approval of exactly this recovery
+// (OwnerRecoveryApprovalFor). The approval is read again when the owner is
+// inserted; one of another organization, address or block does not count.
+func (s *UserProvisioningService) RecoverOwnerApproved(ctx context.Context, tenantIDStr, email, name string, approvalID shared.ID, actx auditapp.AuditContext) (*ProvisionedUser, error) {
+	return s.createOwner(ctx, tenantIDStr, email, name, actx, true, &approvalID)
+}
+
+// HoldOwnerRecoveryFunc checks and holds the approval of an owner recovery
+// (tenantdom.OwnerRecoveryApproval) by its id.
+type HoldOwnerRecoveryFunc func(ctx context.Context, approvalID, tenantID shared.ID, email string, blockedAt time.Time) (ok bool, release func(), err error)
+
+// SetOwnerRecoveryApprovals wires the console's approvals. Without it no
+// approval counts and RecoverOwnerApproved is refused.
+func (s *UserProvisioningService) SetOwnerRecoveryApprovals(f HoldOwnerRecoveryFunc) {
+	s.holdRecovery = f
+}
+
+// recoveryApproval is approval id for a recovery of tenantID, or nil, which
+// counts as none.
+func (s *UserProvisioningService) recoveryApproval(id, tenantID shared.ID) tenantdom.OwnerRecoveryApproval {
+	if s.holdRecovery == nil {
+		return nil
+	}
+	return func(ctx context.Context, email string, blockedAt time.Time) (bool, func(), error) {
+		return s.holdRecovery(ctx, id, tenantID, email, blockedAt)
+	}
+}
+
+// OwnerRecoveryApprovalFor returns when the platform blocked an owner of the
+// organization, when that makes an owner recovery now need a second platform
+// owner; nil when it needs none.
+func (s *UserProvisioningService) OwnerRecoveryApprovalFor(ctx context.Context, tenantID shared.ID) (*time.Time, error) {
+	store, err := s.firstOwnerStore()
+	if err != nil {
+		return nil, err
+	}
+	presence, err := store.OwnerPresence(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if !errors.Is(presence.Refusal(true), tenantdom.ErrOwnerBlockedRecently) {
+		return nil, nil //nolint:nilnil // nil is "no approval needed"
+	}
+	if s.mailer == nil || !s.mailer.CanDeliverTo(ctx, tenantID.String()) {
+		return nil, ErrOwnerRecoveryNeedsEmail // said before anybody is asked to approve
+	}
+	return presence.BlockedAt, nil
+}
+
+func (s *UserProvisioningService) createOwner(ctx context.Context, tenantIDStr, email, name string, actx auditapp.AuditContext, recovery bool, approvalID *shared.ID) (*ProvisionedUser, error) {
 	store, err := s.firstOwnerStore()
 	if err != nil {
 		return nil, err
@@ -114,8 +199,8 @@ func (s *UserProvisioningService) createOwner(ctx context.Context, tenantIDStr, 
 	if err != nil {
 		return nil, err
 	}
-	if presence.BlocksBootstrap(recovery) {
-		return nil, tenantdom.ErrOrganizationHasOwner
+	if err := presence.Refusal(recovery); err != nil && (approvalID == nil || !errors.Is(err, tenantdom.ErrOwnerBlockedRecently)) {
+		return nil, err
 	}
 	if recovery && (s.mailer == nil || !s.mailer.CanDeliverTo(ctx, tenantID.String())) {
 		return nil, ErrOwnerRecoveryNeedsEmail
@@ -130,7 +215,11 @@ func (s *UserProvisioningService) createOwner(ctx context.Context, tenantIDStr, 
 	}
 	membership, err := tenantdom.NewOwnerMembership(u.ID(), tenantID)
 	if err == nil {
-		err = store.CreateFirstOwnerMembership(ctx, membership, recovery)
+		if approvalID != nil {
+			err = store.CreateApprovedOwnerMembership(ctx, membership, s.recoveryApproval(*approvalID, tenantID))
+		} else {
+			err = store.CreateFirstOwnerMembership(ctx, membership, recovery)
+		}
 	}
 	if err != nil {
 		s.discardAccount(ctx, u.ID())
@@ -280,7 +369,8 @@ func (s *UserProvisioningService) issueFirstOwnerToken(ctx context.Context, t *t
 // Rules: the account is an active owner of tenantID (not found otherwise, so
 // another organization's account answers like a missing one); it is pending
 // setup, not a service account, and belongs to no other organization
-// (ErrNotPendingSetup); the new address is a different, valid address the
+// (ErrNotPendingSetup); nobody else has used the organization
+// (ErrOrganizationInUse); the new address is a different, valid address the
 // organization allows, with no account yet (ErrAccountExists). Every earlier
 // set-password link and verification link of the account stops working, and
 // so does every unaccepted invitation to the old address in this
@@ -313,6 +403,9 @@ func (s *UserProvisioningService) ChangePendingOwnerEmail(ctx context.Context, t
 		if other.TenantID != tenantID.String() {
 			return nil, "", ErrNotPendingSetup
 		}
+	}
+	if err := s.onlyInUnusedOrganization(ctx, tenantID, userID); err != nil {
+		return nil, "", err
 	}
 	oldEmail := u.Email()
 	if newEmail == oldEmail {
@@ -379,7 +472,8 @@ var ErrSetupLinkEmailAvailable = fmt.Errorf("%w: this installation can send emai
 // account is an active owner of tenantID (not found otherwise, so another
 // organization's account answers like a missing one); it is pending setup,
 // not a service account, and belongs to no other organization
-// (ErrNotPendingSetup). The new token replaces the old one, so an earlier link
+// (ErrNotPendingSetup); nobody else has used the organization
+// (ErrOrganizationInUse). The new token replaces the old one, so an earlier link
 // stops working. Only the token's hash is stored; the token is returned once
 // and written nowhere else (the audit row records that a link was issued,
 // never the link).
@@ -409,6 +503,9 @@ func (s *UserProvisioningService) IssueFirstOwnerHandOverLink(ctx context.Contex
 		if other.TenantID != tenantID.String() {
 			return nil, ErrNotPendingSetup
 		}
+	}
+	if err := s.onlyInUnusedOrganization(ctx, tenantID, userID); err != nil {
+		return nil, err
 	}
 
 	token, err := password.GenerateResetToken()

@@ -54,6 +54,10 @@ func NewEndpoints(publicURL string) (Endpoints, error) {
 	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return Endpoints{}, fmt.Errorf("%w: public URL must be an origin (no path, query, fragment or user info)", shared.ErrValidation)
 	}
+	if strings.Contains(u.Host, "%") {
+		// An IPv6 zone means something on one machine only.
+		return Endpoints{}, fmt.Errorf("%w: public URL must not have an IPv6 zone", shared.ErrValidation)
+	}
 	issuer := scheme + "://" + strings.ToLower(u.Host)
 	return Endpoints{
 		Issuer:           issuer,

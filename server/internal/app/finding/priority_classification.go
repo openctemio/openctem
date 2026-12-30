@@ -140,6 +140,10 @@ type ReachabilityOracle interface {
 	ReachableForPentest(ctx context.Context, tenantID shared.ID) (map[string]bool, error)
 }
 
+// ErrReachabilityPaused is what a ReachabilityOracle answers while it does not
+// repeat a lookup that took too long. The failure itself was reported before.
+var ErrReachabilityPaused = errors.New("attack-path reachability is not looked up for now")
+
 // SetReachabilityOracle wires attack-path reachability into classification.
 // Optional — nil keeps the asset-exposure-only fallback.
 func (s *PriorityClassificationService) SetReachabilityOracle(o ReachabilityOracle) {
@@ -158,6 +162,9 @@ func (s *PriorityClassificationService) reachableSet(ctx context.Context, tenant
 		read = s.reachabilityOracle.ReachableForPentest
 	}
 	set, err := read(ctx, tenantID)
+	if errors.Is(err, ErrReachabilityPaused) {
+		return nil
+	}
 	if err != nil {
 		s.logger.Warn("attack-path reachability lookup failed", "tenant_id", tenantID.String(), "error", err.Error())
 		return nil

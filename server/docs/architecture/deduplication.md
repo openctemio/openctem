@@ -671,8 +671,8 @@ re-runs, matrix jobs). The batched writes are deadlock-safe:
   locks its rows in a CTE first (`SELECT ... ORDER BY fingerprint COLLATE "C"
   FOR NO KEY UPDATE`) and then updates only rows it holds: enrichment, the
   sighting update, auto-reopen, snippets, interop data, scanner output, branch
-  backfill, a person's bulk status move and the finding-priority pass (class and
-  version stamp). A remediation task write (create, add, move, split, merge,
+  backfill, a person's bulk status move, the finding-priority pass (class and
+  version stamp) and the known-exploited mark. A remediation task write (create, add, move, split, merge,
   accept, auto-join) and marking a duplicate lock their findings in the same
   order, all in one statement (`lockFindingsInTx`). Branch occurrences are upserted in `(fingerprint, branch)`
   order. A writer that locked by id or in report order deadlocked with the

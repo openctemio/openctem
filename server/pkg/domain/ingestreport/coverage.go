@@ -34,6 +34,9 @@ type CoverageReport struct {
 	Header          json.RawMessage
 	SegmentOutcomes map[string]SegmentOutcome
 	TouchedAssetIDs []shared.ID
+	// RanAgain: the report failed once and ran again later, so newer scans may
+	// have looked since. What it does not list proves nothing.
+	RanAgain bool
 	// Integrity is how the report proved it is complete
 	// (protov2.Integrity*).
 	Integrity string

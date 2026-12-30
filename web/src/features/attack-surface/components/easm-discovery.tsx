@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Download, Play, RefreshCw, ShieldX, Square } from 'lucide-react'
 import { toast } from 'sonner'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -262,16 +263,23 @@ export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
     'Running a stage needs the scan execute permission.'
   )
   const canAbort = can(Permission.ScansWrite)
+  // Automatic coverage is switched in the scope policy, by a scope approver.
+  const canTurnOnCoverage = can(Permission.ScopeApprove)
 
   const blockedReason = !overview
     ? undefined
     : !overview.loop_enabled
       ? t('attackSurface.discovery.loopOff', 'Automatic coverage does not run on this server.')
       : !overview.coverage_enabled
-        ? t(
-            'attackSurface.discovery.coverageOff',
-            'Automatic coverage is off for your organization. Turn it on in the scope settings to run stages.'
-          )
+        ? canTurnOnCoverage
+          ? t(
+              'attackSurface.discovery.coverageOff',
+              'Automatic coverage is off for your organization. Turn it on in the scope policy to run stages.'
+            )
+          : t(
+              'attackSurface.discovery.coverageOffAsk',
+              'Automatic coverage is off for your organization. A scope approver can turn it on in the scope policy.'
+            )
         : overview.budget_used >= overview.daily_budget
           ? t('attackSurface.discovery.budgetSpent', "Today's coverage budget is used up.")
           : undefined
@@ -456,7 +464,16 @@ export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
           'attackSurface.discovery.pageDescription',
           'How discovery runs for your organization, stage by stage: what ran last, what runs now, and what holds a stage back.'
         )}
-      />
+      >
+        {/* The sentence says where coverage is turned on: the way there. */}
+        {overview?.loop_enabled && !overview.coverage_enabled && canTurnOnCoverage && (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/settings/scope">
+              {t('attackSurface.discovery.openScopePolicy', 'Open scope policy')}
+            </Link>
+          </Button>
+        )}
+      </PageLead>
       {failed ? (
         <ErrorState
           title={t('attackSurface.discovery.error', 'the discovery stages')}
