@@ -343,7 +343,7 @@ describe('DetailChipList', () => {
   it('keeps a long name on one line inside the chip and names it in a title', async () => {
     const { DetailChipList } = await import('../detail-sheet')
     const long = 'Payments platform external perimeter: every production hostname'
-    render(<DetailChipList label="Roles" chips={[{ key: 'a', label: long }]} />)
+    render(<DetailChipList empty="None" label="Roles" chips={[{ key: 'a', label: long }]} />)
     const name = screen.getByText(long)
     expect(name).toHaveClass('truncate', 'min-w-0')
     expect(name).toHaveAttribute('title', long)
@@ -353,7 +353,11 @@ describe('DetailChipList', () => {
   it('shows the meta muted, apart from the name', async () => {
     const { DetailChipList } = await import('../detail-sheet')
     render(
-      <DetailChipList label="Groups" chips={[{ key: 'a', label: 'Empty Team', meta: 'owner' }]} />
+      <DetailChipList
+        empty="None"
+        label="Groups"
+        chips={[{ key: 'a', label: 'Empty Team', meta: 'owner' }]}
+      />
     )
     const meta = screen.getByText('owner')
     expect(meta).toHaveAttribute('data-slot', 'detail-chip-meta')
@@ -366,7 +370,7 @@ describe('DetailChipList', () => {
       key: String(i),
       label: `Group ${i}`,
     }))
-    render(<DetailChipList label="Groups" chips={chips} />)
+    render(<DetailChipList empty="None" label="Groups" chips={chips} />)
     const list = screen.getByRole('list', { name: 'Groups' })
     expect(list.querySelectorAll('li[class*="border"]')).toHaveLength(DETAIL_CHIP_LIMIT)
     const more = screen.getByRole('button', { name: 'Show 8 more' })
@@ -385,7 +389,7 @@ describe('DetailChipList', () => {
       key: String(i),
       label: `Group ${i}`,
     }))
-    render(<DetailChipList label="Groups" chips={chips} />)
+    render(<DetailChipList empty="None" label="Groups" chips={chips} />)
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getAllByText(/^Group /)).toHaveLength(DETAIL_CHIP_LIMIT + 1)
   })
