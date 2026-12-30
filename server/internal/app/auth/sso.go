@@ -23,6 +23,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/admission"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
@@ -141,7 +142,8 @@ type SSOService struct {
 	tests SAMLTestStore
 
 	// For tenant membership creation
-	tenantMemberRepo TenantMemberCreator
+	tenantMemberRepo membershipReader
+	admissions       admission.Store
 
 	// domainVerifier is the SSO P1 verified-domain gate. When wired, it is the
 	// PRIMARY JIT auto-provisioning gate (a DNS-proven domain). When nil, the
@@ -208,10 +210,14 @@ func (s *SSOService) SetSessionRevocationStore(store SessionRevocationStore, ttl
 	s.revocationTTL = ttl
 }
 
-// TenantMemberCreator creates tenant memberships for auto-provisioned users and
-// looks up existing membership (used to gate federated account binding).
+// TenantMemberCreator admits a person to an organization in one step and looks
+// up existing membership (used to gate federated account binding).
 type TenantMemberCreator interface {
-	CreateMembership(ctx context.Context, m *tenantdom.Membership) error
+	admission.Store
+	membershipReader
+}
+
+type membershipReader interface {
 	GetMembership(ctx context.Context, userID, tenantID shared.ID) (*tenantdom.Membership, error)
 }
 
@@ -267,7 +273,7 @@ func NewSSOService(
 
 // SetTenantMemberRepo sets the tenant membership creator for auto-provisioning.
 func (s *SSOService) SetTenantMemberRepo(repo TenantMemberCreator) {
-	s.tenantMemberRepo = repo
+	s.tenantMemberRepo, s.admissions = repo, repo
 }
 
 // SetDomainVerifier wires the verified-domain JIT gate (SSO P1). Nil-safe: when

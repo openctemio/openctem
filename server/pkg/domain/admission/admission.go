@@ -1,6 +1,6 @@
 // Package admission is the admission of a person whom an organization's
 // identity provider names for the first time
-// (docs/specs/organization-sign-in-one-answer.md, R7 and R8).
+// (docs/specs/organization-sign-in-one-answer.md, R8 and R9).
 package admission
 
 import (

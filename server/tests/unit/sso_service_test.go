@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/admission"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -701,7 +702,7 @@ func newSSOmockTenantMemberCreator() *ssoMockTenantMemberCreator {
 	return &ssoMockTenantMemberCreator{}
 }
 
-func (m *ssoMockTenantMemberCreator) CreateMembership(_ context.Context, _ *tenant.Membership) error {
+func (m *ssoMockTenantMemberCreator) Admit(context.Context, admission.Admission) error {
 	m.createCalls++
 	if m.createMembershipErr != nil {
 		return m.createMembershipErr

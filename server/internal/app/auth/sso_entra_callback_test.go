@@ -162,7 +162,7 @@ func wireEntraFixture(svc *SSOService, idp *mockEntra, users *cbUserRepo, verifi
 	members := &cbMembers{created: map[string]*tenantdom.Membership{}}
 	svc.httpClient = client
 	svc.oidcVerifier = newOIDCVerifier(client, logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(newMemIdentities())
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: verified})
 	return &entraFixture{svc: svc, idp: idp, users: users, members: members}

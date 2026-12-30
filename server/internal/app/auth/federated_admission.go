@@ -13,10 +13,14 @@ import (
 )
 
 // Admission of a person whom an organization's identity provider names for the
-// first time (docs/specs/organization-sign-in-one-answer.md, R7 and R8). Up to
+// first time (docs/specs/organization-sign-in-one-answer.md, R8 and R9). Up to
 // three things are written: the account, the link to the identity and the
 // membership. They are written together or not at all, and only once it is
 // decided that the person gets in.
+
+// errAdmissionStoreMissing refuses a new person when no store is wired that
+// writes an admission in one step.
+var errAdmissionStoreMissing = errors.New("admission store not configured")
 
 // pendingAdmission is a decided but unwritten admission.
 type pendingAdmission struct {
@@ -61,7 +65,10 @@ func (s *SSOService) store(ctx context.Context, a admission.Admission) error {
 	if a.Empty() {
 		return nil
 	}
-	if err := s.admissionStore().Admit(ctx, a); err != nil {
+	if s.admissions == nil {
+		return errAdmissionStoreMissing
+	}
+	if err := s.admissions.Admit(ctx, a); err != nil {
 		return err
 	}
 	if a.Identity != nil {
@@ -82,15 +89,6 @@ func admissionError(err error) error {
 	return fmt.Errorf("store admission: %w", err)
 }
 
-// admissionStore is the membership store, which stores an admission in one
-// transaction (postgres.TenantRepository).
-func (s *SSOService) admissionStore() admission.Store {
-	if store, ok := s.tenantMemberRepo.(admission.Store); ok {
-		return store
-	}
-	return stepAdmissions{s}
-}
-
 // newIdentity is the link of an account to an identity an organization's
 // provider signed in with, used now.
 func (s *SSOService) newIdentity(u *userdom.User, key useridentity.Key) (*useridentity.Identity, error) {
@@ -104,28 +102,4 @@ func (s *SSOService) newIdentity(u *userdom.User, key useridentity.Key) (*userid
 	now := time.Now().UTC()
 	ident.Source, ident.LastUsedAt = useridentity.SourceSSO, &now
 	return ident, nil
-}
-
-// stepAdmissions writes the parts one after another, for a membership store
-// that cannot store an admission (test doubles). The membership comes first: it
-// is refused without a free seat, and then nothing else may be left.
-type stepAdmissions struct{ s *SSOService }
-
-func (a stepAdmissions) Admit(ctx context.Context, adm admission.Admission) error {
-	if adm.Membership != nil {
-		if err := a.s.tenantMemberRepo.CreateMembership(ctx, adm.Membership); err != nil {
-			return err
-		}
-	}
-	if adm.NewUser != nil {
-		if err := a.s.userRepo.Create(ctx, adm.NewUser); err != nil {
-			return fmt.Errorf("create user: %w", err)
-		}
-	}
-	if adm.Identity != nil {
-		if err := a.s.identities.Create(ctx, adm.Identity); err != nil {
-			return fmt.Errorf("bind federated identity: %w", err)
-		}
-	}
-	return nil
 }
