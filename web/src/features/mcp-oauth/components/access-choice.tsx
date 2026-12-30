@@ -1,15 +1,15 @@
 'use client'
 
-import { ChoiceGroup } from '@/components/ui/choice-group'
+import { OptionCards } from '@/components/ui/option-cards'
 import { useTranslation } from '@/context/i18n-provider'
 
-import type {
-  AccessLevel,
-  ConsentAccessLevel,
-  ConsentRequest,
-  ConsentScope,
-} from '../api/consent'
-import { MCP_FINDINGS_WORK_SCOPE, MCP_WORK_SCOPE, MCP_WORK_TAKE_SCOPE, MCP_WRITE_SCOPE } from '../lib/use-mcp-labels'
+import type { AccessLevel, ConsentAccessLevel, ConsentRequest, ConsentScope } from '../api/consent'
+import {
+  MCP_FINDINGS_WORK_SCOPE,
+  MCP_WORK_SCOPE,
+  MCP_WORK_TAKE_SCOPE,
+  MCP_WRITE_SCOPE,
+} from '../lib/use-mcp-labels'
 
 const given = (scope: string): ConsentScope => ({
   scope,
@@ -46,10 +46,18 @@ interface AccessChoiceProps {
   verified: boolean
   /** The person gave this application work before. */
   hasWork: boolean
+  labelledBy: string
 }
 
 /** How much the application may do: all that was asked for first, reading only last. */
-export function AccessChoice({ levels, value, onChange, verified, hasWork }: AccessChoiceProps) {
+export function AccessChoice({
+  levels,
+  value,
+  onChange,
+  verified,
+  hasWork,
+  labelledBy,
+}: AccessChoiceProps) {
   const { t } = useTranslation()
   const label = ({ level, scopes }: ConsentAccessLevel): string => {
     if (level === 'read') return t('mcp.access.read', 'Read only')
@@ -61,15 +69,19 @@ export function AccessChoice({ levels, value, onChange, verified, hasWork }: Acc
   }
   return (
     <div className="space-y-1.5">
-      <ChoiceGroup
-        label={t('mcp.access.label', 'How much access')}
+      <OptionCards
+        labelledBy={labelledBy}
         value={value}
-        options={levels.map((l) => ({ value: l.level, label: label(l) }))}
-        onValueChange={onChange}
+        options={levels.map((l) => ({ key: l.level, label: label(l) }))}
+        onChange={onChange}
       />
       {hasWork && value === 'read' && (
+        // empty-state-ok: what the choice above does
         <p className="text-cap text-muted-foreground">
-          {t('mcp.access.noWork', 'This connection takes no work, including work you gave this application before.')}
+          {t(
+            'mcp.access.noWork',
+            'This connection takes no work, including work you gave this application before.'
+          )}
         </p>
       )}
       {!verified && (
