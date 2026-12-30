@@ -1,9 +1,7 @@
 package handler
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
@@ -13,9 +11,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/attackerprofile"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
-	"github.com/openctemio/openctem/server/pkg/sqlnull"
 )
 
 // invalidProfileTypeMsg is returned for a profile_type outside the set the
@@ -23,129 +21,58 @@ import (
 // turned a bad request into a 500.
 const invalidProfileTypeMsg = "profile_type must be one of: external_unauth, external_stolen_creds, malicious_insider, supplier_compromise, custom"
 
-// AttackerProfileHandler handles attacker profile CRUD endpoints.
-// Uses direct SQL queries for pragmatic speed (no DDD repo layer yet).
+// AttackerProfileHandler handles attacker profile CRUD endpoints. The SQL
+// lives in the repository; the handler validates, maps errors and audits.
 type AttackerProfileHandler struct {
 	configAuditor
-	db     *sql.DB
+	repo   attackerprofile.Repository
 	logger *logger.Logger
 }
 
 // NewAttackerProfileHandler creates a new handler.
-func NewAttackerProfileHandler(db *sql.DB, log *logger.Logger) *AttackerProfileHandler {
-	return &AttackerProfileHandler{db: db, logger: log}
+func NewAttackerProfileHandler(repo attackerprofile.Repository, log *logger.Logger) *AttackerProfileHandler {
+	return &AttackerProfileHandler{repo: repo, logger: log}
 }
 
 // List lists attacker profiles for the tenant.
 func (h *AttackerProfileHandler) List(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-
+	tid, ok := h.tenant(w, r)
+	if !ok {
+		return
+	}
 	page, ok := listPage(w, r, 20)
 	if !ok {
 		return
 	}
-
-	var total int64
-	err := h.db.QueryRowContext(r.Context(),
-		"SELECT COUNT(*) FROM attacker_profiles WHERE tenant_id = $1", tenantID,
-	).Scan(&total)
-	if err != nil {
-		h.logger.Error("attacker profile list count", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-
-	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT id, name, profile_type, description, capabilities, assumptions,
-		        is_default, created_by, created_at, updated_at
-		   FROM attacker_profiles
-		  WHERE tenant_id = $1
-		  ORDER BY is_default DESC, created_at DESC
-		  LIMIT $2 OFFSET $3`,
-		tenantID, page.Limit(), page.Offset(),
-	)
+	records, total, err := h.repo.List(r.Context(), tid, page.Limit(), page.Offset())
 	if err != nil {
 		h.logger.Error("attacker profile list", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return
 	}
-	defer rows.Close() //nolint:errcheck
-
-	items := make([]AttackerProfileResponse, 0, pagination.MaxPerPage)
-	for rows.Next() {
-		p, err := scanAttackerProfile(rows)
-		if err != nil {
-			h.logger.Error("attacker profile scan", "error", err)
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
-		items = append(items, p)
+	items := make([]AttackerProfileResponse, 0, len(records))
+	for _, rec := range records {
+		items = append(items, attackerProfileResponse(rec))
 	}
-	if err := rows.Err(); err != nil {
-		h.logger.Error("attacker profile rows", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-
 	writeJSON(w, http.StatusOK, pagination.NewResult(items, total, page))
 }
 
 // Get retrieves a single attacker profile.
 func (h *AttackerProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
-	p, err := scanAttackerProfile(h.db.QueryRowContext(r.Context(),
-		`SELECT id, name, profile_type, description, capabilities, assumptions,
-		        is_default, created_by, created_at, updated_at
-		   FROM attacker_profiles
-		  WHERE tenant_id = $1 AND id = $2`,
-		tenantID, id,
-	))
-	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.NotFound("attacker profile not found").WriteJSON(w)
-			return
-		}
-		h.logger.Error("attacker profile get", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	tid, id, ok := h.tenantAndID(w, r)
+	if !ok {
 		return
 	}
-
-	writeJSON(w, http.StatusOK, p)
-}
-
-// scanAttackerProfile scans the column list id, name, profile_type,
-// description, capabilities, assumptions, is_default, created_by, created_at,
-// updated_at. Shared by the profile endpoints and the cycle profile list so
-// both return the same shape.
-func scanAttackerProfile(scanner ctemRowScanner) (AttackerProfileResponse, error) {
-	var p AttackerProfileResponse
-	var desc, assumptions, createdBy sql.NullString
-	var capabilities []byte
-	if err := sqlnull.ScanAsZero(scanner,
-		&p.ID, &p.Name, &p.ProfileType, &desc, &capabilities, &assumptions,
-		&p.IsDefault, &createdBy, &p.CreatedAt, &p.UpdatedAt,
-	); err != nil {
-		return p, err
+	rec, err := h.repo.Get(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "attacker profile")
+		return
 	}
-	p.Description = desc.String
-	p.Assumptions = assumptions.String
-	p.CreatedBy = createdBy.String
-	if capabilities != nil {
-		_ = json.Unmarshal(capabilities, &p.Capabilities)
-	}
-	if p.Capabilities == nil {
-		p.Capabilities = map[string]any{}
-	}
-	return p, nil
+	writeJSON(w, http.StatusOK, attackerProfileResponse(rec))
 }
 
 // Create creates a new attacker profile.
 func (h *AttackerProfileHandler) Create(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	userID := middleware.GetUserID(r.Context())
-
 	var req CreateAttackerProfileRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -163,52 +90,25 @@ func (h *AttackerProfileHandler) Create(w http.ResponseWriter, r *http.Request) 
 		apierror.BadRequest(p.Message()).WriteJSON(w)
 		return
 	}
-
-	capJSON, err := json.Marshal(req.Capabilities)
-	if err != nil {
-		apierror.BadRequest("invalid capabilities JSON").WriteJSON(w)
+	tid, ok := h.tenant(w, r)
+	if !ok {
 		return
 	}
+	var createdBy *shared.ID
+	if uid, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
+		createdBy = &uid
+	}
 
-	var p AttackerProfileResponse
-	var desc, assumptions, createdBy sql.NullString
-	var capBytes []byte
-
-	err = h.db.QueryRowContext(r.Context(),
-		`INSERT INTO attacker_profiles
-		        (tenant_id, name, profile_type, description, capabilities, assumptions, is_default, created_by)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		 RETURNING id, name, profile_type, description, capabilities, assumptions,
-		           is_default, created_by, created_at, updated_at`,
-		tenantID, req.Name, req.ProfileType, req.Description, capJSON,
-		req.Assumptions, req.IsDefault, nilString(userID),
-	).Scan(
-		&p.ID, &p.Name, &p.ProfileType, &desc, &capBytes, &assumptions,
-		&p.IsDefault, &createdBy, &p.CreatedAt, &p.UpdatedAt,
-	)
+	rec, err := h.repo.Create(r.Context(), tid, createdBy, req.input())
 	if err != nil {
-		h.logger.Error("attacker profile create", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "attacker profile")
 		return
 	}
-	p.Description = desc.String
-	p.Assumptions = assumptions.String
-	p.CreatedBy = createdBy.String
-	if capBytes != nil {
-		_ = json.Unmarshal(capBytes, &p.Capabilities)
-	}
-	if p.Capabilities == nil {
-		p.Capabilities = map[string]any{}
-	}
-
-	writeJSON(w, http.StatusCreated, p)
+	writeJSON(w, http.StatusCreated, attackerProfileResponse(rec))
 }
 
 // Update updates an existing attacker profile.
 func (h *AttackerProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
 	var req CreateAttackerProfileRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -218,98 +118,80 @@ func (h *AttackerProfileHandler) Update(w http.ResponseWriter, r *http.Request) 
 		apierror.BadRequest(invalidProfileTypeMsg).WriteJSON(w)
 		return
 	}
-	// A value the profile already holds stays accepted, so an older profile
-	// can still be edited without touching that field.
-	var storedNetwork, storedCredential sql.NullString
-	switch err := h.db.QueryRowContext(r.Context(),
-		`SELECT capabilities->>'network_access', capabilities->>'credential_level'
-		   FROM attacker_profiles WHERE tenant_id = $1 AND id = $2`, tenantID, id,
-	).Scan(&storedNetwork, &storedCredential); {
-	case errors.Is(err, sql.ErrNoRows):
-		apierror.NotFound("attacker profile not found").WriteJSON(w)
-		return
-	case err != nil:
-		h.logger.Error("attacker profile read", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+	tid, id, ok := h.tenantAndID(w, r)
+	if !ok {
 		return
 	}
-	keep := map[string]string{
-		attackerprofile.CapNetworkAccess:   storedNetwork.String,
-		attackerprofile.CapCredentialLevel: storedCredential.String,
+	// A value the profile already holds stays accepted, so an older profile
+	// can still be edited without touching that field.
+	keep, err := h.repo.StoredLevels(r.Context(), tid, id)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "attacker profile")
+		return
 	}
 	if p := attackerprofile.CheckCapabilityLevels(req.Capabilities, keep); p != nil {
 		apierror.BadRequest(p.Message()).WriteJSON(w)
 		return
 	}
 
-	capJSON, err := json.Marshal(req.Capabilities)
+	rec, err := h.repo.Update(r.Context(), tid, id, req.input())
 	if err != nil {
-		apierror.BadRequest("invalid capabilities JSON").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "attacker profile")
 		return
 	}
-
-	var p AttackerProfileResponse
-	var desc, assumptions, createdBy sql.NullString
-	var capBytes []byte
-
-	err = h.db.QueryRowContext(r.Context(),
-		`UPDATE attacker_profiles
-		    SET name = $3, profile_type = $4, description = $5, capabilities = $6,
-		        assumptions = $7, is_default = $8, updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2
-		 RETURNING id, name, profile_type, description, capabilities, assumptions,
-		           is_default, created_by, created_at, updated_at`,
-		tenantID, id, req.Name, req.ProfileType, req.Description, capJSON,
-		req.Assumptions, req.IsDefault,
-	).Scan(
-		&p.ID, &p.Name, &p.ProfileType, &desc, &capBytes, &assumptions,
-		&p.IsDefault, &createdBy, &p.CreatedAt, &p.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows { //nolint:errorlint
-			apierror.NotFound("attacker profile not found").WriteJSON(w)
-			return
-		}
-		h.logger.Error("attacker profile update", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
-		return
-	}
-	p.Description = desc.String
-	p.Assumptions = assumptions.String
-	p.CreatedBy = createdBy.String
-	if capBytes != nil {
-		_ = json.Unmarshal(capBytes, &p.Capabilities)
-	}
-	if p.Capabilities == nil {
-		p.Capabilities = map[string]any{}
-	}
-
-	writeJSON(w, http.StatusOK, p)
+	writeJSON(w, http.StatusOK, attackerProfileResponse(rec))
 }
 
 // Delete deletes an attacker profile.
 func (h *AttackerProfileHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
-	// RETURNING gives the stored name of the row this tenant owned.
-	var name string
-	err := h.db.QueryRowContext(r.Context(),
-		"DELETE FROM attacker_profiles WHERE tenant_id = $1 AND id = $2 RETURNING name",
-		tenantID, id,
-	).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		apierror.NotFound("attacker profile not found").WriteJSON(w)
+	tid, id, ok := h.tenantAndID(w, r)
+	if !ok {
 		return
 	}
+	// The repository returns the stored name of the row this tenant owned.
+	name, err := h.repo.Delete(r.Context(), tid, id)
 	if err != nil {
-		h.logger.Error("attacker profile delete", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "attacker profile")
 		return
 	}
 	h.recordDeleted(r, h.logger, auditdom.ActionAttackerProfileDeleted, auditdom.ResourceTypeAttackerProfile,
-		id, name, "Attacker profile deleted")
+		id.String(), name, "Attacker profile deleted")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// tenant parses the authenticated tenant. A malformed one is unexpected at
+// this layer and answers 500.
+func (h *AttackerProfileHandler) tenant(w http.ResponseWriter, r *http.Request) (shared.ID, bool) {
+	tid, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return shared.ID{}, false
+	}
+	return tid, true
+}
+
+// tenantAndID parses the tenant and the profile id in the path. A malformed
+// profile id is a 404, like an unknown one.
+func (h *AttackerProfileHandler) tenantAndID(w http.ResponseWriter, r *http.Request) (shared.ID, shared.ID, bool) {
+	tid, ok := h.tenant(w, r)
+	if !ok {
+		return shared.ID{}, shared.ID{}, false
+	}
+	id, err := shared.IDFromString(chi.URLParam(r, "id"))
+	if err != nil {
+		apierror.NotFound("attacker profile not found").WriteJSON(w)
+		return shared.ID{}, shared.ID{}, false
+	}
+	return tid, id, true
+}
+
+// attackerProfileResponse is the API shape of a stored profile.
+func attackerProfileResponse(rec attackerprofile.Record) AttackerProfileResponse {
+	return AttackerProfileResponse{
+		ID: rec.ID, Name: rec.Name, ProfileType: rec.ProfileType, Description: rec.Description,
+		Capabilities: rec.Capabilities, Assumptions: rec.Assumptions, IsDefault: rec.IsDefault,
+		CreatedBy: rec.CreatedBy, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
+	}
 }
 
 // ─── Request/Response Types ───
@@ -322,6 +204,13 @@ type CreateAttackerProfileRequest struct {
 	Capabilities map[string]any `json:"capabilities"`
 	Assumptions  string         `json:"assumptions"`
 	IsDefault    bool           `json:"is_default"`
+}
+
+func (req CreateAttackerProfileRequest) input() attackerprofile.Input {
+	return attackerprofile.Input{
+		Name: req.Name, ProfileType: req.ProfileType, Description: req.Description,
+		Capabilities: req.Capabilities, Assumptions: req.Assumptions, IsDefault: req.IsDefault,
+	}
 }
 
 // AttackerProfileResponse is the JSON response for an attacker profile.

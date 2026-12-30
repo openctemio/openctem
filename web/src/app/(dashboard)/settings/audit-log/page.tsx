@@ -777,8 +777,10 @@ export default function AuditLogPage() {
                 <DetailFieldGrid>
                   {Object.entries(selectedLog.metadata).map(([key, value]) => (
                     <DetailField key={key} label={canonicalAuditMetadataKey(key)}>
-                      <span className="font-mono text-xs break-all">
-                        {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                      <span className="font-mono text-xs [overflow-wrap:anywhere]">
+                        <BreakText>
+                          {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                        </BreakText>
                       </span>
                     </DetailField>
                   ))}

@@ -80,6 +80,29 @@ describe('audit log: what an event changed', () => {
     ])
     expect(within(sheet).queryByText('Untouched')).toBeNull()
   })
+
+  // On a phone "admin.scope.example.com" broke inside "com".
+  it('lets a long name wrap at its separators only', async () => {
+    const host = 'admin.scope-one.example.com'
+    mockUseAuditLogs.mockReturnValue({
+      logs: [{ ...LOG, metadata: { host }, changes: { before: {}, after: { target: host } } }],
+      total: 1,
+      isLoading: false,
+      isError: false,
+      mutate: vi.fn(),
+    })
+    render(<AuditLogPage />)
+    await userEvent.click(screen.getAllByRole('row')[1])
+    const sheet = await screen.findByRole('dialog')
+    const shown = within(sheet).getAllByText(
+      (_, el) => el?.tagName === 'SPAN' && el.textContent === host
+    )
+    expect(shown).toHaveLength(2)
+    for (const el of shown) {
+      expect(el.querySelectorAll('wbr')).toHaveLength(4)
+      expect(el).not.toHaveClass('break-all')
+    }
+  })
 })
 
 describe('audit log: a change by the platform', () => {

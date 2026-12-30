@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { safeHref } from '@/lib/safe-href'
 import type { MobileRowSelection } from '../data-table/data-table'
+import { NameAndChips } from '../name-and-chips'
 import { MetaLine } from '../text-layout'
 
 /**
@@ -98,22 +99,15 @@ export function QueueCard({
             beside it; a longer title takes the full card width and the state
             moves under it (flex-wrap with the title's own width as its basis),
             so a title is never cut to leave room for a chip. */}
-        <div
-          data-slot="queue-card-head"
-          className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1"
-        >
-          <div data-slot="queue-card-title" className="min-w-0 flex-[1_1_auto] *:max-w-none">
-            {title}
-          </div>
-          {state ? (
-            <div
-              data-slot="queue-card-state"
-              className="flex shrink-0 flex-wrap items-center gap-1.5"
-            >
-              {state}
-            </div>
-          ) : null}
-        </div>
+        <NameAndChips
+          slot="queue-card-head"
+          nameSlot="queue-card-title"
+          chipsSlot="queue-card-state"
+          nameClassName="*:max-w-none"
+          align="start"
+          name={title}
+          chips={state}
+        />
         {reason ? (
           <div data-slot="queue-card-reason" className="min-w-0">
             {reason}
