@@ -87,8 +87,8 @@ export function flowDuration(value: number, max: number): number | null {
  * One wire of a connected visual, the same in every widget: a line from its
  * source row to its target, its width the volume.
  *
- * - healthy with data: a travelling light (a short bright dash) runs along the
- *   wire from source to target, faster for more volume (`flowDuration`);
+ * - healthy with data, and every outcome with a figure: a travelling light (a
+ *   short bright dash) runs along the wire from source to target, faster for more volume (`flowDuration`);
  * - nothing received: a thin dashed line, still (the source is connected and
  *   listed, nothing flowed);
  * - stale: dotted amber, failed: dotted red, both still (the row says why);
@@ -122,7 +122,9 @@ export function FlowWire({
     ? { stroke: 'var(--border-strong, var(--border))', dash: '4 4' as string | undefined }
     : wireStroke(health)
   const width = silent ? 1 : wireWidth(value, max)
-  const duration = health === 'ok' && !reduced ? flowDuration(value, max) : null
+  // An outcome's wire is 'neutral' or 'bad', not a source's health: it runs too.
+  const flows = health !== 'stale' && health !== 'failed'
+  const duration = flows && !reduced ? flowDuration(value, max) : null
   return (
     <g
       className={className}

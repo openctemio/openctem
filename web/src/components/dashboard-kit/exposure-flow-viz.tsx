@@ -50,7 +50,7 @@ import {
   wirePath,
   type FlowTipContent,
 } from './flow-parts'
-import { FRAMED_FIGURE } from './framed-figure'
+import { FRAMED_FIGURE, framedOverdue } from './framed-figure'
 import { FlowRings, RingKey, type Ring } from './flow-rings'
 import { RankedBars } from './ranked-bars'
 import {
@@ -490,6 +490,9 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           // Every source is listed by default, a silent one included: a
           // tool that reported nothing is itself worth seeing.
           zerosOpen
+          // The toggle text starts on the cards' left edge; its touch area keeps
+          // the padding.
+          toggleClassName="-ms-2"
           listClassName="gap-2.5 @min-[660px]:grid-cols-2 @min-[660px]:gap-x-4 @min-[900px]:grid-cols-1"
           zeroLabel={(count) =>
             tCount(
@@ -515,7 +518,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         </p>
       )}
       {intake && (
-        <p className="flex flex-wrap gap-x-4 px-2 text-xs text-muted-foreground">
+        <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
           <FlowLink to={intake.drill} className={narrow ? INTAKE_LINK_PHONE : INTAKE_LINK}>
             {t('dashboardKit.flow.stillDetectedLine', '{count} still detected on import', {
               count: n(intake.totals.still_detected),
@@ -710,7 +713,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           >
             {n(centreValue)}
           </span>{' '}
-          <span className="text-xs text-muted-foreground">
+          <span className="mt-1.5 text-xs text-muted-foreground">
             {t('dashboardKit.flow.byClass', 'by priority class')}
           </span>
         </FlowLink>
@@ -774,7 +777,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         to={o.fig.drill}
         className={cn(
           'grid min-h-11 content-center gap-0.5 px-3 py-2.5 hover:bg-muted/60 focus-visible:bg-muted/60',
-          FRAMED_FIGURE,
+          o.key === 'past_sla' ? framedOverdue(o.fig.value > 0) : FRAMED_FIGURE,
           dimClass(active, lit(k)),
           className
         )}
@@ -812,7 +815,12 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
       className="relative min-w-0 @min-[660px]:self-start"
       data-testid="flow-outcomes"
     >
-      <h3 id={`${tipId}-out`} className="mb-2 text-xs font-medium text-muted-foreground">
+      <h3
+        id={`${tipId}-out`}
+        // Beside the sources, the same space under both headings puts the
+        // first card of the two columns at one height.
+        className={cn('text-xs font-medium text-muted-foreground', narrow ? 'mb-2' : 'mb-1')}
+      >
         {t('dashboardKit.flow.outcomes', 'Outcomes')}
       </h3>
       {narrow ? (
@@ -837,7 +845,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           {outcomes.map((o, i) => (
             <li key={o.key}>
               {i === 3 && (
-                <p className="mb-0.5 mt-2 px-2.5 text-xs text-muted-foreground">
+                <p className="mb-0.5 mt-2 text-xs text-muted-foreground">
                   {t('dashboardKit.flow.closedIn', 'Closed in {period}', { period: periodLabel })}
                 </p>
               )}

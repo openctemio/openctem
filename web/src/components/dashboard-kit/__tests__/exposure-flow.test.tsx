@@ -695,7 +695,9 @@ describe('ExposureFlowViz on a wide card', () => {
     const tiles = within(screen.getByTestId('flow-outcomes')).getAllByRole('link')
     expect(rows).toHaveLength(intake.sources.length)
     expect(tiles).toHaveLength(6)
-    for (const el of [...rows, ...tiles]) {
+    const usual = [...rows, ...tiles.filter((el) => !/^Past SLA/.test(el.textContent ?? ''))]
+    expect(usual).toHaveLength(intake.sources.length + 5)
+    for (const el of usual) {
       // Top-left and bottom-right brackets, both in the strong border colour, shaped as in the app icon.
       expect(el.className.split(' ')).toEqual(expect.arrayContaining(CORNERS))
     }
@@ -709,11 +711,71 @@ describe('ExposureFlowViz on a wide card', () => {
       expect(screen.getByTestId(id).className).not.toContain('border-dashed')
     }
     const framed = [...container.querySelectorAll('*')].filter((el) =>
-      el.getAttribute('class')?.includes('before:border-border-strong')
+      el.getAttribute('class')?.includes('before:size-[17px]')
     )
     expect(framed).toHaveLength(intake.sources.length + 6)
     const ring = screen.getByRole('group', { name: /by priority class/ })
     expect(framed.some((el) => el.contains(ring) || ring.contains(el))).toBe(false)
+    restore()
+  })
+
+  const MIRRORED = [
+    'before:right-0',
+    'before:border-r-[3px]',
+    'before:rounded-tr-md',
+    'before:border-destructive',
+    'after:left-0',
+    'after:border-l-[3px]',
+    'after:rounded-bl-md',
+    'after:border-destructive',
+  ]
+  const pastSla = (value: number) => {
+    render(<ExposureFlowViz result={{ ...flow, past_sla: { ...flow.past_sla, value } }} />)
+    const tile = within(screen.getByTestId('flow-outcomes')).getByRole('link', {
+      name: /^Past SLA/,
+    })
+    return tile.className.split(' ')
+  }
+
+  it.each([
+    ['a phone', 390],
+    ['a wide card', 1200],
+  ])('mirrors the corners of Past SLA, in red, while something is overdue on %s', (_, width) => {
+    const restore = atWidth(width)
+    const classes = pastSla(43)
+    expect(classes).toEqual(expect.arrayContaining(['rounded-md', ...MIRRORED]))
+    expect(classes).not.toContain('before:left-0')
+    expect(classes).not.toContain('after:right-0')
+    restore()
+  })
+
+  it.each([
+    ['nothing is overdue', 0],
+    ['it could not be counted', null],
+  ])('gives Past SLA the usual frame when %s', (_, value) => {
+    const restore = atWidth(1200)
+    const classes = pastSla(value as number)
+    expect(classes).toEqual(expect.arrayContaining(CORNERS))
+    for (const c of MIRRORED) expect(classes).not.toContain(c)
+    restore()
+  })
+
+  it('keeps one left edge and one top for the two columns, and air under the ring figure', () => {
+    const restore = atWidth(1200)
+    const sources = Array.from({ length: 8 }, (_, i) =>
+      source({ id: `sensor:t${i}`, tool: `t${i}`, origin: 'sensor', received: 100 - i })
+    )
+    render(<ExposureFlowViz result={{ ...flow, intake: { ...intake, sources } }} />)
+    const classes = (el: Element) => el.className.split(' ')
+    for (const name of [/^Sources/, 'Outcomes']) {
+      expect(classes(screen.getByRole('heading', { name }))).toContain('mb-1')
+    }
+    expect(classes(screen.getByText(/^Closed in /))).not.toContain('px-2.5')
+    const toggle = screen.getByRole('button', { name: 'Show all 8' })
+    expect(classes(toggle.parentElement!)).toContain('-ms-2')
+    const footer = screen.getByRole('link', { name: /still detected on import$/ }).parentElement!
+    expect(classes(footer)).not.toContain('px-2')
+    expect(classes(screen.getByText('by priority class'))).toContain('mt-1.5')
     restore()
   })
 
@@ -1388,5 +1450,23 @@ describe('Exposure flow wires and light', () => {
     )
     expect(lit.length).toBeGreaterThan(0)
     for (const g of lit) expect(g.querySelector('.animate-flow-light')).not.toBeNull()
+  })
+
+  it('runs the light on every outcome wire with a figure, not on an empty one', async () => {
+    render(<ExposureFlowViz result={{ ...flow, accepted: { ...flow.accepted, value: 0 } }} />)
+    await waitFor(() => expect(document.querySelector('[data-wire-key^="w:o:"]')).not.toBeNull())
+    const motion = Object.fromEntries(
+      [...document.querySelectorAll('[data-wire-key^="w:o:"]')].map((g) => [
+        g.getAttribute('data-wire-key'),
+        g.getAttribute('data-wire-motion'),
+      ])
+    )
+    expect(motion).toEqual({
+      'w:o:open': 'on',
+      'w:o:in_progress': 'on',
+      'w:o:fixed': 'on',
+      'w:o:accepted': 'off',
+      'w:o:false_positive': 'on',
+    })
   })
 })

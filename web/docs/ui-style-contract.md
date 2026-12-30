@@ -1,7 +1,8 @@
 # UI style contract
 
 Why the console looks and behaves the way it does is in the
-[design principles](ui/design-principles.md). Read them first.
+[design principles](ui/design-principles.md). Read them first. The visual
+patterns and when to use them are in [visual style](ui/visual-style.md).
 
 One way to build each kind of screen. Every page follows these rules; a
 deviation needs a reason written next to it in code. The Findings page
