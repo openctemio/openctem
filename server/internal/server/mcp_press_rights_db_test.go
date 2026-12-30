@@ -65,7 +65,8 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 		r.exec(`UPDATE tenant_members SET role = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), role)
 		for _, s := range permission.SystemRoles() {
 			if s.Slug == role {
-				r.exec(`UPDATE user_roles SET role_id = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), s.ID)
+				r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2 AND role_id <> $3`, p.id.String(), r.tenantA.String(), s.ID)
+				r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.id.String(), r.tenantA.String(), s.ID)
 			}
 		}
 	}

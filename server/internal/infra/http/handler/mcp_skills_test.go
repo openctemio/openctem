@@ -201,17 +201,6 @@ func checkSkillFormat(s skillSource) []string {
 
 // --- the tools ---------------------------------------------------------------
 
-// skillToolServer is a server with every tool of the registry.
-func skillToolServer() *MCPHandler {
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
-	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
-	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
-	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
-	h.tools = append(h.tools, h.buildScopeTool())
-	return h
-}
-
 // skillResultSources are the files that name the fields of the tools' results.
 var skillResultSources = []string{
 	"mcp_*.go",
