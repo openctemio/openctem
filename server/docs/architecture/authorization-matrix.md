@@ -2892,13 +2892,13 @@ deliberately.
 7. **`user_roles` is the RBAC role set; the team role comes from the system role IDs only.**
    Permissions are resolved only from `user_roles`, which holds exactly the roles
    an administrator granted (custom roles, several roles, or none).
-   The **team role** (owner/admin/member/fix_lead/fixer/viewer) is what the token's `role` claim
+   The **team role** (owner/admin/member/remediation_lead/remediator/viewer) is what the token's `role` claim
    and `admin` flag, `IsOwner`/`RequireOwner`/`RequireAdmin`, and
    `RequireTeamAdmin/Owner` all read. It is computed by the view
    `v_user_effective_role` (migration `000245`), one row per membership:
    - the highest of the **system roles** the user holds, matched by role
-     id (`…0001` owner > `…0002` admin > `…0003` member > `…0012` fix lead >
-     `…0011` fixer > `…0004` viewer);
+     id (`…0001` owner > `…0002` admin > `…0003` member > `…0012` Remediation lead >
+     `…0011` Remediator > `…0004` viewer);
    - a user holding no system role gets the membership label
      (`tenant_members.role`, derived by `MembershipRoleForRoleIDs`), **capped at
      `member`**: an `owner`/`admin` label without the matching system role
@@ -3033,7 +3033,7 @@ member's role, an invitation, a directory group mapping), and Fixer may be the
 role SSO or a verified domain gives newcomers. Nobody holds them until then:
 existing members, invitations and defaults do not change.
 
-| | Fixer (`fixer`) | Fix lead (`fix_lead`) |
+| | Remediator (`remediator`) | Remediation lead (`remediation_lead`) |
 |---|---|---|
 | Reads, in their data scope | findings, assets, components, vulnerabilities, remediation tasks, SLA | same |
 | Does | comments, starts and claims their own fix (`findings:fix_apply`), asks for a decision (`findings:request`) | same, plus assigns findings (`findings:assign`) and plans tasks (`findings:remediation:write`) |
@@ -3093,7 +3093,7 @@ gate reads the role a person holds, never the permission check they pass.
 ## Role templates
 
 The built-in roles (`permission.SystemRoles`) are deliberately few: **owner,
-admin, member, fix lead, fixer and viewer**. Every other role is a custom role
+admin, member, remediation lead, remediator and viewer**. Every other role is a custom role
 of the organization, usually created from a **role template**
 (`permission.RoleTemplates`, `GET /api/v1/roles/templates`, `team:roles:read`;
 design: RFC-095). A template is a starting point and grants nothing. Creating
@@ -3125,8 +3125,8 @@ the slug of a built-in role):
 | `bounty-triager`, `threat-intel-analyst`, `detection-engineer` | `security-analyst` |
 | `validation-lead` | `validation-engineer` |
 | `ci-integrator`, `sensor-operator` | built-in `viewer` |
-| `remediation-owner` | built-in `fixer` |
-| `remediation-lead` | built-in `fix_lead` |
+| `remediation-owner` | built-in `remediator` |
+| `remediation-lead` | built-in `remediation_lead` |
 
 Roles and teams made from a retired template keep it and its permissions, and a
 team that carries one can still save its access. Starting something new from one

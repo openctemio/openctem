@@ -43,7 +43,7 @@ export interface VerifiedDomain {
   jit_role?: DomainJITRole
 }
 
-export type DomainJITRole = 'viewer' | 'fixer' | 'member'
+export type DomainJITRole = 'viewer' | 'remediator' | 'member'
 
 /** PATCH .../sso/verified-domains/{id} */
 export interface UpdateDomainJITRequest {

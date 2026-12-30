@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -69,7 +70,7 @@ func providerAuditEvent(action audit.Action, ip *identityprovider.IdentityProvid
 		WithMetadata("client_secret_expires_on", formatDay(ip.ClientSecretExpiresOn())).
 		WithMetadata("allowed_domains", ip.AllowedDomains()).
 		WithMetadata("auto_provision", ip.AutoProvision()).
-		WithMetadata("default_role", ip.DefaultRole()).
+		WithMetadata("default_role", rolekey.Shown(ip.DefaultRole())).
 		WithMetadata("is_active", ip.IsActive())
 }
 
@@ -313,11 +314,11 @@ type CreateProviderRequest struct {
 	DirectoryDomain string `json:"directory_domain" validate:"max=253"`
 	// ClientSecretExpiresOn is the day the client secret expires at the
 	// provider (YYYY-MM-DD, optional). Owners are told before it.
-	ClientSecretExpiresOn string   `json:"client_secret_expires_on" example:"2027-01-31"`
-	Scopes                []string `json:"scopes" validate:"max=20,dive,max=100"`
-	AllowedDomains        []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
-	AutoProvision         bool     `json:"auto_provision"`
-	DefaultRole           string   `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
+	ClientSecretExpiresOn string      `json:"client_secret_expires_on" example:"2027-01-31"`
+	Scopes                []string    `json:"scopes" validate:"max=20,dive,max=100"`
+	AllowedDomains        []string    `json:"allowed_domains" validate:"max=50,dive,max=255"`
+	AutoProvision         bool        `json:"auto_provision"`
+	DefaultRole           rolekey.Key `json:"default_role" validate:"omitempty,oneof=viewer remediator member fixer" swaggertype:"string"`
 }
 
 // CreateProvider creates a new identity provider configuration.
@@ -363,7 +364,7 @@ func (h *SSOHandler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 		Scopes:                req.Scopes,
 		AllowedDomains:        req.AllowedDomains,
 		AutoProvision:         req.AutoProvision,
-		DefaultRole:           req.DefaultRole,
+		DefaultRole:           string(req.DefaultRole),
 		CreatedBy:             userID,
 	}
 
@@ -479,12 +480,12 @@ type UpdateProviderRequest struct {
 	DirectoryDomain *string `json:"directory_domain" validate:"omitempty,max=253"`
 	// ClientSecretExpiresOn: YYYY-MM-DD, empty to clear. A new client_secret
 	// without it clears the old day.
-	ClientSecretExpiresOn *string  `json:"client_secret_expires_on" example:"2027-01-31"`
-	Scopes                []string `json:"scopes" validate:"max=20,dive,max=100"`
-	AllowedDomains        []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
-	AutoProvision         *bool    `json:"auto_provision"`
-	DefaultRole           *string  `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
-	IsActive              *bool    `json:"is_active"`
+	ClientSecretExpiresOn *string      `json:"client_secret_expires_on" example:"2027-01-31"`
+	Scopes                []string     `json:"scopes" validate:"max=20,dive,max=100"`
+	AllowedDomains        []string     `json:"allowed_domains" validate:"max=50,dive,max=255"`
+	AutoProvision         *bool        `json:"auto_provision"`
+	DefaultRole           *rolekey.Key `json:"default_role" validate:"omitempty,oneof=viewer remediator member fixer" swaggertype:"string"`
+	IsActive              *bool        `json:"is_active"`
 }
 
 // UpdateProvider updates an identity provider configuration.
@@ -531,7 +532,7 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 		Scopes:                req.Scopes,
 		AllowedDomains:        req.AllowedDomains,
 		AutoProvision:         req.AutoProvision,
-		DefaultRole:           req.DefaultRole,
+		DefaultRole:           (*string)(req.DefaultRole),
 		IsActive:              req.IsActive,
 	}
 
@@ -604,23 +605,23 @@ func (h *SSOHandler) DeleteProvider(w http.ResponseWriter, r *http.Request) {
 
 // ProviderDetailResponse is the JSON response for an identity provider.
 type ProviderDetailResponse struct {
-	ID                    string   `json:"id"`
-	TenantID              string   `json:"tenant_id"`
-	Provider              string   `json:"provider"`
-	DisplayName           string   `json:"display_name"`
-	ClientID              string   `json:"client_id"`
-	IssuerURL             string   `json:"issuer_url,omitempty"`
-	TenantIdentifier      string   `json:"tenant_identifier,omitempty"`
-	DirectoryDomain       string   `json:"directory_domain,omitempty"`
-	ClientSecretExpiresOn string   `json:"client_secret_expires_on,omitempty" example:"2027-01-31"`
-	Scopes                []string `json:"scopes"`
-	AllowedDomains        []string `json:"allowed_domains"`
-	AutoProvision         bool     `json:"auto_provision"`
-	DefaultRole           string   `json:"default_role"`
-	IsActive              bool     `json:"is_active"`
-	CreatedAt             string   `json:"created_at"`
-	UpdatedAt             string   `json:"updated_at"`
-	CreatedBy             string   `json:"created_by,omitempty"`
+	ID                    string      `json:"id"`
+	TenantID              string      `json:"tenant_id"`
+	Provider              string      `json:"provider"`
+	DisplayName           string      `json:"display_name"`
+	ClientID              string      `json:"client_id"`
+	IssuerURL             string      `json:"issuer_url,omitempty"`
+	TenantIdentifier      string      `json:"tenant_identifier,omitempty"`
+	DirectoryDomain       string      `json:"directory_domain,omitempty"`
+	ClientSecretExpiresOn string      `json:"client_secret_expires_on,omitempty" example:"2027-01-31"`
+	Scopes                []string    `json:"scopes"`
+	AllowedDomains        []string    `json:"allowed_domains"`
+	AutoProvision         bool        `json:"auto_provision"`
+	DefaultRole           rolekey.Key `json:"default_role" swaggertype:"string"`
+	IsActive              bool        `json:"is_active"`
+	CreatedAt             string      `json:"created_at"`
+	UpdatedAt             string      `json:"updated_at"`
+	CreatedBy             string      `json:"created_by,omitempty"`
 }
 
 // formatDay is a day as YYYY-MM-DD, "" for none.
@@ -654,7 +655,7 @@ func (h *SSOHandler) toProviderResponse(ip *identityprovider.IdentityProvider) P
 		Scopes:                scopes,
 		AllowedDomains:        domains,
 		AutoProvision:         ip.AutoProvision(),
-		DefaultRole:           ip.DefaultRole(),
+		DefaultRole:           rolekey.Key(ip.DefaultRole()),
 		IsActive:              ip.IsActive(),
 		CreatedAt:             ip.CreatedAt().Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:             ip.UpdatedAt().Format("2006-01-02T15:04:05Z"),
@@ -692,7 +693,7 @@ func (h *SSOHandler) handleAdminError(w http.ResponseWriter, err error) {
 	case errors.Is(err, auth.ErrSSOSecretNeededForMove):
 		apierror.BadRequest("The directory or address changed: enter the client secret again.").WriteJSON(w)
 	case errors.Is(err, auth.ErrSSOInvalidDefaultRole):
-		apierror.BadRequest("Invalid default role. Must be viewer, fixer or member").WriteJSON(w)
+		apierror.BadRequest("Invalid default role. Must be viewer, remediator or member").WriteJSON(w)
 	default:
 		h.logger.Error("identity provider error", "error", err)
 		apierror.InternalServerError("An internal error occurred").WriteJSON(w)

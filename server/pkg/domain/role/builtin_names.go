@@ -6,17 +6,19 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // builtInNames are the names of the built-in roles as the pages show them, by
 // slug and language. A test compares them with the web's dictionaries.
 var builtInNames = map[string]map[string]string{
-	"owner":    {"en": "Owner", "vi": "Chủ sở hữu"},
-	"admin":    {"en": "Administrator", "vi": "Quản trị viên"},
-	"member":   {"en": "Member", "vi": "Thành viên"},
-	"viewer":   {"en": "Viewer", "vi": "Người xem"},
-	"fixer":    {"en": "Remediator", "vi": "Người khắc phục"},
-	"fix_lead": {"en": "Remediation lead", "vi": "Trưởng nhóm khắc phục"},
+	"owner":                 {"en": "Owner", "vi": "Chủ sở hữu"},
+	"admin":                 {"en": "Administrator", "vi": "Quản trị viên"},
+	"member":                {"en": "Member", "vi": "Thành viên"},
+	"viewer":                {"en": "Viewer", "vi": "Người xem"},
+	rolekey.Remediator:      {"en": "Remediator", "vi": "Người khắc phục"},
+	rolekey.RemediationLead: {"en": "Remediation lead", "vi": "Trưởng nhóm khắc phục"},
 }
 
 // BuiltInNames returns a copy of the built-in role names, by slug and language.

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
 	"github.com/openctemio/openctem/server/pkg/weblink"
@@ -456,7 +457,7 @@ func describeSSOChangeMessage(c *ssochange.Change) *notificationdom.Message {
 		if !p.JITEnabled {
 			return notificationdom.Msg("sso.change.domain_jit_off", "domain", p.Domain)
 		}
-		var role any = p.JITRole
+		var role any = rolekey.Shown(p.JITRole)
 		if p.JITRole == "" {
 			role = notificationdom.Msg("sso.default_role")
 		}

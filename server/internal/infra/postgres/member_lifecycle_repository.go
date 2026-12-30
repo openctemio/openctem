@@ -21,6 +21,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -733,9 +734,9 @@ func (r *MemberLifecycleRepository) Rejoin(ctx context.Context, m *tenant.Member
 		INSERT INTO user_roles (user_id, tenant_id, role_id, assigned_at, assigned_by)
 		SELECT $2, $1, ro.id, NOW(), $4
 		FROM roles ro
-		WHERE ro.slug = $3 AND ro.is_system = TRUE AND ro.tenant_id IS NULL
+		WHERE ro.slug = ANY($3) AND ro.is_system = TRUE AND ro.tenant_id IS NULL
 		ON CONFLICT (user_id, tenant_id, role_id) DO NOTHING`,
-		tid, uid, m.Role().String(), invitedBy); err != nil {
+		tid, uid, pq.Array(rolekey.All(m.Role().String())), invitedBy); err != nil {
 		return fmt.Errorf("rejoin role: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, `SELECT refresh_access_for_user($1, $2)`, tid, uid); err != nil {

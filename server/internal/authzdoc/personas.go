@@ -1,5 +1,7 @@
 package authzdoc
 
+import "github.com/openctemio/openctem/server/pkg/domain/rolekey"
+
 // Persona is one kind of person (or machine) that uses OpenCTEM, with the
 // recommended way to give it access: roles for what it may do, a team for
 // what it may see, and how long the access lasts.
@@ -39,10 +41,14 @@ const (
 	analystTemplate = "security-analyst"
 	leadTemplate    = "vulnerability-manager"
 	testerTemplate  = "validation-engineer"
-	fixerRole       = "fixer"
-	fixLeadRole     = "fix_lead"
 	execTemplate    = "executive"
 	scanTemplate    = "scan-operator"
+)
+
+// The two built-in roles by the key the reference gives.
+var (
+	fixerRole   = rolekey.Shown(rolekey.Remediator)
+	fixLeadRole = rolekey.Shown(rolekey.RemediationLead)
 )
 
 // TeamPatterns, in display order.

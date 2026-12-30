@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // RoleTemplateResponse is one custom-role template.
@@ -66,7 +67,7 @@ func (h *RoleHandler) ListRoleTemplates(w http.ResponseWriter, _ *http.Request) 
 			Permissions:       permission.ToStrings(t.Permissions),
 			Offered:           t.Offered(),
 			Group:             string(t.Group),
-			ReplacedBy:        t.ReplacedBy,
+			ReplacedBy:        rolekey.Shown(t.ReplacedBy),
 			Summary:           permission.Summarize(permission.ToStrings(t.Permissions), t.HasFullDataAccess, false),
 		})
 	}

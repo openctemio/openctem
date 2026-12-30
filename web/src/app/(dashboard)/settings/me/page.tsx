@@ -6,6 +6,7 @@ import { useTenant } from '@/context/tenant-provider'
 import { KeyValueList, SettingsSection } from '@/features/shared'
 import { LeaveOrganization } from '@/features/organization/components/leave-organization'
 import { formatDateSafe } from '@/lib/format-date'
+import { roleName } from '@/lib/role-key'
 
 /**
  * You in this organization: the signed-in person in the open organization (their role,
@@ -41,7 +42,7 @@ export default function MembershipPage() {
             {
               key: 'role',
               label: t('settings.membership.role', 'Your role'),
-              value: currentTenant ? t(`org.role.${currentTenant.role}`, currentTenant.role) : '-',
+              value: currentTenant ? roleName(t, currentTenant.role) : '-',
             },
             // Shown only when the membership list carries the date: a "-"
             // row says nothing.

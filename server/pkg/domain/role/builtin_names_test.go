@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // The reserved names are the names people see: the same six roles, in both
@@ -33,7 +34,7 @@ func TestBuiltInNames_MatchTheShownNames(t *testing.T) {
 		}
 		for slug, byLang := range names {
 			for _, prefix := range []string{"org.role.", "org.systemRole."} {
-				if shown := dict[prefix+slug]; shown != byLang[lang] {
+				if shown := dict[prefix+rolekey.Shown(slug)]; shown != byLang[lang] {
 					t.Errorf("%s %s%s: the page shows %v, reserved is %q", lang, prefix, slug, shown, byLang[lang])
 				}
 			}

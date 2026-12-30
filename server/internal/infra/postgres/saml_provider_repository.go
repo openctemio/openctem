@@ -8,6 +8,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -34,7 +35,7 @@ func scanSAMLProvider(row interface{ Scan(dest ...any) error }) (*samlprovider.S
 		autoProvision, enabled, legacyEmailMatch                      bool
 		createdAt, updatedAt                                          sql.NullTime
 	)
-	err := row.Scan(&idStr, &tenantStr, &entityID, &ssoURL, &cert, &domains, &defaultRole, &autoProvision, &enabled,
+	err := row.Scan(&idStr, &tenantStr, &entityID, &ssoURL, &cert, &domains, rolekey.Into(&defaultRole), &autoProvision, &enabled,
 		&createdAt, &updatedAt, &legacy, &legacyEmailMatch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, samlprovider.ErrNotFound

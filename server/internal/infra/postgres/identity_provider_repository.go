@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // IdentityProviderRepository implements identityprovider.Repository.
@@ -207,7 +208,7 @@ func (r *IdentityProviderRepository) scanIP(row *sql.Row) (*identityprovider.Ide
 	err := scanNullAsZero(row,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
-		&autoProvision, &defaultRole, &isActive, &metadataJSON,
+		&autoProvision, rolekey.Into(&defaultRole), &isActive, &metadataJSON,
 		&createdAt, &updatedAt, &createdBy, &secretExpiresOn,
 	)
 	if err != nil {
@@ -240,7 +241,7 @@ func (r *IdentityProviderRepository) scanIPRow(rows *sql.Rows) (*identityprovide
 	err := scanNullAsZero(rows,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
-		&autoProvision, &defaultRole, &isActive, &metadataJSON,
+		&autoProvision, rolekey.Into(&defaultRole), &isActive, &metadataJSON,
 		&createdAt, &updatedAt, &createdBy, &secretExpiresOn,
 	)
 	if err != nil {

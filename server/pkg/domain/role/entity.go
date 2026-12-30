@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // ID represents a unique role identifier.
@@ -220,6 +222,15 @@ func (r *Role) TenantID() *ID { return r.tenantID }
 
 // Slug returns the role slug.
 func (r *Role) Slug() string { return r.slug }
+
+// ShownSlug is the slug people and other systems see: a built-in role's shown
+// key. An organization's own role always shows its own slug.
+func (r *Role) ShownSlug() string {
+	if r.isSystem {
+		return rolekey.Shown(r.slug)
+	}
+	return r.slug
+}
 
 // Name returns the role name.
 func (r *Role) Name() string { return r.name }

@@ -223,10 +223,7 @@ func governanceAuditContext(r *http.Request) auditsvc.AuditContext {
 
 func governanceResponse(v *scangovapp.View) ScanGovernanceResponse {
 	st := v.Settings
-	rules := st.Rules
-	if rules == nil {
-		rules = []scangov.Rule{}
-	}
+	rules := scangov.ShownRules(st.Rules)
 	selectable := []string{}
 	for _, m := range []scangov.Mode{scangov.ModeOff, scangov.ModeOn, scangov.ModeStrict} {
 		if scangov.TenantMayChoose(m, v.Policy) {

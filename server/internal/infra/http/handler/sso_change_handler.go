@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -61,6 +62,32 @@ type SSOChangeListResponse struct {
 	Changes []SSOChangeResponse `json:"changes"`
 }
 
+// shownPayload is a proposed configuration as an answer gives it: with the shown
+// key of the role. The stored one keeps the key the previous release reads.
+func shownPayload(raw json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	changed := false
+	for _, name := range []string{"default_role", "jit_role"} {
+		var role rolekey.Key
+		if v, ok := fields[name]; !ok || json.Unmarshal(v, &role) != nil || string(role) == rolekey.Shown(string(role)) {
+			continue
+		}
+		fields[name], _ = json.Marshal(role)
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
 func toSSOChangeResponse(c *ssochange.Change) SSOChangeResponse {
 	resp := SSOChangeResponse{
 		ID:          c.ID.String(),
@@ -68,7 +95,7 @@ func toSSOChangeResponse(c *ssochange.Change) SSOChangeResponse {
 		TargetID:    c.TargetID,
 		Status:      string(c.EffectiveStatus(time.Now())),
 		Summary:     auth.DescribeSSOChange(c),
-		Payload:     c.Payload,
+		Payload:     shownPayload(c.Payload),
 		RequestedBy: c.RequestedByEmail,
 		CreatedAt:   c.CreatedAt.UTC().Format(time.RFC3339),
 		ExpiresAt:   c.ExpiresAt.UTC().Format(time.RFC3339),

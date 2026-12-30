@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -64,7 +65,7 @@ func (r *MFAAccessRepository) WithoutFactor(ctx context.Context, tenantID shared
 			a            mfa.Access
 			kind, userID string
 		)
-		if err := rows.Scan(&kind, &a.ID, &userID, &a.Proof, &a.Role, &a.HasPassword, &a.Provider, &a.AboveMember); err != nil {
+		if err := rows.Scan(&kind, &a.ID, &userID, &a.Proof, rolekey.Into(&a.Role), &a.HasPassword, &a.Provider, &a.AboveMember); err != nil {
 			return nil, nil, fmt.Errorf("scan access without a second factor: %w", err)
 		}
 		if a.UserID, err = shared.IDFromString(userID); err != nil {

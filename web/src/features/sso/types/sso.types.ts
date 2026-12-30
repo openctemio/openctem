@@ -138,6 +138,6 @@ export interface SSOCallbackResponse {
 
 export const SSO_DEFAULT_ROLES = [
   { value: 'viewer', label: 'Viewer' },
-  { value: 'fixer', label: 'Remediator' },
+  { value: 'remediator', label: 'Remediator' },
   { value: 'member', label: 'Member' },
 ] as const

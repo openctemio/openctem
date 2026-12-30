@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
@@ -230,7 +231,7 @@ func (r *VerifiedDomainRepository) scanVD(scanner rowScanner) (*verifieddomain.V
 		&id, &tenantID, &domain, &token, &status,
 		&verifiedAt, &checkedAt, &createdAt, &updatedAt, &purpose,
 		&lapsedAt, &claimConflict, &jitOn, &jitRoleCol,
-		&joinPolicy, &sp.JoinRole, &sp.Discoverable, &sp.SSORequired, &sp.BlockNewWorkspaces,
+		&joinPolicy, rolekey.Into(&sp.JoinRole), &sp.Discoverable, &sp.SSORequired, &sp.BlockNewWorkspaces,
 		&sp.IncludeSubdomains, &captureNotified,
 	)
 	sp.Join = verifieddomain.JoinPolicy(joinPolicy)
@@ -256,7 +257,7 @@ func (r *VerifiedDomainRepository) scanVD(scanner rowScanner) (*verifieddomain.V
 		createdAt, updatedAt,
 	).WithPurpose(verifieddomain.Purpose(purpose)).
 		WithClaimState(nullTimeValue(lapsedAt), claimConflict).
-		WithJIT(jitOn, jitRoleCol.String).
+		WithJIT(jitOn, rolekey.Stored(jitRoleCol.String)).
 		WithSignupPolicy(sp, nullTimeValue(captureNotified)), nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 )
 
 // RoleInfo is a built-in role or a role template, as the reference shows it.
@@ -69,7 +70,7 @@ func Roles() []RoleInfo {
 	out := make([]RoleInfo, 0, len(sys)+len(tpls))
 	for _, r := range sys {
 		out = append(out, RoleInfo{
-			ID: r.Slug, Kind: "system", Name: r.Name, Description: r.Description,
+			ID: rolekey.Shown(r.Slug), Kind: "system", Name: r.Name, Description: r.Description,
 			HasFullDataAccess: r.HasFullDataAccess, AdminBypass: r.AdminBypass,
 			Permissions: sortedStrings(permission.ToStrings(r.Permissions)),
 		})
@@ -79,7 +80,7 @@ func Roles() []RoleInfo {
 			ID: t.ID, Kind: "template", Name: t.Name, Description: t.Description, Personas: t.Personas,
 			HasFullDataAccess: t.HasFullDataAccess,
 			Permissions:       sortedStrings(permission.ToStrings(t.Permissions)),
-			Offered:           t.Offered(), Group: string(t.Group), ReplacedBy: t.ReplacedBy,
+			Offered:           t.Offered(), Group: string(t.Group), ReplacedBy: rolekey.Shown(t.ReplacedBy),
 		})
 	}
 	return out

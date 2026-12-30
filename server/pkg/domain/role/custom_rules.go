@@ -1,10 +1,14 @@
 package role
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
+)
 
 // Rules a tenant's custom role must follow.
 //
-// A user's team role (owner/admin/member/fix_lead/fixer/viewer: the token's role and admin
+// A user's team role (the built-in roles: the token's role and admin
 // flag, RequireTeamAdmin/Owner, IsOwner) is derived only from the system
 // role IDs, never from a custom role. These rules keep custom roles from even
 // looking like a system role: they cannot take a system slug and cannot rank at
@@ -18,19 +22,19 @@ const AdminHierarchyLevel = 80
 // have: just below the system admin role.
 const MaxCustomHierarchyLevel = AdminHierarchyLevel - 1
 
-// reservedSlugs are the system role slugs. No custom role may use one.
+// reservedSlugs are the system role slugs, besides the two roles with an old
+// and a new key (package rolekey). No custom role may use one.
 var reservedSlugs = map[string]bool{
-	"owner":    true,
-	"admin":    true,
-	"member":   true,
-	"viewer":   true,
-	"fixer":    true,
-	"fix_lead": true,
+	"owner":  true,
+	"admin":  true,
+	"member": true,
+	"viewer": true,
 }
 
 // IsReservedSlug reports whether slug is a system role slug (case-insensitive).
 func IsReservedSlug(slug string) bool {
-	return reservedSlugs[strings.ToLower(strings.TrimSpace(slug))]
+	key := rolekey.Stored(strings.ToLower(strings.TrimSpace(slug)))
+	return reservedSlugs[key] || key == rolekey.Remediator || key == rolekey.RemediationLead
 }
 
 // IsSystemRoleID reports whether id is one of the system roles.

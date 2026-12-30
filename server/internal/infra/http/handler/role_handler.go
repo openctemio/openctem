@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -97,7 +98,7 @@ func toRoleTemplateStatusResponse(st *accesscontrol.TemplateStatus) *RoleTemplat
 		TemplateID: st.TemplateID, TemplateName: st.TemplateName,
 		VersionTaken: st.VersionTaken, CurrentVersion: st.CurrentVersion,
 		UpdateAvailable: st.UpdateAvailable, Retired: st.Retired,
-		Offered: st.Offered, ReplacedBy: st.ReplacedBy, Diff: st.Diff,
+		Offered: st.Offered, ReplacedBy: rolekey.Shown(st.ReplacedBy), Diff: st.Diff,
 	}
 }
 
@@ -208,7 +209,7 @@ type BulkAssignRoleMembersResponse struct {
 func toRoleResponse(r *role.Role) RoleResponse {
 	resp := RoleResponse{
 		ID:                r.ID().String(),
-		Slug:              r.Slug(),
+		Slug:              r.ShownSlug(),
 		Name:              r.Name(),
 		Description:       r.Description(),
 		IsSystem:          r.IsSystem(),

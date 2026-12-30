@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/rolekey"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
@@ -155,7 +156,7 @@ func (c *Claims) GetAccessibleTenantIDs() []string {
 // roleLevel returns the numeric level of a role for comparison.
 // Uses tenant.Role constants for type safety.
 func roleLevel(role string) int {
-	r := tenant.Role(role)
+	r, _ := tenant.ParseRole(role)
 	return r.Priority()
 }
 
@@ -643,7 +644,7 @@ func (g *Generator) GenerateTenantScopedAccessTokenWithPermissions(userID, email
 // Uses the permission package for centralized role-permission mapping.
 // Deprecated: Use RoleService.GetUserPermissions for database-driven permissions.
 func roleToPermissions(role string) []string {
-	r := tenant.Role(role)
+	r, _ := tenant.ParseRole(role)
 	return permission.GetPermissionStringsForRole(r)
 }
 
@@ -1012,6 +1013,12 @@ func ValidateToken(tokenString, secret string) (*Claims, error) {
 		if !matched {
 			return nil, ErrInvalidToken
 		}
+	}
+
+	// A token of the next release carries the coming key of a built-in role.
+	claims.Role = rolekey.Stored(claims.Role)
+	for i := range claims.Tenants {
+		claims.Tenants[i].Role = rolekey.Stored(claims.Tenants[i].Role)
 	}
 
 	return claims, nil

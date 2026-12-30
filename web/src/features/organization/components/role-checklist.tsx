@@ -61,8 +61,8 @@ export function selectableRoles<T extends RoleChecklistItem>(
 function ordered<T extends RoleChecklistItem>(roles: T[]): T[] {
   const rank: Record<string, number> = {
     viewer: 0,
-    fixer: 1,
-    fix_lead: 2,
+    remediator: 1,
+    remediation_lead: 2,
     member: 3,
     admin: 4,
   }
