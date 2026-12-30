@@ -43,11 +43,8 @@ func (f *fakeConfirmer) add(o mcpoauthapp.Origin, a mcpoauthapp.Proposal, st mcp
 	if f.rows == nil {
 		f.rows = map[string]*mcpoauthapp.ConfirmationView{}
 	}
-	if a.ID.IsZero() {
-		a.ID = shared.NewID()
-	}
-	c := mcpoauth.Confirmation{ID: a.ID, TenantID: o.TenantID, UserID: o.UserID, GrantID: o.GrantID,
-		MessageID: o.MessageID, Tool: a.Tool, Args: a.Args, ArgsDigest: a.ArgsDigest, Status: st, ExpiresAt: time.Now().Add(mcpoauth.ConfirmationTTL)}
+	c := mcpoauth.Confirmation{ID: shared.NewID(), TenantID: o.TenantID, UserID: o.UserID, GrantID: o.GrantID,
+		Tool: a.Tool, Args: a.Args, ArgsDigest: a.ArgsDigest, Status: st, ExpiresAt: time.Now().Add(mcpoauth.ConfirmationTTL)}
 	setFakeShown(&c, a)
 	f.last = c.ID.String()
 	f.rows[f.last] = &mcpoauthapp.ConfirmationView{Confirmation: c}

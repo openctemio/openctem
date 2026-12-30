@@ -130,7 +130,7 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	if _, err := conf.press(h); err != nil || len(comments.added) != 1 {
 		t.Fatalf("press: %v, %d written", err, len(comments.added))
 	}
-	if got := comments.added[0]; !got.IsInternal || got.AuthorID != wtUser || got.TenantID != wtTenant || got.Content != "triage note" || got.ConnectionID.String() != "018f5a1e-0000-7000-8000-0000000000c1" {
+	if got := comments.added[0]; !got.IsInternal || got.AuthorID != wtUser || got.TenantID != wtTenant || got.Content != "triage note" || got.ConnectionID.String() != wtGrant {
 		t.Fatalf("comment written as %+v", got)
 	}
 	if _, err := conf.press(h); err == nil || len(comments.added) != 1 {

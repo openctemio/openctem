@@ -588,6 +588,12 @@ func TestToMCPConfirmation_KeepsTheAnswerOut(t *testing.T) {
 	}
 }
 
+// overTheAnswerLimit is an answer of many texts: one long text is cut before
+// it counts.
+func overTheAnswerLimit() any {
+	return map[string]any{"texts": slices.Repeat([]string{strings.Repeat("x", 1000)}, 3*mcpMaxResultBytes/1000)}
+}
+
 // A change that ran keeps its outcome when its answer cannot be kept.
 func TestPress_AnswerThatCannotBeKept(t *testing.T) {
 	callTool := func(answer any) func(*assignBench) {
@@ -606,7 +612,7 @@ func TestPress_AnswerThatCannotBeKept(t *testing.T) {
 		counts map[string]int
 	}{
 		"not JSON":              {callTool(json.RawMessage("<html>")), outcomeDone, nil},
-		"over the answer limit": {callTool(map[string]any{"text": strings.Repeat("x", 2<<20)}), outcomeDone, nil},
+		"over the answer limit": {callTool(overTheAnswerLimit()), outcomeDone, nil},
 		"refused by the table": {func(b *assignBench) {
 			b.conf.maxResult = 60
 			callTool(map[string]any{"text": strings.Repeat("x", 100)})(b)
@@ -658,7 +664,7 @@ func TestAtOnce_AnswerThatCannotBeGiven(t *testing.T) {
 		err    error
 	}{
 		"not JSON":              {json.RawMessage("<html>"), nil},
-		"over the answer limit": {map[string]any{"text": strings.Repeat("x", mcpMaxResultBytes+1)}, nil},
+		"over the answer limit": {overTheAnswerLimit(), nil},
 		"failed":                {nil, shared.ErrConflict},
 	} {
 		t.Run(name, func(t *testing.T) {

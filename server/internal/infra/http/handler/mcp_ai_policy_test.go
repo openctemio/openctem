@@ -18,11 +18,12 @@ import (
 // fakeAIPolicy is the organization's MCP policy.
 type fakeAIPolicy struct {
 	maxTLP string
+	acts   map[string]string // what the organization chose for changes
 	err    error
 }
 
 func (f fakeAIPolicy) MCPPolicy(context.Context, shared.ID) (tenantdom.MCPSettings, error) {
-	return tenantdom.MCPSettings{MaxTLP: f.maxTLP}, f.err
+	return tenantdom.MCPSettings{MaxTLP: f.maxTLP, Acts: f.acts}, f.err
 }
 
 func campaignAt(t *testing.T, tlp pentestdom.TLP, aiOff bool) *pentestdom.Campaign {
