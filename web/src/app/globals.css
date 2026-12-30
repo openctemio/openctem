@@ -814,7 +814,7 @@
    hidden tab (data-flow-paused, FlowWireLayer). No light at all under
    reduced motion or motion off: width and the row's figure carry the volume. */
 .animate-flow-light {
-  stroke-dasharray: 10 44;
+  stroke-dasharray: 18 36;
   animation: flow-light 1.8s linear infinite;
 }
 @keyframes flow-light {
