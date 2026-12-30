@@ -21,7 +21,9 @@ Support access is the exception: an owner gives it to a named person.
 - **R2.** An entry of a member that names the administrator of an SSO change they
   decided keeps the member and leaves out the administrator.
 - **R3.** Search and filters do not confirm a guess: the address, a part of it or
-  the id of an administrator finds none of these entries, and the total is 0.
+  the id of an administrator finds none of these entries, and the total is 0. The
+  time does not tell either: every term is the same query, and the index holds no
+  address that is left out of the page. What the page shows can be searched.
 - **R4.** Entries stored by earlier versions read the same way.
 - **R5.** Stored rows and the hash chain do not change. The administrators' log
   still names the person.
@@ -63,12 +65,14 @@ Support access is the exception: an owner gives it to a named person.
 
 ## Data
 
-- Migration: none.
+- Migration: a function gives the words of an entry as the organization reads it,
+  a new index holds them, and the older index, which held the addresses, is
+  dropped. The function uses only the columns of the entry.
 - Existing data: unchanged. New support entries also store the name
   (`support_admin_name`), so it stays when the account is deleted. For older ones
   it is read from the support access.
-- Size: the search checks its matches once more, without the address, and only
-  for entries that hold one.
+- Size: a million entries take about 25 seconds and 11 MB, beside the older index
+  until that is dropped. Entries are written and read meanwhile.
 
 ## Interface
 
@@ -84,10 +88,14 @@ Support access is the exception: an owner gives it to a named person.
 
 ## Out of scope
 
-- Finding support entries by the name: the search reads the stored text, which
-  holds the address. The filter by action finds them.
+- Finding support entries of earlier versions by the name: the entry does not hold
+  it. The filter by action finds them, and newer entries are found by the name.
+- An address in a text that the entry does not say is an administrator's. No version
+  writes one. The page would show it, and the search would find it.
 - The support access page: an owner gives access to a person by e-mail address and
   has to see to whom.
+- An entry with the id of an administrator and no other sign of them: no version
+  writes one. The page hides the person, and the search leaves the entry out.
 - Notifications and e-mails sent before the upgrade.
 - The log files of the server, which belong to the platform.
 
@@ -104,6 +112,9 @@ Support access is the exception: an owner gives it to a named person.
 | R1 to R5, R8, R9 | `internal/infra/http/routes` `TestOrganizationLog_NamesNoAdministrator_DB`; `pkg/domain/audit` `TestForOrganization_*` |
 | R7 | `pkg/domain/audit` `TestForOrganization_IdlePolicy`, `TestOrganizationLog_NamesNoAdministrator_DB` |
 | R8 | `TestForOrganization_SupportSessionKeepsTheName`; `internal/app/supportaccess` `TestSupportAccessSessions_DB` |
+| R3, the same work for every term | `internal/infra/postgres` `TestAuditSearch_SameWorkForAnAdministratorAndNobody_DB` |
+| R3, search and page have the same words | `internal/infra/postgres` `TestAuditLogWords_AreWhatTheOrganizationReads_DB` |
+| The export: order of the columns, same as the list | `internal/infra/http/handler` `TestAuditExport_ColumnOrderAndTheSameMaskAsTheList` |
 | A new reader of the log | `internal/infra/postgres` `TestOrganizationLog_EveryReaderIsKnown` |
 | R1, sensor timeline | `internal/infra/postgres` `TestSensorActivity_NamesNoAdministrator_DB` |
 | R1, security overview | `TestSecurityOverviewLastChanges_LatestAndTenantScoped` |

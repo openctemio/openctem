@@ -166,9 +166,10 @@ func TestOrganizationLog_NamesNoAdministrator_DB(t *testing.T) {
 			t.Errorf("%s finds %d entries", q, p.Total)
 		}
 	}
-	// The rest of the text is still found.
-	if p := list("/?search=" + marker); p.Total != len(ids) {
-		t.Errorf("searching the text finds %d entries, want %d", p.Total, len(ids))
+	// The rest of the text is still found, but not the two entries with the id of
+	// an administrator, which no version writes.
+	if p := list("/?search=" + marker); p.Total != len(ids)-2 || len(p.Data) != p.Total {
+		t.Errorf("searching the text finds %d entries, want %d", p.Total, len(ids)-2)
 	}
 	if p := list("/?search=" + url.QueryEscape(member)); p.Total != 2 {
 		t.Errorf("searching a member finds %d entries, want 2", p.Total)

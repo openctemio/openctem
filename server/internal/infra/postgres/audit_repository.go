@@ -238,24 +238,36 @@ func auditOrder(sortBy, sortOrder string) string {
 
 // List retrieves audit logs matching the filter with pagination.
 func (r *AuditRepository) List(ctx context.Context, filter audit.Filter, page pagination.Pagination) (pagination.Result[*audit.AuditLog], error) {
-	baseQuery := r.selectQuery()
+	pageQuery := `SELECT * FROM audit_logs`
 	countQuery := `SELECT COUNT(*) FROM audit_logs`
 
 	whereClause, args := r.buildWhereClause(filter)
 
 	if whereClause != "" {
-		baseQuery += " WHERE " + whereClause
+		pageQuery += " WHERE " + whereClause
 		countQuery += " WHERE " + whereClause
 	}
-
-	baseQuery += " ORDER BY " + auditOrder(filter.SortBy, filter.SortOrder)
-	baseQuery += fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
 
 	var total int64
 	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return pagination.Result[*audit.AuditLog]{}, fmt.Errorf("failed to count audit logs: %w", err)
 	}
+	if total == 0 {
+		return pagination.NewResult([]*audit.AuditLog(nil), 0, page), nil
+	}
+
+	order := " ORDER BY " + auditOrder(filter.SortBy, filter.SortOrder)
+	with := ""
+	if filter.SearchTerm != nil && *filter.SearchTerm != "" && total <= fewMatches {
+		// MATERIALIZED keeps the search on its index: the database expects a
+		// page full of matches soon and else reads the whole log backwards.
+		with = "WITH found AS MATERIALIZED (" + pageQuery + ") "
+		pageQuery = "SELECT * FROM found"
+	}
+	pageQuery += order + fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
+	// The names are read for the rows of the page only, not for those before it.
+	baseQuery := with + r.selectFrom("("+pageQuery+") audit_logs") + order
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
 	if err != nil {
@@ -431,28 +443,31 @@ const (
 			AND COALESCE(audit_logs.actor_email, '') NOT IN ('', '` + audit.PlatformActor + `', '` + audit.ControlPlaneActor + `')))`
 
 	// supportNameSQL is the name of the administrator a support entry is about,
-	// for entries without it from the access the owner gave.
+	// for entries without it from the access the owner gave. The id is checked
+	// without a regular expression, which took longer than the lookup.
 	supportNameSQL = `CASE WHEN audit_logs.resource_type = '` + string(audit.ResourceTypeSupportGrant) + `' THEN
 			COALESCE(NULLIF(audit_logs.metadata->>'` + audit.SupportNameKey + `', ''),
-				(SELECT g.admin_name FROM support_grants g WHERE g.tenant_id = audit_logs.tenant_id AND g.id::text = audit_logs.resource_id))
+				(SELECT g.admin_name FROM support_grants g WHERE g.tenant_id = audit_logs.tenant_id AND g.id =
+					CASE WHEN audit_logs.resource_id LIKE '________-____-____-____-____________'
+						AND translate(audit_logs.resource_id, '0123456789abcdef', '') = '----' THEN audit_logs.resource_id::uuid END))
 		END`
 
-	platformActorPattern = `'^(platform-admin|console|support):'`
+	// searchSQL finds the words an organization reads in an entry
+	// (audit_log_words, idx_audit_logs_words). It is the same for every term, so
+	// that neither the result nor the time says whether a term is in the address
+	// of a platform administrator. No version writes an entry with the id of one,
+	// and that function cannot tell, so a search would leave such an entry out.
+	searchSQL = `audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ plainto_tsquery('english', $%d)
+		AND NOT EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)`
 
-	// namesPlatformPersonSQL: the entry holds a platform administrator's address.
-	namesPlatformPersonSQL = `(COALESCE(actor_email, '') ~ ` + platformActorPattern + ` OR ` + actorIsAdminSQL + `
-		OR COALESCE(metadata ?| ARRAY['platform_admin', 'support_admin'], false))`
-
-	// withoutPlatformPersonSQL is the searched text without that address.
-	withoutPlatformPersonSQL = `replace(replace(replace(lower(COALESCE(message, '') || ' ' || COALESCE(resource_name, '')),
-			lower(CASE WHEN COALESCE(actor_email, '') ~ ` + platformActorPattern + ` THEN regexp_replace(actor_email, ` + platformActorPattern + `, '')
-				WHEN ` + actorIsAdminSQL + ` THEN COALESCE(actor_email, '') ELSE '' END), ' '),
-			lower(COALESCE(metadata->>'platform_admin', '')), ' '),
-			lower(COALESCE(metadata->>'support_admin', '')), ' ')
-		|| CASE WHEN COALESCE(actor_email, '') ~ ` + platformActorPattern + ` OR ` + actorIsAdminSQL + ` THEN '' ELSE ' ' || COALESCE(actor_email, '') END`
+	// fewMatches is how many entries of a search are read and sorted for a page.
+	// With more, the newest of them are found faster by going back in time.
+	fewMatches = 10000
 )
 
-func (r *AuditRepository) selectQuery() string {
+func (r *AuditRepository) selectQuery() string { return r.selectFrom("audit_logs") }
+
+func (r *AuditRepository) selectFrom(source string) string {
 	return `
 		SELECT id, tenant_id, actor_id,
 			COALESCE(NULLIF(actor_email, ''),
@@ -463,7 +478,7 @@ func (r *AuditRepository) selectQuery() string {
 			changes, result, severity, message, metadata,
 			request_id, session_id, logged_at,
 			` + actorIsAdminSQL + `, ` + supportNameSQL + `
-		FROM audit_logs
+		FROM ` + source + `
 	`
 }
 
@@ -679,19 +694,7 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 	}
 
 	if filter.SearchTerm != nil && *filter.SearchTerm != "" {
-		conditions = append(conditions, fmt.Sprintf(
-			"to_tsvector('english', COALESCE(message, '') || ' ' || COALESCE(resource_name, '') || ' ' || COALESCE(actor_email, '')) @@ plainto_tsquery('english', $%d)",
-			argIndex,
-		))
-		// The first condition reads the index. This one repeats it without the
-		// address of a platform administrator, so that searching for one does
-		// not confirm a guess.
-		if filter.TenantID != nil {
-			conditions = append(conditions, fmt.Sprintf(
-				"(NOT "+namesPlatformPersonSQL+" OR to_tsvector('english', "+withoutPlatformPersonSQL+") @@ plainto_tsquery('english', $%d))",
-				argIndex,
-			))
-		}
+		conditions = append(conditions, fmt.Sprintf(searchSQL, argIndex))
 		args = append(args, *filter.SearchTerm)
 		argIndex++
 	}

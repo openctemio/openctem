@@ -14,4 +14,8 @@
   support sessions. Rules that match `platform-admin:`, `console:` or `support:` have to
   match `platform-admin` and the action. Stored entries and the hash chain do not
   change.
+- **Upgrade note:** the search of the audit log gets a new index, built while the
+  platform keeps working: about 25 seconds and 11 MB for a million entries. The older
+  one is dropped afterwards. A server of the earlier version that still runs then
+  searches more slowly.
 - Docs: server/docs/architecture/platform-console.md

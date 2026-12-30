@@ -2,6 +2,7 @@ package audit
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -181,6 +182,8 @@ func hider(people []string, by string) func(string) string {
 			parts = append(parts, regexp.QuoteMeta(p))
 		}
 	}
+	// The longest first: one address can begin with another.
+	slices.SortFunc(parts, func(a, b string) int { return len(b) - len(a) })
 	if len(parts) == 0 {
 		return func(s string) string { return s }
 	}
