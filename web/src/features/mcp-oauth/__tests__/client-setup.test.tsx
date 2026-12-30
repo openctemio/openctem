@@ -151,7 +151,7 @@ describe('OpenCode signs in with an id that an administrator registered', () => 
   it('says who registers it, with which address, and that it only reads', async () => {
     show()
     await pick('OpenCode')
-    expect(screen.getByText(/ask an administrator to register OpenCode/)).toBeInTheDocument()
+    expect(screen.getByText(/Ask an administrator to register OpenCode/)).toBeInTheDocument()
     expect(screen.getByText(OPENCODE_RETURN_ADDRESS)).toBeInTheDocument()
     expect(screen.getByText(/OpenCode can only read/)).toBeInTheDocument()
     expect(screen.getByText(/with version 1\.19\.6, with the sign-in/)).toBeInTheDocument()
