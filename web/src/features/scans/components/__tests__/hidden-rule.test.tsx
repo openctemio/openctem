@@ -3,7 +3,7 @@
  * the server keeps the condition, leaves its value out and marks it
  * `value_hidden`. The pages say so, and no form sends that view back as a rule.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -57,6 +57,17 @@ vi.mock('../../hooks/use-targets-check', () => ({
     sent: [],
   }),
 }))
+vi.mock('@/lib/api/sensor-hooks', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/sensor-hooks')>()),
+  useSensorCoreAddresses: () => ({ data: undefined }),
+}))
+vi.mock('../../hooks/use-coverage-expansion', () => ({
+  useCoverageExpansion: () => ({ added: [], roots: [], nameCount: 0, isLoading: false }),
+}))
+vi.mock('../../hooks/use-selector-preview', () => ({
+  useSelectorPreview: () => ({ previews: [], isLoading: false, enabled: true }),
+}))
+vi.mock('../../hooks/use-range-host-bits', () => ({ useRangeHostBits: () => 16 }))
 vi.mock('../new-scan/basic-info-step', () => ({
   BasicInfoStep: ({ onChange }: { onChange: (d: { name: string }) => void }) => (
     <button type="button" onClick={() => onChange({ name: 'Renamed' })}>
@@ -72,6 +83,8 @@ import type { ScanConfig } from '@/lib/api/scan-types'
 import type { ScanRun } from '@/lib/api/scan-workflow-types'
 import { CloneScanDialog } from '../clone-scan-dialog'
 import { EditScanDialog } from '../edit-scan-dialog'
+import { TargetsStep } from '../new-scan/targets-step'
+import { scanConfigToFormData } from '../../lib/scan-form'
 import { RunSelectionFacts, ScanSelectionFacts } from '../selection-notes'
 
 const tag = { field: 'tag', op: 'in', value: ['env:prod'] }
@@ -98,6 +111,7 @@ const config = (asset_selection: AssetSelectionDocument) =>
     targets: [],
     asset_selection,
   }) as unknown as ScanConfig
+const form = (rule: AssetSelectionDocument) => scanConfigToFormData(config(rule))
 
 describe('a rule with a name the reader may not see', () => {
   beforeEach(() => {
@@ -142,11 +156,43 @@ describe('a rule with a name the reader may not see', () => {
     render(<AssetSelectionEditor value={rule} onChange={onChange} />)
     expect(screen.getByTestId('selection-other-shape')).toHaveTextContent(/outside your access/)
     expect(screen.queryByTestId('selection-editor')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('a rule from the API that is shown whole can be started over', () => {
+    const rule = doc({ any: [tag, { field: 'domain', op: 'in', value: ['a.example.com'] }] })
+    render(<AssetSelectionEditor value={rule} onChange={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Start over' })).toBeInTheDocument()
+  })
+
+  it.each(shapes)('the targets of an edit offer no way to change the rule: %s', (_, rule, text) => {
+    const view = render(<TargetsStep data={form(rule)} onChange={vi.fn()} />)
+    expect(screen.getByTestId('rule-entry')).toHaveTextContent(text)
+    expect(screen.getByTestId('rule-entry')).toHaveTextContent(/outside your access/)
+    expect(within(screen.getByTestId('rule-entry')).queryByRole('button')).toBeNull()
+    view.unmount()
+    render(<TargetsStep data={form(doc(tag))} onChange={vi.fn()} />)
+    expect(within(screen.getByTestId('rule-entry')).getAllByRole('button')).toHaveLength(2)
+    expect(screen.getByTestId('rule-entry')).not.toHaveTextContent(/outside your access/)
+  })
+
+  it.each(shapes)('is not copied into a new scan: %s', async (_, rule) => {
+    render(<CloneScanDialog scan={config(rule)} open onOpenChange={vi.fn()} />)
+    expect(screen.getByTestId('form-dialog-submit')).toBeDisabled()
+    expect(screen.getByTestId('clone-scan-dialog')).toHaveTextContent(/outside your access/)
+    await userEvent.type(screen.getByRole('textbox'), '{Enter}')
+    expect(calls.clone).not.toHaveBeenCalled()
+  })
+
+  it('a scan with targets left out is not copied either', () => {
+    const scan = { ...config(doc(tag)), targets_hidden: 2 }
+    render(<CloneScanDialog scan={scan} open onOpenChange={vi.fn()} />)
+    expect(screen.getByTestId('form-dialog-submit')).toBeDisabled()
+  })
+
   it('a clone sends the new name only', async () => {
-    render(<CloneScanDialog scan={config(shapes[1][1])} open onOpenChange={vi.fn()} />)
+    render(<CloneScanDialog scan={config(doc(tag))} open onOpenChange={vi.fn()} />)
     await userEvent.click(screen.getByTestId('form-dialog-submit'))
     expect(calls.clone.mock.calls).toEqual([[{ name: 'Weekly (Copy)' }]])
   })
