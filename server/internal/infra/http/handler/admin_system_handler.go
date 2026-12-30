@@ -23,7 +23,7 @@ func NewAdminSystemHandler(collect func(ctx context.Context) systemstatus.Snapsh
 // Get handles GET /api/v1/admin/system.
 //
 // @Summary      System status (platform admin)
-// @Description  Health of api, postgres, redis, web, gateway and connected sensors; free space of the configured data volumes and the database size; last successful backup; sensor CA and TLS certificate expiry; running version and the version-check result. Any admin role; read-only; no tenant content, secrets or paths.
+// @Description  Health of api, postgres, redis, web, gateway and connected sensors; how many content packs in use lost their stored files; free space of the configured data volumes and the database size; last successful backup; sensor CA and TLS certificate expiry; running version and the version-check result. Any admin role; read-only; no tenant content, secrets or paths.
 // @Tags         Admin
 // @Produce      json
 // @Success      200  {object}  systemstatus.Snapshot

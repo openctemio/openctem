@@ -936,7 +936,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// backups and expiring certificates set metrics and are told to the
 	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck, svc.PlatformContentPacks)
 		w.ControllerManager.Register(systemstatus.NewWatcher(sys, adminDeliverer(svc), settingsRepo(repos),
 			cfg.System.WatchInterval, log))
 	}

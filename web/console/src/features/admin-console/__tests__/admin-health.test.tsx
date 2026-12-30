@@ -131,6 +131,26 @@ describe('Health page', () => {
     expect(screen.getByText('Update available')).toBeInTheDocument()
   })
 
+  it('says how many content packs lost their files, as a warning', () => {
+    const base = system()
+    state.data = system({
+      services: [
+        ...base.services,
+        {
+          name: 'content_packs',
+          configured: true,
+          ok: false,
+          latency_ms: 0,
+          code: 'missing_files',
+          detail: 2,
+        },
+      ],
+    })
+    render(<AdminHealthPage />)
+    expect(screen.getByText('Content packs')).toBeInTheDocument()
+    expect(screen.getByText('Files of 2 packs missing')).toBeInTheDocument()
+  })
+
   it('says so when no backup status is reported', () => {
     state.data = system({ backup: { reported: false, level: 0 } })
     render(<AdminHealthPage />)

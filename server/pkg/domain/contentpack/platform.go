@@ -66,6 +66,16 @@ type ChannelPointer struct {
 type PlatformRepository interface {
 	GetBlob(ctx context.Context, digest string) (*Blob, error)
 	CreateBlob(ctx context.Context, b *Blob) (created bool, err error)
+	// MarkBlobMissing and RestoreBlob are those of Repository, for a
+	// platform pack's archive.
+	MarkBlobMissing(ctx context.Context, digest, storageKey string, at time.Time) (first bool, err error)
+	RestoreBlob(ctx context.Context, digest, oldKey, newKey string) (bool, error)
+	// MissingFiles is the operator's view over the whole installation: the
+	// recorded missing archives of active packs, the oldest record first (at
+	// most limit), and their total. It is never shown to an organization.
+	MissingFiles(ctx context.Context, limit int) ([]MissingFile, int, error)
+	// ClearMissing forgets the record of an archive that is there again.
+	ClearMissing(ctx context.Context, f MissingFile) error
 	Create(ctx context.Context, p *PlatformPack) error
 	GetByID(ctx context.Context, id shared.ID) (*PlatformPack, error)
 	List(ctx context.Context, f Filter, limit, offset int) ([]*PlatformPack, int, error)

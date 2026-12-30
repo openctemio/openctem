@@ -158,6 +158,33 @@ func TestProbesReportCodesOnly(t *testing.T) {
 	}
 }
 
+// Content packs that lost their files are a warning with a count, never the
+// reason why a check could not run.
+func TestCollectContentPacks(t *testing.T) {
+	row := func(f func(context.Context) (int64, error)) (Service, int) {
+		s := New(Config{}, Deps{MissingContentFiles: f}).Collect(context.Background())
+		for _, sv := range s.Services {
+			if sv.Name == contentPacksName {
+				return sv, s.Level
+			}
+		}
+		t.Fatal("no content packs row")
+		return Service{}, 0
+	}
+	if sv, lv := row(func(context.Context) (int64, error) { return 2, nil }); sv.OK || sv.Code != CodeMissingFiles || sv.Detail != 2 || lv != LevelWarning {
+		t.Fatalf("missing: %+v level %d", sv, lv)
+	}
+	if sv, lv := row(func(context.Context) (int64, error) { return 0, nil }); !sv.OK || lv != LevelOK {
+		t.Fatalf("all there: %+v level %d", sv, lv)
+	}
+	if sv, _ := row(func(context.Context) (int64, error) { return 0, errors.New("dial tcp 10.0.0.5: secret") }); sv.OK || sv.Code != CodeUnreadable {
+		t.Fatalf("no answer: %+v", sv)
+	}
+	if sv, lv := row(nil); sv.Configured || lv != LevelOK {
+		t.Fatalf("not wired: %+v level %d", sv, lv)
+	}
+}
+
 func TestParseNamed(t *testing.T) {
 	got := ParseNamed(" data=/var/x , bad, =x, y= ,log\n=/l ")
 	if len(got) != 2 || got[0] != (NamedPath{"data", "/var/x"}) || got[1].Name != "log" {

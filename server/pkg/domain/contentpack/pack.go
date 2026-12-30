@@ -91,7 +91,9 @@ var (
 
 // Errors.
 var (
-	ErrNotFound      = fmt.Errorf("%w: content pack not found", shared.ErrNotFound)
+	ErrNotFound = fmt.Errorf("%w: content pack not found", shared.ErrNotFound)
+	// ErrFilesMissing: the pack is known, its stored archive is gone.
+	ErrFilesMissing  = fmt.Errorf("%w: the files of this content pack are missing", shared.ErrNotFound)
 	ErrExists        = fmt.Errorf("%w: a content pack with this name and version exists", shared.ErrConflict)
 	ErrNotActive     = fmt.Errorf("%w: the content pack is already revoked", shared.ErrConflict)
 	ErrQuota         = fmt.Errorf("%w: content pack quota reached", shared.ErrValidation)
@@ -219,6 +221,17 @@ type Blob struct {
 	FileCount  int
 	StorageKey string
 	CreatedAt  time.Time
+	// MissingSince is when a read first found the archive gone; nil when
+	// none did.
+	MissingSince *time.Time
+}
+
+// MissingFile is a stored archive a read found gone, of a pack still in use.
+// TenantID is zero for a platform pack.
+type MissingFile struct {
+	TenantID   shared.ID
+	Digest     string
+	StorageKey string
 }
 
 // Pack is a named, versioned, signed pack over one blob.
@@ -262,6 +275,12 @@ type Repository interface {
 	// CreateBlob stores b unless the tenant already has its digest; created
 	// is false then (and b's storage key is unused).
 	CreateBlob(ctx context.Context, b *Blob) (created bool, err error)
+	// MarkBlobMissing records that the archive at storageKey is gone; first
+	// is false when that is already recorded.
+	MarkBlobMissing(ctx context.Context, tenantID shared.ID, digest, storageKey string, at time.Time) (first bool, err error)
+	// RestoreBlob records that the archive is there, now at newKey; false
+	// when the blob is no longer at oldKey (newKey is unused then).
+	RestoreBlob(ctx context.Context, tenantID shared.ID, digest, oldKey, newKey string) (bool, error)
 	// Create stores p; ErrExists when the tenant has its name and version.
 	Create(ctx context.Context, p *Pack) error
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*Pack, error)

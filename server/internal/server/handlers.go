@@ -1447,7 +1447,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if deps.RedisClient != nil {
 			ping = deps.RedisClient.Ping
 		}
-		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck)
+		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck, svc.PlatformContentPacks)
 		handlers.AdminSystem = handler.NewAdminSystemHandler(sys.Collect)
 	}
 	if handlers.AdminKeys == nil {
