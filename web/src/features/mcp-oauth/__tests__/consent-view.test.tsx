@@ -668,6 +668,63 @@ describe('ConsentView', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
   })
+
+  describe('the way back to an application on another machine', () => {
+    const ask = { name: 'Is the application on another machine?' }
+    const show = async (change: object) => {
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, ...change }), { status: 200 })
+      )
+      render(<ConsentView requestId={REQUEST_ID} />)
+      return screen.findByRole('button', { name: 'Allow' })
+    }
+
+    it.each([
+      ['http://localhost:8765/callback', 'localhost'],
+      ['http://127.0.0.1:33418/callback', '127.0.0.1'],
+      ['http://[::1]:33418/callback', '::1'],
+    ])('stands folded above the buttons for %s', async (redirect_uri, redirect_host) => {
+      const allow = await show({ redirect_uri, redirect_host })
+      const line = screen.getByRole('button', ask)
+      expect(line).toHaveAttribute('aria-expanded', 'false')
+      expect(line.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.queryByText(/does not load/)).toBeNull()
+      fireEvent.click(line)
+      expect(screen.getByText('The next page does not load. That is right.')).toBeVisible()
+      expect(screen.getByText(/Copy the whole address of that page.*within 1 minute/)).toBeVisible()
+      expect(screen.getByText(/Send that address to nobody/)).toBeVisible()
+    })
+
+    it.each([
+      ['a page on the web', { redirect_uri: 'https://app.example/cb', redirect_host: 'app.example' }],
+      [
+        'a name that only begins like it',
+        {
+          redirect_uri: 'http://localhost.example.com/cb',
+          redirect_host: 'localhost.example.com',
+          loopback_only: false,
+        },
+      ],
+      [
+        'an application opened by its own link',
+        { redirect_uri: 'editor://localhost/cb', redirect_host: 'localhost' },
+      ],
+      [
+        'an address and a host that differ',
+        { redirect_uri: 'https://app.example/cb?at=localhost', redirect_host: 'localhost' },
+      ],
+      ['no address', { redirect_uri: '', redirect_host: 'localhost' }],
+      ['a terminal with a code', { flow: 'device' }],
+    ])('says nothing for %s', async (_, change) => {
+      await show(change)
+      expect(screen.queryByRole('button', ask)).toBeNull()
+    })
+
+    it('says nothing where Allow cannot be pressed', async () => {
+      await show({ blocked: 'client_not_allowed' })
+      expect(screen.queryByRole('button', ask)).toBeNull()
+    })
+  })
 })
 
 describe('consent helpers', () => {
