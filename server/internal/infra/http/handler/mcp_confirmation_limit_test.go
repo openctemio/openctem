@@ -25,8 +25,8 @@ func TestMCP_TooManyConfirmationsIsALimit(t *testing.T) {
 		err       mcpoauth.ConfirmationLimitError
 		want, not []string
 	}{
-		"waiting": {mcpoauth.ConfirmationLimitError{RetryAt: in, Waiting: waiting(5)},
-			[]string{"5 changes", "already wait", " https://o.example/mcp/confirm/0 ", " https://o.example/mcp/confirm/4 ", "the first ends at 2030-01-01T20:04:05Z", "after the user answers one, or in 4 minutes"}, []string{"in an hour"}},
+		"waiting": {mcpoauth.ConfirmationLimitError{RetryAt: in, Waiting: waiting(mcpoauth.MaxWaitingConfirmations)},
+			[]string{"10 changes", "already wait", " https://o.example/mcp/confirm/0 ", " https://o.example/mcp/confirm/9 ", "the first ends at 2030-01-01T20:04:05Z", "after the user answers one, or in 4 minutes"}, []string{"in an hour"}},
 		"hour": {mcpoauth.ConfirmationLimitError{RetryAt: in, HourFull: true},
 			[]string{"20 changes", "in an hour", "Ask again in 4 minutes"}, []string{"waiting", "ends at", "after"}},
 		"hour, one waits": {mcpoauth.ConfirmationLimitError{RetryAt: in, HourFull: true, Waiting: waiting(1)},

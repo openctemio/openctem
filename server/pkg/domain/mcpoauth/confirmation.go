@@ -23,7 +23,7 @@ const ConfirmationUseTTL = 5 * time.Minute
 // How many confirmations one application may ask one person for in one
 // organization, over all its connections.
 const (
-	MaxWaitingConfirmations = 5
+	MaxWaitingConfirmations = 10
 	// Those the person did not approve: waiting, denied or expired.
 	MaxConfirmationsPerHour = 20
 )

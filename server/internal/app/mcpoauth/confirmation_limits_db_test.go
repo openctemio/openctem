@@ -87,7 +87,7 @@ func TestConfirmations_WaitingLimit(t *testing.T) {
 	le := a.refused()
 	within(t, le.RetryAt, mcpoauthdom.ConfirmationTTL-5*time.Minute)
 	if len(le.Waiting) != mcpoauthdom.MaxWaitingConfirmations || le.HourFull || le.Waiting[0].URL != first.URL || !le.Waiting[0].ExpiresAt.Equal(le.RetryAt) {
-		t.Errorf("%+v, want the 5 that wait, the first to end first", le)
+		t.Errorf("%+v, want all that wait, the first to end first", le)
 	}
 
 	// Another person, and the same person in another organization, have their own.
@@ -218,7 +218,7 @@ func TestConfirmations_AskingAgainIsTheSameRequest(t *testing.T) {
 	}
 
 	// At the limit it is still found.
-	a.must(1)
+	a.must(mcpoauthdom.MaxWaitingConfirmations - 4)
 	a.refused()
 	if again := ask(a, "report_fix", "one", "text", says("high")); again.ID != first.ID {
 		t.Error("at the limit, asking again is not the same request")
