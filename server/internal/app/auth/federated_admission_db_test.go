@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/entitlement"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
@@ -32,6 +34,23 @@ func (*seats) Headroom(context.Context, shared.ID, limits.Key) (int, error) {
 	return limits.Unlimited, nil
 }
 func (*seats) RecordRefusals(limits.Key, int) {}
+
+// sameMoment is the organization's real limits, where a number of people are
+// told that a seat is free before any of them takes it.
+type sameMoment struct {
+	*entitlement.Service
+	first atomic.Int32
+	told  sync.WaitGroup
+}
+
+func (l *sameMoment) Check(ctx context.Context, tenantID shared.ID, key limits.Key, delta int) error {
+	err := l.Service.Check(ctx, tenantID, key, delta)
+	if l.first.Add(-1) >= 0 {
+		l.told.Done()
+		l.told.Wait()
+	}
+	return err
+}
 
 // Against the real tables: no free seat leaves no account and no link, the
 // same person gets in once a seat is free, a link that is taken leaves no
@@ -92,6 +111,7 @@ func TestFederatedAdmission_DB(t *testing.T) {
 		exec(`DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)`, like)
 		exec(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)`, like)
 		exec(`DELETE FROM tenant_members WHERE tenant_id = $1`, org.ID().String())
+		exec(`DELETE FROM tenant_limits WHERE tenant_id = $1`, org.ID().String())
 		exec(`DELETE FROM tenants WHERE id = $1`, org.ID().String())
 		exec(`DELETE FROM users WHERE email LIKE $1`, like)
 	})
@@ -155,5 +175,43 @@ func TestFederatedAdmission_DB(t *testing.T) {
 	}
 	if got := stored(mail("twice")); got != [3]int{1, 1, 1} {
 		t.Fatalf("first sign-ins at once: account, link, membership = %v", got)
+	}
+
+	// Different new people at once, one free seat, and all of them were told
+	// that it is free: one gets in, the others leave nothing.
+	var members int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM tenant_members WHERE tenant_id = $1`, id.String()).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	limitStore := postgres.NewLimitsRepository(db)
+	if err := limitStore.SetLimit(ctx, limits.Limit{TenantID: id, Key: limits.Seats, Value: members + 1,
+		Origin: limits.OriginOperator, Reason: "test", SetAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	people := []string{"seat-a", "seat-b", "seat-c", "seat-d"}
+	last := &sameMoment{Service: entitlement.NewService(limitStore, nil, logger.NewNop())}
+	last.first.Store(int32(len(people)))
+	last.told.Add(len(people))
+	tenants.SetLimits(last)
+	errs = make([]error, len(people))
+	for i, p := range people {
+		wg.Add(1)
+		go func() { defer wg.Done(); errs[i] = login(mail(p), "nid-"+p) }()
+	}
+	wg.Wait()
+	in := 0
+	for i, p := range people {
+		want := [3]int{}
+		if errs[i] == nil {
+			in, want = in+1, [3]int{1, 1, 1}
+		} else if !errors.As(errs[i], &lim) || lim.Unavailable {
+			t.Errorf("%s: got %v, want no free seat", p, errs[i])
+		}
+		if got := stored(mail(p)); got != want {
+			t.Errorf("%s (answer %v): account, link, membership = %v, want %v", p, errs[i], got, want)
+		}
+	}
+	if in != 1 {
+		t.Errorf("%d people got the last seat, want 1", in)
 	}
 }

@@ -141,6 +141,34 @@ func TestFederatedAdmission_WaitingPersonSignsInAgain(t *testing.T) {
 	}
 }
 
+// seatOnRetry has no free seat at the first attempt and one at the second.
+type seatOnRetry struct {
+	oneStepMembers
+	attempts int
+}
+
+func (m *seatOnRetry) Admit(ctx context.Context, a admission.Admission) error {
+	m.attempts++
+	m.full = m.attempts == 1
+	return m.oneStepMembers.Admit(ctx, a)
+}
+
+// A seat that becomes free between the first and the second decision is given
+// to the person, once: the first attempt left nothing.
+func TestFederatedAdmission_SeatFreedBetweenTheDecisions(t *testing.T) {
+	svc, users, members, ids := samlHarness(t, map[string]bool{"contoso.com": true})
+	store := &seatOnRetry{oneStepMembers: oneStepMembers{cbMembers: members, users: users, ids: ids}}
+	svc.SetTenantMemberRepo(store)
+	tn := samlTenant(t, "acme")
+	if _, err := svc.completeFederatedLogin(context.Background(), tn, "alice@contoso.com", "Alice", "viewer", true, federatedBinding{}, samlKey(tn, "nid-1"), ""); err != nil {
+		t.Fatalf("a seat became free: %v", err)
+	}
+	if store.attempts != 2 || len(users.byEmail) != 1 || len(ids.rows) != 1 || len(members.created) != 1 {
+		t.Fatalf("%d attempts, %d accounts, %d links, %d memberships, want 2 and one of each",
+			store.attempts, len(users.byEmail), len(ids.rows), len(members.created))
+	}
+}
+
 // A store that fails is not "not a member": the answer says that something
 // went wrong, and the person is asked nothing about the account.
 func TestFederatedAdmission_StoreFailureIsItsOwnError(t *testing.T) {
