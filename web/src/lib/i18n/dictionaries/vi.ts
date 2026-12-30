@@ -67,6 +67,7 @@ import vi_mcp from './vi/mcp.json'
 import vi_nav from './vi/nav.json'
 import vi_networkSeeds from './vi/networkSeeds.json'
 import vi_org from './vi/org.json'
+import vi_orgSso from './vi/orgSso.json'
 import vi_pentest from './vi/pentest.json'
 import vi_pentestCampaigns from './vi/pentestCampaigns.json'
 import vi_pentestChecklists from './vi/pentestChecklists.json'
@@ -187,6 +188,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   nav: vi_nav,
   networkSeeds: vi_networkSeeds,
   org: vi_org,
+  orgSso: vi_orgSso,
   pentest: vi_pentest,
   pentestCampaigns: vi_pentestCampaigns,
   pentestChecklists: vi_pentestChecklists,

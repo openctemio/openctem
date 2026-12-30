@@ -31,7 +31,7 @@ import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useCanMutate, usePermissions } from '@/lib/permissions'
-import { SsoManagedNotice } from '@/features/sso/components/sso-managed-by-platform'
+import { OrganizationSSOSection } from '@/features/organization-sso'
 import { SSOChangeApprovals } from '@/features/sso-approvals/components/sso-change-approvals'
 import { useSSOChanges } from '@/features/sso-approvals/api/use-sso-changes'
 import { useTenantSettings, useUpdateSecuritySettings } from '../api/use-tenant-settings'
@@ -675,7 +675,7 @@ export function SignInSettings() {
             disabled={disabled}
           />
 
-          <SsoManagedNotice />
+          <OrganizationSSOSection />
 
           <p className="flex items-center gap-2 text-dense text-muted-foreground">
             <ShieldHalf className="size-4 shrink-0" aria-hidden />

@@ -62,8 +62,8 @@ let ssoChanges: { id: string }[] = []
 vi.mock('@/features/sso-approvals/api/use-sso-changes', () => ({
   useSSOChanges: () => ({ data: { changes: ssoChanges } }),
 }))
-vi.mock('@/features/sso/components/sso-managed-by-platform', () => ({
-  SsoManagedNotice: () => null,
+vi.mock('@/features/organization-sso', () => ({
+  OrganizationSSOSection: () => null,
 }))
 
 import { SignInSettings, TAB_FIELDS, SIGN_IN_FIELDS } from '../sign-in-settings'
