@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -282,6 +283,43 @@ func TestPress_GoesOnWithoutTheBrowser(t *testing.T) {
 	if err != nil || resultOf(t, v).Outcome != outcomeDone || len(b.conf.shown().Result) == 0 {
 		t.Errorf("%v, stored %s", err, b.conf.shown().Result)
 	}
+}
+
+// The checks before the claim end by themselves too, and the change has its
+// whole time whatever they took.
+func TestPress_IsBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newAssignBench(t, "1")
+		b.ask(t)
+		tool := b.h.toolNamed("assign_bench")
+		plan, took := tool.plan, time.Hour
+		tool.plan = func(ctx context.Context, tenantID string, args json.RawMessage, only []string) (Change, error) {
+			select {
+			case <-time.After(took):
+				return plan(ctx, tenantID, args, only)
+			case <-ctx.Done():
+				return Change{}, ctx.Err()
+			}
+		}
+		start := time.Now()
+		if _, err := b.conf.press(b.h); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != pressCheckTimeout || len(b.done) != 0 {
+			t.Fatalf("a check without an end: %v after %s, changed %v", err, time.Since(start), b.done)
+		}
+		if !b.conf.shown().Waits() {
+			t.Fatal("the change cannot be pressed again")
+		}
+		took = pressCheckTimeout - time.Second
+		var left time.Duration
+		b.answer = func(ids []string) ([]ChangeResult, error) {
+			end, _ := b.carryCtx.Deadline()
+			left = time.Until(end)
+			time.Sleep(2 * time.Second) // past the end of the checks
+			return []ChangeResult{{ID: ids[0], Outcome: outcomeDone}}, b.carryCtx.Err()
+		}
+		if v, err := b.conf.press(b.h); err != nil || resultOf(t, v).Outcome != outcomeDone || left != pressTimeout {
+			t.Errorf("after slow checks: %v, the change had %s", err, left)
+		}
+	})
 }
 
 // A page that closes while the press is claimed leaves no change that counts

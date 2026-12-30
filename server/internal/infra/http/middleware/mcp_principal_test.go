@@ -3,12 +3,16 @@ package middleware
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // A confirmed change has the rights of the connection: nothing of an
@@ -35,6 +39,65 @@ func TestActAsConnection_TakesNothingOfTheSession(t *testing.T) {
 	}
 	if HasPermission(ActAsConnection(session, &mcpoauthapp.Principal{TenantID: "t1", UserID: "u1"}), permission.FindingsDelete.String()) {
 		t.Error("a connection without permissions got the session's")
+	}
+}
+
+// sessionOf answers every key with a value of the session and keeps the keys
+// it was asked for.
+type sessionOf struct {
+	context.Context
+	asked []any
+}
+
+func (s *sessionOf) Value(key any) any {
+	s.asked = append(s.asked, key)
+	switch key {
+	case RequestIDKey:
+		return "r1"
+	case IsAdminKey:
+		return true
+	case PermissionsKey, FetchedPermissionsKey:
+		return []string{permission.FindingsDelete.String()}
+	}
+	return "the session's"
+}
+
+// Only the request id and the logger are read of the session, once, and the
+// context stands on its own after that. So no key can get through, whoever
+// reads it: neither those named here nor a service's own.
+func TestActAsConnection_ReadsTwoKeysOfTheSession(t *testing.T) {
+	ofLogger := &sessionOf{Context: context.Background()}
+	logger.FromContext(ofLogger)
+	session := &sessionOf{Context: context.Background()}
+	ctx := ActAsConnection(session, &mcpoauthapp.Principal{TenantID: "t1", UserID: "u1"})
+	allowed := append([]any{RequestIDKey}, ofLogger.asked...)
+	for _, key := range session.asked {
+		if !slices.Contains(allowed, key) {
+			t.Errorf("reads %v of the session", key)
+		}
+	}
+	read := len(session.asked)
+	for _, key := range []any{
+		SessionIDKey, RoleKey, RolesKey, TenantRoleKey, TenantRolesKey, TenantMembershipsKey, AccessibleTenantsKey, MembershipKey,
+		FetchedPermissionsKey, PermStaleKey, PermVersionKey, ClaimsKey, LocalClaimsKey, LocalUserKey, EmailKey, UsernameKey,
+		TeamIDKey, TeamRoleKey, TeamSlugKey, CampaignIDKey, CampaignRoleKey, CampaignStatusKey,
+		APIKeyIDKey, APIKeyNameKey, APIKeyPrefixKey, apiKeyImportKey,
+		AdminIDKey, AdminRoleKey, AdminUserKey, AdminAuthMethodKey, AdminSessionKey, adminSteppedUpKey, pendingPlatformPermKey,
+		cookieAuthKey, sessionRecheckKey, scimTenantCtxKey, signedInAgainKey{}, requestPrincipalKey{}, rlsTxKey{},
+	} {
+		if v := ctx.Value(key); v != nil {
+			t.Errorf("%v is %v", key, v)
+		}
+	}
+	_, viewer := shared.FindingViewerOf(ctx)
+	_, program := shared.ProgramViewerOf(ctx)
+	if viewer || program || shared.ProgramAssetsIncluded(ctx) || shared.DiscoveredAssetsIncluded(ctx) || shared.TaskOwnerView(ctx) ||
+		stepup.StateFrom(ctx) != nil || httpsec.ClientIPFromContext(ctx) != "" {
+		t.Error("the step-up state or what the person may see got through")
+	}
+	type ofService struct{}
+	if ctx.Value(ofService{}) != nil || len(session.asked) != read {
+		t.Errorf("asks the session later: %v", session.asked[read:])
 	}
 }
 

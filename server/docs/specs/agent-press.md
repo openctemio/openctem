@@ -92,7 +92,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 | R1, R2 | handler `TestPress_CarriesOutWhatWasAsked`; web `confirm-view.test.tsx` |
 | R3 | handler `TestPress_WithTheRightsOfNow`; mcpoauth `TestPrincipalOfConnection_DB`, `TestWideRead_IsGrantedOnlyWhenChosen` |
 | R4, R5 | handler `TestPress_ChangedMeanwhile`, `TestPress_ToolWithoutACard`, `TestEveryChangeIsComparedAtThePress`; mcpoauth `TestConfirmation_AnOlderVersionIsRefused_DB` |
-| R6 | mcpoauth `TestConfirmation_TwoPressesRunOnce_DB`; handler `TestPress_GoesOnWithoutTheBrowser`, `TestPress_BrowserClosesDuringTheClaim` |
+| R6 | mcpoauth `TestConfirmation_TwoPressesRunOnce_DB`; handler `TestPress_GoesOnWithoutTheBrowser`, `TestPress_BrowserClosesDuringTheClaim`, `TestPress_IsBounded` |
 | R7, R11 | handler `TestPress_ResultForEachRecord`, `TestAtOnce_IsStored`; mcpoauth `TestConfirmation_ResultIsStoredOnce_DB` |
 | R8 | handler `TestPress_NewSignIn`, `TestAToolWithASignInAlwaysAsks`; middleware `TestSignedInAgain_TheStricterRuleDecides` |
 | R9 | handler `TestAskingAgainWithAnID` |

@@ -5,6 +5,7 @@ package handler
 // browser only says which version of it the person saw.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,8 +25,13 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// pressTimeout bounds a change that runs on after its browser is gone.
-const pressTimeout = 5 * time.Minute
+// A press goes on after its browser is gone, so each part has its own bound:
+// the checks, the claim and the change itself.
+const (
+	pressCheckTimeout = time.Minute
+	claimTimeout      = 10 * time.Second
+	pressTimeout      = 5 * time.Minute
+)
 
 // What became of one record, and of the whole change.
 const (
@@ -117,8 +123,12 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if digest != v.ViewDigest {
 		return nil, &noLongerAsShownError{View: v}
 	}
-	ctx, err := h.pressContext(session, v, tool)
+	ctx, cancel, err := h.pressContext(session, v)
 	if err != nil {
+		return nil, h.pressStopped(r, v, err)
+	}
+	defer cancel()
+	if ctx, err = h.mayPress(ctx, v, tool); err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
 	tier, err := h.pressCheck(ctx, v, tool)
@@ -142,9 +152,6 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	return v, nil
 }
 
-// claimTimeout bounds the claim, which does not end with the browser.
-const claimTimeout = 10 * time.Second
-
 // claim makes this press the one that carries v out. A browser that closes
 // meanwhile must not leave a change that counts as made and never ran.
 func (h *MCPHandler) claim(session context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error {
@@ -154,22 +161,29 @@ func (h *MCPHandler) claim(session context.Context, v *mcpoauthapp.ConfirmationV
 }
 
 // pressContext is the context of a call of the connection that asked, with
-// its rights of now.
-func (h *MCPHandler) pressContext(session context.Context, v *mcpoauthapp.ConfirmationView, tool *mcpTool) (context.Context, error) {
+// its rights of now. It ends after pressCheckTimeout.
+func (h *MCPHandler) pressContext(session context.Context, v *mcpoauthapp.ConfirmationView) (context.Context, context.CancelFunc, error) {
 	p, err := h.confirmer.PrincipalOfConnection(session, v.TenantID, v.UserID, v.GrantID)
 	if errors.Is(err, mcpoauthapp.ErrInvalidToken) {
-		return nil, errPressEnded
+		return nil, nil, errPressEnded
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	ctx, cancel := context.WithTimeout(middleware.ActAsConnection(session, p), pressCheckTimeout)
+	return ctx, cancel, nil
+}
+
+// mayPress checks that the connection of ctx may still make the change, and
+// returns ctx with the organization's rules for AI agents.
+func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationView, tool *mcpTool) (context.Context, error) {
 	tenantID := v.TenantID.String()
-	ctx, err := h.withActs(middleware.ActAsConnection(session, p), tenantID)
+	ctx, err := h.withActs(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
-		return nil, errPressEnded
+		return nil, cmp.Or(ctx.Err(), errPressEnded) // out of time says nothing about the connection
 	}
 	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !middleware.HasPermission(ctx, p) }) {
 		return nil, errPressEnded
@@ -262,9 +276,10 @@ func (h *MCPHandler) pressStopped(r *http.Request, v *mcpoauthapp.ConfirmationVi
 	return err
 }
 
-// runAct runs the claimed change v and keeps its result, in v too.
+// runAct runs the claimed change v and keeps its result, in v too. It has the
+// whole pressTimeout, whatever the checks took.
 func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool) {
-	ctx, cancel := context.WithTimeout(ctx, pressTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pressTimeout)
 	defer cancel()
 	var res *ActResult
 	if tool.carry == nil {
