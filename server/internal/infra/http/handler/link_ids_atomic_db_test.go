@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -99,7 +100,7 @@ func TestLinkHandlers_AllOrNothing(t *testing.T) {
 			exec(`INSERT INTO attacker_profiles (id, tenant_id, name, profile_type) VALUES ($1, $2, $3, 'custom')`, p, tenantID, "atomic-"+p)
 		}
 		testdb.InjectFault(t, ctx, "ctem_cycle_attacker_profiles", "INSERT", "profile_id", profiles[1])
-		ch := NewCTEMCycleHandler(raw, nil, logger.NewNop())
+		ch := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: raw}), nil, logger.NewNop())
 		w := httptest.NewRecorder()
 		ch.LinkProfile(w, linkRequest(tenantID, cycleID, `{"profile_ids":["`+profiles[0]+`","`+profiles[1]+`"]}`))
 		if w.Code != http.StatusInternalServerError {

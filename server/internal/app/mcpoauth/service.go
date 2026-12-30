@@ -867,7 +867,8 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 	if err != nil {
 		return nil, oauthErr("server_error", "try again")
 	}
-	if err := s.repo.RedeemRequest(ctx, req.ID, grant, tokens...); err != nil {
+	replaced, err := s.repo.RedeemRequest(ctx, req.ID, grant, tokens...)
+	if err != nil {
 		if errors.Is(err, mcpoauth.ErrCodeReused) {
 			// Lost a race with another presentation of the same code.
 			if first, gerr := s.repo.GetRequest(ctx, req.ID); gerr == nil && first.Status == mcpoauth.RequestRedeemed {
@@ -890,6 +891,14 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 			WithMetadata("scopes", mcpoauth.Join(grant.Scopes)).
 			WithMetadata("full_data", grant.FullData).
 			WithMetadata("flow", string(grant.Flow)))
+	for _, old := range replaced {
+		s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
+			auditapp.NewSuccessEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeMCPGrant, old.String()).
+				WithResourceName(grant.Client.Name).
+				WithMessage("MCP connection ended: "+grant.Client.Name+" connected again").
+				WithMetadata("client_id", grant.Client.ClientID).
+				WithMetadata("reason", mcpoauth.RevokedReplaced))
+	}
 	return resp, nil
 }
 

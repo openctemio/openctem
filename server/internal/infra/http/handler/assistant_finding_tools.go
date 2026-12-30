@@ -81,9 +81,10 @@ func (h *MCPHandler) sessionFindingTools() []mcpTool {
 		},
 		{
 			Name: toolNameFindingStats,
-			Description: "Counts of the findings you can see: by severity and status, open known-exploited, high EPSS, past " +
-				"deadline. open and the open counts are what the Findings page shows; left_out counts the open ones it " +
-				"leaves out (informational, compliance checks).",
+			Description: "Counts of the findings you can see. " + mcpFindingStatsNote +
+				"open is what the Findings page shows. left_out counts the open findings the page leaves out " +
+				"(informational, compliance checks), which no other figure here includes: info is then 0 although " +
+				"informational findings exist.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.sessionFindingStats,

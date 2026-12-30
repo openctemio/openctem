@@ -152,6 +152,11 @@ describe('CampaignDetail', () => {
     )
   })
 
+  it('names the archived tasks the task list also shows', () => {
+    renderDetail(campaign({ summary: { ...campaign().summary, archived_tasks: 2 } }))
+    expect(screen.getByTestId('campaign-archived-tasks')).toHaveTextContent('2 archived')
+  })
+
   it('shows the empty state with "Add tasks" when it has no task', () => {
     renderDetail(campaign({ summary: { ...campaign().summary, tasks: 0, live_tasks: 0 } }))
     expect(screen.getByText('This campaign has no tasks yet')).toBeInTheDocument()

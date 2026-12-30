@@ -192,21 +192,17 @@ func TestAddressRange_ExplainUsesIndex_DB(t *testing.T) {
 	for _, tn := range []shared.ID{mine, noise} {
 		// 6,000 addresses and 3,000 hosts named by DNS name with two
 		// addresses each, one finding per asset.
-		for _, q := range []string{
-			`INSERT INTO assets (id, tenant_id, name, asset_type)
+		execInParts(ctx, t, db, 6000, `INSERT INTO assets (id, tenant_id, name, asset_type)
 			 SELECT uuid_generate_v7(), $1, '10.' || (g / 65536) % 256 || '.' || (g / 256) % 256 || '.' || g % 256, 'ip_address'
-			 FROM generate_series(1, 6000) g`,
-			`INSERT INTO assets (id, tenant_id, name, asset_type, properties)
+			 FROM generate_series($2::int, $3::int) g`, tn.String())
+		execInParts(ctx, t, db, 3000, `INSERT INTO assets (id, tenant_id, name, asset_type, properties)
 			 SELECT uuid_generate_v7(), $1, 'h' || g || '.example.com', 'host',
 			        jsonb_build_object('ip_addresses', jsonb_build_array('10.1.' || (g / 256) % 256 || '.' || g % 256, '2001:db8::' || to_hex(g)))
-			 FROM generate_series(1, 3000) g`,
-			`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
-			 SELECT gen_random_uuid(), a.tenant_id, a.id, 'sca', 'range-test', 'm', 'high', a.id::text, 'new' FROM assets a WHERE a.tenant_id = $1`,
-		} {
-			if _, err := db.ExecContext(ctx, q, tn.String()); err != nil {
-				t.Fatal(err)
-			}
-		}
+			 FROM generate_series($2::int, $3::int) g`, tn.String())
+		execInParts(ctx, t, db, 9000, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+			 SELECT gen_random_uuid(), a.tenant_id, a.id, 'sca', 'range-test', 'm', 'high', a.id::text, 'new'
+			 FROM (SELECT id, tenant_id, row_number() OVER (ORDER BY id) AS n FROM assets WHERE tenant_id = $1) a
+			 WHERE a.n BETWEEN $2::int AND $3::int`, tn.String())
 	}
 	if _, err := owner.ExecContext(ctx, `ANALYZE assets; ANALYZE findings; ANALYZE asset_ip_addresses`); err != nil {
 		t.Fatal(err)

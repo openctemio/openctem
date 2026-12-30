@@ -8,7 +8,7 @@ import { Sparkline } from '@/components/ui/sparkline'
 import { useTranslation } from '@/context/i18n-provider'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
-import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '../lib/capped-count'
 import { useSettleSignal } from './settle-group'
 
 /**
@@ -28,6 +28,8 @@ export interface MetricStripItem {
   key: string
   label: string
   value: number | string | React.ReactElement
+  /** The count behind a numeric value stopped at it: shown as "10,000+". */
+  capped?: boolean
   /** Small caption after the value. */
   hint?: string
   /**
@@ -135,8 +137,9 @@ export function metricsFailure(error: unknown, standard: string): string | undef
  * grid, at most two rows: 2 and 4 tiles in halves, 3 in thirds, 5 as three
  * thirds over two halves; smaller values; a long label wraps (never cut by an
  * ellipsis or a clamp, at any width). Never a sideways scroll. A strip with detail lines
- * uses halves (the first tile full width when the count is odd) and keeps
- * its captions, so no sentence is squeezed into a third (`phoneSpan`).
+ * or a caption (`hint`) uses halves (the first tile full width when the count
+ * is odd) and shows them, so no sentence is squeezed into a third and no fact
+ * lives only in a tooltip (`phoneSpan`).
  * Every tile starts at the top, whatever element it is: a `<button>` centres
  * its content by default, which pushed a toggle tile's label below its
  * neighbours'.
@@ -215,6 +218,11 @@ export function MetricStrip({
   // never uses thirds on a phone, and every label keeps two lines so the
   // values of a row stay on one baseline.
   const longLabels = items.some((item) => item.label.length > LONG_LABEL)
+  // A caption is part of the figure ("46 / 100", "9, 0 without an owner"),
+  // never only a tooltip: a phone has no hover. A third has no room for it,
+  // so a strip with a caption uses halves on a phone and shows it.
+  const hinted = items.some((item) => item.hint != null && item.hint !== '')
+  const halves = detailed || longLabels || hinted
   // One row only when the strip itself is wide enough (a container query, not
   // the window): at 1024 px with the sidebar open a dashboard widget is about
   // 690 px wide, and five tiles in one row cut "Time to fix, median" to
@@ -226,8 +234,8 @@ export function MetricStrip({
     >
       <div
         data-slot="metric-strip"
-        // Marks the halves layout on a phone (a detail line, or a long label).
-        data-detailed={detailed || longLabels || undefined}
+        // Marks the halves layout on a phone (a detail line, a long label or a caption).
+        data-detailed={halves || undefined}
         className={cn(
           'grid grid-cols-6 overflow-hidden',
           embedded ? '-mx-3 sm:-mx-4' : 'rounded-lg border bg-card',
@@ -244,7 +252,7 @@ export function MetricStrip({
         }
       >
         {items.map((item, index) => {
-          const span = phoneSpan(items.length, index, detailed || longLabels)
+          const span = phoneSpan(items.length, index, halves)
           const numeric = typeof item.value === 'number'
           const zero = numeric && item.value === 0
           const positive = numeric && (item.value as number) > 0
@@ -303,21 +311,14 @@ export function MetricStrip({
                       warning && 'text-warning'
                     )}
                   >
-                    {numeric ? formatNumber(item.value as number) : item.value}
+                    {numeric ? formatTotal(item.value as number, item.capped, t) : item.value}
                   </span>
                 )}
                 {item.hint && !loading && !error ? (
-                  // A compact phone tile has no room for a caption: it moves to
-                  // the tile's tooltip there. A detailed strip's tiles are wide
-                  // enough to keep it.
-                  <span
-                    className={cn(
-                      // Its own flex item: a caption that does not fit beside
-                      // the value moves under it whole, never split mid-phrase.
-                      'text-xs text-muted-foreground',
-                      detailed ? 'inline' : 'hidden sm:inline'
-                    )}
-                  >
+                  // Shown at every width (the strip uses halves on a phone for
+                  // it). Its own flex item: a caption that does not fit beside
+                  // the value moves under it whole, never split mid-phrase.
+                  <span data-slot="metric-hint" className="text-xs text-muted-foreground">
                     {item.hint}
                   </span>
                 ) : null}
