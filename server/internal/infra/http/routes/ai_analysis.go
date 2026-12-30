@@ -71,7 +71,7 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 // registerAIKnowledgeRoutes wires the knowledge organizations give their AI
 // agents (docs/architecture/ai-knowledge.md):
 //
-//   - reading sources (names, state, counts; never text): ai_knowledge:read;
+//   - reading sources (what is in use and open to the caller without manage): ai_knowledge:read;
 //   - every change, and previewing what an AI agent would retrieve (which
 //     shows text): ai_knowledge:manage;
 //   - approving (text starts reaching AI agents) and deleting a source: also
