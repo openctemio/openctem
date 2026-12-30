@@ -293,7 +293,7 @@ All under `/api/v1/assignment-rules`:
 | `GET` | `/{id}` | Get single rule | `assignment_rules:read` |
 | `PUT` | `/{id}` | Update rule (partial) | `assignment_rules:write` |
 | `DELETE` | `/{id}` | Delete rule | `assignment_rules:delete` |
-| `POST` | `/{id}/test` | Test rule against recent findings (dry run) | `assignment_rules:read` |
+| `POST` | `/{id}/test` | Test rule against existing findings (dry run) | `assignment_rules:read` |
 
 ### Request/Response Examples
 
@@ -359,6 +359,9 @@ POST /api/v1/assignment-rules/{id}/test
   "rule_id": "uuid",
   "rule_name": "Critical Web Vulnerabilities",
   "matching_findings": 23,
+  "examined": 1840,
+  "total": 1840,
+  "complete": true,
   "target_group_id": "uuid",
   "sample_findings": [
     {
@@ -372,7 +375,7 @@ POST /api/v1/assignment-rules/{id}/test
 }
 ```
 
-TestRule fetches up to 500 recent findings and evaluates the rule conditions against them in-memory using `AssignmentEngine.MatchesConditions()`.
+TestRule compares the rule with every finding the caller may see, the newest first, in batches of 1,000 (`internal/app/assignment/rule_dry_run.go`). It stops at 50,000 findings or after 5 seconds; `complete` is then `false`, `examined` says how many were looked at and `matching_findings` is a lower bound. A read that fails is an error (503 `QUERY_TIMEOUT` when the time ran out before anything was looked at), never "0 matches". A person runs one test at a time on a server; a second one is answered 409.
 
 ---
 

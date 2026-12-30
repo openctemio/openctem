@@ -14,7 +14,6 @@ import type {
   AssignmentRuleFilters,
   CreateAssignmentRuleInput,
   UpdateAssignmentRuleInput,
-  TestRuleResult,
 } from '../types'
 
 const API_BASE = '/api/v1/assignment-rules'
@@ -141,28 +140,6 @@ export function useDeleteAssignmentRule(ruleId: string | null) {
   return {
     deleteAssignmentRule: trigger,
     isDeleting: isMutating,
-    error,
-  }
-}
-
-async function testRuleMutation(url: string) {
-  return fetcherWithOptions<TestRuleResult>(url, {
-    method: 'POST',
-  })
-}
-
-/**
- * Hook to test an assignment rule (dry run)
- */
-export function useTestAssignmentRule(ruleId: string | null) {
-  const { trigger, isMutating, error } = useSWRMutation(
-    ruleId ? `${API_BASE}/${ruleId}/test` : null,
-    testRuleMutation
-  )
-
-  return {
-    testAssignmentRule: trigger,
-    isTesting: isMutating,
     error,
   }
 }

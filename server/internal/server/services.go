@@ -3848,8 +3848,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationGroup = remediation.NewGroupService(repos.FindingRemediationKey, s.Vulnerability, s.BulkGuard, log)
 	s.RemediationGroup.SetDataScope(s.DataScope)
 
-	// Wire engine and finding repo to assignment rule service for TestRule
-	s.AssignmentRule.SetAssignmentEngine(assignmentEngine)
+	// The findings a rule is tried on (TestRule)
 	s.AssignmentRule.SetFindingRepository(repos.Finding)
 	s.AssignmentRule.SetDataScope(s.DataScope)
 
