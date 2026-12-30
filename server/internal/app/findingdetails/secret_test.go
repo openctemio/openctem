@@ -425,7 +425,7 @@ func FuzzSecret_NoPartOfTheValueLeaves(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, shape, state string, line int) {
 		if holdsPart(shape, leakedValue) != "" || len(shape) > 2000 {
-			t.Skip()
+			return // not a case of this test
 		}
 		known := ctis.SecretLines(strings.ReplaceAll(shape, "%s", leakedValue), leakedValue)
 		fd := leaked(t, state, known, known)
@@ -454,7 +454,7 @@ func FuzzSecret_KeptCharactersGo(f *testing.F) {
 	f.Fuzz(func(t *testing.T, kept, name string, shape int, before bool) {
 		if len(kept) != 4 || strings.ContainsFunc(kept, func(r rune) bool { return r < ' ' || r > '~' || r == '*' }) ||
 			name == "" || len(name) > 40 || strings.ContainsFunc(name, func(r rune) bool { return r != '_' && r != '.' && (r < 'A' || r > 'z' || r > 'Z' && r < 'a') }) {
-			t.Skip()
+			return // not a case of this test
 		}
 		line := func(value string) string {
 			return strings.NewReplacer("%n", name, "%s", value).Replace(keptShapes[uint(shape)%uint(len(keptShapes))])
@@ -465,7 +465,7 @@ func FuzzSecret_KeptCharactersGo(f *testing.F) {
 		}
 		// What the line has without the value cannot be told from it.
 		if besideTheMask(line("********")+"[hidden][REDACTED]", kept) != "" {
-			t.Skip()
+			return
 		}
 		s, _, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{})
 		shown, _ := s["match"].(string)
