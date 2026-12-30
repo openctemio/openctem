@@ -179,7 +179,12 @@ type Repository interface {
 
 	ListLimits(ctx context.Context, tenantID shared.ID, origin Origin) ([]Limit, error)
 	SetLimit(ctx context.Context, l Limit) error
-	DeleteLimit(ctx context.Context, tenantID shared.ID, key Key, origin Origin) error
+	// DeleteLimit removes one limit. One that is temporary and still applies
+	// at `at` gives way to the limit it replaced, if there was one.
+	DeleteLimit(ctx context.Context, tenantID shared.ID, key Key, origin Origin, at time.Time) error
+	// ListWithoutPrevious lists the temporary limits, of every organization,
+	// whose earlier limit is not known, and how many there are in all.
+	ListWithoutPrevious(ctx context.Context, at time.Time, limit int) ([]WithoutPrevious, int, error)
 
 	ListDenies(ctx context.Context, tenantID shared.ID, origin Origin) ([]FeatureDeny, error)
 	SetDeny(ctx context.Context, d FeatureDeny) error
