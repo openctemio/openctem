@@ -25,8 +25,8 @@ var adminRoleIDsSQL = `'` + role.OwnerRoleID.String() + `', '` + role.AdminRoleI
 //
 //nolint:gochecknoglobals // a statement put together once
 var aiAccessAdminsSQL = `(
-	SELECT m.user_id FROM user_roles ur JOIN tenant_members m ON m.tenant_id = ur.tenant_id AND m.user_id = ur.user_id
-	WHERE ur.tenant_id = $1 AND ur.role_id IN (` + adminRoleIDsSQL + `))`
+	SELECT m.user_id FROM v_user_role_grants g JOIN tenant_members m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id
+	WHERE g.tenant_id = $1 AND g.role_id IN (` + adminRoleIDsSQL + `))`
 
 // aiAccessMayChange refuses (NotAllowedError) the change of these people and
 // groups to the level by by.
