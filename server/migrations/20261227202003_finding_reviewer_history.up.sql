@@ -2,8 +2,8 @@
 -- many. The list of entry types is read back from the constraint, so types other
 -- migrations added stay.
 --
--- Live impact: the constraint is added again NOT VALID (no scan under the lock);
--- the next migration validates it. operations is small.
+-- Live impact: both constraints are added again NOT VALID (no scan under the
+-- lock); the next migration validates them.
 SET LOCAL lock_timeout = '2s';
 
 DO $$
@@ -24,4 +24,4 @@ $$;
 
 ALTER TABLE operations DROP CONSTRAINT IF EXISTS chk_operations_kind;
 ALTER TABLE operations ADD CONSTRAINT chk_operations_kind
-    CHECK (kind IN ('findings_bulk_status', 'findings_bulk_assign', 'findings_bulk_reviewer'));
+    CHECK (kind IN ('findings_bulk_status', 'findings_bulk_assign', 'findings_bulk_reviewer')) NOT VALID;
