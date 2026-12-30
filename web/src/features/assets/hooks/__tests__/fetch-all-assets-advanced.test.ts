@@ -22,12 +22,19 @@ describe('fetchAllAssets with a filter given as text', () => {
       problems: [],
     })
     ;(post as Mock)
-      .mockResolvedValueOnce({ data: [{ id: 'a', name: 'a', type: 'host' }], total_pages: 2 })
-      .mockResolvedValueOnce({ data: [{ id: 'b', name: 'b', type: 'host' }], total_pages: 2 })
-    const all = await fetchAllAssets({ advanced: 'port=22 OR port=23' })
+      .mockResolvedValueOnce({
+        data: [{ id: 'a', name: 'a', type: 'host' }],
+        total_pages: 1,
+        next_cursor: 'x',
+      })
+      .mockResolvedValueOnce({ data: [{ id: 'b', name: 'b', type: 'host' }], total_pages: 1 })
+    const { assets: all } = await fetchAllAssets({ advanced: 'port=22 OR port=23' })
     expect(all.map((a) => a.id)).toEqual(['a', 'b'])
     expect(get).not.toHaveBeenCalled()
     expect((post as Mock).mock.calls[0][0]).toBe('/api/v1/assets/search')
-    expect((post as Mock).mock.calls[1][1]).toMatchObject({ page: { page: 2, per_page: 100 } })
+    expect((post as Mock).mock.calls[1][1]).toMatchObject({
+      sort: ['-id'],
+      page: { cursor: 'x', per_page: 100 },
+    })
   })
 })

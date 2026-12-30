@@ -13,6 +13,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
+	"github.com/openctemio/openctem/server/internal/app/answerfloor"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/metrics"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/jwt"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // AuthService errors.
@@ -151,6 +153,8 @@ type AuthService struct {
 	mfaFloor       MFAFloorSource
 	privilege      PrivilegeSource
 	passwordHasher *password.Hasher
+	// answers is the shortest time of a refused sign-in and of a sign-up.
+	answers *answerfloor.Floor
 	// dummyHash is a hash of a random secret, made once with passwordHasher
 	// (same algorithm and cost as real passwords), for the constant-time
 	// paths: see dummyPasswordHash.
@@ -263,6 +267,7 @@ func NewAuthService(
 		refreshTokenRepo: refreshTokenRepo,
 		tenantRepo:       tenantRepo,
 		passwordHasher:   hasher,
+		answers:          answerfloor.New(answerfloor.SignIn),
 		tokenGenerator:   tokenGen,
 		config:           cfg,
 		logger:           log.With("service", "auth"),
@@ -468,7 +473,18 @@ type RegisterResult struct {
 // Security note: To prevent email enumeration attacks, this method returns
 // a success result even if the email already exists. The caller should always
 // display a generic "check your email" message regardless of the result.
+//
+// A sign-up answers no sooner than the floor after its password was hashed,
+// for a new and an existing address alike (answerfloor).
 func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*RegisterResult, error) {
+	result, checked, err := s.register(ctx, input)
+	s.answers.Hold(ctx, checked)
+	return result, err
+}
+
+// register is Register without the wait. checked is when the password was
+// hashed, zero when it was not.
+func (s *AuthService) register(ctx context.Context, input RegisterInput) (result *RegisterResult, checked time.Time, err error) {
 	// Normalize email
 	email := strings.TrimSpace(strings.ToLower(input.Email))
 
@@ -482,16 +498,22 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 	if err != nil {
 		// A claimed domain's sso_required cannot be checked: refuse.
 		s.logger.Warn("domain sign-up policy unreadable; sign-up refused", "error", err)
-		return nil, ErrSignupNotAvailable
+		return nil, checked, ErrSignupNotAvailable
 	}
 	outcome := signupdom.Admit(s.signupPolicyNow(ctx), facts.Apply(signupdom.Identity{
 		Intent: signupdom.IntentAccount, InvitedPending: invited, DisposableEmail: disposableEmail(email),
 	}))
 	switch outcome {
 	case signupdom.OutcomeSSORequired:
-		return nil, ErrSignupSSORequired
+		return nil, checked, ErrSignupSSORequired
 	case signupdom.OutcomeNotSetUp:
-		return nil, ErrSignupNotAvailable
+		return nil, checked, ErrSignupNotAvailable
+	}
+
+	// A name the database cannot store would fail only for a new address.
+	name := strings.TrimSpace(input.Name)
+	if !safetext.IsOneLine(input.Name) {
+		return nil, checked, fmt.Errorf("%w: the name must not contain control characters", shared.ErrValidation)
 	}
 
 	// SECURITY (anti-enumeration): everything that shapes the answer is
@@ -499,7 +521,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 	// existing email: the password policy (a weak password is refused for
 	// both) and the verification rule a new account would get.
 	if err := s.passwordHasher.Validate(input.Password); err != nil {
-		return nil, fmt.Errorf("password validation failed: %w", err)
+		return nil, checked, fmt.Errorf("password validation failed: %w", err)
 	}
 	var requireVerification bool
 	if invited {
@@ -513,10 +535,11 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 	existingUser, err := s.userRepo.GetByEmail(ctx, email)
 	if err == nil && existingUser != nil {
 		s.logger.Info("registration attempt for existing email", "email", logger.SanitizeValue(email))
-		// Constant-time defense: spend the same bcrypt cost the real
-		// registration path pays when hashing the new password, so account
-		// existence cannot be inferred from response latency (AUTHZ-6).
-		_ = s.passwordHasher.Verify(input.Password, s.dummyPasswordHash())
+		// Constant-time defense: do exactly the hashing the real registration
+		// path does, so account existence cannot be inferred from response
+		// latency (AUTHZ-6). Not Verify: it compares twice for some passwords.
+		_, _ = s.passwordHasher.Hash(input.Password)
+		checked = s.answers.Now()
 		// Return a fake successful result to prevent email enumeration
 		// The UI should always show "Check your email for verification"
 		return &RegisterResult{
@@ -526,23 +549,24 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 			EmailExisted:         true, // New field to indicate this case
 			ExistingUnverified: existingUser.AuthProvider() == userdom.AuthProviderLocal &&
 				existingUser.PasswordHash() != nil && !existingUser.EmailVerified(),
-		}, nil
+		}, checked, nil
 	}
 	if err != nil && !shared.IsNotFound(err) {
-		return nil, fmt.Errorf("failed to check email: %w", err)
+		return nil, checked, fmt.Errorf("failed to check email: %w", err)
 	}
 
 	// Hash password
 	passwordHash, err := s.passwordHasher.Hash(input.Password)
 	if err != nil {
-		return nil, fmt.Errorf("failed to hash password: %w", err)
+		return nil, checked, fmt.Errorf("failed to hash password: %w", err)
 	}
 
+	checked = s.answers.Now()
+
 	// Create user
-	name := strings.TrimSpace(input.Name)
 	newUser, err := userdom.NewLocalUser(email, name, passwordHash)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create user: %w", err)
+		return nil, checked, fmt.Errorf("failed to create user: %w", err)
 	}
 
 	// Email verification: an invitation token proves only that its holder may
@@ -557,7 +581,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 	if requireVerification {
 		token, err := password.GenerateVerificationToken()
 		if err != nil {
-			return nil, fmt.Errorf("failed to generate verification token: %w", err)
+			return nil, checked, fmt.Errorf("failed to generate verification token: %w", err)
 		}
 		verificationToken = token
 		expiresAt := time.Now().Add(s.config.EmailVerificationDuration)
@@ -571,7 +595,13 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 
 	// Save user
 	if err := s.userRepo.Create(ctx, newUser); err != nil {
-		return nil, fmt.Errorf("failed to create user: %w", err)
+		if shared.IsAlreadyExists(err) {
+			// Another sign-up made the account since the lookup: the answer
+			// for an existing address. ExistingUnverified stays false, because
+			// that sign-up already sends its mail.
+			return &RegisterResult{RequiresVerification: requireVerification, EmailExisted: true}, checked, nil
+		}
+		return nil, checked, fmt.Errorf("failed to create user: %w", err)
 	}
 
 	s.logger.Info("user registered", "user_id", newUser.ID().String())
@@ -598,7 +628,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (*Regis
 		User:                 newUser,
 		VerificationToken:    verificationToken,
 		RequiresVerification: requireVerification,
-	}, nil
+	}, checked, nil
 }
 
 // AddressHolder answers whether an organization has verified the domain of an
@@ -705,23 +735,27 @@ type LoginResult struct {
 // checked before the account state is revealed, a wrong password counted
 // toward the lockout and audited. It returns the user only when the password
 // is right and the account may sign in; it opens no session.
-func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, password, ipAddress, userAgent string) (*userdom.User, error) {
+//
+// checked is when the password check ended. The caller answers every refusal,
+// this function's and its own later ones, through refuseSignIn with it.
+func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, password, ipAddress, userAgent string) (u *userdom.User, checked time.Time, err error) {
 	// Normalize email
 	email := strings.TrimSpace(strings.ToLower(rawEmail))
 
 	// Get user by email
-	u, err := s.userRepo.GetByEmailForAuth(ctx, email)
+	u, err = s.userRepo.GetByEmailForAuth(ctx, email)
 	if err != nil {
 		if shared.IsNotFound(err) {
 			// Constant-time defense: run a dummy bcrypt verify so the
 			// user-not-found path costs the same as a real (wrong-password)
 			// login, preventing account enumeration via response timing.
 			_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
+			checked = s.answers.Now()
 			s.logRefusedSignIn(refusedUnknownAccount, nil)
 			recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
-			return nil, ErrInvalidCredentials
+			return nil, checked, ErrInvalidCredentials
 		}
-		return nil, fmt.Errorf("failed to get user: %w", err)
+		return nil, checked, fmt.Errorf("failed to get user: %w", err)
 	}
 
 	// The password is checked BEFORE the account state is revealed: answering
@@ -731,9 +765,10 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 	passwordHash := u.PasswordHash()
 	if u.AuthProvider() != userdom.AuthProviderLocal || passwordHash == nil {
 		_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
+		checked = s.answers.Now()
 		s.logRefusedSignIn(refusedNoPassword, u)
 		recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
-		return nil, ErrInvalidCredentials
+		return nil, checked, ErrInvalidCredentials
 	}
 	// A locked account gives the wrong-password answer to every password,
 	// the right one included: answering "locked" only to the right password
@@ -744,6 +779,7 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 	// same for both, so the timing does not tell them apart either.
 	locked := u.IsLocked()
 	verifyErr := s.passwordHasher.Verify(password, *passwordHash)
+	checked = s.answers.Now()
 	if verifyErr != nil || locked {
 		reason, code := "invalid credentials", userdom.FailedLoginWrongPassword
 		if locked {
@@ -760,15 +796,15 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 			s.logger.Warn("audit event was not recorded", "action", "auth.failed", "error", logger.SanitizeError(err))
 		}
 
-		return nil, ErrInvalidCredentials
+		return nil, checked, ErrInvalidCredentials
 	}
 
 	// Correct password on an unlocked account: now its state may be stated.
 	if !u.IsActive() {
-		return nil, ErrAccountSuspended
+		return nil, checked, ErrAccountSuspended
 	}
 
-	return u, nil
+	return u, checked, nil
 }
 
 // VerifyConsolePassword is the platform console's own first factor (RFC-022
@@ -780,11 +816,21 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 // unlocked administrator, so a tenant password cannot clear the lockout
 // through the console.
 func (s *AuthService) VerifyConsolePassword(ctx context.Context, email, password, ipAddress, userAgent string) (*userdom.User, error) {
-	u, err := s.authenticatePassword(ctx, email, password, ipAddress, userAgent)
+	u, checked, err := s.authenticatePassword(ctx, email, password, ipAddress, userAgent)
 	if err != nil {
-		return nil, err
+		return nil, s.refuseSignIn(ctx, checked, err)
 	}
 	return u, nil
+}
+
+// refuseSignIn returns refusal, no sooner than the floor after the password
+// check ended (answerfloor): what follows the check differs by account, and a
+// quick or slow refusal would tell which kind it is. Every refusal of a password
+// sign-in goes through here, also one decided after the check. What has to be
+// written is written before, so the next try meets the new count.
+func (s *AuthService) refuseSignIn(ctx context.Context, checked time.Time, refusal error) error {
+	s.answers.Hold(ctx, checked)
+	return refusal
 }
 
 // RecordConsolePasswordSuccess resets the failed-sign-in counter of an account
@@ -816,16 +862,16 @@ func (s *AuthService) RecordConsolePasswordFailure(ctx context.Context, userID s
 func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *LoginResult, err error) {
 	defer func() { recordLoginFailure(err) }()
 
-	u, err := s.authenticatePassword(ctx, input.Email, input.Password, input.IPAddress, input.UserAgent)
+	u, checked, err := s.authenticatePassword(ctx, input.Email, input.Password, input.IPAddress, input.UserAgent)
 	if err != nil {
-		return nil, err
+		return nil, s.refuseSignIn(ctx, checked, err)
 	}
 
 	// A break-glass account signs in on the admin console only. The answer is
 	// the wrong-password one, given before any other account state (email
 	// verification, second factor) can tell the account apart.
 	if refuseBreakGlass(ctx, s.breakGlassGate, s.logger, u, "password") {
-		return nil, ErrInvalidCredentials
+		return nil, s.refuseSignIn(ctx, checked, ErrInvalidCredentials)
 	}
 
 	// Check if email is verified.

@@ -62,7 +62,10 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   protected as connecting an application is: it asks for a recent sign-in only where the installation or the organization turned
   that on for sensitive changes, which is not the default. Asking again needs none. It is audited and holds from the next call. What the
   organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.
-- **R11b.** Until the person decides, a connection that was allowed "Everyday work" (`mcp:work`) or "Work for you" (`mcp:write`) comments at once and an older one asks. An
+- **R11b.** Until the person decides, a connection that was allowed "Everyday work" (`mcp:work`) or "Work for you" (`mcp:write`) comments at once and an older one asks. A scope
+  counts only while the organization's policy allows it: once the policy removes it, a connection that had nothing else of the two
+  asks from its next request, and comments at once again when the scope is allowed again, without a new sign-in. The person's own
+  choice (R11a) holds either way. An
   application that is connected again goes on asking if its last connection, or any that still works, was set to ask; it never keeps
   the permission not to ask. An application that registers itself anew is a new one to the platform: the choice does not follow it, and
   one of these two scopes, without which it asks, is allowed again on the consent page.
@@ -124,6 +127,10 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
    cannot change it. Where the organization asks before every change, switching it off changes nothing.
 11. **Connected again** (R11b): given a connection set to ask, when the application is connected again, then it asks. Given one set
    not to ask, then the new one follows what the person allows now.
+12. **A scope removed by the policy** (R11b): given a connection allowed to work at once that can also comment through another
+   scope, when the organization removes the scope for work, then it asks, and the connections page says so; when the scope is
+   allowed again, it runs at once; a person's own choice holds in both states.
+   (`TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking`)
 
 ## Permissions and isolation
 

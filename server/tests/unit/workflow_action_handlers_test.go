@@ -228,6 +228,10 @@ func (m *wfActionMockVulnRepo) UpsertBatchByCVE(_ context.Context, _ []*vulnerab
 	return nil
 }
 
+func (m *wfActionMockVulnRepo) GetFeedRecord(_ context.Context, cveID string) (*vulnerability.Vulnerability, error) {
+	return nil, vulnerability.VulnerabilityNotFoundByCVEError(cveID)
+}
+
 func (m *wfActionMockVulnRepo) ExistsByCVE(_ context.Context, _ string) (bool, error) {
 	return false, nil
 }

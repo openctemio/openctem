@@ -38,7 +38,8 @@ type AIAccessGate interface {
 
 // RequireAIAccess lets a request through when its person may use AI at least
 // this far. SECURITY: without a gate, or when the list cannot be read, nobody
-// passes. An API key and a connected application count by their person.
+// passes. An API key and a connected application count by their person, the key of
+// a service account by the person accountable for it.
 func RequireAIAccess(gate AIAccessGate, need aiaccess.Level) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +49,8 @@ func RequireAIAccess(gate AIAccessGate, need aiaccess.Level) func(http.Handler) 
 				err = gate.Require(ctx, tenant, aiPerson(ctx), need)
 			}
 			switch {
+			case errors.Is(err, aiaccessapp.ErrOwnerRequired):
+				apierror.New(http.StatusForbidden, aiErrAccessRequired, aiOwnerRequired).WriteJSON(w)
 			case errors.Is(err, aiaccessapp.ErrRequired):
 				writeAIAccessRequired(w)
 			case err != nil || gate == nil:
@@ -59,8 +62,14 @@ func RequireAIAccess(gate AIAccessGate, need aiaccess.Level) func(http.Handler) 
 	}
 }
 
-// aiPerson is the person a request counts by: who is signed in, or the person an
-// API key or a connected application belongs to. Zero: nobody.
+// aiOwnerRequired answers the key of a service account whose accountable person
+// may not use AI. The owner of an account cannot be changed, so it does not say so.
+const aiOwnerRequired = "The person responsible for this service account may not use AI in this organization. " +
+	"An administrator can put them on the list of who can use AI. If they have left, somebody who may use AI makes a new service account and key."
+
+// aiPerson is whose AI role a request counts by: who is signed in, or whom an
+// API key or a connected application belongs to. For a service account the list
+// itself goes on to its owner. Zero: nobody.
 func aiPerson(ctx context.Context) shared.ID {
 	if id := middleware.GetLocalUserID(ctx); !id.IsZero() {
 		return id
@@ -421,7 +430,7 @@ func (h *AIAccessHandler) Own(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	l, err := h.svc.LevelOf(ctx, tenant, middleware.GetLocalUserID(ctx))
+	l, err := h.svc.LevelOf(ctx, tenant, aiPerson(ctx))
 	if err != nil {
 		h.fail(w, err)
 		return

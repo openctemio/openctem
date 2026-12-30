@@ -721,15 +721,17 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Description  (types, criticalities, search, min_risk_score, ...) still work and answer with
 // @Description  Deprecation, Sunset and a Warning naming the new param. Unknown params are 400.
 // @Description  total is exact up to 10,000; above it total_capped is true and total is 10,000.
-// @Description  cursor (present, empty for the first page) pages in last seen order without a
-// @Description  page limit; the response carries next_cursor.
+// @Description  cursor (present, empty for the first page) pages in last seen order, or by id with
+// @Description  sort=-id, without a page limit; the response carries next_cursor until the last page.
+// @Description  An asset seen again during the walk moves in last seen order: to read every asset
+// @Description  exactly once, page by id.
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
 // @Param        properties   query  string  false  "Attribute filters key:value, comma-separated (AND across keys, OR within a key)"
 // @Param        with_triage  query  bool    false  "Add each row's attribution, triage and monitoring state"
 // @Param        view         query  string  false  "Saved view id (page assets): its filter, overridden by the request's params"
-// @Param        cursor       query  string  false  "Keyset page in last seen order (empty: the first page)"
+// @Param        cursor       query  string  false  "Keyset page in last seen order, or by id with sort=-id (empty: the first page)"
 // filterspec-params: assets GET /assets
 // @Param  id  query  []string  false  "id: any of (comma list)"  collectionFormat(csv)
 // @Param  id_not  query  []string  false  "id: none of (comma list)"  collectionFormat(csv)
@@ -866,27 +868,48 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 	if spec, ok = applySavedView(h.savedViews, savedview.PageAssets, w, r, spec); !ok {
 		return
 	}
-	keyset := q.Has("cursor")
-	var after *asset.Cursor
-	if c := q.Get("cursor"); c != "" {
-		cur, err := asset.DecodeCursor(c)
-		if err != nil {
-			apierror.BadRequest("cursor is not valid; start again without it").WriteJSON(w)
-			return
-		}
-		after = &cur
+	if q.Has("cursor") {
+		c := q.Get("cursor")
+		spec.Cursor = &c
 	}
-	if keyset && len(spec.Sort) > 0 {
-		apierror.BadRequest("cursor pages in last seen order; leave out sort").WriteJSON(w)
+	lq, ok := keysetQuery(w, spec)
+	if !ok {
 		return
 	}
-	h.serveList(w, r, assetapp.ListQuery{Spec: spec, Properties: ParsePropertiesFilter(q.Get("properties")), Keyset: keyset, After: after})
+	lq.Properties = ParsePropertiesFilter(q.Get("properties"))
+	h.serveList(w, r, lq)
+}
+
+// keysetQuery is the list query of a parsed request. With a cursor it pages
+// in last seen order, or by id with sort=-id: an asset seen again moves in
+// the first order, so a walk that must hold every asset once takes the second.
+func keysetQuery(w http.ResponseWriter, spec *filterspec.Spec) (assetapp.ListQuery, bool) {
+	lq := assetapp.ListQuery{Spec: spec}
+	if spec.Cursor == nil {
+		return lq, true
+	}
+	lq.Keyset = true
+	lq.KeysetByID = len(spec.Sort) == 1 && spec.Sort[0] == filterspec.SortKey{Field: "id", Desc: true}
+	if len(spec.Sort) > 0 && !lq.KeysetByID {
+		apierror.BadRequest("cursor pages in last seen order, or by id with sort=-id; leave out any other sort").WriteJSON(w)
+		return lq, false
+	}
+	if *spec.Cursor != "" {
+		cur, err := asset.DecodeCursor(*spec.Cursor)
+		if err != nil || cur.ByID() != lq.KeysetByID {
+			apierror.BadRequest("cursor is not valid; start again without it").WriteJSON(w)
+			return lq, false
+		}
+		lq.After = &cur
+	}
+	return lq, true
 }
 
 // Search handles POST /api/v1/assets/search
 // @Summary      Search assets with a filter document
 // @Description  GET /assets for a FilterDocument body (the list query contract): OR groups, NOT and long
-// @Description  lists. The same registry, data scope and limits as GET /assets.
+// @Description  lists. The same registry, data scope and limits as GET /assets. page.cursor pages as
+// @Description  cursor does there.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -897,11 +920,17 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Failure      401  {object}  apierror.Error
 // @Router       /assets/search [post]
 func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
-	spec, ok := h.listRoute("POST /assets/search").ParseBody(w, r)
+	route := h.listRoute("POST /assets/search")
+	route.Options.Cursor = true
+	spec, ok := route.ParseBody(w, r)
 	if !ok {
 		return
 	}
-	h.serveList(w, r, assetapp.ListQuery{Spec: spec})
+	lq, ok := keysetQuery(w, spec)
+	if !ok {
+		return
+	}
+	h.serveList(w, r, lq)
 }
 
 // Networks handles GET /api/v1/assets/networks

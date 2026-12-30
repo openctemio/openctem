@@ -509,7 +509,8 @@ whether the organization exists. Checklist:
    the same 404; a missing one is a 400 "org parameter is required"
 2. **Path B, tenant config** — does the tenant have an **active** `entra_id`
    provider in the admin console (organization, Single sign-on tab)? Inactive or absent
-   ⇒ 404.
+   ⇒ 404. "Needs client secret" there means the stored secret cannot be read
+   (the encryption key was replaced): enter it again.
 3. **Path A social button** — the button only shows when
    `OAUTH_MICROSOFT_CLIENT_ID` **and** `OAUTH_MICROSOFT_CLIENT_SECRET` are set and
    `OAUTH_ENABLED=true`. If the OAuth handler isn't wired the `/auth/oauth/*`

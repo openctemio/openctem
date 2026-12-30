@@ -94,7 +94,7 @@ export default function CTEMMaturityPage() {
     // restricted by data scope without the grant for organization figures:
     // two different answers, never "module not enabled" for both.
     if (access === 'module_off') return <ModuleDisabledState />
-    if (access === 'no_access') {
+    if (access === 'no_access' || access === 'two_factor') {
       return <ErrorState title={t('insights.maturity.subject', 'program maturity')} error={error} />
     }
 

@@ -19,9 +19,10 @@ Solved when every such refusal is one answer that tells the person how to go on.
 
 - **R1.** After the identity provider's response is verified, these get the same
   answer: an address without an account, a known person who is not a member, an
-  account with a password, an invited account that cannot be claimed, an account
-  made with another provider, an account bound to another person of the same
-  provider. Membership and a verified domain do not change the answer.
+  account with a password (open, locked, suspended or with an address that was
+  never verified), an invited account that cannot be claimed, an account made with
+  another provider, an account bound to another person of the same provider.
+  Membership and a verified domain do not change the answer.
 - **R2.** OpenID Connect answers `403 ACCOUNT_LINK_REQUIRED`: "You cannot sign in
   this way yet. If you have an account here, sign in with it, then link this
   sign-in under Account > Security. Otherwise ask your administrator." SAML, which
@@ -36,9 +37,15 @@ Solved when every such refusal is one answer that tells the person how to go on.
   account, a domain the provider's settings exclude, an address the provider did
   not verify, a response that is not valid. "Known limits" says where the first
   three tell an account from no account.
-- **R7.** The organization's own rules are read before anything is stored. A person
+- **R7.** A connection that is turned off, one that was never set up or is not
+  complete, one whose stored client secret cannot be read, and an organization that does not exist get the same `404
+  SSO_NOT_CONFIGURED`, with the same body and headers, at the start of a sign-in
+  and at its callback. Only the server log says which it was. The platform
+  administrators' list of connections marks a client secret that cannot be read and
+  asks for it again.
+- **R8.** The organization's own rules are read before anything is stored. A person
   it does not let in is not linked, whatever kind of account they have.
-- **R8.** The account, the link and the membership of an admitted person are stored
+- **R9.** The account, the link and the membership of an admitted person are stored
   together or not at all. Someone who waits for approval gets that answer at every
   sign-in, over SAML too. No free seat leaves no account behind, and the same person
   gets in once a seat is free.
@@ -54,13 +61,15 @@ Solved when every such refusal is one answer that tells the person how to go on.
 4. **Other failures** (R6): waiting for approval, an invalid token and a database
    failure keep their own answer.
 5. **The linked person** signs in as before.
-6. **Refused, nothing stored** (R7): given an invited person of another
+6. **Connection that cannot be used** (R7): turned off, never set up, not complete,
+   secret not readable, unknown organization: one answer, also through the web.
+7. **Refused, nothing stored** (R8): given an invited person of another
    organization and automatic admission off, when they are refused, then no link
    exists.
-7. **No free seat** (R8): given a full organization, when an unknown person signs
+8. **No free seat** (R9): given a full organization, when an unknown person signs
    in, then no account, link or membership exists; after a seat is free the same
    sign-in works.
-8. **Twice at once** (R8): given an unknown person, when they sign in twice at the
+9. **Twice at once** (R9): given an unknown person, when they sign in twice at the
    same moment, then both work and there is one account, one link, one membership.
 
 ## Known limits
@@ -141,5 +150,6 @@ Texts in R2. No new page and no setting.
 | R4 | `internal/app/auth` `TestFederatedRefusal_LogHoldsTheFixedReasonOnly` |
 | R4, R6 | `internal/app/auth` `TestFederatedRefusal_KeepsOtherFailures` |
 | Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
+| R7 | `tests/unit` `TestSSOConnectionRefusal_SameAnswerAtTheStart`, `TestSSOConnectionRefusal_SameAnswerAtTheCallback`, `TestSSOProviderList_SaysTheSecretCannotBeRead`; `web/console` `sso-pending-approval.test.tsx`; `web/e2e` `67-organization-sign-in.spec.ts` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |
-| R7, R8 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_WaitingPersonSignsInAgain`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_DB` |
+| R8, R9 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_WaitingPersonSignsInAgain`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_DB` |

@@ -164,6 +164,7 @@ Besides the Go runtime and process metrics:
 | `openctem_scan_runs_open`, `openctem_scan_runs_past_deadline` | | Open scan runs and those the reaper should have ended. |
 | `openctem_outbox_entries`, `openctem_outbox_oldest_pending_seconds` | status | Notification outbox. |
 | `openctem_ai_queue_runs`, `openctem_ai_queue_oldest_waiting_seconds` | lane (`one`, `chosen`, `automatic`), state (`waiting`, `running`) | AI triage runs that wait or run, and how long the longest has waited. |
+| `openctem_team_rule_failures_total` | step (`rule`, `asset_groups`, `current`, `remove`) | Passes over the rules that fill a team that could not finish. The team keeps its assets; the next pass (at most 30 minutes later) tries again. Alert when it keeps rising: a team may then also keep assets it should lose. |
 | `openctem_ai_triage_runs_total` | outcome (`completed` or the failure code) | AI triage runs that ended. |
 | `openctem_ai_calls_in_flight` | | Places at AI models each replica holds now. Sum it over the replicas. |
 | `openctem_schema_version`, `openctem_schema_dirty` | source (applied, shipped) | Database migration state. |
@@ -334,6 +335,31 @@ twice. A page check queued in that time can still wait until the clock reaches
 its stored time. Known limit: when only the clock of an API host ran ahead and
 the clock of the database did not, a failed finding import can also wait until
 that time.
+
+### A background job waits after a restart
+
+A server that was killed leaves the leases of the jobs it was running for up to
+5 minutes. The next server says so once per job in the API log:
+
+```text
+controller waits for its lease, held by another server
+```
+
+`name` is the job and `holder` the server that had it (host, process id and a
+random part). The job starts by itself within 6 minutes; only at the first start
+after the upgrade from v0.37.0 or earlier it can take up to 11. With several
+servers the same line is normal at a start: another server is running the job.
+After 11 minutes the server stops waiting, and the job runs at its interval.
+
+`controller lease ends without a renewal; stopping this run` means that the
+server could not reach the database for about 5 minutes. The run was ended, since
+another server may take the job, and starts again at its next interval or with the
+next start of a server.
+
+Before you upgrade from v0.37.0 or earlier, stop all old servers: beside a newer
+one, a job can run twice at the same time. When you go back to v0.37.0 after a
+newer server was killed, wait 5 minutes before you start it, or its jobs wait for
+their next interval.
 
 ### FeedStale
 

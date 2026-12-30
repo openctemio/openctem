@@ -38,8 +38,27 @@ func refusedPeople(t *testing.T, email string) map[string]*userdom.User {
 	if err != nil {
 		t.Fatal(err)
 	}
+	suspended, err := userdom.NewLocalUser(email, "Person", "argon2-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked, err := userdom.NewLocalUser(email, "Person", "argon2-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked.VerifyEmail()
+	locked.RecordFailedLogin(userdom.FailedLogin{MaxAttempts: 1, Lockout: time.Hour})
+	if !locked.IsLocked() {
+		t.Fatal("the account is not locked")
+	}
+	proved, err := userdom.NewLocalUser(email, "Person", "argon2-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proved.VerifyEmail()
 	return map[string]*userdom.User{
-		"no account": nil, "password": withPassword, "invited, no password": invited,
+		"no account": nil, "password": proved, "password, address not verified": withPassword,
+		"locked": locked, "suspended": suspendedCopy(suspended), "invited, no password": invited,
 		"made with another provider": social, "made with the same kind of provider": sameProvider,
 	}
 }
@@ -48,6 +67,11 @@ func sameRefusal(t *testing.T, want *string, err error) {
 	t.Helper()
 	if err == nil {
 		t.Fatal("signed in, want a refusal")
+	}
+	// The same error value: the handlers have nothing left to tell one person
+	// from another, in the status, the headers, the redirect or the text.
+	if err != ErrSSOSignInRefused {
+		t.Fatalf("got %v, want the one refusal itself", err)
 	}
 	if *want == "" {
 		*want = err.Error()
