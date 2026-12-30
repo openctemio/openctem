@@ -258,6 +258,12 @@ func (s *RoleService) createManagedRole(ctx context.Context, g *groupdom.Group, 
 	return r, nil
 }
 
+// managedRoleSlug names a team's managed role. It takes the last part of the
+// team id, which is random; the first part is the time the team was made.
+func managedRoleSlug(groupID shared.ID, templateID string) string {
+	return "team-" + strings.ReplaceAll(groupID.String(), "-", "")[20:] + "-" + templateID
+}
+
 // newManagedRole builds and validates a managed role of team g without
 // writing it.
 func (s *RoleService) newManagedRole(ctx context.Context, g *groupdom.Group, spec managedRoleSpec, createdBy roledom.ID) (*roledom.Role, error) {
@@ -274,7 +280,7 @@ func (s *RoleService) newManagedRole(ctx context.Context, g *groupdom.Group, spe
 		}
 	}
 	tenantID := asRoleID(g.TenantID())
-	slug := "team-" + strings.ReplaceAll(g.ID().String(), "-", "")[:8] + "-" + spec.templateID
+	slug := managedRoleSlug(g.ID(), spec.templateID)
 	r := roledom.New(tenantID, slug, spec.name, spec.description, 0, spec.fullData, spec.permissions, createdBy)
 	r.SetTemplate(&roledom.TemplateOrigin{ID: spec.templateID, Version: spec.version, Permissions: spec.permissions})
 	gid := asRoleID(g.ID())

@@ -1666,9 +1666,19 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   on why it is empty and the next step, at most one action). It is sized to
   its content (no minimum height, no tall blank box), and inside a card, a
   table or a list frame it drops its own border and background, so it never
-  draws a box in a box. Leave the action out when the page header already
-  shows the same action (one button per job); when the next step is on another
-  page, the action is an outline link to it. `filtered` (with
+  draws a box in a box. Text that names a step offers it: the step is the
+  action, hidden from a person who may not take it or disabled with the reason
+  (`hint-action-ratchet.test.ts` counts an `EmptyState` or a `DataTable`
+  `emptyDescription` whose sentence starts with a step and has no action; its
+  debt only goes down). When the step is the page header's main action, pass it
+  with `headerIconBelow` (`sm`, or `md` for a header button with
+  `iconOnlyBelow="md"`): the empty state shows it with its label only where the
+  header shows an icon, so wider screens keep one button per job and the text
+  never says "above". When the next step is on another page, the action is an
+  outline link to it. A hint line of a page (`PageLead` state) puts its step
+  in the lead's actions. A record that is not there (`ErrorState`, 404) leads
+  back to the page's `back`, else to the level above the record that has a
+  page, named as the breadcrumb names it. `filtered` (with
   `onClearFilters`) switches it to the no-results kind below, and
   `NoResultsState` draws that kind on its own. Every queue and table empty
   body (`QueueEmpty`, the `DataTable` defaults) is drawn by it.

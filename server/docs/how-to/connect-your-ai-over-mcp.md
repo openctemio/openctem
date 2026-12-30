@@ -6,8 +6,9 @@ only the steps of that answer, with the address of your installation filled in. 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
 it and never sees more than that person's teams allow, unless the person allows all organization data.
 
-That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, connecting works
-but the application gets no answers (`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
+That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, the
+sign-in page offers no **Allow** and names whom to ask. An application connected before gets no answers
+(`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
 
 ## In a ready-made AI application
 
@@ -30,6 +31,9 @@ claude mcp add-json --scope user openctem '{"type":"http","url":"https://opencte
 claude mcp login openctem
 ```
 
+The first command also ends the old connection in OpenCTEM. Without it, the old one stays in the list of your connected
+applications until you disconnect it or it expires.
+
 The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:work`.
 
 ### Does it need a public address?
@@ -47,6 +51,11 @@ It depends on where the application calls from. The browser you sign in with doe
 - **Your own certificate authority?** Claude Code trusts the certificate store of your operating system. If the certificate is
   not there, name its file before you start Claude Code: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. Never turn
   certificate checking off.
+  The tab **Connect** has this as its first step, with the download and the SHA-256 to compare with your administrator.
+- **You opened the page at another address?** The commands hold the public address of the installation. Use that one.
+- **An address without https?** Signing in is off, and the tab says so. Only a job with a key works then.
+- **An application that is refused** and is not one of the three below needs a client id: see "The sign-in is refused" in its
+  steps.
 - **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.
 - **The server has no way to the internet?** The server then uses a copy of the page on which the publisher
   describes the application, and the sign-in page says so. The release has copies for Claude Code, Claude and Visual Studio

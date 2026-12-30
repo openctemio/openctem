@@ -44,7 +44,6 @@ unique	internal/infra/postgres/web_endpoint_views_repository.go WebEndpointRepos
 
 # Rows can tie, so one can show on two pages or on none. To fix: add the id as
 # the last key. This part only gets shorter.
-open	internal/infra/http/handler/business_service_handler.go BusinessServiceHandler.List	created_at DESC
 open	internal/infra/http/handler/compensating_control_handler.go CompensatingControlHandler.List	created_at DESC
 open	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListAssetOwnersByGroupWithDetails	ao.assigned_at DESC
 open	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListAssignmentRules	run time

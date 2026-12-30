@@ -310,6 +310,14 @@ Migration `agent_work`; see [the spec](../specs/agent-work.md).
   after a disconnect by a person or the end of a membership. It takes the advisory lock of giving work
   (`agent-work:<tenant>:<user>:<client>`; Go: `lockAIAgentWorkOf`), so nothing is given to a connection that is ending.
 
+## Limit functions
+
+- `keep_previous_tenant_limit()`: trigger before an insert or update of
+  `tenant_limits`. When a limit with an end date replaces one without, it copies
+  the replaced limit into `previous_*` of the same row; without an end date it
+  empties them. `previous_state` is NULL only for a temporary limit stored
+  before the trigger existed ([limits](limits.md#temporary-limits)).
+
 ## Best Practices
 
 1. **Never add a `finding_count` column** - Keep it calculated dynamically

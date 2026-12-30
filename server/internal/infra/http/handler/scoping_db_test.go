@@ -346,7 +346,7 @@ func TestBusinessService_AssetCount(t *testing.T) {
 	mustExec(ctx, t, db, `INSERT INTO business_service_assets (tenant_id, service_id, asset_id, dependency_type) VALUES
 		($1,$2,$3,'runs_on'),($1,$2,$3,'depends_on'),($1,$2,$4,'runs_on')`, tenantID, linked, a1, a2)
 
-	h := NewBusinessServiceHandler(db, logger.NewNop())
+	h := NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(&postgres.DB{DB: db}), logger.NewNop())
 	w := httptest.NewRecorder()
 	h.List(w, cycleRequest(http.MethodGet, "/api/v1/business-services", tenantID, ""))
 	if w.Code != http.StatusOK {
