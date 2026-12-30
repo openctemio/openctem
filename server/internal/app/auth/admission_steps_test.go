@@ -51,7 +51,8 @@ type members interface {
 
 // stepMembers writes the parts of an admission one after another. The
 // membership comes first: it is refused without a free seat, and then nothing
-// else may be left.
+// else may be left. When the account cannot be stored the membership is taken
+// back, as the database does.
 type stepMembers struct {
 	members
 	s *SSOService
@@ -65,6 +66,9 @@ func (m stepMembers) Admit(ctx context.Context, a admission.Admission) error {
 	}
 	if a.NewUser != nil {
 		if err := m.s.userRepo.Create(ctx, a.NewUser); err != nil {
+			if d, ok := m.members.(*cbMembers); ok {
+				delete(d.created, a.NewUser.ID().String())
+			}
 			return fmt.Errorf("create user: %w", err)
 		}
 	}
