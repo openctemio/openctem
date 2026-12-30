@@ -162,11 +162,13 @@ The claim is therefore **one organization per domain, platform-wide**
   mailbox providers (a maintained list); and disposable-address services (the
   public-domain disposable-email-domains list, embedded at build time and
   refreshed with `server/scripts/update-disposable-domains.sh`).
-- **Rows that predate exclusivity.** Migration 001303 does not drop anyone's
-  access: when two or more organizations had the same domain verified for SSO,
-  every such row is flagged `claim_conflict` and keeps working. The admin
-  console shows a "Claim conflict" badge; the platform administrator removes
-  the wrong claim, and the next re-verify clears the flag on the one left.
+- **Disputed domains.** Where two or more organizations had the same domain
+  verified for SSO before claims became exclusive, migration 001303 flagged
+  every such row `claim_conflict` and deleted none. A flagged domain proves no
+  address for any of them: it admits nobody new, links no account, and does not
+  count as the organization's proved domain. The admin console shows a "Claim
+  conflict" badge; the platform administrator removes the wrong claim, and the
+  next re-verify clears the flag on the one left.
 
 Security: outbound calls use `httpsec.SafeHTTPClient` (refuses loopback/RFC1918/
 link-local), Entra/Graph hosts are fixed strings, an email is required, and the
