@@ -106,7 +106,7 @@ func (s *RuleService) TestRule(ctx context.Context, tenantIDStr, ruleID string) 
 
 	who := tenantID.String() + "/" + caller.UserID
 	if _, running := s.testing.LoadOrStore(who, struct{}{}); running {
-		return nil, fmt.Errorf("%w: You already have a rule test running. Wait for it to end.", shared.ErrConflict)
+		return nil, fmt.Errorf("%w: you already have a rule test running; wait for it to end", shared.ErrConflict)
 	}
 	defer s.testing.Delete(who)
 
