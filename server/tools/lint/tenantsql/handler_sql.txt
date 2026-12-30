@@ -1,0 +1,13 @@
+# SQL run straight from HTTP handlers (internal/infra/http/handler), counted
+# per file as calls of QueryContext, QueryRowContext, ExecContext, BeginTx and
+# their siblings. Format: file count  reason
+#
+# This list only shrinks: TestHandlerSQLOnlyShrinks fails when a file not
+# listed here imports database/sql (or another driver package), when a count
+# goes up, and when a count goes down without this file being lowered.
+# Move each handler's SQL into a repository behind its service, one handler
+# per pull request (attacker_profile_handler.go is the worked example).
+admin_operations_handler.go 0  pings the pool and reads its statistics for the operations page; runs no statement
+business_service_handler.go 13  baseline: move into a business service repository
+compensating_control_handler.go 12  baseline: move into a compensating control repository
+priority_rule_handler.go 8  baseline: move into a priority rule repository

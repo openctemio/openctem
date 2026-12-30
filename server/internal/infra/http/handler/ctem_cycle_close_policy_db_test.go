@@ -91,7 +91,7 @@ func TestCTEMCycleHandler_ClosePolicyIsPerOrganization(t *testing.T) {
 	lenientCycle := seedReviewCycleBelowSLO(ctx, t, raw, lenient)
 
 	policy := &stubCyclePolicy{enforce: map[string]bool{strict: true}}
-	h := NewCTEMCycleHandler(raw, repo, logger.NewNop()).WithCyclePolicy(policy)
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: raw}), repo, logger.NewNop()).WithCyclePolicy(policy)
 
 	close := func(tenantID, cycleID string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
