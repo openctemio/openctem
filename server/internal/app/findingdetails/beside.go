@@ -7,28 +7,30 @@ import (
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 )
 
-// A producer may keep the first or the last characters of a value beside its
-// mask, and a value can hold any sign: "P@ss********", "********;b1". So what
-// touches a mask is taken for the value, back to the name and the "=", ":" or
-// quote in front of it, and on to the quote or the space behind it. Without
-// such a beginning the whole line in front goes. More of the code may be lost
-// then, never less of the value.
-
-// maxKept is more than producers keep of a value, four characters. What is
-// longer than that in front of a mask can be told from kept characters.
-const maxKept = 8
+// A producer may keep characters of a value beside its mask, or mask one word
+// of a phrase, and a value can hold any sign and any space: "P@ss********",
+// "********;b1", "correct horse ********". No producer says that a value has no
+// space (SecretFacts.Passphrase is about private keys), so a space is never its
+// end. What touches a mask is taken for the value: back to the name with its "=",
+// ":" and quote, and on to the quote that closes the one behind the name. Without
+// a name the whole line in front goes, without such a quote the rest of the line.
+// More of the code may be lost then, never less of the value.
 
 var (
 	maskRE = regexp.MustCompile(`[*•]{3,}`)
-	// opens is a name with what separates it from its value: a word of five
-	// characters or more at the start of the line or behind a space, so that it
-	// is not itself what a producer kept, or a quoted key of three or more.
-	opens = regexp.MustCompile("(?i)(?:(?:^|\\s)[^\\s=:]{5,}|(?:^|[\\s,{])(?:\"[^\"'\\s,]{3,64}\"|'[^\"'\\s,]{3,64}'))\\s*(?::=|=>|={1,3}|:)\\s*[\"'`]?(?:(?:bearer|basic|token|digest)\\s+)?")
-	// ownText: the mask is a word or a quoted text of its own. A quote behind a
-	// letter or a number, with signs between, can be a kept character too.
-	ownText       = regexp.MustCompile("(?:[^\\pL\\pN]{2}[\\s(\\[{,][\"'`]|\\s)$")
-	nothingBehind = regexp.MustCompile("^[\"'`)\\]};,]*(?:\\s|$)|^[\"'`]\\s*[,;:)\\]}]")
-	closing       = regexp.MustCompile("[\"'`)\\]};,]*\\s*$")
+	// opens is a name with what separates it from its value. Without quotes it is
+	// the first word of the line, because a phrase can hold "word:" itself, and has
+	// five characters or more, so that it is not what a producer kept; a quoted key
+	// has three or more and stands anywhere.
+	opens = regexp.MustCompile("(?:^\\s*(?:(?:export|set|env|ENV|ARG|const|let|var|val|final|static|public|private|-e|--env|-|#|//)\\s+)*[^\\s=:]{5,}|" +
+		"(?:^|[\\s,{])(?:\"[^\"'\\s,]{3,64}\"|'[^\"'\\s,]{3,64}'))\\s*(?::=|=>|={1,3}|:)\\s*[\"'`]?")
+	// scheme stands between the name of a login header and its value.
+	scheme = regexp.MustCompile("(?i)(authorization[\"']?\\s*[:=]\\s*[\"'`]?(?:bearer|basic|token|digest)\\s+)")
+	// closes is a quote and what can follow the end of a value.
+	closes = regexp.MustCompile("^[\"'`]\\s*(?:[,;)\\]}#]|//|$)")
+	// moreFields is the end of a value in JSON with nothing but other fields behind it.
+	moreFields = regexp.MustCompile(`^"(?:\s*,\s*"[^"]*"\s*:\s*(?:"[^"]*"|[A-Za-z0-9.\-]+))+\s*[)\]};,]*\s*$`)
+	closing    = regexp.MustCompile("[\"'`)\\]};,]*\\s*$")
 	// theHost follows the password in an address.
 	theHost    = regexp.MustCompile("^@[A-Za-z0-9.\\-]{5,}(?::[0-9]{1,5})?(?:[/?\\s\"'`]|$)")
 	publicMark = regexp.MustCompile("(?:^|[\\s\"'`=:(,])((?:AKIA|ASIA|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|xapp-|[srp]k_(?:live|test)_|AIza|ya29\\.))$")
@@ -59,7 +61,7 @@ func onlyMasksIn(line string) string {
 		out.WriteString(codesecret.Hidden)
 		rest := line[at[1]:]
 		if !strings.Contains(line[:at[0]], "://") || !theHost.MatchString(rest) {
-			rest = behind(rest, quote, line[:at[0]])
+			rest = behind(rest, quote)
 		}
 		line = rest
 	}
@@ -72,12 +74,11 @@ func frontOf(s string) (front, quote string) {
 	if all := opens.FindAllStringIndex(s, -1); len(all) > 0 {
 		from = all[len(all)-1][1]
 	}
-	kept := s[from:]
-	mark := publicMark.FindStringSubmatch(s)
+	if all := scheme.FindAllStringIndex(s, -1); len(all) > 0 {
+		from = max(from, all[len(all)-1][1])
+	}
 	switch {
-	case strings.Trim(kept, " \t([{\"'`") == "",
-		len(kept) > maxKept && ownText.MatchString(kept),
-		len(mark) > 1 && (kept == mark[1] || len(kept) > maxKept):
+	case strings.Trim(s[from:], " \t([{\"'`") == "":
 		front = s
 	case from == 0: // the indent
 		front = s[:len(s)-len(strings.TrimLeft(s, " \t"))]
@@ -87,20 +88,18 @@ func frontOf(s string) (front, quote string) {
 	if end := strings.TrimRight(front, " \t"); end != "" && strings.ContainsAny(end[len(end)-1:], "\"'`") {
 		quote = end[len(end)-1:]
 	}
+	if mark := publicMark.FindStringSubmatch(s); len(mark) > 1 && front != s {
+		front += mark[1]
+	}
 	return front, quote
 }
 
 // behind returns what of the code behind a mask stays: all of it when it begins
-// with what closes the value and is too long for kept characters, otherwise
-// only the signs that close the line.
-func behind(s, quote, front string) string {
-	closed := nothingBehind.MatchString(s)
-	if quote != "" { // the other quotes on the line belong together in pairs
-		closed = closed && strings.HasPrefix(s, quote) && strings.Count(s, quote)%2 == 1
-	} else if s != "" && strings.ContainsAny(s[:1], "\"'`") { // it closes one in front
-		closed = closed && strings.Count(front, s[:1])%2 == 1 && strings.Count(s, s[:1])%2 == 1
-	}
-	if closed && len(s) > maxKept {
+// with the quote that closes the value, otherwise only the signs that close the
+// line. A quote closes the value when no other one follows that could: a value can
+// hold quotes itself.
+func behind(s, quote string) string {
+	if quote != "" && strings.HasPrefix(s, quote) && (strings.Count(s, quote) == 1 && closes.MatchString(s) || moreFields.MatchString(s)) {
 		return s
 	}
 	return closing.FindString(s)

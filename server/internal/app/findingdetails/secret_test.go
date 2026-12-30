@@ -198,7 +198,7 @@ func TestSecret_NothingBesideTheMask(t *testing.T) {
 	for in, want := range map[string]string{
 		"STRIPE_KEY=hq7T********": "STRIPE_KEY=********",
 		`"key": "hq7T********",`:  `"key": "********",`,
-		"push with ghp_********":  "push with ghp_********",
+		"push with ghp_********":  "ghp_********",
 		// The rules for every text of an answer hide the public beginning too.
 		"token=ghp_********":                         "token=[REDACTED]",
 		"Authorization: Bearer hq7T****************": "Authorization: Bearer ********",
@@ -234,8 +234,8 @@ func TestSecret_NothingBesideTheMask_Signs(t *testing.T) {
 		`"key": "%s",`:               `"key": "` + mask + `",`,
 		`{"mode":"live","key":"%s"}`: `{"mode":"live","key":"` + mask + `"}`,
 		"$cfg['key'] = '%s';":        "$cfg['key'] = '" + mask + "';",
-		"X-Shop: Bearer %s":          "X-Shop: Bearer " + mask,
-		"MODE=live SHOP_KEY=%s":      "MODE=live SHOP_KEY=" + mask,
+		"X-Shop: Bearer %s":          "X-Shop: " + mask,
+		"MODE=live SHOP_KEY=%s":      mask, // "live SHOP_KEY=" could be the value
 		"%s":                         mask,
 	}
 	for _, sign := range "@,;()[]{}<>|&:=\"'`#%$!?/\\~^+-_. " {
@@ -261,6 +261,41 @@ func TestSecret_NothingBesideTheMask_Signs(t *testing.T) {
 	// A producer that hides everything loses nothing of the line.
 	for shape, want := range shapes {
 		in := strings.Replace(shape, "%s", mask, 1)
+		if s, _, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{}); s["match"] != want {
+			t.Errorf("%q became %q, want %q", in, s["match"], want)
+		}
+	}
+}
+
+// A value can be a phrase: a space is not its end, in front of the mask or behind
+// it, whatever the scanner said about it. What of the line stays is what stands
+// in front of a name, the name, and what stands behind the quote that closes it.
+func TestSecret_NothingOfAPhraseBesideTheMask(t *testing.T) {
+	const mask = "********"
+	yes, no := true, false
+	// The end of the value is cut off, so the quote can be one of its own.
+	if s, _, _ := told(t, leaked(t, "around", `"words": "********" velvet`, ""), said{}); s["match"] != `"words": "********` {
+		t.Errorf("%v", s["match"])
+	}
+	for shape, want := range map[string]string{
+		"WALLET_WORDS=%s": "WALLET_WORDS=" + mask, "wallet.words: %s": "wallet.words: " + mask, `"words": "%s",`: `"words": "` + mask + `",`,
+		"words = '%s'; // old": "words = '" + mask + "'; // old", `{"mode":"live","words":"%s"}`: `{"mode":"live","words":"` + mask + `"}`,
+		"%s": mask, "- %s": mask, "f('u', '%s')": mask + "')", "the words are %s": mask, "X-Shop: Bearer %s": "X-Shop: " + mask,
+	} {
+		for _, value := range []string{"canyon ********", "canyon velvet ********", "******** velvet", "******** velvet canyon", "canyon ******** velvet",
+			"token canyon ********", "********, velvet", "******** velvet; canyon", "canyon \"velvet ********", "********' velvet", "canyon velvet: 7 ********",
+			`********" velvet", canyon`, `********")"  velvet`, `********"; # velvet`} {
+			for _, passphrase := range []*bool{nil, &yes, &no} {
+				in := strings.Replace(shape, "%s", value, 1)
+				f := leaked(t, "around", in, "a\nb\n"+in)
+				f.SetSecretFacts(vulnerability.SecretFacts{Length: 24, Lines: "around", Passphrase: passphrase})
+				s, text, _ := told(t, f, said{})
+				if strings.Contains(text, "canyon") || strings.Contains(text, "velvet") || strings.Contains(fmt.Sprint(s["match"]), "token") {
+					t.Errorf("%q: %q", in, s["match"])
+				}
+			}
+		}
+		in := strings.Replace(shape, "%s", "canyon ********", 1)
 		if s, _, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{}); s["match"] != want {
 			t.Errorf("%q became %q, want %q", in, s["match"], want)
 		}
@@ -404,19 +439,20 @@ func FuzzSecret_NoPartOfTheValueLeaves(f *testing.F) {
 // keptShapes are the lines a value stands in: %n is a name, %s the value. A
 // value glued to another word is not one of them, nothing says where it begins.
 var keptShapes = []string{"%n=%s", "%n: %s", "%n = '%s';", `"%n": "%s",`, `{"a":"b","%n":"%s"}`, "export %n=%s", "%n: Bearer %s", `%n := "%s"`, "%s",
-	"f('u', '%s')", "- %s", "%n=%s # old one", `{"%n":"%s","z":"y"}`, "x=1 %n=%s", "https://%n:%s@host.example.com/x"}
+	"f('u', '%s')", "- %s", "%n=%s # old one", `{"%n":"%s","z":"y"}`, "x=1 %n=%s", "https://%n:%s@host.example.com/x",
+	"%n=correct horse %s", "%n: '%s battery staple',", `{"%n":"horse %s staple","z":"y"}`, "say horse %s staple"}
 
 // A producer that keeps four characters of the value before or after its mask:
 // not two of them are left.
 func FuzzSecret_KeptCharactersGo(f *testing.F) {
-	for _, value := range []string{"P@ss", "a;b1", "x,y2", "(Z9)", "q\"7k", "r:4=", "&u8|", "w'3`", "/m5\\", "[n6]", `",0Q`, "7=:Q", `00"=`, `ab'=`, `0,,"`} {
+	for _, value := range []string{"P@ss", "a;b1", "x,y2", "(Z9)", "q\"7k", "r:4=", "&u8|", "w'3`", "/m5\\", "[n6]", `",0Q`, "7=:Q", `00"=`, `ab'=`, `0,,"`, "Q 7z", " Q7z", ":000", "a: 7", `")" `, `"; #`, `":a"`, "Q7z ", "7 z,", `" Q7`, `","a`, "to k"} {
 		for shape := range keptShapes {
 			f.Add(value, "SHOP_KEY", shape, true)
 			f.Add(value, "k", shape, false)
 		}
 	}
 	f.Fuzz(func(t *testing.T, kept, name string, shape int, before bool) {
-		if len(kept) != 4 || strings.ContainsFunc(kept, func(r rune) bool { return r <= ' ' || r > '~' || r == '*' }) ||
+		if len(kept) != 4 || strings.ContainsFunc(kept, func(r rune) bool { return r < ' ' || r > '~' || r == '*' }) ||
 			name == "" || len(name) > 40 || strings.ContainsFunc(name, func(r rune) bool { return r != '_' && r != '.' && (r < 'A' || r > 'z' || r > 'Z' && r < 'a') }) {
 			t.Skip()
 		}
@@ -432,8 +468,14 @@ func FuzzSecret_KeptCharactersGo(f *testing.F) {
 			t.Skip()
 		}
 		s, _, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{})
-		if shown, _ := s["match"].(string); besideTheMask(shown, kept) != "" {
+		shown, _ := s["match"].(string)
+		if besideTheMask(shown, kept) != "" {
 			t.Errorf("%q: %q is left: %q", in, besideTheMask(shown, kept), shown)
+		}
+		for _, word := range []string{"horse", "staple"} { // the rest of the phrase in some shapes
+			if strings.Contains(shown, word) && !strings.Contains(name, word) {
+				t.Errorf("%q: %q is left: %q", in, word, shown)
+			}
 		}
 	})
 }

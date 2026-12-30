@@ -358,7 +358,7 @@ func secretWords(f *vulnerability.Finding, s string) (text string, hid, ok bool)
 	}
 	path := secretPath(f)
 	known := map[string]bool{path: true, path[strings.LastIndexAny(path, `/\`)+1:]: true, plainName(f.SecretType()): true, plainName(f.RuleID()): true}
-	if m := matchName.FindStringSubmatch(codesecret.Mask(f.Snippet(), f.FilePath())); len(m) > 1 && !mayBeSecret(m[1]) {
+	if m := matchName.FindStringSubmatch(onlyMasks(codesecret.Mask(f.Snippet(), f.FilePath()))); len(m) > 1 && !mayBeSecret(m[1]) {
 		known[m[1]] = true
 	}
 	seen, _ := safetext.CleanForModel(s)
