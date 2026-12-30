@@ -1,0 +1,160 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+)
+
+// rightsKind is one kind of change an application can ask for.
+type rightsKind struct {
+	args map[string]any
+	// state is what the change would change.
+	state func() string
+}
+
+// rightsKinds asks for every change of the tool list on the asset, a finding
+// of p there, and the campaign p is in.
+var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) rightsKind{
+	"add_finding_comment": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		return rightsKind{map[string]any{"finding_id": id, "content": "looks real"}, func() string {
+			return r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id = $1`, id)
+		}}
+	},
+	"update_findings": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		return rightsKind{map[string]any{"finding_ids": []string{id}, "status": "confirmed"}, func() string { return r.statusOf(id) }}
+	},
+	"report_fix": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
+		id := r.inProgress(asset, p.id.String())
+		return rightsKind{map[string]any{"finding_ids": []string{id}, "note": "patched"}, func() string { return r.statusOf(id) }}
+	},
+	"propose_finding_status": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		id := r.seedFinding(r.tenantA, asset)
+		return rightsKind{map[string]any{"finding_id": id, "status": "false_positive", "closure_reason": "detection_error", "justification": "a test page"}, func() string {
+			return r.one(`SELECT count(*)::text FROM finding_status_approvals WHERE finding_id = $1`, id)
+		}}
+	},
+	"withdraw_request": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
+		id := r.requestBy(p, r.seedFinding(r.tenantA, asset))
+		return rightsKind{map[string]any{"approval_id": id}, func() string {
+			return r.one(`SELECT status FROM finding_status_approvals WHERE id = $1`, id)
+		}}
+	},
+	"draft_pentest_finding": func(r *mcpPermRig, _ mcpPerson, _ string) rightsKind {
+		return rightsKind{map[string]any{"campaign_id": r.campaign, "title": "Open cart", "severity": "high", "description": "The cart of others is open.", "affected_targets": []string{"https://shop.example.com"}}, func() string {
+			return r.one(`SELECT count(*)::text FROM findings WHERE pentest_campaign_id = $1`, r.campaign)
+		}}
+	},
+}
+
+// The press runs with what its person may do then. Whoever lost the role, the
+// sight of the record or the membership between the question and the press
+// changes nothing, whatever the kind of change.
+func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
+	r := newMCPRequestRig(t)
+	r.setActs("ask_all", `{}`)
+	losses := map[string]func(p mcpPerson, asset string){
+		"role": func(p mcpPerson, _ string) {
+			r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+			for _, s := range permission.SystemRoles() {
+				if s.Slug == "viewer" {
+					r.exec(`UPDATE user_roles SET role_id = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), s.ID)
+				}
+			}
+		},
+		"sight": func(p mcpPerson, asset string) {
+			r.exec(`UPDATE findings SET assigned_to = $2 WHERE asset_id = $1`, asset, r.userA.String())
+			r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
+			r.exec(`DELETE FROM pentest_campaign_members WHERE user_id = $1 AND campaign_id = $2`, p.id.String(), r.campaign)
+		},
+		"membership": func(p mcpPerson, _ string) {
+			r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+			r.exec(`DELETE FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+		},
+		"": func(mcpPerson, string) {}, // nothing lost: it runs
+	}
+	for tool, kind := range rightsKinds {
+		for lost, lose := range losses {
+			t.Run(tool+" without "+lost, func(t *testing.T) {
+				p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+				asset := r.seedAsset(r.tenantA)
+				r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+				r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
+				k := kind(r, p, asset)
+				out := r.act(p, tool, k.args)
+				id, was := confirmationID(out), k.state()
+				if id == "" {
+					t.Fatalf("it did not ask: %.600s", out)
+				}
+				// The version is read before, as by a page that is open.
+				_, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil)
+				var shown struct {
+					Digest string `json:"digest"`
+				}
+				if err := json.Unmarshal([]byte(page), &shown); err != nil || shown.Digest == "" {
+					t.Fatalf("the page: %v %.400s", err, page)
+				}
+				lose(p, asset)
+				code, body := r.call(p.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/approve", map[string]any{"digest": shown.Digest})
+				now := k.state()
+				if lost == "" {
+					if code != http.StatusOK || now == was {
+						t.Fatalf("with all rights: %d %.600s (%s)", code, body, now)
+					}
+					return
+				}
+				if code < 400 || code >= 500 || now != was {
+					t.Errorf("pressed: %d %.600s (%s, was %s)", code, body, now, was)
+				}
+				if out := r.act(p, tool, withConfirmation(k.args, id)); strings.Contains(out, `"status":"done"`) {
+					t.Errorf("the application is told that it is done: %.600s", out)
+				}
+				if now = k.state(); now != was {
+					t.Errorf("the later call changed it: %s, was %s", now, was)
+				}
+			})
+		}
+	}
+}
+
+// A new kind of change is tried in the test above as well.
+func TestMCP_EveryChangeIsTriedWithFewerRights(t *testing.T) {
+	r := newMCPRequestRig(t)
+	r.handlers.MCP.ListEveryTool()
+	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+	_, body := r.call(p.app, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{}})
+	var list struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				Annotations struct{ ReadOnlyHint, DestructiveHint bool }
+				InputSchema struct{ Properties map[string]any }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, tool := range list.Result.Tools {
+		// What a person confirms takes a confirmation_id; change_with only
+		// passes such a call on.
+		if _, asks := tool.InputSchema.Properties["confirmation_id"]; asks && !tool.Annotations.ReadOnlyHint && !tool.Annotations.DestructiveHint {
+			listed[tool.Name] = true
+			if rightsKinds[tool.Name] == nil {
+				t.Errorf("%s is not in rightsKinds", tool.Name)
+			}
+		}
+	}
+	for name := range rightsKinds {
+		if !listed[name] {
+			t.Errorf("%s is not listed", name)
+		}
+	}
+}
