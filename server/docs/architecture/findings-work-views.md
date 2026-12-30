@@ -1,4 +1,6 @@
-# Informational findings in the findings work views
+# Findings work views
+
+## Informational findings
 
 Informational findings are stored with severity `info` or `none` (a CVSS 0.0
 score, and the scanner templates that only detect a technology, a WAF or an
@@ -28,7 +30,8 @@ left out by default and how a severity filter treats the two stored values.
 ## Work views
 
 The work views are the quick views a person works from: Active, My queue,
-SLA breached, and My Work's My team and Due soon (`my_team`, `my_due_soon`). They leave informational findings out by default: their `params`
+SLA breached, My Work's My team and Due soon (`my_team`, `my_due_soon`), and
+the three views by whose turn it is (below). They leave informational findings out by default: their `params`
 carry `informational=false`. Needs triage always does, whatever the
 preference: an informational finding has no SLA and is P3, so it never waits
 for triage. All findings, Closed, Pending approval, Accepted expiring, an
@@ -63,6 +66,36 @@ Who decides, first match wins:
 carries `informational_hidden`: how many it leaves out (the same params with
 `informational=true`, counted in the same statement). A failed read of the organization default falls back
 to leaving them out (it shapes a view, never access) and is logged.
+
+## Work views by whose turn it is
+
+An open finding waits for one party (`vulnerability.FindingTurn`, filter
+`turn`). Three quick views count that split, beside Active:
+
+| View | `params` | The finding |
+|---|---|---|
+| `waiting_check` | `state=open&turn=check` | somebody has to decide whether it is real, or whether the reported fix holds |
+| `waiting_fix` | `state=open&turn=fix` | it is real and has to be fixed |
+| `being_retested` | `state=open&turn=platform` | a retest of the reported fix is running |
+
+The fourth turn, `approver` (a status request waits for a decision), has no
+view of its own: `check + fix + approver + platform` is Active, each finding
+once. Turn leaves out findings whose asset is out of scope, as the list does.
+
+## Capped counts
+
+`GET /findings/quick-views?count=capped` stops each count at 10,000
+(`vulnerability.FindingCountCap`), the same limit as
+[the list's total](../specs/findings-list-count.md). A view with more
+findings answers `count: 10000` and `capped: true`; one with exactly 10,000 has
+no `capped`. `informational_hidden` stops at the same limit and says so with
+`informational_hidden_capped: true`. Without the parameter every count is exact.
+Any other value is 400 `INVALID_FILTER`.
+
+`views=` names the views to count: ask only for those the screen shows, because
+each one adds to the cost of the statement. All views together are at most 24
+count columns of one statement (`maxFindingFacets`); a new view raises both or
+neither.
 
 ## Console
 

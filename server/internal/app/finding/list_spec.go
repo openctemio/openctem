@@ -474,6 +474,25 @@ type findingFacetRepo interface {
 	CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
 }
 
+// countFacets counts each predicate, exactly or capped. A capped count is at
+// most vulnerability.FindingCountCap, and over[i] says that more match.
+func countFacets(ctx context.Context, repo findingFacetRepo, where *filterspec.Where, preds []string, capped bool) (counts []int64, over []bool, err error) {
+	count := repo.CountFacetsWhere
+	if capped {
+		count = repo.CountFacetsWhereCapped
+	}
+	if counts, err = count(ctx, where, preds); err != nil {
+		return nil, nil, err
+	}
+	over = make([]bool, len(counts))
+	for i, n := range counts {
+		if capped && n > vulnerability.FindingCountCap {
+			counts[i], over[i] = vulnerability.FindingCountCap, true
+		}
+	}
+	return counts, over, nil
+}
+
 // QuickViewCount is one quick view with its count for the caller.
 type QuickViewCount struct {
 	Key    string
@@ -483,6 +502,10 @@ type QuickViewCount struct {
 	// out, is how many it leaves out (the same params with
 	// informational=true); nil for the other views.
 	InformationalHidden *int64
+	// Capped and HiddenCapped are set on a capped count when more findings
+	// match than the number (vulnerability.FindingCountCap) says.
+	Capped       bool
+	HiddenCapped bool
 }
 
 // FindingViewSettingsReader reads the organization's findings work-view
@@ -533,14 +556,15 @@ func (s *VulnerabilityService) CountQuickViews(ctx context.Context, c FilterCall
 // counts its four finding queues this way: the same params and the same
 // compile path as the quick views, without the facets it does not show.
 func (s *VulnerabilityService) CountQuickViewsOf(ctx context.Context, c FilterCaller, includeInformational bool, keys []string) ([]QuickViewCount, error) {
-	return s.CountQuickViewsIn(ctx, c, includeInformational, "", keys)
+	return s.CountQuickViewsIn(ctx, c, includeInformational, "", keys, false)
 }
 
 // CountQuickViewsIn is CountQuickViewsOf under a practice view of the list
 // (vulnerability.PracticeViewParams; "" is the list's default view,
 // vulnerabilities): the practice is the list's scope, so each count equals the
-// list the view opens under the practice the person is looking at.
-func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCaller, includeInformational bool, practiceView string, keys []string) ([]QuickViewCount, error) {
+// list the view opens under the practice the person is looking at. capped
+// stops each count at vulnerability.FindingCountCap and marks it.
+func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCaller, includeInformational bool, practiceView string, keys []string, capped bool) ([]QuickViewCount, error) {
 	practiceParams, err := vulnerability.PracticeViewParams(practiceView)
 	if err != nil {
 		return nil, fmt.Errorf("%w: unknown practice view", shared.ErrValidation)
@@ -596,16 +620,16 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 	if err != nil {
 		return nil, err
 	}
-	counts, err := repo.CountFacetsWhere(ctx, where, preds)
+	counts, over, err := countFacets(ctx, repo, where, preds, capped)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]QuickViewCount, len(views))
 	for i, v := range views {
-		out[i] = QuickViewCount{Key: v.Key, Params: v.Params, Count: counts[i]}
+		out[i] = QuickViewCount{Key: v.Key, Params: v.Params, Count: counts[i], Capped: over[i]}
 		if j := hiddenAt[i]; j >= 0 {
 			n := counts[j]
-			out[i].InformationalHidden = &n
+			out[i].InformationalHidden, out[i].HiddenCapped = &n, over[j]
 		}
 	}
 	return out, nil
@@ -679,11 +703,7 @@ func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCalle
 	if err != nil {
 		return nil, err
 	}
-	count := repo.CountFacetsWhere
-	if capped {
-		count = repo.CountFacetsWhereCapped
-	}
-	counts, err := count(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
+	counts, _, err := countFacets(ctx, repo, withAITLP(where, c.PentestAIAllowTLP), preds, capped)
 	if err != nil {
 		return nil, err
 	}

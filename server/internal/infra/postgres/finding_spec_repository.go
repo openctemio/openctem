@@ -334,8 +334,8 @@ func (r *FindingRepository) queryFindingBatch(ctx context.Context, tx *sql.Tx, q
 }
 
 // maxFindingFacets bounds the COUNT FILTER columns of one CountFacetsWhere.
-// The quick views use the most: 12 views plus the informational_hidden
-// count of each work view (6), 18 today. Every column is a filter over the
+// The quick views use the most: 15 views plus the informational_hidden
+// count of each work view (9), 24 today (TestQuickViewsFitOneFacetCount). Every column is a filter over the
 // same single scan, so a column costs little next to the scan itself.
 const maxFindingFacets = 24
 
@@ -351,13 +351,14 @@ func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.
 }
 
 // CountFacetsWhereCapped is CountFacetsWhere with each count stopped at
-// vulnerability.FindingCountCap (cappedFacetsSQL).
+// vulnerability.FindingCountCap+1 (cappedFacetsSQL): a result above the cap
+// says more match than the cap, and the caller shows the cap.
 func (r *FindingRepository) CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error) {
 	return r.countFacets(ctx, w, preds, true)
 }
 
 // cappedFacetsSQL counts each predicate over the findings where selects, at
-// most vulnerability.FindingCountCap each. One read of the first matches
+// most vulnerability.FindingCountCap+1 each. One read of the first matches
 // answers all of them when no more than the cap match, so a filter that no
 // index serves is read once and not once per facet. Only when more match is a
 // facet still under the cap counted by itself: a common one stops early and a
@@ -370,8 +371,8 @@ func cappedFacetsSQL(where string, preds []string) string {
 		n := strconv.Itoa(i)
 		flags[i] = "(" + p + ") AS f" + n
 		sums[i] = "COUNT(*) FILTER (WHERE m.f" + n + ") AS c" + n
-		cols[i] = "CASE WHEN s.n <= " + limit + " THEN s.c" + n + " WHEN s.c" + n + " > " + limit + " THEN " + limit +
-			" ELSE LEAST((" + findingCountSQL(where+" AND ("+p+")", true) + "), " + limit + ") END"
+		cols[i] = "CASE WHEN s.n <= " + limit + " OR s.c" + n + " > " + limit + " THEN s.c" + n +
+			" ELSE (" + findingCountSQL(where+" AND ("+p+")", true) + ") END"
 	}
 	return "SELECT " + strings.Join(cols, ", ") + " FROM (SELECT COUNT(*) AS n, " + strings.Join(sums, ", ") +
 		" FROM (SELECT " + strings.Join(flags, ", ") + " FROM findings WHERE " + where + " LIMIT " + strconv.Itoa(vulnerability.FindingCountCap+1) + ") m) s"
