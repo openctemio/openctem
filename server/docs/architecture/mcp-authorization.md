@@ -116,6 +116,12 @@ A test fails when an MCP tool or prompt needs a permission no scope covers.
 | `POST /api/v1/oauth/device` | The person enters a terminal's user code (signed-in session, CSRF; API keys refused); returns the request id the consent page shows |
 | `POST /oauth/revoke` | RFC 7009; a token of the presenting client revokes its whole grant; always `200` |
 
+**How much it may do.** When more than one answer is possible, the request carries `access_levels` (`all`, `findings`, `propose`,
+`read`, the widest first, each with its scopes) and `access_level`, where the choice starts: the widest, or `read` for an
+application that nobody vouches for. The approve body names the chosen one. Below `all` the person may give `mcp:findings.work` or
+`mcp:work` in place of the `mcp:write` that was asked for, because `mcp:write` contains them. No level holds a permission that was
+not asked for, or a scope the organization does not offer; a level that was not offered is refused.
+
 The gateway sends these paths to the API (plane `mcp`); the consent page
 `/oauth/consent` is the web app's.
 
@@ -312,7 +318,7 @@ organization settings (`tenant.MCPSettings`), audited as
 `GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
 `require_dpop` are on, so the connect page shows no step the policy refuses. It also carries what is
 public about the installation: `address` (the origin of `APP_URL`), `address_internal` (told from the address alone, no
-look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`). Hosts, scopes and lifetimes stay with those who
+look-up), `sign_in` (`on`, `no_https_address`) and `private_ca` (SHA-256 of its own authorities, or `null`), and in `to_reconnect` the caller's own applications that may do less than their person, because they have neither `mcp:write` nor `mcp:findings.work`. Hosts, scopes and lifetimes stay with those who
 read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
 and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 

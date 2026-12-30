@@ -741,6 +741,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
+		if mcpSettings != nil {
+			mcpSettings.SetReconnect(mcpOAuth)
+		}
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
 		if work := newAIAgentWorkService(mcpOAuth, deps, log); work != nil {
 			svc.AIAgentWork = work // the sweep runs with the workers

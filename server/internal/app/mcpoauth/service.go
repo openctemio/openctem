@@ -395,6 +395,11 @@ type ConsentView struct {
 	// how that choice starts.
 	WideReadAvailable bool
 	WideRead          bool
+	// AccessLevels are the person's choices of how much the application may
+	// do, and AccessLevel is where the choice starts; both empty when there is
+	// nothing to choose.
+	AccessLevels []AccessLevelView
+	AccessLevel  AccessLevel
 	// Work is the work the person could give the application, with what is
 	// ticked; nil when they cannot give it any.
 	Work      *aiagentwork.Connection
@@ -472,6 +477,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	}
 	if err := s.consentWideRead(ctx, view, tenantID, userID); err != nil {
 		return nil, err
+	}
+	if levels := accessLevels(pol, req.Scopes, all, held); len(levels) > 1 {
+		view.AccessLevels, view.AccessLevel = levels, startLevel(levels, view.Verified)
 	}
 	return view, nil
 }
@@ -612,7 +620,11 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", err
 	}
-	granted := grantable(allowedScopes(pol, req.Scopes), takesWork, all, held)
+	from, err := scopesOfLevel(pol, req.Scopes, all, held, choice.Level)
+	if err != nil {
+		return "", err
+	}
+	granted := grantable(from, takesWork, all, held)
 	granted, allowed.WideRead = chosenWideRead(granted, choice.WideRead)
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant
