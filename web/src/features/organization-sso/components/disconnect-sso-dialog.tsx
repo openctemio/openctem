@@ -8,6 +8,7 @@ import { stepUpErrorMessage } from '@/components/step-up-dialog'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTenant } from '@/context/tenant-provider'
+import { ErrorState, KeyValueList } from '@/features/shared'
 import { ApiClientError, get } from '@/lib/api'
 import { describeApiError } from '@/lib/api/error-message'
 import { STEP_UP_ENDPOINT, type StepUpState } from '@/lib/api/step-up'
@@ -41,8 +42,8 @@ export function DisconnectSSODialog({
   const { t } = useTranslation()
   const { currentTenant } = useTenant()
   const removal = useSSORemoval(connectionId)
-  const proof = useSWR<StepUpState>([STEP_UP_ENDPOINT, connectionId], () =>
-    get<StepUpState>(STEP_UP_ENDPOINT, { _skipStepUpRetry: true })
+  const proof = useSWR<StepUpState>(STEP_UP_ENDPOINT, (url: string) =>
+    get<StepUpState>(url, { _skipStepUpRetry: true })
   )
   const method = proof.data?.method ?? null
   const organization = currentTenant?.name ?? ''
@@ -78,11 +79,7 @@ export function DisconnectSSODialog({
   const failed = removal.error ?? proof.error
   const notice = failed
     ? {
-        body: (
-          <p className="text-sm text-destructive" role="alert">
-            {describeApiError(failed, t).message}
-          </p>
-        ),
+        body: <ErrorState title={t('org.sso.title', 'Single sign-on')} error={failed} />,
         actions: close,
       }
     : method === 'fresh_sign_in'
@@ -125,25 +122,27 @@ export function DisconnectSSODialog({
     >
       {facts && (
         <div className="space-y-3">
-          <dl className="divide-y divide-border-subtle text-sm">
-            <div className="flex justify-between gap-4 py-2">
-              <dt>{t('orgSso.disconnect.canSignIn', 'Sign in this way')}</dt>
-              <dd className="font-medium tabular-nums">
-                {t('orgSso.disconnect.ofPeople', '{used} of {total} people', {
+          <KeyValueList
+            items={[
+              {
+                key: 'can-sign-in',
+                label: t('orgSso.disconnect.canSignIn', 'Sign in this way'),
+                value: t('orgSso.disconnect.ofPeople', '{used} of {total} people', {
                   used: facts.can_sign_in,
                   total: facts.members,
-                })}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-4 py-2">
-              <dt>{t('orgSso.disconnect.noOtherWay', 'No other way in')}</dt>
-              <dd className="font-medium tabular-nums">
-                {t('orgSso.disconnect.people', '{count, plural, one {# person} other {# people}}', {
-                  count: facts.may_lose_access,
-                })}
-              </dd>
-            </div>
-          </dl>
+                }),
+              },
+              {
+                key: 'no-other-way',
+                label: t('orgSso.disconnect.noOtherWay', 'No other way in'),
+                value: t(
+                  'orgSso.disconnect.people',
+                  '{count, plural, one {# person} other {# people}}',
+                  { count: facts.may_lose_access }
+                ),
+              },
+            ]}
+          />
           <p className="text-sm text-muted-foreground">
             {t(
               'orgSso.disconnect.effect',

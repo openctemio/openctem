@@ -1042,7 +1042,7 @@
   "org.sso.authLink": "Cài đặt đăng nhập",
   "org.sso.managedText": "{what} được thiết lập cho tổ chức của bạn trong bảng điều khiển quản trị nền tảng. Để thêm hoặc thay đổi, hãy liên hệ quản trị viên nền tảng.",
   "org.sso.managedTitle": "SSO do quản trị viên nền tảng cấu hình",
-  "org.sso.title": "Đăng nhập một lần (SSO)",
+  "org.sso.title": "Đăng nhập một lần",
   "org.storage.accessKey": "Access key",
   "org.storage.bucket": "Tên bucket",
   "org.storage.desc": "Nơi lưu bằng chứng và tệp đính kèm đã tải lên.",

@@ -6,6 +6,7 @@ import type { OrganizationSSO, OrganizationSSORemoval } from '../../types'
 let owner = true
 let data: OrganizationSSO
 let removal: OrganizationSSORemoval
+let loadError: Error | undefined
 const disconnect = vi.fn()
 
 vi.mock('@/context/tenant-provider', () => ({
@@ -17,7 +18,12 @@ vi.mock('@/lib/permissions', async (importOriginal) => ({
   usePermissions: () => ({ isOwner: () => owner, isAtLeast: () => true }),
 }))
 vi.mock('../../api/use-organization-sso', () => ({
-  useOrganizationSSO: () => ({ data, isLoading: false, mutate: vi.fn() }),
+  useOrganizationSSO: () => ({
+    data: loadError ? undefined : data,
+    error: loadError,
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
   useSSORemoval: () => ({ data: removal }),
   disconnectSSO: (...args: unknown[]) => disconnect(...args),
 }))
@@ -41,6 +47,7 @@ const connection = {
 
 beforeEach(() => {
   owner = true
+  loadError = undefined
   disconnect.mockReset().mockResolvedValue({ signed_out: 3, own_session_ended: false })
   data = {
     setup: { allowed: true, reason: null, locked: null },
@@ -103,6 +110,21 @@ describe('OrganizationSSOSection', () => {
     fireEvent.click(button()!)
     expect(screen.getByText('Turn off "Require single sign-on" first')).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('says there is no connection yet', () => {
+    data.connections = []
+    render(<OrganizationSSOSection />)
+    expect(screen.getByText('No connection yet.')).toBeInTheDocument()
+    expect(button()).toBeNull()
+  })
+
+  it('says the read failed and offers a retry, never "no connection"', () => {
+    loadError = new Error('boom')
+    render(<OrganizationSSOSection />)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.queryByText('No connection yet.')).toBeNull()
   })
 
   it('says who is affected and sends the code only on Disconnect', async () => {

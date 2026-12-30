@@ -26,7 +26,6 @@
   "orgSso.off": "Off",
   "orgSso.remove": "Remove",
   "orgSso.removeNamed": "Remove {name}",
-  "orgSso.retry": "Try again",
   "orgSso.setByPlatform": "Set by your platform administrator. You can see it here but not change it.",
   "orgSso.usedIt": "{used} of {total} people used it."
 }

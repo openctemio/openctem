@@ -26,7 +26,6 @@
   "orgSso.off": "Đang tắt",
   "orgSso.remove": "Gỡ",
   "orgSso.removeNamed": "Gỡ {name}",
-  "orgSso.retry": "Thử lại",
   "orgSso.setByPlatform": "Do quản trị viên nền tảng đặt. Bạn xem được nhưng không đổi được ở đây.",
   "orgSso.usedIt": "{used} trên {total} người đã dùng."
 }

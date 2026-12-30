@@ -14,9 +14,14 @@ import {
   organizationProviderIcon,
   organizationProviderName,
 } from '@/features/auth/lib/organization-provider'
-import { SettingsBlock, SettingsRow, SettingsSection } from '@/features/shared'
+import {
+  EmptyState,
+  ErrorState,
+  SettingsBlock,
+  SettingsRow,
+  SettingsSection,
+} from '@/features/shared'
 import type { SSOLoginProviderType } from '@/features/sso/types/sso.types'
-import { describeApiError } from '@/lib/api/error-message'
 import { formatDateTime } from '@/lib/app-locale'
 import { useCanMutate, usePermissions } from '@/lib/permissions'
 
@@ -89,12 +94,11 @@ export function OrganizationSSOSection() {
       )}
       {!!error && (
         <SettingsBlock>
-          <p className="text-sm text-destructive" role="alert">
-            {describeApiError(error, t).message}
-          </p>
-          <Button variant="outline" size="sm" className="self-start" onClick={() => void mutate()}>
-            {t('orgSso.retry', 'Try again')}
-          </Button>
+          <ErrorState
+            title={t('org.sso.title', 'Single sign-on')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         </SettingsBlock>
       )}
       {setByPlatform && (
@@ -143,7 +147,7 @@ export function OrganizationSSOSection() {
       )}
       {data && data.connections.length === 0 && (
         <SettingsBlock>
-          <p className="text-sm text-muted-foreground">{t('orgSso.none', 'No connection yet.')}</p>
+          <EmptyState card={false} title={t('orgSso.none', 'No connection yet.')} />
         </SettingsBlock>
       )}
       {data?.connections.map((c) => {
