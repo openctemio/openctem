@@ -70,7 +70,7 @@ export const ActivityTrigger = forwardRef<HTMLButtonElement, ActivityTriggerProp
       onOpen,
       shortcut,
       panelOpen,
-      emptyText = 'Nothing yet.',
+      emptyText,
       error,
       variant = 'card',
       headline: headlineProp,
@@ -79,6 +79,7 @@ export const ActivityTrigger = forwardRef<HTMLButtonElement, ActivityTriggerProp
     ref
   ) {
     const { t } = useTranslation()
+    const nothing = emptyText ?? t('activity.trigger.empty', 'Nothing yet.')
     useEffect(() => {
       if (!shortcut || panelOpen) return
       const onKey = (e: KeyboardEvent) => {
@@ -188,7 +189,7 @@ export const ActivityTrigger = forwardRef<HTMLButtonElement, ActivityTriggerProp
               )}
             </span>
           ) : (
-            <span className="mt-0.5 block text-sm text-muted-foreground">{emptyText}</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">{nothing}</span>
           )}
         </span>
         <ChevronRight

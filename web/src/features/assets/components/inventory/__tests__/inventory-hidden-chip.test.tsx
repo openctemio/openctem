@@ -4,29 +4,15 @@ import userEvent from '@testing-library/user-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { InventoryHiddenChip } from '../inventory-hidden-chip'
 
-const renderChip = (count: number | undefined, onShowAll = () => {}) =>
-  render(
-    <TooltipProvider>
-      <InventoryHiddenChip count={count} onShowAll={onShowAll} />
-    </TooltipProvider>
-  )
-
 describe('InventoryHiddenChip', () => {
-  it('renders nothing when nothing is hidden', () => {
-    renderChip(0)
-    expect(screen.queryByTestId('inventory-hidden-chip')).toBeNull()
-  })
-
-  it('renders nothing, and no claim, when the count is unknown', () => {
-    renderChip(undefined)
-    expect(screen.queryByTestId('inventory-hidden-chip')).toBeNull()
-    expect(screen.queryByText(/hiding/i)).toBeNull()
-  })
-
-  it('names the count and offers Show and a Review link', async () => {
+  it('states the rule without a number and offers Show and a Review link', async () => {
     const onShowAll = vi.fn()
-    renderChip(80, onShowAll)
-    expect(screen.getByTestId('inventory-hidden-chip')).toHaveTextContent('80 names hidden')
+    render(
+      <TooltipProvider>
+        <InventoryHiddenChip onShowAll={onShowAll} />
+      </TooltipProvider>
+    )
+    expect(screen.getByTestId('inventory-hidden-chip')).toHaveTextContent('Confirmed assets only')
     // Not dismissible: the only button shows everything.
     expect(screen.getAllByRole('button')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'Show' }))
@@ -35,10 +21,5 @@ describe('InventoryHiddenChip', () => {
       'href',
       '/attack-surface/review'
     )
-  })
-
-  it('uses the singular for one name', () => {
-    renderChip(1)
-    expect(screen.getByTestId('inventory-hidden-chip')).toHaveTextContent('1 name hidden')
   })
 })

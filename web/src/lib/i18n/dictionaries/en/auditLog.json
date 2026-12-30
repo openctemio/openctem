@@ -506,7 +506,7 @@
   "auditLog.action.member.data_erased": "Member data erased",
   "auditLog.action.member.joined_by_domain": "Member joined by domain",
   "auditLog.action.member.left": "Member left",
-  "auditLog.action.member.offboarded": "Member offboarded",
+  "auditLog.action.member.offboarded": "Member removed from the organization",
   "auditLog.action.member.owner_invitation_accepted": "Member owner invitation accepted",
   "auditLog.action.member.owner_invitation_canceled": "Member owner invitation canceled",
   "auditLog.action.member.owner_invitation_declined": "Member owner invitation declined",

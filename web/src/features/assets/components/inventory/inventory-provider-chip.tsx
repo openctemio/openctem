@@ -2,6 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { LockedChipAction } from '@/features/shared/components/filter-chips-row'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 
 /**
@@ -19,11 +20,14 @@ import { RemovableFilterChip } from '@/features/shared/components/removable-filt
  */
 export function InventoryProviderChip({
   count,
+  capped = false,
   shown = false,
   onShow,
   onHide,
 }: {
   count?: number
+  /** The count stopped there: more are hidden. */
+  capped?: boolean
   /** The list shows only provider addresses now. */
   shown?: boolean
   onShow: () => void
@@ -38,7 +42,7 @@ export function InventoryProviderChip({
   const text = shown
     ? t('assets.providerAddresses.chipShown', 'Provider addresses shown')
     : t('assets.providerAddresses.chipHidden', 'Provider addresses hidden ({count})', {
-        count: count ?? 0,
+        count: formatTotal(count ?? 0, capped, t),
       })
   return (
     // The hint is on the token's lock mark (a tooltip, and its accessible name).

@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/select'
 import { Permission, useHasPermission, useNavItemAccess } from '@/lib/permissions'
 import {
-  useBusinessUnits,
+  useBusinessUnitNames,
   addAssetToBusinessUnit,
 } from '@/features/business-units/api/use-business-units'
 import {
@@ -90,7 +90,7 @@ export function InventoryBusinessContextActions({
   const [dependency, setDependency] = useState<DependencyType>('runs_on')
   const [submitting, setSubmitting] = useState(false)
 
-  const { data: units } = useBusinessUnits(undefined, dialog === 'unit')
+  const { data: units } = useBusinessUnitNames(dialog === 'unit')
   const { data: services } = useBusinessServiceOptions(dialog === 'service')
   const options =
     dialog === 'unit'

@@ -71,7 +71,7 @@ func TestTriggerValidationEvidence_RetestCheckIsAdvisoryAndSettles(t *testing.T)
 
 	tenantID := shared.NewID()
 	cmd := retestValidateCommand(t, tenantID, "not_detected")
-	h.triggerValidationEvidence(cmd)
+	h.triggerValidationEvidence(context.Background(), cmd)
 
 	waitFor(t, func() bool { return advisory.n() == 1 && settler.n() == 1 })
 	time.Sleep(20 * time.Millisecond)
@@ -89,12 +89,12 @@ func TestTriggerRetestSettle_OnFailedCommand(t *testing.T) {
 	h := &CommandHandler{logger: logger.NewNop()}
 	h.SetRetestHooks(&advisoryRecorder{}, settler)
 	cmd := retestValidateCommand(t, shared.NewID(), "")
-	h.triggerRetestSettle(cmd)
+	h.triggerRetestSettle(context.Background(), cmd)
 	waitFor(t, func() bool { return settler.n() == 1 })
 
 	// A plain validation command (no retest) is not a retest's business.
 	plain := validateCommand(t, shared.NewID(), shared.NewID(), "detected")
-	h.triggerRetestSettle(plain)
+	h.triggerRetestSettle(context.Background(), plain)
 	time.Sleep(20 * time.Millisecond)
 	if settler.n() != 1 {
 		t.Errorf("a non-retest command was handed to the retest service")

@@ -6,13 +6,65 @@ only the steps of that answer, with the address of your installation filled in. 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
 it and never sees more than that person's teams allow, unless the person allows all organization data.
 
-That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, connecting works
-but the application gets no answers (`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
+That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, the
+sign-in page offers no **Allow** and names whom to ask. An application connected before gets no answers
+(`403 AI_ACCESS_REQUIRED`). The tab **Connect** says so when it is you.
 
 ## In a ready-made AI application
 
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add
 the skills. The page says which applications we have tried.
+
+### Reading only, or also commenting and reporting
+
+The command for Claude Code asks for two things: to read, and to comment, report fixes and file requests (a false positive or
+an accepted risk, which another person decides). The sign-in page shows both, and you allow it or not. For
+reading only, name `mcp:read` alone. Where your organization allows reading only, the connection reads.
+
+An application whose settings name nothing asks for reading only, and shows no tool that changes something. This is also true
+for Claude Code when it was added with an earlier command of this page. To change that, remove the connection and add it again:
+
+```sh
+claude mcp logout openctem
+claude mcp remove --scope user openctem
+claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
+claude mcp login openctem
+```
+
+The first command also ends the old connection in OpenCTEM. Without it, the old one stays in the list of your connected
+applications until you disconnect it or it expires.
+
+The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:work`.
+
+### Does it need a public address?
+
+It depends on where the application calls from. The browser you sign in with does not decide it.
+
+| Application | Calls from | Your installation needs |
+|---|---|---|
+| Claude Code on your computer, and other applications that run there | Your computer | An address your computer reaches, also an internal one. `https` with a certificate your computer trusts |
+| Custom connectors of claude.ai, Claude Desktop, Cowork and the Claude mobile apps | Anthropic's cloud, not your device | An address reachable from the internet, or at least from the addresses Anthropic publishes, on port 443. An address with another port does not connect |
+
+- **Only an internal address?** Use Claude Code. The custom connectors cannot reach it, even when your own browser can. On
+  Anthropic's Enterprise plan, an MCP tunnel is another way. It lets the provider reach this address, so your organization
+  decides about it first.
+- **Your own certificate authority?** Claude Code trusts the certificate store of your operating system. If the certificate is
+  not there, name its file before you start Claude Code: `export NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. Never turn
+  certificate checking off.
+  The tab **Connect** has this as its first step, with the download and the SHA-256 to compare with your administrator.
+- **You opened the page at another address?** The commands hold the public address of the installation. Use that one.
+- **An address without https?** Signing in is off, and the tab says so. Only a job with a key works then.
+- **An application that is refused** and is not one of the three below needs a client id: see "The sign-in is refused" in its
+  steps.
+- **A cloud session of Claude Code** does not run on your computer. Do not expect it to reach an internal address.
+- **The server has no way to the internet?** The server then uses a copy of the page on which the publisher
+  describes the application, and the sign-in page says so. The release has copies for Claude Code, Claude and Visual Studio
+  Code. We tried it to the end with Claude Code 2.1.358. For Visual Studio Code we only saw that the server accepts its
+  identity. Where the network drops the traffic without an answer, the first sign-in takes about 2 seconds longer.
+
+What the applications do was read on 29 December 2026 in Anthropic's
+[network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
+[network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
 ## In your own AI agent
 
@@ -64,12 +116,13 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 | You see | What to do |
 |---|---|
+| A custom connector of Claude does not reach the address, but your browser does | It calls from the internet, on port 443 only. See [Does it need a public address?](#does-it-need-a-public-address) |
 | 404, "There is no MCP server here", or 403, "Cross-origin request refused" | The address is wrong. Use `/api/v1/mcp`, not `/mcp` |
-| The page "Cannot connect the application" | The client id is wrong, or the return address is not the registered one. `127.0.0.1` and `localhost` are two addresses |
+| The page "Cannot connect the application" | The server cannot read the page on which the publisher describes the application: an administrator registers the application under **Applications**. Or the client id is wrong, or the return address is not the registered one. `127.0.0.1` and `localhost` are two addresses |
 | `invalid_grant` | The sign-in code works for 1 minute, once. Sign in again |
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
 | It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
-| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. To allow more, disconnect and sign in again |
+| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [Reading only, or also commenting and reporting](#reading-only-or-also-commenting-and-reporting) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

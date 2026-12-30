@@ -469,6 +469,45 @@ func markUnreachable(results []result) {
 type summary struct {
 	Routes, Principals, Cells int
 	ByOutcome                 map[string]int
+	NotJudged                 []notJudged
+}
+
+// notJudged is a route with cells that say nothing about authorization: the
+// request got no verdict (inconclusive) or the route was not reached
+// (unreachable).
+type notJudged struct {
+	Outcome, Route string
+	Cells          int
+	First          string // status and code, or the error, of the first such cell
+}
+
+func listNotJudged(results []result) []notJudged {
+	at := map[string]int{}
+	var out []notJudged
+	for _, r := range results {
+		if r.Outcome != outInconclusive && r.Outcome != outUnreachable {
+			continue
+		}
+		route := r.Method + " " + r.Path
+		i, seen := at[r.Outcome+" "+route]
+		if !seen {
+			first := r.Detail
+			if r.Status != 0 {
+				first = strings.TrimSpace(fmt.Sprintf("%d %s", r.Status, r.Code))
+			}
+			i = len(out)
+			at[r.Outcome+" "+route] = i
+			out = append(out, notJudged{Outcome: r.Outcome, Route: route, First: first})
+		}
+		out[i].Cells++
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Outcome != out[j].Outcome {
+			return out[i].Outcome < out[j].Outcome
+		}
+		return out[i].Route < out[j].Route
+	})
+	return out
 }
 
 func summarize(results []result) summary {
@@ -480,6 +519,7 @@ func summarize(results []result) summary {
 		s.ByOutcome[r.Outcome]++
 	}
 	s.Routes, s.Principals, s.Cells = len(routes), len(principals), len(results)
+	s.NotJudged = listNotJudged(results)
 	return s
 }
 
@@ -522,6 +562,9 @@ func failOnMismatches(t *testing.T, results []result) {
 	}
 	s := summarize(results)
 	t.Logf("matrix: %d routes x %d principals, %d cells, outcomes %v", s.Routes, s.Principals, s.Cells, s.ByOutcome)
+	for _, j := range s.NotJudged {
+		t.Logf("not judged: %s %s (%d cells, first: %s)", j.Outcome, j.Route, j.Cells, j.First)
+	}
 	if n > 200 {
 		t.Errorf("... %d mismatches in all", n)
 	}

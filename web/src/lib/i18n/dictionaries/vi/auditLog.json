@@ -506,7 +506,7 @@
   "auditLog.action.member.data_erased": "Đã xóa dữ liệu của thành viên",
   "auditLog.action.member.joined_by_domain": "Thành viên đã tham gia qua tên miền",
   "auditLog.action.member.left": "Thành viên đã rời đi",
-  "auditLog.action.member.offboarded": "Đã cho thành viên nghỉ",
+  "auditLog.action.member.offboarded": "Đã cho thành viên rời tổ chức",
   "auditLog.action.member.owner_invitation_accepted": "Đã chấp nhận lời mời làm chủ sở hữu",
   "auditLog.action.member.owner_invitation_canceled": "Đã hủy lời mời làm chủ sở hữu",
   "auditLog.action.member.owner_invitation_declined": "Đã từ chối lời mời làm chủ sở hữu",

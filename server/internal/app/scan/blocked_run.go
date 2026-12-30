@@ -53,6 +53,14 @@ func afterRunCreated(err error) error {
 	return &runStartError{err: err}
 }
 
+// LeftRun reports whether a failed trigger had already written its run: that
+// run stays, failed, so an automatic caller that tried again at once would
+// leave one more each time.
+func LeftRun(err error) bool {
+	var started *runStartError
+	return errors.As(err, &started)
+}
+
 // refusal returns the code and message of a refused trigger, and false when
 // err is not a refusal: an internal failure (logged, not recorded), a failure
 // after the run was created, or an outcome the scheduler records itself (an

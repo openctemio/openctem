@@ -1643,6 +1643,7 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 		out = csv.NewWriter(w)
 		return out.Write(aiCheckExportColumns)
 	}
+	middleware.WholeOrBroken(ctx)
 	n, err := h.checks.Export(ctx, c, id, func(e aicheck.Exported) error {
 		if out == nil {
 			if err := start(); err != nil {
@@ -1677,6 +1678,7 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Export-Complete", strconv.FormatBool(err == nil))
 	if err != nil {
 		h.logger.Warn("export of an AI check ended early", "rows", n, "error", logger.SanitizeError(err))
+		middleware.AbortResponse(ctx)
 	}
 	h.record(r, auditdom.ActionDataExported, id, map[string]any{"rows": n, "held_back": held, metaFormat: exportFormatCSV, "complete": err == nil})
 }

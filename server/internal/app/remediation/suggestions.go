@@ -124,7 +124,7 @@ func (s *SuggestionService) RunTenant(ctx context.Context, tenantID shared.ID) (
 		}
 		ss = remediationdom.BuildSuggestions(tenantID, cands, accepted, excluded)
 	}
-	st, err := s.repo.ApplyRun(ctx, tenantID, ss, s.now())
+	st, err := s.repo.ApplyRun(ctx, tenantID, remediationdom.AlgorithmDeterministic, ss, s.now())
 	if err != nil {
 		return st, err
 	}

@@ -21,6 +21,9 @@ type Spec struct {
 	// Page and PerPage are the requested page (0 = the caller's default).
 	Page    int
 	PerPage int
+	// Cursor is the keyset position asked for, unread ("" = the first page,
+	// nil = none). Only an endpoint with Options.Cursor gets one from a body.
+	Cursor *string
 
 	// UnknownParams lists params that were ignored (warn mode only).
 	UnknownParams []string

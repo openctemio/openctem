@@ -478,3 +478,11 @@ errors say which) and, for template scanners, `info_observations`
 shows each next to the findings count, so a step never reads "N findings"
 while the findings list shows none of them. Columns:
 `scan_run_steps.findings_held` and `findings_refused`.
+
+A report that was accepted and could not be saved for good (its job is dead)
+is counted on the step as `reports_not_saved`: the step stays done and is
+drawn as a warning, because results are missing
+([lost-report-on-its-run.md](../specs/lost-report-on-its-run.md)). The count
+goes down when the report is sent again or runs again by itself. A run with
+such a report never proves that a finding is gone, also not after the report
+was saved later ([failed-report-runs-again.md](../specs/failed-report-runs-again.md)).

@@ -6,6 +6,8 @@
  * Feature permissions come from Roles, not Groups.
  */
 
+import type { TeamAccess } from './team-access.types'
+
 /**
  * Group type classification (aligned with backend)
  */
@@ -34,6 +36,8 @@ export interface Group {
   // Computed fields from API
   member_count?: number
   asset_count?: number
+  /** List only: the access the team carries. `all_assets`: it sees every asset, whatever asset_count says. */
+  access?: TeamAccess
   /**
    * Single team only: up to 20 members outside the organization (external
    * members) or service accounts. While any is in the team it carries no
@@ -125,6 +129,8 @@ export interface CreateGroupInput {
   name: string
   description?: string
   group_type: GroupType
+  /** Access the team carries, set in the same request (needs the right to hand out roles). */
+  access?: { presets: string[]; scope_mode: 'specific' | 'all_assets' }
 }
 
 export interface UpdateGroupInput {

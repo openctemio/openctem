@@ -14,10 +14,21 @@ import { Text } from './setup-parts'
 import { ValueRows } from './snippet-block'
 
 export type TroubleId =
-  'address' | 'client' | 'grant' | 'expired' | 'credentials' | 'empty' | 'tools'
+  | 'address'
+  | 'certificate'
+  | 'internet'
+  | 'client'
+  | 'document'
+  | 'grant'
+  | 'expired'
+  | 'credentials'
+  | 'empty'
+  | 'tools'
 
 interface TroubleListProps {
   endpoint: string
+  /** The installation has its own certificate authority. */
+  ownCertificate?: boolean
   /** The list is open; `entry` is the one that shows what to do. */
   open: boolean
   entry: TroubleId | null
@@ -30,7 +41,14 @@ interface TroubleListProps {
  * "It does not connect?": found by the message the person sees, each with what
  * to do. The messages are those of the server, letter by letter.
  */
-export function TroubleList({ endpoint, open, entry, onChange, onOpenTab }: TroubleListProps) {
+export function TroubleList({
+  endpoint,
+  ownCertificate = false,
+  open,
+  entry,
+  onChange,
+  onOpenTab,
+}: TroubleListProps) {
   const { t } = useTranslation()
   const items: { id: TroubleId; title: string; fix: string; extra?: ReactNode }[] = [
     {
@@ -53,6 +71,27 @@ export function TroubleList({ endpoint, open, entry, onChange, onOpenTab }: Trou
       ),
     },
     {
+      id: 'certificate',
+      title: t('mcp.trouble.certificate', 'The certificate is not trusted, or self-signed'),
+      fix: ownCertificate
+        ? t(
+            'mcp.trouble.certificateOwn',
+            'Do the step "Trust this installation\'s certificate", then restart the application. Never turn off its certificate check.'
+          )
+        : t(
+            'mcp.trouble.certificateOther',
+            'Ask your administrator which certificate this installation uses. Never turn off the certificate check of the application.'
+          ),
+    },
+    {
+      id: 'internet',
+      title: t('mcp.trouble.internet', 'Claude on the web, desktop or phone cannot reach it'),
+      fix: t(
+        'mcp.trouble.internetFix',
+        'It calls from the internet, even when it runs on your computer. The address must be reachable from there, on port 443. Claude Code calls from your computer.'
+      ),
+    },
+    {
       id: 'client',
       title: t('mcp.trouble.client', 'The page "Cannot connect the application"'),
       fix: t(
@@ -62,6 +101,19 @@ export function TroubleList({ endpoint, open, entry, onChange, onOpenTab }: Trou
       extra: onOpenTab && (
         <Button type="button" size="sm" variant="outline" onClick={() => onOpenTab('applications')}>
           {t('mcp.trouble.clientLink', 'See the registered addresses')}
+        </Button>
+      ),
+    },
+    {
+      id: 'document',
+      title: t('mcp.trouble.document', 'The same page, for an application nobody registered'),
+      fix: t(
+        'mcp.trouble.documentFix',
+        'This server could not read the description the application publishes on the internet. Ask an administrator to register the application, then use its client id.'
+      ),
+      extra: onOpenTab && (
+        <Button type="button" size="sm" variant="outline" onClick={() => onOpenTab('applications')}>
+          {t('mcp.trouble.documentLink', 'Open Applications')}
         </Button>
       ),
     },

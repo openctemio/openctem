@@ -50,8 +50,8 @@ type Config struct {
 	Batch       int
 	DailyBudget int
 	// FillBatches holds a due batch back until it fills one task of the
-	// capability's tool or its oldest pair has waited covdom.BatchWait of
-	// the cadence (the server sets it). Without it a batch starts as soon
+	// capability's tool, holds a pair never tried before, or its oldest pair
+	// has waited covdom.BatchWait of the cadence (the server sets it). Without it a batch starts as soon
 	// as one pair is due.
 	FillBatches bool
 }
@@ -488,7 +488,7 @@ func (s *Service) plan(ctx context.Context, tenantID shared.ID, rules []covdom.R
 			}
 		}
 		batch, depth := onboardingBatch(capability, due)
-		n, err := s.startBatch(ctx, tenantID, capability, batch, depth)
+		n, err := s.startBatch(ctx, tenantID, capability, batch, depth, ruleOf(rules, capability).Every)
 		total += n
 		left -= n
 		if err != nil {
@@ -537,19 +537,22 @@ func (s *Service) resumeDue(ctx context.Context, tenantID shared.ID, capability 
 
 // batchReady applies the batch rule (covdom.BatchReady) when FillBatches is
 // set: the batch fills one task of the capability's tool (at most limit
-// pairs: the daily budget may leave fewer), or its oldest pair has waited
-// a tenth of the cadence, at most covdom.MaxBatchWait. A batch that is not
+// pairs: the daily budget may leave fewer), it holds a pair never tried
+// before, or its oldest pair has waited a tenth of the cadence, at most
+// covdom.MaxBatchWait. A batch that is not
 // ready stays due and collects the pairs that fall due meanwhile.
 func (s *Service) batchReady(rules []covdom.Rule, capability string, due []covdom.DueTarget, limit int) bool {
 	if !s.cfg.FillBatches {
 		return true
 	}
 	var oldest time.Duration
+	firstTry := false
 	for _, d := range due {
 		oldest = max(oldest, d.Waited)
+		firstTry = firstTry || d.NeverTried
 	}
 	minBatch := min(scanapp.CoverageChunkSize(capability), limit)
-	return covdom.BatchReady(len(due), minBatch, oldest, ruleOf(rules, capability).Every)
+	return covdom.BatchReady(len(due), minBatch, firstTry, oldest, ruleOf(rules, capability).Every)
 }
 
 // dueBatch is the planner's due batch with repositories taken out (and
@@ -609,9 +612,37 @@ func (s *Service) blockNeverOpens(ctx context.Context, tenantID shared.ID, capab
 	return rest, true, nil
 }
 
+// notStartedText is what a pair says when its run could not be started. The
+// cause is in the log and, when the run was written, on the run.
+const notStartedText = "the platform could not start the run"
+
+// notStarted records a start that failed for no reason the caller can name (a
+// database error, a run that failed while its tasks were written). The pairs
+// back off like any platform-side failure: a pair never tried before is ready
+// on every pass, and each try may leave a failed run behind.
+func (s *Service) notStarted(ctx context.Context, tenantID shared.ID, capability string, due []covdom.DueTarget, every time.Duration, cause error) error {
+	if ctx.Err() != nil {
+		return ctx.Err() // the server is stopping: nothing is known about the start
+	}
+	s.logger.Warn("coverage run not started", "tenant_id", tenantID.String(), "capability", capability,
+		"targets", len(due), "error", logger.SanitizeError(cause))
+	ids := make([]shared.ID, 0, len(due))
+	failed := make([]covdom.FailedPair, 0, len(due))
+	for _, d := range due {
+		ids = append(ids, d.AssetID)
+		failed = append(failed, covdom.FailedPair{AssetID: d.AssetID, Outcome: covdom.OutcomeNotDispatched})
+	}
+	if err := s.planner.MarkNotStarted(ctx, tenantID, capability, ids, notStartedText, every); err != nil {
+		return err
+	}
+	countPlatformFailures(capability, failed)
+	return nil
+}
+
 // startBatch starts one capability on a due batch at a depth and records
-// the outcome on its pairs. It returns how many pairs were queued.
-func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability string, due []covdom.DueTarget, depth scanworkflow.Depth) (int, error) {
+// the outcome on its pairs; every is the capability's cadence. It returns how
+// many pairs were queued.
+func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability string, due []covdom.DueTarget, depth scanworkflow.Depth, every time.Duration) (int, error) {
 	byTarget := make(map[string][]shared.ID, len(due))
 	targets := make([]string, 0, len(due))
 	for _, d := range due {
@@ -637,7 +668,7 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 	if err != nil {
 		// What the exclusions leave out could not be read: nothing is known
 		// about the targets, so the pairs stay due for the next pass.
-		if errors.Is(err, scope.ErrDerivedUnavailable) {
+		if errors.Is(err, scope.ErrDerivedUnavailable) && !scanapp.LeftRun(err) {
 			s.logger.Warn("coverage batch waits for its scope check", "tenant_id", tenantID.String(),
 				"capability", logger.SanitizeValue(capability), "targets", len(targets), "error", logger.SanitizeError(err))
 			return 0, nil
@@ -660,12 +691,11 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 			if len(rest) == 0 {
 				return 0, nil
 			}
-			return s.startBatch(ctx, tenantID, capability, rest, depth)
+			return s.startBatch(ctx, tenantID, capability, rest, depth, every)
 		}
 		// Any other refusal of the whole batch (about its targets) blocks
 		// the batch's pairs with the code and rechecks them later; retrying
-		// it every pass changes nothing. Any other error (the database)
-		// leaves them due.
+		// it every pass changes nothing.
 		var de *shared.DomainError
 		if errors.As(err, &de) && de.Code != "" {
 			blocked := make(map[shared.ID]string, len(due))
@@ -679,9 +709,7 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 				"capability", logger.SanitizeValue(capability), "targets", len(targets), "code", logger.SanitizeValue(de.Code))
 			return 0, nil
 		}
-		s.logger.Warn("coverage run not started", "tenant_id", tenantID.String(), "capability", capability,
-			"targets", len(targets), "error", logger.SanitizeError(err))
-		return 0, nil
+		return 0, s.notStarted(ctx, tenantID, capability, due, every, err)
 	}
 	blocked := map[shared.ID]string{}
 	for _, r := range res.Refused {
