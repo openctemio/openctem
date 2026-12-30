@@ -189,6 +189,89 @@ func TestQueueWorker_NoTurnIsLost(t *testing.T) {
 	})
 }
 
+// turnCtx calls before every time the round asks whether it should go on, which
+// it does before each connection's turn.
+type turnCtx struct {
+	context.Context
+	before func()
+}
+
+func (c turnCtx) Err() error {
+	c.before()
+	return c.Context.Err()
+}
+
+// A worker that gets free in the middle of a round does not go past the
+// connections that found none: the next run is still the next in turn.
+func TestQueueWorker_AWorkerFreedInARoundKeepsTheTurn(t *testing.T) {
+	for _, at := range []int{1, 2, 3, 4} {
+		synctest.Test(t, func(t *testing.T) {
+			r, own := newTurnsRig(t, 4)
+			r.w.slots = make(chan struct{}, 1)
+			for _, org := range own {
+				r.answers(org, 1, 10*time.Second)
+				r.wait(org, 2)
+			}
+			paused, full := own[0], own[2]
+			r.q.stopped[r.q.name(paused)] = true
+			_, _, err := r.store.Enter(t.Context(), r.q.name(full), "somebody", 1, false, time.Hour)
+			require.NoError(t, err)
+			defer r.w.wg.Wait()
+
+			// The second was served last and holds the only worker, which gets
+			// free before the at-th turn of the round.
+			r.w.last = r.q.name(own[1])
+			r.w.slots <- struct{}{}
+			turns, busy := 0, true
+			free := func() {
+				if busy {
+					busy = false
+					<-r.w.slots
+				}
+			}
+			r.w.drain(turnCtx{t.Context(), func() {
+				if turns++; turns == at {
+					free()
+				}
+			}})
+			free()
+			r.w.drain(t.Context())
+
+			require.NotEmpty(t, r.q.order())
+			assert.Equal(t, r.q.name(own[3]), r.q.order()[0], "freed before turn %d of the round", at)
+		})
+	}
+}
+
+// Two servers on one queue each take turns themselves: no connection is passed
+// over, however their rounds fall together.
+func TestQueueWorker_ConnectionsTakeTurnsOnTwoServers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, own := newTurnsRig(t, 3)
+		for _, org := range own {
+			r.answers(org, 5, 10*time.Second)
+			r.wait(org, 8)
+		}
+		second := NewQueueWorker(r.svc, r.q, logger.NewNop())
+		for _, w := range []*QueueWorker{r.w, second} {
+			w.slots = make(chan struct{}, 1)
+			w.Start(t.Context())
+			defer w.Stop()
+		}
+		r.until(10*time.Minute, r.settled)
+
+		order := r.q.order()
+		require.Len(t, order, 24)
+		for i := range order {
+			of := make([]int, len(own))
+			for j, org := range own {
+				of[j] = count(order[:i+1], r.q.name(org))
+			}
+			assert.LessOrEqual(t, slices.Max(of)-slices.Min(of), 2, "after %d runs: %v", i+1, of)
+		}
+	})
+}
+
 // The turn goes on after the connection served last, also when that one has no
 // work any more and is not listed.
 func TestQueueWorker_TheConnectionServedLastIsGone(t *testing.T) {

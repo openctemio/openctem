@@ -227,7 +227,7 @@ func runOktaCallbackWith(t *testing.T, email string, verified map[string]bool, a
 	svc := NewSSOService(cbIPRepo{ip: ip}, cbTenantRepo{t: tn}, users, cbSessionRepo{created: sessions}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	svc.httpClient = idpSrv.Client() // trust the mock's TLS cert (SafeHTTPClient refuses loopback)
 	svc.oidcVerifier = newOIDCVerifier(idpSrv.Client(), logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(newMemIdentities())
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: verified})
 	if cbSignInRecorder != nil {

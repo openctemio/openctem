@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"time"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -215,6 +217,8 @@ func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
 
 func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ailimitapp.ErrLoosening):
+		writeAILooseningRefused(w)
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
@@ -250,7 +254,7 @@ func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request, req a
 
 // Get handles GET /api/v1/organization/settings/ai
 // @Summary      Read the organization's AI settings
-// @Description  Whether AI triage is on, where the AI comes from (platform, own provider, off) and the own provider's kind, base URL, model and key status (set, last four characters, when and by whom; never the key). Owners and administrators.
+// @Description  Whether AI triage is on, where the AI comes from (platform, own provider, off) and the own provider's kind, base URL, model and key status (set, last four characters, when and by whom; never the key). Needs ai_settings:read.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -338,8 +342,10 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 // (*tenantai.Service).
 type AIAutoTriageStore interface {
 	GetAutoTriage(ctx context.Context, tenantID string) (tenant.AutoTriagePolicy, error)
-	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext) (tenantai.AutoTriageView, error)
+	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AutoTriageView, error)
 }
+
+var _ AIAutoTriageStore = (*tenantai.Service)(nil)
 
 // AIAutoTriageResponse is the automatic AI triage policy in force (the
 // platform defaults apply to an organization that never saved it).
@@ -379,7 +385,7 @@ func (h *AISettingsHandler) autoTriage(w http.ResponseWriter, r *http.Request) (
 
 // GetAutoTriage handles GET /api/v1/organization/settings/ai/auto-triage
 // @Summary      Read the automatic AI triage policy
-// @Description  Whether new findings are sent to the AI provider without a person asking, for which severities and after what delay (the platform defaults apply until an administrator saves it). Owners and administrators.
+// @Description  Whether new findings are sent to the AI provider without a person asking, for which severities and after what delay (the platform defaults apply until an administrator saves it). Needs ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -400,7 +406,7 @@ func (h *AISettingsHandler) GetAutoTriage(w http.ResponseWriter, r *http.Request
 
 // UpdateAutoTriage handles PUT /api/v1/organization/settings/ai/auto-triage
 // @Summary      Change the automatic AI triage policy
-// @Description  Replaces the policy. Turning it on, or adding a severity while it is on, sends more finding content to the AI provider without a person asking: it needs a recent sign-in (403 STEP_UP_REQUIRED), is audited high and every owner and administrator is told. Turning it off, fewer severities and the delay apply at once. Owners and administrators with settings:write.
+// @Description  Replaces the policy. Turning it on, or adding a severity while it is on, sends more finding content to the AI provider without a person asking: it needs a recent sign-in (403 STEP_UP_REQUIRED), is audited high and every owner and administrator is told. Turning it off, fewer severities and the delay apply at once. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -425,7 +431,7 @@ func (h *AISettingsHandler) UpdateAutoTriage(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	v, err := store.SaveAutoTriage(r.Context(), tenantID,
-		tenant.AutoTriagePolicy{Enabled: req.Enabled, Severities: req.Severities, DelaySeconds: req.DelaySeconds}, h.actx(r))
+		tenant.AutoTriagePolicy{Enabled: req.Enabled, Severities: req.Severities, DelaySeconds: req.DelaySeconds}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

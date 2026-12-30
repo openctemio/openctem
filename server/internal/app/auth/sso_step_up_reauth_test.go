@@ -65,7 +65,7 @@ func runOktaReauth(t *testing.T, reauth bool, authTime *time.Time) (*url.URL, *s
 	svc := NewSSOService(cbIPRepo{ip: ip}, cbTenantRepo{t: tn}, users, sessions, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	svc.httpClient = idp.srv.Client()
 	svc.oidcVerifier = newOIDCVerifier(idp.srv.Client(), logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(newMemIdentities())
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: map[string]bool{"corp.com": true}})
 	ip.SetAutoProvision(true)

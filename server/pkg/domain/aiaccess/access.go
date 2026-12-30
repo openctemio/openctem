@@ -97,14 +97,18 @@ type Entry struct {
 	External, Directory bool
 	AddedBy             string // the name; empty when nobody is known
 	AddedAt             time.Time
+	// GivesFindings: the role of the person lets them give findings to AI.
+	GivesFindings bool
 }
 
 // Page is one page of the list. Total counts the lines the filter finds, People
-// everybody of the organization who can use AI now, each once.
+// everybody of the organization who can use AI now, each once. Missing counts who
+// could give findings to AI by their role and is not on the list.
 type Page struct {
 	Entries []Entry
 	Total   int
 	People  int
+	Missing int
 }
 
 // Change is a subject whose level changed, and the level before.
@@ -147,6 +151,8 @@ type Repository interface {
 	WithoutAI(ctx context.Context, tenant shared.ID, of []Subject) ([]shared.ID, error)
 	// Set gives every subject exactly this level, None takes them off: all or
 	// none. It returns those that changed. ErrNotFound when one is not of the
-	// organization, or is given a level and may hold none.
+	// organization, or is given a level and may hold none. When by is neither an
+	// owner nor an administrator at that moment, NotAllowedError for what is not
+	// theirs to change; nil is the platform itself.
 	Set(ctx context.Context, tenant shared.ID, by *shared.ID, level Level, who []Subject) ([]Change, error)
 }

@@ -693,8 +693,15 @@ func (s *Service) count(ctx context.Context, v *WidgetValue, f dashboard.WidgetF
 	if err != nil {
 		return err
 	}
+	return s.countRows(ctx, v, rowsNow, f, gb, win, compare, limit, scope)
+}
+
+// countRows shapes counts already read. A scalar (no group-by) sums the rows,
+// however they were grouped.
+func (s *Service) countRows(ctx context.Context, v *WidgetValue, rowsNow []dashboard.CountRow, f dashboard.WidgetFilter, gb []dashboard.Dimension, win Window, compare bool, limit int, scope dashboard.ReadScope) error {
 	traceable := historyCompatible(f, gb)
 	var days []dashboard.DayRow
+	var err error
 	// The history traces a scalar (sparkline, previous) or one group-by
 	// (previous); a matrix shows the current counts only.
 	if traceable && (len(gb) == 0 || (compare && len(gb) == 1)) {

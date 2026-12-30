@@ -282,7 +282,8 @@ that reads another table pins the caller's tenant.
   no depth limit; the last page carries no `next_cursor`. An asset seen again
   during the walk moves in that order. With `sort=-id` the cursor pages by id,
   which never changes: a walk then holds every asset once, whatever is added,
-  deleted or seen meanwhile. `POST /assets/search` takes the same position as
+  deleted or seen meanwhile. Its first page says in `text_order` how a sort by
+  name orders text (`bytes` or `language`), for a client that sorts afterwards. `POST /assets/search` takes the same position as
   `page.cursor`. A cursor carries a position only, never a tenant or scope.
 - `network` (the /24 of IPv4, the /64 of IPv6, `asset_ip_network`, index
   `idx_assets_ip_network`), `port` and `service` (open ports,

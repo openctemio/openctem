@@ -142,8 +142,8 @@ function buildCoverageMap(
   if (source === 'all' || source === 'simulation') {
     for (const sim of simulations) {
       const tactic = simulationTactic(sim)
-      // One that never ran has exercised nothing.
-      if (!tactic || !sim.last_result) continue
+      // One that never ran, or whose run sent nothing, has exercised nothing.
+      if (!tactic || !sim.last_result || sim.last_result === 'expected') continue
       upsert(tactic.id, sim.technique_id, sim.technique_name || sim.technique_id, {
         simulationCount: sim.count,
         bypassed: sim.last_result === 'bypassed' ? sim.count : 0,

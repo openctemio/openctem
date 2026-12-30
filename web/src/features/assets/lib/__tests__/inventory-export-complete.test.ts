@@ -23,6 +23,7 @@ vi.mock('sonner', () => ({
 import { exportInventory, SORT_VALUE, sortLikeList } from '../inventory-export'
 import { SORT_FIELDS } from '../inventory-url'
 import { exportFailedText } from '@/features/shared/lib/export-result'
+import type { TextOrder } from '../../hooks/use-assets'
 import type { Asset } from '../../types'
 
 const t = (_k: string, fallback = '', vars: Record<string, string | number> = {}) =>
@@ -143,7 +144,8 @@ describe('sortLikeList', () => {
   const row = (name: string, riskScore: number, criticality: string) =>
     ({ id: name, name, riskScore, criticality }) as Asset
   const rows = [row('b', 5, 'low'), row('c', 9, 'critical'), row('a', 5, 'high')]
-  const names = (sort?: string, of = rows) => sortLikeList(of, sort).map((r) => r.name)
+  const names = (sort?: string, of = rows, order: TextOrder = 'bytes') =>
+    sortLikeList(of, sort, order).map((r) => r.name)
 
   it('orders the file as the list on screen', () => {
     expect(names('-risk_score,name')).toEqual(['c', 'a', 'b'])
@@ -158,9 +160,33 @@ describe('sortLikeList', () => {
     expect(fields).toEqual(expect.arrayContaining(Object.values(SORT_FIELDS)))
   })
 
-  it('puts upper case and accented names where a language does, not after z', () => {
-    const of = ['z', 'đèn', 'Web', 'e', 'an', 'ấn', 'app'].map((n) => row(n, 0, 'low'))
-    expect(names('name', of)).toEqual(['an', 'ấn', 'app', 'đèn', 'e', 'Web', 'z'])
+  it('orders names as the database of the list does, by bytes or by language', () => {
+    const of = ['z', 'đèn', 'Web', 'e', 'an', 'ấn', 'app', 'a-p', 'a_p', '9', '10', '𝒜', '｡'].map(
+      (n) => row(n, 0, 'low')
+    )
+    // As PostgreSQL reads them with the image we ship.
+    const bytes = ['10', '9', 'Web', 'a-p', 'a_p', 'an', 'app', 'e', 'z', 'đèn', 'ấn', '｡', '𝒜']
+    expect(names('name', of)).toEqual(bytes)
+    expect(names('-name', of)).toEqual([...bytes].reverse())
+    const words = names('name', of, 'language').filter((n) => /^[\p{L}]{1,3}$/u.test(n))
+    expect(words.filter((n) => n !== '𝒜')).toEqual(['an', 'ấn', 'app', 'đèn', 'e', 'Web', 'z'])
+  })
+
+  it('takes the text order from the first page of the walk', async () => {
+    for (const [order, want] of [
+      ['bytes', ['B', 'a']],
+      ['language', ['a', 'B']],
+      [undefined, ['B', 'a']],
+    ] as const) {
+      saved.mockClear()
+      getMock.mockReset().mockResolvedValue({
+        data: ['a', 'B'].map((name) => ({ id: name, name, type: 'domain' })),
+        total: 2,
+        text_order: order,
+      })
+      await exportInventory({ sort: 'name' }, null, t)
+      expect((saved.mock.calls[0][0] as Asset[]).map((a) => a.name)).toEqual(want)
+    }
   })
 
   it('orders equal rows by id, as the list does, whatever the direction', () => {
