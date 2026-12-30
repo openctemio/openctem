@@ -286,6 +286,8 @@ internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.L
 internal/infra/postgres/finding_retest_path.go:FindingRetestRepository.NetworkPath	reads findings somebody already named by id
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.ListAutoCandidates	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.Settle	pending: work queues, scores and asset counts
+internal/infra/postgres/finding_rule_facts.go:FindingRepository.NewestIDs	the test of an assignment rule: a rule assigns a finding whatever the scope of its asset, so its test looks at the same ones
+internal/infra/postgres/finding_rule_facts.go:FindingRepository.RuleFacts	reads findings somebody already named by id
 internal/infra/postgres/finding_rules_changed.go:FindingRepository.reopenKeptOccurrences	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_same_checks.go:FindingRepository.NoteNotRechecked	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.ClearScannerOutputClosedBefore	reads findings somebody already named by id

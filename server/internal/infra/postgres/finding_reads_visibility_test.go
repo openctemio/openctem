@@ -343,6 +343,8 @@ var findingReadsReviewed = map[string]string{
 	"DataScopeRepository.FindingIDsOwnedViaTask":               "system: data scope enforcer back end",
 	"DataScopeRepository.FindingIDsVisible":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataScopeRepository.FindingPentestAccess":                 "system: data scope enforcer back end",
+	"FindingRepository.NewestIDs":                              "rule: the filter carries both rules (the caller's data scope and campaign membership, buildWhereClause); TestRuleTestReads_DB",
+	"FindingRepository.RuleFacts":                              "by id: the ids NewestIDs gave the same caller in the same call, tenant-scoped",
 	"FindingRepository.listByAssetAfter":                       "system: the finding-priority worker reads one asset of the queue, tenant-scoped; no person reads the result",
 	"FindingRepository.NoteSeenInOlderCommit":                  "system: a CI report notes in the timeline that a finding stays closed",
 	"FindingRepository.PentestFindingPublishedToClient":        "system: by-id client publication check behind the campaign gate",

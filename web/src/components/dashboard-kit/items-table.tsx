@@ -47,7 +47,7 @@ export function ItemsTable({ result, viewAllHref, filters = [] }: ItemsTableProp
           {filters.map((f) => (
             <li
               key={f}
-              className="rounded-full border px-2 py-0.5 text-meta text-muted-foreground"
+              className="rounded-sm bg-muted px-2 py-0.5 text-meta text-muted-foreground"
               data-testid="items-table-filter"
             >
               {f}

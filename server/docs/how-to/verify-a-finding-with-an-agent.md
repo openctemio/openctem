@@ -6,6 +6,10 @@ works as you: it sees what you see, and it closes nothing.
 This is the detailed form of the first of three ways to [work with your own AI agent](https://docs.openctem.io/user-guide/work-with-your-ai-agent/):
 OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira, and Jira without OpenCTEM.
 
+For a whole list, say "check every finding assigned to me until none is left". The skill `openctem-verify-findings` tells
+the agent how: which evidence each kind of finding needs, how to go on after an interruption, and what to leave to you.
+Install it from **Settings › Outside AI apps (MCP)**, or let the agent read it with `get_guide`.
+
 ```mermaid
 sequenceDiagram
     actor P as Person

@@ -207,7 +207,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.scan_id, f.source, f.asset_id, f.file_path, f.network_port
+			SELECT f.id, f.tenant_id, f.scan_id, f.source, f.asset_id, f.file_path, f.network_port, f.rule_id, f.template_path
 			FROM findings f
 			WHERE f.tenant_id = $1
 				AND f.asset_id = ANY($2)
@@ -256,7 +256,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 				FROM (SELECT DISTINCT scan_id::text AS scan_id, source::text AS source FROM candidates WHERE missed) x) d
 		)
 		SELECT c.id::text, c.open_total, COALESCE(j.alike, false), COALESCE(j.why, ''), COALESCE(c.scan_id, ''),
-			COALESCE(c.file_path, ''), COALESCE(c.network_port, 0), COALESCE(a.name, '')
+			COALESCE(c.file_path, ''), COALESCE(c.network_port, 0), COALESCE(a.name, ''), COALESCE(c.rule_id, ''), COALESCE(c.template_path, '')
 		FROM candidates c
 		LEFT JOIN jobs j ON c.missed AND j.scan_id IS NOT DISTINCT FROM c.scan_id AND j.source = c.source
 		LEFT JOIN assets a ON j.alike AND a.id = c.asset_id AND a.tenant_id = c.tenant_id`,
@@ -276,7 +276,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 			isStale    bool
 			c          coverageCandidate
 		)
-		if err := rows.Scan(&idStr, &open, &isStale, &why, &c.scan, &c.place.Location, &c.place.Port, &c.place.Asset); err != nil {
+		if err := rows.Scan(&idStr, &open, &isStale, &why, &c.scan, &c.place.Location, &c.place.Port, &c.place.Asset, &c.rule, &c.template); err != nil {
 			return nil, nil, 0, fmt.Errorf("scan coverage candidate: %w", err)
 		}
 		if !isStale && why == "" {
@@ -293,6 +293,9 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, 0, fmt.Errorf("iterate coverage candidates: %w", err)
+	}
+	if judged, err = r.splitByAnswer(ctx, tenantID, q, judged, kept); err != nil {
+		return nil, nil, 0, err
 	}
 	stale, elsewhere, err := r.splitByPlace(ctx, tenantID, q, judged)
 	if err != nil {

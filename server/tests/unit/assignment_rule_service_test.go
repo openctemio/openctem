@@ -3,6 +3,7 @@ package unit
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,7 +18,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
-	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // =============================================================================
@@ -195,7 +195,10 @@ func (m *mockGroupRepoForRules) ListGroupIDsByUser(_ context.Context, _, _ share
 
 func newAssignmentRuleService(acRepo *mockACRepoForRules, groupRepo *mockGroupRepoForRules) *assignment.RuleService {
 	log := logger.New(logger.Config{Level: "error"})
-	return assignment.NewRuleService(acRepo, groupRepo, log)
+	svc := assignment.NewRuleService(acRepo, groupRepo, log)
+	svc.SetFindingRepository(&mockFindingRepoForRules{})
+	svc.SetDataScope(internalDataScope())
+	return svc
 }
 
 func makeActiveGroup(tenantID shared.ID) *group.Group {
@@ -1246,16 +1249,11 @@ func TestTestRule_WithEngineWired_MatchesFindings(t *testing.T) {
 	acRepo := &mockACRepoForRules{getRuleResult: rule}
 	groupRepo := &mockGroupRepoForRules{}
 	findingRepo := &mockFindingRepoForRules{
-		listResult: pagination.Result[*vulnerability.Finding]{
-			Data:  []*vulnerability.Finding{critFinding1, critFinding2, highFinding},
-			Total: 3,
-		},
+		findings: []*vulnerability.Finding{critFinding1, critFinding2, highFinding},
 	}
 
 	log := logger.New(logger.Config{Level: "error"})
 	svc := assignment.NewRuleService(acRepo, groupRepo, log)
-	engine := assignment.NewEngine(acRepo, log)
-	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
 	svc.SetDataScope(internalDataScope())
 
@@ -1288,16 +1286,11 @@ func TestTestRule_WithEngineWired_NoMatches(t *testing.T) {
 	acRepo := &mockACRepoForRules{getRuleResult: rule}
 	groupRepo := &mockGroupRepoForRules{}
 	findingRepo := &mockFindingRepoForRules{
-		listResult: pagination.Result[*vulnerability.Finding]{
-			Data:  []*vulnerability.Finding{lowFinding},
-			Total: 1,
-		},
+		findings: []*vulnerability.Finding{lowFinding},
 	}
 
 	log := logger.New(logger.Config{Level: "error"})
 	svc := assignment.NewRuleService(acRepo, groupRepo, log)
-	engine := assignment.NewEngine(acRepo, log)
-	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
 	svc.SetDataScope(internalDataScope())
 
@@ -1324,19 +1317,17 @@ func TestTestRule_WithEngineWired_FindingRepoError(t *testing.T) {
 
 	acRepo := &mockACRepoForRules{getRuleResult: rule}
 	groupRepo := &mockGroupRepoForRules{}
-	findingRepo := &mockFindingRepoForRules{listErr: errors.New("db error")}
+	findingRepo := &mockFindingRepoForRules{err: errors.New("db error")}
 
 	log := logger.New(logger.Config{Level: "error"})
 	svc := assignment.NewRuleService(acRepo, groupRepo, log)
-	engine := assignment.NewEngine(acRepo, log)
-	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
 	svc.SetDataScope(internalDataScope())
 
-	// Should return result with 0 matches (graceful degradation), not error
+	// "No match" would be a claim nobody checked.
 	result, err := svc.TestRule(context.Background(), tenantID.String(), rule.ID().String())
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), result.MatchingFindings)
+	require.Error(t, err)
+	assert.Nil(t, result)
 }
 
 func TestTestRule_WithEngineWired_SampleCappedAt5(t *testing.T) {
@@ -1364,16 +1355,11 @@ func TestTestRule_WithEngineWired_SampleCappedAt5(t *testing.T) {
 	acRepo := &mockACRepoForRules{getRuleResult: rule}
 	groupRepo := &mockGroupRepoForRules{}
 	findingRepo := &mockFindingRepoForRules{
-		listResult: pagination.Result[*vulnerability.Finding]{
-			Data:  findings,
-			Total: 10,
-		},
+		findings: findings,
 	}
 
 	log := logger.New(logger.Config{Level: "error"})
 	svc := assignment.NewRuleService(acRepo, groupRepo, log)
-	engine := assignment.NewEngine(acRepo, log)
-	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
 	svc.SetDataScope(internalDataScope())
 
@@ -1416,7 +1402,7 @@ func TestTestRule_ReturnsCorrectInfo(t *testing.T) {
 		t.Errorf("expected target group %s, got %s", targetGroupID.String(), result.TargetGroupID)
 	}
 	if result.MatchingFindings != 0 {
-		t.Errorf("expected 0 matching findings (no engine wired in test), got %d", result.MatchingFindings)
+		t.Errorf("expected 0 matching findings (there are no findings), got %d", result.MatchingFindings)
 	}
 }
 
@@ -1425,13 +1411,31 @@ func TestTestRule_ReturnsCorrectInfo(t *testing.T) {
 // =============================================================================
 
 type mockFindingRepoForRules struct {
-	vulnerability.FindingRepository // embed to satisfy interface
-	listResult                      pagination.Result[*vulnerability.Finding]
-	listErr                         error
+	findings []*vulnerability.Finding
+	err      error
 }
 
-func (m *mockFindingRepoForRules) List(_ context.Context, _ vulnerability.FindingFilter, _ vulnerability.FindingListOptions, _ pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	return m.listResult, m.listErr
+func (m *mockFindingRepoForRules) Count(context.Context, vulnerability.FindingFilter) (int64, error) {
+	return int64(len(m.findings)), m.err
+}
+
+func (m *mockFindingRepoForRules) NewestIDs(_ context.Context, _ vulnerability.FindingFilter, limit int) ([]shared.ID, error) {
+	var ids []shared.ID
+	for _, f := range m.findings[:min(limit, len(m.findings))] {
+		ids = append(ids, f.ID())
+	}
+	return ids, m.err
+}
+
+func (m *mockFindingRepoForRules) RuleFacts(_ context.Context, _ shared.ID, ids []shared.ID) ([]vulnerability.RuleFacts, error) {
+	var out []vulnerability.RuleFacts
+	for _, f := range m.findings {
+		if slices.Contains(ids, f.ID()) {
+			out = append(out, vulnerability.RuleFacts{ID: f.ID(), Severity: f.Severity().String(), Source: f.Source().String(),
+				FindingType: f.FindingType().String(), FilePath: f.FilePath(), ToolName: f.ToolName(), Message: f.Message()})
+		}
+	}
+	return out, m.err
 }
 
 // =============================================================================
@@ -1465,22 +1469,6 @@ func makeTestFinding(t *testing.T, tenantID shared.ID, sev vulnerability.Severit
 
 func (m *mockACRepoForRules) BatchListFindingGroupIDs(_ context.Context, _ shared.ID, _ []shared.ID) (map[shared.ID][]shared.ID, error) {
 	return make(map[shared.ID][]shared.ID), nil
-}
-
-func (m *mockFindingRepoForRules) ListFindingGroups(_ context.Context, _ shared.ID, _ string, _ vulnerability.FindingFilter, _ pagination.Pagination) (pagination.Result[*vulnerability.FindingGroup], error) {
-	return pagination.Result[*vulnerability.FindingGroup]{}, nil
-}
-
-func (m *mockFindingRepoForRules) BulkUpdateStatusByFilter(_ context.Context, _ shared.ID, _ vulnerability.FindingFilter, _ vulnerability.FindingStatus, _ string, _ *shared.ID, _ vulnerability.Closure) (int64, error) {
-	return 0, nil
-}
-
-func (m *mockFindingRepoForRules) FindRelatedCVEs(_ context.Context, _ shared.ID, _ string, _ vulnerability.FindingFilter) ([]vulnerability.RelatedCVE, error) {
-	return nil, nil
-}
-
-func (m *mockFindingRepoForRules) ListByStatusAndAssets(_ context.Context, _ shared.ID, _ vulnerability.FindingStatus, _ []shared.ID) ([]*vulnerability.Finding, error) {
-	return nil, nil
 }
 
 // internalDataScope is an enforcer for a context with no caller (an internal

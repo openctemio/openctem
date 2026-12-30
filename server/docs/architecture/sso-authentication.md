@@ -163,11 +163,13 @@ The claim is therefore **one organization per domain, platform-wide**
   mailbox providers (a maintained list); and disposable-address services (the
   public-domain disposable-email-domains list, embedded at build time and
   refreshed with `server/scripts/update-disposable-domains.sh`).
-- **Rows that predate exclusivity.** Migration 001303 does not drop anyone's
-  access: when two or more organizations had the same domain verified for SSO,
-  every such row is flagged `claim_conflict` and keeps working. The admin
-  console shows a "Claim conflict" badge; the platform administrator removes
-  the wrong claim, and the next re-verify clears the flag on the one left.
+- **Disputed domains.** Where two or more organizations had the same domain
+  verified for SSO before claims became exclusive, migration 001303 flagged
+  every such row `claim_conflict` and deleted none. A flagged domain proves no
+  address for any of them: it admits nobody new, links no account, and does not
+  count as the organization's proved domain. The admin console shows a "Claim
+  conflict" badge; the platform administrator removes the wrong claim, and the
+  next re-verify clears the flag on the one left.
 
 Security: outbound calls use `httpsec.SafeHTTPClient` (refuses loopback/RFC1918/
 link-local), Entra/Graph hosts are fixed strings, an email is required, and the
@@ -218,6 +220,34 @@ submission supersedes an older one. An organization with no active owner yet
 an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,
 `internal/infra/http/handler/sso_change_handler.go`.
+
+## The page before an address an organization entered
+
+A connection whose address the organization entered itself does not send the
+browser on at once. The person first sees the host and a Continue button
+([spec](../specs/leaving-page.md)). Today only a platform
+administrator sets addresses up, so no connection is marked and nobody sees the
+page (`LeavingGate` in `internal/app/auth/leaving_page.go` has no origin).
+
+| Sign-in | How the page comes first | How Continue goes on |
+|---|---|---|
+| OpenID Connect | `GET /auth/sso/{provider}/authorize` answers `leave` and starts nothing; the sign-in form shows the page | the web's server asks again with `confirmed=true` |
+| SAML | `GET /auth/saml/{connection}/login` sends the browser to `/leave` | `POST` to the same address, refused from other sites |
+
+Microsoft (`login.microsoftonline.com`) and Google (`accounts.google.com`) go on
+at once. When the server cannot tell who entered an address, it shows the page.
+
+The page never tells a stranger an organization's display name. It shows the
+short name as the person typed it or the link held it, when that is the
+connection's organization, and "An organization" otherwise. Only a browser that
+completed a sign-in to the organization sees the display name.
+
+A browser that signed in after the page skips it for 90 days. The cookie
+`__Host-sso_left` holds up to 8 signed entries, each bound to the organization,
+the connection, the address and the values that decide who can sign in through
+it, so a changed address, client or certificate shows the page again. A second
+signature in each entry proves only the organization, for the name. The key is
+derived from `AUTH_JWT_SECRET` under its own label.
 
 ## Test sign-in
 

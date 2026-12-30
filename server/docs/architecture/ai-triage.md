@@ -367,7 +367,8 @@ claims a run, so nothing is claimed that cannot be sent.
   `DELETE /findings/ai-triage/requests` (all of one's own),
   `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
   A run that started is not canceled. A run others joined goes on for them.
-- **Administrators**: `GET` and `PUT /organization/settings/ai/queue` show what
+- **Who looks after AI** (`ai_settings:read` or `ai_settings:limit`, to pause
+  `ai_settings:limit`, to continue an owner or administrator): `GET` and `PUT /organization/settings/ai/queue` show what
   waits and runs by lane, the longest wait, the places and the marked findings (including hidden ones),
   and pause or continue the organization's AI work. A pause also tells people who
   ask the assistant.
@@ -744,8 +745,7 @@ it).
 `GET/PUT /api/v1/organization/settings/ai` and `POST .../test`:
 
 - GET returns the settings and the key as `{set, last4, updated_at,
-  updated_by}`; the key is never returned. Needs owner or administrator and
-  `settings:read`.
+  updated_by}`; the key is never returned. Needs `ai_settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
   omit to keep, `""` to remove; `sign_in`; `headers`, see Extra headers; `max_parallel`,
   `calls_per_minute` and `answer_seconds`, 0 for the default). Needs owner or administrator,
@@ -761,8 +761,9 @@ it).
   without a person asking, while AI triage is on. Until an administrator
   saves it, the platform defaults apply (`AI_AUTO_TRIAGE_DEFAULT_ENABLED`,
   `AI_AUTO_TRIAGE_DEFAULT_SEVERITIES`, `AI_AUTO_TRIAGE_DELAY`); a save writes
-  every key, so an explicit "off" wins over a default that is on. Owner or
-  administrator with `settings:read` / `settings:write`. A loosening (turning
+  every key, so an explicit "off" wins over a default that is on. Read with
+  `ai_settings:read` or `ai_settings:limit`; changed with `ai_settings:limit`, by whoever is no
+  owner or administrator only to tighten (`403 AI_LOOSENING_ADMIN`). A loosening (turning
   it on, or adding a severity while on) needs re-verification when the organization requires it (`403
   STEP_UP_REQUIRED`, asked by the service), is audited high
   (`ai_settings.auto_triage_updated`, metadata `loosened`) and every owner and

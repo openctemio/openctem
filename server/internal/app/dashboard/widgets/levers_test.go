@@ -41,6 +41,9 @@ func (f *storyFacts) CountOpen(_ context.Context, s dashboard.ReadScope, w dashb
 		return []dashboard.CountRow{{Count: f.past}}, nil
 	case len(w.SLAState) == 1 && w.SLAState[0] == "warning":
 		return []dashboard.CountRow{{Count: f.due}}, nil
+	case len(w.PriorityClass) == 2 && len(gb) == 1:
+		p0 := f.priorityOpen / 3
+		return []dashboard.CountRow{{Keys: []string{"P0"}, Count: p0}, {Keys: []string{"P1"}, Count: f.priorityOpen - p0}}, nil
 	case len(w.PriorityClass) == 2:
 		return []dashboard.CountRow{{Count: f.priorityOpen}}, nil
 	}
@@ -329,6 +332,56 @@ func TestKPIs_FiveTilesFromTheSinglePaths(t *testing.T) {
 	}
 	if *ts[4].Value != 75 || ts[4].Drill != drillUncovered {
 		t.Errorf("coverage %+v", ts[4])
+	}
+}
+
+// The parts a tile splits into come from the reads the strip already makes,
+// add up to what they split, and open the list they count.
+func TestKPIs_PartsAddUpAndLinkToTheirLists(t *testing.T) {
+	facts := richFacts()
+	s := NewService(nil, nil, facts, nil)
+	k, err := s.kpis(context.Background(), orgScope(shared.NewID()), newWindow(time.Now(), dashboard.WidgetTime{}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := k.Tiles[0].Parts
+	if len(p) != 2 || p[0].Key != "P0" || p[0].Value != 10 || p[1].Key != "P1" || p[1].Value != 21 {
+		t.Fatalf("priority parts %+v", p)
+	}
+	if float64(p[0].Value+p[1].Value) != *k.Tiles[0].Value {
+		t.Errorf("parts do not add up to %v: %+v", *k.Tiles[0].Value, p)
+	}
+	if p[0].Drill != drillHref(dashboard.WidgetFilter{PriorityClass: []string{"P0"}}) {
+		t.Errorf("P0 drill %q", p[0].Drill)
+	}
+	want := []KPIPart{{Key: KPIPartBreached, Value: 40, Drill: drillHref(dashboard.WidgetFilter{SLAState: []string{"breached"}})}}
+	if !slices.Equal(k.Tiles[2].Parts, want) {
+		t.Errorf("sla parts %+v", k.Tiles[2].Parts)
+	}
+	want = []KPIPart{{Key: KPIPartUncovered, Value: 50, Drill: drillUncovered}}
+	if !slices.Equal(k.Tiles[4].Parts, want) {
+		t.Errorf("coverage parts %+v", k.Tiles[4].Parts)
+	}
+}
+
+// Nothing measured: a ratio has no part. A count of nothing is still a count,
+// so the priority parts are there and are zero.
+func TestKPIs_NoPartsWithoutDenominators(t *testing.T) {
+	s := NewService(nil, nil, &storyFacts{}, nil)
+	k, err := s.kpis(context.Background(), orgScope(shared.NewID()), newWindow(time.Now(), dashboard.WidgetTime{}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, tile := range k.Tiles {
+		if i == 0 {
+			if len(tile.Parts) != 2 || tile.Parts[0].Value != 0 || tile.Parts[1].Value != 0 {
+				t.Errorf("%s parts %+v, want P0 and P1 at zero", tile.Key, tile.Parts)
+			}
+			continue
+		}
+		if len(tile.Parts) != 0 {
+			t.Errorf("%s has parts %+v", tile.Key, tile.Parts)
+		}
 	}
 }
 

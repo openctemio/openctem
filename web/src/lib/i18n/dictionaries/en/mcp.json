@@ -352,6 +352,7 @@
   "mcp.details.description": "Without this, applications see the title, severity and state of a finding, too little to judge whether it is real.",
   "mcp.details.hint": "Only verified applications, and only when the person who connects one agrees.",
   "mcp.details.label": "Allow details and evidence",
+  "mcp.details.leakedSecrets": "For a leaked secret, the lines around it are sent with its value hidden.",
   "mcp.details.reconnect": "People who are connected already have to connect again. The model under AI settings has its own switch.",
   "mcp.details.title": "Details and evidence of findings",
   "mcp.details.turnedOff": "No application reads details of findings any more",

@@ -46,9 +46,11 @@ type Task struct {
 	ExitAddrs   []string
 	Checks      []string
 	ChecksTotal int
-	HostsTotal  int
-	StartedAt   *time.Time
-	CompletedAt time.Time
+	// ChecksNotSent counts the checks that could not leave the sensor.
+	ChecksNotSent int
+	HostsTotal    int
+	StartedAt     *time.Time
+	CompletedAt   time.Time
 }
 
 // HostRow is a stored host row, with its task.

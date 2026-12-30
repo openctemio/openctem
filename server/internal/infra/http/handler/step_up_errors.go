@@ -80,6 +80,11 @@ func writeTeamGrantErrorFor(w http.ResponseWriter, r *http.Request, err error) b
 		// shows for a code it has no words for.
 		apierror.New(http.StatusForbidden, codeTeamSelfMember, teamSelfMemberMessage).WriteJSON(w)
 		return true
+	case errors.Is(err, accesscontrol.ErrTeamGivesAI):
+		var ask *accesscontrol.TeamGivesAIError
+		errors.As(err, &ask)
+		writeTeamGivesAI(w, ask)
+		return true
 	default:
 		return false
 	}
