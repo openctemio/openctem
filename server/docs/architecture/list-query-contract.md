@@ -426,7 +426,10 @@ whether or not the page passes `rowCountCapped` itself
   id tie-breaker. All rows come from one read-only `REPEATABLE READ` snapshot,
   in batches of 1,000 with a 60 s statement timeout each.
 - **Size**: at most 10,000 rows (`X-Export-Max-Rows`). The `X-Export-Truncated`
-  and `X-Export-Rows` trailers say whether rows were left out. Larger exports are
+  and `X-Export-Rows` trailers say whether rows were left out. An export that
+  cannot be finished breaks the connection and sends neither trailer: the client
+  gets a transfer error (curl exits with an error), never a shorter file that looks
+  whole. The audit log and AI check exports end the same way. Larger exports are
   not offered yet: they need the background operations resource (research 230
   D10), and until then the caller narrows the filter.
 - **Fields**: the `FindingExportRow` allowlist (41 columns, the same for CSV and
