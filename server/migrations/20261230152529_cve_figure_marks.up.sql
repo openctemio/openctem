@@ -65,58 +65,70 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
     -- A changed finding is on one side and not on the other: both its old and
-    -- its new asset are marked. Each of the three reads compares its own
-    -- columns, so the mark says what changed.
+    -- its new asset are marked. Each of the three comparisons has its own
+    -- columns, so the mark says what changed. A transition table holds whole
+    -- rows and spills to disk: each is read once into a narrow copy, and the
+    -- comparisons read the copies.
     INSERT INTO dash_dirty_assets (tenant_id, asset_id, reasons)
+    WITH o AS MATERIALIZED (
+        SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev,
+               is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score, resolved_at,
+               last_reopened_at, practice, asset_out_of_scope, verification_state, closure_reason, created_at, cve_id,
+               cvss_score, exploit_available, last_seen_at,
+               CASE WHEN cve_id IS NOT NULL THEN finding_row_fix_known(remediation, metadata) END AS fix_known
+        FROM old_rows),
+    n AS MATERIALIZED (
+        SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev,
+               is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score, resolved_at,
+               last_reopened_at, practice, asset_out_of_scope, verification_state, closure_reason, created_at, cve_id,
+               cvss_score, exploit_available, last_seen_at,
+               CASE WHEN cve_id IS NOT NULL THEN finding_row_fix_known(remediation, metadata) END AS fix_known
+        FROM new_rows)
     SELECT c.tenant_id, c.asset_id, c.reasons
     FROM (
         SELECT x.tenant_id, COALESCE(x.asset_id, '00000000-0000-0000-0000-000000000000'::uuid) AS asset_id,
                bit_or(x.reason)::smallint AS reasons
         FROM (
             SELECT tenant_id, asset_id, 1 AS reason FROM (
-                (SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source,
-                        is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score,
-                        resolved_at, last_reopened_at, practice, asset_out_of_scope, verification_state,
-                        closure_reason, created_at FROM new_rows
+                (SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline,
+                        source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only,
+                        epss_score, resolved_at, last_reopened_at, practice, asset_out_of_scope,
+                        verification_state, closure_reason, created_at FROM n
                  EXCEPT
-                 SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source,
-                        is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score,
-                        resolved_at, last_reopened_at, practice, asset_out_of_scope, verification_state,
-                        closure_reason, created_at FROM old_rows)
+                 SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline,
+                        source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only,
+                        epss_score, resolved_at, last_reopened_at, practice, asset_out_of_scope,
+                        verification_state, closure_reason, created_at FROM o)
                 UNION ALL
-                (SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source,
-                        is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score,
-                        resolved_at, last_reopened_at, practice, asset_out_of_scope, verification_state,
-                        closure_reason, created_at FROM old_rows
+                (SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline,
+                        source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only,
+                        epss_score, resolved_at, last_reopened_at, practice, asset_out_of_scope,
+                        verification_state, closure_reason, created_at FROM o
                  EXCEPT
-                 SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline, source,
-                        is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only, epss_score,
-                        resolved_at, last_reopened_at, practice, asset_out_of_scope, verification_state,
-                        closure_reason, created_at FROM new_rows)
+                 SELECT id, tenant_id, asset_id, status, severity, priority_class, sla_status, sla_deadline,
+                        source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, branch_only,
+                        epss_score, resolved_at, last_reopened_at, practice, asset_out_of_scope,
+                        verification_state, closure_reason, created_at FROM n)
             ) d
             UNION ALL
             SELECT tenant_id, asset_id, 64 AS reason FROM (
-                (SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available,
-                        finding_row_fix_known(remediation, metadata) FROM new_rows WHERE cve_id IS NOT NULL
+                (SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available, fix_known FROM n WHERE cve_id IS NOT NULL
                  EXCEPT
-                 SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available,
-                        finding_row_fix_known(remediation, metadata) FROM old_rows WHERE cve_id IS NOT NULL)
+                 SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available, fix_known FROM o WHERE cve_id IS NOT NULL)
                 UNION ALL
-                (SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available,
-                        finding_row_fix_known(remediation, metadata) FROM old_rows WHERE cve_id IS NOT NULL
+                (SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available, fix_known FROM o WHERE cve_id IS NOT NULL
                  EXCEPT
-                 SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available,
-                        finding_row_fix_known(remediation, metadata) FROM new_rows WHERE cve_id IS NOT NULL)
+                 SELECT id, tenant_id, asset_id, cve_id, cvss_score, exploit_available, fix_known FROM n WHERE cve_id IS NOT NULL)
             ) v
             UNION ALL
             SELECT tenant_id, asset_id, 128 AS reason FROM (
-                (SELECT id, tenant_id, asset_id, last_seen_at FROM new_rows WHERE cve_id IS NOT NULL
+                (SELECT id, tenant_id, asset_id, last_seen_at FROM n WHERE cve_id IS NOT NULL
                  EXCEPT
-                 SELECT id, tenant_id, asset_id, last_seen_at FROM old_rows WHERE cve_id IS NOT NULL)
+                 SELECT id, tenant_id, asset_id, last_seen_at FROM o WHERE cve_id IS NOT NULL)
                 UNION ALL
-                (SELECT id, tenant_id, asset_id, last_seen_at FROM old_rows WHERE cve_id IS NOT NULL
+                (SELECT id, tenant_id, asset_id, last_seen_at FROM o WHERE cve_id IS NOT NULL
                  EXCEPT
-                 SELECT id, tenant_id, asset_id, last_seen_at FROM new_rows WHERE cve_id IS NOT NULL)
+                 SELECT id, tenant_id, asset_id, last_seen_at FROM n WHERE cve_id IS NOT NULL)
             ) s
         ) x
         GROUP BY 1, 2
