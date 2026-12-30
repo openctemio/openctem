@@ -43,7 +43,7 @@ type protectedResourceMetadata struct {
 // client derived the metadata URL from; both locations describe the same
 // single resource.
 func (h *MCPResourceMetadataHandler) Serve(w http.ResponseWriter, _ *http.Request) {
-	scopes := mcpoauth.ReadScopes()
+	scopes := mcpoauth.OfferedScopes()
 	names := make([]string, len(scopes))
 	for i, s := range scopes {
 		names[i] = string(s)

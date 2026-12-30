@@ -6,6 +6,7 @@ package mcpoauth
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -184,9 +185,9 @@ func carried(reads bool) []permission.Permission {
 	return out
 }
 
-// ReadScopes returns the read scopes in a fixed order. They are the scopes a
-// client is offered up front (Protected Resource Metadata scopes_supported);
-// write scopes are only ever obtained through an insufficient_scope challenge.
+// ReadScopes returns the read scopes in a fixed order. Of the write scopes only
+// ScopeWrite is offered up front (OfferedScopes); the others are asked for by
+// name or after an insufficient_scope challenge.
 func ReadScopes() []Scope {
 	out := make([]Scope, 0, len(catalog))
 	for s, info := range catalog {
@@ -195,6 +196,18 @@ func ReadScopes() []Scope {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// OfferedScopes is what an application is offered up front: the challenge, the
+// metadata documents and a browser request that names no scope. It is reading
+// and ScopeWrite, because the consent page never grants more than was asked.
+// SECURITY: an offer only; the person's choice, rights and the organization's
+// policy decide what a connection gets. A terminal (device flow) that names no
+// scope gets ReadScopes.
+func OfferedScopes() []Scope {
+	out := append(ReadScopes(), ScopeWrite)
+	slices.Sort(out)
 	return out
 }
 
