@@ -34,7 +34,7 @@ found withdraw_request: withdraw my request, take back a request, cancel request
 found list_assets: riskiest assets, tài sản rủi ro nhất
 found list_active_cves: cve, exploited vulnerabilities, kev, cve đang bị khai thác, lỗ hổng nguy hiểm
 found explain_finding_priority: why this priority, explain priority, vì sao ưu tiên, giải thích ưu tiên
-found list_finding_transitions: possible status, next status, chuyển trạng thái, trạng thái có thể
+found list_finding_transitions: possible status, next status, chuyển trạng thái, trạng thái có thể, chuyển sang trạng thái nào
 found list_remediation_groups: one fix solves many, group by solution, một bản vá sửa được nhiều, nhóm theo cách sửa
 found get_exposure_chains: attack path, attack chain, đường tấn công, chuỗi tấn công
 found compliance_posture: compliance, framework, iso 27001, tuân thủ, tiêu chuẩn

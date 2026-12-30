@@ -116,6 +116,7 @@ var mcpToolTwins = map[string]mcpTwin{
 	"add_finding_comment":    {routes: []string{"POST /api/v1/findings/{id}/comments"}},
 	"propose_finding_status": {routes: []string{"POST /api/v1/findings/{id}/approvals"}},
 	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
+	"update_findings":        {routes: []string{"PATCH /api/v1/findings/{id}/status"}},
 	"withdraw_request":       {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
 	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
 	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
@@ -151,6 +152,7 @@ func newFullMCP() *MCPHandler {
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)
+	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
@@ -168,6 +170,19 @@ func (fakeActs) PlanFix(context.Context, string, string, string, []string) (*fin
 func (fakeActs) BulkFixApplied(context.Context, string, string, finding.BulkFixAppliedInput) (*finding.BulkFixAppliedResult, error) {
 	return &finding.BulkFixAppliedResult{}, nil
 }
+
+func (fakeActs) UpdateFindingStatus(context.Context, string, string, finding.UpdateFindingStatusInput) (*vulnerability.Finding, error) {
+	return nil, shared.ErrNotFound
+}
+
+func (fakeActs) TicketsFollow(context.Context, shared.ID, []*vulnerability.Finding, []*vulnerability.Finding) (bool, error) {
+	return false, nil
+}
+
+func (fakeActs) AutomationsFollow(context.Context, shared.ID, []*vulnerability.Finding) (bool, error) {
+	return false, nil
+}
+
 func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*vulnerability.Approval, error) {
 	return nil, shared.ErrNotFound
 }
