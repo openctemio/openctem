@@ -71,7 +71,11 @@ func TestBulkCodes_EveryRowSaysWhy_DB(t *testing.T) {
 	want("somebody who cannot open them", lead, "bulk/reviewer", map[string]any{"user_id": noAsset.String()}, map[shared.ID]string{
 		free: "person_not_possible"})
 	want("a status", bob, "bulk/status", map[string]any{"status": "in_progress"}, map[shared.ID]string{
-		free: "not_allowed", unknown: "not_found", outside: "not_found", pentest: "pentest_managed"})
+		free: "not_allowed", unknown: "not_found", outside: "not_found", pentest: "not_found"})
+	h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`,
+		h.tenant.String(), h.camp.String(), bob.String())
+	want("a status, now in the campaign", bob, "bulk/status", map[string]any{"status": "in_progress"}, map[shared.ID]string{
+		pentest: "pentest_managed"})
 	want("an assignee", lead, "bulk/assign", map[string]any{"user_id": ann.String()}, map[shared.ID]string{
 		unknown: "not_found", outside: "not_found"})
 
