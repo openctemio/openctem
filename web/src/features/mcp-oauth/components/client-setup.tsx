@@ -44,6 +44,8 @@ import { TrustCertificate } from './trust-certificate'
 
 interface ClientSetupProps {
   installation: Installation
+  /** Names of the person's applications that have to be connected again. */
+  toReconnect?: string[]
   /** Who may register an application that does not describe itself. */
   access: RegisterAccess
   mcpOff?: boolean
@@ -111,6 +113,7 @@ export function SkillsDownload({ skills }: { skills?: readonly string[] }) {
  */
 export function ClientSetup({
   installation,
+  toReconnect,
   access,
   mcpOff = false,
   codeAllowed = true,
@@ -171,6 +174,7 @@ export function ClientSetup({
               name={nameOf(id)}
               machine={machine}
               installation={installation}
+              toReconnect={toReconnect}
               access={access}
               mcpOff={mcpOff}
               codeAllowed={codeAllowed}
@@ -199,6 +203,7 @@ function ApplicationSteps({
   name,
   machine,
   installation,
+  toReconnect,
   access,
   mcpOff,
   codeAllowed = true,
@@ -242,7 +247,7 @@ function ApplicationSteps({
     ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it comment and report fixes too, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:work.'
+      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:write.'
     ),
     cursor: t(
       'mcp.connect.cursor.step',
@@ -254,11 +259,11 @@ function ApplicationSteps({
     ),
     'copilot-cli': t(
       'mcp.setup.copilotCli.connect',
-      'Run this in a terminal. Copilot CLI opens the sign-in page when it connects.'
+      'Run this in a terminal. Copilot CLI opens the sign-in page when it connects. It asks for reading only.'
     ),
     gemini: t(
       'mcp.setup.gemini.connect',
-      'Run this in a terminal. Then start gemini and type /mcp auth openctem to sign in.'
+      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth openctem to sign in.'
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
@@ -424,6 +429,20 @@ function ApplicationSteps({
           title={t('mcp.setup.connectTitle', 'Connect and sign in')}
           {...stepProps(first)}
         >
+          {id === 'claude-code' && toReconnect?.includes(name) && code.removeConnection && (
+            <div className="space-y-3 rounded-md border p-4">
+              <p className="text-sm font-medium">
+                {t('mcp.setup.before.title', 'You connected {name} before', { name })}
+              </p>
+              <Text>
+                {t(
+                  'mcp.setup.before.desc',
+                  'To let that connection do what you may do, run these before you connect again as below.'
+                )}
+              </Text>
+              <SnippetBlock label={commands} code={code.removeConnection} />
+            </div>
+          )}
           {elsewhere === 'claude-code' ? (
             <ClaudeSignIn endpoint={endpoint} deviceUrl={deviceUrl} codeAllowed={codeAllowed} />
           ) : elsewhere === 'codex' ? (

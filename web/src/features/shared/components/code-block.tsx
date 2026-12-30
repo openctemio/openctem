@@ -6,8 +6,10 @@
  * - Files and config (neither prop, the default) keep their lines exactly as
  *   they are copied; a long line scrolls inside the block, never the page.
  * - Commands (`command`) break only at spaces, so a phone shows the whole
- *   command and never "--sco/pe" or half an address. A single word wider than
- *   the block scrolls inside it. The copied text has no extra line.
+ *   command and never "--sco/pe" or half an address. Settings inside a
+ *   command ('{"url":...}') also break between their parts and after a "/",
+ *   never inside the name of a host. A single part wider than the block
+ *   scrolls inside it. The copied text has no extra line.
  * - Data read as text (`wrap`) wraps at spaces; a single token longer than
  *   the block (a key, a hash, a URL) breaks only where it has to.
  *
@@ -24,11 +26,15 @@ export interface CodeBlockProps extends React.ComponentProps<'pre'> {
   command?: boolean
 }
 
-/** The text with a possible line break after each match of `after`. */
-function breakAfter(text: string, after: RegExp) {
-  // A mark, not a lookbehind: older Safari has none.
-  const parts = text.replace(after, '$1\u0000').split('\u0000')
-  return parts.map((part, i) => (
+// A mark, not a lookbehind: older Safari has none.
+const MARK = '\u0000'
+const markAfter = (text: string, after: RegExp) => text.replace(after, `$1${MARK}`)
+const AFTER_SPACES = /(\S +)(?=\S)/g
+const AFTER_SLASHES = /(\/)(?=[^/])/g
+
+/** The text with a possible line break at each mark. */
+function breakAtMarks(marked: string) {
+  return marked.split(MARK).map((part, i) => (
     <React.Fragment key={i}>
       {i > 0 && <wbr className="whitespace-normal" />}
       {part}
@@ -43,7 +49,7 @@ function breakAfter(text: string, after: RegExp) {
  * leave an empty line.
  */
 export function BreakAtSpaces({ children }: { children: string }) {
-  return breakAfter(children, /(\S +)(?=\S)/g)
+  return breakAtMarks(markAfter(children, AFTER_SPACES))
 }
 
 /**
@@ -51,7 +57,13 @@ export function BreakAtSpaces({ children }: { children: string }) {
  * the whole of it. Never between the two of "//". Same parent, same text.
  */
 export function BreakAtSlashes({ children }: { children: string }) {
-  return breakAfter(children, /(\/)(?=[^/])/g)
+  return breakAtMarks(markAfter(children, AFTER_SLASHES))
+}
+
+/** A command: at its spaces, and in settings it holds between their parts. */
+function BreakCommand({ children }: { children: string }) {
+  const settings = children.replace(/'\{"\S+/g, (s) => markAfter(s, /(,|":|\/)(?=[^/])/g))
+  return breakAtMarks(markAfter(settings, AFTER_SPACES))
 }
 
 export function CodeBlock({
@@ -73,11 +85,7 @@ export function CodeBlock({
       )}
       {...props}
     >
-      {command && typeof children === 'string' ? (
-        <BreakAtSpaces>{children}</BreakAtSpaces>
-      ) : (
-        children
-      )}
+      {command && typeof children === 'string' ? <BreakCommand>{children}</BreakCommand> : children}
     </pre>
   )
 }

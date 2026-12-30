@@ -205,10 +205,49 @@ type Limit struct {
 	ExpiresAt *time.Time
 	SetBy     *shared.ID // administrator id (operator rows)
 	SetAt     time.Time
+	// Previous applies from ExpiresAt on; nil when nothing was set before.
+	// SetLimit with a nil Previous keeps the one the row has or replaces
+	// (docs/specs/temporary-limits.md).
+	Previous *Previous
+	// PreviousUnknown: the limit was stored before Previous was kept, so what
+	// it replaced is lost.
+	PreviousUnknown bool
 }
 
-// Active reports whether the limit applies at t.
+// Previous is the limit under a temporary one.
+type Previous struct {
+	Value  int
+	Reason string
+	SetBy  *shared.ID
+	SetAt  time.Time
+}
+
+// Active reports whether the limit itself applies at t.
 func (l Limit) Active(t time.Time) bool { return l.ExpiresAt == nil || t.Before(*l.ExpiresAt) }
+
+// At returns the limit that applies at t: l until its end date, then the one
+// it replaced. False when neither does.
+func (l Limit) At(t time.Time) (Limit, bool) {
+	if l.Active(t) {
+		return l, true
+	}
+	if l.Previous == nil {
+		return Limit{}, false
+	}
+	return Limit{TenantID: l.TenantID, Key: l.Key, Value: l.Previous.Value, Origin: l.Origin,
+		Reason: l.Previous.Reason, SetBy: l.Previous.SetBy, SetAt: l.Previous.SetAt}, true
+}
+
+// WithoutPrevious is a temporary limit whose earlier limit is not known.
+type WithoutPrevious struct {
+	TenantID   shared.ID `json:"tenant_id"`
+	TenantName string    `json:"tenant_name"`
+	Key        Key       `json:"key"`
+	Limit      int       `json:"limit"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	// Ended: the end date has passed, so this limit no longer applies.
+	Ended bool `json:"ended"`
+}
 
 // Effective is one limit as it applies to an organization, with its usage.
 type Effective struct {
@@ -219,7 +258,14 @@ type Effective struct {
 	Used      int        `json:"used"`
 	OverLimit bool       `json:"over_limit"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	Reason    string     `json:"reason,omitempty"`
+	// LimitAfter applies from ExpiresAt on (-1: unlimited). Absent without an
+	// end date, and when it is not known.
+	LimitAfter *int `json:"limit_after,omitempty"`
+	// LimitAfterUnknown: a temporary limit stored before the earlier one was
+	// kept. After its end date nothing applies until an administrator sets a
+	// limit.
+	LimitAfterUnknown bool   `json:"limit_after_unknown,omitempty"`
+	Reason            string `json:"reason,omitempty"`
 	// Uncounted: the usage was not counted (findings while no findings
 	// limit applies), so Used is 0 and means nothing.
 	Uncounted bool `json:"uncounted,omitempty"`

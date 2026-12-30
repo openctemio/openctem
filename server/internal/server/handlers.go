@@ -741,6 +741,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
+		if mcpSettings != nil {
+			mcpSettings.SetReconnect(mcpOAuth)
+		}
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
 		if work := newAIAgentWorkService(mcpOAuth, deps, log); work != nil {
 			svc.AIAgentWork = work // the sweep runs with the workers
@@ -760,6 +763,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
 			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+		}
+		if svc.MoveFollowers != nil {
+			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 		}
 		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
@@ -1025,7 +1031,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		BusinessUnit: handler.NewBusinessUnitHandler(svc.BusinessUnit, log),
 
 		// Business Services (Phase 3)
-		BusinessService: handler.NewBusinessServiceHandler(deps.DB.DB, log).WithDataScope(svc.DataScope),
+		BusinessService: handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(deps.DB), log).WithDataScope(svc.DataScope),
 
 		// API Keys & Webhooks
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
@@ -1134,8 +1140,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// CTEM RFC-005: Compensating Controls, Attacker Profiles, CTEM Cycles
 		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc),
-		AttackerProfile:       handler.NewAttackerProfileHandler(deps.DB.DB, log),
-		CTEMCycle:             handler.NewCTEMCycleHandler(deps.DB.DB, postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
+		AttackerProfile:       handler.NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(deps.DB), log),
+		CTEMCycle:             handler.NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(deps.DB), postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
 		VerificationChecklist: newVerificationChecklistHandler(deps.DB.DB, log, svc),
 		PriorityRule:          newPriorityRuleHandlerWithWiring(deps.DB.DB, log, svc),
 		ThreatModel:           newThreatModelHandler(svc, log),

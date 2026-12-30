@@ -152,6 +152,7 @@ export function ConnectPanel({
       <ClientSetup
         signInAgain={signInAgain}
         installation={installation}
+        toReconnect={status?.to_reconnect}
         access={{ orgName, canReadClients, canRegister, onRegister: () => setRegisterOpen(true) }}
         mcpOff={mcpOff}
         codeAllowed={status?.device_flow_allowed !== false}

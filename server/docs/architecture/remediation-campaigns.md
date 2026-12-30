@@ -66,17 +66,21 @@ A campaign that completes (by hand or by the reconcile) with a linked Jira epic 
 
 ## Summary (derived, never stored)
 
-Every read derives the summary from the campaign's tasks (archived tasks left out) and their active members, over
-the reader's data scope (`CampaignRepository.Summaries`, one query per page):
+Every read derives the summary from the campaign's tasks and their active members, for the reader
+(`CampaignRepository.Summaries`, one query per page). A task counts as visible by the same condition the task
+list uses (`taskVisibleCond`: a member in the reader's data scope, or a finding of a task they own, that passes
+the pentest member rule; a canceled task through the findings it held), so `tasks + archived_tasks` is always
+the total of the campaign's task list for that reader:
 
 | Field | Meaning |
 |---|---|
-| `tasks` | tasks the reader can see (a finding in their scope; for a reader who is not restricted also a task with no member, such as a canceled one) |
+| `tasks` | visible tasks that are not archived |
 | `live_tasks` | open, in progress, verifying or on hold |
 | `done_tasks` | state `done` (every finding closed, one verified fixed) |
 | `overdue_tasks` | live and past their deadline (an open finding past its SLA, or a manual or campaign deadline passed) |
-| `hidden_tasks` | tasks with no finding in the reader's scope: a count only |
-| `findings`, `closed_findings`, `verified_findings` | primary members of the visible tasks, in the reader's scope |
+| `hidden_tasks` | tasks of the campaign the reader may not see: a count only |
+| `archived_tasks` | visible archived tasks, left out of every other figure; the campaign page names them beside the task count |
+| `findings`, `closed_findings`, `verified_findings` | primary members of the visible tasks that are not archived, those the reader may see |
 | `progress` | `closed_findings / findings` in percent |
 
 The campaign's owner sees the whole campaign's counts (assignment grants view of the program), not the tasks

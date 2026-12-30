@@ -20,6 +20,9 @@ import {
   TRIED_VERSIONS,
   type ApplicationId,
 } from '../lib/client-setup'
+import en from '@/lib/i18n/dictionaries/en/mcp.json'
+import vi_ from '@/lib/i18n/dictionaries/vi/mcp.json'
+import { buildSnippets } from '../lib/client-snippets'
 import { forwardedSignIn } from '../lib/other-machine'
 
 Element.prototype.scrollIntoView ??= () => {}
@@ -50,9 +53,10 @@ const section = (title: string) => {
   return found
 }
 
-function show() {
-  render(
+function show(toReconnect?: string[]) {
+  return render(
     <ClientSetup
+      toReconnect={toReconnect}
       installation={describeInstallation(undefined, 'https://ctem.example')}
       access={{
         orgName: 'Example',
@@ -106,27 +110,26 @@ describe('the steps are those of the README of the skills', () => {
   })
 })
 
-describe('Claude Code asks for reading and everyday work', () => {
+describe('Claude Code asks for whatever its person may do', () => {
   const oauthOf = (commands: string) => {
     const [, settings] = commands.match(/add-json .*?openctem '([^']+)'/) ?? []
     return JSON.parse(settings ?? '{}')
   }
 
-  it('names the two scopes, because it asks only for what is named or advertised', () => {
+  it('names the scopes, because it asks only for what is named or advertised', () => {
     const { connect } = buildSetup(URL_HERE)['claude-code']
     expect(oauthOf(connect!)).toEqual({
       type: 'http',
       url: URL_HERE,
-      oauth: { scopes: 'mcp:read mcp:work' },
+      oauth: { scopes: 'mcp:read mcp:write' },
     })
-    expect(connect).not.toContain('mcp:write')
   })
 
   it('does so too through an SSH connection, with the fixed port', () => {
     expect(oauthOf(forwardedSignIn(URL_HERE))).toEqual({
       type: 'http',
       url: URL_HERE,
-      oauth: { callbackPort: 33418, scopes: 'mcp:read mcp:work' },
+      oauth: { callbackPort: 33418, scopes: 'mcp:read mcp:write' },
     })
   })
 
@@ -165,6 +168,69 @@ describe('OpenCode signs in with an id that an administrator registered', () => 
 
   it('gives the same address in the README', () => {
     expect(section('OpenCode')).toContain(OPENCODE_RETURN_ADDRESS)
+  })
+})
+
+describe('the others ask for the same where their settings can name it', () => {
+  it('Gemini CLI names it in its settings file; its command cannot', () => {
+    const { config, connect } = buildSetup(URL_HERE).gemini
+    expect(connect).toBeUndefined()
+    expect(JSON.parse(config!)).toEqual({
+      mcpServers: {
+        openctem: {
+          httpUrl: URL_HERE,
+          oauth: { enabled: true, scopes: ['mcp:read', 'mcp:write'] },
+        },
+      },
+    })
+    expect(
+      JSON.parse(buildSnippets(URL_HERE, 'octc_1').geminiJson).mcpServers.openctem.oauth
+    ).toEqual(
+      expect.objectContaining({
+        clientId: 'octc_1',
+        scopes: ['mcp:read', 'mcp:write'],
+      })
+    )
+  })
+
+  it.each([
+    ['en', en],
+    ['vi', vi_],
+  ])('Codex signs in again with it (%s)', (_, words) => {
+    expect(words['mcp.setup.codex.connect']).toContain(
+      'codex mcp login openctem --scopes mcp:read,mcp:write'
+    )
+  })
+
+  it('Copilot CLI cannot name it, and its steps say so', async () => {
+    show()
+    await pick('Copilot CLI')
+    expect(screen.getByText(/It asks for reading only/)).toBeInTheDocument()
+  })
+})
+
+describe('an application that was connected before', () => {
+  const TITLE = 'You connected Claude Code before'
+
+  it('is removed first, then connected again', () => {
+    show(['Claude Code'])
+    expect(screen.getByText(TITLE)).toBeVisible()
+    const [remove, connect] = ['claude mcp remove', 'claude mcp add-json'].map(
+      (c) =>
+        screen.getAllByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(c))[0]
+    )
+    expect(remove).toHaveTextContent('claude mcp logout openctem')
+    expect(remove.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing to a person without one, nor for another application', async () => {
+    const { unmount } = show()
+    expect(screen.queryByText(TITLE)).toBeNull()
+    unmount()
+    show(['Desk Assistant'])
+    expect(screen.queryByText(/before$/)).toBeNull()
+    await pick('Codex')
+    expect(screen.queryByText(/^You connected/)).toBeNull()
   })
 })
 

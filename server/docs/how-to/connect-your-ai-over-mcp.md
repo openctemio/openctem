@@ -53,7 +53,7 @@ other machine. The permission page says so too: open "Is the application on anot
    **Paste the address.** It needs a terminal you can type into, such as one opened with `ssh -t` or `docker exec -it`:
 
    ```sh
-   claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
+   claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:write"}}'
    claude mcp login openctem --no-browser
    ```
 
@@ -71,30 +71,38 @@ other machine. The permission page says so too: open "Is the application on anot
 
    **With a code.** The bridge `mcp-remote` prints a code that you type in the browser.
 
-Codex: `codex mcp login openctem --no-browser --scopes mcp:read,mcp:work`, the same way. It does not show what you paste, and your
+Codex: `codex mcp login openctem --no-browser --scopes mcp:read,mcp:write`, the same way. It does not show what you paste, and your
 OpenCTEM server must be able to read `chatgpt.com`. OpenCode cannot take a pasted address: connect with
 `ssh -L 19876:127.0.0.1:19876 you@that-machine`, then run `opencode mcp auth openctem` in that session.
 
 The address of your installation is `http://localhost`? Then it exists only on its own machine. Show it to the other one with
 `ssh -R 8080:127.0.0.1:8080 you@that-machine`, with your port, and keep that session open.
 
-### Reading only, or also commenting and reporting
+### How much it may do
 
-The command for Claude Code asks for two things: to read, and to comment, report fixes and file requests (a false positive or
-an accepted risk, which another person decides). The sign-in page shows both, and you allow it or not. For
-reading only, name `mcp:read` alone. Where your organization allows reading only, the connection reads.
+The command for Claude Code asks for `mcp:read mcp:write`: whatever you may do yourself. On the sign-in page you choose how much of
+it the application gets: whatever you may do, work on findings (confirm, start, assign, fix tasks, re-checks), reading,
+commenting and proposing, or reading only. An application that nobody vouches for starts at reading only. The page never offers more
+than your role and your organization allow.
+
+Deleting, scanning, sending data out and changing many at once still wait for you. Administration, decisions on other people's
+requests and secrets stay on the pages.
 
 An application whose settings name nothing asks for reading only, and shows no tool that changes something. This is also true
-for Claude Code when it was added with an earlier command of this page. To change that, remove the connection and add it again:
+for Claude Code when it was added with an earlier command of this page. A connection never gets more by itself. To change that,
+remove the connection and add it again:
 
 ```sh
 claude mcp logout openctem
 claude mcp remove --scope user openctem
-claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:work"}}'
+claude mcp add-json --scope user openctem '{"type":"http","url":"https://openctem.example.com/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:write"}}'
 claude mcp login openctem
 ```
 
-The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:work`.
+The first command also ends the old connection in OpenCTEM. Without it, the old one stays in the list of your connected
+applications until you disconnect it or it expires.
+
+The commands are for bash, zsh and PowerShell 7.3 or later. Codex: `codex mcp login openctem --scopes mcp:read,mcp:write`.
 
 ### Does it need a public address?
 
@@ -185,6 +193,6 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
 | It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
-| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [Reading only, or also commenting and reporting](#reading-only-or-also-commenting-and-reporting) |
+| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [How much it may do](#how-much-it-may-do) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

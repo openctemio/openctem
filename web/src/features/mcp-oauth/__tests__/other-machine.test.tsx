@@ -245,7 +245,7 @@ it('Codex: its own variable, and what the server must read', async () => {
   expect(screen.getByText(/must be able to read chatgpt.com/)).toBeVisible()
   await press('Next')
   expect(code()).toContain(`codex mcp add openctem --url ${ADDRESS}/api/v1/mcp`)
-  expect(code()).toContain('codex mcp login openctem --no-browser --scopes mcp:read,mcp:work')
+  expect(code()).toContain('codex mcp login openctem --no-browser --scopes mcp:read,mcp:write')
   expect(screen.getByText(/Codex does not show what you paste/)).toBeVisible()
   expect(screen.queryByRole('radio', { name: 'Through SSH' })).toBeNull()
 })

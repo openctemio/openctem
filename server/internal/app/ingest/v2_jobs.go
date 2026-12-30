@@ -189,6 +189,24 @@ func (p *V2JobProcessor) failOnLastAttempt(ctx context.Context, job *ingestjob.J
 	if job.Attempts() < job.MaxAttempts() {
 		return
 	}
+	p.failReport(ctx, rep)
+}
+
+// failDead fails the report of a job that ended dead, when the job could not
+// do so itself: it crashed, or its worker was gone on the last attempt.
+func (p *V2JobProcessor) failDead(ctx context.Context, job *ingestjob.Job) {
+	rep, err := p.reports.GetByID(ctx, job.V2().ReportRef)
+	if err != nil {
+		p.logger.Error("v2: failed to read the report of a dead job", "job_id", job.ID().String(), "error", err)
+		return
+	}
+	if rep.State.IsFinal() {
+		return
+	}
+	p.failReport(ctx, rep)
+}
+
+func (p *V2JobProcessor) failReport(ctx context.Context, rep *ingestreport.Report) {
 	if err := p.reports.MarkFailed(ctx, rep.ID); err != nil {
 		p.logger.Error("v2: failed to mark report failed", "report_ref", rep.ID.String(), "error", err)
 		return

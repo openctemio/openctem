@@ -3,7 +3,7 @@
  * applications whose steps we ran from end to end stand here.
  */
 
-import { buildSetup, claudeCodeSettings, type ApplicationId } from './client-setup'
+import { ASKED_SCOPES, buildSetup, claudeCodeSettings, type ApplicationId } from './client-setup'
 import { CALLBACK_PORT } from './client-snippets'
 import { CERTIFICATE_FILE } from './installation'
 
@@ -51,7 +51,7 @@ export function signInCommands(id: TriedElsewhere, endpoint: string): string {
   }
   const { connect } = buildSetup(endpoint)[id]
   return id === 'codex'
-    ? `${connect}\ncodex mcp login openctem --no-browser --scopes mcp:read,mcp:work`
+    ? `${connect}\ncodex mcp login openctem --no-browser --scopes ${ASKED_SCOPES.join(',')}`
     : connect!
 }
 

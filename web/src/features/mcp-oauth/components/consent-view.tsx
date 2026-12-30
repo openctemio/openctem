@@ -38,6 +38,7 @@ import { KeyValueList } from '@/features/shared/components/text-layout'
 
 import { allowPublisher, requestPublisherAccess } from '../api/access-requests'
 import {
+  type AccessLevel,
   approveConsent,
   ConsentError,
   type ConsentRequest,
@@ -50,6 +51,7 @@ import { returnsToThisComputer } from '../lib/other-machine'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { AccessChoice, requestAtLevel } from './access-choice'
 import { ConsentScopes } from './consent-scopes'
 import { Folded, PasteBack } from './setup-parts'
 
@@ -84,6 +86,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [fullData, setFullData] = useState(false)
   const [findingDetails, setDetails] = useState(false)
   const [wideRead, setWideRead] = useState(false)
+  const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
 
@@ -113,6 +116,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         if (cancelled) return
         setRequest(r)
         setWideRead(r.wide_read === true)
+        setLevel(r.access_level ?? '')
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof ConsentError && e.message ? e.message : unavailable)
@@ -139,6 +143,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 fullData,
                 findingDetails,
                 ...(asksWideRead ? { wideRead } : {}),
+                ...(level ? { accessLevel: level } : {}),
               })
             : await denyConsent(requestId)
         if (to === '') {
@@ -156,7 +161,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, findingDetails, asksWideRead, wideRead, t]
+    [requestId, validId, fullData, findingDetails, asksWideRead, wideRead, level, t]
   )
 
   const ask = async () => {
@@ -188,7 +193,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     }
   }
 
-  const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
+  const chosen = useMemo(() => request && requestAtLevel(request, level), [request, level])
+  const grantable = useMemo(() => chosen?.scopes.filter((s) => s.granted) ?? [], [chosen])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
   const changesAtOnce = useMemo(() => runsChangesAtOnce(grantable.map((s) => s.scope)), [grantable])
 
@@ -333,8 +339,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <h2 id="consent-scopes" className="text-sm font-medium">
             {t('mcp.consent.scopesHeading', 'It will be able to, as you:')}
           </h2>
+          {level && request.access_levels && (
+            <AccessChoice
+              levels={request.access_levels}
+              value={level}
+              onChange={setLevel}
+              verified={verified}
+              hasWork={request.work?.agreed === true}
+              labelledBy="consent-scopes"
+            />
+          )}
           <ConsentScopes
-            request={request}
+            request={chosen ?? request}
             wideRead={wideRead}
             onWideRead={setWideRead}
             disabled={deciding !== null}

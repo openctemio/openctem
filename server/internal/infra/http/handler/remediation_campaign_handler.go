@@ -85,12 +85,18 @@ type CampaignTasksRequest struct {
 }
 
 // CampaignSummaryResponse is what a campaign holds, as the caller may see it.
+// A task counts when the campaign's task list would show it to the caller:
+// tasks + archived_tasks is that list's total.
 type CampaignSummaryResponse struct {
-	Tasks            int     `json:"tasks"`
-	LiveTasks        int     `json:"live_tasks"`
-	DoneTasks        int     `json:"done_tasks"`
-	OverdueTasks     int     `json:"overdue_tasks"`
-	HiddenTasks      int     `json:"hidden_tasks"`
+	// Tasks: visible tasks that are not archived.
+	Tasks        int `json:"tasks"`
+	LiveTasks    int `json:"live_tasks"`
+	DoneTasks    int `json:"done_tasks"`
+	OverdueTasks int `json:"overdue_tasks"`
+	// HiddenTasks: tasks of the campaign the caller may not see.
+	HiddenTasks int `json:"hidden_tasks"`
+	// ArchivedTasks: visible archived tasks, left out of every other figure.
+	ArchivedTasks    int     `json:"archived_tasks"`
 	Findings         int     `json:"findings"`
 	ClosedFindings   int     `json:"closed_findings"`
 	VerifiedFindings int     `json:"verified_findings"`
@@ -156,7 +162,7 @@ func toRemediationCampaignResp(v exposure.CampaignView) RemediationCampaignRespo
 		Version:      c.Version(),
 		Summary: CampaignSummaryResponse{
 			Tasks: s.Tasks, LiveTasks: s.LiveTasks, DoneTasks: s.DoneTasks, OverdueTasks: s.OverdueTasks,
-			HiddenTasks: s.HiddenTasks, Findings: s.Findings, ClosedFindings: s.ClosedFindings,
+			HiddenTasks: s.HiddenTasks, ArchivedTasks: s.ArchivedTasks, Findings: s.Findings, ClosedFindings: s.ClosedFindings,
 			VerifiedFindings: s.VerifiedFindings, Progress: s.Progress(),
 		},
 	}

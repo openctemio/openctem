@@ -87,9 +87,10 @@ anybody tries.
   "It does not connect?". That list gains: the certificate is not trusted, the application calls from the internet, the
   description could not be read.
 
-- **R22.** The command for Claude Code names what it asks for: `mcp:read` and `mcp:work`. Claude Code otherwise asks for the
-  advertised scopes, which only read, and a tool whose scope is missing is not listed, so nothing would ever ask for more.
-  `mcp:write` is not asked for. The person decides on the consent page, and the organization's policy still limits it.
+- **R22.** The command for Claude Code names what it asks for: `mcp:read` and `mcp:write`, whatever the person may do.
+  Claude Code otherwise asks for the advertised scopes, which only read, and a tool whose scope is missing is not listed, so
+  nothing would ever ask for more. The person chooses how much of it to give on the consent page, and the organization's policy
+  still limits it.
 
 **An application on another machine than the browser**
 
