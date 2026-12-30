@@ -398,6 +398,7 @@ result guard too, since it can quote a name people wrote.
 
 | Code | When |
 |---|---|
+| `unknown_tool` | no tool of that name; a tool result, `say` and `next` name the nearest tool this connection may call |
 | `invalid_argument` | a missing or malformed argument, an unknown status or severity; the message names it |
 | `not_found` | the item does not exist **or** the caller may not read it (one answer, so existence is never confirmed) |
 | `forbidden` | the campaign role does not allow the action |

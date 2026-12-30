@@ -10,4 +10,6 @@
 - A change cut off midway (time out, fault) answers `outcome_unknown`, not
   retryable: read the current state first. A read cut off says nothing was
   changed.
+- A tool name that does not exist is answered as a tool result (`unknown_tool`)
+  that names the nearest tool the person can use, not as a protocol error.
 - Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/mcp-authorization.md

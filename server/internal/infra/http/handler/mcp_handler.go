@@ -533,7 +533,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		if name, ok := h.auditUnknownName(ctx, tenantID, "tool", p.Name); ok {
 			h.auditToolCall(r, tenantID, &mcpTool{Name: mcpUnknownName}, nil, auditdom.ResultDenied, true, 0, auditRequestedName, name)
 		}
-		h.writeError(w, req.ID, rpcInvalidParams, "unknown tool")
+		h.writeResult(w, req.ID, toolErrorResult(h.unknownTool(ctx, tenantID, p.Name)))
 		return
 	}
 

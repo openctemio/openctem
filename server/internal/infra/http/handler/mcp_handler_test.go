@@ -319,8 +319,12 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"drop_tables","arguments":{}}}`
 	_, resp := doRPC(t, h, "tenant-a", body)
-	if resp.Error == nil {
-		t.Fatal("expected an error for an unknown tool")
+	var res struct {
+		IsError bool `json:"isError"`
+	}
+	_ = json.Unmarshal(resp.Result, &res)
+	if resp.Error != nil || !res.IsError {
+		t.Fatalf("expected an error result for an unknown tool: %+v %s", resp.Error, resp.Result)
 	}
 }
 
