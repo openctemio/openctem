@@ -369,7 +369,12 @@ A row shows the application, where it is published (or that the
 organization registered it, or that it is unverified), the access, when it
 was connected, when and from where it was last used, and when it ends.
 Disconnecting revokes the grant and deletes its tokens at once (audited
-`mcp_grant.revoked` with reason `user` or `admin`). Someone else's
+`mcp_grant.revoked` with reason `user` or `admin`). An application that
+connects again with the same DPoP key ends its earlier connection of the same
+person in the same organization (reason `replaced`). Nothing else ends one: the
+same address, name or age does not prove that it is the same machine. Without a
+key the earlier connection stays until the application revokes it (Claude Code:
+`claude mcp logout openctem`), its person disconnects it or it expires. Someone else's
 connection, or another organization's, answers 404. A blocked client cannot
 be authorized and its tokens stop working everywhere until it is unblocked.
 API keys are refused on all of `/api/v1/mcp-access`.
