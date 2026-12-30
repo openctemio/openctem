@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { FormDialog, FormField, FormSection, FormStack } from '@/features/shared/components/forms'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
+import { hasHiddenCondition } from '@/features/assets/lib/asset-selection'
 import { useCloneScanConfig, invalidateScanConfigsCache } from '@/lib/api/scan-hooks'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { notifyScannerConfigWarnings } from '../lib/scanner-config-warnings'
@@ -120,6 +121,8 @@ export function CloneScanDialog({ scan, open, onOpenChange, onSuccess }: CloneSc
       : []),
   ]
   const named = newName.trim().length > 0
+  // The server refuses a copy of what this reader is not shown.
+  const hidden = (scan.targets_hidden ?? 0) > 0 || hasHiddenCondition(scan.asset_selection)
 
   return (
     <FormDialog
@@ -130,8 +133,8 @@ export function CloneScanDialog({ scan, open, onOpenChange, onSuccess }: CloneSc
       description={t('scans.clone.description', undefined, { name: scan.name })}
       onSubmit={() => void handleClone()}
       submitting={isMutating}
-      canSubmit={named}
-      reason={t('scans.clone.nameRequired')}
+      canSubmit={named && !hidden}
+      reason={t(hidden ? 'scans.clone.namesHidden' : 'scans.clone.nameRequired')}
       submitLabel={
         isMutating ? (
           t('scans.clone.cloning')
