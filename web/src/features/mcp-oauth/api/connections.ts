@@ -183,6 +183,8 @@ export type McpStatus = Pick<
   sign_in?: 'on' | 'no_https_address'
   /** SHA-256 (hex) of the installation's own certificate authorities. */
   private_ca?: string[] | null
+  /** Names of the person's own applications that work on findings only once connected again. */
+  to_reconnect?: string[]
 }
 
 export function useMcpStatus(enabled: boolean) {
