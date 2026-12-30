@@ -404,7 +404,8 @@ can read at least one finding of the task (`notificationScopeCond`). The tracker
   on an open task whose findings are all visible). The dialog takes the status, the reason code of that status,
   the note (at least the preview's `min_note_length`) and, for an accepted risk, the end (within a year), and
   previews the group as the choices change: the tier and why, who may approve, and every finding with its tier,
-  its end ("shortened to its limit" when its cap is earlier) or why it is left out. While an exception is
+  its end ("shortened to its limit" when its cap is earlier) or why it is left out. When it covers no finding, no approval is named.
+  While an exception is
   pending, the task page shows it (tier, approvals so far, member count, deadline) with a link to the inbox
   instead of the action. The approvals inbox (`/findings/approvals`) has a **Group exceptions** view: one row
   per exception (task, status, tier and approvals, member count, deadline) and a side panel with the members,
