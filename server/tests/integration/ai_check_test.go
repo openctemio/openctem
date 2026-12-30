@@ -5,6 +5,7 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"sync"
 	"testing"
 
@@ -22,8 +23,8 @@ type checkRig struct {
 	who    shared.ID
 }
 
-func newCheckRig(t *testing.T) *checkRig {
-	g := newQueueRig(t)
+func newCheckRig(t *testing.T, on ...*sql.DB) *checkRig {
+	g := newQueueRig(t, on...)
 	return &checkRig{queueRig: g, checks: postgres.NewAIChecks(&postgres.DB{DB: g.db}), who: g.person()}
 }
 

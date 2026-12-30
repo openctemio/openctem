@@ -2384,6 +2384,7 @@
   "admin.quota.sourceConsole": "Set in this console. The server default is {mb} MiB.",
   "admin.quota.sourceEnv": "From the server default until you save a value here.",
   "admin.quota.title": "Default storage quota",
+  "admin.reason.organizationSees": "The organization will see this reason.",
   "admin.reasonAndCode.reason": "Reason",
   "admin.reasonAndCode.reasonHint": "Required: say why you make this change. It is kept in the audit log.",
   "admin.region.confirmButton": "Set region",

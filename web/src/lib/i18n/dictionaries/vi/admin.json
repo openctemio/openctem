@@ -2384,6 +2384,7 @@
   "admin.quota.sourceConsole": "Đặt trong bảng điều khiển này. Mặc định của máy chủ là {mb} MiB.",
   "admin.quota.sourceEnv": "Lấy từ mặc định của máy chủ cho đến khi bạn lưu giá trị tại đây.",
   "admin.quota.title": "Hạn mức lưu trữ mặc định",
+  "admin.reason.organizationSees": "Tổ chức sẽ đọc được lý do này.",
   "admin.reasonAndCode.reason": "Lý do",
   "admin.reasonAndCode.reasonHint": "Bắt buộc: nêu lý do bạn thực hiện thay đổi này. Lý do được lưu trong nhật ký kiểm toán.",
   "admin.region.confirmButton": "Đặt vùng",

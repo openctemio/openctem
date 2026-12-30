@@ -42,12 +42,12 @@ func TestTenantAIUseCases_DB(t *testing.T) {
 	since := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 	auto := aidom.DefaultUseCaseSetting()
 	auto.Mode, auto.MinConfidence, auto.AutoApplySince = aidom.UseCaseAutoApply, 0.9, &since
-	if err := repo.SaveUseCase(ctx, a, aidom.UseCaseTriage, auto); err != nil {
+	if ok, err := repo.SaveUseCase(ctx, a, aidom.UseCaseTriage, aidom.DefaultUseCaseSetting(), auto); err != nil || !ok {
 		t.Fatal(err)
 	}
 	off := aidom.DefaultUseCaseSetting()
 	off.Mode, off.Ceiling = aidom.UseCaseOff, aidom.DataClassPublic
-	if err := repo.SaveUseCase(ctx, a, aidom.UseCaseSummary, off); err != nil {
+	if ok, err := repo.SaveUseCase(ctx, a, aidom.UseCaseSummary, aidom.DefaultUseCaseSetting(), off); err != nil || !ok {
 		t.Fatal(err)
 	}
 	pol, err = repo.GetUseCases(ctx, a)

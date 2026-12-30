@@ -506,8 +506,12 @@ func TestAIWorker_RestrictedNeedsAChoice_DB(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			set := aidom.DefaultUseCaseSetting()
 			set.Ceiling, set.RestrictedFor = aidom.DataClassRestricted, tc.chosen
-			if err := h.useCases.SaveUseCase(context.Background(), shared.MustIDFromString(h.org), aidom.UseCaseTriage, set); err != nil {
+			pol, err := h.useCases.GetUseCases(context.Background(), shared.MustIDFromString(h.org))
+			if err != nil {
 				t.Fatal(err)
+			}
+			if ok, err := h.useCases.SaveUseCase(context.Background(), shared.MustIDFromString(h.org), aidom.UseCaseTriage, pol.For(aidom.UseCaseTriage), set); err != nil || !ok {
+				t.Fatal(ok, err)
 			}
 			f := h.findingFor(a, "high")
 			h.exec(`UPDATE findings SET snippet = 'rows = db.query(sql_text)' WHERE id = $1`, f)

@@ -59,7 +59,14 @@ export interface TestRuleFindingSummary {
 export interface TestRuleResult {
   rule_id: string
   rule_name: string
+  /** Matches among the examined findings. */
   matching_findings: number
+  /** Findings looked at, the newest first. */
+  examined: number
+  /** Findings the person may see. */
+  total: number
+  /** False when the test stopped at its limit: more may match. */
+  complete: boolean
   target_group_id: string
   sample_findings?: TestRuleFindingSummary[]
 }

@@ -8,6 +8,7 @@
 
 import useSWR from 'swr'
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { useCurrentTenantId } from '@/context/tenant-provider'
 
 const BASE = '/api/v1/findings/sources/retirements'
@@ -122,13 +123,14 @@ export function isRetirementRunning(r?: Pick<SourceRetirement, 'state'>): boolea
 }
 
 /**
- * Poll only while a retirement runs (no event announces each batch); 0 once it
- * is done. Declared at module scope so SWR keeps one timer across renders.
+ * Often while a retirement runs (no event announces each batch), else now and
+ * then: somebody may start one while the list is open.
  */
-function listRefreshInterval(data?: { items: SourceRetirement[] }): number {
-  return data?.items.some(isRetirementRunning) ? 2000 : 0
+function listRefreshInterval(data: { items: SourceRetirement[] }): number {
+  return data.items.some(isRetirementRunning) ? 2000 : 60_000
 }
-function oneRefreshInterval(data?: SourceRetirement): number {
+/** 0 once it is done. */
+function oneRefreshInterval(data: SourceRetirement): number {
   return isRetirementRunning(data) ? 1500 : 0
 }
 
@@ -136,13 +138,11 @@ function oneRefreshInterval(data?: SourceRetirement): number {
 export function useSourceRetirements(enabled: boolean, includeRestored = false) {
   const tenantId = useCurrentTenantId()
   const key = tenantId && enabled ? `${BASE}?include_restored=${includeRestored}` : null
-  return useSWR<{ items: SourceRetirement[] }>(
+  return useFollow<{ items: SourceRetirement[] }>(
     key,
     (url: string) => get<{ items: SourceRetirement[] }>(url),
-    {
-      ...swrConfig,
-      refreshInterval: listRefreshInterval,
-    }
+    listRefreshInterval,
+    swrConfig
   )
 }
 
@@ -150,10 +150,12 @@ export function useSourceRetirements(enabled: boolean, includeRestored = false) 
 export function useSourceRetirement(id: string | undefined) {
   const tenantId = useCurrentTenantId()
   const key = tenantId && id ? `${BASE}/${encodeURIComponent(id)}` : null
-  return useSWR<SourceRetirement>(key, (url: string) => get<SourceRetirement>(url), {
-    ...swrConfig,
-    refreshInterval: oneRefreshInterval,
-  })
+  return useFollow<SourceRetirement>(
+    key,
+    (url: string) => get<SourceRetirement>(url),
+    oneRefreshInterval,
+    swrConfig
+  )
 }
 
 /** The source of a finding sighting, when it can be retired from the finding page. */
