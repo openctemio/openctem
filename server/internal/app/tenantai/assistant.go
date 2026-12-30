@@ -19,8 +19,10 @@ import (
 	"fmt"
 	"strings"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -66,7 +68,7 @@ func (s *Service) Assistant(ctx context.Context, tenantID string) (assistant.Set
 }
 
 // SaveAssistant changes the assistant settings.
-func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext) (AssistantView, error) {
+func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext, may ailimit.Authority) (AssistantView, error) {
 	store, ok := s.assistantStore()
 	if !ok {
 		return AssistantView{}, ErrAssistantUnavailable
@@ -78,7 +80,7 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	if err := in.Validate(); err != nil {
 		return AssistantView{}, err
 	}
-	before, err := store.GetAssistant(ctx, tid)
+	stored, err := store.GetAssistant(ctx, tid)
 	if err != nil {
 		return AssistantView{}, err
 	}
@@ -86,13 +88,21 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	if err != nil {
 		return AssistantView{}, err
 	}
-	before = before.At(conn)
+	// What is in force decides what the person may do and what loosens; what is
+	// stored is what the change replaces.
+	before := stored.At(conn)
 	next := before
 	next.Enabled, next.Ceiling, next.KeepPrompts = in.Enabled, in.Ceiling, in.KeepPrompts
 	next.RetentionDays, next.HourlyLimit, next.DailyLimit = in.RetentionDays, in.HourlyLimit, in.DailyLimit
 	next.RestrictedEnded = false
-	if next.RestrictedFor, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
+	var refused error
+	next.RestrictedFor, refused = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling)
+	actx.TenantID = tenantID
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingAssistant, before, next); err != nil {
 		return AssistantView{}, err
+	}
+	if refused != nil {
+		return AssistantView{}, refused
 	}
 	loosened := assistant.Loosened(before, next)
 	if len(loosened) > 0 {
@@ -105,11 +115,15 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	}
 	now := s.stamp()
 	next.UpdatedAt, next.UpdatedBy = &now, actx.ActorID
-	if err := store.SaveAssistant(ctx, tid, next); err != nil {
+	// Written only over the setting this change was compared with.
+	saved, err := store.SaveAssistant(ctx, tid, stored, next)
+	if err != nil {
 		return AssistantView{}, err
 	}
+	if !saved {
+		return AssistantView{}, ErrSettingChanged
+	}
 
-	actx.TenantID = tenantID
 	severity := audit.SeverityMedium
 	if len(loosened) > 0 {
 		severity = audit.SeverityCritical

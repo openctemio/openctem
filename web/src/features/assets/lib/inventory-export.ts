@@ -9,7 +9,7 @@ import { exportToCsv, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { ASSET_CRITICALITY_LEVELS } from '@/lib/criticality'
 import { propertyLabel } from '@/features/asset-types/lib/property-schema'
 import type { TypeView } from '@/features/asset-types/lib/type-view'
-import { fetchAllAssets, type AssetSearchFilters } from '../hooks/use-assets'
+import { fetchAllAssets, type AssetSearchFilters, type TextOrder } from '../hooks/use-assets'
 import type { Asset } from '../types'
 import { attributeText } from './attribute-value'
 import { exportFileName, exportLimitedText } from '@/features/shared/lib/export-result'
@@ -70,13 +70,28 @@ export const SORT_VALUE: Record<string, (a: Asset) => string | number | undefine
 /** Unset stands last here in both directions; elsewhere first when descending. */
 const UNSET_LAST = new Set(['last_synced'])
 
-// The database orders text by the rules of a language (upper and lower case and
-// accented letters together), not by character code. Its exact rules depend on
-// how it was set up, so a name may still stand a little differently here.
-const text = new Intl.Collator('en')
+/**
+ * How the database orders text depends on how it was set up; the API says it.
+ * By language, its exact rules may still differ a little from the browser's.
+ */
+const LANGUAGE = new Intl.Collator('en')
+
+/** The order of the UTF-8 bytes: by whole characters, not by UTF-16 units. */
+function compareBytes(a: string, b: string): number {
+  const [x, y] = [Array.from(a), Array.from(b)]
+  for (let i = 0; i < x.length && i < y.length; i++) {
+    if (x[i] !== y[i]) return x[i].codePointAt(0)! - y[i].codePointAt(0)!
+  }
+  return x.length - y.length
+}
 
 /** The rows in the order of the list ("-risk_score,name"); equal ones by id, as there. */
-export function sortLikeList(rows: Asset[], sort: string | undefined): Asset[] {
+export function sortLikeList(
+  rows: Asset[],
+  sort: string | undefined,
+  textOrder: TextOrder | undefined
+): Asset[] {
+  const compareText = textOrder === 'language' ? LANGUAGE.compare : compareBytes
   const keys = [...(sort ? sort.split(',') : []), 'id'].flatMap((k) => {
     const field = k.replace(/^-/, '')
     if (!Object.hasOwn(SORT_VALUE, field)) return []
@@ -92,9 +107,7 @@ export function sortLikeList(rows: Asset[], sort: string | undefined): Asset[] {
         if (unsetLast && order) return order
       } else {
         order =
-          typeof x === 'string' && typeof y === 'string'
-            ? text.compare(x, y)
-            : Number(x) - Number(y)
+          typeof x === 'string' && typeof y === 'string' ? compareText(x, y) : Number(x) - Number(y)
       }
       if (order) return desc ? -order : order
     }
@@ -109,11 +122,11 @@ export async function exportInventory(
   t: Parameters<typeof exportLimitedText>[0]
 ): Promise<void> {
   const { page: _page, pageSize: _pageSize, sort, ...rest } = filters
-  const { assets, limited } = await fetchAllAssets(rest)
+  const { assets, limited, textOrder } = await fetchAllAssets(rest)
   if (limited) toast.warning(exportLimitedText(t, assets.length))
   const name = view ? view.plural.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'assets'
   exportToCsv(
-    sortLikeList(assets, sort),
+    sortLikeList(assets, sort, textOrder),
     inventoryExportFields(view),
     exportFileName(name, assets.length, limited),
     t

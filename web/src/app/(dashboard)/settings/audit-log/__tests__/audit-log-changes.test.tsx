@@ -104,3 +104,19 @@ describe('audit log: what an event changed', () => {
     }
   })
 })
+
+describe('audit log: a change by the platform', () => {
+  it('says platform administrator', () => {
+    window.history.replaceState(null, '', '/settings/audit-log')
+    mockUseAuditLogs.mockReturnValue({
+      logs: [{ ...LOG, action: 'platform.setting_changed', actor_email: 'platform-admin' }],
+      total: 1,
+      isLoading: false,
+      isError: false,
+      mutate: vi.fn(),
+    })
+    render(<AuditLogPage />)
+    expect(screen.getAllByText('Platform administrator').length).toBeGreaterThan(0)
+    expect(screen.queryByText('platform-admin')).not.toBeInTheDocument()
+  })
+})

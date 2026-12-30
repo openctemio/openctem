@@ -1,7 +1,7 @@
 'use client'
 
 import { ActivePill } from '@/features/shared/components/active-pill'
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -36,9 +36,8 @@ import {
   useDeleteAssignmentRule,
   useGroups,
   formatDate,
-  type TestRuleResult,
 } from '@/features/access-control'
-import { fetcherWithOptions } from '@/lib/api/client'
+import { useRuleTest } from '@/features/access-control/lib/use-rule-test'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
   DetailCallout,
@@ -89,7 +88,7 @@ export function AssignmentRuleDetailSheet({
   }, [groups])
 
   const [isEditing, setIsEditing] = useState(false)
-  const [isTesting, setIsTesting] = useState(false)
+  const { testRule, isTesting } = useRuleTest()
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [editForm, setEditForm] = useState({
     name: '',
@@ -183,35 +182,6 @@ export function AssignmentRuleDetailSheet({
       toast.error(getErrorMessage(error, t('org.ruleDetail.deleteFailed', 'Could not delete rule')))
     }
   }
-
-  // Test rule via direct API call (avoids SWR mutation race condition)
-  const handleTest = useCallback(async () => {
-    if (!ruleId) return
-    setIsTesting(true)
-    try {
-      const result = await fetcherWithOptions<TestRuleResult>(
-        `/api/v1/assignment-rules/${ruleId}/test`,
-        { method: 'POST' }
-      )
-      if (result) {
-        toast.success(
-          t(
-            'org.assignmentRules.testMatched',
-            'Rule matched {count, plural, one {# finding} other {# findings}}',
-            {
-              count: result.matching_findings,
-            }
-          )
-        )
-      }
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('org.assignmentRules.testFailed', 'Could not test rule'))
-      )
-    } finally {
-      setIsTesting(false)
-    }
-  }, [ruleId, t])
 
   const conditionLabels: Record<string, string> = {
     asset_type: t('org.assignmentRules.cond.asset_type', 'Asset type'),
@@ -323,7 +293,12 @@ export function AssignmentRuleDetailSheet({
                         {t('org.assignmentRules.edit', 'Edit')}
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={handleTest} disabled={isTesting}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => ruleId && void testRule(ruleId)}
+                      disabled={isTesting}
+                    >
                       {isTesting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (

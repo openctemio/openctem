@@ -124,6 +124,9 @@ checklist: the `web-change` skill in the repository root `.claude/skills/`.
 
 ### Styling
 
+- Before framing a figure or animating a line, read
+  [docs/ui/visual-style.md](docs/ui/visual-style.md): when to use each pattern and
+  which component gives it. A new pattern is written there first.
 - Sizes (control heights, type roles, spacing, density, radii) are listed once, in
   "Sizes" at the top of [docs/ui-style-contract.md](docs/ui-style-contract.md); a test keeps it equal to the theme.
 - Pages do not restyle kit controls: add a variant to the kit instead. Sizes and

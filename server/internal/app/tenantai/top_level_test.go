@@ -3,12 +3,15 @@ package tenantai
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -28,9 +31,12 @@ func (r *topRepo) GetAssistant(_ context.Context, tid shared.ID) (assistant.Sett
 	return assistant.DefaultSettings(), nil
 }
 
-func (r *topRepo) SaveAssistant(_ context.Context, tid shared.ID, s assistant.Settings) error {
+func (r *topRepo) SaveAssistant(ctx context.Context, tid shared.ID, before, s assistant.Settings) (bool, error) {
+	if now, _ := r.GetAssistant(ctx, tid); !reflect.DeepEqual(now, before) {
+		return false, nil
+	}
 	r.asst[tid] = s
-	return nil
+	return true, nil
 }
 
 type topHarness struct {
@@ -72,9 +78,9 @@ func (h *topHarness) choose() error {
 	set, err := h.svc.Assistant(ctx, h.tid.String())
 	require.NoError(h.t, err)
 	set.Ceiling = aidom.DataClassRestricted
-	_, first := h.svc.SaveAssistant(ctx, h.tid.String(), set, actx)
+	_, first := h.svc.SaveAssistant(ctx, h.tid.String(), set, actx, ailimit.MayLoosen)
 	for _, uc := range aidom.UseCases() {
-		_, err := h.svc.SaveUseCase(ctx, h.tid.String(), string(uc), UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.85}, actx)
+		_, err := h.svc.SaveUseCase(ctx, h.tid.String(), string(uc), UseCaseInput{Mode: "suggest", Ceiling: "restricted", MinConfidence: 0.85}, actx, ailimit.MayLoosen)
 		require.Equal(h.t, first, err, "%s and the assistant follow one rule", uc)
 	}
 	return first
@@ -181,11 +187,13 @@ func TestTopLevel_StoredForThePlatformWithoutAMark(t *testing.T) {
 	for _, uc := range aidom.UseCases() {
 		set := aidom.DefaultUseCaseSetting()
 		set.Ceiling = aidom.DataClassRestricted
-		require.NoError(t, h.repo.SaveUseCase(ctx, h.tid, uc, set))
+		ok, err := h.repo.SaveUseCase(ctx, h.tid, uc, aidom.DefaultUseCaseSetting(), set)
+		require.NoError(t, err)
+		require.True(t, ok)
 	}
 	asst := assistant.DefaultSettings()
 	asst.Ceiling = aidom.DataClassRestricted
-	require.NoError(t, h.repo.SaveAssistant(ctx, h.tid, asst))
+	h.repo.asst[h.tid] = asst
 
 	says := func() {
 		t.Helper()
@@ -221,4 +229,64 @@ func TestTopLevel_TenantIsolation(t *testing.T) {
 	h.repo.rows[other.tid] = h.repo.rows[h.tid]
 	require.Equal(t, aidom.DataClassInternal, other.sent())
 	require.Equal(t, aidom.DataClassRestricted, h.sent())
+}
+
+// Restricted that ended with the connection. What is in force is internal, so
+// saving goes on without a code and for somebody who may only lower limits; the
+// change replaces what is stored, and the ended choice does not come back.
+func TestTopLevel_SavedAfterItEnded(t *testing.T) {
+	ctx := context.Background()
+	for name, may := range map[string]ailimit.Authority{"administrator": ailimit.MayLoosen, "may only lower limits": ailimit.TightenOnly} {
+		t.Run(name, func(t *testing.T) {
+			h := newTopHarness(t)
+			h.own()
+			require.NoError(t, h.choose())
+			h.settings(func(a *tenant.AISettings) { a.ModelOverride = "m2" })
+			h.gate.err = errStepUp
+
+			set, err := h.svc.Assistant(ctx, h.tid.String())
+			require.NoError(t, err)
+			require.True(t, set.RestrictedEnded)
+			higher := set
+			higher.Ceiling = aidom.DataClassRestricted
+			_, err = h.svc.SaveAssistant(ctx, h.tid.String(), higher, actx, may)
+			require.ErrorIs(t, err, map[ailimit.Authority]error{ailimit.MayLoosen: errStepUp, ailimit.TightenOnly: ailimitapp.ErrLoosening}[may])
+
+			set.RetentionDays--
+			saved, err := h.svc.SaveAssistant(ctx, h.tid.String(), set, actx, may)
+			require.NoError(t, err)
+			require.Empty(t, saved.Loosened)
+			require.False(t, saved.RestrictedEnded)
+			for _, uc := range aidom.UseCases() {
+				v, err := h.svc.SaveUseCase(ctx, h.tid.String(), string(uc), UseCaseInput{Mode: "off", Ceiling: "internal", MinConfidence: 0.85}, actx, may)
+				require.NoError(t, err, uc)
+				require.Empty(t, v.Loosened, uc)
+			}
+			h.settings(func(a *tenant.AISettings) { a.ModelOverride = "m1" })
+			require.Equal(t, aidom.DataClassInternal, h.sent(), "back at the first model")
+		})
+	}
+}
+
+// Restricted in force: somebody who may only lower limits can still turn things off
+// and lower them, and the choice stays or is cleared with its class.
+func TestTopLevel_LoweredByWhoMayOnlyLower(t *testing.T) {
+	ctx := context.Background()
+	h := newTopHarness(t)
+	h.own()
+	require.NoError(t, h.choose())
+	h.gate.err = errStepUp
+	set, err := h.svc.Assistant(ctx, h.tid.String())
+	require.NoError(t, err)
+	set.RetentionDays--
+	_, err = h.svc.SaveAssistant(ctx, h.tid.String(), set, actx, ailimit.TightenOnly)
+	require.NoError(t, err)
+	for _, c := range []struct {
+		ceiling aidom.DataClass
+		chosen  bool
+	}{{aidom.DataClassRestricted, true}, {aidom.DataClassInternal, false}} {
+		_, err = h.svc.SaveUseCase(ctx, h.tid.String(), "triage", UseCaseInput{Mode: "off", Ceiling: string(c.ceiling), MinConfidence: 0.85}, actx, ailimit.TightenOnly)
+		require.NoError(t, err)
+		require.Equal(t, c.chosen, h.repo.uc[h.tid].For(aidom.UseCaseTriage).RestrictedFor != nil)
+	}
 }
