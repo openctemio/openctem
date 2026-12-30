@@ -10,6 +10,7 @@
 --
 -- Live impact: at most one row for each organization, only those with
 -- restricted on their own provider.
+-- lock-ok(dml): at most one row per organization, only those with restricted on their own provider
 SET LOCAL lock_timeout = '2s';
 
 UPDATE tenant_ai_settings
