@@ -215,6 +215,7 @@ export const GAP_REASONS = [
   'blocked',
   'proxy_unavailable',
   'slots_full',
+  'checks_unanswered',
 ] as const
 
 /** Step codes whose message is the sensor's or the tool's own text. */

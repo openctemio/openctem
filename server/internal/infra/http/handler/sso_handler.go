@@ -142,8 +142,13 @@ func (h *SSOHandler) Discover(w http.ResponseWriter, r *http.Request) {
 }
 
 // Authorize returns the SSO authorization URL for a tenant's provider.
-// GET /api/v1/auth/sso/{provider}/authorize?org={slug}&redirect_uri={uri}[&reauth=true]
+// GET /api/v1/auth/sso/{provider}/authorize?org={slug}&redirect_uri={uri}[&reauth=true][&confirmed=true]
 // reauth=true asks the provider to authenticate the user again (step-up).
+//
+// When the organization entered the provider's address itself, the answer first
+// is {"leave":{"organization","host"}} and no sign-in has started. The web
+// shows that page and asks again with confirmed=true. This answer is JSON for
+// the web's server, so no link can use the parameter to send a browser away.
 func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	provider := r.PathValue("provider")
 	if provider == "" {
@@ -157,6 +162,8 @@ func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A reference from the e-mail lookup is no short name: it is not shown.
+	given := orgSlug
 	orgSlug = h.ssoService.ResolveOrg(r.Context(), orgSlug)
 
 	redirectURI := r.URL.Query().Get("redirect_uri")
@@ -170,6 +177,11 @@ func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		Provider:    provider,
 		RedirectURI: redirectURI,
 		ForceReauth: isTrueParam(r.URL.Query().Get("reauth")),
+		Leaving: auth.LeavingInput{
+			Confirmed: isTrueParam(r.URL.Query().Get("confirmed")),
+			Left:      r.Header.Get(leftHeader),
+			ShortName: given,
+		},
 	})
 	if err != nil {
 		h.handlePublicError(w, err)
@@ -190,7 +202,13 @@ type SSOCallbackRequest struct {
 	// BrowserBinding is the secret the authorize response gave the browser
 	// that started the flow; without it the state is refused.
 	BrowserBinding string `json:"browser_binding" validate:"required"`
+	// Leaving is the authorize response's leaving, when it had one.
+	Leaving string `json:"leaving,omitempty" validate:"max=1024"`
 }
+
+// leftHeader carries the browser's signed list of addresses that need no page
+// before them (cookie sso_left), from the web's server.
+const leftHeader = "X-Sso-Left"
 
 // Callback handles the SSO OAuth callback.
 // POST /api/v1/auth/sso/{provider}/callback
@@ -227,6 +245,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		RedirectURI: req.RedirectURI,
 
 		BrowserBinding: req.BrowserBinding,
+		Leaving:        req.Leaving,
 	})
 	if err != nil {
 		h.handlePublicError(w, err)
@@ -247,6 +266,9 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 			Theme:    result.User.Preferences().Theme,
 			Language: result.User.Preferences().Language,
 		},
+	}
+	if result.Left != "" {
+		resp["left"] = result.Left
 	}
 
 	w.Header().Set("Content-Type", "application/json")

@@ -380,7 +380,7 @@ approve and stay behind `any_client`.
 | Who | Where | API |
 |---|---|---|
 | Everyone | Settings, You, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
-| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
+| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`ai_connections:manage`; the address of others only for owners and administrators) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
 A row shows the application, where it is published (or that the
@@ -525,7 +525,7 @@ What the approving session had proved is kept with the approval and the connecti
 | When | What happens |
 |---|---|
 | An organization turns on or tightens its two-factor rule | Live connections of the members it covers without a second factor end at once (`revoked_reason = no_second_factor`). Other organizations' connections stay. The answer carries `access_ended` with the numbers, or `failed`. |
-| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. The page says what will end before the number is there. |
+| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. It also counts the people the rule touches (`docs/specs/stricter-two-factor-rule.md`). The question before the save shows both; when they cannot be counted it says so and the rule can still be saved. |
 | API keys | Kept, unless the change carries `revoke_api_keys_without_factor`. |
 | Redeeming a code, refreshing | The rule in force now is applied, the platform's floor and its grace period included. Refused with `invalid_grant`; a refresh also ends the connection. This reaches connections older than the rule's own clean-up, for example after an upgrade. |
 

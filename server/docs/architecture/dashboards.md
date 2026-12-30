@@ -550,7 +550,7 @@ reduced motion) and marks the change. Every figure is a link of at least
 44 px on a phone. Part-to-whole bars are `stacked-bar.tsx`; a test keeps
 the kit to one component per pattern (`shared-patterns.test.ts`).
 
-### Story widgets: levers, weekly brief, KPI strip
+### Story widgets: levers, weekly brief, key figures
 
 Three metrics tell the dashboard's story above the fold. Like every widget
 they are computed by the refresher into the snapshot (never on open), read
@@ -584,10 +584,13 @@ total). Code: `internal/app/dashboard/widgets/levers.go`, `brief.go`,
   and past their SLA (or the KEV open count when there are none); `quiet` when
   nothing applies. No generated text.
 - **`exposure.kpis`** (shape `kpis`, viz `kpi`): P0-P1 open, KEV open, within
-  SLA, median time to fix and discovery coverage in one strip, each computed
+  SLA, median time to fix and discovery coverage in one card, each computed
   by the same code path as its single-figure metric; a figure that cannot be
-  measured is `not_measured` with its reason, never 0. Rendered with the
-  shared `MetricStrip`.
+  measured is `not_measured` with its reason, never 0. A tile may carry
+  `parts`: P0 and P1 (one grouped read of the same facts, so they add up to
+  the tile), the findings past their SLA and the assets without a scan in the
+  coverage window. The card leads with a tile that has a split and shows past
+  SLA as a count.
 
 Permissions on a personal read: the widgets need `findings:read`; without
 `assets:read` the parts read from the coverage ledger are removed on the way

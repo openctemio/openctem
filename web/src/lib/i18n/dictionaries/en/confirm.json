@@ -632,6 +632,8 @@
   "confirm.serviceAccount.deleteKeyDesc": "The integration using this key loses access at once. This cannot be undone.",
   "confirm.serviceAccount.deleteKeyTitle": "Delete the key {name}?",
   "confirm.serviceAccount.deleteTitle": "Delete the service account {name}?",
+  "confirm.serviceAccount.lastTeamDesc": "This account will see no assets: its key still works but reads nothing.",
+  "confirm.serviceAccount.lastTeamTitle": "Remove from the team {name}?",
   "confirm.session.revoke": "Sign out",
   "confirm.session.revokeDesc": "That device is signed out at once and has to sign in again.",
   "confirm.session.revokeOthers": "Sign out all others",

@@ -36,7 +36,7 @@ var registry = map[Code]Spec{
 	CodeValidationFailed:        {http.StatusUnprocessableEntity, "Some values are not valid."},
 	CodeRateLimitExceeded:       {http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."},
 	CodeUpstreamError:           {http.StatusBadGateway, "A service this depends on did not answer correctly. Try again later."},
-	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Sign in again to set it up."},
+	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Set it up to continue."},
 	CodeReauthRequired:          {http.StatusForbidden, "For your security, sign in again to set up two-factor authentication."},
 	CodeTenantRequired:          {http.StatusUnauthorized, "This needs an organization. Accept an invitation or create one first."},
 	CodeMFARequiredByPolicy:     {http.StatusConflict, "Two-factor authentication is required for your account, so it cannot be turned off. Replace your authenticator to move to a new device."},
@@ -62,6 +62,9 @@ var registry = map[Code]Spec{
 	CodeBulkNotAllowed:          {http.StatusBadRequest, "This change cannot be made in bulk. Change each item on its own."},
 	CodeOperationRunning:        {http.StatusConflict, "You already have an operation running. Wait for it to finish."},
 	CodeIdempotencyKeyReused:    {http.StatusUnprocessableEntity, "This idempotency key was already used for a different request."},
+	// The saver of a stricter two-factor rule has no second factor.
+	CodeTwoFactorSetUpYoursFirst: {http.StatusConflict, "You have no second factor yet. Set yours up first, then save this rule."},
+
 	// Bulk dismiss of findings (details.count, details.max).
 	CodeBulkDismissTooLarge: {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
 

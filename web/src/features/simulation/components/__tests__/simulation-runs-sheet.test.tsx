@@ -46,8 +46,8 @@ beforeEach(() => {
       id: 'r1',
       status: 'completed',
       result: 'bypassed',
-      detection: 'no alert',
-      prevention: '',
+      detection: 'not_assessed',
+      prevention: 'reachable',
       duration_ms: 1500,
       started_at: new Date().toISOString(),
       completed_at: new Date().toISOString(),
@@ -65,8 +65,20 @@ describe('SimulationRunsSheet', () => {
     render(<SimulationRunsSheet simulation={sim} onClose={vi.fn()} />)
     expect(api.ids).toContain('s1')
     expect(screen.getByText('Run history')).toBeInTheDocument()
-    expect(screen.getByTestId('simulation-runs')).toHaveTextContent('Detection: no alert')
+    expect(screen.getByTestId('simulation-runs')).toHaveTextContent(
+      'Detection: Not assessed. Prevention: Target reachable'
+    )
     expect(screen.getByText('1 run')).toBeInTheDocument()
+  })
+
+  it('says "Expected" of a run that sent nothing', () => {
+    api.runs = [
+      { ...api.runs[0], result: 'expected', detection: 'not_expected', prevention: 'not_assessed' },
+    ]
+    render(<SimulationRunsSheet simulation={sim} onClose={vi.fn()} />)
+    const list = screen.getByTestId('simulation-runs')
+    expect(list).toHaveTextContent('Expected')
+    expect(list).toHaveTextContent('Detection: Not expected. Prevention: Not assessed')
   })
 
   it('shows the empty state', () => {

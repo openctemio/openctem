@@ -133,6 +133,8 @@ type AuthService struct {
 	sessionsRevoked SessionsRevokedHooks
 	// mfaAccess finds access that does not meet a two-factor rule.
 	mfaAccess mfa.AccessRepository
+	// mfaPeople lists the people a two-factor rule can cover.
+	mfaPeople mfa.PeopleRepository
 	// signupPolicy decides who may create an organization (the console
 	// sign-up setting). Nil: SIGNUP_MODE from the config.
 	signupPolicy signupdom.PolicySource

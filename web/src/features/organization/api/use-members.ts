@@ -61,6 +61,11 @@ export interface UseMembersOptions {
    * member directory lists people: service accounts have their own page.
    */
   account?: 'person' | 'service'
+  /**
+   * Only the people who have to set up two-factor under this rule. Owners and
+   * administrators only: the API refuses anybody else.
+   */
+  twoFactor?: { rule: 'everyone' | 'admins'; providerProof?: boolean }
 }
 
 /**
@@ -123,6 +128,13 @@ export function useMembers(tenantIdOrSlug: string | undefined, options?: UseMemb
   }
   if (options?.account) {
     params.set('account', options.account)
+  }
+  if (options?.twoFactor) {
+    params.set('two_factor', 'to_do')
+    params.set('rule', options.twoFactor.rule)
+    if (options.twoFactor.providerProof !== undefined) {
+      params.set('sso_require_mfa_evidence', String(options.twoFactor.providerProof))
+    }
   }
 
   const { data, error, isLoading, mutate } = useSWR<MemberListResponse>(

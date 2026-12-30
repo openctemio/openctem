@@ -759,6 +759,30 @@ func TestTenantSvc_UpdateTenant_Success(t *testing.T) {
 	}
 }
 
+// An organization named before today's rule for names saves its other fields,
+// whether the form sends the old name back or leaves it out.
+func TestTenantSvc_UpdateTenant_OldNameDoesNotStopOtherChanges(t *testing.T) {
+	const old = "Ac\u00adme\u200b"
+	if _, err := tenant.NewTenant(old, "acme", "creator"); err == nil {
+		t.Fatal("the name must be one that is refused today")
+	}
+	sentBack := old
+	for what, name := range map[string]*string{"sent back": &sentBack, "left out": nil} {
+		svc, repo := newTestTenantService()
+		existing := seedTenant(repo, old, "acme")
+
+		description, slug := "New description", "acme-new"
+		result, err := svc.UpdateTenant(context.Background(), existing.ID().String(),
+			tenantapp.UpdateTenantInput{Name: name, Description: &description, Slug: &slug, CallerIsOwner: true}, audit.AuditContext{})
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if result.Name() != old || result.Description() != description || result.Slug() != slug || repo.updateCalls != 1 {
+			t.Errorf("%s: %q %q %q, %d saves", what, result.Name(), result.Description(), result.Slug(), repo.updateCalls)
+		}
+	}
+}
+
 func TestTenantSvc_UpdateTenant_UpdateSlug(t *testing.T) {
 	svc, repo := newTestTenantService()
 	existing := seedTenant(repo, "Team", "old-slug")

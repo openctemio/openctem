@@ -20,7 +20,7 @@ left and bottom right. The other two corners stay open.
 | ![Framed figures, light](../images/visual-style/framed-figure-light.png) | ![Framed figures, dark](../images/visual-style/framed-figure-dark.png) |
 
 **Use it** for the figures that a chart is read against: the sources and outcomes
-beside the rings of the exposure flow.
+beside the rings of the exposure flow, and the figures of the key figures card.
 
 **Do not use it** around a chart, a ring, a list, a table or a whole widget, or
 on every box of a page: it then stops pointing at anything. Do not add a second
@@ -78,3 +78,49 @@ volume. Do not thicken a line to make the light easier to see.
 hidden tab.
 
 **Held by** `src/components/dashboard-kit/__tests__/flow-wires.test.tsx`.
+
+## Soft frames inside a widget
+
+The widget card is the only frame. Inside it, space and a light tint group
+things, and a soft line divides them.
+
+| Light                                                               | Dark                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| ![Soft frames, light](../images/visual-style/soft-frames-light.png) | ![Soft frames, dark](../images/visual-style/soft-frames-dark.png) |
+
+**Use it** for every group, row, chip and status in a widget: a chip has a tint
+or nothing, a divider is `--border-subtle`, a status is its icon and words.
+
+**Do not use it** to hide a meaning. A dashed box that says something is missing
+or can be added, a dashed or coloured line that says a source is stale or
+failed, the thin edge of the posture grade and the edge of a surface that floats
+(popover, tooltip) stay.
+
+**Component and tokens**: the widget components of the dashboard kit,
+inside `WidgetFrame` from
+`src/components/dashboard-kit/widget-frame.tsx`; `--muted` and
+`--border-subtle`.
+
+**Held by** `src/components/dashboard-kit/__tests__/soft-frames.test.ts`.
+
+## Key figures card
+
+One figure leads with its split: a bar and a link for each part. The others
+stand beside it, each in the logo corners; past SLA comes first.
+
+| Light                                                               | Dark                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| ![Key figures, light](../images/visual-style/key-figures-light.png) | ![Key figures, dark](../images/visual-style/key-figures-dark.png) |
+
+**Use it** for the few figures a dashboard opens with. The first leads only when
+it is made of parts; without a split every figure is framed alike.
+
+**Do not use it** for one figure beside its trend (that is a stat) or for a long
+list of figures. No change is shown without a previous value, and a figure that
+was not measured says so and has no link.
+
+**Component and tokens**: `KpiStripViz` in
+`src/components/dashboard-kit/story-viz.tsx`, with `FRAMED_FIGURE` and
+`framedOverdue(overdue)`; the bar uses `--viz-prio-0` and `--viz-prio-1`.
+
+**Held by** `src/components/dashboard-kit/__tests__/story-viz.test.tsx`.

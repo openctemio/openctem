@@ -36,6 +36,7 @@ export function SimulationRunsSheet({
   const { data, error, isLoading, mutate } = useSimulationRuns(simulation?.id ?? null, page)
   const runs = data?.data ?? []
   const pages = data?.total_pages ?? 1
+  const observed = (word: string) => t(`validation.simulation.observed.${word}`, word)
 
   return (
     <DetailSheet
@@ -97,11 +98,11 @@ export function SimulationRunsSheet({
                       {[
                         run.detection &&
                           t('validation.simulation.runs.detection', undefined, {
-                            value: run.detection,
+                            value: observed(run.detection),
                           }),
                         run.prevention &&
                           t('validation.simulation.runs.prevention', undefined, {
-                            value: run.prevention,
+                            value: observed(run.prevention),
                           }),
                       ]
                         .filter(Boolean)
