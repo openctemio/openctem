@@ -208,7 +208,8 @@ export function FilterChipsRow({
           <div
             data-slot="filter-chips-leading"
             className={cn(
-              'flex',
+              // A leading chip that draws nothing leaves no gap before the chips.
+              'flex has-[>[data-slot=filter-chips-lead]:empty]:hidden',
               // In the phone strip it keeps its width up to the strip's, then
               // its text shortens (never cut at either edge).
               scroll ? 'max-w-full min-w-0 shrink-0' : 'max-w-[50%] min-w-0 shrink-0'

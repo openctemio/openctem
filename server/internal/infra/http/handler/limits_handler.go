@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/entitlement"
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -228,6 +229,9 @@ func (h *LimitsHandler) SetTenantLimit(w http.ResponseWriter, r *http.Request) {
 			apierror.BadRequest("Give a known limit, a value of -1 (unlimited) or more, a reason (up to 500 characters) and, if any, a future expiry; a limit for afterwards needs an expiry").WriteJSON(w)
 			return
 		}
+		if writeNotRecorded(w, err) {
+			return
+		}
 		h.logger.Error("set organization limit", "error", err)
 		apierror.InternalServerError("could not set the limit").WriteJSON(w)
 		return
@@ -286,6 +290,7 @@ func (h *LimitsHandler) DeleteTenantLimit(w http.ResponseWriter, r *http.Request
 			apierror.BadRequest("unknown limit").WriteJSON(w)
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("Limit").WriteJSON(w)
+		case writeNotRecorded(w, err):
 		default:
 			h.logger.Error("delete organization limit", "error", err)
 			apierror.InternalServerError("could not remove the limit").WriteJSON(w)
@@ -380,6 +385,9 @@ func (h *LimitsHandler) SetModuleDeny(w http.ResponseWriter, r *http.Request) {
 			apierror.BadRequest(featureDenyInvalid).WriteJSON(w)
 			return
 		}
+		if writeNotRecorded(w, err) {
+			return
+		}
 		h.logger.Error("set feature deny", "error", err)
 		apierror.InternalServerError("could not deny the module").WriteJSON(w)
 		return
@@ -427,6 +435,7 @@ func (h *LimitsHandler) DeleteModuleDeny(w http.ResponseWriter, r *http.Request)
 			apierror.BadRequest("unknown module").WriteJSON(w)
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("Module deny").WriteJSON(w)
+		case writeNotRecorded(w, err):
 		default:
 			h.logger.Error("delete feature deny", "error", err)
 			apierror.InternalServerError("could not allow the module").WriteJSON(w)
@@ -505,6 +514,16 @@ func (h *LimitsHandler) GetOwnLimits(w http.ResponseWriter, r *http.Request) {
 		resp.AccountPortalURL = h.portalURL
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// writeNotRecorded answers a change that was not made because the organization's
+// audit log could not be written.
+func writeNotRecorded(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, platformchange.ErrNotRecorded) {
+		return false
+	}
+	apierror.ServiceUnavailable("The change was not made: it could not be written to the organization's audit log. Try again later.").WriteJSON(w)
+	return true
 }
 
 // WriteLimitError answers an addition refused by a limit: 403 LIMIT_REACHED

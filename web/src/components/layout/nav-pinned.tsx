@@ -15,6 +15,7 @@ import { resolveLegacyRoute } from '@/config/legacy-routes'
 import { safeHref } from '@/lib/safe-href'
 import {
   QUICK_VIEW_LABELS,
+  quickViewIsDanger,
   quickViewLink,
   quickViewLabelKey,
   type QuickViewKey,
@@ -48,6 +49,8 @@ export interface PinnedRow {
   href: string
   icon: React.ElementType
   count?: number
+  /** The count is a problem to act on (the same rule as in the view picker). */
+  danger?: boolean
 }
 
 /**
@@ -74,7 +77,14 @@ export function pinnedRows(
     } else if (p.kind === 'quick_view' && p.params) {
       const href = safeHref(quickViewLink({ key: p.ref, params: p.params }, includeInformational))
       if (!href) continue
-      rows.push({ pin: p, label: quickViewLabel(p.ref), href, icon: Eye, count: p.count })
+      rows.push({
+        pin: p,
+        label: quickViewLabel(p.ref),
+        href,
+        icon: Eye,
+        count: p.count,
+        danger: quickViewIsDanger(p.ref),
+      })
     } else if (p.kind === 'saved_view' && p.name) {
       const href = safeHref(`/findings?view=${encodeURIComponent(p.ref)}`)
       if (!href) continue
@@ -107,10 +117,9 @@ export function NavPinned({ groups }: { groups: NavGroup[] }) {
         <SidebarMenu>
           {rows.map((r) => {
             const active = r.pin.kind === 'page' ? pathname === r.href : here === r.href
-            // A pinned page or quick view is also a row of the tree below, which
-            // holds the one fill; the pin mirrors it unfilled. A saved view has
-            // no row of its own, so its pin is the current row.
-            const filled = active && r.pin.kind === 'saved_view'
+            // A pinned page is also a row of the tree below, which holds its
+            // fill; the pin mirrors it unfilled. A view has no row of its own.
+            const filled = active && r.pin.kind !== 'page'
             return (
               <SidebarMenuItem key={`${r.pin.kind}:${r.pin.ref}`} data-slot="nav-pinned-item">
                 <SidebarMenuButton
@@ -130,7 +139,9 @@ export function NavPinned({ groups }: { groups: NavGroup[] }) {
                       {r.label}
                     </span>
                     {typeof r.count === 'number' && r.count > 0 && (
-                      <NavCount>{formatNumber(r.count)}</NavCount>
+                      <NavCount tone={r.danger ? 'danger' : 'muted'}>
+                        {formatNumber(r.count)}
+                      </NavCount>
                     )}
                   </SidebarLink>
                 </SidebarMenuButton>

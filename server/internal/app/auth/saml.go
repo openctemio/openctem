@@ -455,9 +455,14 @@ func (s *SAMLService) ACS(ctx context.Context, key, baseURL string, r *http.Requ
 	} else if !now.Enabled() {
 		return nil, ErrSAMLDisabled
 	}
-	return s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
+	verified := time.Now()
+	res, err := s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
 		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion), connection: cfg.ID()},
 		identity, legacySubject)
+	if err != nil {
+		return nil, s.sso.refuseSignIn(ctx, tenantAndCfg.tenant, verified, err)
+	}
+	return res, nil
 }
 
 // parseStrictResponse validates the posted response: the hardening checks

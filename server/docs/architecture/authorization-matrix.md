@@ -887,7 +887,7 @@ the billing page in the UI.
 > gate policy, the person who started the run, the reason and author of a
 > break-glass and what was posted at the code host; findings in the reasons
 > need `findings:read` (`handler/ci_run_narrow.go`). No built-in role carries
-> it (they have `scans:ci:read`); the Security analyst and Remediation owner
+> it (they have `scans:ci:read`); the Security analyst, Security lead and Remediation owner
 > templates do. Whoever holds `scans:ci:read` may give it (`permission.Covers`).
 
 #### Rule sources and the secret store (`/api/v1/content-sources`, `/api/v1/secret-store`)
@@ -3023,15 +3023,15 @@ deliberately.
   intentional (staged rollout), not a dead control. Tenant isolation is enforced by
   convention (`WHERE tenant_id = $n`) today; do not assume RLS backstops it.
 
-## Fixer and Fix lead
+## Remediator and Remediation lead
 
 Two built-in team roles for the people who fix findings, so nobody needs a
 custom role to start. An administrator gives them like any team role (the
-member's role, an invitation, a directory group mapping), and Fixer may be the
+member's role, an invitation, a directory group mapping), and Remediator may be the
 role SSO or a verified domain gives newcomers. Nobody holds them until then:
 existing members, invitations and defaults do not change.
 
-| | Fixer (`fixer`) | Fix lead (`fix_lead`) |
+| | Remediator (`fixer`) | Remediation lead (`fix_lead`) |
 |---|---|---|
 | Reads, in their data scope | findings, assets, components, vulnerabilities, remediation tasks, SLA | same |
 | Does | comments, starts and claims their own fix (`findings:fix_apply`), asks for a decision (`findings:request`) | same, plus assigns findings (`findings:assign`) and plans tasks (`findings:remediation:write`) |
@@ -3099,27 +3099,38 @@ a role from one is an ordinary `POST /api/v1/roles` with `template_id`: the
 grant ceiling, the admin-only refusal and the audit apply, so a template never
 lets anyone build a role above their own grants.
 
-| Template | For | Full data |
-|---|---|---|
-| `program-lead` | CISO, CTEM program manager: cycles, priority rules, SLAs, approvals (risk, exposures, suppressions, scope, scan runs), organization dashboards | yes |
-| `security-analyst` | triage, assignment, verification; requests risk acceptance | no |
-| `vulnerability-manager` | backlog routing, assignment rules, campaigns, scan schedules, reports, organization-wide saved views | no |
-| `remediation-owner` | asset owners, IT, developers: comments, remediation, fix applied; client of pentest campaigns | no |
-| `remediation-lead` | engineering managers, security champions: a remediation owner who also plans the team's remediation tasks and assigns within the team | no |
-| `appsec-engineer` | code and dependency scanning, application findings, the CI gate | no |
-| `ci-integrator` | platform engineers keeping pipelines connected: CI runs, gate results and code host connections, read only | no |
-| `scan-operator` | scans and scan workflows on approved scope | no |
-| `sensor-operator` | sensor health, zones and commands; pairing and keys stay with administrators | no |
-| `validation-engineer` | pentest campaigns, simulations, control tests, targeted scans, retests | no |
-| `validation-lead` | a validation engineer who also maintains methodology checklists and attacker profiles; never changes or approves scope | no |
-| `detection-engineer` | detection and SOC engineers: reads validation results, records compensating controls and their tests | no |
-| `external-tester` | a vendor tester: only the campaigns they are a member of | no |
-| `researcher` (v2) | bug-bounty researchers: programs, scans and findings of their programs (RFC-065); no sensor access since v2 (migration `002905` removes `sensors:read` from existing copies) | no |
-| `bounty-triager` | triages researcher reports; never approves or changes program scope | no |
-| `threat-intel-analyst` | attacker profiles, threat intel, external exposures | no |
-| `risk-approver` | GRC: approves risk acceptance, exposure dispositions and suppressions, compliance | no |
-| `auditor` | read-only evidence, the audit log and exports | yes |
-| `executive` | dashboards, cycle outcomes and reports; less than viewer | no |
+| Template | Name | For | Full data |
+|---|---|---|---|
+| `security-analyst` | Security analyst | triage, assignment, remediation tasks, verification, threat intelligence, leaked credentials; asks for risk acceptance; does not scan | no |
+| `vulnerability-manager` | Security lead | everything the analyst does, and assignment rules, scans, cycles, exports, reports, organization-wide saved views | no |
+| `risk-approver` | Risk approver | approves risk acceptance, exposure dispositions and suppressions, compliance | no |
+| `external-tester` | External tester | a tester from another company: only the campaigns they are a member of | no |
+| `appsec-engineer` | Application security engineer | code and dependency scanning, application findings, the CI gate | no |
+| `validation-engineer` | Tester | pentest campaigns, simulations, control tests, targeted scans, retests, methodology checklists and attacker profiles; never changes or approves scope | no |
+| `researcher` | Bug hunter | bug-bounty programs, scans and findings of their programs (RFC-065); no sensor access since v2 (migration `002905` removes `sensors:read` from existing copies) | no |
+| `executive` | Executive | dashboards, cycle outcomes and reports; less than viewer | no |
+| `program-lead` | Program owner | cycles, priority rules, SLAs, approvals (risk, exposures, suppressions, scope, scan runs), organization dashboards | yes |
+| `auditor` | Auditor | read-only evidence, the audit log and exports | yes |
+| `scan-operator` | Scan operator | scans and scan workflows on approved scope; offered as an addition to another template | no |
+
+Each template has a `group`: `first` (the first four), `more`, `addon`
+(`scan-operator`) or `retired`. A **retired** template is not offered
+(`offered: false`) and says what to use instead (`replaced_by`, a template id or
+the slug of a built-in role):
+
+| Retired | Use instead |
+|---|---|
+| `bounty-triager`, `threat-intel-analyst`, `detection-engineer` | `security-analyst` |
+| `validation-lead` | `validation-engineer` |
+| `ci-integrator`, `sensor-operator` | built-in `viewer` |
+| `remediation-owner` | built-in `fixer` |
+| `remediation-lead` | built-in `fix_lead` |
+
+Roles and teams made from a retired template keep it and its permissions, and a
+team that carries one can still save its access. Starting something new from one
+answers 400 `ROLE_TEMPLATE_NOT_OFFERED`. "Already carries" is what is stored when
+the request arrives. A template id is never removed from the catalog and never
+given another meaning. Spec: [role-templates](../specs/role-templates.md).
 
 **Versions.** Each template has a version. A role created from a template
 records the template id, the version and the template's permissions at that
@@ -3158,8 +3169,9 @@ Unit tests (`templates_test.go`) keep the templates honest:
 - the CI gate policy and break-glass stay with `appsec-engineer`;
 - `researcher` comments but never re-scores or approves;
 - `scans:execute` never comes without `scans:write` (or `assets:write`), since a run needs both;
-- `remediation-lead` holds everything `remediation-owner` does and never severity, verify, approve or triage;
-  `validation-lead` holds everything `validation-engineer` does; `detection-engineer` runs no attack or scan.
+- a replacement holds everything the retired template held, except what the test lists, and
+  `vulnerability-manager` everything `security-analyst` holds;
+- `security-analyst` never holds `scans:write` or `scans:execute`.
 
 Two tests in `internal/authzdoc` (`templates_test.go`) read the route gates
 from the router source: every permission a template grants opens at least one

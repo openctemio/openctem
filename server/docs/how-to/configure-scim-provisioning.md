@@ -12,7 +12,7 @@ Architecture: [scim-provisioning.md](../architecture/scim-provisioning.md).
 
 ## 1. Generate a SCIM token
 
-**Settings → People and access → Directory sync (SCIM)** (`/settings/scim`)
+**Settings → People → Directory sync (SCIM)** (`/settings/scim`)
 **→ Generate token** (owner, with step-up):
 
 - Give it a **Name** (e.g. "Okta production"), choose **Expires after** (30, 90,

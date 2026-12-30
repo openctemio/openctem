@@ -259,9 +259,9 @@ not a security boundary; that overshoot is accepted.
 | `PUT /api/v1/admin/settings/limits` | **super_admin** + a fresh authenticator code; version read (409 when stale); audited **critical** |
 | `GET /api/v1/admin/tenants/{id}/limits` | any administrator (limits with origin, reason, end date and the limit after it, usage, denies) |
 | `GET /api/v1/admin/limits/without-previous` | any administrator (temporary limits, of every organization, whose earlier limit is not known) |
-| `PUT/DELETE /api/v1/admin/tenants/{id}/limits/{key}` | **ops_admin+**, audited high (value, reason, optional end date and `limit_after`) |
+| `PUT/DELETE /api/v1/admin/tenants/{id}/limits/{key}` | **ops_admin+**, audited high (value, reason, optional end date and `limit_after`), and in the [organization's own log](platform-console.md#what-the-organization-sees) |
 | `GET /api/v1/admin/tenants/{id}/modules` | any administrator |
-| `PUT/DELETE /api/v1/admin/tenants/{id}/modules/{module}/deny` | **ops_admin+** + reason + a fresh authenticator code, audited high |
+| `PUT/DELETE /api/v1/admin/tenants/{id}/modules/{module}/deny` | **ops_admin+** + reason + a fresh authenticator code, audited high, and in the organization's own log |
 | `GET /api/v1/organization/limits` | the organization's owners and admins: only the limits that apply, with their end date and the limit after it, and the unavailable features, without operator notes; `applies: false` when nothing applies |
 
 A hosted service can set `ACCOUNT_PORTAL_URL` (an absolute https URL): when a limit or deny applies, `GET /api/v1/organization/limits` returns it as `account_portal_url` and Usage and limits links to it. Unset (the default) there is no link anywhere.

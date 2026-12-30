@@ -43,6 +43,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   output: 'standalone',
+  // The application is read-only at run time: what the server makes again stays
+  // in memory (../next.config.ts).
+  experimental: { isrFlushToDisk: false },
   // Trace and bundle from web/, so the shared source and packages resolve.
   outputFileTracingRoot: webRoot,
   turbopack: { root: webRoot, resolveAlias: EXTENSION_ALIASES },

@@ -96,6 +96,7 @@ var registry = map[Code]Spec{
 	CodeStepUpRequired:             {http.StatusForbidden, "Confirm your identity to continue."},
 	CodeStepUpUnavailable:          {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
 	CodeTeamPrivilegedOwnerOnly:    {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
+	CodeRoleTemplateNotOffered:     {http.StatusBadRequest, "This template is no longer offered for a new role or team."},
 	CodeTeamExternalFullData:       {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
 	CodeTeamNewPrivilegedOwnerOnly: {http.StatusForbidden, "Only the organization owner can give a new team this access."},
 	CodeTeamSelfJoin:               {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
@@ -184,6 +185,9 @@ const (
 	// CodeTeamPrivilegedOwnerOnly: a non-owner changed a team that carries a
 	// privileged role.
 	CodeTeamPrivilegedOwnerOnly Code = "TEAM_PRIVILEGED_OWNER_ONLY"
+	// CodeRoleTemplateNotOffered: a role template that only existing roles and
+	// teams keep was used for something new.
+	CodeRoleTemplateNotOffered Code = "ROLE_TEMPLATE_NOT_OFFERED"
 	// CodeTeamNewPrivilegedOwnerOnly: a non-owner created a team with access
 	// only the owner gives.
 	CodeTeamNewPrivilegedOwnerOnly Code = "TEAM_NEW_PRIVILEGED_OWNER_ONLY"

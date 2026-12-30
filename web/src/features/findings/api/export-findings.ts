@@ -95,7 +95,7 @@ export const FINDINGS_EXPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
   network_transport: 'Transport',
   network_service: 'Service',
   family: 'Family',
-  assigned_to: 'Assigned to',
+  assigned_to: 'Assignee',
   observation: 'Observation',
   validation: 'Validation',
   verification_state: 'Verification',

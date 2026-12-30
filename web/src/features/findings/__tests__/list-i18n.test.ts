@@ -14,7 +14,6 @@ const FILES = [
   'features/findings/components/finding-row-menu.tsx',
   'features/findings/components/finding-phone-card.tsx',
   'features/findings/components/findings-empty-state.tsx',
-  'components/layout/findings-quick-views.tsx',
   'features/findings/filters/filter-chip.tsx',
   'features/findings/filters/add-filter-popover.tsx',
   'features/findings/filters/field-editor.tsx',
@@ -29,6 +28,9 @@ const FILES = [
   'features/shared/components/filter-sheet.tsx',
   'features/shared/components/error-state.tsx',
   'features/saved-views/components/saved-views-menu.tsx',
+  'features/saved-views/components/view-picker.tsx',
+  'features/saved-views/components/view-picker-rows.tsx',
+  'features/saved-views/components/view-picker-sheet.tsx',
   'features/sla/components/sla-status-badge.tsx',
 ]
 

@@ -1,7 +1,8 @@
 # UI style contract
 
 Why the console looks and behaves the way it does is in the
-[design principles](ui/design-principles.md). Read them first.
+[design principles](ui/design-principles.md). Read them first. The visual
+patterns and when to use them are in [visual style](ui/visual-style.md).
 
 One way to build each kind of screen. Every page follows these rules; a
 deviation needs a reason written next to it in code. The Findings page
@@ -108,7 +109,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
 | Context                                                        | Token               | px  |
 | -------------------------------------------------------------- | ------------------- | --- |
 | Row: link, section header, pin, footer, settings rail, console | `--nav-row-h`       | 36  |
-| A group's child row (section items, quick views)               | `--nav-sub-row-h`   | 32  |
+| A group's child row (section items)                            | `--nav-sub-row-h`   | 32  |
 | Phone drawer: every row, child rows included                   | `--nav-row-h-touch` | 44  |
 | Row icon (expanded, icon rail, phone drawer)                   | `--nav-icon`        | 20  |
 | Child row icon                                                 | `--nav-sub-icon`    | 16  |
@@ -823,7 +824,8 @@ reference.
     hides a plain select even while it filters
     (`toolbar-tokens-governance.test.ts`: no switch, plain selects only go
     down);
-  - common combinations are saved views or sidebar quick views;
+  - common combinations are views (the title's picker on Findings, the Views
+    menu elsewhere);
   - `ViewSwitcher` (or a segmented control) is only for the view mode of the
     same rows (table, board, analytics) at the end of the toolbar.
   - on a phone (a toolbar under 28rem) the list comes first and no control

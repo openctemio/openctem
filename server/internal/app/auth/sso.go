@@ -127,6 +127,8 @@ type SSOService struct {
 	// (managed_sign_in.go).
 	orgSignIns OrganizationSignInStore
 	httpClient *http.Client
+	// refusalFloor is the shortest time to a refusal (sso_refusal.go).
+	refusalFloor time.Duration
 	// limits caps the number of connections (sso_connections). Nil: no cap.
 	limits limits.Checker
 	// oidcVerifier verifies id_tokens and logout tokens (pkg/oidc).
@@ -259,6 +261,7 @@ func NewSSOService(
 		httpClient:       httpClient,
 		oidcVerifier:     newOIDCClient(httpClient),
 		tests:            newMemorySAMLTestStore(),
+		refusalFloor:     refusalFloor,
 	}
 }
 
@@ -494,6 +497,8 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, tenantID, provider)
 	if err == nil {
 		if !ip.IsActive() {
+			// The answer is the one of an organization without it; the log says more.
+			s.logger.Info("SSO refused: the provider is turned off", "provider_id", ip.ID(), "tenant_id", tenantID)
 			return nil, ErrSSOProviderInactive
 		}
 		if ip.Provider() == identityproviderdom.ProviderEntraID && !isEntraDirectoryID(ip.TenantIdentifier()) {
@@ -503,7 +508,8 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 		}
 		secret, derr := s.encryptor.DecryptString(ip.ClientSecretEncrypted())
 		if derr != nil {
-			s.logger.Error("failed to decrypt client secret", "provider_id", ip.ID(), "error", derr)
+			s.logger.Error("SSO refused: the client secret cannot be read; enter it again in the admin console",
+				"provider_id", ip.ID(), "tenant_id", tenantID, "error", derr)
 			return nil, ErrSSODecryptionFailed
 		}
 		return &resolvedProvider{
@@ -688,13 +694,14 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 	if err := s.requireStillOn(ctx, t, rp); err != nil {
 		return nil, err
 	}
+	verified := time.Now()
 
 	// Find or create user and provision into tenant. The tenant is passed so the
 	// proof-before-link guard can require a DNS-verified tenant domain before a
 	// federated login may CLAIM a pre-existing passwordless account (Case 2).
 	u, err := s.findOrCreateUser(ctx, t, userInfo, rp)
 	if err != nil {
-		return nil, fmt.Errorf("find or create user: %w", err)
+		return nil, s.refuseSignIn(ctx, t, verified, fmt.Errorf("find or create user: %w", err))
 	}
 
 	// SECURITY (FIX 2): a session must be tied to a real membership in THIS
@@ -704,7 +711,7 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 	// (fail-closed — no silent member grant).
 	if s.tenantMemberRepo != nil {
 		if err := s.ensureTenantMembership(ctx, u, t, rp, userInfo.Email); err != nil {
-			return nil, err
+			return nil, s.refuseSignIn(ctx, t, verified, err)
 		}
 	}
 	if err := s.recordOrganizationSignIn(ctx, u, t); err != nil {
@@ -2700,6 +2707,18 @@ func (s *SSOService) GetProviderByType(ctx context.Context, tenantID, provider s
 // ListProviders lists all identity provider configurations for a tenant.
 func (s *SSOService) ListProviders(ctx context.Context, tenantID string) ([]*identityproviderdom.IdentityProvider, error) {
 	return s.ipRepo.ListByTenant(ctx, tenantID)
+}
+
+// ClientSecretUnreadable reports whether the stored client secret cannot be
+// decrypted: nobody can sign in through the provider until it is entered again.
+// It is false when no secret is stored.
+func (s *SSOService) ClientSecretUnreadable(ip *identityproviderdom.IdentityProvider) bool {
+	stored := ip.ClientSecretEncrypted()
+	if stored == "" {
+		return false
+	}
+	_, err := s.encryptor.DecryptString(stored)
+	return err != nil
 }
 
 // DeleteProvider deletes an identity provider configuration.

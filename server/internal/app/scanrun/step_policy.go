@@ -7,6 +7,7 @@ package scanrun
 // §1.5 (depth, run policies, optional steps).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -75,11 +76,33 @@ func noToolSkip(step *scanworkflow.Step, err error) (reason, code string, ok boo
 	if step == nil || err == nil {
 		return "", "", false
 	}
+	var skip *stepSkipError
+	if errors.As(err, &skip) {
+		return skip.skip.Reason, skip.skip.Code, true
+	}
 	var de *shared.DomainError
 	if !errors.As(err, &de) || de.Code != codeNoMatchingTool {
 		return "", "", false
 	}
 	return scanapp.NoToolSkipReason(step), scanrun.FailureNoMatchingTool, true
+}
+
+// stepSkipError stops the queueing of a step that is skipped with a code.
+type stepSkipError struct{ skip scanapp.StepSkip }
+
+func (e *stepSkipError) Error() string { return e.skip.Reason }
+
+// checkStepSensors refuses to queue a step for the organization's own
+// sensors when none of them could ever take its job (*stepSkipError): the
+// job would hold the run until its deadline.
+func (s *Service) checkStepSensors(ctx context.Context, run *scanrun.Run, step *scanworkflow.Step, tool string) error {
+	if s.stepGate == nil {
+		return nil
+	}
+	if skip, ok := s.stepGate.StepSensorSkip(ctx, run.TenantID, scanrun.ScanZoneFromContext(run.Context), tool, step); ok {
+		return &stepSkipError{skip: skip}
+	}
+	return nil
 }
 
 // hasDepthParams reports whether the policy sets standard params at any

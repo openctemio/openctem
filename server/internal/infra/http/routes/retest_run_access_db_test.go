@@ -66,7 +66,12 @@ func TestRetestRuns_NeedFindingsRead(t *testing.T) {
 	db := &postgres.DB{DB: sqldb}
 	svc := scanrun.NewService(postgres.NewScanWorkflowRepository(db), postgres.NewScanWorkflowStepRepository(db),
 		postgres.NewScanRunRepository(db), postgres.NewStepRunRepository(db), nil, postgres.NewCommandRepository(db), nil, logger.NewNop())
+	wired := true
 	serve := func(perms []string, path string) (int, string) {
+		runs := handler.NewScanWorkflowHandler(svc, nil, logger.NewNop())
+		if wired {
+			runs.SetFindingScope(seesEveryFinding{})
+		}
 		router := infrahttp.NewChiRouter()
 		as := func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +81,7 @@ func TestRetestRuns_NeedFindingsRead(t *testing.T) {
 				next.ServeHTTP(w, r.WithContext(c))
 			})
 		}
-		registerScanWorkflowRoutes(router, handler.NewScanWorkflowHandler(svc, nil, logger.NewNop()), as, nil, nil)
+		registerScanWorkflowRoutes(router, runs, as, nil, nil)
 		mux := router.(interface{ Handler() http.Handler }).Handler()
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -130,4 +135,33 @@ func TestRetestRuns_NeedFindingsRead(t *testing.T) {
 	if got := listIDs(withFindings); !got[retestRun] || !got[scanRun] {
 		t.Errorf("list with findings:read = %v, want both runs", got)
 	}
+
+	// Without the means to check who may open a finding, its runs are for nobody.
+	wired = false
+	for _, run := range []string{retestRun, validationRun} {
+		if code, body := serve(withFindings, "/api/v1/scan-runs/"+run); code != http.StatusNotFound {
+			t.Errorf("a run about a finding with nothing to check it: %d %s, want 404", code, body)
+		}
+	}
+	if code, body := serve(withFindings, "/api/v1/scan-runs/"+scanRun+"/map"); code != http.StatusInternalServerError {
+		t.Errorf("the map of a run with nothing to limit its assets: %d %s, want 500", code, body)
+	}
+	if got := listIDs(withFindings); got[retestRun] || got[validationRun] || !got[scanRun] {
+		t.Errorf("list with nothing to check findings = %v, want the scan run only", got)
+	}
+}
+
+// seesEveryFinding is somebody no data scope and no pentest campaign limits.
+type seesEveryFinding struct{}
+
+func (seesEveryFinding) AssertFinding(context.Context, shared.ID, shared.ID) error { return nil }
+
+func (seesEveryFinding) AssertFindingCampaign(context.Context, shared.ID, shared.ID) error {
+	return nil
+}
+
+func (seesEveryFinding) CampaignReader(context.Context) *shared.ID { return nil }
+
+func (seesEveryFinding) Resolve(context.Context, shared.ID) (*shared.DataScope, error) {
+	return nil, nil
 }
