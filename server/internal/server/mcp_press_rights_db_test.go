@@ -41,7 +41,9 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 		}}
 	},
 	"withdraw_request": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
-		id := r.requestBy(p, r.seedFinding(r.tenantA, asset))
+		// Written here: an administrator's own request does not wait.
+		id := r.one(`INSERT INTO finding_status_approvals (tenant_id, finding_id, requested_status, requested_by, status)
+			VALUES ($1, $2, 'false_positive', $3, 'pending') RETURNING id::text`, r.tenantA.String(), r.seedFinding(r.tenantA, asset), p.id.String())
 		return rightsKind{map[string]any{"approval_id": id}, func() string {
 			return r.one(`SELECT status FROM finding_status_approvals WHERE id = $1`, id)
 		}}

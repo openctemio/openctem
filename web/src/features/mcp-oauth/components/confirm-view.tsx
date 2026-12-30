@@ -260,7 +260,10 @@ const ICONS: Record<EndIcon, ReactNode> = {
 }
 
 /** The records left as they are, by reason where the page has words for it. */
-function leftOutLines(result: McpConfirmation['result'], t: ReturnType<typeof useTranslation>['t']): string[] {
+function leftOutLines(
+  result: McpConfirmation['result'],
+  t: ReturnType<typeof useTranslation>['t']
+): string[] {
   const reasons: Record<string, number> = {}
   let rest = result?.counts?.left_out ?? 0
   for (const r of result?.records ?? []) {
