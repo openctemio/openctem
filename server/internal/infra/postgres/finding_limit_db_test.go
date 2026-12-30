@@ -59,7 +59,9 @@ func TestFindingsLimit_DB(t *testing.T) {
 	if err := lims.SetLimit(ctx, limits.Limit{TenantID: tid, Key: limits.Findings, Value: 3, Origin: limits.OriginOperator, Reason: "test", SetAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = lims.DeleteLimit(context.Background(), tid, limits.Findings, limits.OriginOperator) })
+	t.Cleanup(func() {
+		_ = lims.DeleteLimit(context.Background(), tid, limits.Findings, limits.OriginOperator, time.Now())
+	})
 
 	batch := []*vulnerability.Finding{mk(t, "existing"), mk(t, "n1"), mk(t, "n2"), mk(t, "n3")}
 	res, err := repo.CreateBatchWithResult(ctx, batch)
@@ -92,7 +94,7 @@ func TestFindingsLimit_DB(t *testing.T) {
 	}
 
 	// Unlimited again: new findings pass.
-	if err := lims.DeleteLimit(ctx, tid, limits.Findings, limits.OriginOperator); err != nil {
+	if err := lims.DeleteLimit(ctx, tid, limits.Findings, limits.OriginOperator, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := repo.CreateBatchWithResult(ctx, []*vulnerability.Finding{mk(t, "n3")}); err != nil || res.Created != 1 {

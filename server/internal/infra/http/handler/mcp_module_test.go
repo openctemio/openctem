@@ -37,6 +37,7 @@ func TestMCP_EveryToolAndPromptFollowsTheRegistry(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetAIAgentWork(nil)
 	h.confirmer = &fakeConfirmer{}
+	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	seen := map[string]bool{}
 	check := func(name, module string) {

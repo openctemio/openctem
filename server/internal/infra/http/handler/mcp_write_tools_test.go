@@ -64,7 +64,7 @@ func wtRequest(t *testing.T, h *MCPHandler, principal bool, perms []string, body
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
 	ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
 	if principal {
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, Permissions: perms})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}})
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body)).WithContext(ctx)
 	rec := httptest.NewRecorder()

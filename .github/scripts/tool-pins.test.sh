@@ -110,5 +110,13 @@ out="$(TOOL_PINS_FIXTURE="$tmp/real.json" python3 "$script" 2>&1)"; rc=$?
 set -e
 case "$out" in *"no pin matches"* | *"does not exist"* | *"is not a version"*) echo "FAIL: real manifest: $out"; fails=$((fails + 1));; *"no stable upstream version found"*) echo "ok: the real manifest resolved every pin";; *) echo "FAIL: real manifest: $out"; fails=$((fails + 1));; esac
 
+# A schedule reads the default branch; the pins to report are those of develop,
+# where they are bumped.
+if grep -qF "ref: \${{ github.event_name == 'schedule' && 'develop' || '' }}" "$here/../workflows/tool-pins.yml"; then
+  echo "ok: the scheduled run reads develop"
+else
+  echo "FAIL: the scheduled run reads the default branch, not develop"; fails=$((fails + 1))
+fi
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo "tool-pins self-test passed"

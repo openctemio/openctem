@@ -443,7 +443,6 @@
 /api/v1/findings/{id}/severity-requests/{request_id}/reject POST not-yet
 /api/v1/findings/{id}/sightings GET not-yet
 /api/v1/findings/{id}/source-records GET not-yet
-/api/v1/findings/{id}/status PATCH not-yet
 /api/v1/findings/{id}/story GET not-yet
 /api/v1/findings/{id}/subscription PUT not-yet
 /api/v1/findings/{id}/tags PUT not-yet

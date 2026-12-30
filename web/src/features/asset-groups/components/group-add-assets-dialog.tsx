@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState, RiskScoreBadge } from '@/features/shared'
 import { useAssets } from '@/features/assets/hooks/use-assets'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import type { Asset } from '@/features/assets/types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useTranslation } from '@/context/i18n-provider'
@@ -48,6 +49,7 @@ export function GroupAddAssetsDialog({
   const {
     assets: found,
     total,
+    totalCapped,
     isLoading,
   } = useAssets({
     search: debouncedSearch || undefined,
@@ -139,7 +141,7 @@ export function GroupAddAssetsDialog({
                       {t(
                         'assetGroups.addAssets.refine',
                         'Showing {shown} of {total}. Search to narrow the list.',
-                        { shown: found.length, total }
+                        { shown: found.length, total: formatTotal(total, totalCapped, t) }
                       )}
                     </p>
                   )}

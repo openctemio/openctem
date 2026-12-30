@@ -194,7 +194,7 @@ func (h *MCPHandler) toolGetTask(ctx context.Context, tenantID string, raw json.
 	}
 	// The members route also needs findings:read.
 	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-		data["findings"] = noAccessSection("findings", permission.FindingsRead)
+		data["findings"] = noAccessSection(ctx, "findings", permission.FindingsRead)
 		return untrustedResult(data, meta), nil
 	}
 	// Primary members only: a pentest finding is never one, so no campaign's

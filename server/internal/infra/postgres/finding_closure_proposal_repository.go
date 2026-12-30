@@ -163,18 +163,43 @@ func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, ten
 // otherwise compare every proposal with every open finding.
 const proposalFindingSQL = `f.id = p.finding_id AND (f.tenant_id = p.tenant_id) IS TRUE`
 
+// proposalFromSQL is the proposals with their findings, for the statements of
+// a decision. It is a plain join so that ConfirmClosureProposals takes its
+// row locks after its ORDER BY.
 const proposalFromSQL = `
 	FROM finding_closure_proposals p
 	JOIN findings f ON ` + proposalFindingSQL + `
 	LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
 	WHERE p.tenant_id = $1 AND `
 
+// proposalReadFromSQL is proposalFromSQL for the reads that lock nothing (the
+// list and its count). It looks the finding of each proposal up in its own
+// subquery, where the id is the only condition: PostgreSQL 16, with statistics
+// that say the table is empty, rates reading a whole index and testing the id
+// there the same as looking the id up. OFFSET 0 keeps the subquery from being
+// folded into the join. Never use it with FOR UPDATE: the lock would be taken
+// inside the subquery, in the order the plan reads the proposals.
+const proposalReadFromSQL = `
+	FROM finding_closure_proposals p
+	CROSS JOIN LATERAL (SELECT * FROM findings f WHERE f.id = p.finding_id OFFSET 0) f
+	LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
+	WHERE p.tenant_id = $1 AND (f.tenant_id = p.tenant_id) IS TRUE AND `
+
+// confirmChosenSQL selects and locks the pending, eligible proposals named in
+// $2 that a confirm decides, with their findings, in finding order. cond is the
+// caller's data scope.
+func confirmChosenSQL(cond string) string {
+	return `SELECT p.id, p.finding_id, p.method` + proposalFromSQL + proposalEligibleSQL + ` AND p.id = ANY($2::uuid[]) AND ` + cond + `
+		ORDER BY p.finding_id
+		FOR UPDATE OF p, f`
+}
+
 // ListClosureProposals lists the pending, eligible proposals in the caller's
 // scope: critical first, then the oldest proposal.
 func (r *FindingRepository) ListClosureProposals(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, page pagination.Pagination) (pagination.Result[*vulnerability.ClosureProposalItem], error) {
 	cond, args := proposalScope(scope, 2)
 	args = append([]any{tenantID.String()}, args...)
-	where := proposalFromSQL + proposalEligibleSQL + " AND " + cond
+	where := proposalReadFromSQL + proposalEligibleSQL + " AND " + cond
 	var total int64
 	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&total); err != nil {
 		return pagination.Result[*vulnerability.ClosureProposalItem]{}, fmt.Errorf("count closure proposals: %w", err)
@@ -229,7 +254,7 @@ func (r *FindingRepository) CountClosureProposals(ctx context.Context, tenantID 
 	cond, args := proposalScope(scope, 2)
 	args = append([]any{tenantID.String()}, args...)
 	var n int
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*)"+proposalFromSQL+proposalEligibleSQL+" AND "+cond, args...).Scan(&n); err != nil {
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*)"+proposalReadFromSQL+proposalEligibleSQL+" AND "+cond, args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count closure proposals: %w", err)
 	}
 	return n, nil
@@ -293,9 +318,7 @@ func (r *FindingRepository) ConfirmClosureProposals(ctx context.Context, tenantI
 		}
 		decided, err := collectDecided(ctx, tx, &out, `
 			WITH chosen AS (
-				SELECT p.id, p.finding_id, p.method`+proposalFromSQL+proposalEligibleSQL+` AND p.id = ANY($2::uuid[]) AND `+cond+`
-				ORDER BY p.finding_id
-				FOR UPDATE OF p, f
+				`+confirmChosenSQL(cond)+`
 			), closed AS (
 				UPDATE findings f
 				SET status = 'resolved', resolution = 'fixed', closure_reason = 'fixed',

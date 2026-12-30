@@ -83,7 +83,8 @@ func (r *LimitsRepository) SaveSelfServiceDefaults(ctx context.Context, l limits
 // ListLimits returns the organization's limits of one origin.
 func (r *LimitsRepository) ListLimits(ctx context.Context, tenantID shared.ID, origin limits.Origin) ([]limits.Limit, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT limit_key, value, reason, expires_at, set_by, set_at
+		SELECT limit_key, value, reason, expires_at, set_by, set_at,
+		       previous_state, previous_value, previous_reason, previous_set_by, previous_set_at
 		  FROM tenant_limits WHERE tenant_id = $1 AND origin = $2 ORDER BY limit_key`, tenantID.String(), string(origin))
 	if err != nil {
 		return nil, fmt.Errorf("list limits: %w", err)
@@ -92,29 +93,51 @@ func (r *LimitsRepository) ListLimits(ctx context.Context, tenantID shared.ID, o
 	out := []limits.Limit{}
 	for rows.Next() {
 		var (
-			l       limits.Limit
-			key     string
-			expires sql.NullTime
-			setBy   sql.NullString
+			l                                 limits.Limit
+			key                               string
+			expires, prevAt                   sql.NullTime
+			setBy, prevState, prevWhy, prevBy sql.NullString
+			prevValue                         sql.NullInt64
 		)
-		if err := rows.Scan(&key, &l.Value, &l.Reason, &expires, &setBy, &l.SetAt); err != nil {
+		if err := rows.Scan(&key, &l.Value, &l.Reason, &expires, &setBy, &l.SetAt,
+			&prevState, &prevValue, &prevWhy, &prevBy, &prevAt); err != nil {
 			return nil, fmt.Errorf("scan limit: %w", err)
 		}
+		if prevState.String == previousSet {
+			l.Previous = &limits.Previous{Value: int(prevValue.Int64), Reason: prevWhy.String, SetBy: parseNullID(prevBy), SetAt: prevAt.Time}
+		}
+		l.PreviousUnknown = expires.Valid && !prevState.Valid
 		l.TenantID, l.Key, l.Origin, l.ExpiresAt, l.SetBy = tenantID, limits.Key(key), origin, nullTimeValue(expires), parseNullID(setBy)
 		out = append(out, l)
 	}
 	return out, rows.Err()
 }
 
+// previousSet is previous_state while previous_* hold the earlier limit.
+const previousSet = "set"
+
+// The trigger keep_previous_tenant_limit keeps the limit a temporary one
+// replaces; the previous_* columns are written here only when the caller names
+// the limit that follows.
 const upsertLimitSQL = `
-	INSERT INTO tenant_limits (tenant_id, limit_key, value, reason, expires_at, set_by, set_at, origin)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	INSERT INTO tenant_limits AS l (tenant_id, limit_key, value, reason, expires_at, set_by, set_at, origin,
+	       previous_state, previous_value, previous_reason, previous_set_by, previous_set_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text, $10::int, $11::text, $12::uuid, $13::timestamptz)
 	ON CONFLICT (tenant_id, limit_key, origin) DO UPDATE SET
 	  value = EXCLUDED.value, reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at,
-	  set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at`
+	  set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at,
+	  previous_state = CASE WHEN $9::text IS NULL THEN l.previous_state ELSE $9::text END,
+	  previous_value = CASE WHEN $9::text IS NULL THEN l.previous_value ELSE $10::int END,
+	  previous_reason = CASE WHEN $9::text IS NULL THEN l.previous_reason ELSE $11::text END,
+	  previous_set_by = CASE WHEN $9::text IS NULL THEN l.previous_set_by ELSE $12::uuid END,
+	  previous_set_at = CASE WHEN $9::text IS NULL THEN l.previous_set_at ELSE $13::timestamptz END`
 
 func limitArgs(l limits.Limit) []any {
-	return []any{l.TenantID.String(), string(l.Key), l.Value, l.Reason, nullTimePtr(l.ExpiresAt), nullID(l.SetBy), l.SetAt, string(l.Origin)}
+	args := []any{l.TenantID.String(), string(l.Key), l.Value, l.Reason, nullTimePtr(l.ExpiresAt), nullID(l.SetBy), l.SetAt, string(l.Origin)}
+	if l.Previous == nil {
+		return append(args, nil, nil, nil, nil, nil)
+	}
+	return append(args, previousSet, l.Previous.Value, l.Previous.Reason, nullID(l.Previous.SetBy), l.Previous.SetAt)
 }
 
 // SetLimit creates or replaces one limit.
@@ -125,17 +148,64 @@ func (r *LimitsRepository) SetLimit(ctx context.Context, l limits.Limit) error {
 	return nil
 }
 
-// DeleteLimit removes one limit; shared.ErrNotFound when there is none.
-func (r *LimitsRepository) DeleteLimit(ctx context.Context, tenantID shared.ID, key limits.Key, origin limits.Origin) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM tenant_limits WHERE tenant_id = $1 AND limit_key = $2 AND origin = $3`,
-		tenantID.String(), string(key), string(origin))
+// DeleteLimit removes one limit; shared.ErrNotFound when there is none. A
+// temporary limit that still applies at `at` gives way to the one it
+// replaced. One statement: the row matches exactly one of the two branches.
+func (r *LimitsRepository) DeleteLimit(ctx context.Context, tenantID shared.ID, key limits.Key, origin limits.Origin, at time.Time) error {
+	var n int
+	err := r.db.QueryRowContext(ctx, `
+		WITH back AS (
+		  UPDATE tenant_limits SET value = previous_value, reason = previous_reason, set_by = previous_set_by,
+		         set_at = previous_set_at, expires_at = NULL
+		   WHERE tenant_id = $1 AND limit_key = $2 AND origin = $3
+		     AND COALESCE(previous_state = 'set' AND expires_at > $4, FALSE)
+		  RETURNING 1
+		), gone AS (
+		  DELETE FROM tenant_limits
+		   WHERE tenant_id = $1 AND limit_key = $2 AND origin = $3
+		     AND NOT COALESCE(previous_state = 'set' AND expires_at > $4, FALSE)
+		  RETURNING 1
+		)
+		SELECT (SELECT count(*) FROM back) + (SELECT count(*) FROM gone)`,
+		tenantID.String(), string(key), string(origin), at).Scan(&n)
 	if err != nil {
 		return fmt.Errorf("delete limit: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return shared.ErrNotFound
 	}
 	return nil
+}
+
+// ListWithoutPrevious lists the temporary limits whose earlier limit is not
+// known: stored before it was kept. Every organization, for platform
+// administrators only.
+func (r *LimitsRepository) ListWithoutPrevious(ctx context.Context, at time.Time, limit int) ([]limits.WithoutPrevious, int, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT l.tenant_id, t.name, l.limit_key, l.value, l.expires_at, l.expires_at <= $1, count(*) OVER ()
+		  FROM tenant_limits l JOIN tenants t ON t.id = l.tenant_id
+		 WHERE l.expires_at IS NOT NULL AND l.previous_state IS NULL
+		 ORDER BY t.name, l.tenant_id, l.limit_key, l.origin LIMIT $2`, at, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list limits without a previous one: %w", err)
+	}
+	defer rows.Close()
+	out, total := []limits.WithoutPrevious{}, 0
+	for rows.Next() {
+		var (
+			w       limits.WithoutPrevious
+			id, key string
+		)
+		if err := rows.Scan(&id, &w.TenantName, &key, &w.Limit, &w.ExpiresAt, &w.Ended, &total); err != nil {
+			return nil, 0, fmt.Errorf("scan limit without a previous one: %w", err)
+		}
+		if w.TenantID, err = shared.IDFromString(id); err != nil {
+			return nil, 0, fmt.Errorf("scan limit without a previous one: %w", err)
+		}
+		w.Key = limits.Key(key)
+		out = append(out, w)
+	}
+	return out, total, rows.Err()
 }
 
 // ListDenies returns the organization's feature denies of one origin.

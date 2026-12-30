@@ -29,11 +29,15 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTenant } from '@/context/tenant-provider'
+import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
+import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { ErrorState } from '@/features/shared/components/error-state'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
 import { allowPublisher, requestPublisherAccess } from '../api/access-requests'
 import {
+  type AccessLevel,
   approveConsent,
   ConsentError,
   type ConsentRequest,
@@ -45,8 +49,8 @@ import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { AccessChoice, requestAtLevel } from './access-choice'
 import { ConsentScopes } from './consent-scopes'
-import { NotOnAIList } from './not-on-ai-list'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -64,6 +68,7 @@ interface ConsentViewProps {
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
   const { clientKind, blockedMessage } = useMcpLabels()
+  const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -77,6 +82,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [fullData, setFullData] = useState(false)
   const [findingDetails, setDetails] = useState(false)
   const [wideRead, setWideRead] = useState(false)
+  const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
 
@@ -106,6 +112,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         if (cancelled) return
         setRequest(r)
         setWideRead(r.wide_read === true)
+        setLevel(r.access_level ?? '')
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof ConsentError && e.message ? e.message : unavailable)
@@ -132,6 +139,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 fullData,
                 findingDetails,
                 ...(asksWideRead ? { wideRead } : {}),
+                ...(level ? { accessLevel: level } : {}),
               })
             : await denyConsent(requestId)
         if (to === '') {
@@ -149,7 +157,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, findingDetails, asksWideRead, wideRead, t]
+    [requestId, validId, fullData, findingDetails, asksWideRead, wideRead, level, t]
   )
 
   const ask = async () => {
@@ -181,7 +189,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     }
   }
 
-  const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
+  const chosen = useMemo(() => request && requestAtLevel(request, level), [request, level])
+  const grantable = useMemo(() => chosen?.scopes.filter((s) => s.granted) ?? [], [chosen])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
   const changesAtOnce = useMemo(() => runsChangesAtOnce(grantable.map((s) => s.scope)), [grantable])
 
@@ -235,6 +244,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   })
   const requested = asked || !!request.access_requested
   const device = request.flow === 'device'
+  // Every call of the application would be refused: whom to ask, and no Allow.
+  const noAI = !blocked && ownAccess?.role === 'none'
+  // Not known because the read failed: Allow could make a connection that does nothing.
+  const accessUnread = !blocked && !ownAccess && !!accessError
 
   return (
     <EntryCard>
@@ -315,8 +328,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <h2 id="consent-scopes" className="text-sm font-medium">
             {t('mcp.consent.scopesHeading', 'It will be able to, as you:')}
           </h2>
+          {level && request.access_levels && (
+            <AccessChoice
+              levels={request.access_levels}
+              value={level}
+              onChange={setLevel}
+              verified={verified}
+              hasWork={request.work?.agreed === true}
+              labelledBy="consent-scopes"
+            />
+          )}
           <ConsentScopes
-            request={request}
+            request={chosen ?? request}
             wideRead={wideRead}
             onWideRead={setWideRead}
             disabled={deciding !== null}
@@ -484,7 +507,14 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
-        {!blocked && <NotOnAIList newTab />}
+        {noAI && <NoAIAccess />}
+        {accessUnread && (
+          <ErrorState
+            title={t('mcp.consent.ownAccess', 'Your AI access')}
+            error={accessError}
+            onRetry={() => void readAccess()}
+          />
+        )}
         {!verified && !blocked && !device && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
@@ -542,14 +572,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           {deciding === 'deny' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {t('mcp.common.cancel', 'Cancel')}
         </Button>
-        <Button
-          variant="signal"
-          onClick={() => void decide('approve')}
-          disabled={deciding !== null || isSwitching || grantable.length === 0 || !!blocked}
-        >
-          {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t('mcp.consent.allow', 'Allow')}
-        </Button>
+        {!noAI && !accessUnread && (
+          <Button
+            variant="signal"
+            onClick={() => void decide('approve')}
+            disabled={
+              deciding !== null || isSwitching || !ownAccess || grantable.length === 0 || !!blocked
+            }
+          >
+            {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {t('mcp.consent.allow', 'Allow')}
+          </Button>
+        )}
       </EntryActions>
 
       <ConfirmDialog
