@@ -600,7 +600,6 @@ func TestMCP_TheTrailOfAFixIsWhole(t *testing.T) {
 // nothing runs, neither at the press nor when the application comes back.
 func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 	r := newMCPRequestRig(t)
-	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
 	set := func(sql string) func(string) { return func(id string) { r.exec(sql, id) } }
 	for name, c := range map[string]struct {
 		change func(id string)
@@ -614,6 +613,7 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 		"automation": {func(string) { r.liveAutomation(r.tenantA, "finding_status_changed") }, "follows"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			p := r.person(r.tenantA, r.slugA, "fixer", workScopes...) // each its own person: few may wait at a time
 			ids := []string{r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String())}
 			args := map[string]any{"finding_ids": ids, "note": "patched"}
 			early, late := confirmationID(r.act(p, "report_fix", args)), confirmationID(r.act(p, "report_fix", args))

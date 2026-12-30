@@ -74,6 +74,10 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
   with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
+- **R12a.** An application has at most 5 changes waiting for one person to confirm, and asks for at most 20 confirmations an hour, over all
+  its connections in the organization. Then it is refused with the time to wait and no confirmation is stored. One that was answered or
+  expired no longer waits, and still counts for the hour.
+  (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
 
 ### The platform's own AI
 

@@ -11,6 +11,19 @@ import (
 // ConfirmationTTL is how long a person has to confirm a write action.
 const ConfirmationTTL = 5 * time.Minute
 
+// How many confirmations one application may ask one person for in one
+// organization, over all its connections.
+const (
+	MaxWaitingConfirmations = 5
+	MaxConfirmationsPerHour = 20
+)
+
+// ConfirmationLimitError refuses a confirmation over one of these limits;
+// nothing was stored. RetryAt is when the next one may be asked for.
+type ConfirmationLimitError struct{ RetryAt time.Time }
+
+func (e *ConfirmationLimitError) Error() string { return "too many confirmations were asked for" }
+
 // ConfirmationStatus is the state of a write-action confirmation.
 type ConfirmationStatus string
 
@@ -50,6 +63,8 @@ var ErrConfirmationRequired = errors.New("confirmation required")
 
 // ConfirmationRepository stores confirmations.
 type ConfirmationRepository interface {
+	// CreateConfirmation stores c, or returns a *ConfirmationLimitError when
+	// the application asked this person for too many (as of c.CreatedAt).
 	CreateConfirmation(ctx context.Context, c *Confirmation) error
 	// GetConfirmation returns the confirmation of the user in the tenant.
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*Confirmation, error)

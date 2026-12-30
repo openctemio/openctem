@@ -158,15 +158,16 @@ func (h *MCPHandler) spendAct(ctx context.Context, p *mcpoauthapp.Principal) *mc
 			return &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
 		}
 		if !res.Allowed {
-			wait := time.Until(res.RetryAt).Round(time.Minute)
-			if wait < time.Minute {
-				wait = time.Minute
-			}
 			return &mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application made too many changes for the user (at most %d an hour and %d a day); "+
-				"nothing was changed. Tell the user, and try again in %d minutes.", MCPActsPerHour, MCPActsPerDay, int(wait.Minutes()))}
+				"nothing was changed. Tell the user, and try again in %d minutes.", MCPActsPerHour, MCPActsPerDay, waitMinutes(res.RetryAt))}
 		}
 	}
 	return nil
+}
+
+// waitMinutes is how many minutes are left until at, at least one.
+func waitMinutes(at time.Time) int {
+	return max(1, int(time.Until(at).Round(time.Minute).Minutes()))
 }
 
 // memoryActCounter is a sliding window in this process.

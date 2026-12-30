@@ -34,7 +34,6 @@ func confirmer(t *testing.T) (*harness, *mcpoauth.Service, *mcpoauth.Principal, 
 // The page shows the whole action: a comment of the longest allowed length, in
 // any script, keeps its last line and its separate fields.
 func TestConfirmationShowsTheWholeAction(t *testing.T) {
-	h, svc, p, alice := confirmer(t)
 	ctx := context.Background()
 	const last = "Visible to the campaign's client: yes"
 	title := strings.Repeat("\U0001F600", safetext.MaxTitleRunes)
@@ -43,6 +42,7 @@ func TestConfirmationShowsTheWholeAction(t *testing.T) {
 		"quotes": `"`, "line breaks": "\n", "line separators": "\u2028",
 	} {
 		t.Run(name, func(t *testing.T) {
+			h, svc, p, alice := confirmer(t) // each its own person: few may wait at a time
 			content := strings.Repeat(ch, 4000)
 			msg := &mcpoauth.SummaryMessage{Code: "mcp.add_finding_comment", Params: map[string]any{
 				"finding": title, "severity": "high", "content": content, "client_visible": true}}
