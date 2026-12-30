@@ -334,6 +334,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
               value={level}
               onChange={setLevel}
               verified={verified}
+              hasWork={request.work?.agreed === true}
             />
           )}
           <ConsentScopes

@@ -120,7 +120,10 @@ A test fails when an MCP tool or prompt needs a permission no scope covers.
 `read`, the widest first, each with its scopes) and `access_level`, where the choice starts: the widest, or `read` for an
 application that nobody vouches for. The approve body names the chosen one. Below `all` the person may give `mcp:findings.work` or
 `mcp:work` in place of the `mcp:write` that was asked for, because `mcp:write` contains them. No level holds a permission that was
-not asked for, or a scope the organization does not offer; a level that was not offered is refused.
+not asked for, or a scope the organization does not offer; a level that was not offered is refused. `read` also takes no work: neither what
+was agreed before nor what is ticked beside it gives `mcp:work.take`. The earlier agreement stays stored for the application's other
+connections and counts again on the next approval with a wider level; a connection allowed without work gets it only when its
+person agrees to work after that.
 
 The gateway sends these paths to the API (plane `mcp`); the consent page
 `/oauth/consent` is the web app's.

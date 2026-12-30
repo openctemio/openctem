@@ -351,7 +351,10 @@ func (c *consentRequestResponse) setDocument(view *mcpoauthapp.ConsentView) {
 
 // consentWorkResponse is the part of the consent page about work.
 type consentWorkResponse struct {
-	Kinds []consentKindResponse `json:"kinds"`
+	// Agreed: the person agreed to some of it before. Without kinds in the
+	// approval that stays, except with the access level read, which takes none.
+	Agreed bool                  `json:"agreed"`
+	Kinds  []consentKindResponse `json:"kinds"`
 }
 
 // consentKindResponse is one kind of work to tick.
@@ -368,7 +371,7 @@ func toConsentWork(c *aiagentwork.Connection) *consentWorkResponse {
 	if c == nil {
 		return nil
 	}
-	out := &consentWorkResponse{}
+	out := &consentWorkResponse{Agreed: len(c.Agreed) > 0}
 	for _, k := range aiagentwork.Kinds() {
 		out.Kinds = append(out.Kinds, consentKindResponse{Kind: string(k), Ticked: c.Ticked(k), Declared: c.Declares(k), TouchesTarget: c.Skill(k).TouchesTarget})
 	}
@@ -487,7 +490,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth

@@ -620,6 +620,15 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", err
 	}
+	if !choice.Level.takesWork() {
+		// SECURITY: nothing but reading, whatever was agreed before. That
+		// agreement stays stored for the application's other connections; kinds
+		// ticked beside this level are not stored, and taking all away is.
+		takesWork = false
+		if len(ticked) > 0 {
+			ticked = nil
+		}
+	}
 	from, err := scopesOfLevel(pol, req.Scopes, all, held, choice.Level)
 	if err != nil {
 		return "", err

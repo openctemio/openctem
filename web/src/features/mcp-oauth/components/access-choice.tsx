@@ -3,25 +3,39 @@
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { useTranslation } from '@/context/i18n-provider'
 
-import type { AccessLevel, ConsentAccessLevel, ConsentRequest } from '../api/consent'
-import { MCP_FINDINGS_WORK_SCOPE, MCP_WORK_SCOPE, MCP_WRITE_SCOPE } from '../lib/use-mcp-labels'
+import type {
+  AccessLevel,
+  ConsentAccessLevel,
+  ConsentRequest,
+  ConsentScope,
+} from '../api/consent'
+import { MCP_FINDINGS_WORK_SCOPE, MCP_WORK_SCOPE, MCP_WORK_TAKE_SCOPE, MCP_WRITE_SCOPE } from '../lib/use-mcp-labels'
 
-/** The request with the scopes that the chosen level gives; what the organization refuses stays listed. */
+const given = (scope: string): ConsentScope => ({
+  scope,
+  title: '',
+  write: true,
+  granted: true,
+  not_allowed: false,
+})
+
+/**
+ * The request with what the chosen level gives. What the organization refuses
+ * stays listed, and so does work the person gave the application before, which
+ * goes on at every level but reading.
+ */
 export function requestAtLevel(request: ConsentRequest, level: AccessLevel | ''): ConsentRequest {
   const chosen = request.access_levels?.find((l) => l.level === level)
-  if (!chosen) return request
-  const refused = request.scopes.filter((s) => !s.granted)
-  const given = chosen.scopes.map(
-    (scope) =>
-      request.scopes.find((s) => s.scope === scope && s.granted) ?? {
-        scope,
-        title: '',
-        write: true,
-        granted: true,
-        not_allowed: false,
-      }
-  )
-  return { ...request, scopes: [...given, ...refused] }
+  const scopes = chosen
+    ? [
+        ...chosen.scopes.map(
+          (scope) => request.scopes.find((s) => s.scope === scope && s.granted) ?? given(scope)
+        ),
+        ...request.scopes.filter((s) => !s.granted),
+      ]
+    : request.scopes
+  const works = request.work?.agreed === true && level !== 'read'
+  return works ? { ...request, scopes: [...scopes, given(MCP_WORK_TAKE_SCOPE)] } : { ...request, scopes }
 }
 
 interface AccessChoiceProps {
@@ -29,10 +43,12 @@ interface AccessChoiceProps {
   value: AccessLevel
   onChange: (level: AccessLevel) => void
   verified: boolean
+  /** The person gave this application work before. */
+  hasWork: boolean
 }
 
 /** How much the application may do: all that was asked for first, reading only last. */
-export function AccessChoice({ levels, value, onChange, verified }: AccessChoiceProps) {
+export function AccessChoice({ levels, value, onChange, verified, hasWork }: AccessChoiceProps) {
   const { t } = useTranslation()
   const label = ({ level, scopes }: ConsentAccessLevel): string => {
     if (level === 'read') return t('mcp.access.read', 'Read only')
@@ -50,6 +66,11 @@ export function AccessChoice({ levels, value, onChange, verified }: AccessChoice
         options={levels.map((l) => ({ value: l.level, label: label(l) }))}
         onValueChange={onChange}
       />
+      {hasWork && value === 'read' && (
+        <p className="text-cap text-muted-foreground">
+          {t('mcp.access.noWork', 'This connection takes no work, also not what you gave this application before.')}
+        </p>
+      )}
       {!verified && (
         <p className="text-cap text-muted-foreground">
           {t(

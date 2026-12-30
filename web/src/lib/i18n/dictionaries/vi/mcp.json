@@ -3,6 +3,7 @@
   "mcp.access.asked": "Mọi quyền ứng dụng xin",
   "mcp.access.findings": "Xử lý phát hiện thay bạn",
   "mcp.access.label": "Mức quyền",
+  "mcp.access.noWork": "Kết nối này không nhận việc, kể cả việc bạn đã giao cho ứng dụng trước đây.",
   "mcp.access.propose": "Đọc, bình luận và đề xuất",
   "mcp.access.read": "Chỉ đọc",
   "mcp.access.unverified": "Chưa ai xác minh ứng dụng này, nên bắt đầu ở mức Chỉ đọc.",

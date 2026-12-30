@@ -128,6 +128,6 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
 | It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
-| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [Reading only, or also commenting and reporting](#how-much-it-may-do) |
+| Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Signing in again is not enough when the application asks for reading only: see [How much it may do](#how-much-it-may-do) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

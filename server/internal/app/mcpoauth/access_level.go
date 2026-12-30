@@ -23,9 +23,13 @@ const (
 	AccessFindings AccessLevel = "findings"
 	// AccessPropose is commenting, reporting fixes and filing requests.
 	AccessPropose AccessLevel = "propose"
-	// AccessRead changes nothing.
+	// AccessRead changes nothing, and takes no work.
 	AccessRead AccessLevel = "read"
 )
+
+// takesWork reports whether a connection of this level may take the work its
+// person gives the application.
+func (l AccessLevel) takesWork() bool { return l != AccessRead }
 
 // AccessLevelView is a choice with the scopes it gives.
 type AccessLevelView struct {

@@ -65,6 +65,8 @@ export interface ConsentRequest {
   access_levels?: ConsentAccessLevel[]
   /** Where that choice starts. */
   access_level?: AccessLevel
+  /** Work the person can give it; `agreed` when they agreed to some before. */
+  work?: { agreed?: boolean } | null
   expires_at: string
   /**
    * "code": the application sent the browser here. "device": a terminal
