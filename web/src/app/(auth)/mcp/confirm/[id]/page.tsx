@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 import { TenantProvider } from '@/context/tenant-provider'
-import { ConfirmView } from '@/features/mcp-oauth/components/confirm-view'
+import { ConfirmLink } from '@/features/mcp-oauth/components/confirm-link'
 import { serverTranslator } from '@/lib/server-translator'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,7 +25,7 @@ export default async function ConfirmPage({ params }: ConfirmPageProps) {
   const { id } = await params
   return (
     <TenantProvider>
-      <ConfirmView id={id ?? null} />
+      <ConfirmLink id={id ?? null} />
     </TenantProvider>
   )
 }

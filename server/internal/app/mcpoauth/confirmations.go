@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // Write-tool confirmation (RFC-062 §10). A write tool called through an MCP
@@ -147,7 +148,10 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 			WithMetadata("tool", tool).
 			WithMetadata("grant_id", p.GrantID).
 			WithMetadata("client_id", p.ClientID))
-	return &PendingConfirmation{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String()}, nil
+	// The link names the organization, so that the page opens in it
+	// whichever one the person's browser is in.
+	link := weblink.WithOrg(s.endpoints.Issuer+ConfirmPagePath+c.ID.String(), p.TenantID)
+	return &PendingConfirmation{ID: c.ID.String(), URL: link}, nil
 }
 
 // UseConfirmation consumes the approved confirmation of this exact action;

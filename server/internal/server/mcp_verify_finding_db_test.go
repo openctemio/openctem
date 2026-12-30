@@ -161,7 +161,7 @@ func (a *oauthApp) comment(finding, text, how string) toolAnswer {
 	args := map[string]any{"finding_id": finding, "content": text}
 	first := a.tool("add_finding_comment", args)
 	id := first.str("confirmation_id")
-	if first.str("status") != "confirmation_required" || id == "" || !strings.HasSuffix(first.str("confirmation_url"), "/mcp/confirm/"+id) {
+	if first.str("status") != "confirmation_required" || id == "" || !strings.HasSuffix(first.str("confirmation_url"), "/mcp/confirm/"+id+"?org="+a.r.tenantA.String()) {
 		t.Fatalf("comment: %.400s", first.text)
 	}
 	if n := a.comments(finding, text); n != "0" {

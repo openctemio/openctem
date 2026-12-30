@@ -5,6 +5,7 @@ package mcpoauth_test
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -52,6 +53,10 @@ func TestConfirmationFlow(t *testing.T) {
 	pending, err := svc.RequestConfirmation(ctx, p, "add_finding_comment", digest, "Add a comment", mcpoauth.Actor{})
 	if err != nil || !strings.HasPrefix(pending.URL, issuer+"/mcp/confirm/") {
 		t.Fatalf("request: %+v %v", pending, err)
+	}
+	// The link names the connection's organization.
+	if link, err := url.Parse(pending.URL); err != nil || link.Path != "/mcp/confirm/"+pending.ID || link.Query().Get("org") != h.tenant {
+		t.Fatalf("link %q: %v", pending.URL, err)
 	}
 	tenant := shared.MustIDFromString(h.tenant)
 	id := shared.MustIDFromString(pending.ID)
