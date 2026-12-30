@@ -100,7 +100,7 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
         <p className="text-muted-foreground text-sm">
           {t(
             'mcp.details.warning',
-            'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
+            'Login data is removed first, and most passwords written in ordinary words, but not all. For a leaked secret, the lines around it go, with its value hidden. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
           )}
         </p>
       </ConfirmDialog>

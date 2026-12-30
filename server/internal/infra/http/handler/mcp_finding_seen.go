@@ -106,7 +106,8 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode:
+		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode,
+			"secret_match", "secret_lines", "secret_rule":
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -443,6 +444,14 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil
 		}
+	}
+	if d.Secret != nil {
+		s := *d.Secret
+		s.Match, s.Lines = f("secret_match", s.Match), f("secret_lines", s.Lines)
+		if s.Lines == "" {
+			s.FirstLine = 0
+		}
+		d.Secret = &s
 	}
 	var comments []findingdetails.Comment
 	for _, c := range d.Comments {

@@ -349,7 +349,7 @@
   "mcp.details.title": "Chi tiết và bằng chứng của phát hiện",
   "mcp.details.turnedOff": "Không ứng dụng nào còn đọc chi tiết phát hiện",
   "mcp.details.turnedOn": "Ứng dụng được đọc chi tiết khi người dùng đồng ý",
-  "mcp.details.warning": "Dữ liệu đăng nhập được xóa trước, cùng hầu hết mật khẩu viết bằng lời, nhưng không phải tất cả. Đừng ghi mật khẩu vào nội dung. Tên máy chủ vẫn đọc được, và những gì đã gửi đi không thể lấy lại.",
+  "mcp.details.warning": "Dữ liệu đăng nhập được xóa trước, cùng hầu hết mật khẩu viết bằng lời, nhưng không phải tất cả. Với một bí mật bị lộ, các dòng xung quanh được gửi đi, còn giá trị của nó thì được ẩn. Đừng ghi mật khẩu vào nội dung. Tên máy chủ vẫn đọc được, và những gì đã gửi đi không thể lấy lại.",
   "mcp.device.codeLabel": "Mã",
   "mcp.device.continue": "Tiếp tục",
   "mcp.device.description": "Nhập mã mà trợ lý AI hiển thị trong cửa sổ dòng lệnh. Bạn sẽ thấy yêu cầu đến từ đâu trước khi bất cứ thứ gì được kết nối.",

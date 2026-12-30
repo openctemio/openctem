@@ -195,9 +195,11 @@ func TestSecret_NotLocatedStaysInside(t *testing.T) {
 // A producer may leave characters of the value beside its mask.
 func TestSecret_NothingBesideTheMask(t *testing.T) {
 	for in, want := range map[string]string{
-		"STRIPE_KEY=hq7T********":                    "STRIPE_KEY=********",
-		`"key": "hq7T********",`:                     `"key": "********",`,
-		"token=ghp_********":                         "token=ghp_********",
+		"STRIPE_KEY=hq7T********": "STRIPE_KEY=********",
+		`"key": "hq7T********",`:  `"key": "********",`,
+		"push with ghp_********":  "push with ghp_********",
+		// The rules for every text of an answer hide the public beginning too.
+		"token=ghp_********":                         "token=[REDACTED]",
 		"Authorization: Bearer hq7T****************": "Authorization: Bearer ********",
 	} {
 		s, text, _ := told(t, leaked(t, "around", in, "a\nb\n"+in), said{})
@@ -212,7 +214,7 @@ func TestSecret_NothingBesideTheMask(t *testing.T) {
 
 // A finding of a scan older than the lines: still enough to go on, and what to do.
 func TestSecret_OlderScan(t *testing.T) {
-	const hint = "a new scan brings the lines"
+	const hint = "a new scan may bring the lines"
 	old := func() *vulnerability.Finding { return leaked(t, "", "STRIPE_KEY=hq7T********", "") }
 	s, text, _ := told(t, old(), said{}, PartEvidence)
 	for key, want := range map[string]any{"kind": "stripe-access-token", "rule": "Stripe access token", "file": "config/app.env", "line": 12.0,

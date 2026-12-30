@@ -179,7 +179,7 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 	answer := toAIAnswer(r, nil)
 	if refusal == "" {
 		full := toAIAnswer(r, func(s string) string {
-			out, bad := findingdetails.CleanProse(s)
+			out, bad := findingdetails.CleanProse(f, s)
 			suspicious = suspicious || bad
 			return out
 		})

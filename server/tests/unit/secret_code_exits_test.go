@@ -11,8 +11,10 @@ import (
 )
 
 // SECURITY (secret-finding-lines R15): the match and the lines of a secret
-// finding leave the platform by no way: no model, ticket, export, notification
-// or log. These are the only places that read a finding's code; a new reader
+// finding leave the platform by one way only, to an application that may read
+// details of findings, and only when the value is seen to be hidden in them
+// (mcp-finding-details R36 to R42). No model, ticket, export, notification or
+// log gets them. These are the only places that read a finding's code; a new reader
 // fails here and is added only after a check that it leaves a secret
 // finding's code out.
 var findingCodeReaders = map[string]string{
@@ -30,6 +32,7 @@ var findingCodeReaders = map[string]string{
 	"internal/app/tenantai/masking.go":                     "TestBundleInput_NoNamesOfASecretFinding",
 	"internal/app/aiquestion/question.go":                  "TestNew_NoLinesOfASecret",
 	"internal/app/findingdetails/findingdetails.go":        "TestRead_NoCodeOfASecret",
+	"internal/app/findingdetails/secret.go":                "the lines with the value hidden, to an application that may read details, TestSecret_NotLocatedStaysInside",
 	"internal/app/aiquestion/flow.go":                      "TestFlow_LeakedSecretHasNone",
 	"internal/app/aitriage/data_flow.go":                   "stores it on the finding for the question, TestDataFlow_ReadOnlyWhenThereIsOne",
 	"internal/app/aitriage/check_question.go":              "asks only whether there is some",
@@ -62,6 +65,7 @@ var secretFactReaders = map[string]string{
 	"internal/app/ingest/processor_findings.go":            "storage",
 	"internal/infra/postgres/finding_repository.go":        "storage: which picture is newer",
 	"internal/infra/http/handler/vulnerability_handler.go": "shows them",
+	"internal/app/findingdetails/secret.go":                "tells them, and by them whether a text leaves",
 	"pkg/domain/vulnerability/secret_facts.go":             "holds them",
 	"pkg/domain/vulnerability/finding.go":                  "merges them",
 	"pkg/domain/vulnerability/finding_context_fits.go":     "shows the hidden lines beside their match",

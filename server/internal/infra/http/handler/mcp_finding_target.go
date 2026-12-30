@@ -100,14 +100,14 @@ func shownTarget(f *vulnerability.Finding, assetName string, whole bool) (target
 // shownDisplayTitle is the display title of f with shownTarget.
 func shownDisplayTitle(f *vulnerability.Finding, assetName string, whole bool) string {
 	target, _ := shownTarget(f, assetName, whole)
-	return vulnerability.DisplayTitle(findingdetails.InText(vulnerability.FindingTitle(f), whole), target)
+	return vulnerability.DisplayTitle(findingdetails.Title(f, vulnerability.FindingTitle(f), whole), target)
 }
 
 // shownTitle is the title of f in the words of a change, on one line. The
 // person who confirms and the application read the same, so an address is never
 // whole.
 func shownTitle(f *vulnerability.Finding, maxRunes int) string {
-	return safetext.SingleLine(findingdetails.InText(f.Title(), false), maxRunes)
+	return safetext.SingleLine(findingdetails.Title(f, f.Title(), false), maxRunes)
 }
 
 // findingInCode reports whether f is in code, a dependency or an image: its

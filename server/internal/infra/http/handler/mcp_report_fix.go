@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -176,7 +177,7 @@ func (h *MCPHandler) prepareReportFix(ctx context.Context, tenantID string, raw 
 			if len(examples) == fixExamples {
 				break
 			}
-			examples = append(examples, map[string]any{"id": id, recordTitleField: safetext.SingleLine(byID[id].Title(), maxFixTitleRunes), summaryParamSeverity: s.String()})
+			examples = append(examples, map[string]any{"id": id, recordTitleField: safetext.SingleLine(findingdetails.Title(byID[id], byID[id].Title(), true), maxFixTitleRunes), summaryParamSeverity: s.String()})
 		}
 	}
 	return fmt.Sprintf("Say that %d finding(s) are fixed:\n\n%s", len(a.FindingIDs), a.text()),

@@ -114,7 +114,7 @@ type mcpFindingDTO struct {
 func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFindingDTO {
 	return mcpFindingDTO{
 		ID:           f.ID().String(),
-		Title:        findingdetails.InText(f.Title(), whole),
+		Title:        findingdetails.Title(f, f.Title(), whole),
 		DisplayTitle: shownDisplayTitle(f, assetName, whole),
 		Severity:     string(f.Severity()),
 		Status:       string(f.Status()),
