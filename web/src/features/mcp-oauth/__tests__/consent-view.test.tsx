@@ -19,21 +19,25 @@ vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenant }))
 
 let own: { role: string; can_change: boolean; ask?: string[] } | undefined
 let ownError: Error | undefined
+// The read ended without an answer and without an error.
+let accessSettled = false
 const readOwn = vi.fn()
 const changeAccess = vi.fn()
 vi.mock('@/features/ai-access/api/use-ai-access', () => ({
   useOwnAccess: () => ({
     data: own,
     error: ownError,
-    isLoading: own === undefined && !ownError,
+    isLoading: own === undefined && !ownError && !accessSettled,
     mutate: readOwn,
   }),
   useChangeAccess: () => changeAccess,
 }))
 let mayOpenGuide = true
+let canTurnOn = false
 vi.mock('@/lib/permissions', async (original) => ({
   ...(await original<typeof import('@/lib/permissions')>()),
   useHasPermission: () => mayOpenGuide,
+  useCanMutate: () => canTurnOn,
 }))
 vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => 'me' }))
 
@@ -102,7 +106,9 @@ describe('ConsentView', () => {
     assign.mockReset()
     own = { role: 'use', can_change: false }
     ownError = undefined
+    accessSettled = false
     mayOpenGuide = true
+    canTurnOn = false
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -606,6 +612,95 @@ describe('ConsentView', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText('AI assistants are turned off')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull()
+    expect(screen.getByText(/An administrator can turn them on\./)).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Turn on in Policy' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled()
+  })
+
+  it('leads who may turn AI assistants on to the setting', async () => {
+    canTurnOn = true
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...consent, blocked: 'mcp_disabled' }), { status: 200 })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByRole('link', { name: 'Turn on in Policy' })).toHaveAttribute(
+      'href',
+      '/settings/mcp?tab=policy'
+    )
+  })
+
+  // Every way the four answers of the server can meet: either Allow can be
+  // pressed, or exactly one reason stands on the page.
+  describe('Allow, or one reason', () => {
+    const REASONS = [
+      /AI assistants are turned off/,
+      /has not approved this application/,
+      /You cannot use AI yet/,
+      /Couldn't load your AI access/,
+      /allows none of what this application asks for/,
+      /asks for nothing you can allow here/,
+    ]
+    const some = consent.scopes
+    const none = some.map((s) => ({ ...s, granted: false }))
+    const READ = [{ level: 'read', scopes: [some[0].scope] }]
+    const cases = [undefined, 'mcp_disabled', 'client_not_allowed', 'device_flow_disabled'].flatMap(
+      (blocked) =>
+        ['use', 'work', 'none', 'unread', 'unknown'].flatMap((access) =>
+          [
+            { scopes: some },
+            { scopes: some, access_levels: READ, access_level: 'read' },
+            { scopes: none },
+            { scopes: [] },
+            { scopes: [], work: { agreed: false } },
+            { scopes: [], work: { agreed: true } },
+          ].flatMap((asked) => ['code', 'device'].map((flow) => ({ blocked, access, asked, flow })))
+        )
+    )
+
+    it.each(cases)('$blocked $access $asked $flow', async ({ blocked, access, asked, flow }) => {
+      own = ['use', 'work', 'none'].includes(access)
+        ? { role: access, can_change: false }
+        : undefined
+      ownError = access === 'unread' ? new TypeError('Failed to fetch') : undefined
+      accessSettled = access === 'unknown'
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, ...asked, blocked, flow }))
+      )
+      const { container } = render(<ConsentView requestId={REQUEST_ID} />)
+      await screen.findByRole('button', { name: 'Cancel' })
+      const allow = screen.queryByRole('button', { name: 'Allow' })
+      const text = container.textContent ?? ''
+      const said = REASONS.filter((r) => r.test(text))
+      expect(said).toHaveLength(allow && !allow.hasAttribute('disabled') ? 0 : 1)
+    })
+  })
+
+  describe('none of what it asks for', () => {
+    const NONE = /allows none of what this application asks for\. Ask an administrator\./
+    const nothing = { ...consent, scopes: consent.scopes.map((s) => ({ ...s, granted: false })) }
+    const answer = (body: unknown) =>
+      fetchFn.mockImplementationOnce(async () => new Response(JSON.stringify(body)))
+
+    it('says why Allow cannot be pressed and whom to ask', async () => {
+      answer(nothing)
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByText(NONE)).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    })
+
+    it('is not said while something can be allowed', async () => {
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByRole('button', { name: 'Allow' })).toBeEnabled()
+      expect(screen.queryByText(NONE)).toBeNull()
+    })
+
+    it('is not said beside another reason', async () => {
+      answer({ ...nothing, blocked: 'mcp_disabled' })
+      render(<ConsentView requestId={REQUEST_ID} />)
+      expect(await screen.findByText('AI assistants are turned off')).toBeVisible()
+      expect(screen.queryByText(NONE)).toBeNull()
+    })
   })
 
   it('is translated', async () => {
@@ -837,7 +932,10 @@ describe('ConsentView', () => {
     })
 
     it.each([
-      ['a page on the web', { redirect_uri: 'https://app.example/cb', redirect_host: 'app.example' }],
+      [
+        'a page on the web',
+        { redirect_uri: 'https://app.example/cb', redirect_host: 'app.example' },
+      ],
       [
         'a name that only begins like it',
         {

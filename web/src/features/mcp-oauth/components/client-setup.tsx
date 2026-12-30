@@ -24,6 +24,7 @@ import {
 } from '../lib/client-setup'
 import type { Installation } from '../lib/installation'
 import { triedElsewhere } from '../lib/other-machine'
+import { SERVER_NAME } from '../lib/server-name'
 import { ApplicationList } from './application-list'
 import { ConnectionTest } from './connection-test'
 import { InstallationAddress } from './installation-address'
@@ -36,6 +37,7 @@ import {
   NotTriedElsewhere,
   PasteSignIn,
 } from './other-machine'
+import { OrganizationStep, ServerNameContext, useServerName } from './organization-choice'
 import { RegisteredWay, useRegisteredId, type RegisterAccess } from './registered-way'
 import { Folded, NextButton, Text } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
@@ -44,6 +46,8 @@ import { TrustCertificate } from './trust-certificate'
 
 interface ClientSetupProps {
   installation: Installation
+  /** For a person in several organizations: the name of this one's connection. */
+  serverName?: string
   /** Names of the person's applications that have to be connected again. */
   toReconnect?: string[]
   /** Who may register an application that does not describe itself. */
@@ -113,6 +117,7 @@ export function SkillsDownload({ skills }: { skills?: readonly string[] }) {
  */
 export function ClientSetup({
   installation,
+  serverName,
   toReconnect,
   access,
   mcpOff = false,
@@ -137,64 +142,67 @@ export function ClientSetup({
     return APPLICATION_NAMES[a]
   }
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-      <Card>
-        <CardContent>
-          <ApplicationList
-            applications={LISTED.map((a) => ({
-              id: a,
-              name: nameOf(a),
-              fromInternet: FROM_INTERNET.includes(a),
-            }))}
-            value={id}
-            onChange={choose}
-            limit={
-              installation.unreachable ??
-              (installation.privateCA.length > 0 ? 'certificate' : undefined)
-            }
-          />
-        </CardContent>
-      </Card>
-      <Card className="lg:row-span-2">
-        <CardContent className="space-y-6">
-          {!FROM_INTERNET.includes(id) && (
-            <MachineChoice
-              name={nameOf(id)}
-              value={machine}
-              onChange={(m) => {
-                setMachine(m)
-                setChosenAt(signInAgain)
-              }}
+    <ServerNameContext value={serverName ?? SERVER_NAME}>
+      <div className="grid items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <Card>
+          <CardContent>
+            <ApplicationList
+              applications={LISTED.map((a) => ({
+                id: a,
+                name: nameOf(a),
+                fromInternet: FROM_INTERNET.includes(a),
+              }))}
+              value={id}
+              onChange={choose}
+              limit={
+                installation.unreachable ??
+                (installation.privateCA.length > 0 ? 'certificate' : undefined)
+              }
             />
-          )}
-          {machine === 'here' || FROM_INTERNET.includes(id) || triedElsewhere(id) ? (
-            <ApplicationSteps
-              key={`${id} ${machine} ${signInAgain}`}
-              id={id}
-              name={nameOf(id)}
-              machine={machine}
-              installation={installation}
-              toReconnect={toReconnect}
-              access={access}
-              mcpOff={mcpOff}
-              codeAllowed={codeAllowed}
-              startAtSignIn={signInAgain > chosenAt}
-              onTrouble={onTrouble}
-              onOtherMachine={onOtherMachine}
-            />
-          ) : (
-            <NotTriedElsewhere
-              name={nameOf(id)}
-              endpoint={installation.endpoint}
-              deviceUrl={installation.deviceUrl}
-              codeAllowed={codeAllowed}
-              onUseTried={() => choose('claude-code')}
-            />
-          )}
-        </CardContent>
-      </Card>
-      {children}
-    </div>
+          </CardContent>
+        </Card>
+        <Card className="lg:row-span-2">
+          <CardContent className="space-y-6">
+            {serverName && <OrganizationStep />}
+            {!FROM_INTERNET.includes(id) && (
+              <MachineChoice
+                name={nameOf(id)}
+                value={machine}
+                onChange={(m) => {
+                  setMachine(m)
+                  setChosenAt(signInAgain)
+                }}
+              />
+            )}
+            {machine === 'here' || FROM_INTERNET.includes(id) || triedElsewhere(id) ? (
+              <ApplicationSteps
+                key={`${id} ${machine} ${signInAgain}`}
+                id={id}
+                name={nameOf(id)}
+                machine={machine}
+                installation={installation}
+                toReconnect={toReconnect}
+                access={access}
+                mcpOff={mcpOff}
+                codeAllowed={codeAllowed}
+                startAtSignIn={signInAgain > chosenAt}
+                onTrouble={onTrouble}
+                onOtherMachine={onOtherMachine}
+              />
+            ) : (
+              <NotTriedElsewhere
+                name={nameOf(id)}
+                endpoint={installation.endpoint}
+                deviceUrl={installation.deviceUrl}
+                codeAllowed={codeAllowed}
+                onUseTried={() => choose('claude-code')}
+              />
+            )}
+          </CardContent>
+        </Card>
+        {children}
+      </div>
+    </ServerNameContext>
   )
 }
 
@@ -210,7 +218,7 @@ function ApplicationSteps({
   startAtSignIn,
   onTrouble,
   onOtherMachine,
-}: Omit<ClientSetupProps, 'children' | 'signInAgain'> & {
+}: Omit<ClientSetupProps, 'children' | 'signInAgain' | 'serverName'> & {
   id: ListedId
   name: string
   machine: Machine
@@ -231,7 +239,10 @@ function ApplicationSteps({
     startAtSignIn ? first : undefined
   )
   const registeredId = useRegisteredId(access, id === 'opencode' ? name : undefined)
-  const code = buildSetup(endpoint, registeredId)[id]
+  const server = useServerName()
+  const code = buildSetup(endpoint, registeredId, server)[id]
+  // Connections made before each organization had its own carry the plain name.
+  const earlier = buildSetup(endpoint)[id].removeConnection
   const commands = t('mcp.connect.commands', 'Commands')
   const config = t('mcp.connect.configuration', 'Configuration')
   const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
@@ -247,7 +258,8 @@ function ApplicationSteps({
     ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:write.'
+      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login {server} --scopes mcp:read,mcp:write.',
+      { server }
     ),
     cursor: t(
       'mcp.connect.cursor.step',
@@ -263,7 +275,8 @@ function ApplicationSteps({
     ),
     gemini: t(
       'mcp.setup.gemini.connect',
-      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth openctem to sign in.'
+      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth {server} to sign in.',
+      { server }
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
@@ -275,7 +288,8 @@ function ApplicationSteps({
     ),
     goose: t(
       'mcp.setup.goose.connect',
-      'Run goose configure, choose Add Extension, then Remote Extension (Streamable HTTP), and enter the name openctem and this address. goose opens the sign-in page when it connects.'
+      'Run goose configure, choose Add Extension, then Remote Extension (Streamable HTTP), and enter the name {server} and this address. goose opens the sign-in page when it connects.',
+      { server }
     ),
     other: t(
       'mcp.setup.other.connect',
@@ -324,16 +338,20 @@ function ApplicationSteps({
       'mcp.setup.claudeApp.remove',
       'Remove the skills and the connector under Customize.'
     ),
-    cursor: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    cursor: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
+      server,
       file: '~/.cursor/mcp.json',
     }),
-    vscode: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    vscode: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
+      server,
       file: '~/.copilot/mcp-config.json',
     }),
-    opencode: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    opencode: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
+      server,
       file: '~/.config/opencode/opencode.jsonc',
     }),
-    kiro: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    kiro: t('mcp.setup.removeEntry', 'Take the entry {server} out of {file}.', {
+      server,
       file: '~/.kiro/settings/mcp.json',
     }),
     goose: t('mcp.setup.goose.remove', 'Remove the connection with goose configure.'),
@@ -429,7 +447,7 @@ function ApplicationSteps({
           title={t('mcp.setup.connectTitle', 'Connect and sign in')}
           {...stepProps(first)}
         >
-          {id === 'claude-code' && toReconnect?.includes(name) && code.removeConnection && (
+          {id === 'claude-code' && toReconnect?.includes(name) && earlier && (
             <div className="space-y-3 rounded-md border p-4">
               <p className="text-sm font-medium">
                 {t('mcp.setup.before.title', 'You connected {name} before', { name })}
@@ -440,7 +458,7 @@ function ApplicationSteps({
                   'To let that connection do what you may do, run these before you connect again as below.'
                 )}
               </Text>
-              <SnippetBlock label={commands} code={code.removeConnection} />
+              <SnippetBlock label={commands} code={earlier} />
             </div>
           )}
           {elsewhere === 'claude-code' ? (

@@ -8,6 +8,7 @@ import { useTranslation } from '@/context/i18n-provider'
 
 import { useOrgClients } from '../api/connections'
 import { buildSnippets } from '../lib/client-snippets'
+import { useServerName } from './organization-choice'
 import { Text } from './setup-parts'
 import { SnippetBlock, ValueRows } from './snippet-block'
 
@@ -55,6 +56,7 @@ export function RegisteredWay({
   const { t } = useTranslation()
   const clients = useOrgClients(access.canReadClients)
   const client = useRegisteredId(access, name)
+  const server = useServerName()
   const application = name ?? t('mcp.registered.anApplication', 'the application')
 
   if (access.canReadClients && clients.isLoading) return <Skeleton className="h-16 w-full" />
@@ -98,12 +100,13 @@ export function RegisteredWay({
           <Text>
             {t(
               'mcp.registered.gemini',
-              'The return address is the one in redirectUri. Add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
+              'The return address is the one in redirectUri. Add this to ~/.gemini/settings.json, then run /mcp auth {server}.',
+              { server }
             )}
           </Text>
           <SnippetBlock
             label={t('mcp.connect.configuration', 'Configuration')}
-            code={buildSnippets(endpoint, client).geminiJson}
+            code={buildSnippets(endpoint, client, server).geminiJson}
           />
         </>
       )}

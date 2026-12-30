@@ -147,6 +147,9 @@ describe('ConsentView for a terminal sign-in', () => {
         if (url.endsWith('/approve')) {
           return new Response(JSON.stringify({ redirect_to: '' }), { status: 200 })
         }
+        if (url.endsWith('/me/ai-access')) {
+          return new Response(JSON.stringify({ role: 'use', can_change: false }), { status: 200 })
+        }
         return new Response(JSON.stringify(deviceConsent), { status: 200 })
       })
     )

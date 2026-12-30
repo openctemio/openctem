@@ -194,7 +194,9 @@ describe('Claude Code on another machine', () => {
   it('says why the page does not load, and that only the sign-in needs a browser', async () => {
     expect(screen.getByText(/Only the sign-in needs a browser/)).toBeVisible()
     await press('Next')
-    expect(screen.getByText(/It goes to localhost, the computer your browser runs on/)).toBeVisible()
+    expect(
+      screen.getByText(/It goes to localhost, the computer your browser runs on/)
+    ).toBeVisible()
   })
 
   it('says we ran it, with the sign-in', () => {
@@ -226,9 +228,7 @@ it('opens at the sign-in from a link that names a way', () => {
 
 it('names the case in plain words before anything is opened', () => {
   show()
-  expect(
-    screen.getByText(/In a virtual machine, over SSH or in a container, while your browser is here/)
-  ).toBeVisible()
+  expect(screen.getByText(/for a virtual machine, SSH or a container/)).toBeVisible()
 })
 
 it('names no download where the certificate is not the one of the installation', () => {

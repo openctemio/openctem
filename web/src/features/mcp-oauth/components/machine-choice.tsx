@@ -46,10 +46,7 @@ export function MachineChoice({
         ]}
       />
       <p className="text-muted-foreground text-xs">
-        {t(
-          'mcp.machine.hint',
-          'In a virtual machine, over SSH or in a container, while your browser is here? Choose Another machine.'
-        )}
+        {t('mcp.machine.hint', 'Choose Another machine for a virtual machine, SSH or a container.')}
       </p>
     </div>
   )

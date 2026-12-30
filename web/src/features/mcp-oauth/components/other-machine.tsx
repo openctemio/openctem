@@ -24,6 +24,7 @@ import {
   type TriedElsewhere,
 } from '../lib/other-machine'
 import { SignInWayChoice, useSignInWay, type SignInWay } from './machine-choice'
+import { useServerName } from './organization-choice'
 import { Folded, PasteBack, Text, Warning } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
 
@@ -136,6 +137,7 @@ export function CheckMachine({
 /** The address of the failed page goes back by hand. */
 export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; endpoint: string }) {
   const { t } = useTranslation()
+  const name = useServerName()
   const claude = id === 'claude-code'
   return (
     <>
@@ -147,7 +149,7 @@ export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; end
       </Text>
       <SnippetBlock
         label={t('mcp.connect.commands', 'Commands')}
-        code={signInCommands(id, endpoint)}
+        code={signInCommands(id, endpoint, name)}
       />
       <PasteBack
         before={t(
@@ -166,7 +168,8 @@ export function PasteSignIn({ id, endpoint }: { id: 'claude-code' | 'codex'; end
         <Text>
           {t(
             'mcp.machine.inside',
-            'Claude already runs there with openctem added? In it, type /mcp, choose openctem, then Authenticate, and paste the address the same way.'
+            'Claude already runs there with {server} added? In it, type /mcp, choose {server}, then Authenticate, and paste the address the same way.',
+            { server: name }
           )}
         </Text>
       )}
@@ -187,7 +190,8 @@ export function ClaudeSignIn({
 }) {
   const { t } = useTranslation()
   const [way, setWay] = useSignInWay(codeAllowed)
-  const { connect, removeEntry } = buildSetup(endpoint)['claude-code']
+  const name = useServerName()
+  const { connect, removeEntry } = buildSetup(endpoint, undefined, name)['claude-code']
   const steps: Record<SignInWay, ReactNode> = {
     paste: <PasteSignIn id="claude-code" endpoint={endpoint} />,
     ssh: (
@@ -199,13 +203,14 @@ export function ClaudeSignIn({
         <Text>
           {t(
             'mcp.machine.addedBefore',
-            'Is openctem already added there? In that SSH session, remove it first:'
+            'Is {server} already added there? In that SSH session, remove it first:',
+            { server: name }
           )}
         </Text>
         <SnippetBlock label={t('mcp.steps.command', 'Command')} code={removeEntry!} />
         <SnippetBlock
           label={t('mcp.machine.forwardIn', 'In that SSH session')}
-          code={forwardedSignIn(endpoint)}
+          code={forwardedSignIn(endpoint, name)}
         />
         <ForwardDone />
       </>
@@ -260,7 +265,7 @@ function Bridge({
   allowed: boolean
 }) {
   const { t } = useTranslation()
-  const s = buildSnippets(endpoint)
+  const s = buildSnippets(endpoint, undefined, useServerName())
   if (!allowed) {
     return (
       <Text>
@@ -298,6 +303,7 @@ function Bridge({
 /** The end of the sign-in of OpenCode, which returns to a fixed port. */
 export function ForwardSignIn({ endpoint }: { endpoint: string }) {
   const { t } = useTranslation()
+  const name = useServerName()
   return (
     <>
       <SnippetBlock
@@ -306,7 +312,7 @@ export function ForwardSignIn({ endpoint }: { endpoint: string }) {
       />
       <SnippetBlock
         label={t('mcp.machine.forwardIn', 'In that SSH session')}
-        code={signInCommands('opencode', endpoint)}
+        code={signInCommands('opencode', endpoint, name)}
       />
       <ForwardDone />
     </>

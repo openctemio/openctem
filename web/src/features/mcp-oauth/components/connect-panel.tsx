@@ -40,6 +40,8 @@ const WAYS: Way[] = ['app', 'own', 'job']
 
 interface ConnectPanelProps {
   orgName: string
+  /** For a person in several organizations: the name of this one's connection. */
+  serverName?: string
   canWriteKeys: boolean
   /** Reads, and registers, applications of the organization. */
   canReadClients: boolean
@@ -62,6 +64,7 @@ interface ConnectPanelProps {
  */
 export function ConnectPanel({
   orgName,
+  serverName,
   canWriteKeys,
   canReadClients,
   canRegister,
@@ -152,6 +155,7 @@ export function ConnectPanel({
       <ClientSetup
         signInAgain={signInAgain}
         installation={installation}
+        serverName={serverName}
         toReconnect={status?.to_reconnect}
         access={{ orgName, canReadClients, canRegister, onRegister: () => setRegisterOpen(true) }}
         mcpOff={mcpOff}

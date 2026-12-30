@@ -1,6 +1,6 @@
 # Connecting an AI application to an installation inside a network
 
-- Status: Agreed; the first two pull requests (R1 to R15, R17, R20 to R22) and R23 to R27 are built
+- Status: Agreed; the first two pull requests (R1 to R15, R17, R20 to R22) and R23 to R28 are built
 - Design: [mcp-authorization.md](../architecture/mcp-authorization.md), [RFC-062](../rfcs/RFC-062-mcp-authorization.md) §5
 
 Read against v0.38.0.
@@ -108,6 +108,12 @@ anybody tries.
 - **R27.** **Test connection** says when the person allowed an application in the last hour and its code ran out unused, unless
   the same application was connected later. Only that person is told, in the organization they allowed it for: no other
   member, no administrator, and nothing of the code.
+
+**A person in several organizations**
+
+- **R28.** A connection belongs to one organization. A person in more than one sees, above the steps, which organization the
+  page connects and can change it there. The commands then give the connection a name of its own, `openctem-<organization>`, so
+  that the application keeps both. A person in one organization sees no such step and the plain name `openctem`.
 
 **Keeping the copies true**
 
@@ -238,6 +244,7 @@ anybody tries.
 | R9 to R15, scenarios 13 to 16 | `web/src/features/mcp-oauth/__tests__/inside-network.test.tsx`, `mcp_settings_device_test.go`, `pkg/domain/mcpoauth/installation_test.go` |
 | R23 to R26 | `web/src/features/mcp-oauth/__tests__/other-machine.test.tsx` |
 | R27 | `server/internal/app/mcpoauth/unreceived_db_test.go`, `web/src/features/mcp-oauth/__tests__/connection-test.test.tsx` |
+| R28 | `web/src/features/mcp-oauth/__tests__/organizations.test.tsx` |
 | R22 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`; by hand with Claude Code 2.1.358: both given, and reading only where the organization allows no more |
 | R16 | a script test (planned with pull request 3) |
 | Scenario 1 by hand | Done on 29 December 2026 with Claude Code 2.1.358, `https` and an own certificate authority. Outbound traffic refused: the consent page after 0.5 s. No answer to the look-up or to the connection: 2.5 s at the first sign-in, 0.6 s at the second, with a stored and with a shipped copy. An unknown application is refused after 5 s |

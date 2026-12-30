@@ -276,7 +276,10 @@ export function useMcpLabels() {
   const blockedMessage = useCallback(
     (b: ConsentBlocked, kind: ClientKind, host?: string): string => {
       if (b === 'mcp_disabled') {
-        return t('mcp.consent.blocked.disabled', 'Your organization has turned off AI assistants.')
+        return t(
+          'mcp.consent.blocked.disabled',
+          'Your organization has turned off AI assistants. An administrator can turn them on.'
+        )
       }
       if (b === 'device_flow_disabled') {
         return t(

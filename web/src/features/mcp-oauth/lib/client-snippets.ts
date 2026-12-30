@@ -5,14 +5,13 @@
  */
 
 import { ASKED_SCOPES } from './client-setup'
+import { SERVER_NAME } from './server-name'
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
 
 /** A fixed loopback port for clients that need one (SSH forwarding). */
 export const CALLBACK_PORT = 33418
-
-const SERVER = 'openctem'
 
 export interface Snippets {
   geminiJson: string
@@ -21,7 +20,7 @@ export interface Snippets {
 }
 
 /** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
-export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
+export function buildSnippets(url: string, clientId = 'octc_...', name = SERVER_NAME): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',
@@ -34,7 +33,7 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
   return {
     geminiJson: json({
       mcpServers: {
-        [SERVER]: {
+        [name]: {
           httpUrl: url,
           oauth: {
             enabled: true,
@@ -46,6 +45,6 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
       },
     }),
     deviceBridge: `npx ${bridgeArgs.slice(0, 5).join(' ')} '${bridgeArgs[5]}'`,
-    deviceBridgeJson: json({ mcpServers: { [SERVER]: { command: 'npx', args: bridgeArgs } } }),
+    deviceBridgeJson: json({ mcpServers: { [name]: { command: 'npx', args: bridgeArgs } } }),
   }
 }

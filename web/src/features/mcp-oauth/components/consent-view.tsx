@@ -19,20 +19,13 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTenant } from '@/context/tenant-provider'
 import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
 import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { Permission, useHasPermission } from '@/lib/permissions'
+import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
@@ -49,8 +42,10 @@ import {
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { returnsToThisComputer } from '../lib/other-machine'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
+import { whyNotAllow } from '../lib/why-not-allow'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { OrganizationSelect } from './organization-choice'
 import { AccessChoice, requestAtLevel } from './access-choice'
 import { ConsentScopes } from './consent-scopes'
 import { Folded, PasteBack } from './setup-parts'
@@ -71,9 +66,15 @@ interface ConsentViewProps {
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
   const { clientKind, blockedMessage } = useMcpLabels()
-  const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
+  const {
+    data: ownAccess,
+    error: accessError,
+    isLoading: readingAccess,
+    mutate: readAccess,
+  } = useOwnAccess(true)
+  const canTurnOn = useCanMutate('PUT /api/v1/mcp-access/settings')
   const mayOpenGuide = useHasPermission(Permission.ApiKeysRead)
-  const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
+  const { currentTenant, tenants, loadTenants, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -248,17 +249,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   })
   const requested = asked || !!request.access_requested
   const device = request.flow === 'device'
-  // Every call of the application would be refused: whom to ask, and no Allow.
-  const noAI = !blocked && ownAccess?.role === 'none'
-  // Not known because the read failed: Allow could make a connection that does nothing.
-  const accessUnread = !blocked && !ownAccess && !!accessError
+  // One reason at a time, with words for each; none while it can be allowed.
+  const why = whyNotAllow({
+    request: chosen ?? request,
+    role: ownAccess?.role,
+    accessRead: !!ownAccess || !!accessError || !readingAccess,
+  })
+  const reading = !why && !ownAccess
   const pasteBack =
-    !device &&
-    !blocked &&
-    !noAI &&
-    !accessUnread &&
-    grantable.length > 0 &&
-    returnsToThisComputer(request.redirect_uri, request.redirect_host)
+    !device && !why && returnsToThisComputer(request.redirect_uri, request.redirect_host)
 
   return (
     <EntryCard>
@@ -310,25 +309,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <div className="flex items-center gap-2">
             <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
             {tenants.length > 1 ? (
-              <Select
-                value={tenantId}
-                onValueChange={(id) => void switchTeam(id, { keepLocation: true })}
-                disabled={isSwitching || deciding !== null}
-              >
-                <SelectTrigger
-                  className="w-full"
-                  aria-label={t('mcp.consent.organization', 'Organization')}
-                >
-                  <SelectValue placeholder={orgName} />
-                </SelectTrigger>
-                <SelectContent>
-                  {tenants.map((tn) => (
-                    <SelectItem key={tn.id} value={tn.id}>
-                      {tn.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <OrganizationSelect disabled={deciding !== null} />
             ) : (
               <span className="text-sm">{orgName}</span>
             )}
@@ -486,6 +467,13 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 dialog's text. */}
             <AlertDescription className="min-w-0 space-y-3">
               <p className="break-words">{blockedMessage(blocked, request.client_kind, host)}</p>
+              {blocked === 'mcp_disabled' && canTurnOn && (
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/settings/mcp?tab=policy">
+                    {t('mcp.off.turnOn', 'Turn on in Policy')}
+                  </Link>
+                </Button>
+              )}
               {/* Outline, no icon: the teal Allow below stays the screen's one filled action. */}
               {request.requestable && request.can_allow && (
                 <Button
@@ -518,8 +506,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
-        {noAI && <NoAIAccess />}
-        {accessUnread && (
+        {why === 'noAI' && <NoAIAccess />}
+        {why === 'accessUnread' && (
           <ErrorState
             title={t('mcp.consent.ownAccess', 'Your AI access')}
             error={accessError}
@@ -557,13 +545,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
-        {grantable.length === 0 && (
+        {(why === 'noneAllowed' || why === 'nothingAsked') && (
           <Alert>
             <AlertDescription>
-              {t(
-                'mcp.consent.nothingToGrant',
-                'You have none of the access this application asks for in this organization.'
-              )}
+              {why === 'noneAllowed'
+                ? t(
+                    'mcp.consent.nothingToGrant',
+                    "Your role or your organization's AI policy allows none of what this application asks for. Ask an administrator."
+                  )
+                : t(
+                    'mcp.consent.nothingAsked',
+                    'This application asks for nothing you can allow here.'
+                  )}
             </AlertDescription>
           </Alert>
         )}
@@ -598,15 +591,16 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           {deciding === 'deny' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {t('mcp.common.cancel', 'Cancel')}
         </Button>
-        {!noAI && !accessUnread && (
+        {why !== 'noAI' && why !== 'accessUnread' && (
           <Button
             variant="signal"
             onClick={() => void decide('approve')}
-            disabled={
-              deciding !== null || isSwitching || !ownAccess || grantable.length === 0 || !!blocked
-            }
+            disabled={deciding !== null || isSwitching || reading || !!why}
+            aria-busy={reading || undefined}
           >
-            {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {(deciding === 'approve' || reading) && (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            )}
             {t('mcp.consent.allow', 'Allow')}
           </Button>
         )}

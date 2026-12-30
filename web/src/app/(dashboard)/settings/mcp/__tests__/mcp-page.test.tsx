@@ -30,7 +30,11 @@ vi.mock('@/lib/permissions', () => ({
   useCanMutate: () => perms.has('settings:write'),
 }))
 vi.mock('@/context/tenant-provider', () => ({
-  useTenant: () => ({ currentTenant: { id: 't1', name: 'Acme', slug: 'acme', role } }),
+  useTenant: () => ({
+    currentTenant: { id: 't1', name: 'Acme', slug: 'acme', role },
+    tenants: [],
+    loadTenants: () => {},
+  }),
 }))
 // The cards have their own tests (features/mcp-oauth).
 vi.mock('@/features/mcp-oauth/components/mcp-policy-card', () => ({
@@ -128,7 +132,9 @@ describe('Outside AI apps (MCP) settings page', () => {
     // No page tabs for a member, only how to connect.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'What do you want to connect?' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('combobox', { name: 'What do you want to connect?' })
+    ).toBeInTheDocument()
     expect(screen.queryByText('status strip')).toBeNull()
     expect(
       screen.getByRole('link', { name: /See and disconnect your connected applications/ })

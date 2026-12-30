@@ -6,6 +6,7 @@
 import { ASKED_SCOPES, buildSetup, claudeCodeSettings, type ApplicationId } from './client-setup'
 import { CALLBACK_PORT } from './client-snippets'
 import { CERTIFICATE_FILE } from './installation'
+import { SERVER_NAME } from './server-name'
 
 export type TriedElsewhere = 'claude-code' | 'codex' | 'opencode'
 
@@ -42,24 +43,24 @@ export function forwardCommand(port: number): string {
 export const OPENCODE_PORT = 19876
 
 /** Adds the server and prints the sign-in link instead of opening a browser. */
-export function signInCommands(id: TriedElsewhere, endpoint: string): string {
+export function signInCommands(id: TriedElsewhere, endpoint: string, name = SERVER_NAME): string {
   if (id === 'claude-code') {
     return [
-      `claude mcp add-json --scope user openctem ${claudeCodeSettings(endpoint)}`,
-      'claude mcp login openctem --no-browser',
+      `claude mcp add-json --scope user ${name} ${claudeCodeSettings(endpoint)}`,
+      `claude mcp login ${name} --no-browser`,
     ].join('\n')
   }
-  const { connect } = buildSetup(endpoint)[id]
+  const { connect } = buildSetup(endpoint, undefined, name)[id]
   return id === 'codex'
-    ? `${connect}\ncodex mcp login openctem --no-browser --scopes ${ASKED_SCOPES.join(',')}`
+    ? `${connect}\ncodex mcp login ${name} --no-browser --scopes ${ASKED_SCOPES.join(',')}`
     : connect!
 }
 
 /** Claude Code with the port of the return address fixed, for the SSH way. */
-export function forwardedSignIn(endpoint: string): string {
+export function forwardedSignIn(endpoint: string, name = SERVER_NAME): string {
   return [
-    `claude mcp add-json --scope user openctem ${claudeCodeSettings(endpoint, { callbackPort: CALLBACK_PORT })}`,
-    'claude mcp login openctem --no-browser',
+    `claude mcp add-json --scope user ${name} ${claudeCodeSettings(endpoint, { callbackPort: CALLBACK_PORT })}`,
+    `claude mcp login ${name} --no-browser`,
   ].join('\n')
 }
 
