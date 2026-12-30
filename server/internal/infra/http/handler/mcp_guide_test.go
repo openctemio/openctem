@@ -322,3 +322,18 @@ func TestSkillsDownload(t *testing.T) {
 		t.Errorf("unknown skill: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// about_connection says whether this connection can change anything, so that
+// nobody has to guess it from the list of tools.
+func TestAboutConnection_SaysWhetherItMayChangeData(t *testing.T) {
+	h, _ := newIdentityMCP(t)
+	for want, perms := range map[string][]string{
+		`"may_change_data":false`: {"findings:read"},
+		`"may_change_data":true`:  {"findings:read", "findings:write", "findings:triage", "findings:comment"},
+	} {
+		text, isErr := guideCall(t, h, true, perms, "about_connection", `{}`)
+		if isErr || !strings.Contains(text, want) {
+			t.Errorf("%v: no %s in %s", perms, want, text)
+		}
+	}
+}

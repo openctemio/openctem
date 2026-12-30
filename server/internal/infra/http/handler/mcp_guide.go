@@ -111,7 +111,7 @@ func (h *MCPHandler) buildGuideTools() []mcpTool {
 		{
 			Name: "about_connection",
 			Description: "Which organization and person this connection works for, how it signed in, whose data it reads " +
-				"(data_scope, visible_assets), and the version of the server. Ask it when several " + brand.Name() + " connections exist, or before saying whose data an answer is " +
+				"(data_scope, visible_assets), whether it may change data, and the version of the server. Ask it when several " + brand.Name() + " connections exist, or before saying whose data an answer is " +
 				"about." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
 			call:        h.toolAboutConnection,
@@ -175,6 +175,11 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 		meta["finding_details"] = string(p.Details)
 	}
 	h.noteReach(ctx, tenantID, meta)
+	// Whether any tool that changes data, or asks its person to, is open to
+	// this connection, so that nobody guesses it from the list of tools.
+	meta["may_change_data"] = slices.ContainsFunc(h.tools, func(t mcpTool) bool {
+		return t.changes() && h.offered(ctx, tenantID, &t)
+	})
 	return untrustedResult(names, meta), nil
 }
 

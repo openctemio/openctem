@@ -75,7 +75,8 @@ What the applications do was read on 29 December 2026 in Anthropic's
 ### Which organization it works in
 
 A connection works in one organization. The application is told its name when it connects and with every answer, whatever
-you called the connection. Ask "which organization is this?" and it calls `about_connection`.
+you called the connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the
+connection may change data.
 
 ## In your own AI agent
 
