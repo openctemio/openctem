@@ -355,18 +355,44 @@ describe('stages: the flag floats, it never adds height', () => {
     expect(surface.className).not.toMatch(/border-(l|t)-/)
   })
 
-  it('keeps room above the row for the flag, with or without one, and keeps it inside the card at both ends', () => {
+  it.each([
+    [0, 900],
+    [1, 900],
+    [2, 900],
+    [3, 900],
+    // The last stage flag would run into the outcomes column below 990.
+    [4, 990],
+  ])(
+    'centres the flag on stage %i where the card has room beside the strip (%ipx)',
+    (focus, from) => {
+      render(<ExposureFlowViz result={{ ...flow, stages: { ...flow.stages!, focus } }} />)
+      const flag = within(screen.getByTestId('flow-stages')).getByTestId('stage-act-here')
+      expect(flag.className.split(' ')).toEqual(
+        expect.arrayContaining([
+          `@min-[${from}px]:left-1/2`,
+          `@min-[${from}px]:right-auto`,
+          `@min-[${from}px]:-translate-x-1/2`,
+        ])
+      )
+      // One label on the surface's own tint, not a white cut in it.
+      expect(flag.className.split(' ')).toContain('bg-muted')
+      expect(flag.className.split(' ')).not.toContain('bg-card')
+    }
+  )
+
+  it('keeps room above the row for the flag, and lines it up with the surface edge at both ends of a narrower card', () => {
     for (const [focus, side] of [
-      [0, 'left-0'],
-      [4, 'right-0'],
+      [0, 'left-1'],
+      [4, 'right-1'],
     ] as const) {
       const { unmount } = render(
         <ExposureFlowViz result={{ ...flow, stages: { ...flow.stages!, focus } }} />
       )
       const stages = screen.getByTestId('flow-stages')
       expect(stages.className).toMatch(/\bpt-4\b/)
+      expect(screen.getByTestId('stage-surface').className).toContain('inset-x-1')
       const flag = within(stages).getByTestId('stage-act-here')
-      expect(flag.className).toContain(side)
+      expect(flag.className.split(' ')).toContain(`@min-[420px]:${side}`)
       unmount()
     }
   })
@@ -1008,7 +1034,7 @@ describe('flow layout bands', () => {
     for (const [file, side] of files) {
       const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
       const used = [...src.matchAll(/@min-\[(\d+)px\]/g)].map((m) => Number(m[1]))
-      for (const w of used) expect([FLOW_MID, FLOW_WIDE, INTAKE_SIDE, 420, 1100]).toContain(w)
+      for (const w of used) expect([FLOW_MID, FLOW_WIDE, INTAKE_SIDE, 420, 990, 1100]).toContain(w)
       expect(used).toContain(side)
     }
   })

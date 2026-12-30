@@ -89,8 +89,7 @@ export function ActHere({
       className={cn(
         'inline-flex w-fit max-w-full items-center gap-1.5 text-xs font-medium',
         !inline && 'rounded-full bg-muted px-2 py-0.5',
-        floating &&
-          `absolute top-0 -translate-y-1/2 max-w-none whitespace-nowrap bg-card ${floating}`,
+        floating && `absolute top-0 -translate-y-1/2 max-w-none whitespace-nowrap ${floating}`,
         className
       )}
       data-testid="stage-act-here"
