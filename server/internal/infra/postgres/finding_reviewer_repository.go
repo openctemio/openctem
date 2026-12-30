@@ -41,12 +41,18 @@ func peopleFactsSQL(tenant string) []string {
 	return []string{reviewerFactSQL, reviewerAIFactSQL, lastTriageFactSQL(tenant)}
 }
 
+// reviewerFactSQL reads the reviewer of each finding of the page.
+//
+// sqlgate:optional: page is the CTE that namedPageSQL puts in front of this
+// part; the whole statement runs in the FindingPeople database tests.
 const reviewerFactSQL = `SELECT f.id, json_build_object('Reviewer', json_build_object('UserID', f.reviewer_id, 'Since', f.reviewer_at,
 			'SetBy', CASE WHEN f.reviewer_by IS NOT NULL THEN json_build_object('UserID', f.reviewer_by) END)), ARRAY[f.reviewer_id, f.reviewer_by]
 		FROM page f WHERE f.reviewer_id IS NOT NULL AND f.source <> 'pentest'`
 
 // reviewerAIFactSQL names those who asked about the finding and still wait,
 // the first one first: whoever asks later joins that question.
+//
+// sqlgate:optional: page is the CTE of namedPageSQL, as above.
 const reviewerAIFactSQL = `SELECT f.id, json_build_object('AskedAI', json_agg(q.user_id ORDER BY q.asked_at, q.user_id)), array_agg(q.user_id)
 		FROM page f
 		JOIN ai_triage_results t ON t.tenant_id = f.tenant_id AND t.finding_id = f.id AND t.status IN ('pending', 'processing') AND t.automation_cause IS NULL
