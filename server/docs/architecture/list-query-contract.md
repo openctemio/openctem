@@ -323,6 +323,12 @@ and offers a change of all matching findings only up to its limit of 10,000.
 
 A bad filter is `400` with code `INVALID_FILTER` and `details[]` naming the
 `param` (GET) or JSON `path` (POST). Free-text values are never echoed.
+A `sort` the list does not have gets the fields it does have in
+`details[].reason` ("not a sortable field; choose from severity, …"). A field
+the caller has no permission for is left out of that list, and asking for it
+reads the same as asking for a name that does not exist. The assistant and MCP
+tool `list_findings` answers with the same text, and its input schema names
+the fields before the call.
 
 ## Unknown params and aliases
 

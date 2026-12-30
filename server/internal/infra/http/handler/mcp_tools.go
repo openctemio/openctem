@@ -298,7 +298,7 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
-const mcpFindingListSchema = `{"type":"object","properties":{` +
+var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
 	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
@@ -326,7 +326,8 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); default priority, severity, newest"},` +
+	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
@@ -482,7 +483,8 @@ func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findi
 	if err != nil {
 		return none, nil, err
 	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
+		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
 	if err != nil {
 		return none, spec, filterInputError(err)
 	}
