@@ -954,7 +954,6 @@ type UpdateMemberRoleInput struct {
 	LeftGroup string `json:"-"`
 }
 
-// UpdateMemberRole updates a member's role.
 // getOwnMembership fetches a membership and verifies it belongs to the caller's
 // tenant (callerTenantID, from the audit context / route tenant). Returns
 // ErrNotFound on any mismatch or missing tenant — anti-enumeration — so a
@@ -972,9 +971,39 @@ func (s *TenantService) getOwnMembership(ctx context.Context, membershipID, call
 	return s.repo.GetMembershipByID(ctx, tid, parsedID)
 }
 
+// serviceAccountMemberships answers whether a membership is a service
+// account's, an AI's account included (postgres.TenantRepository).
+type serviceAccountMemberships interface {
+	IsServiceAccountMembership(ctx context.Context, tenantID, membershipID shared.ID) (bool, error)
+}
+
+// refuseServiceAccountMembership gives every caller the same reason, whichever
+// role was asked for. The write asks the same question in its transaction, so
+// a repository without this answer still cannot store the change.
+func (s *TenantService) refuseServiceAccountMembership(ctx context.Context, m *tenantdom.Membership) error {
+	reader, ok := s.repo.(serviceAccountMemberships)
+	if !ok {
+		return nil
+	}
+	account, err := reader.IsServiceAccountMembership(ctx, m.TenantID(), m.ID())
+	if err != nil {
+		return err
+	}
+	if account {
+		return tenantdom.ErrServiceAccountMemberRole
+	}
+	return nil
+}
+
+// UpdateMemberRole updates a person's team role. A service account has none:
+// its roles are given on its own page.
 func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID string, input UpdateMemberRoleInput, actx auditapp.AuditContext) (*tenantdom.Membership, error) {
 	membership, err := s.getOwnMembership(ctx, membershipID, actx.TenantID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := s.refuseServiceAccountMembership(ctx, membership); err != nil {
 		return nil, err
 	}
 
