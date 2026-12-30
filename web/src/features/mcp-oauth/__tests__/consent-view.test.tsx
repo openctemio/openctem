@@ -644,6 +644,19 @@ describe('ConsentView', () => {
     const some = consent.scopes
     const none = some.map((s) => ({ ...s, granted: false }))
     const READ = [{ level: 'read', scopes: [some[0].scope] }]
+    // A request that names no scope: the server lists what it offers.
+    const offered = (given: (write: boolean) => boolean) =>
+      ['assets.read', 'findings.read', 'pentest.read', 'read', 'tasks.read', 'write'].map((s) => ({
+        scope: `mcp:${s}`,
+        title: s,
+        write: s === 'write',
+        granted: given(s === 'write'),
+        not_allowed: false,
+      }))
+    const EVERY = [
+      { level: 'all', scopes: ['mcp:read', 'mcp:write'] },
+      { level: 'read', scopes: ['mcp:read'] },
+    ]
     const cases = [undefined, 'mcp_disabled', 'client_not_allowed', 'device_flow_disabled'].flatMap(
       (blocked) =>
         ['use', 'work', 'none', 'unread', 'unknown'].flatMap((access) =>
@@ -654,6 +667,10 @@ describe('ConsentView', () => {
             { scopes: [] },
             { scopes: [], work: { agreed: false } },
             { scopes: [], work: { agreed: true } },
+            { scopes: offered(() => true), access_levels: EVERY, access_level: 'all' },
+            { scopes: offered(() => true), access_levels: EVERY, access_level: 'read' },
+            { scopes: offered((write) => !write) },
+            { scopes: offered(() => false) },
           ].flatMap((asked) => ['code', 'device'].map((flow) => ({ blocked, access, asked, flow })))
         )
     )

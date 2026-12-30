@@ -67,6 +67,14 @@ func TestConsentPage_OffersWhatApprovalGives(t *testing.T) {
 		"the policy has none of it":   {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:pentest.read"}}, scope: "mcp:findings.read"},
 		"one of two is allowed":       {held: []string{"findings:read"}, scope: "mcp:findings.read mcp:pentest.read", want: true},
 		"nobody gives administration": {held: []string{"settings:write"}, scope: "mcp:write"},
+		// A request that names no scope is asked for the offered ones.
+		"no scope, some of it theirs":      {held: []string{"findings:read"}, want: true},
+		"no scope, only changes theirs":    {held: []string{"findings:comment"}, want: true},
+		"no scope, nothing of it theirs":   {held: []string{"settings:write"}},
+		"no scope, less by policy":         {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:findings.read"}}, want: true},
+		"no scope, nothing by policy":      {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:pentest.read"}}},
+		"no scope, only a refresh token":   {held: []string{"findings:read"}, scope: "offline_access", want: true},
+		"no scope, only changes by policy": {held: []string{"findings:read"}, policy: tenantdom.MCPSettings{Scopes: []string{"mcp:write"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
