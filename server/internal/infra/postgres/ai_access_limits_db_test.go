@@ -123,6 +123,17 @@ func TestAIAccess_WhoGivesFindings_DB(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, page.Missing, "the member and the administrator")
 
+	// A role left behind by somebody who is no member any more counts for nobody.
+	for _, r := range []role.ID{role.MemberRoleID, role.AdminRoleID} {
+		gone := f.person(f.tenant, "Gone")
+		f.exec(`DELETE FROM tenant_members WHERE user_id = $1`, gone.String())
+		f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, gone.String(), f.tenant.String(), r.String())
+		require.Contains(t, f.ids(`SELECT user_id FROM user_roles WHERE tenant_id = $1`), gone, "the role is left behind")
+	}
+	page, err = f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 10})
+	require.NoError(t, err)
+	require.Equal(t, 2, page.Missing, "without a membership nobody is missing")
+
 	f.set(aiaccess.Use, aiaccess.Person(an), aiaccess.Person(viewer), aiaccess.Group(f.group(f.tenant, "Bosses", boss)))
 	page, err = f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 10})
 	require.NoError(t, err)
