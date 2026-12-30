@@ -333,3 +333,54 @@ func TestOrgData_NoHiddenRowCount_DB(t *testing.T) {
 		}
 	}
 }
+
+// A count by group on an organization dashboard never shows a restricted
+// viewer a group under five; the total is the one everyone sees.
+func TestOrgData_SmallGroupsFold_DB(t *testing.T) {
+	e := newNamesEnv(t)
+	h := e.h
+	code, body := e.call(h.owner, true, nil, http.MethodPost, "/api/v1/organization/dashboards",
+		map[string]any{"name": "Groups", "layout": []any{
+			metricWidget("w_sev", "findings.open", map[string]any{"group_by": []string{"severity"}}),
+		}})
+	if code != http.StatusCreated {
+		t.Fatalf("create org = %d %s", code, body)
+	}
+	var d struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(body), &d)
+	e.org = d.ID
+
+	groups := func(user shared.ID, admin bool, perms []string) (rows []map[string]any, unsplit bool, total float64) {
+		c, _ := rawWidgets(e.exits(t, user, admin, perms)["data"].data)["w_sev"]["category"].(map[string]any)
+		list, _ := c["rows"].([]any)
+		for _, x := range list {
+			row, _ := x.(map[string]any)
+			rows = append(rows, row)
+		}
+		unsplit, _ = c["unsplit"].(bool)
+		total, _ = c["total"].(float64)
+		return rows, unsplit, total
+	}
+	ownerRows, _, ownerTotal := groups(h.owner, true, nil)
+	if len(ownerRows) == 0 || ownerTotal == 0 {
+		t.Fatalf("the organization has no groups: %v %v", ownerRows, ownerTotal)
+	}
+	rows, unsplit, total := groups(h.memberA, false, memberPerms())
+	if total != ownerTotal {
+		t.Errorf("total %v, the owner sees %v", total, ownerTotal)
+	}
+	for _, r := range rows {
+		if v, _ := r["value"].(float64); v > 0 && v < 5 {
+			t.Errorf("a group of %v is shown: %v", v, r)
+		}
+	}
+	if total < 5 && (!unsplit || len(rows) != 0) {
+		t.Errorf("a total of %v is split: %v (unsplit %v)", total, rows, unsplit)
+	}
+	// What is stored is not folded.
+	if after, _, _ := groups(h.owner, true, nil); len(after) != len(ownerRows) {
+		t.Errorf("the owner's groups changed: %v", after)
+	}
+}

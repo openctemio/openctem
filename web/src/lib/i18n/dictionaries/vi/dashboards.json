@@ -479,5 +479,6 @@
   "dashboards.widget.failed": "Không hiển thị được widget này",
   "dashboards.widget.legacy": "Ô cũ",
   "dashboards.widget.note": "Ghi chú",
+  "dashboards.widget.rowsLeftOut": "Không hiển thị các dòng có quá ít mục",
   "dashboards.widget.titleBy": "{metric} theo {dimension}"
 }

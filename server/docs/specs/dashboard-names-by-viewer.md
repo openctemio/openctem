@@ -20,6 +20,8 @@ permission of the metric (`findings:read`, `remediation:read`,
   every name is one the reader can open now. Without the metric's permission
   there are no names, only totals.
 - **R4.** Totals are the same for every reader.
+- **R5.** A restricted viewer is shown no group of 1 to 4. See
+  [small groups](#small-groups-r5).
 - **R6.** A limited list says only that it is limited (`names_limited: true`).
   It never says how many rows or names were left out, and it says so to every
   restricted viewer, whether or not anything was left out.
@@ -28,6 +30,28 @@ permission of the metric (`findings:read`, `remediation:read`,
 
 Numbers follow the dashboard design they belong to; later changes add the
 other requirements of that design here.
+
+## Small groups (R5)
+
+Applied to organization dashboards and to the organization figures of
+`/dashboard/stats`, for a restricted viewer, after the names are filtered.
+Stored figures are not changed.
+
+| Kind of figure | Rule |
+|---|---|
+| Count by group | A group of 1 to 4 is counted in `other`; while `other` is 1 to 4, the next smallest group joins it. A zero stays a zero. A total of 1 to 4 has no split, only the total (`unsplit: true`) |
+| Count matrix | A row of fewer than 5 joins an `other` row (which takes further rows until it has 5); then the cells of 1 to 4 in each row move to an `other` column, until no shown cell is 1 to 4. A moved cell is `null`. A total of 1 to 4 has no split (`unsplit`, `total`) |
+| Weekly count split by team | As a count by group, on the number of items behind each row |
+| Rate, duration or median row | Left out when built on fewer than 5 items. `rows_left_out: true`, shown as "rows with too few items are not shown", with no number |
+| Fixed bands, parts of a figure, overlapping causes | Kept: the band is fixed and names no person, team or asset. Split by a group, the group rule applies |
+
+The rows a widget's limit cuts are counted in `other`, for every reader, so
+the rows always add up to the total and every reader gets the same shape.
+
+Limit: the total is the same for every reader, so a restricted viewer can
+still subtract what they can see from it. Folding stops one breakdown from
+singling out a small group; it does not stop someone from comparing several
+widgets that split the same items in different ways.
 
 ## Acceptance scenarios
 
@@ -73,8 +97,8 @@ other requirements of that design here.
 
 ## Out of scope
 
-- Folding small groups in breakdowns, the console wording, team dashboards,
-  screens and mail.
+- Series split over time, the severity figures of the exposure flow, the
+  console wording, team dashboards, screens and mail.
 
 ## Tests
 
@@ -82,6 +106,9 @@ other requirements of that design here.
 |---|---|
 | R3 | `routes`: `TestOrgData_NamesFollowViewer_DB`, `TestOrgData_TotalsOnlyWithoutFindingsRead_DB` |
 | R4 | `routes`: `TestOrgData_SameTotalsForAll_DB` |
+| R5, count by group | `pkg/domain/dashboard`: `TestFoldSmallGroups`, `TestFoldCounts_NeverIsolatesASmallGroup` (property); `widgets`: `TestFoldWidget`; `routes`: `TestOrgData_SmallGroupsFold_DB` |
+| R5, matrix | `pkg/domain/dashboard`: `TestFoldMatrix`, `TestFoldMatrix_NeverShowsASmallCell` (property) |
+| R5, teams, rates, fixed bands | `widgets`: `TestFoldWidget`, `TestTicketsPerTeamWeek_TeamsPastTheLimitAreOther`; `web`: `small-groups.test.tsx` |
 | R6 | `routes`: `TestOrgData_NoHiddenRowCount_DB` |
 | Cost: campaign progress is not computed to hide names | `routes`: `TestOrgData_HidingNamesComputesNoProgress_DB` |
 | Either name check failing shows no name | `widgets`: `TestSeenNames_AFailedCheckShowsNoName` |

@@ -250,6 +250,12 @@ type CategoryRow struct {
 type CategoryValue struct {
 	Rows  []CategoryRow `json:"rows"`
 	Total float64       `json:"total"`
+	// Unsplit: the groups are too small to show this viewer, so only Total
+	// is given.
+	Unsplit bool `json:"unsplit,omitempty"`
+	// RowsLeftOut: rows built on too few items are not shown. It never says
+	// how many.
+	RowsLeftOut bool `json:"rows_left_out,omitempty"`
 }
 
 // SeriesLine is one key of a time series.
@@ -270,9 +276,15 @@ type SeriesValue struct {
 
 // MatrixValue is a count per row and column key.
 type MatrixValue struct {
-	Rows  []string  `json:"rows"`
-	Cols  []string  `json:"cols"`
-	Cells [][]int64 `json:"cells"`
+	Rows []string `json:"rows"`
+	Cols []string `json:"cols"`
+	// Cells[row][col]; null is a count moved into "other" for a restricted
+	// viewer.
+	Cells [][]*int64 `json:"cells"`
+	// Unsplit: the counts are too small to split for this viewer, so only
+	// Total is given.
+	Unsplit bool  `json:"unsplit,omitempty"`
+	Total   int64 `json:"total,omitempty"`
 }
 
 // ItemRow is one finding of a list.
@@ -825,6 +837,7 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 	for _, r := range cur {
 		med, n := histQuantile(r.Hist, 0.5)
 		if n < minFixedForDuration {
+			cv.RowsLeftOut = true
 			continue // a key with too few fixes has no median
 		}
 		p90, _ := histQuantile(r.Hist, 0.9)
@@ -1035,12 +1048,15 @@ func matrix(rows []dashboard.CountRow, gb []dashboard.Dimension) *MatrixValue {
 	sortKeys(rk, gb[0])
 	sortKeys(ck, gb[1])
 	ri, ci := index(rk), index(ck)
-	cells := make([][]int64, len(rk))
+	cells := make([][]*int64, len(rk))
 	for i := range cells {
-		cells[i] = make([]int64, len(ck))
+		cells[i] = make([]*int64, len(ck))
+		for j := range cells[i] {
+			cells[i][j] = new(int64)
+		}
 	}
 	for _, r := range rows {
-		cells[ri[r.Keys[0]]][ci[r.Keys[1]]] += r.Count
+		*cells[ri[r.Keys[0]]][ci[r.Keys[1]]] += r.Count
 	}
 	return &MatrixValue{Rows: rk, Cols: ck, Cells: cells}
 }

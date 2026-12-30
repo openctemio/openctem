@@ -227,6 +227,10 @@ export interface WidgetValue {
       drill?: string
     }>
     total: number
+    /** Restricted viewer: too little to split, only the total is sent. */
+    unsplit?: boolean
+    /** Rows built on too few items were not sent. */
+    rows_left_out?: boolean
   }
   series?: {
     bucket: string
@@ -234,7 +238,15 @@ export interface WidgetValue {
     totals?: Record<string, number>
     previous_totals?: Record<string, number>
   }
-  matrix?: { rows: string[]; cols: string[]; cells: number[][] }
+  matrix?: {
+    rows: string[]
+    cols: string[]
+    /** null: a small count moved into the "other" column. */
+    cells: (number | null)[][]
+    /** Restricted viewer: too little to split, only `total` is sent. */
+    unsplit?: boolean
+    total?: number
+  }
   items?: {
     /** The full list's count under the same filter, when the server sends it. */
     total?: number

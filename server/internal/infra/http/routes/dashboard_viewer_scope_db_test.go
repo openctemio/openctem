@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -73,14 +74,15 @@ func TestDashboardStats_FollowTheViewer_DB(t *testing.T) {
 		}
 	}
 	// With dashboards:org:view the restricted member sees the totals, and
-	// the breakdowns under 5 are left out (both are 2 here).
+	// groups under 5 are folded into "other" (both are 2 here).
 	perms := append(append([]string{}, dsMemberPerms...), permission.DashboardsOrgView.String())
 	s := get(req(h.memberA.String(), false, perms))
 	if s.AssetCount != 2 || s.FindingCount != 2 {
 		t.Errorf("restricted member with dashboards:org:view = %+v, want the organization totals", s)
 	}
-	if len(s.FindingsBySeverity) != 0 || len(s.AssetsByType) != 0 {
-		t.Errorf("breakdowns under the k-floor shown to a restricted viewer: %+v", s)
+	folded := map[string]int{}
+	if !maps.Equal(s.FindingsBySeverity, folded) || !maps.Equal(s.AssetsByType, folded) {
+		t.Errorf("small groups shown on their own to a restricted viewer: %+v", s)
 	}
 
 	// Fail-closed organization: a member without a group counts nothing.
