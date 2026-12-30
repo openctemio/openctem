@@ -485,7 +485,7 @@ func TestClosureProposals_DefaultBranchOncePerRepository_DB(t *testing.T) {
 	f.exec(t, `INSERT INTO finding_closure_proposals (tenant_id, finding_id, method)
 		SELECT tenant_id, id, 'ci_default_branch' FROM findings WHERE tenant_id = $1`, f.tenant)
 	var raw []byte
-	if err := f.db.QueryRowContext(context.Background(), `EXPLAIN (ANALYZE, FORMAT JSON) SELECT COUNT(*)`+proposalFromSQL+proposalEligibleSQL,
+	if err := f.db.QueryRowContext(context.Background(), `EXPLAIN (ANALYZE, FORMAT JSON) SELECT COUNT(*)`+proposalReadFromSQL+proposalEligibleSQL,
 		f.tenant.String()).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}

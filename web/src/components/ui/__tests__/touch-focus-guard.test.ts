@@ -67,6 +67,7 @@ const RAW_AUTOFOCUS: Record<string, string> = {
 /** `onOpenAutoFocus` handlers that move focus themselves. */
 const OPEN_FOCUS_HANDLERS: Record<string, string> = {
   'components/confirm-dialog.tsx': 'typed confirmation (a typing surface)',
+  'features/saved-views/components/view-picker.tsx': 'focuses the current view, a link or button',
   'features/shared/components/responsive-popover.tsx': 'asks opensWithTextFocus() first',
   'components/ui/action-sheet.tsx': 'focuses a row, never a field',
   'components/ui/sidebar.tsx': 'focuses the current link, never a field',

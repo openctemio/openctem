@@ -1342,7 +1342,8 @@ empty `owner_emails`. Every member-list view is audited
 | `POST /api/v1/admin/access-requests/{id}/approve`, `/reject` | **ops_admin+** (audited); approve creates the organization with the requester as owner and takes **step-up** |
 | `GET /api/v1/admin/settings/limits` | any admin (self-service default limits, configured sources) |
 | `PUT /api/v1/admin/settings/limits` | **super_admin** + a fresh authenticator code; optimistic version (409); audited **critical** |
-| `GET /api/v1/admin/tenants/{tenantId}/limits` | any admin (limits with origin and reason, usage, denies, over-limit flag) |
+| `GET /api/v1/admin/tenants/{tenantId}/limits` | any admin (limits with origin, reason, end date and the limit after it, usage, denies, over-limit flag) |
+| `GET /api/v1/admin/limits/without-previous` | any admin (temporary limits of every organization whose earlier limit is not known: name, limit and end date, no organization data) |
 | `GET /api/v1/admin/tenants/{tenantId}/idle` | any admin (the organization's idle policy and stage) |
 | `PUT /api/v1/admin/tenants/{tenantId}/idle/policy` | **ops_admin+** (turns the idle policy on or off; reason required both ways; audited high; `docs/architecture/idle-workspaces.md`) |
 | `PUT/DELETE /api/v1/admin/tenants/{tenantId}/limits/{key}` | **ops_admin+** (audited high; a reason is required, an expiry is optional; only operator rows) |
@@ -3028,15 +3029,15 @@ deliberately.
   intentional (staged rollout), not a dead control. Tenant isolation is enforced by
   convention (`WHERE tenant_id = $n`) today; do not assume RLS backstops it.
 
-## Fixer and Fix lead
+## Remediator and Remediation lead
 
 Two built-in team roles for the people who fix findings, so nobody needs a
 custom role to start. An administrator gives them like any team role (the
-member's role, an invitation, a directory group mapping), and Fixer may be the
+member's role, an invitation, a directory group mapping), and Remediator may be the
 role SSO or a verified domain gives newcomers. Nobody holds them until then:
 existing members, invitations and defaults do not change.
 
-| | Fixer (`fixer`) | Fix lead (`fix_lead`) |
+| | Remediator (`fixer`) | Remediation lead (`fix_lead`) |
 |---|---|---|
 | Reads, in their data scope | findings, assets, components, vulnerabilities, remediation tasks, SLA | same |
 | Does | comments, starts and claims their own fix (`findings:fix_apply`), asks for a decision (`findings:request`) | same, plus assigns findings (`findings:assign`) and plans tasks (`findings:remediation:write`) |

@@ -33,6 +33,7 @@ type memHops struct {
 	previous  shared.ID                 // PreviousRun
 	deltas    []scanrun.StepOutputDelta // CompareStepOutputs
 	preview   []scanrun.StepOutput      // PreviewStepOutputs
+	unread    int                       // outputs past the read limit
 }
 
 func (m *memHops) PreviousRun(context.Context, shared.ID, shared.ID) (shared.ID, error) {
@@ -67,7 +68,7 @@ func (m *memHops) ListStepOutputs(_ context.Context, _, _ shared.ID, srs []share
 	for _, sr := range srs {
 		all = append(all, m.outputs[sr]...)
 	}
-	total := len(all)
+	total := len(all) + m.unread
 	if len(all) > limit {
 		all = all[:limit]
 	}

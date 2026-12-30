@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
+
+var notSaved = ingestreport.Failure{Reason: ingestreport.FailNotSaved, Version: "v1"}
 
 // A step run counts its reports that could not be saved, and no longer counts
 // one that is sent again (docs/specs/lost-report-on-its-run.md).
@@ -44,7 +47,7 @@ func TestStepReportsNotSaved_DB(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := reports.MarkFailed(ctx, id); err != nil {
+			if err := reports.MarkFailed(ctx, id, notSaved); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -52,20 +55,20 @@ func TestStepReportsNotSaved_DB(t *testing.T) {
 	wg.Wait()
 	want("two failed", a, 2)
 	for _, id := range []shared.ID{first, done, loose} { // again, completed, without a run
-		if err := reports.MarkFailed(ctx, id); err != nil {
+		if err := reports.MarkFailed(ctx, id, notSaved); err != nil {
 			t.Fatal(err)
 		}
 	}
 	want("nothing new failed", a, 2)
 	want("another organization", b, 0)
 
-	if err := reports.Reopen(ctx, first, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if ok, err := reports.RunAgain(ctx, ingestreport.FailedReport{ID: first, TenantID: a.tenant}, ingestreport.Attempt{Now: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 	want("one sent again", a, 1)
 	hopExec(t, db, `DELETE FROM ingest_reports WHERE id = $1`, second)
 	want("the failed report cleaned up", a, 1)
-	if err := reports.MarkFailed(ctx, first); err != nil {
+	if err := reports.MarkFailed(ctx, first, notSaved); err != nil {
 		t.Fatal(err)
 	}
 	want("another one fails after the cleanup", a, 2)
@@ -74,14 +77,14 @@ func TestStepReportsNotSaved_DB(t *testing.T) {
 	report(b, b.command, "failed")
 	want("failed before the count existed", b, 0)
 	next := report(b, b.command, "processing")
-	if err := reports.MarkFailed(ctx, next); err != nil {
+	if err := reports.MarkFailed(ctx, next, notSaved); err != nil {
 		t.Fatal(err)
 	}
 	want("counted with the next one", b, 2)
 
 	// A report of one organization never counts on a step of another.
 	foreign := report(b, a.command, "processing")
-	if err := reports.MarkFailed(ctx, foreign); err != nil {
+	if err := reports.MarkFailed(ctx, foreign, notSaved); err != nil {
 		t.Fatal(err)
 	}
 	want("a report of another organization", a, 2)
@@ -128,14 +131,14 @@ func TestStepReportsNotSaved_FailedWithoutTheCount_DB(t *testing.T) {
 	if _, err := lock.ExecContext(ctx, `SELECT 1 FROM scan_run_steps WHERE id = $1 FOR UPDATE`, h.stepRun.String()); err != nil {
 		t.Fatal(err)
 	}
-	if err := reports.MarkFailed(ctx, first); err != nil {
+	if err := reports.MarkFailed(ctx, first, notSaved); err != nil {
 		t.Fatalf("the report was not failed because its step could not be counted: %v", err)
 	}
 	check("while the step is locked", first, 0)
 	if err := lock.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if err := reports.MarkFailed(ctx, second); err != nil {
+	if err := reports.MarkFailed(ctx, second, notSaved); err != nil {
 		t.Fatal(err)
 	}
 	check("after the next one", second, 2)

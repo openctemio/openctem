@@ -246,6 +246,7 @@ export function ListTitleRow({
   ref,
   'data-testid': testId,
 }: {
+  /** The name, or the button that changes it (the view picker). */
   title: React.ReactNode
   /** The list's `ListCount`. */
   count?: React.ReactNode
@@ -308,7 +309,15 @@ export function ListTitleRow({
         <h2
           data-testid={titleTestId}
           data-cut-tooltip=""
-          className={nameHidden ? 'sr-only' : 'min-w-0 truncate text-sm font-medium'}
+          className={
+            nameHidden
+              ? 'sr-only'
+              : cn(
+                  'min-w-0 text-sm font-medium',
+                  // A button as the name (the view picker) shortens its own text.
+                  typeof title === 'string' ? 'truncate' : 'flex'
+                )
+          }
           title={!nameHidden && typeof title === 'string' ? title : undefined}
         >
           {title}

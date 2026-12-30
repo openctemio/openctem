@@ -22,6 +22,7 @@ import (
 // AIAssistantStore reads and changes the assistant settings (*tenantai.Service).
 type AIAssistantStore interface {
 	Assistant(ctx context.Context, tenantID string) (assistant.Settings, error)
+	RestrictedOffered(ctx context.Context, tenantID string) (bool, error)
 	SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext) (tenantai.AssistantView, error)
 }
 
@@ -35,6 +36,12 @@ type AIAssistantSettingsResponse struct {
 	DailyLimit    int        `json:"daily_limit"`
 	UpdatedAt     *time.Time `json:"updated_at,omitempty"`
 	UpdatedBy     string     `json:"updated_by,omitempty"`
+	// RestrictedOffered: restricted can be chosen: the organization uses its own
+	// provider, or the platform's model is marked as internal.
+	RestrictedOffered bool `json:"restricted_offered"`
+	// RestrictedEnded: restricted is stored and does not count for the AI connection
+	// in use, so internal is in force until it is chosen for this one.
+	RestrictedEnded bool `json:"restricted_ended,omitempty"`
 	// Loosened lists what the change just saved loosened (on a save).
 	Loosened []string `json:"loosened,omitempty"`
 }
@@ -49,14 +56,20 @@ type UpdateAIAssistantSettingsRequest struct {
 	DailyLimit    int    `json:"daily_limit" validate:"min=0,max=100000"`
 }
 
-// aiErrRestrictedNeedsOwnProviderCode refuses restricted data on the
-// platform's provider.
+// aiErrRestrictedNeedsOwnProviderCode refuses restricted data on a platform model
+// that is not marked as internal.
 const aiErrRestrictedNeedsOwnProviderCode apierror.Code = "AI_RESTRICTED_NEEDS_OWN_PROVIDER"
 
-func toAIAssistantSettingsResponse(s assistant.Settings, loosened []string) AIAssistantSettingsResponse {
+func writeRestrictedNotOffered(w http.ResponseWriter) {
+	apierror.New(http.StatusBadRequest, aiErrRestrictedNeedsOwnProviderCode,
+		"Restricted data is sent only to your organization's own AI provider, or to a platform model marked as internal.").WriteJSON(w)
+}
+
+func toAIAssistantSettingsResponse(s assistant.Settings, offered bool, loosened []string) AIAssistantSettingsResponse {
 	return AIAssistantSettingsResponse{
 		Enabled: s.Enabled, Ceiling: string(s.Ceiling), KeepPrompts: s.KeepPrompts, RetentionDays: s.RetentionDays,
 		HourlyLimit: s.HourlyLimit, DailyLimit: s.DailyLimit, UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy,
+		RestrictedOffered: offered, RestrictedEnded: s.RestrictedEnded,
 		Loosened: loosened,
 	}
 }
@@ -93,12 +106,12 @@ func (h *AISettingsHandler) GetAssistant(w http.ResponseWriter, r *http.Request)
 		h.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAIAssistantSettingsResponse(s, nil))
+	h.writeAssistant(w, r, store, tenantID, s, nil)
 }
 
 // UpdateAssistant handles PUT /api/v1/organization/settings/ai/assistant
 // @Summary      Change the assistant settings
-// @Description  Replaces the assistant settings. Turning the assistant on, raising the data class, keeping the text sent, a longer retention or higher limits needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told; the opposite changes apply at once. Data class restricted is accepted only while the organization uses its own AI provider (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER). Owners and administrators with settings:write.
+// @Description  Replaces the assistant settings. Turning the assistant on, raising the data class, keeping the text sent, a longer retention or higher limits needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told; the opposite changes apply at once. Data class restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Owners and administrators with settings:write.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -133,13 +146,21 @@ func (h *AISettingsHandler) UpdateAssistant(w http.ResponseWriter, r *http.Reque
 		switch { //errmap:ok two refusals with their own sentence and code; the rest goes through h.fail
 		case errors.Is(err, tenantai.ErrNoActor):
 			apierror.Forbidden("A signed-in owner or administrator must make this change.").WriteJSON(w)
-		case errors.Is(err, tenantai.ErrRestrictedNeedsOwnProvider):
-			apierror.New(http.StatusBadRequest, aiErrRestrictedNeedsOwnProviderCode,
-				"Restricted data is sent only to your organization's own AI provider.").WriteJSON(w)
+		case errors.Is(err, tenantai.ErrRestrictedNotOffered):
+			writeRestrictedNotOffered(w)
 		default:
 			h.fail(w, err)
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, toAIAssistantSettingsResponse(v.Settings, v.Loosened))
+	h.writeAssistant(w, r, store, tenantID, v.Settings, v.Loosened)
+}
+
+func (h *AISettingsHandler) writeAssistant(w http.ResponseWriter, r *http.Request, store AIAssistantStore, tenantID string, s assistant.Settings, loosened []string) {
+	offered, err := store.RestrictedOffered(r.Context(), tenantID)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAIAssistantSettingsResponse(s, offered, loosened))
 }

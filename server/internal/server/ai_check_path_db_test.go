@@ -56,13 +56,13 @@ func TestAICheck_EvidenceDecidesWhatIsPossible_DB(t *testing.T) {
 	model, before := &eagerModel{}, triageProviders
 	triageProviders = func(*llm.Factory) aitriage.ProviderFactory { return model }
 	t.Cleanup(func() { triageProviders = before })
-	t.Setenv("ANTHROPIC_API_KEY", "test-only") // the platform's model is set up
 	h := newXOStack(t)
 	ctx := t.Context()
 
 	for _, org := range []shared.ID{h.tenantA, h.tenantB} {
-		h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, enabled_at, enabled_by, use_cases)
-			VALUES ($1, 'platform', now(), 'admin', '{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8}}')`, org.String())
+		h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by, use_cases)
+			VALUES ($1, 'own', 'openai_compatible', 'https://ai.example.com/v1', 'eager', now(), 'admin', '{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8,
+				"restricted_for": {"connection": "own", "provider": "openai_compatible", "base_url": "https://ai.example.com/v1", "model": "eager"}}}')`, org.String())
 	}
 	h.useAI(h.tenantA, h.userA, aiaccessdom.Use, h.userA)
 	h.useAI(h.tenantB, h.userB, aiaccessdom.Use, h.userB)
@@ -71,7 +71,8 @@ func TestAICheck_EvidenceDecidesWhatIsPossible_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := settings.AllowEvidence(ctx, h.tenantA, tenant.AIConnectionPlatform, tenant.AIEvidenceGrant{}, read.UpdatedAt); err != nil {
+	if err := settings.AllowEvidence(ctx, h.tenantA, tenant.AIConnectionOwn,
+		tenant.AIEvidenceGrant{Provider: read.Provider, BaseURL: read.BaseURL, Model: read.ModelOverride}, read.UpdatedAt); err != nil {
 		t.Fatal(err)
 	}
 	finding := func(org shared.ID, output string) string {

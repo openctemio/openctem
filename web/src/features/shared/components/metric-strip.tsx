@@ -8,7 +8,7 @@ import { Sparkline } from '@/components/ui/sparkline'
 import { useTranslation } from '@/context/i18n-provider'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
-import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '../lib/capped-count'
 import { useSettleSignal } from './settle-group'
 
 /**
@@ -28,6 +28,8 @@ export interface MetricStripItem {
   key: string
   label: string
   value: number | string | React.ReactElement
+  /** The count behind a numeric value stopped at it: shown as "10,000+". */
+  capped?: boolean
   /** Small caption after the value. */
   hint?: string
   /**
@@ -309,7 +311,7 @@ export function MetricStrip({
                       warning && 'text-warning'
                     )}
                   >
-                    {numeric ? formatNumber(item.value as number) : item.value}
+                    {numeric ? formatTotal(item.value as number, item.capped, t) : item.value}
                   </span>
                 )}
                 {item.hint && !loading && !error ? (

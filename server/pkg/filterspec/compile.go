@@ -675,7 +675,7 @@ func (c *compiler) orderBy(keys []SortKey) string {
 	for _, k := range keys {
 		f, ok := c.reg.fields[k.Field]
 		if !ok || !f.Sortable || !c.actor.may(f.Permission) {
-			c.e.param("sort", "not a sortable field", safeName(k.Field), false)
+			c.e.param("sort", c.reg.notSortable(c.actor.may), safeName(k.Field), false)
 			continue
 		}
 		expr := f.SortSQL

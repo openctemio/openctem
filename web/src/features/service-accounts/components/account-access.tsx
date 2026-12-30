@@ -10,7 +10,11 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { GROUPS_PAGE_MAX, useGroups } from '@/features/access-control/api/use-groups'
 import { useRoles } from '@/features/access-control/api/use-roles'
-import { roleDisplayDescription, roleDisplayName } from '@/features/access-control/lib/system-role'
+import {
+  roleDisplayDescription,
+  roleDisplayName,
+  roleRefDisplayName,
+} from '@/features/access-control/lib/system-role'
 import { ReadOnlyNotice } from '@/features/shared/components/read-only-notice'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -22,7 +26,7 @@ import {
   useServiceAccountReach,
   type ServiceAccount,
 } from '../api/use-service-accounts'
-import { heldRoleName, offeredRoles, offeredTeams } from '../lib/account-access'
+import { offeredRoles, offeredTeams } from '../lib/account-access'
 import { PickOneDialog } from './pick-one-dialog'
 
 interface AccountAccessProps {
@@ -142,7 +146,7 @@ export function AccountAccess({ account, failed, onRetry }: AccountAccessProps) 
             </AddButton>
           )
         }
-        rows={roles.map((r) => ({ id: r.id, name: toDisplayText(heldRoleName(t, r), 120) }))}
+        rows={roles.map((r) => ({ id: r.id, name: toDisplayText(roleRefDisplayName(t, r), 120) }))}
         busy={busy}
         onRemove={mayRoles ? (r) => void takeRole(r.id) : undefined}
       />

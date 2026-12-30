@@ -243,7 +243,7 @@ describe('the drawer of a service account', () => {
     await userEvent.click(within(drawer).getByRole('button', { name: 'Add role' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add role' })
     const list = await within(dialog).findByRole('radiogroup')
-    for (const name of ['Viewer', 'Fixer', 'Weekly scan']) {
+    for (const name of ['Viewer', 'Remediator', 'Weekly scan']) {
       expect(within(list).getByRole('radio', { name: new RegExp(`^${name}`) })).toBeEnabled()
     }
     expect(roleNames(list)).toBe(3)
@@ -282,7 +282,7 @@ describe('the drawer of a service account', () => {
     const drawer = await open()
     await userEvent.click(within(drawer).getByRole('button', { name: 'Add role' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add role' })
-    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Fixer/ }))
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Remediator/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
     expect(calls).toContain(`POST /api/v1/users/sa1/roles {"role_id":"${FIXER}"}`)
@@ -293,7 +293,7 @@ describe('the drawer of a service account', () => {
     const drawer = await open()
     await userEvent.click(within(drawer).getByRole('button', { name: 'Add role' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add role' })
-    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Fixer/ }))
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Remediator/ }))
     await userEvent.type(within(dialog).getByRole('searchbox'), 'weekly')
     expect(within(dialog).getAllByRole('radio')).toHaveLength(1)
     expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled()

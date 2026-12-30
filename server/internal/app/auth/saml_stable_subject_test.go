@@ -89,7 +89,7 @@ func TestSAMLACS_NewConnectionRefusesAssertionWithoutStableSubject(t *testing.T)
 func TestSAMLACS_NewConnectionAcceptsPersistentNameID(t *testing.T) {
 	f := newStrictSAMLFixture(t)
 	_, resp := f.respond(t, false, time.Now(), withNameIDFormat(string(saml.PersistentNameIDFormat), "nid-owner"))
-	if err := f.post(resp); !errors.Is(err, ErrSSOFederatedTakeover) {
+	if err := f.post(resp); !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("got %v, want the account checks after an accepted assertion", err)
 	}
 }

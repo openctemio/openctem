@@ -7,6 +7,13 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import Link from '@/components/link'
+import {
+  breadcrumbLabel,
+  breadcrumbLabelKey,
+  recordLabel,
+  recordLabelKey,
+} from '@/components/layout/breadcrumb-labels'
+import { isIdSegment, recordParentPath } from '@/components/layout/breadcrumb-routes'
 import { useTranslation } from '@/context/i18n-provider'
 import { accessStateOf, errorDetails } from '@/lib/api/access-state'
 import { safeHref } from '@/lib/safe-href'
@@ -23,10 +30,36 @@ interface ErrorStateProps {
   onRetry?: () => void
   /**
    * Where a record that is not there leads back to: the list it belongs to
-   * (`{ href: '/remediation/tasks', label: 'Back to tasks' }`). A detail page
-   * passes it, so a dead link is never a dead end.
+   * (`{ href: '/remediation/tasks', label: 'Back to tasks' }`). Without it, a
+   * page whose address names a record leads to the level above that record
+   * that has a page, named as the breadcrumb names it, so a dead link is
+   * never a dead end.
    */
   back?: { href: string; label: string }
+}
+
+/**
+ * The way back from a record that is not there: `back`, else the level above
+ * it. Read from the address when the 404 is drawn (a failed read renders on
+ * the client), so the error state needs no router of its own.
+ */
+function notFoundBack(
+  back: ErrorStateProps['back'],
+  t: Translate
+): ErrorStateProps['back'] | undefined {
+  if (back) return back
+  const pathname = typeof window === 'undefined' ? '' : window.location.pathname
+  const path = pathname ? recordParentPath(pathname) : undefined
+  if (!path) return undefined
+  const segments = path.split('/')
+  const segment = segments.at(-1) ?? ''
+  const key = breadcrumbLabelKey(path, segment)
+  const name = isIdSegment(segment)
+    ? t(recordLabelKey(segments.at(-2)), recordLabel(segments.at(-2)))
+    : key
+      ? t(key, breadcrumbLabel(path, segment))
+      : breadcrumbLabel(path, segment)
+  return { href: path, label: t('common.backTo', 'Back to {name}', { name }) }
 }
 
 /**
@@ -80,7 +113,7 @@ function serverFailed(t: Translate): string {
   )
 }
 
-export function ErrorState({ title, error, onRetry, back }: ErrorStateProps) {
+export function ErrorState({ title, error, onRetry, back: backProp }: ErrorStateProps) {
   const { t } = useTranslation()
   const access = accessStateOf(error)
   const requestId = (error as { requestId?: unknown } | undefined)?.requestId
@@ -103,6 +136,7 @@ export function ErrorState({ title, error, onRetry, back }: ErrorStateProps) {
     )
   }
   if ((error as { statusCode?: unknown } | undefined)?.statusCode === 404) {
+    const back = notFoundBack(backProp, t)
     return (
       <EmptyState
         icon={SearchX}

@@ -78,19 +78,22 @@ func TestBatchReady_FillsATaskOrWaitsAtMostTheBound(t *testing.T) {
 	cases := []struct {
 		name     string
 		n, min   int
+		first    bool
 		waited   time.Duration
 		expected bool
 	}{
-		{"empty", 0, 25, 24 * time.Hour, false},
-		{"fills one task", 25, 25, 0, true},
-		{"more than one task", 60, 25, 0, true},
-		{"small and fresh waits", 3, 25, time.Hour, false},
-		{"small but waited the bound", 3, 25, 6 * time.Hour, true},
-		{"tool without chunks", 1, 1, 0, true},
+		{"empty", 0, 25, false, 24 * time.Hour, false},
+		{"empty, whatever is claimed about it", 0, 25, true, 24 * time.Hour, false},
+		{"fills one task", 25, 25, false, 0, true},
+		{"more than one task", 60, 25, false, 0, true},
+		{"small and due again waits", 3, 25, false, time.Hour, false},
+		{"small with a pair never tried", 3, 25, true, 0, true},
+		{"small but waited the bound", 3, 25, false, 6 * time.Hour, true},
+		{"tool without chunks", 1, 1, false, 0, true},
 	}
 	for _, c := range cases {
-		if got := BatchReady(c.n, c.min, c.waited, week); got != c.expected {
-			t.Errorf("%s: BatchReady(%d, %d, %v) = %v, want %v", c.name, c.n, c.min, c.waited, got, c.expected)
+		if got := BatchReady(c.n, c.min, c.first, c.waited, week); got != c.expected {
+			t.Errorf("%s: BatchReady(%d, %d, %v, %v) = %v, want %v", c.name, c.n, c.min, c.first, c.waited, got, c.expected)
 		}
 	}
 }
@@ -127,7 +130,7 @@ func TestBatchReady_JitteredPairsMakeFewRuns(t *testing.T) {
 					oldest = max(oldest, now.Sub(d))
 				}
 			}
-			if !anyDue || (useBatchRule && !BatchReady(len(batch), minBatch, oldest, every)) {
+			if !anyDue || (useBatchRule && !BatchReady(len(batch), minBatch, false, oldest, every)) {
 				continue
 			}
 			for _, i := range batch {
@@ -153,5 +156,56 @@ func TestBatchReady_JitteredPairsMakeFewRuns(t *testing.T) {
 	}
 	if smallest < 5 {
 		t.Errorf("smallest run carried %d pairs", smallest)
+	}
+}
+
+// 10,000 new assets that arrive over a working day, one run of the capability
+// at a time, 5,000 attempts a day: a new pair starts on the next pass after the
+// running run ends, and what arrives meanwhile shares that run, so the number
+// of runs is bounded by their duration and not by the number of assets.
+func TestBatchReady_NewAssetsArrivingOverADay(t *testing.T) {
+	const (
+		pairs, minBatch, batch, budget = 10000, 25, 200, 5000
+		day                            = 24 * 60 // passes: one a minute
+		arriving                       = 8 * 60
+		runLasts                       = 3
+	)
+	every := 7 * 24 * time.Hour
+	for _, c := range []struct {
+		name      string
+		n         int
+		firstTry  bool
+		maxWait   int // minutes, of the pairs the budget let start
+		worstWait bool
+	}{
+		{"a few assets, as every pair", 10, false, 6 * 60, true},
+		{"a few assets, never tried", 10, true, runLasts + 1, false},
+		{"10,000 assets, never tried", pairs, true, arriving, false},
+	} {
+		arrived, started, runs, busyUntil, longest := 0, 0, 0, 0, 0
+		var waiting []int // arrival minute, oldest first
+		for now := range day {
+			for arrived < c.n && arrived*arriving <= now*c.n {
+				waiting = append(waiting, now)
+				arrived++
+			}
+			n := min(len(waiting), batch, budget-started)
+			if now < busyUntil || n <= 0 {
+				continue
+			}
+			oldest := time.Duration(now-waiting[0]) * time.Minute
+			if !BatchReady(n, min(minBatch, budget-started), c.firstTry, oldest, every) {
+				continue
+			}
+			longest = max(longest, now-waiting[0])
+			waiting, started, runs, busyUntil = waiting[n:], started+n, runs+1, now+runLasts
+		}
+		t.Logf("%s: %d started in %d runs, longest wait %d min", c.name, started, runs, longest)
+		if started != min(c.n, budget) {
+			t.Errorf("%s: %d pairs started, want %d", c.name, started, min(c.n, budget))
+		}
+		if runs > day/runLasts || longest > c.maxWait || (c.worstWait && longest < 60) {
+			t.Errorf("%s: %d runs, longest wait %d min", c.name, runs, longest)
+		}
 	}
 }

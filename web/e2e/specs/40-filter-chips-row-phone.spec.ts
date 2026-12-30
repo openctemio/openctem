@@ -6,9 +6,9 @@ import { test, expect } from '../fixtures/authenticated-page'
  * 2026-10-25, /findings at 390px; owner report 2026-11-15, /vulnerabilities:
  * the save-view and refresh buttons wrapped to a third line under the chips).
  * At 375px and 390px, in English and Vietnamese:
- *   1. the first line holds the search field and the icon actions (Views,
- *      Group) at its end, one centre line (owner report 2026-11-19: Views
- *      alone on a second line);
+ *   1. the first line holds the search field and the icon action (Group;
+ *      Views on the lists that have it) at its end, one centre line (owner
+ *      report 2026-11-19: Views alone on a second line);
  *   2. the second line starts with the filter tokens, the chips after them
  *      (owner report 2026-11-20: tokens pushed to the end of an otherwise
  *      empty line), one height and one centre line, nothing on a third line;
@@ -195,12 +195,12 @@ for (const locale of ['en', 'vi'] as const) {
           expect(before.length).toBeGreaterThan(0)
           // One filter entry on a phone (the Filters button joined to the
           // field): no Add filter and no list "..." in the toolbar, whose
-          // pinned group is Views and Group (Select is in the list's More).
+          // end holds Group (views are the title, Select is in the list's More).
           await expect(
             page.locator('main [data-slot="add-filter"]').filter({ visible: true })
           ).toHaveCount(0)
           await expect(page.locator('main [data-slot="table-phone-more"]')).toHaveCount(0)
-          expect(before).toHaveLength(2)
+          expect(before).toHaveLength(1)
           // A deep-link chip (Rule ...) and n filter chips.
           await page.goto(`/findings?${[DEEP_LINK, ...FILTERS.slice(0, n)].join('&')}`)
           const row = page.getByTestId('findings-filter-bar')
