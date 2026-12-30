@@ -59,20 +59,30 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 	r := newMCPRequestRig(t)
 	r.setActs("ask_all", `{}`)
-	losses := map[string]func(p mcpPerson, asset string){
-		"role": func(p mcpPerson, _ string) {
-			r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
-			for _, s := range permission.SystemRoles() {
-				if s.Slug == "viewer" {
-					r.exec(`UPDATE user_roles SET role_id = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), s.ID)
-				}
+	becomes := func(p mcpPerson, role string) {
+		r.exec(`UPDATE tenant_members SET role = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), role)
+		for _, s := range permission.SystemRoles() {
+			if s.Slug == role {
+				r.exec(`UPDATE user_roles SET role_id = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), s.ID)
 			}
+		}
+	}
+	unsee := func(p mcpPerson, asset string) {
+		r.exec(`UPDATE findings SET assigned_to = $2 WHERE asset_id = $1`, asset, r.userA.String())
+		r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
+		r.exec(`DELETE FROM pentest_campaign_members WHERE user_id = $1 AND campaign_id = $2`, p.id.String(), r.campaign)
+	}
+	const asAdmin, stillAdmin = "the reach of an administrator", "anything, as an administrator"
+	losses := map[string]func(p mcpPerson, asset string){
+		"role":  func(p mcpPerson, _ string) { becomes(p, "viewer") },
+		"sight": unsee,
+		// The asset is not given to them: only their role reads it, and the
+		// connection follows it.
+		asAdmin: func(p mcpPerson, asset string) {
+			unsee(p, asset)
+			becomes(p, "member")
 		},
-		"sight": func(p mcpPerson, asset string) {
-			r.exec(`UPDATE findings SET assigned_to = $2 WHERE asset_id = $1`, asset, r.userA.String())
-			r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
-			r.exec(`DELETE FROM pentest_campaign_members WHERE user_id = $1 AND campaign_id = $2`, p.id.String(), r.campaign)
-		},
+		stillAdmin: func(mcpPerson, string) {},
 		"membership": func(p mcpPerson, _ string) {
 			r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
 			r.exec(`DELETE FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
@@ -82,9 +92,17 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 	for tool, kind := range rightsKinds {
 		for lost, lose := range losses {
 			t.Run(tool+" without "+lost, func(t *testing.T) {
-				p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+				role := "member"
+				if lost == asAdmin || lost == stillAdmin {
+					role = "admin"
+				}
+				p := r.person(r.tenantA, r.slugA, role, mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
 				asset := r.seedAsset(r.tenantA)
-				r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+				if role == "admin" {
+					r.exec(`UPDATE mcp_oauth_grants SET reach_follows_person = true WHERE user_id = $1`, p.id.String())
+				} else {
+					r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+				}
 				r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
 				k := kind(r, p, asset)
 				out := r.act(p, tool, k.args)
@@ -103,7 +121,7 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 				lose(p, asset)
 				code, body := r.call(p.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/approve", map[string]any{"digest": shown.Digest})
 				now := k.state()
-				if lost == "" {
+				if lost == "" || lost == stillAdmin {
 					if code != http.StatusOK || now == was {
 						t.Fatalf("with all rights: %d %.600s (%s)", code, body, now)
 					}
