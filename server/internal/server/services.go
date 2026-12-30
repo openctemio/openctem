@@ -3573,6 +3573,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.DataScope,
 		workflowPrincipalContext,
 	)
+	workflowAuthorizer.SetLogger(log)
 
 	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, access: s.AIAccess, findings: repos.Finding}
 	s.AIRequesterRights = requesterRights

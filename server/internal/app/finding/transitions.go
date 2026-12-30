@@ -322,8 +322,12 @@ func (s *VulnerabilityService) visibleFindings(ctx context.Context, tenantID sha
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve data scope: %w", err)
 	}
+	opens, err := campaignFilter(ctx, s.dataScope, tenantID, findings)
+	if err != nil {
+		return nil, err
+	}
 	for _, f := range findings {
-		if inScope(f.AssetID(), f.AssignedTo()) {
+		if inScope(f.AssetID(), f.AssignedTo()) && opens(f) {
 			out[f.ID()] = f
 		}
 	}
