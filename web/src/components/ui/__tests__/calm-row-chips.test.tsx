@@ -59,9 +59,7 @@ describe('row chips', () => {
   })
 
   it.each(STATUS_TONES)('status %s is a 20px box with no visible edge', (tone) => {
-    const { container } = render(
-      <StatusLozenge tone={tone} icon={DashedCircleGlyph} label="x" />
-    )
+    const { container } = render(<StatusLozenge tone={tone} icon={DashedCircleGlyph} label="x" />)
     const el = get(container, '[data-slot="status-lozenge"]')
     expectRowBox(el)
     expect(classes(el)).not.toContain('border')

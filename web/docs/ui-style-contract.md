@@ -330,17 +330,17 @@ the space.
 The chips of a list row are 20 px high (`h-5`) with radius 4, 12 px text. A chip
 has a fill or an edge, never both.
 
-| Value                  | Look                                                        |
-| ---------------------- | ----------------------------------------------------------- |
-| Priority P0            | pale violet fill                                            |
-| Priority P1            | violet edge                                                 |
-| Priority P2, P3        | plain border                                                |
+| Value                  | Look                                                         |
+| ---------------------- | ------------------------------------------------------------ |
+| Priority P0            | pale violet fill                                             |
+| Priority P1            | violet edge                                                  |
+| Priority P2, P3        | plain border                                                 |
 | Status                 | tint without an edge; "New" is secondary text, dashed circle |
-| KEV and other signals  | icon and text, no frame                                     |
-| Overdue                | pale red fill (`--tone-danger-*`)                           |
-| Due soon               | warning-colour text                                         |
-| Due later              | secondary text                                              |
-| Unknown or quiet value | edge (dashed when unknown), no fill                         |
+| KEV and other signals  | icon and text, no frame                                      |
+| Overdue                | pale red fill (`--tone-danger-*`)                            |
+| Due soon               | warning-colour text                                          |
+| Due later              | secondary text                                               |
+| Unknown or quiet value | edge (dashed when unknown), no fill                          |
 
 A row carries at most two coloured fills that call for action: priority P0 and
 overdue. Severity keeps its shapes. "Whose turn" is secondary text until a

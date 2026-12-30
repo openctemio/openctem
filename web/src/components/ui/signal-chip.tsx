@@ -67,7 +67,7 @@ export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(fun
       aria-label={aria}
       data-slot={slot}
     >
-      <span className={"inline-flex items-center gap-1"}>
+      <span className={'inline-flex items-center gap-1'}>
         {Icon && (
           <Icon
             className={cn(
@@ -80,10 +80,7 @@ export const SignalChip = React.forwardRef<HTMLSpanElement, SignalChipProps>(fun
         {children}
       </span>
       {segmented && (
-        <span
-          data-slot="signal-chip-qualifier"
-          className="inline-flex items-center gap-1"
-        >
+        <span data-slot="signal-chip-qualifier" className="inline-flex items-center gap-1">
           {quals.map((q) => (
             <span key={q}>{q}</span>
           ))}
