@@ -2,6 +2,7 @@ package redis
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -41,6 +42,9 @@ const (
 	// aiInTimePrefix is the list of the times of the last answers.
 	aiInTimePrefix = "ai:intime:"
 	aiInTimeTTL    = time.Hour
+	// aiLatePrefix is the calls that were not answered in time, for the short while
+	// they count together.
+	aiLatePrefix = "ai:late:"
 	// aiHoldTTL forgets a hold nobody asked about.
 	aiHoldTTL = time.Hour
 )
@@ -120,16 +124,6 @@ end
 return 0
 `)
 
-// aiInTime: KEYS answers, the newest first; ARGV ms.
-var aiInTime = goredis.NewScript(aiNow + `
-local n = 0
-for _, at in ipairs(redis.call('LRANGE', KEYS[1], 0, -1)) do
-  if tonumber(at) <= now - tonumber(ARGV[1]) then break end
-  n = n + 1
-end
-return n
-`)
-
 // aiFailedOn: KEYS failures; ARGV finding, ttl ms. Answers 1 when others were
 // answered since it failed on this one before; -1 then stays in its place.
 var aiFailedOn = goredis.NewScript(`
@@ -144,20 +138,41 @@ return itself and 1 or 0
 
 // aiAlone ends a script for a call that failed after the hold (KEYS[2]) began: it
 // was the only one, so it says nothing about how many at once are too many. ARGV[2]
-// is good, ARGV[3] ago ms.
+// is '1' for an answer, '0' for a refusal, '2' for no answer in time; ARGV[3] ago ms.
 const aiAlone = `
-if ARGV[2] == '0' then
+if ARGV[2] ~= '1' then
   local opened = tonumber(redis.call('HGET', KEYS[2], 'opened') or '0')
   if opened > 0 and now - tonumber(ARGV[3]) > opened then return 0 end
 end
 `
 
-// aiAdapt: KEYS limit, hold; ARGV places, good, ago ms, answers for one more, ttl ms.
-var aiAdapt = goredis.NewScript(aiNow + aiAlone + `
+// aiOverload notes a late call in KEYS[3] and says whether those of the window are a
+// sign that the model has too much to do (llm.PlaceStore.Late). KEYS[4] is the last
+// answers, the newest first.
+var aiOverload = fmt.Sprintf(`
+local function overload(call)
+  local from = now - %d * tonumber(ARGV[3])
+  redis.call('ZADD', KEYS[3], now, call)
+  redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', from)
+  redis.call('PEXPIRE', KEYS[3], math.max(1000, now - from))
+  local late, answers = redis.call('ZCARD', KEYS[3]), 0
+  for _, at in ipairs(redis.call('LRANGE', KEYS[4], 0, -1)) do
+    if tonumber(at) <= from then break end
+    answers = answers + 1
+  end
+  return late >= 2 and answers < math.min(2 * late, %d)
+end
+`, llm.LateWindow, llm.InTimeKept)
+
+// aiAdapt: KEYS limit, hold, late calls, answers; ARGV places, good, ago ms, answers for
+// one more, ttl ms, the call.
+var aiAdapt = goredis.NewScript(aiNow + aiAlone + aiOverload + `
 local places = tonumber(ARGV[1])
 local n = tonumber(redis.call('HGET', KEYS[1], 'n') or '0')
-if ARGV[2] == '0' then
+if ARGV[2] ~= '1' then
   if n > 0 and now - tonumber(ARGV[3]) <= tonumber(redis.call('HGET', KEYS[1], 'cut')) then return 0 end
+  if ARGV[2] == '2' and not overload(ARGV[6]) then return 0 end
+  redis.call('DEL', KEYS[3])
   if n == 0 or n > places then n = places end
   redis.call('HSET', KEYS[1], 'n', math.max(1, math.floor(n / 2)), 'good', 0, 'cut', now)
 elseif n > 0 then
@@ -171,12 +186,13 @@ redis.call('PEXPIRE', KEYS[1], ARGV[5])
 return 0
 `)
 
-// aiPace is llm.pace in one step, so that replicas do not decide twice. KEYS pace, hold;
+// aiPace is llm.pace in one step, so that replicas do not decide twice. KEYS pace, hold,
+// late calls, answers;
 // ARGV start, good, ago ms, answers of a round, ttl ms, demand ms, rest after no
 // gain ms, rest after a cut ms, from how many places on one stays free, the most
 // places, the longest rest ms, how long after a cut another one is the same trouble
-// ms (llm.CutAgainWithin), then the steps.
-var aiPace = goredis.NewScript(aiNow + aiAlone + `
+// ms (llm.CutAgainWithin), how often a round begins anew, the call, then the steps.
+var aiPace = goredis.NewScript(aiNow + aiAlone + aiOverload + `
 local key, start, most, round = KEYS[1], tonumber(ARGV[1]), tonumber(ARGV[10]), tonumber(ARGV[4])
 local function get(f) return tonumber(redis.call('HGET', key, f) or '0') end
 local function set(n) redis.call('HSET', key, 'n', n, 'count', -n) end
@@ -185,9 +201,17 @@ local kept = get('n')
 local n = start
 if kept > 0 then n = math.min(kept, most) end
 local function pace()
-  if ARGV[2] == '0' then
+  if ARGV[2] ~= '1' then
     local cut = get('cut')
     if cut > 0 and now - tonumber(ARGV[3]) <= cut then return end
+    if ARGV[2] == '2' and not overload(ARGV[14]) then
+      if kept > 0 and n >= math.max(start, get('back')) and get('anew') < tonumber(ARGV[13]) then
+        redis.call('HINCRBY', key, 'anew', 1)
+        redis.call('HSET', key, 'count', -n)
+      end
+      return
+    end
+    redis.call('DEL', KEYS[3])
     local pause = get('pause')
     if get('from') > 0 and pause > 0 then pause = math.min(2 * pause, tonumber(ARGV[11]))
     else pause = math.max(pause, tonumber(ARGV[8])) end
@@ -195,7 +219,7 @@ local function pace()
     if get('from') > 0 then back = get('from')
     elseif cut > 0 and now - cut < tonumber(ARGV[12]) then back = 0 end
     set(math.max(1, math.floor(n / 2)))
-    redis.call('HSET', key, 'good', 0, 'back', back, 'cut', now, 'from', 0, 'pause', pause, 'rest', now + pause)
+    redis.call('HSET', key, 'good', 0, 'back', back, 'cut', now, 'from', 0, 'anew', 0, 'pause', pause, 'rest', now + pause)
     return
   end
   if n < math.max(start, get('back')) then
@@ -209,6 +233,7 @@ local function pace()
   local count = redis.call('HINCRBY', key, 'count', 1)
   if count == 0 then redis.call('HSET', key, 'began', now) return end
   if count < round then return end
+  redis.call('HSET', key, 'anew', 0)
   local took, from = now - get('began'), get('from')
   if from > 0 and 2 * bg(from) * get('took') < (bg(from) + bg(n)) * took then
     set(from)
@@ -218,7 +243,7 @@ local function pace()
   if from > 0 then redis.call('HSET', key, 'pause', 0) end
   from = 0
   if now >= get('rest') then
-    for i = 13, #ARGV do
+    for i = 15, #ARGV do
       local s = tonumber(ARGV[i])
       if 10 * bg(s) >= 14 * bg(n) then
         if s > n then
@@ -254,21 +279,27 @@ func limitKey(conn string, places int) string {
 
 // Adapt implements llm.PlaceStore.
 func (s *AIPlaces) Adapt(ctx context.Context, conn string, places int, good bool, ago time.Duration) error {
-	ok := "0"
 	if good {
-		ok = "1"
+		return s.adapt(ctx, conn, places, "1", ago, "")
 	}
+	return s.adapt(ctx, conn, places, "0", ago, "")
+}
+
+// adapt runs the script of the connection; how is as in aiAlone.
+func (s *AIPlaces) adapt(ctx context.Context, conn string, places int, how string, ago time.Duration, call string) error {
+	keys := []string{limitKey(conn, places), aiHoldPrefix + conn, aiLatePrefix + conn, aiInTimePrefix + conn}
 	if start, most := llm.PlaceRange(places); places < 0 {
-		args := make([]any, 0, 12+len(llm.PlaceSteps))
-		args = append(args, start, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds(), llm.DemandFor.Milliseconds(),
-			llm.RestAfterNoGain.Milliseconds(), llm.RestAfterCut.Milliseconds(), llm.PlacesWithOneFree, most, llm.LongestRest.Milliseconds(), llm.CutAgainWithin.Milliseconds())
+		args := make([]any, 0, 14+len(llm.PlaceSteps))
+		args = append(args, start, how, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds(), llm.DemandFor.Milliseconds(),
+			llm.RestAfterNoGain.Milliseconds(), llm.RestAfterCut.Milliseconds(), llm.PlacesWithOneFree, most, llm.LongestRest.Milliseconds(), llm.CutAgainWithin.Milliseconds(),
+			llm.RoundsAnew, call)
 		for _, s := range llm.PlaceSteps {
 			args = append(args, s)
 		}
-		return aiPace.Run(ctx, s.client.Client(), []string{aiPacePrefix + conn, aiHoldPrefix + conn}, args...).Err()
+		return aiPace.Run(ctx, s.client.Client(), keys, args...).Err()
 	}
-	return aiAdapt.Run(ctx, s.client.Client(), []string{aiLimitPrefix + conn, aiHoldPrefix + conn},
-		places, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds()).Err()
+	return aiAdapt.Run(ctx, s.client.Client(), keys,
+		places, how, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds(), call).Err()
 }
 
 // Used implements llm.PlaceStore.
@@ -320,9 +351,9 @@ func (s *AIPlaces) Up(ctx context.Context, conn, finding string, ago time.Durati
 		ago.Milliseconds(), finding, llm.InTimeKept, aiInTimeTTL.Milliseconds()).Err()
 }
 
-// InTime implements llm.PlaceStore.
-func (s *AIPlaces) InTime(ctx context.Context, conn string, d time.Duration) (int, error) {
-	return aiInTime.Run(ctx, s.client.Client(), []string{aiInTimePrefix + conn}, d.Milliseconds()).Int()
+// Late implements llm.PlaceStore.
+func (s *AIPlaces) Late(ctx context.Context, conn, call string, places int, took time.Duration) error {
+	return s.adapt(ctx, conn, places, "2", took, call)
 }
 
 // FailedOn implements llm.PlaceStore.
