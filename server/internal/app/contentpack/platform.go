@@ -250,7 +250,7 @@ func (s *PlatformService) storeBlob(ctx context.Context, arc *dom.Archive) (*dom
 	name := strings.TrimPrefix(arc.Digest, "sha256:") + ".tar"
 	key, err := s.store.Upload(ctx, platformNamespace, name, "application/x-tar", bytes.NewReader(arc.Canonical))
 	if err != nil {
-		return nil, fmt.Errorf("store content pack: %w", err)
+		return nil, storageError("store content pack", err)
 	}
 	b = &dom.Blob{Digest: arc.Digest, SizeBytes: arc.Size(), FileCount: len(arc.Files), StorageKey: key, CreatedAt: s.now().UTC()}
 	created, err := s.repo.CreateBlob(ctx, b)
@@ -284,7 +284,7 @@ func (s *PlatformService) restoreBlob(ctx context.Context, b *dom.Blob, arc *dom
 	name := strings.TrimPrefix(arc.Digest, "sha256:") + ".tar"
 	key, err := s.store.Upload(ctx, platformNamespace, name, "application/x-tar", bytes.NewReader(arc.Canonical))
 	if err != nil {
-		return nil, fmt.Errorf("store content pack: %w", err)
+		return nil, storageError("store content pack", err)
 	}
 	restored, err := s.repo.RestoreBlob(ctx, b.Digest, b.StorageKey, key)
 	if err != nil || !restored {

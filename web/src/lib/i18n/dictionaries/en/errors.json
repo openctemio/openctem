@@ -35,6 +35,7 @@
   "errors.DISCOVERY_FULL_DATA_REQUIRED": "Discovery management needs access to all of the organization's assets.",
   "errors.DISCOVERY_LOOP_OFF": "Automatic coverage does not run on this server. Ask the instance administrator.",
   "errors.DISCOVERY_RUN_TOO_SOON": "This stage was run less than a minute ago. Try again shortly.",
+  "errors.FILE_STORAGE_UNAVAILABLE": "The file storage does not answer. Try again in a minute; if it keeps failing, tell your administrator.",
   "errors.FORBIDDEN": "You do not have permission to do this.",
   "errors.FULL_DATA_ACCESS_REQUIRED": "This changes findings of the whole organization, so it needs a role with access to all data.",
   "errors.IDEMPOTENCY_KEY_REUSED": "This idempotency key was already used for a different request.",

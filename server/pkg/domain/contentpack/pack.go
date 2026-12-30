@@ -6,6 +6,7 @@ package contentpack
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -102,6 +103,9 @@ var (
 	ErrSecretsFound  = fmt.Errorf("%w: the pack contains what look like secrets", shared.ErrValidation)
 	ErrLintFailed    = fmt.Errorf("%w: the pack failed lint", shared.ErrValidation)
 	ErrInvalidDigest = fmt.Errorf("%w: invalid digest", shared.ErrValidation)
+	// ErrStorageUnavailable: the file storage failed a read or a write. It
+	// says nothing about whether a stored archive is still there.
+	ErrStorageUnavailable = errors.New("content pack: the file storage does not answer")
 )
 
 // IsKnownKind reports whether the platform lints kind.

@@ -817,6 +817,8 @@ func (h *ContentCatalogHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.Conflict(contentMessage(err)).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.New(http.StatusUnprocessableEntity, apierror.Code("CONTENT_REFUSED"), contentMessage(err)).WriteJSON(w)
+	case errors.Is(err, contentpack.ErrStorageUnavailable):
+		writeStorageUnavailable(w, h.logger, err)
 	default:
 		apierror.WriteServiceError(w, h.logger, err, "")
 	}

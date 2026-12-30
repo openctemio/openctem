@@ -35,6 +35,7 @@
   "errors.DISCOVERY_FULL_DATA_REQUIRED": "Quản lý khám phá cần quyền truy cập toàn bộ tài sản của tổ chức.",
   "errors.DISCOVERY_LOOP_OFF": "Độ phủ tự động không chạy trên máy chủ này. Hãy liên hệ quản trị viên hệ thống.",
   "errors.DISCOVERY_RUN_TOO_SOON": "Giai đoạn này vừa được chạy chưa đầy một phút trước. Hãy thử lại sau ít phút.",
+  "errors.FILE_STORAGE_UNAVAILABLE": "Kho lưu tệp không phản hồi. Thử lại sau một phút; nếu vẫn lỗi, hãy báo quản trị viên.",
   "errors.FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
   "errors.FULL_DATA_ACCESS_REQUIRED": "Thao tác này thay đổi phát hiện của toàn tổ chức nên cần một vai trò được truy cập mọi dữ liệu.",
   "errors.IDEMPOTENCY_KEY_REUSED": "Khóa idempotency này đã được dùng cho một yêu cầu khác.",

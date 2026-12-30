@@ -13,6 +13,11 @@ import (
 // missingRecheck bounds the archives one MissingFiles call looks for again.
 const missingRecheck = 20
 
+// storageError is a read or a write the file storage failed.
+func storageError(doing string, err error) error {
+	return fmt.Errorf("%w: %s: %w", dom.ErrStorageUnavailable, doing, err)
+}
+
 // readArchive reads a stored archive of at most size bytes. An archive that
 // is not in the storage is dom.ErrFilesMissing; any other failure is not, so
 // a storage that is down never looks like lost files.
@@ -22,12 +27,12 @@ func readArchive(ctx context.Context, store Storage, namespace, key string, size
 		return nil, dom.ErrFilesMissing
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read content pack: %w", err)
+		return nil, storageError("read content pack", err)
 	}
 	defer rc.Close()
 	data, err := io.ReadAll(io.LimitReader(rc, size+1))
 	if err != nil {
-		return nil, fmt.Errorf("read content pack: %w", err)
+		return nil, storageError("read content pack", err)
 	}
 	return data, nil
 }
@@ -39,7 +44,7 @@ func archiveGone(ctx context.Context, store Storage, namespace, key string) (boo
 		return true, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("look for a content pack: %w", err)
+		return false, storageError("look for a content pack", err)
 	}
 	return false, rc.Close()
 }
