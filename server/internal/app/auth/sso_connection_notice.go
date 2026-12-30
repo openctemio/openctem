@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
