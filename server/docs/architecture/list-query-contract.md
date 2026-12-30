@@ -282,7 +282,8 @@ that reads another table pins the caller's tenant.
   no depth limit; the last page carries no `next_cursor`. An asset seen again
   during the walk moves in that order. With `sort=-id` the cursor pages by id,
   which never changes: a walk then holds every asset once, whatever is added,
-  deleted or seen meanwhile. `POST /assets/search` takes the same position as
+  deleted or seen meanwhile. Its first page says in `text_order` how a sort by
+  name orders text (`bytes` or `language`), for a client that sorts afterwards. `POST /assets/search` takes the same position as
   `page.cursor`. A cursor carries a position only, never a tenant or scope.
 - `network` (the /24 of IPv4, the /64 of IPv6, `asset_ip_network`, index
   `idx_assets_ip_network`), `port` and `service` (open ports,
@@ -323,6 +324,12 @@ and offers a change of all matching findings only up to its limit of 10,000.
 
 A bad filter is `400` with code `INVALID_FILTER` and `details[]` naming the
 `param` (GET) or JSON `path` (POST). Free-text values are never echoed.
+A `sort` the list does not have gets the fields it does have in
+`details[].reason` ("not a sortable field; choose from severity, …"). A field
+the caller has no permission for is left out of that list, and asking for it
+reads the same as asking for a name that does not exist. The assistant and MCP
+tool `list_findings` answers with the same text, and its input schema names
+the fields before the call.
 
 ## Unknown params and aliases
 
@@ -425,7 +432,10 @@ whether or not the page passes `rowCountCapped` itself
   id tie-breaker. All rows come from one read-only `REPEATABLE READ` snapshot,
   in batches of 1,000 with a 60 s statement timeout each.
 - **Size**: at most 10,000 rows (`X-Export-Max-Rows`). The `X-Export-Truncated`
-  and `X-Export-Rows` trailers say whether rows were left out. Larger exports are
+  and `X-Export-Rows` trailers say whether rows were left out. An export that
+  cannot be finished breaks the connection and sends neither trailer: the client
+  gets a transfer error (curl exits with an error), never a shorter file that looks
+  whole. The audit log and AI check exports end the same way. Larger exports are
   not offered yet: they need the background operations resource (research 230
   D10), and until then the caller narrows the filter.
 - **Fields**: the `FindingExportRow` allowlist (41 columns, the same for CSV and

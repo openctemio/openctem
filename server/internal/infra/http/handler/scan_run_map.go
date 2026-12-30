@@ -94,8 +94,11 @@ type RunMapNode struct {
 	InfoObservations int `json:"info_observations,omitempty"`
 	// FindingsHeld: reported findings held for review; FindingsRefused:
 	// reported findings not stored.
-	FindingsHeld    int           `json:"findings_held,omitempty"`
-	FindingsRefused int           `json:"findings_refused,omitempty"`
+	FindingsHeld    int `json:"findings_held,omitempty"`
+	FindingsRefused int `json:"findings_refused,omitempty"`
+	// ReportsNotSaved: reports the platform accepted and could not save, so
+	// results of the step are missing. The step's state does not change.
+	ReportsNotSaved int           `json:"reports_not_saved,omitempty"`
 	Chunks          RunMapChunks  `json:"chunks"`
 	Outputs         RunMapOutputs `json:"outputs"`
 	// Inputs and Planned: how many targets the stage considered and was
@@ -225,13 +228,11 @@ func (h *ScanWorkflowHandler) GetRunMap(w http.ResponseWriter, r *http.Request) 
 		apierror.NotFound("Run").WriteJSON(w)
 		return
 	}
-	var scope *shared.DataScope
-	if h.findingScope != nil {
-		if scope, err = h.findingScope.Resolve(r.Context(), tenantID); err != nil {
-			h.logger.Error("failed to resolve data scope", "error", err)
-			apierror.InternalServerError("failed to read the run map").WriteJSON(w)
-			return
-		}
+	scope, err := h.runAssetScope(r.Context(), tenantID)
+	if err != nil {
+		h.logger.Error("failed to resolve data scope", "error", err)
+		apierror.InternalServerError("failed to read the run map").WriteJSON(w)
+		return
 	}
 	m, err := h.service.GetRunMap(r.Context(), tenant, chi.URLParam(r, "id"), scope)
 	if err != nil {
@@ -396,13 +397,11 @@ func (h *ScanWorkflowHandler) ListRunStepOutputs(w http.ResponseWriter, r *http.
 		apierror.NotFound("Run").WriteJSON(w)
 		return
 	}
-	var scope *shared.DataScope
-	if h.findingScope != nil {
-		if scope, err = h.findingScope.Resolve(r.Context(), tenantID); err != nil {
-			h.logger.Error("failed to resolve data scope", "error", err)
-			apierror.InternalServerError("failed to read the step outputs").WriteJSON(w)
-			return
-		}
+	scope, err := h.runAssetScope(r.Context(), tenantID)
+	if err != nil {
+		h.logger.Error("failed to resolve data scope", "error", err)
+		apierror.InternalServerError("failed to read the step outputs").WriteJSON(w)
+		return
 	}
 	p, err := h.service.PreviewStepOutputs(r.Context(), tenant, chi.URLParam(r, "id"), stepKey, scope, limit)
 	if err != nil {
@@ -452,6 +451,7 @@ func fillNodeFromStepRun(n *RunMapNode, sr *scanrundom.StepRun, platform bool) {
 	n.InfoObservations = sr.InfoObservations
 	n.FindingsHeld = sr.FindingsHeld
 	n.FindingsRefused = sr.FindingsRefused
+	n.ReportsNotSaved = sr.ReportsNotSaved
 	n.State = mapNodeState(sr.Status, n.Chunks)
 	switch n.State {
 	case mapStateWaiting:

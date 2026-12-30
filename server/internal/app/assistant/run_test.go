@@ -19,6 +19,7 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 const (
@@ -168,6 +169,9 @@ func (p *person) Records(_ context.Context, refs []Ref) (map[Ref]Record, error) 
 	return out, p.recErr
 }
 
+// ownConnection is the organization's own provider, the one restricted is chosen for.
+var ownConnection = tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: "openai_compatible", BaseURL: "https://ai.example.org/v1", Model: "m"}
+
 type fakeOrg struct {
 	set     assistantdom.Settings
 	reason  string
@@ -175,6 +179,7 @@ type fakeOrg struct {
 	own     bool
 	p       llm.Provider
 	maskErr error
+	policy  *aimask.Policy // nil: every class masked
 	// access answers the list of who can use AI; nil: on it.
 	access func() error
 }
@@ -190,19 +195,30 @@ func (o *fakeOrg) Require(_ context.Context, tenant, person shared.ID, need aiac
 }
 
 func (o *fakeOrg) Assistant(context.Context, string) (assistantdom.Settings, error) {
-	return o.set, nil
+	set := o.set
+	if set.Ceiling == aidom.DataClassRestricted && set.RestrictedFor == nil {
+		set.RestrictedFor = ownConnection.ChosenTopLevel()
+	}
+	return set, nil
 }
 func (o *fakeOrg) GetAIConfig(context.Context, string) (*aitriage.AIConfigInfo, error) {
 	return &aitriage.AIConfigInfo{Reason: o.reason, BudgetResetsAt: o.resets}, nil
 }
-func (o *fakeOrg) AssistantProvider(context.Context, string) (llm.Provider, bool, error) {
-	return o.p, o.own, nil
+func (o *fakeOrg) AssistantProvider(context.Context, string) (llm.Provider, tenant.AIConnection, error) {
+	if o.own {
+		return o.p, ownConnection, nil
+	}
+	return o.p, tenant.AIConnection{ID: tenant.AIConnectionPlatform}, nil
 }
 func (o *fakeOrg) RunMasker(context.Context, shared.ID) (*aimask.Masker, error) {
 	if o.maskErr != nil {
 		return nil, o.maskErr
 	}
-	m, err := aimask.New(make([]byte, aimask.KeySize), aimask.FullPolicy())
+	policy := aimask.FullPolicy()
+	if o.policy != nil {
+		policy = *o.policy
+	}
+	m, err := aimask.New(make([]byte, aimask.KeySize), policy)
 	m.Seed(aimask.ClassOrg, "Example Holdings")
 	return m, err
 }
@@ -623,7 +639,7 @@ func TestConversation_ReopenChecksAccessAgain(t *testing.T) {
 func TestPromptFitsTheLimit(t *testing.T) {
 	big := strings.Repeat("ữ", 60000)
 	p := promptInput{product: "P", fence: "data-x", question: "q", history: []exchange{{question: "a", answer: big}, {question: "b", answer: "c"}},
-		calls: []call{{"one", "{}", big}, {"two", "{}", big}}}
+		calls: []call{{name: "one", args: "{}", result: big}, {name: "two", args: "{}", result: big}}}
 	p.fit(maxCallTokens)
 	if n := estimateTokens(p.system()) + estimateTokens(p.user()); n > maxCallTokens {
 		t.Fatalf("%d tokens", n)

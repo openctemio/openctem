@@ -565,6 +565,8 @@ func (s *Service) queueStepForExecutionWithSettings(ctx context.Context, run *sc
 	hopPlacement := attribution.PlacementTenant
 	if wantsPlatform {
 		hopPlacement = attribution.PlacementPlatform
+	} else if err := s.checkStepSensors(ctx, run, step, resolved.Name); err != nil {
+		return err
 	}
 	planned, err := s.planStage(attribution.WithPlacement(ctx, hopPlacement), run, step, resolved, preds, stepTargets, settings.DeltaGating, o.stream)
 	if err != nil {
@@ -605,6 +607,13 @@ func (s *Service) dispatchStep(ctx context.Context, run *scanrun.Run, step *scan
 	if zoneID == nil {
 		usePlatform = wantsPlatform &&
 			s.stepTargetsMayGoShared(ctx, run, step, chunkTargets(stepTargets, run.Context))
+	}
+	// Kept from the shared sensors: the organization's own must be able to
+	// take it. A later wave of a queued step is not judged again.
+	if wantsPlatform && !usePlatform && stepRun.IsPending() {
+		if err := s.checkStepSensors(ctx, run, step, resolved.Name); err != nil {
+			return err
+		}
 	}
 
 	// A large step is cut into chunks of the capability's size, so every

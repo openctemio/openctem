@@ -10,7 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/scope"
-	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -771,15 +771,9 @@ func (s *AssetGroupService) AddAssetsToGroup(ctx context.Context, tenantID strin
 	// Trigger scope rule reconciliation for asset group membership change (async)
 	if s.scopeRuleReconciler != nil {
 		gid := groupID
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					metrics.RecordPanic("scope_reconcile")
-					s.logger.Error("panic in scope rule reconciliation", "group_id", gid.String(), "recover", r)
-				}
-			}()
+		safego.Go(safego.With(s.logger, "group_id", gid.String()), "scope_reconcile", func() {
 			s.scopeRuleReconciler(context.Background(), tid, gid)
-		}()
+		})
 	}
 
 	return nil
@@ -839,15 +833,9 @@ func (s *AssetGroupService) RemoveAssetsFromGroup(ctx context.Context, tenantID 
 	// Trigger scope rule reconciliation for asset group membership change (async)
 	if s.scopeRuleReconciler != nil {
 		gid := groupID
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					metrics.RecordPanic("scope_reconcile")
-					s.logger.Error("panic in scope rule reconciliation", "group_id", gid.String(), "recover", r)
-				}
-			}()
+		safego.Go(safego.With(s.logger, "group_id", gid.String()), "scope_reconcile", func() {
 			s.scopeRuleReconciler(context.Background(), tid, gid)
-		}()
+		})
 	}
 
 	return nil

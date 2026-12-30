@@ -235,10 +235,12 @@ func TestBoundedClaim_AlternatingHeadDoesNotResetTheSweep(t *testing.T) {
 			run := shared.NewID().String()
 			f.blockRun(run, 3*sweepRows)
 			want := f.addTool(run, "nuclei", 1, 0)
+			// ARRAY(...) reads the ten ids once. With IN the planner may read them again
+			// for every command when it believes the table is almost empty.
 			free := func(on bool) {
 				t.Helper()
 				if _, err := f.db.ExecContext(f.ctx, `UPDATE commands SET host_keys = CASE WHEN $2 THEN NULL ELSE ARRAY['held.example.test'] END
-					WHERE id IN (SELECT id FROM commands WHERE tenant_id = $1 AND status = 'pending' ORDER BY created_at, id LIMIT 10)`,
+					WHERE id = ANY(ARRAY(SELECT id FROM commands WHERE tenant_id = $1 AND status = 'pending' ORDER BY created_at, id LIMIT 10))`,
 					f.tenant.String(), on); err != nil {
 					t.Fatal(err)
 				}

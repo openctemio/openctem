@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestjob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -217,7 +218,10 @@ func (c *IngestWorkerController) Reconcile(ctx context.Context) (int, error) {
 	round := &drainRound{asking: c.cfg.Workers, changed: make(chan struct{})}
 	for range c.cfg.Workers {
 		wg.Add(1)
-		go func() {
+		// A panic outside one job's processing ends this worker for the
+		// tick (Done and the round still settle); the claimed job is retried
+		// when its lease expires.
+		safego.Go(c.logger, "ingest_worker", func() {
 			defer wg.Done()
 			asking := 1
 			defer func() { round.move(-asking, 0) }()
@@ -248,7 +252,7 @@ func (c *IngestWorkerController) Reconcile(ctx context.Context) (int, error) {
 				}
 				round.move(1, -1)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if firstErr == nil && ctx.Err() != nil {
@@ -279,10 +283,16 @@ func (c *IngestWorkerController) processOne(ctx context.Context, job *ingestjob.
 		errors.New("ingest job exceeded its maximum duration"))
 	jobCtx, cancelCause := context.WithCancelCause(jobCtx)
 	renewDone := make(chan struct{})
-	go func() {
+	safego.Go(c.logger, "ingest_lease_renew", func() {
 		defer close(renewDone)
-		c.renewLoop(jobCtx, cancelCause, job)
-	}()
+		// Without renewal the lease would lapse under the running job: a
+		// panic here cancels the job, which is then retried.
+		if err := safego.Run(c.logger, "ingest_lease_renew", func() {
+			c.renewLoop(jobCtx, cancelCause, job)
+		}); err != nil {
+			cancelCause(err)
+		}
+	})
 	result, err := c.processGuarded(jobCtx, job)
 	lost := errors.Is(context.Cause(jobCtx), ingestjob.ErrLeaseLost)
 	cancelCause(nil)

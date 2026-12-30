@@ -1,18 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import { Download, Loader2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { AlertTriangle, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Card, CardContent } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
 import { GuidedStep, GuidedSteps, useOpenStep } from '@/features/shared/components/guided-step'
 
@@ -21,24 +15,33 @@ import {
   APPLICATION_IDS,
   APPLICATION_NAMES,
   buildSetup,
+  FROM_INTERNET,
+  SELF_DESCRIBED,
   SKILL_NAMES,
   TRIED_VERSIONS,
   type ApplicationId,
 } from '../lib/client-setup'
-import { buildSnippets } from '../lib/client-snippets'
+import type { Installation } from '../lib/installation'
+import { ApplicationList } from './application-list'
 import { ConnectionTest } from './connection-test'
+import { InstallationAddress } from './installation-address'
+import { RegisteredWay, type RegisterAccess } from './registered-way'
 import { RemoteSetup } from './remote-setup'
 import { Folded, NextButton, Text } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
 import type { TroubleId } from './trouble-list'
+import { TrustCertificate } from './trust-certificate'
 
 interface ClientSetupProps {
-  /** The MCP endpoint of this instance (https://host/api/v1/mcp). */
-  endpoint: string
-  /** The page where a terminal's code is entered (https://host/oauth/device). */
-  deviceUrl: string
+  installation: Installation
+  /** Names of the person's applications that have to be connected again. */
+  toReconnect?: string[]
+  /** Who may register an application that does not describe itself. */
+  access: RegisterAccess
   mcpOff?: boolean
   onTrouble?: (id: TroubleId) => void
+  /** Stands under the list of applications, on a phone after the steps. */
+  children?: ReactNode
 }
 
 /** The applications of this list; an AI of one's own has its own steps. */
@@ -87,23 +90,87 @@ export function SkillsDownload({ skills }: { skills?: readonly string[] }) {
 }
 
 /**
- * The person picks an application and sees only its steps: connect, add the
- * skills, check, and folded below them update and remove.
+ * The person picks an application and sees only its steps: trust the
+ * certificate where the installation has its own, connect, add the skills,
+ * check, and folded below them update and remove. An application that cannot
+ * reach this installation says so first and keeps its steps folded.
  */
-export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: ClientSetupProps) {
+export function ClientSetup({
+  installation,
+  toReconnect,
+  access,
+  mcpOff = false,
+  onTrouble,
+  children,
+}: ClientSetupProps) {
   const { t } = useTranslation()
   const [id, setId] = useState<ListedId>('claude-code')
-  // Any connection may be another application's: no tick is drawn here.
-  const { stepProps, go } = useOpenStep([false, false, false])
+  const nameOf = (a: ListedId) => {
+    if (a === 'other') return t('mcp.setup.other', 'Another application')
+    if (a === 'claude-app') return t('mcp.setup.claudeApp.name', 'Claude app (web, desktop)')
+    return APPLICATION_NAMES[a]
+  }
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+      <Card>
+        <CardContent>
+          <ApplicationList
+            applications={LISTED.map((a) => ({
+              id: a,
+              name: nameOf(a),
+              fromInternet: FROM_INTERNET.includes(a),
+            }))}
+            value={id}
+            onChange={setId}
+            limit={
+              installation.unreachable ??
+              (installation.privateCA.length > 0 ? 'certificate' : undefined)
+            }
+          />
+        </CardContent>
+      </Card>
+      <Card className="lg:row-span-2">
+        <CardContent>
+          <ApplicationSteps
+            key={id}
+            id={id}
+            name={nameOf(id)}
+            installation={installation}
+            toReconnect={toReconnect}
+            access={access}
+            mcpOff={mcpOff}
+            onTrouble={onTrouble}
+          />
+        </CardContent>
+      </Card>
+      {children}
+    </div>
+  )
+}
+
+function ApplicationSteps({
+  id,
+  name,
+  installation,
+  toReconnect,
+  access,
+  mcpOff,
+  onTrouble,
+}: Omit<ClientSetupProps, 'children'> & { id: ListedId; name: string }) {
+  const { t } = useTranslation()
+  const { endpoint, deviceUrl, privateCA } = installation
+  const cannotReach = FROM_INTERNET.includes(id) ? installation.unreachable : undefined
+  // Trusting a certificate on this computer changes nothing for an application
+  // that calls from somewhere else.
+  const trust = privateCA.length > 0 && !FROM_INTERNET.includes(id)
+  const first = trust ? 2 : 1
+  // Any connection may be another application's: no tick is drawn here. With
+  // no step left to do, every step starts folded.
+  const { stepProps, go } = useOpenStep(Array(first + 2).fill(cannotReach !== undefined))
   const code = buildSetup(endpoint)[id]
   const commands = t('mcp.connect.commands', 'Commands')
   const config = t('mcp.connect.configuration', 'Configuration')
   const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
-
-  const nameOf = (a: ListedId) => {
-    if (a === 'other') return t('mcp.setup.other', 'Another application')
-    return APPLICATION_NAMES[a]
-  }
 
   const connectText: Record<ListedId, string> = {
     'claude-code': t(
@@ -116,7 +183,7 @@ export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: 
     ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it comment and report fixes too, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:work.'
+      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:write.'
     ),
     cursor: t(
       'mcp.connect.cursor.step',
@@ -128,11 +195,11 @@ export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: 
     ),
     'copilot-cli': t(
       'mcp.setup.copilotCli.connect',
-      'Run this in a terminal. Copilot CLI opens the sign-in page when it connects.'
+      'Run this in a terminal. Copilot CLI opens the sign-in page when it connects. It asks for reading only.'
     ),
     gemini: t(
       'mcp.setup.gemini.connect',
-      'Run this in a terminal. Then start gemini and type /mcp auth openctem to sign in.'
+      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth openctem to sign in.'
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
@@ -234,58 +301,89 @@ export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: 
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <Label htmlFor="mcp-application">
-          {t('mcp.setup.application', 'Which application do you use?')}
-        </Label>
-        <Select value={id} onValueChange={(v) => setId(v as ListedId)}>
-          <SelectTrigger id="mcp-application" className="w-full sm:w-72">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {LISTED.map((a) => (
-              <SelectItem key={a} value={a}>
-                {nameOf(a)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-muted-foreground text-xs">{triedText}</p>
-      </div>
+      {cannotReach ? (
+        <Alert>
+          <AlertTriangle className="text-warning" aria-hidden />
+          <AlertTitle>
+            {t('mcp.internet.title', 'This application cannot reach {address}', {
+              address: installation.address,
+            })}
+          </AlertTitle>
+          <AlertDescription>
+            {cannotReach === 'internal'
+              ? t(
+                  'mcp.internet.internalFix',
+                  'It calls from the internet, so it works only with an address the internet can reach. Choose an application that runs on your computer.'
+                )
+              : t(
+                  'mcp.internet.portFix',
+                  'It calls from the internet, and only on port 443. Choose an application that runs on your computer.'
+                )}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <InstallationAddress installation={installation} />
+      )}
+      <p className="text-muted-foreground text-xs">{triedText}</p>
 
       <GuidedSteps className="space-y-4">
+        {trust && (
+          <GuidedStep
+            as="li"
+            n={1}
+            id="mcp-app-trust"
+            title={t('mcp.trust.title', "Trust this installation's certificate")}
+            {...stepProps(1)}
+          >
+            <TrustCertificate fingerprints={privateCA} application={id} name={name} />
+            <NextButton onClick={() => go(2)} />
+          </GuidedStep>
+        )}
         <GuidedStep
           as="li"
-          n={1}
+          n={first}
           id="mcp-app-1"
           title={t('mcp.setup.connectTitle', 'Connect and sign in')}
-          {...stepProps(1)}
+          {...stepProps(first)}
         >
+          {id === 'claude-code' && toReconnect?.includes(name) && code.removeConnection && (
+            <div className="space-y-3 rounded-md border p-4">
+              <p className="text-sm font-medium">
+                {t('mcp.setup.before.title', 'You connected {name} before', { name })}
+              </p>
+              <Text>
+                {t(
+                  'mcp.setup.before.desc',
+                  'To let that connection do what you may do, run these before you connect again as below.'
+                )}
+              </Text>
+              <SnippetBlock label={commands} code={code.removeConnection} />
+            </div>
+          )}
           <Text>{connectText[id]}</Text>
           {code.connect && <SnippetBlock label={commands} code={code.connect} />}
           {code.config && <SnippetBlock label={config} code={code.config} />}
           {!code.connect && !code.config && address}
-          {id === 'gemini' && (
+          {!SELF_DESCRIBED.includes(id) && (
             <Folded title={t('mcp.setup.gemini.refused', 'The sign-in is refused')}>
-              <Text>
-                {t(
-                  'mcp.connect.gemini.step',
-                  'Gemini CLI needs an application id: ask an administrator to register one under Settings, Outside AI apps (MCP), Applications, with the address shown in redirectUri. Put the id in clientId, add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
-                )}
-              </Text>
-              <SnippetBlock label={config} code={buildSnippets(endpoint).geminiJson} />
+              <RegisteredWay
+                endpoint={endpoint}
+                name={id === 'other' ? undefined : name}
+                geminiConfig={id === 'gemini'}
+                access={access}
+              />
             </Folded>
           )}
-          <NextButton onClick={() => go(2)} />
+          <NextButton onClick={() => go(first + 1)} />
         </GuidedStep>
 
         <GuidedStep
           as="li"
-          n={2}
+          n={first + 1}
           id="mcp-app-2"
           title={t('mcp.setup.skillsTitle', 'Add the skills')}
           stateLabel={t('mcp.setup.recommended', 'recommended')}
-          {...stepProps(2)}
+          {...stepProps(first + 1)}
         >
           <Text>
             {t(
@@ -304,17 +402,17 @@ export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: 
               )}
             </Text>
           )}
-          <NextButton onClick={() => go(3)} />
+          <NextButton onClick={() => go(first + 2)} />
         </GuidedStep>
 
         <GuidedStep
           as="li"
-          n={3}
+          n={first + 2}
           id="mcp-app-3"
           title={t('mcp.steps.check', 'Check')}
-          {...stepProps(3)}
+          {...stepProps(first + 2)}
         >
-          <ConnectionTest mcpOff={mcpOff} onTrouble={onTrouble} />
+          <ConnectionTest endpoint={endpoint} mcpOff={mcpOff} onTrouble={onTrouble} />
         </GuidedStep>
       </GuidedSteps>
 

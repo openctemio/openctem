@@ -269,7 +269,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	scanHandler := handler.NewScanHandler(nil, nil, postgres.NewScanCoverageRepository(db), v, log)
 	scanHandler.SetDataScope(enforcer)
 	registerScanRoutes(router, scanHandler, auth, nil, nil)
-	registerCTEMCycleRoutes(router, handler.NewCTEMCycleHandler(sqldb, postgres.NewCTEMCycleMetricsRepository(db), log).WithDataScope(enforcer), auth, nil, passthrough)
+	registerCTEMCycleRoutes(router, handler.NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: sqldb}), postgres.NewCTEMCycleMetricsRepository(db), log).WithDataScope(enforcer), auth, nil, passthrough)
 	registerNotificationRoutes(router, handler.NewNotificationHandler(notifSvc, log), auth, nil)
 	// The Inbox summary every page load reads (its own vulnerability service
 	// with the approval store, so the routes above keep theirs).

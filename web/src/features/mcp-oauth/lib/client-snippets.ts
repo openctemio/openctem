@@ -4,7 +4,7 @@
  * usual steps per application are in client-setup.ts.
  */
 
-import { claudeCodeSettings } from './client-setup'
+import { ASKED_SCOPES, claudeCodeSettings } from './client-setup'
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
@@ -22,8 +22,8 @@ export interface Snippets {
   sshForward: string
 }
 
-/** Every snippet for the MCP endpoint at url (https://host/api/v1/mcp). */
-export function buildSnippets(url: string): Snippets {
+/** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
+export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',
@@ -41,7 +41,8 @@ export function buildSnippets(url: string): Snippets {
           httpUrl: url,
           oauth: {
             enabled: true,
-            clientId: 'octc_...',
+            scopes: ASKED_SCOPES,
+            clientId,
             redirectUri: `http://localhost:${CALLBACK_PORT}/oauth/callback`,
           },
         },

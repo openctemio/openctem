@@ -17,8 +17,10 @@ import (
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -188,6 +190,10 @@ type outcome struct {
 	prompt     int
 	reply      int
 	sent       string
+	// level is the most sensitive class of data the last model call could hold;
+	// notSentUpTo the last earlier message that was left out of it.
+	level       aipolicy.Class
+	notSentUpTo string
 	// asked: the provider was called, so the question cost something.
 	asked bool
 }
@@ -229,7 +235,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 		ID: shared.NewID(), ConversationID: r.conv.ID, TenantID: r.conv.TenantID, UserID: r.conv.UserID,
 		Role: assistantdom.RoleAssistant, Content: out.answer.content, Steps: out.steps, Status: out.status,
 		UncheckedNumbers: out.answer.uncheckedNumbers, Provider: out.provider, Model: out.model,
-		PromptTokens: out.prompt, CompletionTokens: out.reply, CreatedAt: r.s.now().UTC(),
+		PromptTokens: out.prompt, CompletionTokens: out.reply, DataClass: aidom.DataClass(out.level), CreatedAt: r.s.now().UTC(),
 	}
 	answer.Citations = out.answer.stored()
 	if r.set.KeepPrompts && out.sent != "" {
@@ -258,7 +264,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 		return Message{}, EndInternal, err
 	}
 	msg := toMessage(answer)
-	msg.Counted = counted
+	msg.Counted, msg.NotSentUpTo = counted, out.notSentUpTo
 	if len(out.answer.refs) > 0 {
 		if out.names == nil {
 			out.names = r.describe(ctx, out.answer.refs)
@@ -284,7 +290,7 @@ func (r *Run) describe(ctx context.Context, refs []Ref) map[Ref]Record {
 
 // loop asks the model, runs the tools it names as the person, and ends with
 // an answer or a reason.
-func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record, emit func(Progress)) (out outcome) {
+func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, emit func(Progress)) (out outcome) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
@@ -312,16 +318,13 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		return out
 	}
 
-	provider, own, err := r.s.d.Providers.AssistantProvider(ctx, r.in.Caller.TenantID)
+	provider, conn, err := r.s.d.Providers.AssistantProvider(ctx, r.in.Caller.TenantID)
 	if err != nil {
 		r.s.d.Log.Error("assistant: AI provider unavailable", "error", logger.SanitizeError(err))
 		return stop(assistantdom.StatusFailed, EndProvider)
 	}
-	out.provider, out.model, out.connection = provider.Name(), provider.Model(), "platform"
-	if own {
-		out.connection = "own"
-	}
-	limit := ceiling(r.set, own)
+	out.provider, out.model, out.connection = provider.Name(), provider.Model(), string(conn.ID)
+	limit := ceiling(r.set, conn)
 	masker, err := r.masker(ctx, known)
 	if err != nil {
 		// Without the policy the text would leave unmasked: nothing is sent.
@@ -333,21 +336,27 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 	badTurns := 0
 	for {
 		// The person's rights and the organization's switch, now.
-		fresh, now, reason := r.rightsNow(ctx, own)
+		fresh, now, reason := r.rightsNow(ctx, conn)
 		if reason != "" {
 			return stop(assistantdom.StatusFailed, reason)
 		}
 		if now.AtMost(limit) {
 			limit = now
 		}
+		// What was read while more was allowed is not sent again.
+		in.calls = slices.DeleteFunc(in.calls, func(c call) bool { return !c.level.AtMost(limit) })
+		out.level = limit
 		in.tools = offered(r.sess.Tools(fresh), limit)
 		in.closed = r.sess.Closed(fresh)
 		in.last = len(out.steps) >= maxToolCalls || out.prompt+out.reply+maxCallTokens > maxRunTokens
 		// Masked again on every call: a result may have named an asset the
 		// question or an earlier answer mentions.
 		in.question, in.history = masker.MaskText(visible(r.question)), nil
-		for _, e := range history {
-			in.history = append(in.history, exchange{page: e.page, question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
+		var again []exchange
+		again, out.notSentUpTo = history.within(limit)
+		mask := maskFor(masker, limit)
+		for _, e := range again {
+			in.history = append(in.history, exchange{page: e.page, question: mask(visible(e.question)), answer: mask(visible(defuse(e.answer)))})
 		}
 		if in.fit(maxCallTokens) {
 			// The newest result did not fit whole.
@@ -393,6 +402,7 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		if reason != "" {
 			return stop(assistantdom.StatusFailed, reason)
 		}
+		c.level = limit
 		in.calls = append(in.calls, c)
 	}
 }
@@ -456,11 +466,12 @@ func (r *Run) callTool(ctx context.Context, t turn, tools []Tool, limit aipolicy
 			result: `{"error":"no such tool; use only the tools listed"}`}, ""
 	}
 	tool := tools[i]
+	mask := maskFor(masker, limit)
 	refuse := func(code, msg string) call {
 		out.steps = append(out.steps, assistantdom.Step{Tool: tool.Name, Error: code})
 		emit(Progress{Tool: tool.Name, Error: code})
 		b, _ := json.Marshal(map[string]string{"error": code, "message": msg})
-		return call{name: tool.Name, args: clip(masker.MaskText(string(t.Args)), 500), result: masker.MaskText(string(b))}
+		return call{name: tool.Name, args: clip(mask(string(t.Args)), 500), result: mask(string(b))}
 	}
 	args, problem := unmaskArgs(tool, t.Args, masker.Unmasker())
 	if problem != "" {
@@ -490,7 +501,7 @@ func (r *Run) callTool(ctx context.Context, t turn, tools []Tool, limit aipolicy
 	out.addStep(assistantdom.Step{Tool: tool.Name, Part: p.part, LeftOut: p.leftOut, Read: p.read, Total: p.total, Capped: p.capped,
 		Empty: p.empty, List: res.List}, args)
 	emit(Progress{Tool: tool.Name, Rows: p.rows})
-	return call{name: tool.Name, args: clip(masker.MaskText(string(args)), 1000), result: p.text}, ""
+	return call{name: tool.Name, args: clip(mask(string(args)), 1000), result: p.text}, ""
 }
 
 // addStep records a call. A further page of a list read before counts on that
@@ -583,7 +594,7 @@ func repairFor(t turn, err error, last bool) string {
 // organization's switch again. It
 // returns the person's fresh context and the data class allowed now, or why the
 // run must end.
-func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolicy.Class, string) {
+func (r *Run) rightsNow(ctx context.Context, conn tenant.AIConnection) (context.Context, aipolicy.Class, string) {
 	fresh, err := r.sess.Refresh(ctx)
 	if err != nil {
 		return nil, "", refreshReason(err)
@@ -601,7 +612,7 @@ func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolic
 	case err != nil:
 		return nil, "", EndInternal
 	}
-	return fresh, ceiling(set, own), ""
+	return fresh, ceiling(set, conn), ""
 }
 
 // closedArea is the closed area a reply names or whose tool it asks for.

@@ -100,8 +100,9 @@ the email in the body). The answer always has the same two fields:
 - `{"next":"sso","org":"<reference>"}` when the email's domain is claimed (DNS
   proof, exclusive; see below) by an organization that has an active SSO
   provider. The reference is opaque: the organization id and a 30-minute
-  expiry under an HMAC (key derived from the session secret under its own
-  label), never the slug. `GET /auth/sso/providers?org=` and
+  expiry, encrypted (AES-256-GCM, key derived from the session secret under its
+  own label), never the slug, and different each time. A signed reference of a
+  release before works until it expires. `GET /auth/sso/providers?org=` and
   `GET /auth/sso/{provider}/authorize?org=` accept it wherever a slug is
   accepted (`SSOService.ResolveOrg`); an altered or expired one matches no
   organization. The page then shows that organization's SSO buttons, exactly
@@ -110,7 +111,7 @@ the email in the body). The answer always has the same two fields:
   ([spec](../specs/organization-sign-in-labels.md)).
 - `{"next":"password","org":""}` for everything else: an unclaimed, consumer
   or invalid domain, a claimed domain without SSO, a claim conflict, or any
-  error.
+  error. The same reads run for every domain.
 
 It says nothing about the email itself (account or not); the organization is
 shown only for a domain that organization proved it owns, which is what lets
@@ -653,8 +654,18 @@ set. Nothing is inferred from identities or sign-in history.
 ## Linking an existing account
 
 A federated sign-in never adopts a password account because the identity
-provider sends its email: it is refused with `403 ACCOUNT_LINK_REQUIRED`. The
-person links the organization's sign-in from their own account instead
+provider sends its email: it is refused with `403 ACCOUNT_LINK_REQUIRED`.
+
+**One answer** (`internal/app/auth/sso_refusal.go`, spec
+[organization-sign-in-one-answer.md](../specs/organization-sign-in-one-answer.md)).
+An address without an account, a person who is not a member, an account with a
+password and an account made another way get the same status, code and text (over
+SAML the same `/login?error=saml_ask_admin`), no sooner than 300 ms after the
+identity was verified. An organization runs its own identity provider, so any
+difference would tell it which addresses have an account here. The reason is in
+the server log.
+
+The person links the organization's sign-in from their own account instead
 (`internal/app/auth/sso_link.go`, Account > Security, "Organization sign-in").
 This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes
@@ -774,6 +785,16 @@ the exact `GetProvidersForTenant` resolution the login page uses). This stops an
 admin enforcing SSO with no way for anyone to sign in. If the checker is not
 wired the guard is skipped (logged) — the owner break-glass below is the real
 lock-out guarantee.
+
+**The last connection stays while SSO is required.** Deleting or turning off the
+organization's last working connection (OpenID Connect or SAML), saving values
+that stop it from working, or approving a waiting change that does so, answers
+409 `LAST_SSO_CONNECTION` and changes nothing. A connection works when the login
+page would offer it. The check, the write and turning the requirement on take the
+organization's row lock (`internal/infra/postgres/sso_connection_guard.go`), so two
+people acting at once cannot get past it. An organization that already has no
+working connection can still correct or remove what it has. Spec:
+[organization-connection-removal.md](../specs/organization-connection-removal.md).
 
 **Verified-domain precondition** (research/232 D11): turning enforcement on
 (off → on, today from the platform console,

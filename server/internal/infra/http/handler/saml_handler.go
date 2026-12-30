@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
@@ -296,9 +297,10 @@ func isSafeIdPRedirect(u string) bool {
 // ACS handles POST /api/v1/auth/saml/{connection}/acs — the IdP posts the SAML
 // response here. On success it establishes the session cookies and redirects
 // the browser to the frontend. A refusal redirects to /login?error=<code>
-// with a code from a fixed list (awaiting_approval, not_member, no_seat,
-// domain_not_allowed, link_required, different_method, use_console,
-// saml_failed, ...); the specific SAML failure stays in the log.
+// with a code from a fixed list (awaiting_approval, no_seat,
+// domain_not_allowed, saml_ask_admin, use_console, saml_failed, ...); the
+// specific SAML failure stays in the log. saml_ask_admin is the one answer to a
+// person the organization does not let in.
 func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "connection")
 
@@ -561,6 +563,10 @@ func (h *SAMLHandler) writeSetError(w http.ResponseWriter, err error) {
 	if WriteFeatureDenied(w, err) {
 		return
 	}
+	if errors.Is(err, identityprovider.ErrLastConnection) {
+		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+		return
+	}
 	if errors.Is(err, shared.ErrValidation) {
 		apierror.BadRequest("invalid SAML configuration").WriteJSON(w)
 		return
@@ -584,6 +590,10 @@ func (h *SAMLHandler) DeleteConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteConfig(r.Context(), tenantID); err != nil {
+		if errors.Is(err, identityprovider.ErrLastConnection) {
+			apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
+			return
+		}
 		h.logger.Error("delete saml config failed", "error", err)
 		apierror.InternalServerError("failed to delete SAML configuration").WriteJSON(w)
 		return

@@ -35,6 +35,24 @@ export const APPLICATION_NAMES: Record<Exclude<ApplicationId, 'other' | 'own'>, 
   goose: 'goose',
 }
 
+/** Calls this installation from the internet; every other one from the person's computer. */
+export const FROM_INTERNET: readonly ApplicationId[] = ['claude-app']
+
+/** Publishes a description of itself, so nobody has to register it. */
+export const SELF_DESCRIBED: readonly ApplicationId[] = ['claude-code', 'claude-app', 'vscode']
+
+/**
+ * The variable that names a file of further trusted certificates, where the
+ * application's documentation gives one (read on 29 December 2026). The others
+ * go by the certificates of the operating system.
+ */
+export const CA_VARIABLES: Partial<Record<ApplicationId, string>> = {
+  'claude-code': 'NODE_EXTRA_CA_CERTS',
+  codex: 'CODEX_CA_CERTIFICATE',
+  gemini: 'NODE_EXTRA_CA_CERTS',
+  opencode: 'NODE_EXTRA_CA_CERTS',
+}
+
 /** The version whose commands we ran. Missing: read in its documentation only. */
 export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
   'claude-code': '2.1.358',
@@ -60,12 +78,11 @@ export interface SetupCode {
 }
 
 /**
- * What an application asks for when its settings can name it: reading, and
- * commenting, reporting fixes and filing requests. Without it an application
- * asks for the advertised scopes, which only read. The person and the
- * organization decide what of it is given.
+ * What an application asks for when its settings can name it: whatever the
+ * person may do. On the sign-in page the person gives that or less. Without it
+ * an application asks for the advertised scopes, which only read.
  */
-export const ASKED_SCOPES = ['mcp:read', 'mcp:work'] as const
+export const ASKED_SCOPES = ['mcp:read', 'mcp:write'] as const
 
 /** The settings of Claude Code for the endpoint, quoted for a shell. */
 export function claudeCodeSettings(url: string, oauth: { callbackPort?: number } = {}): string {
@@ -128,7 +145,10 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
       removeConnection: 'copilot mcp remove openctem',
     },
     gemini: {
-      connect: `gemini mcp add --transport http --scope user openctem ${url}`,
+      // Its command cannot name what to ask for.
+      config: json({
+        mcpServers: { openctem: { httpUrl: url, oauth: { enabled: true, scopes: ASKED_SCOPES } } },
+      }),
       skills: 'gemini extensions install .',
       update: 'gemini extensions update openctem',
       removeSkills: 'gemini extensions uninstall openctem',

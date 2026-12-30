@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -230,27 +231,6 @@ func (r rig) howAPlaceEnds() {
 		fails("a", true, "known already")
 		answers("a", 0)
 		fails("a", false, "it was answered itself")
-	})
-	t.Run("how many were answered in time", func(t *testing.T) {
-		c := name()
-		counts := func(d time.Duration, want int) {
-			t.Helper()
-			if n, err := s.InTime(ctx, c, d); err != nil || n != want {
-				t.Errorf("%d within %s, want %d (%v)", n, d, want, err)
-			}
-		}
-		counts(time.Minute, 0)
-		for range 3 {
-			must(s.Up(ctx, c, "", 0))
-		}
-		pass(200 * time.Millisecond)
-		must(s.Up(ctx, c, "", 0))
-		counts(100*time.Millisecond, 1)
-		counts(time.Minute, 4)
-		for range llm.InTimeKept {
-			must(s.Up(ctx, c, "", 0))
-		}
-		counts(time.Minute, llm.InTimeKept)
 	})
 	t.Run("a provider that names a time is left alone that long", func(t *testing.T) {
 		c := name()
@@ -575,4 +555,173 @@ func RestsLonger(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later
 	late(1)
 	b.Answers(llm.AnswersForOneMore, fast) // back to the start, one by one
 	triesAfter(10*time.Minute, 4)
+}
+
+// lates is a connection some questions of which get no answer in time.
+type lates struct {
+	Busy
+	places int
+	later  func(conn string, d time.Duration)
+}
+
+// limit is the time a question gets.
+const limit = time.Minute
+
+func (l lates) want(n int, when string) {
+	l.T.Helper()
+	if _, now, err := l.S.Used(context.Background(), l.Conn, l.places); err != nil || now != n {
+		l.T.Errorf("%s: %d places, want %d (%v)", when, now, n, err)
+	}
+}
+
+func (l lates) late(calls ...string) {
+	l.T.Helper()
+	for _, call := range calls {
+		if err := l.S.Late(context.Background(), l.Conn, call, l.places, limit); err != nil {
+			l.T.Fatal(err)
+		}
+	}
+}
+
+func (l lates) answered(n int) {
+	l.T.Helper()
+	for range n {
+		if err := l.S.Up(context.Background(), l.Conn, "", 0); err != nil {
+			l.T.Fatal(err)
+		}
+	}
+}
+
+func (l lates) refused() {
+	l.T.Helper()
+	if err := l.S.Adapt(context.Background(), l.Conn, l.places, false, 0); err != nil {
+		l.T.Fatal(err)
+	}
+}
+
+// Lates checks what a question without an answer in time does to the others: alone
+// nothing; two different ones with hardly an answer beside them halve the places.
+// later lets a long time go by for a connection.
+func Lates(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later func(conn string, d time.Duration)) {
+	// How many places a connection has: a chosen number, or one it found.
+	kinds := map[string]func(t *testing.T, n int) lates{
+		"chosen": func(t *testing.T, n int) lates {
+			return lates{Busy{T: t, S: s, Pass: pass, Conn: name()}, n, later}
+		},
+		"found": func(t *testing.T, n int) lates {
+			return lates{Busy{T: t, S: s, Pass: pass, Conn: name()}, llm.Found(n), later}
+		},
+	}
+	for kind, with := range kinds {
+		t.Run(kind+" one silent question and few others", func(t *testing.T) {
+			l := with(t, 6)
+			for try := range 3 {
+				l.answered(4)
+				l.late("silent")
+				l.want(6, fmt.Sprint("try ", try+1))
+				l.later(l.Conn, 90*time.Second)
+			}
+		})
+		t.Run(kind+" one silent question alone", func(t *testing.T) {
+			l := with(t, 2)
+			for try := range 3 {
+				l.late("silent")
+				l.want(2, fmt.Sprint("try ", try+1))
+				l.later(l.Conn, 90*time.Second)
+			}
+		})
+		t.Run(kind+" all hang", func(t *testing.T) {
+			l := with(t, 6)
+			l.late("1", "2", "3", "4", "5")
+			l.want(3, "late together: one cut")
+			l.later(l.Conn, 2*time.Minute)
+			l.late("1")
+			l.want(3, "the first one after the cut")
+			l.late("2")
+			l.want(1, "the second one after the cut")
+		})
+		t.Run(kind+" hangs with one at a time", func(t *testing.T) {
+			l := with(t, 2)
+			l.late("1")
+			l.later(l.Conn, limit)
+			l.late("2")
+			l.want(1, "a second question is late")
+		})
+		t.Run(kind+" two late ones long apart", func(t *testing.T) {
+			l := with(t, 4)
+			l.late("1")
+			l.later(l.Conn, llm.LateWindow*limit+time.Second)
+			l.late("2")
+			l.want(4, "not in one window")
+		})
+		t.Run(kind+" slow for all", func(t *testing.T) {
+			l := with(t, 6)
+			l.answered(3)
+			l.late("1", "2")
+			l.want(3, "two late, three answered")
+		})
+		t.Run(kind+" two silent ones at a model that answers", func(t *testing.T) {
+			l := with(t, 6)
+			l.answered(12)
+			l.late("1", "2")
+			l.want(6, "two late, twelve answered")
+		})
+		t.Run(kind+" a refusal", func(t *testing.T) {
+			l := with(t, 6)
+			l.answered(20)
+			l.refused()
+			l.want(3, "one is enough")
+		})
+		t.Run(kind+" two processes", func(t *testing.T) {
+			l, other := with(t, 10), with(t, 10)
+			var wg sync.WaitGroup
+			for i := range 8 {
+				wg.Go(func() { _ = s.Late(context.Background(), l.Conn, fmt.Sprint(i), l.places, limit) })
+			}
+			wg.Wait()
+			l.want(5, "all at the same moment: one cut")
+			other.want(10, "another connection")
+		})
+	}
+	// A question that holds a place while more is tried: b tries 4, and that helps.
+	tries := func(t *testing.T) lates {
+		t.Helper()
+		l := lates{Busy{T: t, S: s, Pass: pass, Conn: name()}, llm.Found(2), later}
+		if n := l.Round(each / 2); n != 4 {
+			t.Fatalf("%d, want a try with 4", n)
+		}
+		return l
+	}
+	disturbed := func(l lates) {
+		l.T.Helper()
+		l.Wait()
+		l.Answers(l.Now()+5, 2*each)
+		l.late("silent")
+	}
+	t.Run("a silent question while more is tried", func(t *testing.T) {
+		l := tries(t)
+		for range llm.RoundsAnew {
+			disturbed(l)
+		}
+		if n := l.Round(each / 3); n != 6 {
+			t.Errorf("%d, want 4 kept and a try with 6", n)
+		}
+	})
+	t.Run("a silent question in every round", func(t *testing.T) {
+		l := tries(t)
+		for range llm.RoundsAnew + 1 {
+			disturbed(l)
+		}
+		l.Wait()
+		if l.Answers(llm.AnswersForOneMore-5, each/3); l.Now() != 2 {
+			t.Errorf("%d, want 2: the fourth round is judged, slow as it was", l.Now())
+		}
+	})
+	t.Run("a silent question while a try does not help", func(t *testing.T) {
+		l := tries(t)
+		disturbed(l)
+		if n := l.Round(each / 2); n != 2 {
+			t.Errorf("%d, want 2 again", n)
+		}
+	})
 }

@@ -26,3 +26,15 @@ export function useOpenForm(form: OpenForm, allowed: boolean, open: () => void):
     open()
   }, [settled, requested, form, allowed, open])
 }
+
+/**
+ * Asks the page on screen to open its create form, as the Create menu does
+ * (`?new=<form>`): an empty state's "New scan" opens the same form as the
+ * header's, without owning a second copy of it. The page's `useOpenForm`
+ * still checks its own permission first.
+ */
+export function requestOpenForm(form: OpenForm): void {
+  const params = new URLSearchParams(window.location.search)
+  params.set('new', form)
+  replaceUrlSearch(params)
+}

@@ -10,10 +10,9 @@ import (
 	"testing"
 )
 
-// The command and scan run handlers open a task about a finding to everybody
-// with findings:read when no finding scope is set (unit tests rely on it), and
-// they and the sensor's timeline then list no pentest task for anybody, so the
-// server must set the data-scope enforcer on all three.
+// Without a finding scope the command and scan run handlers open no task about a
+// finding, and they and the sensor's timeline list no pentest task for anybody, so
+// the server must set the data-scope enforcer on all three.
 func TestFindingScope_IsWiredOnCommandsAndRuns(t *testing.T) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "handlers.go", nil, 0)

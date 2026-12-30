@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -36,11 +37,11 @@ type useCaseReads struct {
 	err error
 }
 
-func (u *useCaseReads) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error) {
+func (u *useCaseReads) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	if u.err != nil {
 		return aidom.UseCaseSetting{}, u.err
 	}
-	return u.UseCaseSettings.UseCaseSetting(ctx, tenantID, uc)
+	return u.UseCaseSettings.UseCaseSetting(ctx, tenantID, uc, conn)
 }
 
 // stoppable is the harness wired as the server does: the AI agents read the AI

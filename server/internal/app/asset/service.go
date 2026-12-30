@@ -13,7 +13,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/scope"
-	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
@@ -584,13 +584,7 @@ func (s *AssetService) CreateAsset(ctx context.Context, input CreateAssetInput) 
 		tid := tenantID
 		tags := make([]string, len(a.Tags()))
 		copy(tags, a.Tags())
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					metrics.RecordPanic("scope_evaluate")
-					s.logger.Error("panic in scope rule evaluation", "asset_id", assetID.String(), "recover", r)
-				}
-			}()
+		safego.Go(safego.With(s.logger, "asset_id", assetID.String()), "scope_evaluate", func() {
 			// Detach from request ctx (evaluator must outlive the HTTP
 			// request) but cap at scopeEvalTimeout — if rule evaluation
 			// hangs on a slow DB query, unbounded goroutines would pile
@@ -601,7 +595,7 @@ func (s *AssetService) CreateAsset(ctx context.Context, input CreateAssetInput) 
 				s.logger.Warn("scope rule evaluation failed after asset create",
 					"asset_id", assetID.String(), "error", err)
 			}
-		}()
+		})
 	}
 
 	if s.createdHook != nil {
@@ -1272,13 +1266,7 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 		tid := parsedTenantID
 		tags := make([]string, len(a.Tags()))
 		copy(tags, a.Tags())
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					metrics.RecordPanic("scope_evaluate")
-					s.logger.Error("panic in scope rule evaluation", "asset_id", assetID.String(), "recover", r)
-				}
-			}()
+		safego.Go(safego.With(s.logger, "asset_id", assetID.String()), "scope_evaluate", func() {
 			// Detach from request ctx (evaluator must outlive the HTTP
 			// request) but cap at scopeEvalTimeout — if rule evaluation
 			// hangs on a slow DB query, unbounded goroutines would pile
@@ -1289,7 +1277,7 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 				s.logger.Warn("scope rule evaluation failed after asset update",
 					"asset_id", assetID.String(), "error", err)
 			}
-		}()
+		})
 	}
 
 	s.notifyGroupRules(parsedTenantID)

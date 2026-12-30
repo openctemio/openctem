@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/scanpolicy"
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/safego"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -68,13 +69,13 @@ func (m scopeApprovalMailer) SendScopeApprovalMail(_ context.Context, tenantID s
 	if m.email == nil || len(to) == 0 {
 		return
 	}
-	go func() {
+	safego.Go(m.log, "mail_scope_approval", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, tenantID, to, subject, htmlBody); err != nil {
 			m.log.Warn("scope approval email failed", "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // wireScopeApprovers gives the scope service its approver directory, the
@@ -97,6 +98,7 @@ func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeA
 	if repos != nil && repos.ScanPolicy != nil {
 		svc.ScanPolicy = scanpolicy.NewService(repos.ScanPolicy, repos.AdminAuditLog, repos.Admin,
 			scopePolicyMailer{email: svc.Email, log: log}, svc.Scope, log)
+		svc.ScanPolicy.SetPlatformChanges(svc.PlatformChanges)
 		if svc.Tenant != nil {
 			svc.ScanPolicy.SetSettings(svc.Tenant)
 			// The organization owner's shared sensor opt-out (RFC-100 §5).
@@ -163,13 +165,13 @@ func (m scopePolicyMailer) NotifyScopePolicyChanged(_ context.Context, to []stri
 	if m.email == nil || !m.email.IsConfigured() || len(to) == 0 {
 		return
 	}
-	go func() {
+	safego.Go(m.log, "mail_scope_policy_change", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", to, subject, "<p>"+html.EscapeString(body)+"</p>"); err != nil {
 			m.log.Warn("scan policy email failed", "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // wireScanGovernance builds scan approval governance (RFC-073): the settings,
@@ -228,13 +230,13 @@ func (m findingApprovalMailer) SendFindingApprovalMail(_ context.Context, tenant
 	if m.email == nil || len(to) == 0 {
 		return
 	}
-	go func() {
+	safego.Go(m.log, "mail_finding_approval", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, tenantID, to, subject, htmlBody); err != nil {
 			m.log.Warn("finding approval email failed", "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // wireFindingApprovers tells the members who may approve a finding
@@ -331,13 +333,13 @@ func (m emergingThreatMailer) SendEmergingThreatMail(_ context.Context, tenantID
 	if m.email == nil || len(to) == 0 {
 		return
 	}
-	go func() {
+	safego.Go(m.log, "mail_emerging_threat", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, tenantID, to, subject, htmlBody); err != nil {
 			m.log.Warn("emerging threat digest email failed", "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // wireSelfApprovalReverify lets an owner's own approval (a finding, an

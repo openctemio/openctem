@@ -51,6 +51,13 @@ func TestDecideCoverage(t *testing.T) {
 		want   string
 	}{
 		{"completed full run", func(*ingestreport.CommandCoverage) {}, coverageEligible},
+		{"a report that failed and ran again later", func(c *ingestreport.CommandCoverage) {
+			c.Reports[0].RanAgain = true
+		}, coverageReportRanAgain},
+		{"one report of two ran again later", func(c *ingestreport.CommandCoverage) {
+			c.Reports = append(c.Reports, c.Reports[0])
+			c.Reports[1].RanAgain = true
+		}, coverageReportRanAgain},
 		{"the coverage type is a closed enum: Full is not full", func(c *ingestreport.CommandCoverage) {
 			c.Reports[0].Header = coverageHeader(t, "nuclei", ctis.ReportMetadata{CoverageType: "Full"})
 		}, coveragePartial},

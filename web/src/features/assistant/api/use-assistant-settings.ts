@@ -26,15 +26,23 @@ export interface AssistantSettingsInput {
   daily_limit: number
 }
 
+/** The stored settings, and whether restricted data can go to the AI connection in use. */
+export interface AssistantSettings extends AssistantSettingsInput {
+  /** Restricted can be chosen for this AI connection. */
+  restricted_offered?: boolean
+  /** Restricted is stored but was not chosen for this AI connection: it is not sent. */
+  restricted_ended?: boolean
+}
+
 const SETTINGS_URL = '/api/v1/organization/settings/ai/assistant'
 export const MAX_LIMIT = 100000
 export const MAX_RETENTION_DAYS = 365
 
 export const useAssistantSettings = () =>
-  useSWR<AssistantSettingsInput>(SETTINGS_URL, (url: string) => get<AssistantSettingsInput>(url))
+  useSWR<AssistantSettings>(SETTINGS_URL, (url: string) => get<AssistantSettings>(url))
 
 export const saveAssistantSettings = (input: AssistantSettingsInput) =>
-  put<AssistantSettingsInput>(SETTINGS_URL, input)
+  put<AssistantSettings>(SETTINGS_URL, input)
 
 const whole = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max
 

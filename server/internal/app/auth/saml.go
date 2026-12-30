@@ -448,9 +448,14 @@ func (s *SAMLService) ACS(ctx context.Context, key, baseURL string, r *http.Requ
 		s.logger.Warn("saml login matched by email: the identity provider sends no persistent NameID; set it to Persistent",
 			"connection", cfg.ID().String())
 	}
-	return s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
+	verified := time.Now()
+	res, err := s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
 		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion)},
 		identity, legacySubject)
+	if err != nil {
+		return nil, s.sso.refuseSignIn(ctx, tenantAndCfg.tenant, verified, err)
+	}
+	return res, nil
 }
 
 // parseStrictResponse validates the posted response: the hardening checks

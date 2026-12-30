@@ -11,9 +11,8 @@ package tenantai
 //     signed-in person with a recent second factor, is audited as critical
 //     and notifies the organization's owners and administrators. A tightening
 //     is one click.
-//   - Data class restricted (raw evidence, code, pentest prose) is accepted
-//     only while the organization uses its own AI provider, so restricted data
-//     never goes to the platform's hosted model.
+//   - Data class restricted (raw evidence, code, pentest prose) counts only for the
+//     connection it was chosen for, by the rule of every use case (top_level.go).
 
 import (
 	"context"
@@ -26,16 +25,11 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // ErrAssistantUnavailable is a build whose settings store has no assistant
 // settings.
 var ErrAssistantUnavailable = fmt.Errorf("%w: assistant settings store not wired", shared.ErrInternal)
-
-// ErrRestrictedNeedsOwnProvider refuses data class restricted while the
-// organization uses the platform's AI provider.
-var ErrRestrictedNeedsOwnProvider = fmt.Errorf("%w: restricted data is sent only to your organization's own AI provider", shared.ErrValidation)
 
 func (s *Service) assistantStore() (assistant.SettingsRepository, bool) {
 	r, ok := s.repo.(assistant.SettingsRepository)
@@ -49,7 +43,8 @@ type AssistantView struct {
 	Loosened []string
 }
 
-// Assistant returns the organization's assistant settings.
+// Assistant returns the organization's assistant settings, with the ceiling in force
+// for the connection in use.
 func (s *Service) Assistant(ctx context.Context, tenantID string) (assistant.Settings, error) {
 	store, ok := s.assistantStore()
 	if !ok {
@@ -59,7 +54,15 @@ func (s *Service) Assistant(ctx context.Context, tenantID string) (assistant.Set
 	if err != nil {
 		return assistant.Settings{}, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
 	}
-	return store.GetAssistant(ctx, tid)
+	set, err := store.GetAssistant(ctx, tid)
+	if err != nil || set.Ceiling != aidom.DataClassRestricted {
+		return set, err
+	}
+	conn, err := s.connection(ctx, tid)
+	if err != nil {
+		return assistant.Settings{}, err
+	}
+	return set.At(conn), nil
 }
 
 // SaveAssistant changes the assistant settings.
@@ -79,18 +82,18 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	if err != nil {
 		return AssistantView{}, err
 	}
-	if in.Ceiling == aidom.DataClassRestricted {
-		ai, err := s.repo.Get(ctx, tid, tenant.AISettings{})
-		if err != nil {
-			return AssistantView{}, err
-		}
-		if ai.Mode != tenant.AIModeBYOK {
-			return AssistantView{}, ErrRestrictedNeedsOwnProvider
-		}
+	conn, err := s.connection(ctx, tid)
+	if err != nil {
+		return AssistantView{}, err
 	}
+	before = before.At(conn)
 	next := before
 	next.Enabled, next.Ceiling, next.KeepPrompts = in.Enabled, in.Ceiling, in.KeepPrompts
 	next.RetentionDays, next.HourlyLimit, next.DailyLimit = in.RetentionDays, in.HourlyLimit, in.DailyLimit
+	next.RestrictedEnded = false
+	if next.RestrictedFor, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
+		return AssistantView{}, err
+	}
 	loosened := assistant.Loosened(before, next)
 	if len(loosened) > 0 {
 		if actx.ActorID == "" {

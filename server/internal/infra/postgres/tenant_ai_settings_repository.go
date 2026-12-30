@@ -123,10 +123,18 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	return out, nil
 }
 
+// aiOtherConnection is true when Save's values send AI requests somewhere else than
+// the stored row: another source or, for an own provider, another provider, address
+// or model.
+const aiOtherConnection = `(source <> $2 OR ($2 = 'own' AND (provider, base_url, model) IS DISTINCT FROM ($3, $4, $5)))`
+
 // Save writes the source, own provider, key and consent. The policy column
 // is left as it is; a permission to send real data ends when the source, the
-// provider, the address, the sign-in, the authority, the extra headers or the model changes. expected is the updated_at the caller read (nil: it read
-// no row); a row changed since then is not overwritten (shared.ErrConflict).
+// provider, the address, the sign-in, the authority, the extra headers or the model changes. The choice of
+// restricted ends at another source, provider, address or model: the connection it was made for is
+// forgotten, so going back does not bring it back, and the class stays stored for the page to say that it
+// ended. expected is the updated_at the caller read (nil: it read no row); a row changed since then is not
+// overwritten (shared.ErrConflict).
 func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.ID, s tenant.AISettings, expected *time.Time) error {
 	var key sql.NullString
 	if s.APIKey != "" {
@@ -163,7 +171,14 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		       -- Real data and evidence were allowed for one source, provider, address, sign-in,
 		       -- authority, set of extra headers and model. A kept set keeps its ciphertext.
 		       masking = CASE WHEN (source, provider, base_url, model, sign_in, headers_enc, ca_pem) IS DISTINCT FROM ($2, $3, $4, $5, $15, $18, $20)
-		                      THEN masking - 'connections' - 'evidence' ELSE masking END
+		                      THEN masking - 'connections' - 'evidence' ELSE masking END,
+		       -- Restricted data was chosen for one source, provider, address and model
+		       -- (tenant.AITopLevel): without its name the class does not count until chosen again.
+		       assistant = CASE WHEN ` + aiOtherConnection + ` THEN assistant - 'restricted_for' ELSE assistant END,
+		       use_cases = CASE WHEN ` + aiOtherConnection + `
+		                        THEN (SELECT COALESCE(jsonb_object_agg(u.key, CASE WHEN u.value ? 'restricted_for'
+		                                     THEN u.value - 'restricted_for' ELSE u.value END), '{}'::jsonb)
+		                                FROM jsonb_each(use_cases) u) ELSE use_cases END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel,
