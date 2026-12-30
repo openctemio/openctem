@@ -105,14 +105,14 @@ func TestScanApprovalHold_OwnerAppliesTheChoiceNow_DB(t *testing.T) {
 	org, other := h.tenant(), h.tenant()
 	owner, admin, otherOwner := h.member(org, "owner"), h.member(org, "admin"), h.member(other, "owner")
 	const base = "/api/v1/organization/settings/scan-governance"
-	for _, o := range []string{owner, otherOwner} {
+	for _, o := range []policyUser{owner, otherOwner} {
 		h.expect(o, http.MethodPut, base+"/mode", `{"mode":"strict","reason":"audit"}`, http.StatusOK)
 	}
 	h.exec(`UPDATE tenants SET scan_approval_policy = 'off', scan_approval_held_until = now() + interval '14 days' WHERE id IN ($1, $2)`, org, other)
 
-	held := func(token string) map[string]any {
+	held := func(who policyUser) map[string]any {
 		t.Helper()
-		st := settingsOf(t, h.expect(token, http.MethodGet, base, "", http.StatusOK))
+		st := settingsOf(t, h.expect(who, http.MethodGet, base, "", http.StatusOK))
 		if st["mode"] != "off" || st["organization_mode"] != "strict" || st["choice_applies_at"] == nil {
 			t.Fatalf("held: %v", st)
 		}
