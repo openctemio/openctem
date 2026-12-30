@@ -2468,6 +2468,8 @@ func TestSSOService_CompleteFederatedLogin_NewUser(t *testing.T) {
 	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), userRepo,
 		newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
 	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+	members := newSSOmockTenantMemberCreator()
+	svc.SetTenantMemberRepo(members)
 	tn := createTestTenant("acme")
 
 	res, err := svc.CompleteFederatedLogin(context.Background(), tn, "new@example.com", "New User", "member", true)
@@ -2476,6 +2478,9 @@ func TestSSOService_CompleteFederatedLogin_NewUser(t *testing.T) {
 	}
 	if res.AccessToken == "" || res.RefreshToken == "" {
 		t.Error("expected a session token pair")
+	}
+	if members.createCalls != 1 {
+		t.Errorf("%d admissions stored, want 1", members.createCalls)
 	}
 	if res.User == nil || res.User.Email() != "new@example.com" {
 		t.Errorf("unexpected user: %+v", res.User)
