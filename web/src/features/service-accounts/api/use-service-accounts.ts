@@ -12,6 +12,7 @@ import useSWRMutation from 'swr/mutation'
 import { get, post, del } from '@/lib/api/client'
 import { normalizeApiKeyList } from '@/features/api-keys/lib/normalize-api-key'
 import { useTenant } from '@/context/tenant-provider'
+import { Permission, usePermissions } from '@/lib/permissions'
 import type {
   APIKey,
   CreateAPIKeyRequest,
@@ -29,12 +30,27 @@ export interface ServiceAccount {
   status: string
   /** Number of API keys the account holds. */
   api_keys: number
+  /** The account of an AI: its access is changed on its own page, not here. */
+  ai_agent?: boolean
+  /** The roles given to the account itself (not through a team). */
+  roles?: ServiceAccountRef[]
+  /** The active teams the account is in. */
+  teams?: ServiceAccountRef[]
   created_at: string
+}
+
+export interface ServiceAccountRef {
+  id: string
+  name: string
 }
 
 export interface CreateServiceAccountRequest {
   name: string
   description?: string
+}
+
+export function serviceAccountReachUrl(accountId: string): string {
+  return `${serviceAccountKeysUrl(accountId)}/reach`
 }
 
 export function serviceAccountKeysUrl(accountId: string): string {
@@ -69,6 +85,57 @@ export function useDeleteServiceAccount() {
     await del<void>(`${SERVICE_ACCOUNTS_URL}/${encodeURIComponent(arg)}`)
     void revalidateAccounts()
   })
+}
+
+/** How many assets the account sees; undefined when unknown or not for this person. */
+export function useServiceAccountReach(accountId: string) {
+  // The route's own rights: it answers what a new key would read.
+  const { can } = usePermissions()
+  const mayRead = can(Permission.ServiceAccountsManage) && can(Permission.ApiKeysWrite)
+  const { data } = useSWR<{ visible_assets?: number }>(
+    mayRead ? serviceAccountReachUrl(accountId) : null,
+    (url: string) => get<{ visible_assets?: number }>(url)
+  )
+  return { count: data?.visible_assets }
+}
+
+/**
+ * Changes the roles and teams of an account, on the routes that change them for
+ * anybody. Each resolves when the account was read again.
+ */
+export function useServiceAccountAccess(accountId: string) {
+  const user = encodeURIComponent(accountId)
+  const rolesUrl = `/api/v1/users/${user}/roles`
+  const membersUrl = (teamId: string) => `/api/v1/groups/${encodeURIComponent(teamId)}/members`
+  const changed = async () => {
+    void globalMutate(serviceAccountReachUrl(accountId))
+    // Lists that count the holders of a role and the members of a team.
+    void globalMutate(
+      (key) =>
+        typeof key === 'string' &&
+        (key.startsWith('/api/v1/groups') || key.startsWith('/api/v1/roles'))
+    )
+    // The change is stored; a failed read shows on the page, not as a failed change.
+    await revalidateAccounts().catch(() => undefined)
+  }
+  return {
+    giveRole: async (roleId: string) => {
+      await post<void>(rolesUrl, { role_id: roleId })
+      await changed()
+    },
+    takeRole: async (roleId: string) => {
+      await del<void>(`${rolesUrl}/${encodeURIComponent(roleId)}`)
+      await changed()
+    },
+    joinTeam: async (teamId: string) => {
+      await post<void>(membersUrl(teamId), { user_id: accountId, role: 'member' })
+      await changed()
+    },
+    leaveTeam: async (teamId: string) => {
+      await del<void>(`${membersUrl(teamId)}/${user}`)
+      await changed()
+    },
+  }
 }
 
 /** The keys of one service account (null id: nothing is fetched). */

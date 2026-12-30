@@ -632,6 +632,8 @@
   "confirm.serviceAccount.deleteKeyDesc": "Tích hợp dùng khóa này mất quyền truy cập ngay lập tức. Không thể hoàn tác.",
   "confirm.serviceAccount.deleteKeyTitle": "Xóa khóa {name}?",
   "confirm.serviceAccount.deleteTitle": "Xóa tài khoản dịch vụ {name}?",
+  "confirm.serviceAccount.lastTeamDesc": "Tài khoản này sẽ không còn thấy tài sản nào: khóa của nó vẫn dùng được nhưng không đọc được gì.",
+  "confirm.serviceAccount.lastTeamTitle": "Gỡ khỏi nhóm {name}?",
   "confirm.session.revoke": "Đăng xuất",
   "confirm.session.revokeDesc": "Thiết bị đó bị đăng xuất ngay lập tức và phải đăng nhập lại.",
   "confirm.session.revokeOthers": "Đăng xuất tất cả thiết bị khác",
