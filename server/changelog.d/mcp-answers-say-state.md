@@ -7,4 +7,7 @@
   next; `get_status` adds `state`, `say` and the link. The error codes
   `waiting`, `refused`, `expired`, `used` and `different_arguments` take the
   place of most `not_confirmed` answers.
+- A change cut off midway (time out, fault) answers `outcome_unknown`, not
+  retryable: read the current state first. A read cut off says nothing was
+  changed.
 - Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/mcp-authorization.md

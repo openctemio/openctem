@@ -551,6 +551,11 @@ late, already used, given for other arguments, or not one of this connection
 (the same answer as for one that does not exist). `get_status` with kind
 `confirmation` carries the same `state`, `say` and `link`.
 
+A tool that changes data and is cut off (time out, cancelled request, server
+fault) does not know how far it got: it answers `unknown` with the error code
+`outcome_unknown`, `retryable: false`, and tells the assistant to read the
+current state first. A read that is cut off says that nothing was changed.
+
 ## Planned
 
 URL-mode elicitation for the confirmation once the endpoint speaks MCP

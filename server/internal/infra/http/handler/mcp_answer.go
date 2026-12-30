@@ -35,7 +35,19 @@ const (
 	sayNotDone    = "NOT DONE. "
 	sayNotDoneYet = "NOT DONE YET. "
 	sayDone       = "Done. "
+	sayMaybeDone  = "This may be done already. "
 )
+
+// writeInterrupted is a change that stopped after it started: it may have been
+// made, so the answer is to read first, never to call again.
+func writeInterrupted(args json.RawMessage) mcpError {
+	e := mcpError{Code: mcpErrOutcomeUnknown, Message: "the call stopped after it started, so the change may have been made. Read the current state first."}
+	if bytes.Contains(args, []byte(`"finding_id`)) {
+		e.say = sayMaybeDone + "Read the finding before you try again."
+	}
+	e.next = "Read the current state first, then decide whether anything is left to do."
+	return e
+}
 
 // errorHead is the state and the sentence of a failed call with this code.
 func errorHead(code string) (state, say string) {
@@ -58,6 +70,10 @@ func errorHead(code string) (state, say string) {
 		return answerNothingChanged, sayNotDone + "The call was not accepted as it was written."
 	case mcpErrConflict:
 		return answerNothingChanged, sayNotDone + "The item changed or already has a request. Read it again."
+	case mcpErrOutcomeUnknown:
+		return answerUnknown, sayMaybeDone + "Read the current state before you try again."
+	case mcpErrUnavailable, mcpErrInternal:
+		return answerNothingChanged, sayNotDone + "Nothing was changed. You can try again."
 	case mcpErrRateLimited, mcpErrTooOften:
 		return answerNothingChanged, sayNotDone + "There were too many calls. Try again later."
 	default:
