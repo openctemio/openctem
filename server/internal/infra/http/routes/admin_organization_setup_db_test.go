@@ -23,14 +23,15 @@ import (
 // token reaches it.
 func TestAdminOrganizationSetup_Routes_DB(t *testing.T) {
 	const path = "/api/v1/admin/settings/organization-setup"
-	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
+	wire := func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
 		ps := handler.NewAdminPlatformSettingsHandler(postgres.NewAdminRepository(db), logger.NewNop())
 		ps.OrganizationSetup = organizationsetup.NewService(postgres.NewPlatformSettingRepository(db),
 			consolesetting.NewRecorder(postgres.NewAuditLogRepository(db), nil, "OpenCTEM", nil))
 		ps.OrganizationAudit = auditapp.NewAuditService(postgres.NewAuditRepository(db), logger.NewNop())
 		ps.OrganizationIDs = postgres.NewTenantRepository(db)
 		hs.AdminPlatformSettings = ps
-	})
+	}
+	h := newChainHarness(t, wire)
 	clear := func() { h.exec(`DELETE FROM platform_settings WHERE key = $1`, organizationsetup.SettingKey) }
 	clear()
 	t.Cleanup(clear)
@@ -68,7 +69,7 @@ func TestAdminOrganizationSetup_Routes_DB(t *testing.T) {
 		t.Fatalf("after an upgrade: %+v", got)
 	}
 	for _, role := range []admin.AdminRole{admin.AdminRoleReadonly, admin.AdminRoleOpsAdmin} {
-		c := h.newAdmin(role)
+		c := newChainHarness(t, wire).newAdmin(role) // a server of its own: signing in is rate limited
 		c.verify()
 		c.autoStepUp = true
 		if code, _ := c.do(http.MethodPut, path, allow, true); code != http.StatusForbidden {
