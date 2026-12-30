@@ -388,6 +388,13 @@ func (s *Service) startStream(ctx context.Context, run *scanrun.Run, template *s
 		s.settleNoInputs(ctx, sr, step.StepKey, noInputs)
 		return true
 	default:
+		if reason, code, ok := noToolSkip(step, err); ok {
+			sr.SkipWithCode(reason, code)
+			if uerr := s.stepRunRepo.Update(ctx, sr); uerr != nil {
+				s.logger.Error("failed to skip a streamed step nothing here runs", "step_key", logger.SanitizeValue(step.StepKey), "error", uerr)
+			}
+			return true
+		}
 		s.logger.Error("failed to start a streamed step", "step_key", logger.SanitizeValue(step.StepKey), "error", logger.SanitizeError(err))
 		s.failQueuedStep(ctx, sr, step.StepKey, err)
 		return true
