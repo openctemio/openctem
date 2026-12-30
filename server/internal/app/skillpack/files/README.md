@@ -31,6 +31,12 @@ A skill gives no rights. OpenCTEM and Jira decide for every call what the applic
 
 Applications make mistakes. Read a result before you act on it, above all a "false positive".
 
+**Never paste a key, password or token into a conversation.** The skills tell the application not to repeat it, not to use it, and to send you to delete it. They cannot promise it:
+
+- What you typed is already with the application and the company that runs the model. Only deleting the key helps.
+- An application reads the text of a skill when it starts one, and for a pasted key it often starts none. Then only the short description of `openctem-setup` says it, and only if the application shows descriptions to the model.
+- Newer versions of OpenCTEM also say it when an application connects, with or without skills. OpenCTEM 0.38.2 does not, and the connector for Jira does not.
+
 ## Install
 
 You need two things: the connection to your OpenCTEM, and this folder. Only Jira? Add the Atlassian connector of your application instead of the address below, and install the skills in the same way. OpenCTEM shows the same steps with your own address, and has this folder as a zip file, under Settings, Outside AI apps (MCP). That works without internet access.
@@ -73,7 +79,7 @@ claude plugin install openctem@openctem
 ### Claude on the web and desktop
 
 1. Open Customize, Connectors, choose Add custom connector and paste `https://openctem.example.com/api/v1/mcp`. Then choose Connect. Claude calls this address from the internet, so an OpenCTEM that is only reachable inside your network does not work here.
-2. Pack each folder in `skills/` as one zip file. Open Customize, Skills, choose Add, then Upload skill.
+2. Pack each folder in `skills/` as one zip file. Open Customize, Skills, choose Add, then Upload skill. If your sidebar shows Plugins instead of Customize, choose Plugins, Add, Upload plugin, and give this whole folder as one zip file.
 
 - Update: remove the skill there and upload the new one.
 - Remove: in the same two places.

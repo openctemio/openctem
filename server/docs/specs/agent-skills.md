@@ -97,6 +97,7 @@ The subset of R2:
 | R3, R3a | `internal/infra/http/handler`: `TestSkillContract`, `TestSkillsMatchTools`, `TestSkillsReadFieldsThatExist`, `TestSkillToolCheck_FindsEachMistake` |
 | R4, R5 | `internal/infra/http/handler`: `TestSkillsMatchTools`, `TestCheckCVESkill_NeverSaysNotAffected` |
 | R3b, R5a, R5b | The trials in the repository of the skills |
+| R13b | The checks in the repository of the skills |
 | R6 | `internal/infra/http/handler`: `TestSkillsPackage` |
 | R7 | `internal/infra/http/handler`: `TestSkillsPackage` |
 | R8 | `.github/scripts/changed.test.sh`, `.github/scripts/go-affected.test.sh` |
