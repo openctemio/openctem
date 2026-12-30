@@ -129,12 +129,17 @@ func pinned(t *testing.T, file string) map[string]bool {
 // testdata/carried.txt. A role that gets another permission, or a permission
 // moved to another kind of work, widens nothing until its line is added here
 // and read by a reviewer.
+//
+// SECURITY: a normal connection asks for both, so a line added here gives that
+// permission to every connection people already have, without anybody being
+// asked again. Administration, decisions on other people's requests and
+// secrets never get one.
 func TestWideScopesArePinned(t *testing.T) {
 	want := pinned(t, "testdata/carried.txt")
 	for _, s := range []Scope{ScopeRead, ScopeWrite} {
 		for _, p := range catalog[s].perms {
 			if line := string(s) + " " + string(p); !want[line] {
-				t.Errorf("%s carries %s: add the line `%s` to testdata/carried.txt after a review", s, p, line)
+				t.Errorf("%s carries %s: every connection with this scope would get it at once. Add the line `%s` to testdata/carried.txt only after a review", s, p, line)
 			} else {
 				delete(want, line)
 			}

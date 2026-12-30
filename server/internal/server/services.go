@@ -11,6 +11,7 @@ import (
 
 	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
@@ -138,6 +139,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformcaptcha"
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/internal/app/platformemail"
 	"github.com/openctemio/openctem/server/internal/app/platformmfa"
 	"github.com/openctemio/openctem/server/internal/app/platformsociallogin"
@@ -444,8 +446,8 @@ func (r taskIssueReader) EgressMemberIDs(ctx context.Context, tenantID, taskID s
 func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 	return datascope.Caller{
 		UserID:  middleware.GetUserID(ctx),
-		IsAdmin: middleware.IsAdmin(ctx),
-		IsOwner: middleware.IsOwner(ctx),
+		IsAdmin: middleware.ReadsAsAdmin(ctx),
+		IsOwner: middleware.ReadsAsOwner(ctx),
 		APIKey:  middleware.ReadsOnOwnScope(ctx),
 	}
 }
@@ -1092,6 +1094,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AILimits refuses a loosening of an AI setting to whoever may only tighten.
+	AILimits *ailimitapp.Guard
 	// AIAccess is the list of who can use AI.
 	AIAccess *aiaccess.Service
 	// AIRequesterRights: may a person still have an AI triage of a finding.
@@ -1251,6 +1255,8 @@ type Services struct {
 	RefusedSignIns *refusedsigninapp.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
+	// PlatformChanges writes an administrator's change to the organization's log.
+	PlatformChanges *platformchange.Recorder
 	// GrantProvider answers for grants; nil unless an extension of the
 	// build provides one.
 	GrantProvider limits.GrantProvider
@@ -1377,6 +1383,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// invitations are checked where the rows are inserted. No source beyond
 	// the operator's own rows unless the internal API is on.
 	s.Entitlement = entitlementapp.NewService(repos.Limits, repos.AdminAuditLog, log)
+	// What an administrator changes for an organization goes to its own log.
+	s.PlatformChanges = platformchange.NewRecorder(s.Audit, log)
+	s.Entitlement.SetPlatformChanges(s.PlatformChanges)
 	// Grants (off unless granted) come only from an extension of the
 	// build; the default build has none.
 	s.ExtensionHost = extensionhost.Host{
@@ -2343,6 +2352,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			log,
 		)
 		s.AITriage.SetAuditService(s.Audit)
+		s.AILimits = ailimitapp.NewGuard(s.Audit, log)
+		s.AITriage.SetLimits(s.AILimits)
 		s.AITriage.SetDataScope(s.DataScope)
 		// Whoever sends finding data reads the settings with the platform's
 		// mark of its model as internal.
@@ -2358,7 +2369,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			orgPolicy = s.PlatformAI
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
+		s.TenantAI.SetLimits(s.AILimits)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		if s.PlatformAI != nil {
+			s.TenantAI.SetInternalModel(s.PlatformAI)
+		}
 		s.TenantAI.SetAIUsers(func(ctx context.Context, tenantID, person shared.ID) (bool, error) {
 			l, err := s.AIAccess.LevelOf(ctx, tenantID, person)
 			return l.Covers(aiaccessdom.Use), err
@@ -3558,6 +3573,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.DataScope,
 		workflowPrincipalContext,
 	)
+	workflowAuthorizer.SetLogger(log)
 
 	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, access: s.AIAccess, findings: repos.Finding}
 	s.AIRequesterRights = requesterRights
@@ -3839,8 +3855,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationGroup = remediation.NewGroupService(repos.FindingRemediationKey, s.Vulnerability, s.BulkGuard, log)
 	s.RemediationGroup.SetDataScope(s.DataScope)
 
-	// Wire engine and finding repo to assignment rule service for TestRule
-	s.AssignmentRule.SetAssignmentEngine(assignmentEngine)
+	// The findings a rule is tried on (TestRule)
 	s.AssignmentRule.SetFindingRepository(repos.Finding)
 	s.AssignmentRule.SetDataScope(s.DataScope)
 
@@ -3870,6 +3885,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// roles under the role service's grant ceiling and step-up gate.
 	if s.Group != nil {
 		s.Group.SetRoleBindings(repos.GroupRoleBinding, s.Role)
+		if s.AIAccess != nil {
+			s.Group.SetAIGivers(s.AIAccess.Givers)
+		}
 	}
 	// Service accounts: organization-owned identities that act only through
 	// API keys, held to the external-member role ceiling.
@@ -4213,6 +4231,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.Session.SetMFAChallengeCleanup(repos.UserMFA)
 	// What ends when an organization starts to require two-factor sign-in.
 	s.Auth.SetMFAAccess(repos.MFAAccess)
+	s.Auth.SetMFAPeople(repos.MFAAccess)
 	// The platform two-factor floor (setting auth.mfa) and the lookup that
 	// tells an administrator by effective grants. Without the settings store
 	// only the organizations' own requirements apply.
@@ -4457,6 +4476,11 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The page before an address an organization entered. No setting lets an
+	// organization enter one, so there is no origin and the page never shows.
+	leaving := auth.NewLeavingGate(auth.LeavingKey(cfg.Auth.JWTSecret), nil)
+	s.SSO.SetLeavingGate(leaving)
+	s.SAML.SetLeavingGate(leaving)
 	// The sign-in page lists the organization's SAML connection, and
 	// Require SSO counts it as a usable path.
 	s.SSO.SetSAMLLookup(s.SAML)

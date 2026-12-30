@@ -190,8 +190,6 @@ wrap-err internal/app/asset/service.go:AssetService.CreateAsset 3
 wrap-err internal/app/asset/service.go:AssetService.CreateRepositoryAssetWithOutcome 3
 wrap-err internal/app/asset/service.go:AssetService.updateAsset 6
 wrap-err internal/app/asset/service.go:withInventoryFilters 1
-wrap-err internal/app/auth/sso.go:SSOService.adoptExistingUser 2
-wrap-err internal/app/auth/sso.go:SSOService.findOrCreateUser 1
 wrap-err internal/app/cirun/preview.go:errPreviewWrap 1
 wrap-err internal/app/command/job_signing.go:Service.signJob 1
 wrap-err internal/app/compliance/pentest.go:PentestService.ChangeCampaignStatus 1

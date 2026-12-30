@@ -12,7 +12,8 @@ import (
 // administrator (the built-in role), on top of any permission the route also
 // checks. A custom role holding settings:write alone could otherwise change
 // some sections (application access, discovery, license policy) but not the
-// others. The member and viewer roles change none of them.
+// others. The member and viewer roles change none of them. aiTighteningWrites are
+// the exceptions.
 var orgSettingsWritePath = regexp.MustCompile(`^/api/v1/(` +
 	`organization/settings/|` +
 	`tenants/\{[^}]+\}/settings/|` +
@@ -20,9 +21,26 @@ var orgSettingsWritePath = regexp.MustCompile(`^/api/v1/(` +
 	`oauth/requests/\{[^}]+\}/allow-publisher|` +
 	`easm/settings)`)
 
+// aiTighteningWrites are the writes a custom role can make without the owner or
+// admin role (docs/specs/ai-rights.md), each with the one right it needs: a holder
+// only pauses, lowers or takes away, and gives nobody more AI than they have. What
+// loosens is refused where it is written.
+var aiTighteningWrites = map[string]string{
+	"PUT /api/v1/organization/settings/ai/auto-triage":                  "ai_settings:limit",
+	"PUT /api/v1/organization/settings/ai/use-cases/{use_case}":         "ai_settings:limit",
+	"PUT /api/v1/organization/settings/ai/autonomy":                     "ai_settings:limit",
+	"PUT /api/v1/organization/settings/ai/assistant":                    "ai_settings:limit",
+	"PUT /api/v1/organization/settings/ai/queue":                        "ai_settings:limit",
+	"DELETE /api/v1/organization/settings/ai/masking/real-data":         "ai_settings:limit",
+	"DELETE /api/v1/organization/settings/ai/masking/real-data/secrets": "ai_settings:limit",
+	"DELETE /api/v1/organization/settings/ai/masking/evidence":          "ai_settings:limit",
+	"DELETE /api/v1/mcp-access/settings/finding-details":                "ai_settings:limit",
+	"PATCH /api/v1/organization/settings/ai/access":                     "ai_access:manage",
+}
+
 func TestOrganizationSettingsWritesNeedAdminRole(t *testing.T) {
 	m := buildRoutePermissionMap(t)
-	checked := 0
+	checked, tightening := 0, 0
 	for key, gate := range m {
 		method, path, ok := strings.Cut(key, " ")
 		if !ok || method == "GET" || !orgSettingsWritePath.MatchString(path) {
@@ -33,9 +51,19 @@ func TestOrganizationSettingsWritesNeedAdminRole(t *testing.T) {
 			continue
 		}
 		checked++
+		if right, ok := aiTighteningWrites[strings.TrimSuffix(key, "/")]; ok {
+			if len(gate.Permissions) != 1 || gate.Permissions[0] != right || len(gate.AnyOf) != 0 {
+				t.Errorf("%s needs %s alone, has %+v", key, right, gate)
+			}
+			tightening++
+			continue
+		}
 		if gate.MinRole != "admin" && gate.MinRole != "owner" {
 			t.Errorf("%s changes organization settings without the owner or admin role (gate %+v)", key, gate)
 		}
+	}
+	if tightening != len(aiTighteningWrites) {
+		t.Errorf("%d of the %d tightening writes found", tightening, len(aiTighteningWrites))
 	}
 	if checked < 20 {
 		t.Fatalf("only %d settings write routes found; the walker or the pattern broke", checked)
@@ -43,7 +71,7 @@ func TestOrganizationSettingsWritesNeedAdminRole(t *testing.T) {
 }
 
 // The application-access policy, its clients and the members' requests are
-// read by owners and administrators; the monitoring settings by those who can
+// read by owners and administrators, or with ai_settings:read; the monitoring settings by those who can
 // run a sweep. A member or viewer holding only settings:read reads none of
 // them. (The route map above lists writes only, so this reads the route
 // source.)
@@ -62,7 +90,7 @@ func TestOrganizationPolicyReadsAreNotOpenToEveryReader(t *testing.T) {
 		t.Fatalf("found %d MCP policy/client/request reads, want 3", len(lines))
 	}
 	for _, l := range lines {
-		if !strings.Contains(l, "RequireAdmin()") {
+		if !strings.Contains(l, "RequireAdmin()") && !strings.Contains(l, "Require(permission.AISettingsRead)") {
 			t.Errorf("an MCP policy read is open to every settings reader: %s", strings.TrimSpace(l))
 		}
 	}

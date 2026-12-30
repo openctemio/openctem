@@ -87,6 +87,10 @@ type TeamPresetView struct {
 	UpdateAvailable   bool
 	Privileged        bool
 	HasFullDataAccess bool
+	// Offered: the template may be given to another team; ReplacedBy says what
+	// to use instead when it may not.
+	Offered    bool
+	ReplacedBy string
 }
 
 // TeamAccessView is the access a team carries.
@@ -130,6 +134,7 @@ func (s *GroupService) teamAccessView(roles []*roledom.Role) TeamAccessView {
 		if st := TemplateStatusOf(r); st != nil {
 			p.CurrentVersion = st.CurrentVersion
 			p.UpdateAvailable = st.UpdateAvailable
+			p.Offered, p.ReplacedBy = st.Offered, st.ReplacedBy
 		}
 		v.Presets = append(v.Presets, p)
 	}
@@ -324,6 +329,18 @@ type accessChange struct {
 	remove []*roledom.Role
 }
 
+// requireOffered refuses a change that adds a template which is no longer
+// offered. Such a template stays on a team that carries it and is new to no
+// other, a team being created included.
+func (ch accessChange) requireOffered() error {
+	for _, spec := range ch.add {
+		if err := requireOffered(spec.templateID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // diffAccess compares the wanted managed roles with the team's current roles.
 // It also returns how many roles were bound by hand.
 func diffAccess(want map[string]managedRoleSpec, current []*roledom.Role) (accessChange, int) {
@@ -467,6 +484,9 @@ func (s *GroupService) SetTeamAccess(ctx context.Context, in SetTeamAccessInput,
 		return nil, err
 	}
 	ch, handBound := diffAccess(want, current)
+	if err := ch.requireOffered(); err != nil {
+		return nil, err
+	}
 	if handBound+len(want) > groupdom.MaxRoleBindingsPerGroup {
 		return nil, groupdom.ErrTooManyBindings
 	}

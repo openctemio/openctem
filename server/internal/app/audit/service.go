@@ -92,6 +92,12 @@ type AuditContext struct {
 	ActorRole string
 }
 
+// PlatformActor is the actor of an organization's audit entry about something a
+// platform administrator did, when the organization is not told who. LogEvent
+// then leaves out the address, browser and re-verification of the request, which
+// are that person's. The platform's own log names them.
+const PlatformActor = "platform-admin"
+
 // LogEvent creates and persists an audit log entry.
 func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event AuditEvent) error {
 	log, err := auditdom.NewAuditLog(
@@ -126,6 +132,12 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	} else if actx.ActorEmail != "" {
 		// System action with email only
 		log.WithActor(shared.ID{}, actx.ActorEmail)
+	}
+
+	unnamed := actx.ActorID == "" && actx.ActorEmail == PlatformActor
+	if unnamed {
+		actx.ActorIP, actx.UserAgent, actx.SessionID = "", "", ""
+		ctx = httpsec.WithClientIP(ctx, "")
 	}
 
 	// Set request context. Most callers build AuditContext by hand and leave
@@ -170,7 +182,7 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	// The re-verification rule that admitted the action in this request
 	// (tier, mode, window), the strictest when several gates ran. Stamped
 	// after the event metadata so it cannot be overwritten.
-	if applied, ok := stepup.StateFrom(ctx).Strictest(); ok {
+	if applied, ok := stepup.StateFrom(ctx).Strictest(); ok && !unnamed {
 		log.WithMetadata("step_up", applied)
 	}
 	// Attribute the action to the API key that performed it (the actor is the

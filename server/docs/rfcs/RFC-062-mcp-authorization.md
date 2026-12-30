@@ -78,7 +78,7 @@ write tool).
 | DNS rebinding and browser-originated calls | The `Origin` header, when present, must be an allowed origin, else `403`. |
 | Authorization server mix-up | `iss` in every authorization response (RFC 9207), advertised in metadata. |
 | Abuse and brute force | Per-IP limits on the OAuth endpoints, constant-time hash lookups, per-grant limits on MCP. |
-| Device-code phishing: someone starts a terminal sign-in and talks a person into entering the code (§6a) | The person must type the code (no link that pre-fills it); the code lives 10 minutes; the page says a terminal asked, shows the address and user agent it asked from next to the person's own address and whether they match, and warns to continue only for a sign-in they just started; approving needs a recent sign-in when the organization requires one; such a connection never reads all organization data, is listed as a terminal sign-in and can be revoked; the organization can turn the flow off, which also stops existing terminal connections. |
+| Device-code phishing: someone starts a terminal sign-in and talks a person into entering the code (§6a) | The person must type the code (no link that pre-fills it); the code lives 10 minutes; the page says a terminal asked, shows the address and user agent it asked from next to the person's own address and whether they match, and warns to continue only for a sign-in they just started; approving needs a recent sign-in when the organization requires one; such a connection needs a fresh step-up when its person reads all data, is listed as a terminal sign-in and can be revoked; the organization can turn the flow off, which also stops existing terminal connections. |
 | User code guessing (§6a) | 34.5-bit codes alive 10 minutes; entering a code needs a signed-in session in an organization that allows the flow, and is limited per address and per person; a code belongs to the first person who enters it; a device request cannot be opened by its id. |
 | Device code theft or replay (§6a) | 256 bits, hashed, polled only with the client it was issued to; redeemed once, atomically; a second redemption revokes the grant. |
 
@@ -201,8 +201,9 @@ job started by hand, or a remote desktop. RFC 8628 serves it:
    continue only if the person started the sign-in themselves just now. The
    client is never shown as verified (any program can send
    `octc_terminal`). Approving needs a recent sign-in (step-up) when the
-   organization requires one, like every approval; full data always does. Access to all organization data (§7a) is not offered and is
-   refused.
+   organization requires one, like every approval. A person who reads all
+   organization data always needs one (§7a), because the code may come from
+   somebody else.
 5. The client polls `POST /oauth/token` with
    `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`,
    `client_id` and optionally `resource`: `authorization_pending` until the
@@ -246,60 +247,35 @@ effective = permissions(granted scopes) ∩ permissions the user holds now
 
 An owner or administrator holds every permission, so their token has exactly
 the permissions of its scopes. The owner/administrator bypass is never set for
-an MCP token. The token reads only the assets the user's scope rows allow, whatever the
-user's role: by default the full-data role is not applied to an MCP token
-(amended 2026-10-19, same rule as `oct_` keys). One opt-in exception (amended
-2026-10-27, MA25): a person whose role has full organization data access
-(owner, administrator, or a role with `has_full_data_access`) may allow a
-connection to read all organization data, see §7a. An empty asset or finding
-result for a caller whose scope covers no asset carries a `scope_notice`
-explaining it.
+an MCP token. A connection reads what its person may read now (amended
+2026-12-30, §7a); `oct_` keys read only the assets the person's scope rows
+allow. An empty asset or finding result for a caller whose scope covers no
+asset carries a `scope_notice` explaining it.
 
-### 7a. Access to all organization data (opt-in per connection)
+### 7a. What a connection reads
 
-On the consent page, a person whose role has full data access sees one more
-choice, "Allow access to all organization data", off by default. It is not
-shown to anyone else, and a request that sets it anyway is refused (403).
+A connection reads what its person may read in the console, evaluated at
+every call, for browser and terminal sign-ins alike. There is no separate
+choice and no shorter lifetime (access token 10 minutes, refresh token 14 days
+unused, grant at most 90 days, bounded by the organization policy).
 
-- **Step-up.** Turning it on needs a fresh step-up (the same re-authentication
-  window as the other sensitive actions); a stale session gets
-  `STEP_UP_REQUIRED`, and without a step-up check wired the choice is refused.
-- **Stored and shown.** The choice is stored on the authorization request and
-  copied to the grant (`mcp_oauth_grants.full_data`). The organization's AI
-  applications page and the person's own connections list show a badge on
-  such a connection.
-- **Audited.** `mcp_grant.full_data_allowed` (actor, client, client host,
-  redirect host) at approval, `full_data` on `mcp_grant.authorized`,
-  `mcp_grant.token_issued` and every `mcp.tool_called`.
-- **Shorter life.** A full-data grant lives 7 days (scoped: up to 90, bounded
-  by the organization policy), its refresh token is valid 24 hours unused
-  (scoped: 14 days), its access token 5 minutes (scoped: 10).
-- **Enforced on every request.** The token reads all data only if
-  `grant.full_data` is set AND the user still holds a full-data role now. The
-  authorization server re-checks the role on each request: role lost means
-  scoped on that very request, with no token to wait out. A refresh after the
-  role was lost also sets the grant back to scoped for good
-  (`mcp_grant.full_data_removed`, reason `role_lost`). The permissions of the
-  grant's scopes still bound what it may do; nothing about the owner/admin
-  permission bypass changes. Private bug-bounty program assets and pentest
-  campaign membership follow the same rules as for the person in the web
-  console (full data never reaches a private program the person is not in).
-- **Ending it.** The person (own connections) or an organization administrator
-  can revoke the connection, or set it back to scoped without revoking
-  (`POST /mcp-access/my-connections/{id}/scoped`,
-  `POST /mcp-access/connections/{id}/scoped`); narrowing needs no step-up.
-- **Never for `oct_` API keys**, which stay on the user's scope rows.
-
-`tools/list` lists only the tools the token can run. A tool whose permission the
-user holds but whose scope was not granted answers `403` with
-`WWW-Authenticate: Bearer error="insufficient_scope", scope="…", resource_metadata="…"`
-so the client can ask for more (step-up). A tool the user cannot run at all is
-a normal tool error.
-
-Write scopes (for example `mcp:findings.comment`) arrive with the first write tool
-(§10). They are never listed in `scopes_supported`; a client gets them only
-through an `insufficient_scope` challenge, and approving one requires a recent
-sign-in (step-up, 10 minutes).
+- **Role at every call.** Owner, administrator and full-data roles are read
+  from the membership on each request. Losing the role narrows the connection
+  on that request; the loss is audited once (`mcp_grant.full_data_removed`).
+  Private bug-bounty program assets and pentest campaign membership follow the
+  same rules as for the person in the console.
+- **Step-up.** Approving a connection for a person who reads all data needs a
+  fresh step-up; without a step-up check wired the approval is refused.
+- **Stored.** The grant carries `reach_follows_person`. New code never sets
+  `full_data`, so a server of the earlier version reads a new connection as
+  narrow.
+- **Older connections** keep their narrow reach until their person widens them
+  (`POST /mcp-access/my-connections/{id}/person-reach`, step-up,
+  `mcp_grant.reach_widened`). While narrow and its person may read more, list
+  and not-found answers say so in a line that depends on the caller only.
+- **Ending it.** The person or an organization administrator can revoke the
+  connection or narrow it. The person can widen it again, so to stop an
+  application an administrator ends the connection or changes the AI policy.
 
 ## 8. Organization policy
 
@@ -487,7 +463,7 @@ file a request that a different person reads, marked as written by an AI.
 | MA22 | Origin check; no session-based authorization; protocol upgrade separate. |
 | MA23 | Connected applications for users, organization administrators and platform administrators. |
 | MA24 | Tables for clients, authorization requests, grants and tokens; cascades and purge. |
-| MA25 | An MCP token reads only what the user's scope rows allow (amended 2026-10-19: no full data access, as `oct_` keys); an empty result for an empty scope carries a `scope_notice`. Revised 2026-10-27: a person with a full-data role may opt a connection into all organization data at consent (off by default, fresh step-up, audited, badge, revocable or narrowable, shorter lifetimes, role re-checked every request); never for API keys (§7a). |
+| MA25 | A connection reads what its person may read now, at every call (amended 2026-12-30; replaces the narrow default and the opt-in of 2026-10). Approval by a person who reads all data needs a fresh step-up; older connections widen only by their person; `oct_` keys read their person's own scope (§7a). |
 | MA26 | Proposal tools (§10a): requests filed in the person's name, decided by another person; never decided by the person or their agent; no per-call confirmation. |
 | MA27 | Device authorization grant for terminals (§6a): registered clients only (platform `octc_terminal`, organization clients); typed user code, no `verification_uri_complete`; 10-minute codes; attempts limited per address and per person; same consent page with the requesting address and user agent and a warning; step-up; never full data access; `flow` on the grant; organization switch `device_flow_disabled` that also stops existing terminal connections. |
 

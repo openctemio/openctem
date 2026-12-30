@@ -29,6 +29,9 @@ const (
 	// ActionMCPFullDataRemoved records a connection turned back to the
 	// person's own data scope.
 	ActionMCPFullDataRemoved Action = "mcp_grant.full_data_removed"
+	// ActionMCPReachWidened records a person letting a connection made
+	// before read what they may read.
+	ActionMCPReachWidened Action = "mcp_grant.reach_widened"
 	// ActionMCPDetailsAllowed records a person letting a connection read the
 	// details of findings; ActionMCPDetailsRemoved its end.
 	ActionMCPDetailsAllowed Action = "mcp_grant.details_allowed"
@@ -88,6 +91,7 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPProofRefused:     SeverityMedium,
 	ActionMCPFullDataAllowed:  SeverityHigh,
 	ActionMCPFullDataRemoved:  SeverityMedium,
+	ActionMCPReachWidened:     SeverityHigh,
 	ActionMCPAskFirstChanged:  SeverityMedium,
 	ActionMCPSettingsUpdated:  SeverityHigh,
 	ActionMCPDetailsAllowed:   SeverityHigh,

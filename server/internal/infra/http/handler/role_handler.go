@@ -76,13 +76,17 @@ type RoleResponse struct {
 // created from: the version it took, the current version and, when newer,
 // the permissions the update adds and removes.
 type RoleTemplateStatusResponse struct {
-	TemplateID      string                  `json:"template_id"`
-	TemplateName    string                  `json:"template_name,omitempty"`
-	VersionTaken    int                     `json:"version_taken"`
-	CurrentVersion  int                     `json:"current_version,omitempty"`
-	UpdateAvailable bool                    `json:"update_available"`
-	Retired         bool                    `json:"retired,omitempty"`
-	Diff            permission.TemplateDiff `json:"diff"`
+	TemplateID      string `json:"template_id"`
+	TemplateName    string `json:"template_name,omitempty"`
+	VersionTaken    int    `json:"version_taken"`
+	CurrentVersion  int    `json:"current_version,omitempty"`
+	UpdateAvailable bool   `json:"update_available"`
+	Retired         bool   `json:"retired,omitempty"`
+	// Offered: the template may be used for a new role. When it may not, this
+	// role stays as it is and replaced_by says what to use for a new one.
+	Offered    bool                    `json:"offered"`
+	ReplacedBy string                  `json:"replaced_by,omitempty"`
+	Diff       permission.TemplateDiff `json:"diff"`
 }
 
 func toRoleTemplateStatusResponse(st *accesscontrol.TemplateStatus) *RoleTemplateStatusResponse {
@@ -92,7 +96,8 @@ func toRoleTemplateStatusResponse(st *accesscontrol.TemplateStatus) *RoleTemplat
 	return &RoleTemplateStatusResponse{
 		TemplateID: st.TemplateID, TemplateName: st.TemplateName,
 		VersionTaken: st.VersionTaken, CurrentVersion: st.CurrentVersion,
-		UpdateAvailable: st.UpdateAvailable, Retired: st.Retired, Diff: st.Diff,
+		UpdateAvailable: st.UpdateAvailable, Retired: st.Retired,
+		Offered: st.Offered, ReplacedBy: st.ReplacedBy, Diff: st.Diff,
 	}
 }
 

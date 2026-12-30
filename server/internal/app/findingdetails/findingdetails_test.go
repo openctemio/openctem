@@ -137,7 +137,7 @@ func TestRead_WhatEachKindGives(t *testing.T) {
 		vulnerability.FindingSourceSCATool:     {description: true, place: true, pack: true},
 		vulnerability.FindingSourceIncident:    {reason: ReasonNotShared},
 		vulnerability.FindingSourceThreatIntel: {reason: ReasonNotShared},
-		vulnerability.FindingSourceSecret:      {place: true, reason: ReasonSecretFinding},
+		vulnerability.FindingSourceSecret:      {place: true},
 		vulnerability.FindingSourcePentest:     {reason: ReasonNotShared},
 		vulnerability.FindingSourceRedTeam:     {reason: ReasonNotShared},
 		vulnerability.FindingSourceBugBounty:   {reason: ReasonNotShared},
@@ -203,8 +203,8 @@ func TestRead_FindingOfACampaign(t *testing.T) {
 	}
 }
 
-// The line of a leaked secret holds the secret: neither the line nor any text
-// about it leaves, whichever scanner found it.
+// The line of a leaked secret that still holds it, and a text about it, stay
+// inside, whichever scanner found it.
 func TestRead_NoCodeOfASecret(t *testing.T) {
 	bySource, byType := finding(t, vulnerability.FindingSourceSecret), finding(t, vulnerability.FindingSourceSAST)
 	byType.SetFindingType(vulnerability.FindingTypeSecret)
@@ -216,7 +216,7 @@ func TestRead_NoCodeOfASecret(t *testing.T) {
 		f.SetSnippet("password = " + login)
 		f.SetDescription("found " + login)
 		d := read(t, f, exchange(login))
-		if d.Evidence != nil || strings.Contains(d.all(), login) || d.reason("evidence") != ReasonSecretFinding || d.Location == nil {
+		if d.Evidence != nil || strings.Contains(d.all(), login) || d.Secret == nil || d.Secret.Match != "" || d.reason("secret_match") != ReasonNotLocated || d.Location == nil {
 			t.Errorf("%s: %+v", name, d)
 		}
 	}
@@ -354,7 +354,7 @@ func TestRead_ASet(t *testing.T) {
 			t.Errorf("finding %d: %+v", i, d)
 		}
 	}
-	if d := got[set[1].ID()]; d.Evidence != nil || d.reason("evidence") != ReasonSecretFinding {
+	if d := got[set[1].ID()]; d.Evidence != nil || d.Secret == nil {
 		t.Errorf("leaked secret: %+v", d)
 	}
 	if d := got[set[3].ID()]; d.Evidence != nil || d.reason("evidence") != ReasonNotShared {

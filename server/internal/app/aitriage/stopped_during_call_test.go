@@ -29,7 +29,7 @@ type switches struct {
 	settings                              *fakeAISettings
 }
 
-func (s *switches) UseCaseSetting(context.Context, shared.ID, aidom.UseCase) (aidom.UseCaseSetting, error) {
+func (s *switches) UseCaseSetting(context.Context, shared.ID, aidom.UseCase, tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	return s.set, s.useCaseErr
 }
 

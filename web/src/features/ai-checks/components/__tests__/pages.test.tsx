@@ -119,6 +119,16 @@ describe('being there', () => {
   })
 })
 
+describe('a work opened from its notice', () => {
+  it('says that it cannot be found, or seen, and leads back to the list', async () => {
+    get.mockRejectedValue(new ApiClientError('not found', 'NOT_FOUND', 404))
+    show(<AICheckPage id="c1" />)
+    expect(await screen.findByText("Couldn't find AI work")).toBeInTheDocument()
+    expect(screen.getByText(/outside what you can see/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All AI work' })).toHaveAttribute('href', '/ai-work')
+  })
+})
+
 /** The address of one group of what a person asked. */
 const questions = (group: string) =>
   `/api/v1/findings/ai-triage/requests?group=${group}&page=1&per_page=25`

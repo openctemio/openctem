@@ -113,8 +113,10 @@ func TestAIAccessRoutes_DB(t *testing.T) {
 		auditSvc := auditapp.NewAuditService(postgres.NewAuditRepository(db), log)
 		access := aiaccessapp.NewService(postgres.NewAIAccessRepository(db), auditSvc, log)
 		hs.AIAccess = handler.NewAIAccessHandler(access, log)
-		hs.AITriage = handler.NewAITriageHandler(aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
-			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log), log)
+		triage := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
+			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		triage.SetDataScope(reachScopes(db))
+		hs.AITriage = handler.NewAITriageHandler(triage, log)
 		hs.AITriage.SetAccess(access)
 		hs.AICheck, hs.AIAnalysis, hs.Assistant = &handler.AICheckHandler{}, &handler.AIAnalysisHandler{}, &handler.AssistantHandler{}
 		hs.Assistant.SetAnswers(struct{ handler.AssistantAnswers }{}, &handler.MCPHandler{})
@@ -247,6 +249,7 @@ func TestAIAccessRoutes_DB(t *testing.T) {
 	require.Equal(t, []any{50, 860, "use"}, []any{len(found.Data), found.Total, found.Data[0].Role})
 	require.NoError(t, json.Unmarshal([]byte(h.expect(stranger, http.MethodGet, pick, "", http.StatusOK)), &found))
 	require.Equal(t, []any{1, stranger.id, "none"}, []any{found.Total, found.Data[0].ID, found.Data[0].Role})
+	require.Equal(t, "work", list("").May)
 	h.expect(member, http.MethodGet, pick, "", http.StatusForbidden)
 	require.JSONEq(t, `{"changed":860}`, h.expect(admin, http.MethodPatch, settings, matching(860), http.StatusOK))
 	require.Zero(t, list("").People)

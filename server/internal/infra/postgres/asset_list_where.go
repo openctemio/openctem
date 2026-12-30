@@ -78,6 +78,9 @@ func assetListWhere(q asset.WhereQuery) (where string, args []any, next int, err
 	return where, args, next, nil
 }
 
+// textOrderSQL asks the database how it sorts text; it reads no table.
+const textOrderSQL = `SELECT CASE WHEN 'a' < 'B' THEN $1::text ELSE $2::text END`
+
 // ListWhere lists one page of the assets a compiled filter matches (the
 // list query contract). The filter starts with the caller's tenant and data
 // scope; soft-deleted assets never match. The total is exact up to
@@ -127,6 +130,12 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 			listArgs = append(listArgs, q.After.LastSeen, q.After.ID.String())
 		}
 	}
+	var textOrder string
+	if q.Keyset && q.KeysetByID && q.After == nil {
+		if err := tx.QueryRowContext(ctx, textOrderSQL, asset.TextOrderLanguage, asset.TextOrderBytes).Scan(&textOrder); err != nil {
+			return asset.WhereResult{}, assetTimeout(ctx, fmt.Errorf("read the text order: %w", err))
+		}
+	}
 	query := buildAssetPageQuery(r.selectQuery(ctx), listWhere, order, perPage, offset)
 	rows, err := tx.QueryContext(ctx, query, listArgs...)
 	if err != nil {
@@ -148,7 +157,7 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 	if err := tx.Commit(); err != nil {
 		return asset.WhereResult{}, fmt.Errorf("commit asset list: %w", err)
 	}
-	res := asset.WhereResult{Data: data, Total: total, Capped: capped, Page: page, PerPage: perPage}
+	res := asset.WhereResult{Data: data, Total: total, Capped: capped, Page: page, PerPage: perPage, TextOrder: textOrder}
 	res.TotalPages = int((total + int64(perPage) - 1) / int64(perPage))
 	if q.Keyset && len(data) == perPage {
 		last := data[len(data)-1]

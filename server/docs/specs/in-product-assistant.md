@@ -91,10 +91,11 @@ links to its sources, and never learns anything they could not open themselves.
   being written; the button shows when that answer is there. It stays open from
   page to page. Button and window rise above a bar at the bottom of the page that
   they would touch, and toasts stand beside them. On a phone the button steps
-  aside while the page is read downwards. While AI or the assistant is
-  not set up, only an administrator who may set it up sees the button; it opens
-  the way to the settings. Everybody else, and everybody once an administrator
-  chose to leave it off, has no button, and nothing is loaded.
+  aside while the page is read downwards. While the assistant is
+  not switched on, or no AI provider is set up, nobody has the button, its command
+  menu entry or its shortcut, administrators included, and nothing is loaded. The
+  same holds while that is not known yet or cannot be read. It is set up in
+  **Settings > AI**.
 
 **In the window**
 
@@ -234,9 +235,8 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
     another tab, then the run ends and is stored as stopped.
 16. **Limit or budget reached** (R14). Then the question is refused with a
     reason and nothing is sent.
-17. **Off** (R13, R17). Then asking is refused. There is no button for a member,
-    nor for an administrator after one chose off. While nobody chose yet, an
-    administrator has the button, and one step leads to the settings.
+17. **Off** (R13, R17). Then asking is refused and nobody has the button,
+    administrators included.
 18. **Offboarded** (R15). Then the person's conversations there are gone;
     another member's stay.
 19. **Secret in a question** (R7). Given a person who pastes a token into a

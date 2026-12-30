@@ -106,7 +106,8 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode:
+		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode,
+			"secret_match", "secret_lines", "secret_rule":
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -179,7 +180,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	case len(parts) > 0 && !middleware.IsDelegatedCredential(ctx):
 		return nil, nil, toolInputError{"description, location, evidence, comments and history are for connected applications"}
 	case !middleware.HasPermission(ctx, string(permission.FindingsRead)):
-		return nil, nil, fmt.Errorf("%w: reading findings is not allowed", shared.ErrForbidden)
+		return nil, nil, fmt.Errorf("%w: %s", shared.ErrForbidden, sayMissing(ctx, false, string(permission.FindingsRead)))
 	}
 	found, err := h.findings.GetFindingsWithScope(ctx, tenantID, ids, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
@@ -443,6 +444,14 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil
 		}
+	}
+	if d.Secret != nil {
+		s := *d.Secret
+		s.Match, s.Lines = f("secret_match", s.Match), f("secret_lines", s.Lines)
+		if s.Lines == "" {
+			s.FirstLine = 0
+		}
+		d.Secret = &s
 	}
 	var comments []findingdetails.Comment
 	for _, c := range d.Comments {

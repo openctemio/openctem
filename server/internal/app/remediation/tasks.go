@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -222,7 +223,7 @@ func (s *TaskService) CreateTask(ctx context.Context, in CreateTaskInput, actx a
 }
 
 // checkFindings refuses findings of another tenant or outside the caller's
-// scope (one not-found answer for both), and closed findings as primary
+// scope or campaigns (one not-found answer for all), and closed findings as primary
 // members.
 func (s *TaskService) checkFindings(ctx context.Context, tenantID shared.ID, all, primary []shared.ID) error {
 	statuses, err := s.repo.FindingStatuses(ctx, tenantID, all)
@@ -247,18 +248,39 @@ func (s *TaskService) checkFindings(ctx context.Context, tenantID shared.ID, all
 			}
 		}
 	}
+	pentest, err := s.repo.PentestFindingIDs(ctx, tenantID, all)
+	if err != nil {
+		return err
+	}
+	if err := s.checkCampaigns(ctx, tenantID, pentest); err != nil {
+		return err
+	}
 	for _, id := range primary {
 		if vulnerability.FindingStatus(statuses[id]).IsClosed() {
 			return ErrTaskFindingClosed
 		}
 	}
-	if len(primary) > 0 {
-		pentest, err := s.repo.PentestFindingIDs(ctx, tenantID, primary)
-		if err != nil {
-			return err
-		}
-		if len(pentest) > 0 {
+	for _, id := range primary {
+		if slices.Contains(pentest, id) {
 			return ErrTaskFindingPentest
+		}
+	}
+	return nil
+}
+
+// checkCampaigns refuses pentest findings of a campaign the caller is not in,
+// as findings that do not exist. Work of the system itself is not narrowed.
+func (s *TaskService) checkCampaigns(ctx context.Context, tenantID shared.ID, pentest []shared.ID) error {
+	if len(pentest) == 0 || !s.dataScope.HasActor(ctx) {
+		return nil
+	}
+	opens, err := s.dataScope.FilterFindingCampaigns(ctx, tenantID, pentest)
+	if err != nil {
+		return err
+	}
+	for _, id := range pentest {
+		if !opens(id) {
+			return ErrTaskFindingNotFound
 		}
 	}
 	return nil

@@ -27,6 +27,19 @@ func writeTeamGrantError(w http.ResponseWriter, err error) bool {
 	return writeTeamGrantErrorFor(w, nil, err)
 }
 
+// writeTemplateNotOffered answers the refusal of a role template that starts
+// nothing new, naming what replaced it. It reports whether it wrote one.
+func writeTemplateNotOffered(w http.ResponseWriter, err error) bool {
+	var e *accesscontrol.TemplateNotOfferedError
+	if !errors.As(err, &e) {
+		return false
+	}
+	refusal := apierror.FromCode(apierror.CodeRoleTemplateNotOffered)
+	refusal.Message = e.Template + " is no longer offered for a new role or team. Use " + e.Replacement + " instead."
+	refusal.WithParams(apierror.Params{"template": e.Template, "replacement": e.Replacement}).WriteJSON(w)
+	return true
+}
+
 // OutsideMemberDetail names a team member outside the organization (or a
 // service account) in a TEAM_EXTERNAL_FULL_DATA refusal.
 type OutsideMemberDetail struct {
@@ -47,6 +60,9 @@ const teamSelfMemberMessage = "You are a member of this team, so giving it roles
 // request or that permission the details are left out; the code and the
 // sentence stay the same.
 func writeTeamGrantErrorFor(w http.ResponseWriter, r *http.Request, err error) bool {
+	if writeTemplateNotOffered(w, err) {
+		return true
+	}
 	var code apierror.Code
 	switch {
 	case errors.Is(err, accesscontrol.ErrNewTeamPrivilegedOwnerOnly):
@@ -63,6 +79,11 @@ func writeTeamGrantErrorFor(w http.ResponseWriter, r *http.Request, err error) b
 		// change): sent with its own status and sentence, which the console
 		// shows for a code it has no words for.
 		apierror.New(http.StatusForbidden, codeTeamSelfMember, teamSelfMemberMessage).WriteJSON(w)
+		return true
+	case errors.Is(err, accesscontrol.ErrTeamGivesAI):
+		var ask *accesscontrol.TeamGivesAIError
+		errors.As(err, &ask)
+		writeTeamGivesAI(w, ask)
 		return true
 	default:
 		return false

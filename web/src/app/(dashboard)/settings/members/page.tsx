@@ -173,8 +173,8 @@ const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
   { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
-  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Fix lead' },
-  { value: 'fixer', key: 'org.role.fixer', en: 'Fixer' },
+  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Remediation lead' },
+  { value: 'fixer', key: 'org.role.fixer', en: 'Remediator' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
 
@@ -483,9 +483,9 @@ function EditUserRolesDialog({
       : r === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : r === 'fixer'
-          ? t('org.role.fixer', 'Fixer')
+          ? t('org.role.fixer', 'Remediator')
           : r === 'fix_lead'
-            ? t('org.role.fix_lead', 'Fix lead')
+            ? t('org.role.fix_lead', 'Remediation lead')
             : r === 'owner'
               ? t('org.role.owner', 'Owner')
               : t('org.role.member', 'Member')
@@ -589,8 +589,10 @@ function EditUserRolesDialog({
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
-                    <SelectItem value="fix_lead">{t('org.role.fix_lead', 'Fix lead')}</SelectItem>
-                    <SelectItem value="fixer">{t('org.role.fixer', 'Fixer')}</SelectItem>
+                    <SelectItem value="fix_lead">
+                      {t('org.role.fix_lead', 'Remediation lead')}
+                    </SelectItem>
+                    <SelectItem value="fixer">{t('org.role.fixer', 'Remediator')}</SelectItem>
                     <SelectItem value="viewer">{t('org.role.viewer', 'Viewer')}</SelectItem>
                   </SelectContent>
                 </Select>
@@ -703,6 +705,13 @@ export default function UsersPage() {
   const [statusParam, setStatusParam] = useUrlFilter('status', 'current')
   const [roleParam, setRoleParam] = useUrlFilter('role', 'all')
   const [kindParam, setKindParam] = useUrlFilter('kind', 'all')
+  // Who has to set up two-factor under a rule: the sign-in settings link here
+  // with the rule being decided on. Owners and administrators only.
+  const [twoFactorParam, setTwoFactorParam] = useUrlFilter('two_factor', '')
+  const [ruleParam, setRuleParam] = useUrlFilter('rule', '')
+  const [proofParam, setProofParam] = useUrlFilter('sso_require_mfa_evidence', '')
+  const seesTwoFactor = isAtLeast('admin')
+  const twoFactorToDo = seesTwoFactor && twoFactorParam === 'to_do'
   const kindFilter: KindFilter = kindFilters.some((f) => f.value === kindParam)
     ? (kindParam as KindFilter)
     : 'all'
@@ -740,6 +749,13 @@ export default function UsersPage() {
     resetPage()
   }
 
+  const setTwoFactorFilter = (v: string) => {
+    setTwoFactorParam(v)
+    setRuleParam('')
+    setProofParam('')
+    resetPage()
+  }
+
   // API Hooks - includeRoles: true to get RBAC roles in single API call (avoids N+1)
   const {
     members,
@@ -755,6 +771,12 @@ export default function UsersPage() {
     kind: kindFilter === 'all' ? undefined : kindFilter,
     // People only: service accounts are listed under Settings > Service accounts.
     account: 'person',
+    twoFactor: twoFactorToDo
+      ? {
+          rule: ruleParam === 'admins' ? 'admins' : 'everyone',
+          providerProof: proofParam === '' ? undefined : proofParam === 'true',
+        }
+      : undefined,
     limit,
     offset,
   })
@@ -1563,6 +1585,7 @@ export default function UsersPage() {
   const toolbarStart = (
     <>
       <FilterSelect
+        foldLabel
         label={t('org.membersPage.filter.status', 'Status')}
         value={statusFilter}
         allValue="current"
@@ -1579,6 +1602,7 @@ export default function UsersPage() {
         onChange={(v) => setStatusFilter(v || 'current')}
       />
       <FilterSelect
+        foldLabel
         label={t('org.membersPage.filter.kind', 'Membership')}
         value={kindFilter}
         allValue="all"
@@ -1589,6 +1613,7 @@ export default function UsersPage() {
         onChange={(v) => setKindFilter(v || 'all')}
       />
       <FilterSelect
+        foldLabel
         label={t('org.membersPage.filter.role', 'Role')}
         value={roleFilter}
         allValue="all"
@@ -1598,6 +1623,16 @@ export default function UsersPage() {
           .map((f) => ({ value: f.value, label: t(f.key, f.en) }))}
         onChange={(v) => setRoleFilter(v || 'all')}
       />
+      {seesTwoFactor && (
+        <FilterSelect
+          label={t('org.membersPage.filter.twoFactor', 'Two-factor')}
+          value={twoFactorToDo ? 'to_do' : ''}
+          options={[
+            { value: 'to_do', label: t('org.membersPage.filter.twoFactorToDo', 'not set up') },
+          ]}
+          onChange={setTwoFactorFilter}
+        />
+      )}
     </>
   )
 

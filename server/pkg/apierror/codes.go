@@ -36,7 +36,7 @@ var registry = map[Code]Spec{
 	CodeValidationFailed:        {http.StatusUnprocessableEntity, "Some values are not valid."},
 	CodeRateLimitExceeded:       {http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."},
 	CodeUpstreamError:           {http.StatusBadGateway, "A service this depends on did not answer correctly. Try again later."},
-	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Sign in again to set it up."},
+	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Set it up to continue."},
 	CodeReauthRequired:          {http.StatusForbidden, "For your security, sign in again to set up two-factor authentication."},
 	CodeTenantRequired:          {http.StatusUnauthorized, "This needs an organization. Accept an invitation or create one first."},
 	CodeMFARequiredByPolicy:     {http.StatusConflict, "Two-factor authentication is required for your account, so it cannot be turned off. Replace your authenticator to move to a new device."},
@@ -61,6 +61,9 @@ var registry = map[Code]Spec{
 	CodeBulkNotAllowed:          {http.StatusBadRequest, "This change cannot be made in bulk. Change each item on its own."},
 	CodeOperationRunning:        {http.StatusConflict, "You already have an operation running. Wait for it to finish."},
 	CodeIdempotencyKeyReused:    {http.StatusUnprocessableEntity, "This idempotency key was already used for a different request."},
+	// The saver of a stricter two-factor rule has no second factor.
+	CodeTwoFactorSetUpYoursFirst: {http.StatusConflict, "You have no second factor yet. Set yours up first, then save this rule."},
+
 	// Bulk dismiss of findings (details.count, details.max).
 	CodeBulkDismissTooLarge: {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
 
@@ -93,6 +96,7 @@ var registry = map[Code]Spec{
 	CodeStepUpRequired:             {http.StatusForbidden, "Confirm your identity to continue."},
 	CodeStepUpUnavailable:          {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
 	CodeTeamPrivilegedOwnerOnly:    {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
+	CodeRoleTemplateNotOffered:     {http.StatusBadRequest, "This template is no longer offered for a new role or team."},
 	CodeTeamExternalFullData:       {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
 	CodeTeamNewPrivilegedOwnerOnly: {http.StatusForbidden, "Only the organization owner can give a new team this access."},
 	CodeTeamSelfJoin:               {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
@@ -181,6 +185,9 @@ const (
 	// CodeTeamPrivilegedOwnerOnly: a non-owner changed a team that carries a
 	// privileged role.
 	CodeTeamPrivilegedOwnerOnly Code = "TEAM_PRIVILEGED_OWNER_ONLY"
+	// CodeRoleTemplateNotOffered: a role template that only existing roles and
+	// teams keep was used for something new.
+	CodeRoleTemplateNotOffered Code = "ROLE_TEMPLATE_NOT_OFFERED"
 	// CodeTeamNewPrivilegedOwnerOnly: a non-owner created a team with access
 	// only the owner gives.
 	CodeTeamNewPrivilegedOwnerOnly Code = "TEAM_NEW_PRIVILEGED_OWNER_ONLY"

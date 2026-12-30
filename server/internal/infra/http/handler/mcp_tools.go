@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -39,13 +40,12 @@ func (e toolInputError) Error() string { return e.msg }
 func actingUser(ctx context.Context) string { return middleware.GetUserID(ctx) }
 
 // callerIsAdmin is the administrator bypass a tool read passes to the
-// services: exactly what the person's own REST request passes
-// (middleware.IsAdmin) when the tools run on the person's session, and never
-// for a delegated credential (an `oct_` key or an MCP connection), whatever the
-// context says. A tool therefore returns what the same caller gets from the
-// REST endpoint, never more (docs/architecture/ai-assistant.md).
+// finding and asset services: the one of the person's REST request
+// (middleware.IsAdmin) when the tools run on their session, and of a
+// connection that reads what its person reads while that person is an
+// administrator. Never for a key or a narrow connection.
 func callerIsAdmin(ctx context.Context) bool {
-	return !middleware.IsDelegatedCredential(ctx) && middleware.IsAdmin(ctx)
+	return !middleware.ReadsOnOwnScope(ctx) && middleware.ReadsAsAdmin(ctx)
 }
 
 // mcpDefaultLimit / mcpMaxLimit bound how many rows a list tool returns, so an
@@ -114,7 +114,7 @@ type mcpFindingDTO struct {
 func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFindingDTO {
 	return mcpFindingDTO{
 		ID:           f.ID().String(),
-		Title:        findingdetails.InText(f.Title(), whole),
+		Title:        findingdetails.Title(f, f.Title(), whole),
 		DisplayTitle: shownDisplayTitle(f, assetName, whole),
 		Severity:     string(f.Severity()),
 		Status:       string(f.Status()),
@@ -236,7 +236,8 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_finding_transitions",
 			Description: "The status moves of a finding this key may make, from the one transition engine every " +
 				"status change uses: each move with allowed, how (direct, an approval request, the duplicate picker), " +
-				"the inputs it needs, or the reason codes why not. pending_request is a request that waits for its decision; " +
+				"the inputs it needs, or the reason codes why not: missing_permission is a right the user lacks, connection_lacks_right one " +
+				"they have and may use themselves at console_url. pending_request is a request that waits for its decision; " +
 				"until then no other can be made. Read-only." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
@@ -298,7 +299,7 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
-const mcpFindingListSchema = `{"type":"object","properties":{` +
+var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
 	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
@@ -326,7 +327,8 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); default priority, severity, newest"},` +
+	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
@@ -482,7 +484,8 @@ func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findi
 	if err != nil {
 		return none, nil, err
 	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
+		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
 	if err != nil {
 		return none, spec, filterInputError(err)
 	}
@@ -764,6 +767,9 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, err
 	}
+	if u := h.findingURL(ctx, tenantID, id); u != "" {
+		meta["console_url"] = u
+	}
 	if pending != nil {
 		meta["pending_request"] = toFindingRequest(pending, actingUser(ctx))
 	}
@@ -817,6 +823,7 @@ func (h *MCPHandler) findingMoves(ctx context.Context, tenantID, id string) ([]f
 			}
 		}
 	}
+	sayWhoLacks(ctx, moves)
 	return moves, status, nil
 }
 
@@ -887,7 +894,20 @@ func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID str
 	page, limit := pageOf(a.Page, a.Limit)
 	lo := min((page-1)*limit, len(groups))
 	hi := min(lo+limit, len(groups))
-	return untrustedResult(map[string]any{"groups": groups[lo:hi]}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+	return untrustedResult(map[string]any{"groups": shownGroups(groups[lo:hi])}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+}
+
+// shownGroups are groups without the keyed hash of a secret, which its group is
+// named by. The slice of the service stays as it is.
+func shownGroups(groups []remediationdom.Group) []remediationdom.Group {
+	const rotate = remediationdom.KindRotate + ":secret"
+	out := slices.Clone(groups)
+	for i, g := range out {
+		if strings.HasPrefix(g.Key, rotate) {
+			out[i].Key, out[i].Title = rotate, findingdetails.SecretTitle(g.Title)
+		}
+	}
+	return out
 }
 
 type assetListArgs struct {
@@ -908,7 +928,7 @@ func (h *MCPHandler) toolListAssets(ctx context.Context, tenantID string, raw js
 	in := asset.ListAssetsInput{
 		TenantID:     tenantID,
 		ActingUserID: actingUser(ctx),    // confine to the caller's data scope
-		IsAdmin:      callerIsAdmin(ctx), // never for a key or MCP connection
+		IsAdmin:      callerIsAdmin(ctx), // never for a key or a narrow connection
 		Search:       a.Search,
 		Sort:         "-risk_score", // riskiest first
 		Page:         page,
@@ -958,11 +978,6 @@ const mcpScopeNoticeEmpty = "You can see 0 assets: none is assigned to a group y
 // organization data in the web console: they may see the total there.
 const mcpScopeNoticePartial = "You can see %d of %d assets; the rest are not assigned to a group you belong to."
 
-// mcpScopeNoticeReconnect follows the partial notice on an MCP OAuth
-// connection, which its person can allow to read all organization data.
-const mcpScopeNoticeReconnect = " This connection reads only your groups' assets: reconnect and allow access " +
-	"to all organization data to read them all."
-
 // noteScope adds scope_notice to meta when the connection reads on its
 // person's own scope rows and those leave assets out. It is best effort: a
 // lookup failure leaves the result as it is. The visible count reads the
@@ -970,7 +985,8 @@ const mcpScopeNoticeReconnect = " This connection reads only your groups' assets
 // count only, when the person holds a full-data role (they see it in the
 // web console) and the connection may read assets; anyone else is told
 // only that their scope covers nothing. It returns the visible count, and
-// whether it was made.
+// whether it was made. A connection that reads less than its person may also
+// says so (narrowNotice).
 func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[string]any) (int64, bool) {
 	if h.assets == nil || !middleware.ReadsOnOwnScope(ctx) {
 		return 0, false
@@ -979,17 +995,15 @@ func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[st
 	if !ok {
 		return 0, false
 	}
-	if total, ok := h.orgAssetTotal(ctx, tenantID, actingUser(ctx)); ok {
-		if visible < total {
-			n := fmt.Sprintf(mcpScopeNoticePartial, visible, total)
-			if middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth {
-				n += mcpScopeNoticeReconnect
-			}
-			meta["scope_notice"] = n
-		}
-		return visible, true
-	}
-	if visible == 0 {
+	narrow := h.narrowNotice(ctx, tenantID)
+	total, ok := h.orgAssetTotal(ctx, tenantID, actingUser(ctx))
+	switch {
+	case ok && visible < total:
+		meta["scope_notice"] = strings.TrimSpace(fmt.Sprintf(mcpScopeNoticePartial, visible, total) + " " + narrow)
+	case ok:
+	case narrow != "":
+		meta["scope_notice"] = narrow
+	case visible == 0:
 		meta["scope_notice"] = mcpScopeNoticeEmpty
 	}
 	return visible, true

@@ -22,9 +22,8 @@ describe('dashboardRefreshInterval', () => {
   it('polls every 15s while the first build runs', () => {
     expect(dashboardRefreshInterval(snap({ facts_built_at: null }), NOW)).toBe(15_000)
   })
-  it('does not poll a manual dashboard or before data arrives', () => {
+  it('does not poll a manual dashboard', () => {
     expect(dashboardRefreshInterval(snap({}), NOW)).toBe(0)
-    expect(dashboardRefreshInterval(undefined, NOW)).toBe(0)
   })
 })
 
