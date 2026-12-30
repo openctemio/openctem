@@ -84,7 +84,7 @@ func TestRead_PasswordsInWordsDoNotLeave(t *testing.T) {
 	if got := b.prose("description", said); strings.Contains(got, madeUp) {
 		t.Errorf("prose: %q", got)
 	}
-	if got, _ := CleanProse(said); strings.Contains(got, madeUp) {
+	if got, _ := CleanProse(finding(t, vulnerability.FindingSourceDAST), said); strings.Contains(got, madeUp) {
 		t.Errorf("written text: %q", got)
 	}
 }

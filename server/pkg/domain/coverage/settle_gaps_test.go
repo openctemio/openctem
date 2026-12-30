@@ -104,6 +104,18 @@ func TestVerdicts_SlotsFullIsUnfinished(t *testing.T) {
 	}
 }
 
+// checks_unanswered: that host is not covered, the healthy one is.
+func TestVerdicts_ChecksUnansweredIsUnfinished(t *testing.T) {
+	v := Verdicts(gapTask([]string{"a.example.test", "b.example.test"}, `{"metadata": {"coverage_gaps_total": 1,
+		"coverage_gaps": [{"host": "a.example.test", "reason": "checks_unanswered"}]}}`), nil)
+	if a := v["a.example.test"]; a.Kind != VerdictFailed || a.Outcome != OutcomeUnfinished || !strings.Contains(a.Error, "no answer") {
+		t.Errorf("a = %+v", a)
+	}
+	if b := v["b.example.test"]; b.Kind != VerdictCovered {
+		t.Errorf("b = %+v", b)
+	}
+}
+
 // The vendor of an edge outcome is carried, as a token only.
 func TestVerdicts_VendorFromOutcomes(t *testing.T) {
 	v := Verdicts(gapTask([]string{"a.example.test", "b.example.test", "c.example.test"}, `{"target_outcomes": [

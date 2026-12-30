@@ -1,12 +1,14 @@
 package unit
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -61,5 +63,44 @@ func TestListMembers_AccountFilter(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ListMembers(w, req)
 		assert.Equal(t, http.StatusBadRequest, w.Code, query)
+	}
+}
+
+// Who has no second factor is a list of easy targets: owners and
+// administrators only. Everybody else is refused, never given an unfiltered
+// list, and so is a value nobody knows.
+func TestListMembers_TwoFactorFilter(t *testing.T) {
+	for _, include := range []string{"", "&include=user"} {
+		for _, tc := range []struct {
+			role  tenant.Role
+			query string
+			want  int
+		}{
+			{tenant.RoleOwner, "two_factor=to_do&rule=admins", http.StatusOK},
+			{tenant.RoleAdmin, "two_factor=to_do", http.StatusOK},
+			{tenant.RoleMember, "two_factor=to_do", http.StatusForbidden},
+			{tenant.RoleViewer, "two_factor=to_do&rule=everyone", http.StatusForbidden},
+			{tenant.RoleOwner, "two_factor=done", http.StatusBadRequest},
+			{tenant.RoleOwner, "two_factor=to_do&rule=nobody", http.StatusBadRequest},
+		} {
+			repo := newMockTenantRepo()
+			_, tid := createTenantWithSettings(repo)
+			repo.memberSearchResult = &tenant.MemberSearchResult{}
+			h := newTenantHandlerForScoring(repo)
+			req := withTeamContext(httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+				"/api/v1/tenants/current/members?"+tc.query+include, nil), tid)
+			req = req.WithContext(context.WithValue(req.Context(), middleware.TeamRoleKey, tc.role))
+			w := httptest.NewRecorder()
+			h.ListMembers(w, req)
+
+			assert.Equal(t, tc.want, w.Code, "%s %s", tc.role, tc.query)
+			asked := repo.lastMemberFilters
+			if tc.want == http.StatusOK {
+				assert.Equal(t, tenant.MemberTwoFactorToDo, asked.TwoFactor, tc.query)
+				assert.NotNil(t, asked.Among, "the filter must narrow the list")
+			} else {
+				assert.Empty(t, asked.TwoFactor, "nothing may be read after a refusal")
+			}
+		}
 	}
 }

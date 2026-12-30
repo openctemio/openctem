@@ -146,7 +146,8 @@ describe('useFollow', () => {
     open()
     await advance(15_000)
     tab('hidden')
-    await advance(1_000)
+    // SWR planned one more try, after a random wait, while the tab was open.
+    await advance(120_000)
     const reads = read.mock.calls.length
     await advance(120_000)
     expect(read).toHaveBeenCalledTimes(reads)

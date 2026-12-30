@@ -258,6 +258,7 @@ var strangerRoutes = map[string]string{
 	"GET /api/v1/auth/providers":                           "",
 	"POST /api/v1/auth/refresh":                            "",
 	"GET /api/v1/auth/saml/{connection}/login":             "",
+	"POST /api/v1/auth/saml/{connection}/login":            "",
 	"GET /api/v1/auth/saml/{connection}/metadata":          "",
 	"POST /api/v1/auth/sso-test/{provider}":                "",
 	"GET /api/v1/auth/sso/providers":                       "",

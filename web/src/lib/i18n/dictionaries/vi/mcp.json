@@ -355,6 +355,7 @@
   "mcp.details.description": "Khi tắt, ứng dụng chỉ thấy tiêu đề, mức độ và trạng thái của phát hiện, chưa đủ để xét phát hiện đó có thật hay không.",
   "mcp.details.hint": "Chỉ ứng dụng đã xác minh, và chỉ khi người kết nối đồng ý.",
   "mcp.details.label": "Cho phép gửi chi tiết và bằng chứng",
+  "mcp.details.leakedSecrets": "Với một bí mật bị lộ, các dòng xung quanh được gửi đi, còn giá trị của nó thì được ẩn.",
   "mcp.details.reconnect": "Người đã kết nối từ trước phải kết nối lại. Mô hình trong phần cài đặt AI có công tắc riêng.",
   "mcp.details.title": "Chi tiết và bằng chứng của phát hiện",
   "mcp.details.turnedOff": "Không ứng dụng nào còn đọc chi tiết phát hiện",

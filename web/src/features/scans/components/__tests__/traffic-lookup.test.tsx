@@ -252,3 +252,32 @@ describe('Run log tab', () => {
     expect(getMock).toHaveBeenCalledWith('/api/v1/scan-runs/r1/log?limit=25&offset=0')
   })
 })
+
+describe('checks that could not be sent', () => {
+  const show = (over: object) => {
+    getMock.mockReset()
+    getMock.mockResolvedValue({
+      tasks: [{ ...task, ...over }],
+      hosts: [],
+      hosts_total: 0,
+      unrecorded_tasks: 0,
+      names_hidden: 0,
+    })
+    wrap(<RunLogTab runId="r1" />)
+  }
+
+  it('says how many and why', async () => {
+    show({ checks_not_sent: 106 })
+    expect(
+      await screen.findByText(
+        '106 checks could not be sent from this sensor: its network protection lets only web checks out.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing when there are none or the sensor does not tell', async () => {
+    show({ checks_not_sent: 0 })
+    expect(await screen.findByText('1 check')).toBeInTheDocument()
+    expect(screen.queryByText(/could not be sent/)).toBeNull()
+  })
+})

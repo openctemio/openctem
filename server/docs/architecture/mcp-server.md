@@ -578,7 +578,9 @@ every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
 by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
-the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret gives its place only.
+the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
+gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
+recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 
