@@ -90,13 +90,16 @@ func admissionError(err error) error {
 }
 
 // newIdentity is the link of an account to an identity an organization's
-// provider signed in with, used now.
+// provider signed in with, used now. It logs why it could not be made: the
+// answer to the person does not say it.
 func (s *SSOService) newIdentity(u *userdom.User, key useridentity.Key) (*useridentity.Identity, error) {
 	if s.identities == nil {
+		s.logger.Error("federated login: no store for the link", "user_id", u.ID().String(), "error", errIdentityStoreMissing)
 		return nil, errIdentityStoreMissing
 	}
 	ident, err := useridentity.New(u.ID(), key)
 	if err != nil {
+		s.logger.Error("federated login: the link could not be made", "user_id", u.ID().String(), "issuer", key.Issuer, "error", err)
 		return nil, err
 	}
 	now := time.Now().UTC()
