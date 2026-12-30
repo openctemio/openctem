@@ -52,7 +52,7 @@ func (u uncheckedPairs) why(rule, host string) string {
 // parseUnchecked reads the run log's list and total, and the checks that ran.
 // No list (SQL or JSON null) is a sensor that does not say.
 func parseUnchecked(list, total, ran []byte) uncheckedPairs {
-	if len(list) == 0 || string(list) == "null" {
+	if len(list) == 0 {
 		return uncheckedPairs{}
 	}
 	var (
@@ -64,6 +64,9 @@ func parseUnchecked(list, total, ran []byte) uncheckedPairs {
 	)
 	if json.Unmarshal(list, &pairs) != nil || (len(total) > 0 && json.Unmarshal(total, &n) != nil) {
 		return uncheckedPairs{told: true, short: true}
+	}
+	if pairs == nil { // JSON null
+		return uncheckedPairs{}
 	}
 	u := uncheckedPairs{told: true, pairs: map[string]map[string]bool{}, notSent: map[string]bool{}, ran: map[string]bool{}, group: map[string]bool{}}
 	var ids []string
@@ -148,7 +151,7 @@ func (r *FindingRepository) splitByAnswer(ctx context.Context, tenantID shared.I
 	var answered []coverageCandidate
 	for _, c := range in {
 		why := u.why(c.rule, c.place.Host())
-		if why == "" && guard && !(u.told && u.ran[c.rule]) {
+		if why == "" && guard && (!u.told || !u.ran[c.rule]) {
 			why = whyConfined(c.template)
 		}
 		if why != "" {
