@@ -103,7 +103,7 @@ func TestRetestDB_AimsWhereTheFindingWasSeen(t *testing.T) {
 				t.Fatalf("target = %q, want %q", rt.Target, c.target)
 			}
 			var raw string
-			if err := fx.db.QueryRow(`SELECT string_agg(payload::text, ' ') FROM commands WHERE tenant_id = $1`, fx.tenant.String()).Scan(&raw); err != nil {
+			if err := fx.db.QueryRowContext(context.Background(), `SELECT string_agg(payload::text, ' ') FROM commands WHERE tenant_id = $1`, fx.tenant.String()).Scan(&raw); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(raw, `"address": "`+c.target+`"`) || strings.Contains(raw, "b.example.com") {
@@ -126,7 +126,7 @@ func TestRetestDB_AimsWhereTheFindingWasSeen(t *testing.T) {
 				t.Errorf("outcome = %s (%s), want %s with %q", got.Outcome, got.Reason, c.outcome, c.says)
 			}
 			var said string
-			if err := fx.db.QueryRow(`SELECT changes->>'endpoint_source' FROM finding_activities
+			if err := fx.db.QueryRowContext(context.Background(), `SELECT changes->>'endpoint_source' FROM finding_activities
 				WHERE finding_id = $1 AND activity_type = 'retest_completed'`, f.String()).Scan(&said); err != nil || said != string(c.source) {
 				t.Errorf("the timeline says %q (%v), want %s", said, err, c.source)
 			}
@@ -148,7 +148,7 @@ func TestRetestDB_EvidenceEndpointPassesTheScopeGate(t *testing.T) {
 		t.Fatalf("err = %v, want ErrTargetRefused", err)
 	}
 	var n int
-	if err := fx.db.QueryRow(`SELECT count(*) FROM commands WHERE tenant_id = $1`, fx.tenant.String()).Scan(&n); err != nil || n != 0 {
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT count(*) FROM commands WHERE tenant_id = $1`, fx.tenant.String()).Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d commands sent (%v), want none", n, err)
 	}
 }

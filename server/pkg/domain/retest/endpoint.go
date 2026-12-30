@@ -9,6 +9,11 @@ import (
 	"unicode"
 )
 
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
 // Endpoint is where on the network a web finding was seen, read from a URL
 // that a tested system may have shaped (a finding's location, the request of
 // its evidence, what a sensor says it requested).
@@ -88,7 +93,7 @@ func (e Endpoint) Origin() string {
 }
 
 // Web reports whether the endpoint is http or https.
-func (e Endpoint) Web() bool { return e.Scheme == "http" || e.Scheme == "https" }
+func (e Endpoint) Web() bool { return e.Scheme == schemeHTTP || e.Scheme == schemeHTTPS }
 
 // PortNumber is the port, the scheme's own when the URL names none (0 when it
 // has none either).
@@ -98,9 +103,9 @@ func (e Endpoint) PortNumber() int {
 		return n
 	}
 	switch e.Scheme {
-	case "http":
+	case schemeHTTP:
 		return 80
-	case "https":
+	case schemeHTTPS:
 		return 443
 	}
 	return 0
@@ -111,7 +116,7 @@ func (e Endpoint) PortNumber() int {
 // differs between runs and is masked.
 func (e Endpoint) key() string {
 	port := e.Port
-	if (e.Scheme == "https" && port == "443") || (e.Scheme == "http" && port == "80") {
+	if (e.Scheme == schemeHTTPS && port == "443") || (e.Scheme == schemeHTTP && port == "80") {
 		port = ""
 	}
 	return e.Scheme + "://" + e.Host + ":" + port + e.Path + "?" + strings.Join(e.Params, "&")
