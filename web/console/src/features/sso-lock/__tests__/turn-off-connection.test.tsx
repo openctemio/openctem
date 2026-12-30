@@ -77,6 +77,15 @@ describe('Turn off a sign-in connection', () => {
     state.error = undefined
   })
 
+  it('groups the digits of large numbers', async () => {
+    state.preview.mockReturnValue({
+      data: answer({ numbers: numbers({ signed_out: 1240, may_lose_access: 1198 }) }),
+    })
+    const { dialog } = await openDialog()
+    expect(dialog).toHaveTextContent('1,240')
+    expect(dialog).toHaveTextContent('1,198')
+  })
+
   it('shows the numbers first and locks unless told otherwise', async () => {
     const { user, onDone, dialog } = await openDialog()
     expect(dialog).toHaveTextContent('Turn off Microsoft for Example Corp now?')

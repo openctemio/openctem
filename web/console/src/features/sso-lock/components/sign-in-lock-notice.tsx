@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
-import { formatDateTime } from '@/lib/app-locale'
+import { formatDateTime, formatNumber } from '@/lib/app-locale'
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import { lockSignIn, unlockSignIn, useSignInLock } from '../api/use-sign-in-lock'
 
@@ -177,7 +177,7 @@ function LockSetup({
             const done = await lockSignIn(tenantId, { reason, totpCode: totp_code })
             toast.success(
               t('admin.ssoLock.lockSetupDone', 'Locked. People signed out: {count}.', {
-                count: done.signed_out,
+                count: formatNumber(done.signed_out),
               })
             )
             onDone()
