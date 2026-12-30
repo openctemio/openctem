@@ -212,7 +212,7 @@ func TestControlLinksCheck_LinkingReadError_DB(t *testing.T) {
 func TestControlLinksCheck_BusinessServiceReadErrorRefuses_DB(t *testing.T) {
 	h := newDSHarness(t)
 	db, failing := openFailingDB(t)
-	registerBusinessServiceRoutes(h.router, handler.NewBusinessServiceHandler(db, logger.NewNop()).WithDataScope(h.enforcer),
+	registerBusinessServiceRoutes(h.router, handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(&postgres.DB{DB: db}), logger.NewNop()).WithDataScope(h.enforcer),
 		Middleware(h.dsAuth), nil, passthrough)
 	perms := []string{permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String(),
 		permission.PriorityRulesWrite.String()}

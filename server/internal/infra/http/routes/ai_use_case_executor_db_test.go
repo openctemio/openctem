@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 const aiUseCaseVerdictAndSeverity = `{"suggestions":[
@@ -168,5 +169,62 @@ func TestAIUseCase_TenantIsolation_DB(t *testing.T) {
 	}
 	if d.Run.DataClass == aidom.DataClassRestricted {
 		t.Fatal("another organization's ceiling applied here")
+	}
+}
+
+// An AI agent allowed restricted data gets it only on the connection restricted was
+// chosen for: the bytes the model gets.
+func TestAIUseCase_RestrictedOnlyWhereItWasChosen_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	a := h.aiAgent("suggest")
+	h.exec(`UPDATE ai_agents SET data_class_ceiling = 'restricted' WHERE user_id = $1`, a.ID.String())
+	h.model.reply = `{"suggestions":[{"kind":"summary","payload":{"text":"Patch it."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}]}`
+	tid, _ := shared.IDFromString(h.org)
+	own := func(model string) func(*tenant.AISettings) {
+		return func(s *tenant.AISettings) {
+			s.Mode, s.Provider, s.BaseURL, s.ModelOverride = tenant.AIModeBYOK, "openai_compatible", "https://ai.example.org/v1", model
+		}
+	}
+	platform := func(mark string) func(*tenant.AISettings) {
+		return func(s *tenant.AISettings) { s.Internal = tenant.AIInternalModel{Mark: mark} }
+	}
+	onOwn := &tenant.AITopLevel{Connection: tenant.AIConnectionOwn, Provider: "openai_compatible", BaseURL: "https://ai.example.org/v1", Model: "m1"}
+	onMark := &tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Mark: "mark-1"}
+	for _, tc := range []struct {
+		name   string
+		chosen *tenant.AITopLevel
+		now    func(*tenant.AISettings)
+		want   aidom.DataClass
+	}{
+		{"own, as chosen", onOwn, own("m1"), aidom.DataClassRestricted},
+		{"own, another model", onOwn, own("m2"), aidom.DataClassInternal},
+		{"the platform's, chosen for own", onOwn, platform(""), aidom.DataClassInternal},
+		{"marked, as chosen", onMark, platform("mark-1"), aidom.DataClassRestricted},
+		{"marked again", onMark, platform("mark-2"), aidom.DataClassInternal},
+		{"never chosen", nil, platform(""), aidom.DataClassInternal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := aidom.DefaultUseCaseSetting()
+			set.Ceiling, set.RestrictedFor = aidom.DataClassRestricted, tc.chosen
+			if err := h.useCases.SaveUseCase(context.Background(), tid, aidom.UseCaseSummary, set); err != nil {
+				t.Fatal(err)
+			}
+			h.connection, h.model.prompt = tc.now, ""
+			f := h.findingFor(a, "high")
+			h.exec(`UPDATE findings SET snippet = 'rows = db.query(sql_text)' WHERE id = $1`, f)
+			d, err := h.analyze(a, f, "summary.v1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Run.DataClass != tc.want {
+				t.Errorf("run data class %s, want %s", d.Run.DataClass, tc.want)
+			}
+			if !strings.Contains(h.model.prompt, "Outdated TLS") {
+				t.Error("the question was not asked")
+			}
+			if got := strings.Contains(h.model.prompt, "sql_text"); got != (tc.want == aidom.DataClassRestricted) {
+				t.Errorf("code in the request: %v", got)
+			}
+		})
 	}
 }

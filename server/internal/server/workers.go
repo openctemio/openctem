@@ -31,6 +31,7 @@ import (
 	easmdnsapp "github.com/openctemio/openctem/server/internal/app/easmdns"
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/app/ingestqueue"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/app/reclassify"
 	"github.com/openctemio/openctem/server/internal/app/scancoverage"
@@ -51,6 +52,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
+	"github.com/openctemio/openctem/server/pkg/version"
 )
 
 // sensorStaleTimeout is the shortest time from a sensor's heartbeat deadline
@@ -1642,6 +1644,14 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 					Ratio: cfg.Ingest.V2BlindingRatio, MinFindings: cfg.Ingest.V2BlindingMinFindings,
 				}, log)
 			v2.SetPayloadSealer(svc.IngestQueue.Sealer())
+			v2.SetRunAgain(func(ctx context.Context, tenantID shared.ID) error {
+				// The limits of a new report.
+				now := time.Now()
+				if err := ingestqueue.Admit(ctx, repos.IngestJob, tenantID, cfg.Ingest.MaxPendingPerTenant, now); err != nil {
+					return err
+				}
+				return ingestqueue.AdmitBytes(ctx, repos.IngestJob, repos.IngestJob, tenantID, 0, cfg.Ingest.MaxQueuedBytesPerTenant, now)
+			}, version.Get().Version)
 			jobs.SetV2(v2)
 		}
 		// CI results and file imports accepted with 202 (RFC-122).

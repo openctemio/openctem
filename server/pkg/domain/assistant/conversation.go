@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -126,6 +127,10 @@ type Message struct {
 	UncheckedNumbers bool
 	Provider         string
 	Model            string
+	// DataClass is the most sensitive class of data the answer could be written
+	// from. Empty: a question, or an answer from before it was kept, which counts
+	// as the highest.
+	DataClass        aidom.DataClass
 	PromptTokens     int
 	CompletionTokens int
 	// SentPrompt is the masked text sent to the model, kept only when the
@@ -152,6 +157,11 @@ func (m *Message) Validate() error {
 	}
 	if !m.Status.Valid() {
 		return fmt.Errorf("%w: unknown answer status", shared.ErrValidation)
+	}
+	switch m.DataClass {
+	case "", aidom.DataClassPublic, aidom.DataClassInternal, aidom.DataClassRestricted:
+	default:
+		return fmt.Errorf("%w: unknown data class of an answer", shared.ErrValidation)
 	}
 	if utf8.RuneCountInString(m.Content) > MaxContentRunes {
 		return fmt.Errorf("%w: the message is longer than %d characters", shared.ErrValidation, MaxContentRunes)

@@ -188,7 +188,7 @@ func TestAttackerProfileDelete_IsAudited(t *testing.T) {
 
 func TestBusinessServiceDelete_IsAudited(t *testing.T) {
 	f := newDeleteAuditFixture(t)
-	h := NewBusinessServiceHandler(f.db, logger.NewNop())
+	h := NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(&postgres.DB{DB: f.db}), logger.NewNop())
 	h.SetAuditService(f.auditSvc)
 	id := shared.NewID().String()
 	if _, err := f.db.Exec(`INSERT INTO business_services (id, tenant_id, name) VALUES ($1,$2,'Payments')`, id, f.tenantA); err != nil {

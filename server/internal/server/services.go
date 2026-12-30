@@ -2359,6 +2359,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		if s.PlatformAI != nil {
+			s.TenantAI.SetInternalModel(s.PlatformAI)
+		}
 		s.TenantAI.SetAIUsers(func(ctx context.Context, tenantID, person shared.ID) (bool, error) {
 			l, err := s.AIAccess.LevelOf(ctx, tenantID, person)
 			return l.Covers(aiaccessdom.Use), err

@@ -48,7 +48,7 @@ func (s *AITriageService) stoppedNow(ctx context.Context, tenantID shared.ID) (w
 	if moduleOff || mode == tenant.AIModeDisabled || s.ownProviderBlocked(ctx, mode) || (mode != tenant.AIModeBYOK && !s.platformOn(ctx)) {
 		return aitriagedom.NotFiledAIOff, set
 	}
-	if set, err = s.triageSetting(ctx, tenantID); err != nil {
+	if set, err = s.triageSetting(ctx, tenantID, settings.Connection()); err != nil {
 		return unread("use case", err)
 	}
 	if set.Mode == aidom.UseCaseOff {

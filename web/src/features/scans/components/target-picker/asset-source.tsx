@@ -34,6 +34,7 @@ import { fetchFirstAssets } from '@/features/assets/hooks/use-assets'
 import { CRITICALITY_LABELS, type CriticalityLevel } from '@/lib/criticality'
 import { MAX_DIRECT_TARGETS } from '../../lib/scan-form'
 import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 
 export const ASSET_PAGE_SIZE = 25
 const ALL = 'all'
@@ -71,7 +72,7 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
     }),
     [debouncedSearch, type, criticality]
   )
-  const { assets, total, totalPages, isLoading, isError, error } = useAssets({
+  const { assets, total, totalCapped, totalPages, isLoading, isError, error } = useAssets({
     ...filters,
     page,
     pageSize: ASSET_PAGE_SIZE,
@@ -107,7 +108,11 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
   const selectAllMatching = async () => {
     setSelectingAll(true)
     try {
-      const { assets: first, total: matching } = await fetchFirstAssets(filters, MAX_DIRECT_TARGETS)
+      const {
+        assets: first,
+        total: matching,
+        totalCapped: matchingCapped,
+      } = await fetchFirstAssets(filters, MAX_DIRECT_TARGETS)
       onChange(
         first.map((a) => ({ id: a.id, name: a.name })),
         true
@@ -116,7 +121,7 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
         toast.warning(
           t('scans.assets.selectedFirst', undefined, {
             max: formatNumber(MAX_DIRECT_TARGETS),
-            total: formatNumber(matching),
+            total: formatTotal(matching, matchingCapped, t),
           })
         )
       }
@@ -214,7 +219,11 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
               disabled={selectingAll}
             >
               {selectingAll && <Loader2 className="me-1 h-3 w-3 animate-spin" aria-hidden />}
-              {t('scans.assets.selectAllMatching', undefined, { count: formatNumber(total) })}
+              {total > MAX_DIRECT_TARGETS
+                ? t('scans.assets.selectFirstMatching', undefined, {
+                    count: formatNumber(MAX_DIRECT_TARGETS),
+                  })
+                : t('scans.assets.selectAllMatching', undefined, { count: formatNumber(total) })}
             </Button>
           )}
           <div className="flex items-center gap-2">
@@ -323,7 +332,7 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
         <div className="flex items-center justify-between">
           <p className="text-muted-foreground text-xs">
             {t(total === 1 ? 'scans.assets.countOne' : 'scans.assets.countMany', undefined, {
-              count: formatNumber(total),
+              count: formatTotal(total, totalCapped, t),
             })}
           </p>
           {totalPages > 1 && (
@@ -343,7 +352,7 @@ export function AssetSource({ selected, onChange }: AssetSourceProps) {
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <span className="text-muted-foreground min-w-[60px] text-center text-xs">
-                {page} / {totalPages}
+                {page} / {formatTotal(totalPages, totalCapped, t)}
               </span>
               <Button
                 type="button"

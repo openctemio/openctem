@@ -701,6 +701,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.Tenant != nil {
 		mcpPolicies = mcpPolicyReader{tenants: svc.Tenant}
 		mcpSettings = handler.NewMCPSettingsHandler(svc.Tenant, cfg.MCP.TrustedClientHosts, log)
+		describeInstallation(mcpSettings, cfg, platformCA)
 		if mcpHandler != nil {
 			// Pentest campaigns above the organization's TLP limit for AI
 			// applications never reach an AI client.
@@ -1025,7 +1026,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		BusinessUnit: handler.NewBusinessUnitHandler(svc.BusinessUnit, log),
 
 		// Business Services (Phase 3)
-		BusinessService: handler.NewBusinessServiceHandler(deps.DB.DB, log).WithDataScope(svc.DataScope),
+		BusinessService: handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(deps.DB), log).WithDataScope(svc.DataScope),
 
 		// API Keys & Webhooks
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
