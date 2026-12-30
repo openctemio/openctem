@@ -168,11 +168,11 @@ func entraIssuer(directory string) string {
 
 // identity records that the account signed in through the issuer in the
 // organization.
-func (w *world) identity(userID, tenantID shared.ID, issuer string) {
+func (w *world) identity(userID shared.ID, issuer string) {
 	w.t.Helper()
-	w.exec(`INSERT INTO user_identities (user_id, issuer, subject, scope_tenant_id, source)
-		VALUES ($1, $2, $3, $4, 'sso')`,
-		userID.String(), issuer, shared.NewID().String(), tenantID.String())
+	w.exec(`INSERT INTO user_identities (user_id, issuer, subject, source)
+		VALUES ($1, $2, $3, 'sso')`,
+		userID.String(), issuer, shared.NewID().String())
 }
 
 func (w *world) connectionExists(id shared.ID) bool {

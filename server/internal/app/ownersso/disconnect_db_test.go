@@ -96,7 +96,7 @@ func TestDisconnect_KeepsAWayForAnOwner(t *testing.T) {
 		x := w.entra(tenant, directoryX, on)
 		u := w.user(password)
 		w.join(u, tenant, "owner")
-		w.identity(u, tenant, entraIssuer(directoryX))
+		w.identity(u, entraIssuer(directoryX))
 		sid := w.session(u, "password", shared.ID{}, shared.ID{})
 		return ownersso.Actor{TenantID: tenant, UserID: u, SessionID: sid.String(), Owner: true}, x
 	}
@@ -159,6 +159,10 @@ func TestDisconnect_TwoAtOnce(t *testing.T) {
 		tenant, x, y := twoConnections(w)
 		w.require(tenant)
 		first, second := w.owner(tenant), w.owner(tenant)
+		// Where single sign-on is required, a password counts only with a second step.
+		for _, o := range []ownersso.Actor{first, second} {
+			w.exec(`INSERT INTO user_mfa (user_id, enabled) VALUES ($1, true)`, o.UserID.String())
+		}
 		svc := w.service(w.store())
 
 		var wg sync.WaitGroup
@@ -318,7 +322,7 @@ func TestSSOSettings_CountsPerConnection(t *testing.T) {
 	for _, m := range []struct{ password, issuer string }{{"hash", x1}, {"", x1}, {"hash", y1}} {
 		u := w.user(m.password)
 		w.join(u, tenant, "member")
-		w.identity(u, tenant, m.issuer)
+		w.identity(u, m.issuer)
 	}
 	svc := w.service(w.store())
 
