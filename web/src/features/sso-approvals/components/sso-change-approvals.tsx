@@ -38,12 +38,17 @@ function LockedNotice({ lock }: { lock: SSOChangeLock }) {
       <AlertTitle>
         {t('settings.ssoApprovals.locked', 'Locked by your platform administrator')}
       </AlertTitle>
-      <AlertDescription className="break-words">
-        {t(
-          'settings.ssoApprovals.lockedWhat',
-          'Since {at}. Nobody can add, change or turn on a sign-in connection until it is unlocked. People who leave are not removed automatically while sign-in is locked. Reason: {reason}',
-          { at: formatDateTime(new Date(lock.at)), reason: lock.reason }
-        )}
+      <AlertDescription className="space-y-2 break-words">
+        <p>
+          {t(
+            'settings.ssoApprovals.lockedWhat',
+            'Since {at}. Nobody can add, change or turn on a sign-in connection until it is unlocked. People who leave are not removed automatically while sign-in is locked.',
+            { at: formatDateTime(new Date(lock.at)) }
+          )}
+        </p>
+        <p>
+          {t('settings.ssoApprovals.lockedReason', 'Reason: {reason}', { reason: lock.reason })}
+        </p>
       </AlertDescription>
     </Alert>
   )
