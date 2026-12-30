@@ -20,6 +20,10 @@ var triggerSwitchOff = regexp.MustCompile(`(?i)disable\s+trigger|session_replica
 var triggerSwitchOffAllowed = []string{
 	// Ran before the figure tables existed.
 	"migrations/003261_finding_sla_episode.up.sql",
+	// Turned one updated_at trigger off while rewriting asset properties,
+	// before the figure tables existed.
+	"migrations/001185_normalise_asset_properties.up.sql",
+	"migrations/001185_normalise_asset_properties.down.sql",
 	// Measures trigger cost on a scratch database.
 	"scripts/perf/dashboard_fact_triggers_bench.sql",
 	// Seeds generated asset types on a scratch database.
