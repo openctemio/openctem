@@ -124,7 +124,7 @@
   "assistant.setUp": "Thiết lập AI",
   "assistant.settings.ceilingHint.internal": "Thêm phát hiện, tài sản, lượt quét và sensor.",
   "assistant.settings.ceilingHint.public": "Chỉ trợ giúp sản phẩm và danh mục lỗ hổng.",
-  "assistant.settings.ceilingHint.restricted": "Thêm nội dung chi tiết của chiến dịch. Chỉ với nhà cung cấp AI của riêng bạn.",
+  "assistant.settings.ceilingHint.restricted": "Thêm nội dung chi tiết của chiến dịch.",
   "assistant.settings.daily": "Số câu hỏi mỗi ngày",
   "assistant.settings.description": "Trả lời thành viên từ những gì mỗi người mở được, và không thay đổi gì.",
   "assistant.settings.enabled": "Thành viên được hỏi",

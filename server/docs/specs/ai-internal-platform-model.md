@@ -48,6 +48,11 @@ model is internal, and each organization can then decide to send it real data.
   model changed on {date}." It is shown from the stored choice, which no longer names the
   current mark, so no organization is written to. Its own audit log keeps when
   the choice was made and by whom.
+- **R9.** Restricted data (code and evidence) may be chosen for the platform's
+  model only while the mark is in force, for the assistant, AI triage and the AI
+  agents alike. The choice names the mark and ends with it, like the one for
+  real data. A choice from before this rule does not count: internal is sent
+  and the setting says so.
 
 ## Acceptance scenarios
 
@@ -128,3 +133,4 @@ marked with the confirmation of R2.
 | R5, scenario 14 | the assistant and Explain, each with its own test, whichever lands second |
 | R7 | `internal/app/tenantai`: `TestWithInternalModel_UnreadableMeansMasked` |
 | R8 | `TestMarkInternal_OffOnRemoveAndAudit` |
+| R9 | `pkg/domain/tenant`: `TestTopLevel_CountsForTheConnectionItWasChosenFor`; `internal/app/tenantai`: `TestTopLevel_*`; `internal/infra/postgres`: `TestTenantAITopLevel_*`; `internal/infra/http/routes`: `TestAIUseCase_RestrictedOnlyWhereItWasChosen_DB` |
