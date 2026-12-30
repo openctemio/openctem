@@ -1605,7 +1605,7 @@ func (s *SSOService) findPerson(ctx context.Context, t *tenantdom.Tenant, userIn
 	p.NewUser = newUser
 	if key.Valid() {
 		if p.Identity, err = s.newIdentity(newUser, key); err != nil {
-			return nil, p, fmt.Errorf("%w: %w", ErrSSODomainNotAllowed, err)
+			return nil, p, ErrSSODomainNotAllowed // newIdentity logged the cause
 		}
 	}
 	p.after(func() {
@@ -1740,14 +1740,14 @@ func (s *SSOService) adoptExisting(ctx context.Context, t *tenantdom.Tenant, exi
 		if err := s.requireFederatedDomainProof(ctx, t, userInfo.Email); err != nil {
 			s.logger.Warn("SSO login blocked: account has no matching IdP binding and the email domain is not DNS-verified for this organization",
 				"sso_provider", expectedProvider)
-			return p, fmt.Errorf("%w: %w", ErrAccountLinkRequiresVerification, err)
+			return p, ErrAccountLinkRequiresVerification
 		}
 	}
 
 	if key.Valid() {
 		ident, err := s.newIdentity(existingUser, key)
 		if err != nil {
-			return p, fmt.Errorf("%w: %w", ErrSSODomainNotAllowed, err)
+			return p, ErrSSODomainNotAllowed // newIdentity logged the cause
 		}
 		p.Identity = ident
 	}
@@ -1999,6 +1999,9 @@ func (s *SSOService) requireFederatedDomainProof(ctx context.Context, t *tenantd
 		return ErrSSOFederatedDomainUnverified
 	}
 	verified, err := s.domainVerifier.IsVerifiedDomain(ctx, t.ID().String(), emailDomain)
+	if err != nil {
+		s.logger.Error("federated login: the verified-domain check failed", "tenant_id", t.ID().String(), "error", err)
+	}
 	if err != nil || !verified {
 		return ErrSSOFederatedDomainUnverified
 	}
@@ -2110,7 +2113,8 @@ func (s *SSOService) decideSAML(ctx context.Context, t *tenantdom.Tenant, email,
 	// A claimable passwordless local user (same shape as an invite).
 	u, err := userdom.New(email, name)
 	if err != nil {
-		return nil, p, fmt.Errorf("%w: %v", shared.ErrValidation, err)
+		s.logger.Error("federated login: the new account could not be made", "tenant_id", t.ID().String(), "error", err)
+		return nil, p, shared.ErrValidation
 	}
 	p.NewUser = u
 	if key.Valid() {
