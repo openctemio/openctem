@@ -3,10 +3,15 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
+	"github.com/openctemio/openctem/server/internal/app/entitlement"
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -17,9 +22,10 @@ import (
 // AdminAIBudgetHandler sets the monthly AI tokens of an organization in the
 // console (docs/specs/ai-check-findings.md, R29).
 type AdminAIBudgetHandler struct {
-	budget *aitriage.BudgetService
-	audit  aiBudgetAudit
-	log    *logger.Logger
+	budget  *aitriage.BudgetService
+	audit   aiBudgetAudit
+	changes *platformchange.Recorder
+	log     *logger.Logger
 }
 
 type aiBudgetAudit interface {
@@ -27,8 +33,8 @@ type aiBudgetAudit interface {
 }
 
 // NewAdminAIBudgetHandler creates it.
-func NewAdminAIBudgetHandler(budget *aitriage.BudgetService, audit aiBudgetAudit, log *logger.Logger) *AdminAIBudgetHandler {
-	return &AdminAIBudgetHandler{budget: budget, audit: audit, log: log.With("handler", "admin-ai-budget")}
+func NewAdminAIBudgetHandler(budget *aitriage.BudgetService, audit aiBudgetAudit, changes *platformchange.Recorder, log *logger.Logger) *AdminAIBudgetHandler {
+	return &AdminAIBudgetHandler{budget: budget, audit: audit, changes: changes, log: log.With("handler", "admin-ai-budget")}
 }
 
 // AdminAIBudget is what an organization's AI work may use in a month.
@@ -47,6 +53,21 @@ type AdminAIBudget struct {
 // SetAIBudgetRequest is the new number of tokens, 0 = no limit.
 type SetAIBudgetRequest struct {
 	MonthlyTokens *int64 `json:"monthly_tokens"`
+	// Reason is optional, at most 500 characters. The organization reads it.
+	Reason string `json:"reason,omitempty"`
+}
+
+// RemoveAIBudgetRequest is the optional body of the removal.
+type RemoveAIBudgetRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+func aiBudgetReasonOK(w http.ResponseWriter, reason string) bool {
+	if strings.TrimSpace(reason) != "" && !entitlement.ValidReason(reason) {
+		apierror.BadRequest("The reason has at most 500 characters").WriteJSON(w)
+		return false
+	}
+	return true
 }
 
 // Get handles GET /api/v1/admin/tenants/{tenantId}/ai-budget
@@ -76,27 +97,46 @@ func (h *AdminAIBudgetHandler) Get(w http.ResponseWriter, r *http.Request) {
 // @Router       /admin/tenants/{tenantId}/ai-budget [put]
 func (h *AdminAIBudgetHandler) Set(w http.ResponseWriter, r *http.Request) {
 	var req SetAIBudgetRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil || req.MonthlyTokens == nil ||
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.MonthlyTokens == nil ||
 		*req.MonthlyTokens < 0 || *req.MonthlyTokens > aitriage.MostMonthlyTokens {
 		apierror.BadRequest("Give a number of tokens of 0 (no limit) or more").WriteJSON(w)
 		return
 	}
-	h.change(w, r, "organization.ai_budget_set", req.MonthlyTokens)
+	if aiBudgetReasonOK(w, req.Reason) {
+		h.change(w, r, "organization.ai_budget_set", req.MonthlyTokens, req.Reason)
+	}
 }
 
 // Remove handles DELETE /api/v1/admin/tenants/{tenantId}/ai-budget
 // @Summary      Remove the monthly AI tokens set for an organization (platform admin)
 // @Description  The default of the installation holds again.
 // @Tags         Admin Organizations
+// @Accept       json
 // @Produce      json
-// @Param        tenantId  path  string  true  "Organization ID"
+// @Param        tenantId  path  string                 true   "Organization ID"
+// @Param        request   body  RemoveAIBudgetRequest  false  "Reason, which the organization reads"
 // @Success      200  {object}  AdminAIBudget
 // @Router       /admin/tenants/{tenantId}/ai-budget [delete]
 func (h *AdminAIBudgetHandler) Remove(w http.ResponseWriter, r *http.Request) {
-	h.change(w, r, "organization.ai_budget_removed", nil)
+	var req RemoveAIBudgetRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if aiBudgetReasonOK(w, req.Reason) {
+		h.change(w, r, "organization.ai_budget_removed", nil, req.Reason)
+	}
 }
 
-func (h *AdminAIBudgetHandler) change(w http.ResponseWriter, r *http.Request, action string, tokens *int64) {
+// aiTokens are the monthly tokens as the organization's log shows them.
+func aiTokens(n int64) platformchange.Values {
+	if n == 0 {
+		return platformchange.Values{"per_month": "no limit"}
+	}
+	return platformchange.Values{"per_month": n}
+}
+
+func (h *AdminAIBudgetHandler) change(w http.ResponseWriter, r *http.Request, action string, tokens *int64, reason string) {
 	id, ok := adminTenantID(w, r)
 	if !ok {
 		return
@@ -106,11 +146,25 @@ func (h *AdminAIBudgetHandler) change(w http.ResponseWriter, r *http.Request, ac
 		apierror.Unauthorized("administrator session required").WriteJSON(w)
 		return
 	}
-	if err := h.budget.LimitOrganization(r.Context(), id, tokens, actor.ID()); err != nil {
+	before, err := h.budget.Status(r.Context(), id)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	next := h.budget.DefaultTokens()
+	if tokens != nil {
+		next = *tokens
+	}
+	if err := h.changes.Apply(r.Context(), platformchange.Change{TenantID: id, Item: "ai_use", Name: "AI use each month",
+		Before: aiTokens(before.Limit), After: aiTokens(next), Reason: reason},
+		func() error { return h.budget.LimitOrganization(r.Context(), id, tokens, actor.ID()) }); err != nil {
 		h.fail(w, err)
 		return
 	}
 	body := map[string]any{}
+	if reason = strings.TrimSpace(reason); reason != "" {
+		body["reason"] = reason
+	}
 	if tokens != nil {
 		body["monthly_tokens"] = *tokens
 	}
@@ -133,5 +187,8 @@ func (h *AdminAIBudgetHandler) write(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (h *AdminAIBudgetHandler) fail(w http.ResponseWriter, err error) {
+	if writeNotRecorded(w, err) {
+		return
+	}
 	apierror.WriteServiceError(w, h.log, err, "Organization")
 }
