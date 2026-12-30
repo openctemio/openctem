@@ -120,6 +120,14 @@ describe('leaving for a sign-in page an organization entered', () => {
     ).toBeInTheDocument()
   })
 
+  it('gives a long address in full, on the page and on the button', async () => {
+    const host = `${'a-long-part.'.repeat(12)}example.com:8443`
+    post.mockResolvedValueOnce({ leave: { host } })
+    render(<SamlLeavingPage connection="c1" />)
+    expect((await screen.findByRole('definition')).textContent).toBe(host)
+    expect(screen.getByRole('button', { name: `Continue to ${host}` })).toBeInTheDocument()
+  })
+
   it('goes back to the invitation the person came from, else to the sign-in page', async () => {
     for (const [invitation, page] of [
       [true, '/invitations'],

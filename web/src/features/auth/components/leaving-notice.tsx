@@ -5,6 +5,8 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { EntryActions, EntryHeader, EntrySubmit } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { breakLongWords, BreakText } from '@/features/shared/components/break-text'
+import { KeyValueList } from '@/features/shared/components/text-layout'
 import type { SSOLeavingPage } from '@/features/sso/types/sso.types'
 import { isolateText } from '@/lib/isolate-text'
 
@@ -25,6 +27,7 @@ export function LeavingNotice({ page, busy, invitation, onContinue, onBack }: Le
   const { t } = useTranslation()
   return (
     <form
+      method="post"
       className="flex flex-col gap-3.5"
       onSubmit={(e) => {
         e.preventDefault()
@@ -46,12 +49,19 @@ export function LeavingNotice({ page, busy, invitation, onContinue, onBack }: Le
               )
         }
       />
-      <dl className="flex flex-col gap-1">
-        <dt className="text-dense text-muted-foreground">{t('auth.leave.address', 'Address')}</dt>
-        <dd className="text-body font-medium break-all">
-          <bdi dir="ltr">{page.host}</bdi>
-        </dd>
-      </dl>
+      <KeyValueList
+        items={[
+          {
+            key: 'address',
+            label: t('auth.leave.address', 'Address'),
+            value: (
+              <bdi dir="ltr" className="font-medium">
+                <BreakText>{page.host}</BreakText>
+              </bdi>
+            ),
+          },
+        ]}
+      />
       <p className="text-body">
         {t(
           'auth.leave.warning',
@@ -59,9 +69,15 @@ export function LeavingNotice({ page, busy, invitation, onContinue, onBack }: Le
         )}
       </p>
       <EntryActions>
-        <EntrySubmit disabled={busy}>
+        {/* A long address takes a second line: the button never cuts it. */}
+        <EntrySubmit
+          disabled={busy}
+          className="h-auto min-h-control whitespace-normal py-1.5 max-md:h-auto max-md:min-h-control-touch"
+        >
           {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-          {t('auth.leave.continue', 'Continue to {host}', { host: page.host })}
+          <span className="min-w-0 break-words">
+            {breakLongWords(t('auth.leave.continue', 'Continue to {host}', { host: page.host }))}
+          </span>
         </EntrySubmit>
         <Button type="button" variant="outline" onClick={onBack}>
           <ArrowLeft aria-hidden className="size-4 rtl:rotate-180" />
