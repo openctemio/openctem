@@ -560,6 +560,42 @@ func TestFieldPermissionIsUnknownField(t *testing.T) {
 	}
 }
 
+// A refused sort names the fields the caller may sort by. A field that needs
+// a permission is named only to a caller who holds it, and asking for it
+// reads the same as asking for a name that does not exist.
+func TestSortRefusalNamesTheCallersChoices(t *testing.T) {
+	reg := testRegistry(t)
+	holds := func(p string) bool { return p == "pentest:read" }
+	reason := func(err error) string {
+		t.Helper()
+		fe, ok := AsError(err)
+		if !ok || len(fe.Details) != 1 {
+			t.Fatalf("want one refusal, got %v", err)
+		}
+		return fe.Details[0].Reason
+	}
+	parse := func(has func(string) bool) (string, string) {
+		o := testOpts()
+		o.Has = has
+		_, inQuery := ParseValues(url.Values{"sort": {"-nope"}}, reg, o)
+		_, inDocument := ParseDocument([]byte(`{"sort":["-nope"]}`), reg, o)
+		return reason(inQuery), reason(inDocument)
+	}
+	for name, has := range map[string]func(string) bool{"unknown caller": nil, "without": func(string) bool { return false }} {
+		q, d := parse(has)
+		if q != d || !strings.Contains(q, "choose from ") || !strings.Contains(q, "severity") || strings.Contains(q, "pentest_note") {
+			t.Errorf("%s: %q / %q", name, q, d)
+		}
+		_, err := Compile(mustParse(t, "sort=-pentest_note", testOpts()), reg, memberActor(t))
+		if got := reason(err); got != q {
+			t.Errorf("%s: a protected field reads %q, an unknown one %q", name, got, q)
+		}
+	}
+	if q, d := parse(holds); q != d || !strings.Contains(q, "pentest_note") {
+		t.Errorf("with the permission: %q / %q", q, d)
+	}
+}
+
 func TestCompileOperators(t *testing.T) {
 	reg := testRegistry(t)
 	cases := map[string]string{

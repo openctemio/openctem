@@ -11,6 +11,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -21,6 +22,16 @@ type DroppedJob struct {
 	ReportID string `json:"report_id"`
 	Dropped  bool   `json:"dropped"`
 	Reason   string `json:"reason"`
+}
+
+// failReason is the code the report's failure is kept under: neither is run
+// again by the server.
+func (d *DroppedJob) failReason() ingestreport.FailReason {
+	switch d.Reason {
+	case reasonCommandGone, reasonRunTakenBack, reasonRunNotHeldNow, reasonSharedNotHeld:
+		return ingestreport.FailRunNotCurrent
+	}
+	return ingestreport.FailSensorNotTrusted
 }
 
 // queuedSensorChecker is the slice of *Service the job processors use to

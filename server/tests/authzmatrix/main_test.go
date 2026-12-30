@@ -50,7 +50,9 @@ func getWorld(t *testing.T) *world {
 	t.Helper()
 	base, dsn := os.Getenv("MATRIX_API"), os.Getenv("MATRIX_DATABASE_URL")
 	if base == "" || dsn == "" {
-		t.Skip("MATRIX_API and MATRIX_DATABASE_URL not set (run server/tests/authzmatrix/ci/run.sh)")
+		// The build tag asks for this suite: without a stack nothing is
+		// checked, which must not read as a pass.
+		t.Fatal("MATRIX_API and MATRIX_DATABASE_URL not set (run server/tests/authzmatrix/ci/run.sh, or make authz-matrix)")
 	}
 	worldOnce.Do(func() {
 		db, err := sql.Open("postgres", dsn)
@@ -143,6 +145,9 @@ func TestAuthz(t *testing.T) {
 		m.run(t, routes, append([]*principal(nil), w.order...), false)
 		markUnreachable(m.results)
 		writeReport(t, "reads", m.results)
+		for _, p := range unreachableProblems(m.results, loadUnreachable(t)) {
+			t.Error(p)
+		}
 		failOnMismatches(t, m.results)
 	})
 	t.Run("scenarios", func(t *testing.T) { w.scenarios(t) })
@@ -158,6 +163,9 @@ func TestAuthz(t *testing.T) {
 		m.run(t, routes, append([]*principal(nil), w.order...), true)
 		markUnreachable(m.results)
 		writeReport(t, "writes", m.results)
+		for _, p := range unreachableProblems(m.results, loadUnreachable(t)) {
+			t.Error(p)
+		}
 		failOnMismatches(t, m.results)
 	})
 }

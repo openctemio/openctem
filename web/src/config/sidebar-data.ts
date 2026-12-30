@@ -119,7 +119,6 @@ const coreSidebarData: SidebarData = {
           // Badge is dynamically fetched from dashboard stats - see useDynamicBadges hook
           permission: Permission.FindingsRead,
           module: 'findings',
-          quickViews: 'findings',
         },
         {
           // The same findings, one row per vulnerability (CVE) with its

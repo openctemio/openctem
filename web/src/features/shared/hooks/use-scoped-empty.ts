@@ -29,7 +29,7 @@ export function useDataReach(enabled = true): DataReach | undefined {
   return groups.groups.length === 0 ? 'no_team' : 'team'
 }
 
-export type ScopedEmptyThing = 'findings' | 'imports' | 'components' | 'assets'
+export type ScopedEmptyThing = 'findings' | 'imports' | 'components' | 'assets' | 'exposures'
 
 /**
  * The empty-state words for a person whose reach is narrower than the
@@ -53,7 +53,16 @@ export function useScopedEmptyText(
       ),
     }
   }
-  if (thing === 'assets') return undefined
+  if (thing === 'exposures' && (reach === 'no_team' || reach === 'team')) {
+    return {
+      title: t('common.scopedEmpty.exposuresTitle', 'No exposures on assets you see'),
+      description: t(
+        'common.scopedEmpty.exposures',
+        'If you expected some, ask an organization administrator to add you to a team that sees those assets.'
+      ),
+    }
+  }
+  if (thing === 'assets' || thing === 'exposures') return undefined
   if (reach === 'no_team') {
     const description = {
       findings: t(
