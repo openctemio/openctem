@@ -59,6 +59,13 @@ A backup run counts as failed until it is complete. However it ends before that
 and keeps the time of the last good backup. Only a run that is killed outright
 (`kill -9`, a power cut) cannot write it; the age of the last good backup shows that.
 
+The status file is in `server/deploy/backup-status`, which `setup.sh` and
+`install.sh` create before the first start. An installation made earlier may
+have it owned by root (Docker created it). A backup is then still complete: it
+ends OK, warns that only its status could not be written, and prints the
+`sudo chown` command that fixes it once. Until then the Health page does not see
+new backups.
+
 The restore never runs `pg_restore --clean` over the running database: that
 fails on partitioned tables (a partition's inherited primary key cannot be
 dropped on its own) and would keep tables the backup does not have. It restores

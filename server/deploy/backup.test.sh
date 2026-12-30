@@ -120,6 +120,17 @@ rc="$(run_backup "$d" FAIL_VOLUME=1)"
 [ "$rc" != 0 ] || bad "failing volume: script exited 0"
 grep -q '^openctem_backup_last_exit_code 1$' "$d/status/openctem_backup.prom" 2>/dev/null && ok "volume_tar failure records exit code 1" || bad "volume_tar failure not recorded"
 
+# 3b. only the status cannot be written (as with a root-owned backup-status): the backup
+#     is good, says so with the one command that fixes it, and exits 0.
+d="$(fixture)"
+mkdir -p "$d/status/openctem_backup.prom.tmp" # the status file cannot be written
+rc="$(run_backup "$d")"
+[ "$rc" = 0 ] && grep -q 'the backup is good, only its status could not be written' "$d/out" && ! grep -q 'FAILED' "$d/out" && grep -q ' OK ' "$d/out" &&
+	ok "unwritable status: the backup succeeds and says what is wrong" || bad "unwritable status: rc=$rc $(tail -4 "$d/out")"
+grep -qF "sudo chown -R $(id -u):$(id -g) '$d/status'" "$d/out" && ok "unwritable status: names the fix" || bad "unwritable status: no fix command"
+rc="$(run_backup "$d" FAIL_VOLUME=1)"
+[ "$rc" != 0 ] && grep -q 'FAILED' "$d/out" && ! grep -q 'the backup is good' "$d/out" && ok "unwritable status and a failed step: still FAILED" || bad "failed step with unwritable status: rc=$rc"
+
 # 4. a failure with a recipient leaves no plaintext behind.
 d="$(fixture)"
 rc="$(run_backup "$d" FAIL_VOLUME=1 BACKUP_AGE_RECIPIENT=age1testrecipient)"
