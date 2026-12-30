@@ -121,10 +121,10 @@ export function ExposureFlowViz({
       summary={summary}
       lead={
         <span className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-          <span className="rounded border px-1.5 py-0.5 tabular-nums">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 tabular-nums">
             {t('dashboardKit.flow.period', '{days} days', { days: result.days })}
           </span>
-          <span className="rounded border px-1.5 py-0.5">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5">
             {scope === 'organization'
               ? t('dashboardKit.flow.scopeOrgChip', 'Organization')
               : t('dashboardKit.flow.scopeMineChip', 'Your scope')}
@@ -1098,7 +1098,7 @@ function StageRow({
             <span
               aria-hidden
               data-testid="stage-surface"
-              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg border bg-muted"
+              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg bg-muted"
             />
           )}
           <span

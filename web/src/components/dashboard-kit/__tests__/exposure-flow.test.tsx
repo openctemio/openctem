@@ -878,9 +878,12 @@ describe('IntakeViz', () => {
     const grid = container.querySelector('[data-band]') as HTMLElement
     // The rows' column is a fixed 20 rem, the curves' column takes what is left.
     expect(grid.className).toContain('@min-[560px]:grid-cols-[20rem_minmax(2.5rem,1fr)_')
-    // The sources and the summary keep the thin dashed frame.
-    expect(screen.getByTestId('intake-sources').className).toContain('@min-[560px]:border-dashed')
-    expect(screen.getByTestId('intake-summary').className).toContain('@min-[560px]:border-dashed')
+    // The sources and the summary sit on a tint, without a frame.
+    expect(screen.getByTestId('intake-sources').className).toContain('@min-[560px]:bg-muted/40')
+    expect(screen.getByTestId('intake-summary').className).toContain('bg-muted/40')
+    for (const id of ['intake-sources', 'intake-summary']) {
+      expect(screen.getByTestId(id).className).not.toContain('border')
+    }
   })
 
   it('shows assets for a discovery tool and folds the sources with nothing', () => {
