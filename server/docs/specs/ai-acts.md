@@ -82,10 +82,14 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 - **R12a.** An application has at most 5 changes waiting for one person to confirm, and at most 20 unanswered or refused in an hour, over all
-  its connections in the organization. Then it is refused with the time to wait and no confirmation is stored. One that was answered or
+  its connections in the organization. Then no confirmation is stored, and the refusal says how many wait,
+  where the person answers each, when the first of them ends and how long to wait. One that was answered or
   expired no longer waits; one that was refused or expired still counts for the hour, and one the person approved does not: it is a
   change, which R12 limits.
   (`TestConfirmations_WaitingLimit`, `TestConfirmations_HourLimit`, `TestConfirmations_LimitHoldsWhenCallsCross`)
+- **R12b.** Asking again for a change that waits (same connection, tool and arguments) gives the same confirmation with the time that is left:
+  no new place and no second log entry. When what the page would show has changed, the earlier confirmation ends and a new one takes its place.
+  (`TestConfirmations_AskingAgainIsTheSameRequest`, `TestConfirmations_CallsThatCrossShareOneRequest`)
 
 ### The platform's own AI
 

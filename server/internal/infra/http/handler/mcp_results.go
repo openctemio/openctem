@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
@@ -100,9 +99,7 @@ func classifyMCPError(err error) mcpError {
 	case errors.As(err, &le):
 		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
 	case errors.As(err, &ce):
-		return mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application asked the user to confirm too many changes (at most %d waiting and %d unanswered or refused in an hour); "+
-			"nothing was changed. Ask the user to answer the ones that wait, or try again in %d minutes.",
-			mcpoauth.MaxWaitingConfirmations, mcpoauth.MaxConfirmationsPerHour, waitMinutes(ce.RetryAt))}
+		return mcpError{Code: mcpErrRateLimited, Message: confirmationLimitText(ce)}
 	case errors.Is(err, aiagentwork.ErrDescribedTooOften):
 		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):

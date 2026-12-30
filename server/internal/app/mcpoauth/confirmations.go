@@ -56,6 +56,12 @@ func ArgsDigest(tool string, args map[string]any) string {
 type PendingConfirmation struct {
 	ID  string
 	URL string
+	// EndsIn is how long the person has left to answer.
+	EndsIn time.Duration
+}
+
+func (s *Service) confirmationURL(id shared.ID) string {
+	return s.endpoints.Issuer + ConfirmPagePath + id.String()
 }
 
 // RequestConfirmation records a write action waiting for the person's
@@ -104,7 +110,8 @@ var errSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole t
 
 // RequestConfirmationWith is RequestConfirmation with the summary also as a
 // message code and values, which the page needs to offer Confirm. An action
-// whose text or values do not fit is refused with shared.ErrValidation.
+// whose text or values do not fit is refused with shared.ErrValidation. Asked
+// again while the person has not answered, it returns the same confirmation.
 func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, tool, digest, summary string, msg *SummaryMessage, actor Actor) (*PendingConfirmation, error) {
 	if s.confirmations == nil {
 		return nil, ErrConfirmationsUnavailable
@@ -138,8 +145,18 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 	if msg != nil {
 		c.SummaryCode, c.SummaryParams = msg.Code, msg.Params
 	}
-	if err := s.confirmations.CreateConfirmation(ctx, c); err != nil {
+	created, err := s.confirmations.CreateConfirmation(ctx, c)
+	if le := (*mcpoauth.ConfirmationLimitError)(nil); errors.As(err, &le) {
+		for i := range le.Waiting {
+			le.Waiting[i].URL = s.confirmationURL(le.Waiting[i].ID)
+		}
+	}
+	if err != nil {
 		return nil, err
+	}
+	pending := &PendingConfirmation{ID: c.ID.String(), URL: s.confirmationURL(c.ID), EndsIn: c.ExpiresAt.Sub(now)}
+	if !created {
+		return pending, nil
 	}
 	s.logAudit(ctx, p.TenantID, p.UserID, actor,
 		auditapp.NewSuccessEvent(auditdom.ActionMCPActionRequested, auditdom.ResourceTypeMCPGrant, c.ID.String()).
@@ -148,7 +165,7 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 			WithMetadata("tool", tool).
 			WithMetadata("grant_id", p.GrantID).
 			WithMetadata("client_id", p.ClientID))
-	return &PendingConfirmation{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String()}, nil
+	return pending, nil
 }
 
 // UseConfirmation consumes the approved confirmation of this exact action;

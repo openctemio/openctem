@@ -373,8 +373,15 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	}
 	untouched("not answered")
 
-	refused := confirmationID(r.act(p, "report_fix", args))
-	r.decide(p, refused, "deny")
+	if again := confirmationID(r.act(p, "report_fix", args)); again != id {
+		t.Errorf("asked again while it waits: %s, want %s", again, id)
+	}
+	if n := r.one(`SELECT count(*)::text FROM audit_logs WHERE resource_id = $1 AND action = 'mcp_action.requested'`, id); n != "1" {
+		t.Errorf("%s entries in the log for one request", n)
+	}
+
+	r.decide(p, id, "deny")
+	refused := id
 	expired := confirmationID(r.act(p, "report_fix", args))
 	r.decide(p, expired, "approve")
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
@@ -385,6 +392,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 		untouched(name)
 	}
 
+	id = confirmationID(r.act(p, "report_fix", args))
 	if code, body := r.decide(p, id, "approve"); code >= 300 {
 		t.Fatalf("confirm: %d %s", code, body)
 	}
@@ -616,20 +624,21 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 			p := r.person(r.tenantA, r.slugA, "fixer", workScopes...) // each its own person: few may wait at a time
 			ids := []string{r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String())}
 			args := map[string]any{"finding_ids": ids, "note": "patched"}
-			early, late := confirmationID(r.act(p, "report_fix", args)), confirmationID(r.act(p, "report_fix", args))
-			if code, body := r.decide(p, late, "approve"); code >= 300 {
+			confirmed := confirmationID(r.act(p, "report_fix", args))
+			if code, body := r.decide(p, confirmed, "approve"); code >= 300 {
 				t.Fatalf("confirm: %d %s", code, body)
 			}
+			waiting := confirmationID(r.act(p, "report_fix", args))
 			c.change(ids[1])
 			defer r.exec(`UPDATE lifecycle_schemes SET archived_at = now() WHERE tenant_id = $1`, r.tenantA.String())
-			code, body := r.decide(p, early, "approve")
+			code, body := r.decide(p, waiting, "approve")
 			if code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || !strings.Contains(body, `"`+c.reason+`"`) {
 				t.Errorf("confirmed after the change: %d %.600s", code, body)
 			}
 			if c.reason != "follows" && c.reason != "not_allowed" && !strings.Contains(body, ids[1]) {
 				t.Errorf("the answer does not name the finding: %.600s", body)
 			}
-			if out := r.act(p, "report_fix", withConfirmation(args, late)); !strings.Contains(out, "error") {
+			if out := r.act(p, "report_fix", withConfirmation(args, confirmed)); !strings.Contains(out, "error") {
 				t.Errorf("carried out after the change: %.600s", out)
 			}
 			if r.statusOf(ids[0]) != "in_progress" || r.statusOf(ids[2]) != "in_progress" {
@@ -692,10 +701,11 @@ func TestMCP_AConfirmedCommentKeepsItsAudience(t *testing.T) {
 				args["visibility"] = tc.visibility
 			}
 			role(tc.before)
-			early, late := confirmationID(r.act(p, "add_finding_comment", args)), confirmationID(r.act(p, "add_finding_comment", args))
+			early := confirmationID(r.act(p, "add_finding_comment", args))
 			if code, body := r.decide(p, early, "approve"); code >= 300 {
 				t.Fatalf("confirm: %d %s", code, body)
 			}
+			late := confirmationID(r.act(p, "add_finding_comment", args))
 			role(tc.after)
 			if code, body := r.decide(p, late, "approve"); code != http.StatusConflict || !strings.Contains(body, `"reason":"audience","now":"`+tc.now+`"`) {
 				t.Errorf("confirmed after the change: %d %.600s", code, body)
@@ -725,9 +735,11 @@ func TestMCP_AnAnsweredRequestIsNotCompared(t *testing.T) {
 	id := r.inProgress(r.assetIn, p.id.String())
 	args := map[string]any{"finding_ids": []string{id}, "note": "patched"}
 	ask := func() string { return confirmationID(r.act(p, "report_fix", args)) }
-	refused, confirmed, expired := ask(), ask(), ask()
+	refused := ask()
 	r.decide(p, refused, "deny")
+	confirmed := ask()
 	r.decide(p, confirmed, "approve")
+	expired := ask()
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
 	r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, id)
 	for name, c := range map[string]string{"refused": refused, "confirmed": confirmed, "expired": expired} {

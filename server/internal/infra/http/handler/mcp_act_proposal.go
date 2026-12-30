@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -77,12 +80,40 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		argStatus:            statusConfirmationRequired,
 		"confirmation_url":   pending.URL,
 		"confirmation_id":    pending.ID,
-		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),
+		"expires_in_seconds": int(pending.EndsIn.Seconds()),
 		answerNext: "Ask the user to open confirmation_url and confirm. Then call " + a.Tool.Name +
 			" again with the same arguments and confirmation_id; once confirmed it works once, within " +
 			strconv.Itoa(int(mcpoauth.ConfirmationUseTTL.Minutes())) + " minutes of the press. Nothing has changed yet.",
 	})
 	return toolResult(string(text), false)
+}
+
+// confirmationLimitText says which limit was reached, where the person answers
+// what waits, and until when.
+func confirmationLimitText(e *mcpoauth.ConfirmationLimitError) string {
+	var b strings.Builder
+	n := len(e.Waiting)
+	if e.HourFull {
+		fmt.Fprintf(&b, "the user left unanswered or refused %d changes of this application in an hour, the most allowed; nothing was changed.", mcpoauth.MaxConfirmationsPerHour)
+	} else {
+		fmt.Fprintf(&b, "%d changes of this application already wait for the user, the most allowed; nothing was changed.", n)
+	}
+	if n > 0 {
+		fmt.Fprintf(&b, " %d waiting, for the user to open and answer:", n)
+		for _, w := range e.Waiting {
+			b.WriteString(" " + w.URL)
+		}
+		fmt.Fprintf(&b, " (the first ends at %s).", e.Waiting[0].ExpiresAt.UTC().Format(time.RFC3339))
+	}
+	first := ""
+	switch {
+	case !e.HourFull:
+		first = "after the user answers one, or "
+	case n > 0:
+		first = "after the user confirms one, or "
+	}
+	fmt.Fprintf(&b, " Ask again %sin %d minutes.", first, waitMinutes(e.RetryAt))
+	return b.String()
 }
 
 // takeConfirmed uses up the confirmation id of exactly this change and checks

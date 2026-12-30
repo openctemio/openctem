@@ -25,8 +25,22 @@ const (
 )
 
 // ConfirmationLimitError refuses a confirmation over one of these limits;
-// nothing was stored. RetryAt is when the next one may be asked for.
-type ConfirmationLimitError struct{ RetryAt time.Time }
+// nothing was stored.
+type ConfirmationLimitError struct {
+	// RetryAt is when the next one may be asked for, when nothing is answered.
+	RetryAt time.Time
+	// Waiting are the ones the person can still answer, the first to end first.
+	Waiting []WaitingConfirmation
+	// HourFull: the limit of the hour is reached, not only that of Waiting.
+	HourFull bool
+}
+
+// WaitingConfirmation is one a person has not answered. URL is where they do.
+type WaitingConfirmation struct {
+	ID        shared.ID
+	URL       string
+	ExpiresAt time.Time
+}
 
 func (e *ConfirmationLimitError) Error() string { return "too many confirmations were asked for" }
 
@@ -71,7 +85,11 @@ var ErrConfirmationRequired = errors.New("confirmation required")
 type ConfirmationRepository interface {
 	// CreateConfirmation stores c, or returns a *ConfirmationLimitError when
 	// the application asked this person for too many (as of c.CreatedAt).
-	CreateConfirmation(ctx context.Context, c *Confirmation) error
+	// When the same connection already waits for the same action (tool and
+	// arguments) with the same text, nothing is stored: c gets the ID and the
+	// times of that one and created is false. With another text the earlier
+	// one ends, and c takes its place.
+	CreateConfirmation(ctx context.Context, c *Confirmation) (created bool, err error)
 	// GetConfirmation returns the confirmation of the user in the tenant.
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*Confirmation, error)
 	// DecideConfirmation moves a pending, unexpired confirmation of the user

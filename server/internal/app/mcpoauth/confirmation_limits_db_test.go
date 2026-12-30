@@ -36,7 +36,7 @@ func (a asker) ask(what string) (*mcpoauth.PendingConfirmation, error) {
 func (a asker) must(n int) (last *mcpoauth.PendingConfirmation) {
 	a.h.t.Helper()
 	for i := range n {
-		c, err := a.ask(fmt.Sprintf("note %d", i))
+		c, err := a.ask("note " + shared.NewID().String())
 		if err != nil {
 			a.h.t.Fatalf("confirmation %d of %d: %v", i+1, n, err)
 		}
@@ -45,8 +45,8 @@ func (a asker) must(n int) (last *mcpoauth.PendingConfirmation) {
 	return last
 }
 
-// refused returns when the application may ask again.
-func (a asker) refused() time.Time {
+// refused returns the limit one more action meets.
+func (a asker) refused() mcpoauthdom.ConfirmationLimitError {
 	a.h.t.Helper()
 	before := a.stored()
 	_, err := a.ask("one more")
@@ -57,7 +57,7 @@ func (a asker) refused() time.Time {
 	if n := a.stored(); n != before {
 		a.h.t.Errorf("%d confirmations stored, want still %d", n, before)
 	}
-	return le.RetryAt
+	return *le
 }
 
 func (a asker) stored() (n int) {
@@ -81,12 +81,26 @@ func TestConfirmations_WaitingLimit(t *testing.T) {
 	alice, bob := h.member(h.tenant, "owner"), h.member(h.tenant, "owner")
 	h.join(h.other, alice.String(), "owner")
 	a := h.asker(alice, h.tenant)
-	last := a.must(mcpoauthdom.MaxWaitingConfirmations)
-	within(t, a.refused(), mcpoauthdom.ConfirmationTTL)
+	first := a.must(1)
+	h.exec(`UPDATE mcp_action_confirmations SET expires_at = expires_at - interval '5 minutes' WHERE id = $1`, first.ID)
+	last := a.must(mcpoauthdom.MaxWaitingConfirmations - 1)
+	le := a.refused()
+	within(t, le.RetryAt, mcpoauthdom.ConfirmationTTL-5*time.Minute)
+	if len(le.Waiting) != mcpoauthdom.MaxWaitingConfirmations || le.HourFull || le.Waiting[0].URL != first.URL || !le.Waiting[0].ExpiresAt.Equal(le.RetryAt) {
+		t.Errorf("%+v, want the 5 that wait, the first to end first", le)
+	}
 
 	// Another person, and the same person in another organization, have their own.
 	h.asker(bob, h.tenant).must(1)
-	h.asker(alice, h.other).must(1)
+	elsewhere := h.asker(alice, h.other)
+	elsewhere.must(mcpoauthdom.MaxWaitingConfirmations)
+	for _, w := range elsewhere.refused().Waiting {
+		for _, mine := range le.Waiting {
+			if w.ID == mine.ID {
+				t.Error("a refusal shows what waits in another organization")
+			}
+		}
+	}
 
 	// Connecting again does not start a new count.
 	a = h.asker(alice, h.tenant)
@@ -135,7 +149,11 @@ func TestConfirmations_HourLimit(t *testing.T) {
 					first = c
 				}
 			}
-			within(t, a.refused(), time.Hour)
+			le := a.refused()
+			within(t, le.RetryAt, time.Hour)
+			if !le.HourFull || len(le.Waiting) != 0 {
+				t.Errorf("%+v, want the limit of the hour with none waiting", le)
+			}
 
 			h.exec(`UPDATE mcp_action_confirmations SET created_at = created_at - interval '61 minutes' WHERE id = $1`, first.ID)
 			a.must(1)
@@ -154,5 +172,97 @@ func TestConfirmations_LimitHoldsWhenCallsCross(t *testing.T) {
 	wg.Wait()
 	if n := a.stored(); n != mcpoauthdom.MaxWaitingConfirmations {
 		t.Errorf("%d confirmations stored, want %d", n, mcpoauthdom.MaxWaitingConfirmations)
+	}
+}
+
+// Asking again for an action that waits gives the same request: no new place,
+// no new entry in the log, and the time that is left.
+func TestConfirmations_AskingAgainIsTheSameRequest(t *testing.T) {
+	h := newHarness(t)
+	alice := h.member(h.tenant, "owner")
+	a := h.asker(alice, h.tenant)
+	now := time.Now().UTC().Truncate(time.Second)
+	mcpoauth.SetClock(a.svc, func() time.Time { return now })
+	ask := func(a asker, tool, args, text string, msg *mcpoauth.SummaryMessage) *mcpoauth.PendingConfirmation {
+		t.Helper()
+		c, err := a.svc.RequestConfirmationWith(t.Context(), a.p, tool, args, text, msg, mcpoauth.Actor{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	says := func(severity string) *mcpoauth.SummaryMessage {
+		return &mcpoauth.SummaryMessage{Code: "mcp.report_fix", Params: map[string]any{"severity": severity, "count": 2}}
+	}
+	first := ask(a, "report_fix", "one", "text", says("high"))
+	if first.EndsIn != mcpoauthdom.ConfirmationTTL {
+		t.Errorf("ends in %s", first.EndsIn)
+	}
+	now = now.Add(4 * time.Minute)
+	if again := ask(a, "report_fix", "one", "text", says("high")); again.ID != first.ID || again.URL != first.URL || again.EndsIn != mcpoauthdom.ConfirmationTTL-4*time.Minute || a.stored() != 1 {
+		t.Errorf("asked again: %+v, want %+v; %d stored", again, first, a.stored())
+	}
+
+	// Other arguments, another tool, or another connection, whose calls could
+	// not use it: a request of its own.
+	b := h.asker(alice, h.tenant)
+	mcpoauth.SetClock(b.svc, func() time.Time { return now })
+	for name, c := range map[string]*mcpoauth.PendingConfirmation{
+		"arguments":  ask(a, "report_fix", "two", "text", says("high")),
+		"tool":       ask(a, "other_tool", "one", "text", says("high")),
+		"connection": ask(b, "report_fix", "one", "text", says("high")),
+	} {
+		if c.ID == first.ID {
+			t.Errorf("another %s has the same request", name)
+		}
+	}
+
+	// At the limit it is still found.
+	a.must(1)
+	a.refused()
+	if again := ask(a, "report_fix", "one", "text", says("high")); again.ID != first.ID {
+		t.Error("at the limit, asking again is not the same request")
+	}
+
+	// What it says changed: the person is asked with the new text, and the
+	// earlier request can no longer be confirmed. It takes no second place.
+	changed := ask(a, "report_fix", "one", "text", says("critical"))
+	if changed.ID == first.ID || changed.EndsIn != mcpoauthdom.ConfirmationTTL {
+		t.Errorf("changed: %+v", changed)
+	}
+	if err := a.svc.DecideConfirmation(t.Context(), shared.MustIDFromString(h.tenant), alice, shared.MustIDFromString(first.ID), true, mcpoauth.Actor{}); err == nil {
+		t.Error("the earlier text was confirmed")
+	}
+	if le := a.refused(); len(le.Waiting) != mcpoauthdom.MaxWaitingConfirmations {
+		t.Errorf("%d wait", len(le.Waiting))
+	}
+
+	// Answered, it is over: asking again is a new request.
+	a.decide(changed, true)
+	if c := ask(a, "report_fix", "one", "text", says("critical")); c.ID == changed.ID {
+		t.Error("an answered request was given again")
+	}
+}
+
+func TestConfirmations_CallsThatCrossShareOneRequest(t *testing.T) {
+	h := newHarness(t)
+	a := h.asker(h.member(h.tenant, "owner"), h.tenant)
+	ids := make([]string, 12)
+	var wg sync.WaitGroup
+	for i := range ids {
+		wg.Go(func() {
+			if c, err := a.ask("the same"); err == nil {
+				ids[i] = c.ID
+			}
+		})
+	}
+	wg.Wait()
+	for _, id := range ids {
+		if id == "" || id != ids[0] {
+			t.Fatalf("not one request: %q", ids)
+		}
+	}
+	if n := a.stored(); n != 1 {
+		t.Errorf("%d stored, want 1", n)
 	}
 }

@@ -30,7 +30,7 @@ func (f *fakeConfirmer) RequestConfirmationWith(_ context.Context, _ *mcpoauthap
 	if !strings.Contains(summary, "triage note") {
 		return nil, mcpoauth.ErrConfirmationRequired
 	}
-	return &mcpoauthapp.PendingConfirmation{ID: wtConfirmation, URL: "https://openctem.example/mcp/confirm/" + wtConfirmation}, nil
+	return &mcpoauthapp.PendingConfirmation{ID: wtConfirmation, URL: "https://openctem.example/mcp/confirm/" + wtConfirmation, EndsIn: mcpoauth.ConfirmationTTL}, nil
 }
 
 func (f *fakeConfirmer) UseConfirmation(_ context.Context, _ *mcpoauthapp.Principal, id, _, digest string) error {

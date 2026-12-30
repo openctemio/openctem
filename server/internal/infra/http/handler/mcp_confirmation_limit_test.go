@@ -9,15 +9,45 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
-// An application over the limit of confirmations gets the answer of every other
-// limit: what happened, that nothing changed, and how long to wait.
+// An application over a limit of confirmations is told which limit, that
+// nothing changed, where the person answers what waits and until when, and how
+// long to wait.
 func TestMCP_TooManyConfirmationsIsALimit(t *testing.T) {
-	e := classifyMCPError(fmt.Errorf("ask: %w", &mcpoauth.ConfirmationLimitError{RetryAt: time.Now().Add(4 * time.Minute)}))
-	if e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") ||
-		!strings.Contains(e.Message, "5 waiting and 20 unanswered or refused in an hour") || !strings.Contains(e.Message, "in 4 minutes") {
-		t.Errorf("%+v", e)
+	ends := time.Date(2030, 1, 2, 3, 4, 5, 0, time.FixedZone("x", 7*3600))
+	waiting := func(n int) (w []mcpoauth.WaitingConfirmation) {
+		for i := range n {
+			w = append(w, mcpoauth.WaitingConfirmation{URL: fmt.Sprintf("https://o.example/mcp/confirm/%d", i), ExpiresAt: ends.Add(time.Duration(i) * time.Minute)})
+		}
+		return w
 	}
-	if e := classifyMCPError(&mcpoauth.ConfirmationLimitError{RetryAt: time.Now()}); !strings.Contains(e.Message, "in 1 minutes") {
-		t.Errorf("%+v", e)
+	in := time.Now().Add(4 * time.Minute)
+	for name, c := range map[string]struct {
+		err       mcpoauth.ConfirmationLimitError
+		want, not []string
+	}{
+		"waiting": {mcpoauth.ConfirmationLimitError{RetryAt: in, Waiting: waiting(5)},
+			[]string{"5 changes", "already wait", " https://o.example/mcp/confirm/0 ", " https://o.example/mcp/confirm/4 ", "the first ends at 2030-01-01T20:04:05Z", "after the user answers one, or in 4 minutes"}, []string{"in an hour"}},
+		"hour": {mcpoauth.ConfirmationLimitError{RetryAt: in, HourFull: true},
+			[]string{"20 changes", "in an hour", "Ask again in 4 minutes"}, []string{"waiting", "ends at", "after"}},
+		"hour, one waits": {mcpoauth.ConfirmationLimitError{RetryAt: in, HourFull: true, Waiting: waiting(1)},
+			[]string{"in an hour", "1 waiting", "/mcp/confirm/0 ", "after the user confirms one, or in 4 minutes"}, nil},
+		"now": {mcpoauth.ConfirmationLimitError{RetryAt: time.Now(), HourFull: true}, []string{"in 1 minutes"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := classifyMCPError(fmt.Errorf("ask: %w", &c.err))
+			if e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
+				t.Errorf("%+v", e)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(e.Message, w) {
+					t.Errorf("lacks %q: %s", w, e.Message)
+				}
+			}
+			for _, w := range c.not {
+				if strings.Contains(e.Message, w) {
+					t.Errorf("says %q: %s", w, e.Message)
+				}
+			}
+		})
 	}
 }
