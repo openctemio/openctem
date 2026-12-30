@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,4 +43,47 @@ func statsSay(out map[string]any) string {
 		say += " Not counted: " + strings.Join(parts, ", ") + "."
 	}
 	return say
+}
+
+// sayWhereCut adds say to the answer of a paged list when it is not what the
+// call asked for: fewer rows than the limit named, or a page past the end.
+func sayWhereCut(args json.RawMessage, text []byte) []byte {
+	var asked struct {
+		Page  int `json:"page"`
+		Limit int `json:"limit"`
+	}
+	var got map[string]json.RawMessage
+	if json.Unmarshal(args, &asked) != nil || (asked.Page < 2 && asked.Limit < 1) ||
+		json.Unmarshal(text, &got) != nil || got[fieldSay] != nil {
+		return text
+	}
+	var page, limit, total int64
+	if json.Unmarshal(got["page"], &page) != nil || json.Unmarshal(got["limit"], &limit) != nil ||
+		json.Unmarshal(got[metaTotal], &total) != nil || page < 1 || limit < 1 || total < 1 {
+		return text
+	}
+	of := figure(total)
+	if bytes.Equal(got["total_capped"], []byte("true")) {
+		of = "more than " + of
+	}
+	var say string
+	switch before := (page - 1) * limit; {
+	case before >= total:
+		pages, are := (total+limit-1)/limit, " There are "
+		word := " pages."
+		if pages == 1 {
+			are, word = " There is ", " page."
+		}
+		say = "Page " + figure(page) + " is past the end." + are + figure(pages) + word
+	case int64(asked.Limit) > limit && total > limit:
+		say = figure(limit) + " is the most in one answer; " + figure(min(limit, total-before)) + " of " + of + " are here."
+	default:
+		return text
+	}
+	got[fieldSay], _ = json.Marshal(say)
+	out, err := json.Marshal(got)
+	if err != nil {
+		return text
+	}
+	return out
 }

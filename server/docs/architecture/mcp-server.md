@@ -410,6 +410,11 @@ result guard too, since it can quote a name people wrote.
 | `outcome_unknown` | a tool that changes data was cut off; `retryable: false`, read the current state first |
 | `unavailable`, `internal_error` | a timeout or a server fault; `retryable: true`; no internal detail is returned (it is logged) |
 
+An answer that is not all that was asked for says so in `say`, in the
+platform's own words: a `limit` over the most one answer holds (100), a `page`
+past the end of the list, a `since` of `my_work` older than 90 days (moved to
+the oldest allowed) and the systems of `get_threat` beyond the 25 listed.
+
 ## Prompts (shipped)
 
 `exec_summary` and `attack_narrative` (`campaign_id`, `pentest:campaigns:read`

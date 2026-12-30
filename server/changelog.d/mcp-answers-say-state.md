@@ -15,4 +15,7 @@
 - With no filter, `finding_stats` counts for a connected person what
   `list_findings` lists: informational findings and compliance checks are not
   in `open`; `left_out` and `say` give their number.
+- An answer that was cut, moved or past the end says so in `say`: a `limit` over
+  the most, a page after the last one, a `since` older than 90 days in
+  `my_work`, and the systems of `get_threat` that are not listed.
 - Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/mcp-authorization.md
