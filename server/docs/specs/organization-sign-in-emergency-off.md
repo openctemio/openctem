@@ -44,8 +44,9 @@ what it does to people, and nobody in the organization can undo it while it is l
   names the lock it saw (`locked_at`): when the organization was locked again meanwhile, it is
   refused with 409 and the lock stays. The dialog names the lock that was there when it opened.
 - **R10.** Both are in both audit logs. Every active owner is told, with the reason. The
-  settings page of the owners shows when and why, not who. The organization's audit log has
-  the administrator's address.
+  settings page of the owners shows when and why, not who. The organization's audit log says
+  "platform administrator", without e-mail address, IP address or browser, also for the changed
+  requirement (R8). The platform's own log keeps all of them.
 - **R11.** Asking again for a connection that is already off is not an error: it ends what is
   still open and can add the lock.
 - **R12.** While the organization is locked, a session of its sign-on works only when it names
@@ -211,9 +212,9 @@ None.
 | R16 | `internal/infra/postgres`: `TestLocked_NamesWhatWasTurnedOnSince` |
 | R6, R7, R9 | `internal/infra/postgres`: `TestEmergencyOff_LockedRefusesOwner`, `TestEmergencyOff_LockedRefusesNewConnection` |
 | R7 | `internal/infra/postgres`: `TestLocked_OwnerMayStopRequiring` |
-| R5, R8, R10 | `internal/app/signinlock`: `TestTurnOff_*`, `TestUnlock_*` |
+| R5, R8, R10 | `internal/app/signinlock`: `TestTurnOff_*`, `TestUnlock_*`, `TestLockNow_*` |
 | R3, R4 | `internal/app/auth`: `TestFederatedSession_KnowsItsConnection` |
 | R10 | `internal/app/auth`: `TestConnectionChanged_SaysWhyAndHowToGetIn` |
 | R6 | `internal/infra/http/handler`: `TestLocked_AnswersConflict` |
-| R1, R5, R6, R9 | `internal/infra/http/routes`: `TestEmergencyOff_CountsAndDefaultsToLocked` |
+| R1, R5, R6, R9, R10 | `internal/infra/http/routes`: `TestEmergencyOff_CountsAndDefaultsToLocked`, `TestLockSetup_RightsAndRefusals` |
 | Console and web | `sso-pending-approval.test.tsx`, `sso-guided-setup.test.tsx`, `turn-off-connection.test.tsx`, `sso-change-approvals.test.tsx`, `scim-tokens-page.test.tsx` |

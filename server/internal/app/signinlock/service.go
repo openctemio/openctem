@@ -199,7 +199,7 @@ func (s *Service) TurnOff(ctx context.Context, actor *admin.AdminUser, in Reques
 	}
 	// Also when the count failed and it is not known whether it is required.
 	if in.StopRequiring && (err != nil || u.Required) {
-		out.StoppedRequiring = s.stopRequiring(ctx, in.TenantID, actx)
+		out.StoppedRequiring = s.stopRequiring(ctx, in.TenantID)
 		out.StopRequiringFailed = !out.StoppedRequiring
 	}
 
@@ -254,11 +254,11 @@ func (s *Service) LockNow(ctx context.Context, actor *admin.AdminUser, tenantID 
 	return people, nil
 }
 
-func (s *Service) stopRequiring(ctx context.Context, tenantID shared.ID, actx auditapp.AuditContext) bool {
+func (s *Service) stopRequiring(ctx context.Context, tenantID shared.ID) bool {
 	if s.StopRequiring == nil {
 		return false
 	}
-	if err := s.StopRequiring(ctx, tenantID, actx); err != nil {
+	if err := s.StopRequiring(ctx, tenantID, unnamed(tenantID)); err != nil {
 		s.log.Error("stop requiring single sign-on with its connection", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		return false
 	}
@@ -308,8 +308,14 @@ func (s *Service) tell(ctx context.Context, c auth.ConnectionChange) {
 	}
 }
 
-// record writes the act, with its reason among the facts, to both audit logs. It happened, so a failure is
-// logged, not returned.
+// unnamed is what the organization's log is told about who acted: a platform
+// administrator, without address or browser. The platform's own log has the person.
+func unnamed(tenantID shared.ID) auditapp.AuditContext {
+	return auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: auditapp.PlatformActor}
+}
+
+// record writes the act, with its reason among the facts, to both audit logs. It
+// happened, so a failure is logged, not returned.
 func (s *Service) record(ctx context.Context, actor *admin.AdminUser, tenantID shared.ID, platformAction string,
 	action auditdom.Action, severity auditdom.Severity, message string, facts map[string]any, reason string, actx auditapp.AuditContext) {
 	facts["reason"] = reason
@@ -329,7 +335,7 @@ func (s *Service) record(ctx context.Context, actor *admin.AdminUser, tenantID s
 		for k, v := range facts {
 			event = event.WithMetadata(k, v)
 		}
-		if err := s.OrganizationLog.LogEvent(ctx, actx, event); err != nil {
+		if err := s.OrganizationLog.LogEvent(ctx, unnamed(tenantID), event); err != nil {
 			s.log.Error("write a sign-in lock act to the organization's audit log", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		}
 	}
