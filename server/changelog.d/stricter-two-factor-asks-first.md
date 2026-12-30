@@ -4,6 +4,7 @@
 - "See the people" opens Members with the new filter "Two-factor: not set up", for owners and administrators.
 - A save that is stricter in one place and weaker in another asks one question with both parts.
 - Choosing an organization that asks for two-factor in the organization switcher opens its set-up page.
+- The console uses one Vietnamese name for two-factor authentication on every page.
 - API: `two-factor-impact` also answers `people`; the member list takes `two_factor=to_do` with `rule` and `sso_require_mfa_evidence`.
 - Docs: server/docs/specs/stricter-two-factor-rule.md
 
