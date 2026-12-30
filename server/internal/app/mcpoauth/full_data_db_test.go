@@ -69,9 +69,9 @@ func newFullDataEnv(t *testing.T) *fullDataEnv {
 	cfg := h.cfg
 	cfg.FullData, cfg.Audit = e.roles, e.audit
 	team := func(roles ...string) func(context.Context, shared.ID, shared.ID) (bool, error) {
-		return func(_ context.Context, tenantID, userID shared.ID) (bool, error) {
+		return func(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 			var role string
-			if err := h.db.QueryRow(`SELECT role FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`,
+			if err := h.db.QueryRowContext(ctx, `SELECT role FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`,
 				tenantID.String(), userID.String()).Scan(&role); err != nil {
 				return false, err
 			}
@@ -100,7 +100,7 @@ func mustStart(t *testing.T, h *harness) shared.ID {
 func (e *fullDataEnv) count(q string, args ...any) int {
 	e.t.Helper()
 	var n int
-	if err := e.db.QueryRow(q, args...).Scan(&n); err != nil {
+	if err := e.db.QueryRowContext(e.t.Context(), q, args...).Scan(&n); err != nil {
 		e.t.Fatal(err)
 	}
 	return n
