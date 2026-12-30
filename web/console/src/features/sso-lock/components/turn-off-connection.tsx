@@ -35,12 +35,11 @@ export function TurnOffConnectionAction(props: TurnOffConnectionProps) {
       <Button
         type="button"
         size="sm"
-        variant="outline"
-        className="text-destructive hover:text-destructive"
+        variant="destructive-outline"
         onClick={() => setOpen(true)}
         data-testid="sso-turn-off-now"
       >
-        <Ban className="me-2 size-4" />
+        <Ban className="size-4" />
         {t('admin.ssoLock.turnOffNow', 'Turn off now')}
       </Button>
       {open && <TurnOffDialog {...props} onOpenChange={setOpen} />}
