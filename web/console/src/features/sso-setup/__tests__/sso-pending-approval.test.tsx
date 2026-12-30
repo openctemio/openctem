@@ -110,6 +110,30 @@ describe('a change that was closed with its connection', () => {
   })
 })
 
+describe('what a change does', () => {
+  const full = change({
+    summary: 'the server text',
+    payload: {
+      provider: 'entra_id',
+      display_name: 'Corp',
+      client_id: 'cid-1',
+      auto_provision: true,
+    },
+  })
+
+  it.each([
+    ['waiting', () => (state.pending = [full])],
+    ['closed', () => (state.closed = [{ ...full, status: 'superseded' }])],
+  ])('is worded by the console while it is %s', (_state, set) => {
+    set()
+    render(<PendingSSOChangesNotice tenantId="o1" appUrl="https://app.example.com/" />)
+    expect(
+      screen.getByText(/Add the Microsoft Entra ID identity provider "Corp" \(client ID "cid-1"/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/the server text/)).not.toBeInTheDocument()
+  })
+})
+
 describe('whether a provider is on', () => {
   const okta = { id: 'p1', provider: 'okta', is_active: true, display_name: 'Corp', client_id: 'y' }
   const save = async (user: ReturnType<typeof userEvent.setup>) => {
