@@ -118,8 +118,10 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 ## 6. A person decides
 
 - **Comment:** open the link, read the exact text and confirm within 5 minutes. The agent then sends the same comment again, it is added once, and the status stays.
-- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
-  organization, reject the proposal and change the status yourself.
+- **Proposal:** where your organization asks for a second person, another person approves or rejects it. Where one person may
+  decide and you may approve findings: an agent connected with "Work on findings for you" or "Work for you" shows you a page that
+  applies the decision when you confirm it; for a request it only filed, you approve it yourself on **Findings › Approvals**. The
+  agent never decides a request.
 
 ## Disconnect it
 

@@ -313,6 +313,8 @@
   "serverText.mcp.client_visible.yes": "Visible to the campaign's client: yes",
   "serverText.mcp.connection_reused.body": "A token of {app} was used twice, so its connection was ended. Connect it again if you still use it. If you did not expect this, change your password.",
   "serverText.mcp.connection_reused.title": "AI connection ended",
+  "serverText.mcp.decide_finding_status.accepted": "Accept the risk of the finding “{finding}” ({severity} severity) now:",
+  "serverText.mcp.decide_finding_status.false_positive": "Mark the finding “{finding}” ({severity} severity) as a false positive now:",
   "serverText.mcp.draft_pentest_finding": "Save the pentest finding “{finding}” ({severity} severity) as a draft:",
   "serverText.mcp.propose_finding_status.accepted": "Request that the risk of the finding “{finding}” ({severity} severity) is accepted:",
   "serverText.mcp.propose_finding_status.false_positive": "Request that the finding “{finding}” ({severity} severity) is marked as a false positive:",

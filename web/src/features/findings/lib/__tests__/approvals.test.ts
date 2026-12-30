@@ -5,6 +5,7 @@ import {
   approvalTabCounts,
   canCancelApproval,
   isOwnApproval,
+  mustWaitForAnother,
 } from '../approvals'
 
 describe('approvalTabCounts', () => {
@@ -47,5 +48,15 @@ describe('approvalRequester', () => {
       name: 'Lan',
     })
     expect(approvalRequester({ requested_by: 'u2' }, 'u1')).toEqual({ kind: 'former' })
+  })
+})
+
+describe('mustWaitForAnother', () => {
+  it('holds the requester back unless the server says they may decide', () => {
+    expect(mustWaitForAnother({ requested_by: 'u1' }, 'u1')).toBe(true)
+    expect(mustWaitForAnother({ requested_by: 'u1', own_decision_available: true }, 'u1')).toBe(
+      false
+    )
+    expect(mustWaitForAnother({ requested_by: 'u2' }, 'u1')).toBe(false)
   })
 })

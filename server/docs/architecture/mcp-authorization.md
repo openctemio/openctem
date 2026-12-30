@@ -99,7 +99,7 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:scope.read` | `attack_surface:scope:read` |
 | `mcp:tasks.read` | `findings:remediation:read` (the tasks tools); a grant made before this scope existed does not include it |
 | `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` or `mcp:write`; the person's own choice for the connection wins (below) |
-| `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
+| `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests; a connection with this scope alone decides nothing (below) |
 | `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
 | `mcp:findings.work` (write) | `findings:status`, `findings:assign`, `findings:triage`, `findings:bulk_update`, `findings:severity`, `findings:remediation:write`, `findings:verify`; obtained like the comment scope. Deleting, approving and scanning are not on it. `mcp:work` did not grow by it: a connection made before this scope existed works on findings only after its person connects it again |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
@@ -521,16 +521,55 @@ tools. Confirmations are purged a day after they expire.
 | Tool | `propose_finding_status` (`handler/mcp_propose_tools.go`): `finding_id`, `status` `false_positive`/`accepted`, `closure_reason`, `justification` ≤ 2000 (hidden characters refused), `expires_at` (accepted only) |
 | Service | `VulnerabilityService.RequestApproval` with `RequestedVia` (implies `ByAutomation`) and `Source = mcp` |
 | Store | `finding_status_approvals.requested_via` (migration `approval_requested_via`): the AI application's name, set only with a person as requester |
-| Four-eyes | `Approval.Approve` refuses the requester; `SelfApproveSolo` refuses any request with `requested_via` |
+| Four-eyes | where the organization asks for a second person, the requester never approves (`Approval.Approve`). Where one person may decide, the requester may settle their own pending AI-made request in their own session (`approveOwnPending`; a sole owner's accepted risk through `SelfApproveSolo`) |
 | Channels | the `approval_requested` message has fixed text and a link (`channelNote`, `channelRequestTitle`), without the justification and the finding |
 | Web | the approval inbox shows `AIProposalBadge` with the application's name |
 | Pentest drafts | `draft_pentest_finding` (`mcp:pentest.draft`): `PentestService.CreateUnifiedFinding` with `DraftedVia` (always a draft, `source_metadata.drafted_via`, kept on edits, activity `source = mcp`); `Finding.ApplyPentestTransition` refuses the creator confirming an AI draft (`ErrAIDraftSelfConfirm`); the finding sheet shows the badge and hides Confirm for the creator |
 
-Result: `status: proposed`, `approval_id`, `review_url` (the approval
-inbox). A pending request for the finding answers `conflict`; a refused
+Result: `status: proposed` or `applied` (below), `approval_id`, `review_url`
+(the approval inbox). A pending request for the finding answers `conflict`; a refused
 move answers `invalid_argument` with the reason; an out-of-scope or
 unknown finding answers `not_found`. Nothing is filed in any of those
 cases.
+
+## Deciding through a connection
+
+A signed-in person's own decision through their own connection is that
+person's decision. `propose_finding_status` judges it with the rules of the
+console's request route, narrowed by what the connection was granted.
+
+The decision is applied only when all of these hold; otherwise a request is
+filed as above:
+
+- the connection has `mcp:findings.work` or `mcp:write`, the organization still
+  offers that scope, and its AI settings let AI change a finding's status
+  (`mcp:findings.propose` alone never decides);
+- the person holds `findings:approve` (read from what the person holds: a
+  connection's own permissions never include it);
+- the approval policy gives the request the `single` tier (the level of the
+  organization, the finding in the person's data scope, not the asset's owner,
+  no floor that asks for a second person).
+
+The press on the confirmation page is the decision. The page says which of the
+two it is ("Mark as false positive now" or "Send a request"), decided by the
+server when the page is made and checked again when the call runs. If the
+level or the person's right changed in between, nothing is applied on the old
+promise: the page refuses the press with the reason `decision_request`, or the
+call files a request. An applied decision always needs the press, for every
+severity (a critical finding included), whatever the connection or the AI
+settings allow to run at once. A call that no page was shown for only files a
+request.
+
+An applied decision is written like a console decision (`single_person`, the
+note rules, the end of an accepted risk), keeps `requested_via`, and is audited
+`finding_approval.single_person_decided` with the person, the application,
+the grant and the client.
+
+Automations and the built-in AI are not covered: their requests always wait
+for a person.
+
+The bundled skill files still say that another person decides every request;
+they are written in their own repository and change there.
 
 ## Planned
 

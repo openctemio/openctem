@@ -14,7 +14,7 @@ or after the person confirms the exact action in the web UI: the person decides
 that for each application, within what the organization allows
 ([ai-acts.md](../specs/ai-acts.md)); a comment that a pentest client reads
 always asks. `report_fix` and `update_findings` always ask. `propose_finding_status` and
-`draft_pentest_finding` create a proposal that another person decides. None of
+`draft_pentest_finding` create a proposal that decides nothing by itself (a person's own false positive or accepted risk: see [Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)). None of
 them runs with an API key.
 
 ## Endpoint
@@ -122,7 +122,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
 | `describe_agent` (`skills`, `version`) | none | a connected agent says which kinds of work it can do; it gives nothing until the person agrees ([spec](../specs/agent-work.md)). Connections a person made only, never an API key |
-| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides; `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name; the person's own decision is applied after their press where one person may decide ([Deciding through a connection](mcp-authorization.md#deciding-through-a-connection)); `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.

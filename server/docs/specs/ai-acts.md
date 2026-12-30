@@ -77,7 +77,11 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   the permission not to ask. An application that registers itself anew is a new one to the platform: the choice does not follow it, and
   one of these two scopes, without which it asks, is allowed again on the consent page.
 - **R11c.** The choice covers what R10 lets run at once too: an application that asks before each comment also asks before it
-  withdraws a request. Filing a request is not covered: another person decides it.
+  withdraws a request. Filing a request is not covered: it decides nothing.
+- **R11d.** A person's own false positive or accepted risk, through their own connection with `mcp:findings.work` or `mcp:write`, is
+  applied where the console would apply it at once: the person holds `findings:approve` and the approval policy gives the single
+  tier. It always waits for the person's press on a page that says what the press does, for every severity, and the server checks
+  both again at the call. Otherwise a request is filed. Automations and the platform's own AI are not covered.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
   with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
@@ -182,6 +186,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
+| R11d | `TestMCPOwnDecision_DB`, `TestMCPOwnDecisionSoleMember_DB`, `confirm-view.test.tsx` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
 | 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |

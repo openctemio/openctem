@@ -574,6 +574,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 
 	callArgs := p.Arguments
 	if tool.changes() {
+		ctx, r = withDecisionNote(ctx, r)
 		res, canonical, done := h.beforeAct(r, tool, tenantID, p.Arguments)
 		if done {
 			isErr, _ := res["isError"].(bool)

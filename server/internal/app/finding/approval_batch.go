@@ -461,8 +461,12 @@ func (s *VulnerabilityService) decideGroupAlone(ctx context.Context, store batch
 // Keys of an approval activity decided alone.
 const (
 	activityApprovedByKey = "approved_by"
-	activityBatchIDKey    = "batch_id"
-	activityTierKey       = "tier"
+	// Keys of a decision's timeline entry.
+	activityClosureReasonKey = "closure_reason"
+	activitySinglePersonKey  = "single_person"
+	activityRequestedViaKey  = "requested_via"
+	activityBatchIDKey       = "batch_id"
+	activityTierKey          = "tier"
 	// activityRequestedStatusKey names the status asked for.
 	activityRequestedStatusKey = "requested_status"
 )
