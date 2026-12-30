@@ -451,7 +451,7 @@ func TestMCP_ReadAsMeIsOnlyTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := "/api/v1/mcp-access/my-connections/" + grant + "/read-as-me"
+	path := "/api/v1/mcp-access/my-connections/" + grant + "/person-reach"
 	for _, c := range []struct {
 		who, token string
 		want       []int

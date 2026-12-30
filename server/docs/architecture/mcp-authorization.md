@@ -303,7 +303,7 @@ A connection made before this rule has `reach_follows_person = false`
 person directly, unless it had the earlier "all organization data" choice
 (`full_data`, which keeps its shorter token lifetimes). Only its own person can
 widen it, on the Connected apps page: `POST
-/api/v1/mcp-access/my-connections/{id}/read-as-me`, with step-up, audited as
+/api/v1/mcp-access/my-connections/{id}/person-reach`, with step-up, audited as
 `mcp_grant.reach_widened`. While it is narrow and its person may read more,
 `list_findings`, `search_assets`, `finding_stats`, `my_work`,
 `about_connection` and not-found answers say so in one line. The line depends

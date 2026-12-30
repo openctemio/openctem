@@ -134,7 +134,7 @@ export async function scopeMyConnection(id: string): Promise<void> {
  * read. Asks for a fresh sign-in; nobody can do it for another person.
  */
 export async function readAsMeMyConnection(id: string): Promise<void> {
-  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/read-as-me`)
+  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/person-reach`)
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 

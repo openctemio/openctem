@@ -334,7 +334,7 @@ func (h *MCPConnectionsHandler) AskNoMoreMine(w http.ResponseWriter, r *http.Req
 	h.setAskFirst(w, r, false)
 }
 
-// WidenMine serves POST /api/v1/mcp-access/my-connections/{id}/read-as-me.
+// WidenMine serves POST /api/v1/mcp-access/my-connections/{id}/person-reach.
 // @Summary      Let one of my AI applications read everything I may read
 // @Description  Turns a connection of the caller that reads only the data given to them directly into one that reads what they may read, checked at every call. Only the person of the connection; an administrator cannot do it for another. Needs a fresh step-up. Someone else's connection is not found. Audited.
 // @Tags         MCP
@@ -344,7 +344,7 @@ func (h *MCPConnectionsHandler) AskNoMoreMine(w http.ResponseWriter, r *http.Req
 // @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
-// @Router       /mcp-access/my-connections/{id}/read-as-me [post]
+// @Router       /mcp-access/my-connections/{id}/person-reach [post]
 func (h *MCPConnectionsHandler) WidenMine(w http.ResponseWriter, r *http.Request) {
 	tenantID, userID, ok := h.caller(r)
 	if !ok || userID.IsZero() {
