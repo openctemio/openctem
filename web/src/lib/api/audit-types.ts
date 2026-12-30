@@ -349,10 +349,12 @@ export interface AuditLog {
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
+  'ai_settings.loosening_refused': 'Loosening AI settings refused',
   'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'mcp_settings.details_on': 'AI applications may read details of findings',
   'mcp_settings.details_off': 'AI applications no longer read details of findings',
   'mcp_grant.details_allowed': 'Details of findings allowed for an AI application',
+  'member.offboarded': 'Member removed from the organization',
   'mcp_grant.details_removed': 'Details of findings taken from an AI application',
   'mcp_grant.details_limit_reached': 'AI applications read as many findings as allowed in an hour',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
@@ -454,6 +456,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'integration.disconnected': 'Integration disconnected, history kept',
+  'platform.setting_changed': 'Setting changed by a platform administrator',
 }
 
 /**

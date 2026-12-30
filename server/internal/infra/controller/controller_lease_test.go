@@ -36,6 +36,8 @@ func (f *fakeLeases) Renew(context.Context, controllerlease.Lease, time.Duration
 	return f.renewOK, nil
 }
 
+func (f *fakeLeases) Holder(context.Context, string) (string, error) { return f.holder, nil }
+
 func (f *fakeLeases) Release(_ context.Context, l controllerlease.Lease) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

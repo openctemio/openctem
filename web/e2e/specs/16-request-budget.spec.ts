@@ -281,6 +281,7 @@ test(
       if (req.url().includes('/api/v1/findings/stats')) afterSwitch.push(req.url())
     }
     page.on('request', listen)
+    await page.getByTestId('view-picker').click()
     await page.getByRole('link', { name: /^Closed/ }).click()
     await expect(page).toHaveURL(/state=closed/)
     await page.waitForTimeout(QUIET_MS)
@@ -309,6 +310,7 @@ test(
       if (req.url().includes('/api/v1/findings/stats')) afterSwitch.push(req.url())
     }
     page.on('request', listen)
+    await page.getByTestId('view-picker').click()
     await page.getByRole('link', { name: /^Closed/ }).click()
     await expect(page).toHaveURL(/state=closed/)
     await page.waitForTimeout(QUIET_MS)

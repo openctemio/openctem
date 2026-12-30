@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -78,7 +79,7 @@ type authorizationServerMetadata struct {
 // ServerMetadata serves GET /.well-known/oauth-authorization-server.
 func (h *MCPOAuthHandler) ServerMetadata(w http.ResponseWriter, _ *http.Request) {
 	e := h.svc.Endpoints()
-	scopes := mcpoauth.ReadScopes()
+	scopes := mcpoauth.OfferedScopes()
 	names := make([]string, len(scopes))
 	for i, s := range scopes {
 		names[i] = string(s)
@@ -287,6 +288,12 @@ type consentRequestResponse struct {
 	RedirectHost string `json:"redirect_host"`
 	RedirectURI  string `json:"redirect_uri"`
 	LoopbackOnly bool   `json:"loopback_only"`
+	// Document is where the description of the application came from. With
+	// stored or shipped its publisher could not be read. Absent for a
+	// registered application.
+	Document string `json:"document,omitempty" enums:"published,stored,shipped"`
+	// DocumentDate is the day the description was read or compared.
+	DocumentDate string `json:"document_date,omitempty" example:"2026-12-29"`
 	Verified     bool   `json:"verified"`
 	// Blocked is why the organization policy refuses the application
 	// (mcp_disabled, client_not_allowed), or empty.
@@ -313,6 +320,12 @@ type consentRequestResponse struct {
 	// true without one.
 	WideReadAvailable bool `json:"wide_read_available"`
 	WideRead          bool `json:"wide_read"`
+	// AccessLevels are the choices of how much the application may do, the
+	// widest first; missing when there is nothing to choose. AccessLevel is
+	// where the choice starts: the widest, or reading only for an application
+	// nobody vouches for.
+	AccessLevels []consentLevelResponse `json:"access_levels,omitempty"`
+	AccessLevel  string                 `json:"access_level,omitempty"`
 	// Work is the kinds of work the person may let the application take; null
 	// when the organization or the person's role allows none.
 	Work      *consentWorkResponse `json:"work"`
@@ -329,9 +342,19 @@ type consentRequestResponse struct {
 	SameAddress        bool       `json:"same_address"`
 }
 
+func (c *consentRequestResponse) setDocument(view *mcpoauthapp.ConsentView) {
+	c.Document = string(view.Document)
+	if !view.DocumentDate.IsZero() {
+		c.DocumentDate = view.DocumentDate.UTC().Format(time.DateOnly)
+	}
+}
+
 // consentWorkResponse is the part of the consent page about work.
 type consentWorkResponse struct {
-	Kinds []consentKindResponse `json:"kinds"`
+	// Agreed: the person agreed to some of it before. Without kinds in the
+	// approval that stays, except with the access level read, which takes none.
+	Agreed bool                  `json:"agreed"`
+	Kinds  []consentKindResponse `json:"kinds"`
 }
 
 // consentKindResponse is one kind of work to tick.
@@ -348,11 +371,19 @@ func toConsentWork(c *aiagentwork.Connection) *consentWorkResponse {
 	if c == nil {
 		return nil
 	}
-	out := &consentWorkResponse{}
+	out := &consentWorkResponse{Agreed: len(c.Agreed) > 0}
 	for _, k := range aiagentwork.Kinds() {
 		out.Kinds = append(out.Kinds, consentKindResponse{Kind: string(k), Ticked: c.Ticked(k), Declared: c.Declares(k), TouchesTarget: c.Skill(k).TouchesTarget})
 	}
 	return out
+}
+
+// consentLevelResponse is one choice of access.
+type consentLevelResponse struct {
+	// Level is all, findings, propose or read.
+	Level string `json:"level"`
+	// Scopes are what the connection gets with it.
+	Scopes []string `json:"scopes"`
 }
 
 // approveConsentRequest is the body of POST .../approve (optional).
@@ -368,6 +399,9 @@ type approveConsentRequest struct {
 	// true, or missing: mcp:read is not granted. It never adds a scope the
 	// application did not ask for.
 	WideRead *bool `json:"wide_read"`
+	// AccessLevel is the chosen one of access_levels. Missing: every scope the
+	// page listed as granted. One that was not offered is refused.
+	AccessLevel string `json:"access_level"`
 	// Kinds of work (check, fix_steps) the person ticked. Absent: what they
 	// agreed to before stays.
 	Kinds []string `json:"kinds"`
@@ -437,11 +471,16 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 	if out.Flow == "" {
 		out.Flow = string(mcpoauth.FlowCode)
 	}
+	out.setDocument(view)
 	if view.Flow == mcpoauth.FlowDevice {
 		at := view.RequestedAt
 		out.RequesterIP, out.RequesterUserAgent, out.RequestedAt = view.RequesterIP, view.RequesterUserAgent, &at
 		out.YourIP = getClientIP(r)
 		out.SameAddress = out.YourIP != "" && out.YourIP == view.RequesterIP
+	}
+	out.AccessLevel = string(view.AccessLevel)
+	for _, l := range view.AccessLevels {
+		out.AccessLevels = append(out.AccessLevels, consentLevelResponse{Level: string(l.Level), Scopes: strings.Fields(mcpoauth.Join(l.Scopes))})
 	}
 	for _, s := range view.Scopes {
 		out.Scopes = append(out.Scopes, consentScopeResponse{Scope: string(s.Scope), Title: s.Title, Write: s.Write, Granted: s.Granted, NotAllowed: s.NotAllowed})
@@ -451,7 +490,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -484,7 +523,8 @@ func (h *MCPOAuthHandler) ApproveConsent(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	to, err := h.svc.ApproveChoice(r.Context(), requestID, userID, tenantID,
-		mcpoauthapp.Choice{FullData: body.FullData, FindingDetails: body.FindingDetails, WideRead: body.WideRead, Work: kinds}, oauthActor(r))
+		mcpoauthapp.Choice{FullData: body.FullData, FindingDetails: body.FindingDetails, WideRead: body.WideRead,
+			Level: mcpoauthapp.AccessLevel(body.AccessLevel), Work: kinds}, oauthActor(r))
 	if err != nil {
 		h.consentError(w, err)
 		return

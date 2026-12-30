@@ -11,12 +11,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/brand"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -101,6 +103,29 @@ const argCursor = "cursor"
 type myWorkAnswer struct {
 	meta, data  map[string]any
 	notIncluded []string
+	// theirs are the parts of notIncluded the person may read themselves.
+	theirs []string
+}
+
+// leaveOut names parts that need perm and are not in the answer.
+func (o *myWorkAnswer) leaveOut(ctx context.Context, perm string, names ...string) {
+	o.notIncluded = append(o.notIncluded, names...)
+	switch whatIsMissing(ctx, perm) {
+	case missingOnConnection, missingByPolicy, missingPageOnly:
+		o.theirs = append(o.theirs, names...)
+	}
+}
+
+// note says what the parts that are not in the answer mean.
+func (o *myWorkAnswer) note() {
+	if len(o.notIncluded) == 0 {
+		return
+	}
+	note := "This connection may not read these, or the organization has them off. It does not mean there is nothing."
+	if len(o.theirs) > 0 {
+		note += " The user has this right for " + strings.Join(o.theirs, ", ") + " and sees them in " + brand.Name() + "."
+	}
+	o.meta["not_included"], o.meta["not_included_note"] = o.notIncluded, note
 }
 
 func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -138,10 +163,7 @@ func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.R
 	if err := h.workCampaigns(ctx, tenantID, user, page, out); err != nil {
 		return nil, err
 	}
-	if len(out.notIncluded) > 0 {
-		out.meta["not_included"] = out.notIncluded
-		out.meta["not_included_note"] = "This connection may not read these, or the organization has them off. It does not mean there is nothing."
-	}
+	out.note()
 	return untrustedResult(out.data, out.meta), nil
 }
 
@@ -149,22 +171,11 @@ func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.R
 // person's requests.
 func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {
 	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-		out.notIncluded = append(out.notIncluded, "findings", "requests")
+		out.leaveOut(ctx, string(permission.FindingsRead), "findings", "requests")
 		return nil
 	}
-	if h.work.Inbox != nil {
-		sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
-			APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
-		if err != nil {
-			return err
-		}
-		q := sum.Queues
-		out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose}
-		out.meta["waiting_total"] = sum.Total
-		if u := h.consoleURL("/my-work", tenantID); u != "" {
-			out.meta["console_url"] = u
-		}
+	if err := h.workWaiting(ctx, tenantID, user, out); err != nil {
+		return err
 	}
 	list, err := h.listFindings(ctx, tenantID, findingListArgs{Assignee: "me", State: vulnerability.FindingLensOpen, Sort: "sla_deadline", Limit: myWorkRows})
 	if err != nil {
@@ -178,6 +189,33 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 		out.meta["scope_notice"] = note
 	}
 	return h.workRequests(ctx, tenantID, user, since, out)
+}
+
+// workWaiting adds the Inbox counts. Counts that did not come in time are
+// named, so the answer does not read as nothing waiting.
+func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out *myWorkAnswer) error {
+	if h.work.Inbox == nil {
+		return nil
+	}
+	sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
+		APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+	if err != nil {
+		return err
+	}
+	q := sum.Queues
+	out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
+		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose}
+	if sum.Total != nil {
+		out.meta["waiting_total"] = *sum.Total
+	}
+	if len(sum.NotCounted) > 0 {
+		out.meta["waiting_not_counted"] = strings.Join(sum.NotCounted, ", ") +
+			": not counted in time. It does not mean there is nothing; the findings listed are current."
+	}
+	if u := h.consoleURL("/my-work", tenantID); u != "" {
+		out.meta["console_url"] = u
+	}
+	return nil
 }
 
 func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {
@@ -204,6 +242,10 @@ func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, si
 		}
 	}
 	lists := map[string][]*vulnerability.Approval{"requests_open": open, "requests_decided": decided}
+	if !canApprove && whatIsMissing(ctx, string(permission.FindingsApprove)) == missingPageOnly {
+		// Requests may wait for this person; only they can see and decide them.
+		out.leaveOut(ctx, string(permission.FindingsApprove), "to_decide")
+	}
 	if canApprove {
 		if lists["to_decide"], err = queue(vulnerability.ApprovalQueueReview, string(vulnerability.ApprovalStatusPending), myWorkRows); err != nil {
 			return err
@@ -256,7 +298,7 @@ func (h *MCPHandler) requestRows(ctx context.Context, tenantID, user string, lis
 
 func (h *MCPHandler) workTasks(ctx context.Context, tenantID string, out *myWorkAnswer) error {
 	if h.tasksRefusal(ctx, tenantID) != nil {
-		out.notIncluded = append(out.notIncluded, "tasks")
+		out.leaveOut(ctx, string(permission.RemediationRead), "tasks")
 		return nil
 	}
 	if h.work.Tasks == nil {
@@ -285,7 +327,7 @@ func (h *MCPHandler) workTasks(ctx context.Context, tenantID string, out *myWork
 func (h *MCPHandler) workCampaigns(ctx context.Context, tenantID, user string, page pagination.Pagination, out *myWorkAnswer) error {
 	if h.pentest == nil || !middleware.HasPermission(ctx, string(permission.PentestCampaignsRead)) ||
 		!h.moduleEnabled(ctx, tenantID, moduledom.ModulePentest, false) {
-		out.notIncluded = append(out.notIncluded, "campaigns")
+		out.leaveOut(ctx, string(permission.PentestCampaignsRead), "campaigns")
 		return nil
 	}
 	items, meta, err := h.campaignsWithWork(ctx, tenantID, user, page)

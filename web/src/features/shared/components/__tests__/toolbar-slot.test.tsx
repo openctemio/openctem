@@ -120,10 +120,10 @@ describe('FilterSelect long value', () => {
     const reserve = document.querySelector(
       '[data-slot="filter-select-place"] [data-slot="toolbar-slot"]'
     ) as HTMLElement
-    expect(reserve).toHaveClass('max-w-28')
+    expect(reserve).toHaveClass('max-w-32')
     expect(reserve.lastElementChild).toHaveClass('w-0', 'min-w-full')
     const value = trigger.querySelector('[data-slot="filter-select-value"]') as HTMLElement
-    expect(value).toHaveClass('max-w-28', 'truncate')
+    expect(value).toHaveClass('max-w-32', 'truncate')
     expect(value).not.toHaveClass('max-w-60')
     expect(value).toHaveAttribute('title', 'Set by the view')
   })

@@ -40,6 +40,7 @@ export const KNOWN_TOOLS: Record<string, string> = {
   trivy: 'Trivy',
   trufflehog: 'TruffleHog',
   vcenter: 'VMware vCenter',
+  'version-match': 'Version match',
   zap: 'OWASP ZAP',
 }
 

@@ -40,8 +40,8 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
 - The server says who a finding waits for (`turn`): somebody to check it, somebody to fix it, an approver, a retest that
   runs, or nobody. The rule is in `server/docs/architecture/finding-status-lifecycle.md`; the page only words it
   (`lib/finding-turn.ts`, `components/finding-turn.tsx`), and a value it does not know shows nothing.
-- The Whose turn column (off by default, under Display) and the last line of a phone card name the fixer when it is the
-  fixer's turn ("Sam Rivera, fix"), "No fixer yet" when nobody has it, and else whose turn it is.
+- The Whose turn column (off by default, under Display) and the last line of a phone card name the assignee when it is their
+  turn ("Sam Rivera, fix"), "No assignee yet" when nobody has it, and else whose turn it is.
 - The filter group Whose turn (Check, Fix, Approve, Being retested) is the `turn` param, sent as it is.
 
 ## Sensitive values in rows
@@ -213,20 +213,31 @@ missing from either catalog. Table columns carry a translated `meta.label`, so t
 
 ## Quick views
 
-The sidebar lists seven built-in views under Findings, each with a live count: Active, Needs triage, My queue,
-SLA breached, Pending approval, Accepted · expiring, Closed. They replace the metric strip and the state tabs;
-the dashboard owns the KPI tiles.
+The list's title is the button that changes the view (`ViewPicker`, the `picker` form of `SavedViewsMenu`). Its
+panel, a bottom sheet on a phone, lists the built-in views with a live count each (Active, Needs triage, My queue,
+SLA breached, Accepted, expiring soon, Closed), then the person's own views, the ones shared with them, and "Save
+current filters as a view". Saved views carry no count. The sidebar does not list the views; a pinned one shows there.
+
+- Each row is one button that opens the view, with its own buttons beside it: Pin, and Delete (the view's owner,
+  after a confirmation) or Duplicate (everyone else). They show on hover and while the row holds the focus, and always
+  on a phone. Up and Down move between views, Left and Right along one view's buttons, Home and End to the ends; Tab
+  reaches every button too. Closing the picker, or a dialog opened from it, gives the focus back to the title.
+- A long name wraps in the picker; the title cuts it, whole in its tooltip.
+- The counts follow the practice the list shows, and choosing a view keeps that practice. In a practice other than the
+  default they load when the picker opens; Triage always counts what it opens, in the default practice.
 
 - The API defines the views (`GET /findings/quick-views`). Each view carries the exact `GET /findings` query
   string, so a view's count equals the total of the list it opens, in the viewer's own data scope. The web keeps
   no second definition (`src/features/findings/lib/quick-views.ts`).
-- A view is a plain link: `/findings?<params>`. Pending approval is the exception: it links to the approvals inbox
-  (`/findings/approvals`), where the requests are approved, rejected, reminded or cancelled; the sidebar, a pinned
-  view and the command palette all use that link (`quickViewLink`), and its row is never marked as the current view. A view with no `state` of its own is opened with `state=all`,
+- A view is a plain link: `/findings?<params>`. Pending approval is the exception: it is a page of
+  its own (`/findings/approvals`), where the requests are approved, rejected, reminded or cancelled, so the picker
+  leaves it out; a pinned view and the command palette use that link (`quickViewLink`). An older link to the list
+  with `pending_approval=true` still works. A view with no `state` of its own is opened with `state=all`,
   because the page's default is the Open lens and the count counted every state.
-- A row is active when the URL is exactly that view (page, sort, search and grouping do not count).
-- The views show, and their counts are requested, only on the list page. Other pages pay nothing.
-- A zero count shows nothing. SLA breached is in the error colour when above zero. Awaiting verification, which
+- The picker marks the view the list is, or was derived from.
+- The counts are requested only on the list page. A pin's count comes with the pins.
+- A zero count shows nothing. SLA breached is in the error colour when above zero, in the picker and as a pin
+  (`quickViewIsDanger`). Awaiting verification, which
   was a metric card, is a button in the list's first row while something waits and the viewer can verify.
 - The first row (the shared `ListTitleRow`) names the view and its total, and the name is always a real view's:
   the open saved view's own name; else the quick view the URL is exactly; else the base view the URL was derived
@@ -236,7 +247,7 @@ the dashboard owns the KPI tiles.
   is changed when it is a saved view with unsaved changes (filters, search, sort, grouping, columns, density), or a
   quick view or All findings with a filter or search text on top. The practice is the list's scope and the search
   mode is presentation: neither marks the view changed.
-  - Save view opens the save dialog of the Views menu. On a saved view the viewer owns it is a menu: Save changes
+  - Save view opens the save dialog of the picker. The picker itself does not repeat Save changes or Reset. On a saved view the viewer owns it is a menu: Save changes
     (updates the view) or Save as new view. The API decides whether a save is allowed.
   - Reset returns to exactly the base view: the saved view as stored, the quick view's link, or every state with
     no filter for All findings. The practice is kept.
@@ -298,15 +309,15 @@ active filter is a chip in the row under it. Code: `src/features/findings/filter
   filters pinned at the row's end (going back to the view is the title row's Reset). The count is said once, beside the view name in the first row,
   never on the chips row. The row shows only when it holds something: the list moves down once when it
   appears, and never again while filters change.
-- Nothing in the list's header moves while it is used: Practice, State, Group and Views keep one width per
-  language (a value or a view's own name is cut, in full in the tooltip and the accessible name; the
-  unsaved-changes dot has its room kept), so the search field beside them takes one width per toolbar width
+- Nothing in the list's header moves while it is used: Practice, State and Group keep one width per
+  language (wide enough for "Set by the view"; a longer value is cut, in full in the tooltip and the accessible
+  name), so the search field beside them takes one width per toolbar width
   (and holds it in Query mode), and Export and Task from filters stay in the title row while grouped. `e2e/specs/62-list-toolbar-stability`
   checks every toolbar and title-row box (0 px) through filters, grouping, views, the mode switch and typing on
   Findings, Assets and Scans at 1440, 1024, 768 and 390 px in both languages.
 - On a phone every list toolbar (the shared `ListToolbar`) is two lines, never more: the search field alone on
   the first; on the second the chips (the locked chip first) own the start, the filter tokens are anchored to
-  the end, and the icon actions (saved views, group, refresh) are pinned after them, all 36 tall on one centre
+  the end, and the icon actions (group, refresh) are pinned after them, all 36 tall on one centre
   line. The chips and the tokens each scroll sideways in their strip, with a fade on an edge that has more past
   it. With no chip the start of the line is empty room, so the first chip moves nothing. Nothing folds into "+N
   more" and nothing wraps.

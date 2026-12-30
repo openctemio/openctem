@@ -21,6 +21,7 @@
     - get_status
     - report_fix
     - withdraw_request
+    - update_findings
   jobs:
     - ApprovalExpirationController
     # Ends AI worker runs past their deadline whatever the ai_triage

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -89,7 +90,7 @@ func NewSecurityValidator(toolRepo tool.Repository, log *logger.Logger) *Securit
 	}
 
 	// Load capabilities from DB on startup (non-blocking)
-	go sv.refreshCapabilities()
+	safego.Go(sv.logger, "security_validator_refresh", sv.refreshCapabilities)
 
 	return sv
 }
@@ -140,7 +141,7 @@ func (v *SecurityValidator) getCapabilities() []string {
 	v.capabilitiesMu.RUnlock()
 
 	// Refresh in background, return current cache
-	go v.refreshCapabilities()
+	safego.Go(v.logger, "security_validator_refresh", v.refreshCapabilities)
 
 	v.capabilitiesMu.RLock()
 	defer v.capabilitiesMu.RUnlock()

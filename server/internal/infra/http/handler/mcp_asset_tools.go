@@ -222,7 +222,7 @@ func (h *MCPHandler) toolSearchAssets(ctx context.Context, tenantID string, raw 
 	}
 	if c := strings.TrimSpace(a.CVE); c != "" {
 		if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-			return nil, toolInputError{"the cve filter reads findings and needs findings:read; search without it"}
+			return nil, toolInputError{"the cve filter reads findings; search without it. " + sayMissing(ctx, false, string(permission.FindingsRead))}
 		}
 		ids, err := h.assetIDsWithOpenCVE(ctx, tenantID, c)
 		if err != nil {
@@ -313,10 +313,11 @@ type mcpSectionError struct {
 }
 
 // noAccessSection stands in for a part of an answer the caller may not read.
-// It says so in words, so the part never reads as empty.
-func noAccessSection(what string, perm permission.Permission) mcpSectionError {
+// It says so in words, so the part never reads as empty, and whose right is
+// missing.
+func noAccessSection(ctx context.Context, what string, perm permission.Permission) mcpSectionError {
 	return mcpSectionError{Error: mcpErrPermissionDenied, Message: "no access: this connection may not read " + what +
-		" (" + string(perm) + "). It does not mean there are none."}
+		". It does not mean there are none. " + sayMissing(ctx, false, string(perm))}
 }
 
 func (h *MCPHandler) toolGetAsset(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -518,7 +519,7 @@ func (h *MCPHandler) resolveAssetRef(ctx context.Context, tenantID, id, name str
 func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID string) any {
 	// The findings list's own permission, as on the asset page.
 	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-		return noAccessSection("findings", permission.FindingsRead)
+		return noAccessSection(ctx, "findings", permission.FindingsRead)
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
@@ -540,10 +541,6 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 	if err != nil {
 		return sectionError(err)
 	}
-	bySeverity := map[string]int64{}
-	for k, v := range stats.OpenBySeverity {
-		bySeverity[string(k)] = v
-	}
 	top := make([]mcpFindingDTO, 0, len(list.Data))
 	for _, f := range list.Data {
 		dto := toFindingDTO(f, "", h.wholeAddresses(ctx, f))
@@ -551,7 +548,7 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 		top = append(top, dto)
 	}
 	return map[string]any{
-		"open": stats.OpenCount, "open_by_severity": bySeverity, "kev_open": stats.KevOpen,
+		"open": stats.OpenCount, "open_by_severity": severityCounts(stats.OpenBySeverity), "kev_open": stats.KevOpen,
 		"top": top, "more": list.Total > int64(len(top)),
 	}
 }

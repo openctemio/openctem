@@ -26,6 +26,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"github.com/openctemio/openctem/server/internal/app/answerfloor"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -142,6 +143,8 @@ type Service struct {
 	log       *logger.Logger
 	accounts  AccountDirectory
 	now       func() time.Time
+	// answers is the shortest time of a refused sign-in.
+	answers *answerfloor.Floor
 	// enrolIssuer labels new authenticator entries ("" = Issuer).
 	enrolIssuer string
 	// invites delivers a new administrator's set-password link (invitation.go).
@@ -242,6 +245,7 @@ func NewService(
 		accounts:  accounts,
 		log:       log.With("service", "admin_console"),
 		now:       time.Now,
+		answers:   answerfloor.New(answerfloor.SignIn),
 	}
 }
 
@@ -268,7 +272,20 @@ func hashToken(token string) string {
 // real reason only in the audit record), so the sign-in is not an oracle for a
 // tenant account's password. On first use it issues a fresh TOTP secret to
 // enroll; the secret becomes active only once a code from it is verified.
+//
+// A right password that is still refused answers no sooner than the floor after
+// it was checked, like a wrong one, which the account side holds back.
 func (s *Service) Start(ctx context.Context, email, password string, client ClientInfo) (*LoginResult, error) {
+	result, checked, err := s.start(ctx, email, password, client)
+	if err != nil {
+		s.answers.Hold(ctx, checked)
+	}
+	return result, err
+}
+
+// start is Start without the wait. checked is when the right password was
+// checked, zero when it was not right.
+func (s *Service) start(ctx context.Context, email, password string, client ClientInfo) (result *LoginResult, checked time.Time, err error) {
 	// Sessions carry an absolute expiry; sweep dead rows here (an indexed delete)
 	// instead of running a dedicated background job for a low-volume table.
 	if _, err := s.console.DeleteExpiredSessions(ctx, s.now()); err != nil {
@@ -276,14 +293,15 @@ func (s *Service) Start(ctx context.Context, email, password string, client Clie
 	}
 
 	if strings.TrimSpace(email) == "" || password == "" {
-		return nil, admin.ErrInvalidCredentials
+		return nil, checked, admin.ErrInvalidCredentials
 	}
 	u, err := s.accounts.VerifyPassword(ctx, email, password, client)
 	if err != nil {
-		return nil, admin.ErrInvalidCredentials
+		return nil, checked, admin.ErrInvalidCredentials
 	}
+	checked = s.answers.Now()
 	if !u.Active {
-		return nil, admin.ErrInvalidCredentials
+		return nil, checked, admin.ErrInvalidCredentials
 	}
 	a, err := s.admins.GetByUserID(ctx, u.UserID)
 	if admin.IsAdminNotFound(err) && s.promotions != nil {
@@ -294,13 +312,13 @@ func (s *Service) Start(ctx context.Context, email, password string, client Clie
 	}
 	if err != nil {
 		if admin.IsAdminNotFound(err) {
-			return nil, admin.ErrInvalidCredentials
+			return nil, checked, admin.ErrInvalidCredentials
 		}
-		return nil, fmt.Errorf("start console session: %w", err)
+		return nil, checked, fmt.Errorf("start console session: %w", err)
 	}
 	if !a.IsActive() || a.IsLocked() {
 		s.record(ctx, a, ActionLoginFailed, client, "inactive or locked")
-		return nil, admin.ErrInvalidCredentials
+		return nil, checked, admin.ErrInvalidCredentials
 	}
 	if err := s.checkPasswordPathAllowed(ctx, a); err != nil {
 		if errors.Is(err, admin.ErrIdPSignInRequired) {
@@ -312,12 +330,13 @@ func (s *Service) Start(ctx context.Context, email, password string, client Clie
 			// refusal would tell a guesser the password was right. The sign-in
 			// page learns that the identity provider is required from the
 			// public policy endpoint, not from this response.
-			return nil, admin.ErrInvalidCredentials
+			return nil, checked, admin.ErrInvalidCredentials
 		}
-		return nil, err
+		return nil, checked, err
 	}
 	s.accounts.RecordPasswordSuccess(ctx, u.UserID)
-	return s.beginSecondFactor(ctx, a, admin.AuthMethodPassword, client)
+	result, err = s.beginSecondFactor(ctx, a, admin.AuthMethodPassword, client)
+	return result, checked, err
 }
 
 // checkPasswordPathAllowed refuses the local password path for a

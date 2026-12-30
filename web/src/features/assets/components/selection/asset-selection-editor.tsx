@@ -49,16 +49,19 @@ export function AssetSelectionEditor({ value, onChange }: AssetSelectionEditorPr
   const [draft, setDraft] = useState<SelectionDraft | null>(() => selectionToDraft(value))
   const labels = useSelectionLabels()
 
+  if (hasHiddenCondition(value)) {
+    // The server lets this reader neither change nor replace the rule.
+    return (
+      <p className="text-sm" data-testid="selection-other-shape">
+        {t('assets.selection.hiddenHelp')}
+      </p>
+    )
+  }
+
   if (!draft) {
     return (
       <div className="space-y-3" data-testid="selection-other-shape">
-        <p className="text-sm">
-          {t(
-            hasHiddenCondition(value)
-              ? 'assets.selection.hiddenHelp'
-              : 'assets.selection.otherShapeHelp'
-          )}
-        </p>
+        <p className="text-sm">{t('assets.selection.otherShapeHelp')}</p>
         <SelectionMatches selection={value} />
         <Button
           type="button"

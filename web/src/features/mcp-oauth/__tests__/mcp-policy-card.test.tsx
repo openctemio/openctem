@@ -125,6 +125,162 @@ describe('MCP policy card', () => {
     expect((patch.mock.calls[0][1] as { scopes: string[] }).scopes).toEqual([])
   })
 
+  describe('with a wide right', () => {
+    const wide: McpPolicy = {
+      ...policy,
+      available_scopes: [
+        { scope: 'mcp:findings.read', title: '', write: false },
+        { scope: 'mcp:assets.read', title: '', write: false },
+        { scope: 'mcp:read', title: '', write: false },
+        { scope: 'mcp:findings.comment', title: '', write: true },
+        { scope: 'mcp:findings.propose', title: '', write: true },
+        { scope: 'mcp:pentest.draft', title: '', write: true },
+        { scope: 'mcp:work', title: '', write: true },
+        { scope: 'mcp:findings.work', title: '', write: true },
+        { scope: 'mcp:write', title: '', write: true },
+        { scope: 'mcp:work.take', title: 'Take work you give it and report back', write: true },
+      ],
+    }
+    const show = (scopes: string[], locale = 'en') =>
+      render(
+        <I18nProvider locale={locale}>
+          <McpPolicyCard policy={{ ...wide, scopes }} canEdit />
+        </I18nProvider>
+      )
+    const box = (name: RegExp) => screen.getByRole('checkbox', { name })
+    const saved = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+      await waitFor(() => expect(patch).toHaveBeenCalled())
+      return (patch.mock.calls[0][1] as { scopes: string[] }).scopes
+    }
+    const locked = (el: HTMLElement, reason: RegExp) => {
+      expect(el).toBeChecked()
+      expect(el).toBeDisabled()
+      expect(el).toHaveAccessibleDescription(reason)
+    }
+
+    it('shows the narrow reading boxes ticked and locked, and gives their own state back', async () => {
+      show(['mcp:assets.read', 'mcp:read'])
+      const reason = /“Read what you may read yourself” already includes the locked choices/
+      locked(box(/^Read findings/), reason)
+      locked(box(/^Read assets/), reason)
+      expect(screen.getAllByText(reason)).toHaveLength(1)
+      expect(box(/^Read what you may/)).toBeEnabled()
+
+      fireEvent.click(box(/^Read what you may/))
+      expect(screen.queryByText(reason)).toBeNull()
+      expect(box(/^Read findings/)).toBeEnabled()
+      expect(box(/^Read findings/)).not.toBeChecked()
+      expect(box(/^Read assets/)).toBeChecked()
+      expect(await saved()).toEqual(['mcp:assets.read'])
+    })
+
+    it('does the same for changes, and leaves taking work alone', async () => {
+      show(['mcp:findings.read', 'mcp:findings.propose', 'mcp:write'])
+      const reason = /“Make changes you may make yourself” already includes the locked choices/
+      for (const name of [
+        /^Add comments/,
+        /^Propose/,
+        /^Save pentest/,
+        /^Comment, report/,
+        /^Work on findings/,
+      ])
+        locked(box(name), reason)
+      expect(box(/^Take work/)).toBeEnabled()
+      expect(box(/^Take work/)).not.toBeChecked()
+      // A wide right to change says nothing about reading.
+      expect(box(/^Read assets/)).toBeEnabled()
+
+      fireEvent.click(box(/^Make changes/))
+      expect(box(/^Add comments/)).not.toBeChecked()
+      expect(box(/^Propose/)).toBeChecked()
+      expect(box(/^Save pentest/)).not.toBeChecked()
+      expect(await saved()).toEqual(['mcp:findings.propose', 'mcp:findings.read'])
+    })
+
+    it('everyday work includes comments and requests, not pentest drafts', () => {
+      show(['mcp:findings.read', 'mcp:work'])
+      const reason = /“Comment, report fixes, send requests” already includes the locked choices/
+      locked(box(/^Add comments/), reason)
+      locked(box(/^Propose/), reason)
+      for (const name of [/^Save pentest/, /^Work on findings/]) {
+        expect(box(name)).toBeEnabled()
+        expect(box(name)).not.toBeChecked()
+      }
+    })
+
+    it.each([
+      ['a list from before the wide rights', ['mcp:findings.comment', 'mcp:findings.read']],
+      ['a list with both wide rights', ['mcp:assets.read', 'mcp:read', 'mcp:write']],
+      ['no list, which means every right', []],
+    ])('saving something else leaves the rights as they were: %s', async (_, scopes) => {
+      show(scopes)
+      fireEvent.click(screen.getByRole('switch', { name: 'API keys on the MCP server' }))
+      expect(screen.getByText('1 unsaved change')).toBeInTheDocument()
+      expect(await saved()).toEqual(scopes)
+      expect(screen.queryByText('Give AI assistants more access?')).toBeNull()
+    })
+
+    it('gives the reason in Vietnamese', () => {
+      show(['mcp:read'], 'vi')
+      expect(
+        screen.getByText(/“Đọc những gì chính bạn được đọc” đã gồm các mục bị khóa/)
+      ).toBeInTheDocument()
+    })
+
+    it('names every right in Vietnamese, taking work included', () => {
+      show([], 'vi')
+      expect(screen.getByText('Nhận việc bạn giao và báo lại kết quả')).toBeInTheDocument()
+      expect(screen.queryByText(/Take work/)).toBeNull()
+    })
+  })
+
+  describe('how long connections last', () => {
+    // 0 is "not set" and means 90 days.
+    const change = (stored: number, typed: string) => {
+      render(
+        <I18nProvider locale="en">
+          <McpPolicyCard
+            policy={{ ...policy, refresh_days: stored, effective_refresh_days: stored || 90 }}
+            canEdit
+          />
+        </I18nProvider>
+      )
+      const days = screen.getByLabelText('Connections last (days)')
+      expect(days).toHaveValue(stored || 90)
+      fireEvent.change(days, { target: { value: typed } })
+      return days
+    }
+    const save = () => fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+
+    it('shortens the unset 90 days to 30 without asking', async () => {
+      change(0, '30')
+      save()
+      await waitFor(() => expect(patch).toHaveBeenCalled())
+      expect(screen.queryByText('Give AI assistants more access?')).toBeNull()
+      expect((patch.mock.calls[0][1] as { refresh_days: number }).refresh_days).toBe(30)
+    })
+
+    it.each([
+      ['a longer time', '60', 'Connections last 60 days instead of 30.'],
+      ['an emptied field, which means 90', '', 'Connections last 90 days instead of 30.'],
+    ])('asks for %s and names the old value', async (_, typed, line) => {
+      const days = change(30, typed)
+      expect(days).toHaveValue(Number(typed) || 90)
+      save()
+      expect(await screen.findByText(line)).toBeInTheDocument()
+      expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('sees no change when 90 is typed where nothing was set', () => {
+      change(0, '30')
+      fireEvent.change(screen.getByLabelText('Connections last (days)'), {
+        target: { value: '90' },
+      })
+      expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
+    })
+  })
+
   it('needs at least one read scope', () => {
     renderCard()
     for (const name of [/Read findings, vulnerabilities/, /Read pentest campaigns/]) {

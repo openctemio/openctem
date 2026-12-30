@@ -31,7 +31,7 @@ import type { DomainJITRole, VerifiedDomain } from '../types/verified-domain.typ
 
 const ROLE_LABEL: Record<DomainJITRole, string> = {
   viewer: 'Viewer',
-  fixer: 'Fixer',
+  fixer: 'Remediator',
   member: 'Member',
 }
 
@@ -167,7 +167,9 @@ export function DomainJITDialog({
                   <SelectItem value="viewer">
                     {t('admin.domainJitDialog.viewer', 'Viewer')}
                   </SelectItem>
-                  <SelectItem value="fixer">{t('admin.domainJitDialog.fixer', 'Fixer')}</SelectItem>
+                  <SelectItem value="fixer">
+                    {t('admin.domainJitDialog.fixer', 'Remediator')}
+                  </SelectItem>
                   <SelectItem value="member">
                     {t('admin.domainJitDialog.member', 'Member')}
                   </SelectItem>

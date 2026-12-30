@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  FINDING_QUEUE_VIEW,
+  FALLBACK_VIEW_PARAMS,
+  DUE_SOON_VIEW,
   FINDING_QUEUE_SORT,
   acceptanceDays,
   approvalQueueEndpoint,
@@ -48,5 +51,13 @@ describe('My Work queues', () => {
     expect(acceptanceDays('2026-01-01T00:00:00Z', '2026-04-01T00:00:00Z')).toBe(90)
     expect(acceptanceDays('2026-01-01T00:00:00Z', undefined)).toBeNull()
     expect(acceptanceDays('2026-02-01T00:00:00Z', '2026-01-01T00:00:00Z')).toBeNull()
+  })
+})
+
+describe('the fallback params', () => {
+  it('cover every finding queue of the page', () => {
+    for (const key of [...Object.values(FINDING_QUEUE_VIEW), DUE_SOON_VIEW]) {
+      expect(FALLBACK_VIEW_PARAMS[key], key).toBeTruthy()
+    }
   })
 })

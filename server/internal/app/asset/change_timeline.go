@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -116,7 +117,7 @@ func (s *AssetService) AssetPolicyChanged(tenantID shared.ID) {
 		s.reresolveAgain.Store(tenantID, true)
 		return
 	}
-	go func() {
+	safego.Go(safego.With(s.logger, "tenant_id", tenantID.String()), "asset_reresolve", func() {
 		defer s.reresolving.Delete(tenantID)
 		for {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -131,5 +132,5 @@ func (s *AssetService) AssetPolicyChanged(tenantID shared.ID) {
 				return
 			}
 		}
-	}()
+	})
 }

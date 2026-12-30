@@ -309,6 +309,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
 	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	adminApprovals.SetOwnerSince(adminApprovalRepo.PlatformOwnerSinceBefore)
+	if svc.UserProvisioning != nil {
+		svc.UserProvisioning.SetOwnerRecoveryApprovals(adminApprovalRepo.HoldOwnerRecovery)
+	}
 	if svc.PrivateDestinations != nil {
 		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
 	}
@@ -696,6 +700,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.Tenant != nil {
 		mcpPolicies = mcpPolicyReader{tenants: svc.Tenant}
 		mcpSettings = handler.NewMCPSettingsHandler(svc.Tenant, cfg.MCP.TrustedClientHosts, log)
+		describeInstallation(mcpSettings, cfg, platformCA)
 		if mcpHandler != nil {
 			// Pentest campaigns above the organization's TLP limit for AI
 			// applications never reach an AI client.
@@ -736,6 +741,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
+		if mcpSettings != nil {
+			mcpSettings.SetReconnect(mcpOAuth)
+		}
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
 		if work := newAIAgentWorkService(mcpOAuth, deps, log); work != nil {
 			svc.AIAgentWork = work // the sweep runs with the workers
@@ -755,6 +763,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
 			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+		}
+		if svc.MoveFollowers != nil {
+			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 		}
 		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
@@ -1020,7 +1031,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		BusinessUnit: handler.NewBusinessUnitHandler(svc.BusinessUnit, log),
 
 		// Business Services (Phase 3)
-		BusinessService: handler.NewBusinessServiceHandler(deps.DB.DB, log).WithDataScope(svc.DataScope),
+		BusinessService: handler.NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(deps.DB), log).WithDataScope(svc.DataScope),
 
 		// API Keys & Webhooks
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
@@ -1064,7 +1075,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Admin Auth (API Key authentication for Admin UI)
 		AdminAuth: handler.NewAdminAuthHandler(log).WithApprovals(adminApprovalRepo.Waiting),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
-			WithRosterNotifier(adminConsoleSvc).
+			WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithAppBaseURL(cfg.SMTP.BaseURL),
 		AdminOverview: handler.NewAdminOverviewHandler(
@@ -1129,8 +1140,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// CTEM RFC-005: Compensating Controls, Attacker Profiles, CTEM Cycles
 		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc),
-		AttackerProfile:       handler.NewAttackerProfileHandler(deps.DB.DB, log),
-		CTEMCycle:             handler.NewCTEMCycleHandler(deps.DB.DB, postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
+		AttackerProfile:       handler.NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(deps.DB), log),
+		CTEMCycle:             handler.NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(deps.DB), postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
 		VerificationChecklist: newVerificationChecklistHandler(deps.DB.DB, log, svc),
 		PriorityRule:          newPriorityRuleHandlerWithWiring(deps.DB.DB, log, svc),
 		ThreatModel:           newThreatModelHandler(svc, log),
@@ -1327,7 +1338,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Limits.SetAccountPortalURL(cfg.AccountPortalURL)
 	}
 	if svc.AIBudget != nil {
-		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, log)
+		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, svc.PlatformChanges, log)
 	}
 	// Security overview: posture checks for owners and administrators. A nil
 	// source omits the checks that need it.
@@ -2719,11 +2730,18 @@ func (l ciImageLinker) CreateBatch(ctx context.Context, s []*relationshipdom.Sug
 // findingAccessGuard is the by-id route guard's asserter: assets through the
 // data scope, findings through the finding service, which authorizes a
 // pentest finding by campaign membership (it usually has no inventory
-// asset) and any other finding by the data scope.
+// asset) and any other finding by the data scope. The campaign question the
+// guard asks first is the enforcer's own (embedded).
 type findingAccessGuard struct {
 	middleware.DataScopeAsserter
 	findings *finding.VulnerabilityService
 }
+
+var (
+	_ middleware.DataScopeAsserter    = findingAccessGuard{}
+	_ middleware.TaskWorkAsserter     = findingAccessGuard{}
+	_ middleware.RequestMemoInstaller = findingAccessGuard{}
+)
 
 func (g findingAccessGuard) AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error {
 	return g.findings.AssertFindingAccess(ctx, tenantID, findingID)

@@ -64,15 +64,15 @@ func registerMCPOAuthRoutes(router Router, h *handler.MCPOAuthHandler, rateLimit
 func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, authMiddleware, userSyncMiddleware Middleware) {
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
 	router.Group("/api/v1/mcp-access/settings", func(r Router) {
-		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.GET("/", h.Get, middleware.Require(permission.AISettingsRead))
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 		// Lets data leave: a fresh second factor whatever the policy says.
 		r.POST("/finding-details", h.AllowFindingDetails, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
-		r.DELETE("/finding-details", h.StopFindingDetails, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+		r.DELETE("/finding-details", h.StopFindingDetails, middleware.Require(permission.AISettingsLimit))
 	}, tenantMiddlewares...)
 	// When AI has to ask (docs/specs/ai-acts.md).
 	router.Group("/api/v1/mcp-access/acts", func(r Router) {
-		r.GET("/", h.GetActs, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.GET("/", h.GetActs, middleware.Require(permission.AISettingsRead))
 		r.PUT("/", h.UpdateActs, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 	// Which steps work, for every member: on or off only.
@@ -82,8 +82,8 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 }
 
 // registerMCPConnectionRoutes mounts the connected applications of RFC-062
-// §12: everyone sees and ends their own connections; owners and
-// administrators see and end every connection of the organization. API keys
+// §12: everyone sees and ends their own connections;
+// ai_connections:manage sees, ends and narrows every one of the organization. API keys
 // are refused (APIKeyRouteDenied: /api/v1/mcp-access).
 func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler, authMiddleware, userSyncMiddleware Middleware) {
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
@@ -102,10 +102,11 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.MyReach)
 	}, tenantMiddlewares...)
 	router.Group("/api/v1/mcp-access/connections", func(r Router) {
-		r.GET("/", h.ListAll, middleware.RequireAdmin())
-		r.DELETE("/{id}", h.RevokeAny, middleware.RequireAdmin())
-		r.POST("/{id}/scoped", h.ScopeAny, middleware.RequireAdmin())
-		r.POST("/{id}/without-details", h.StopAnyDetails, middleware.RequireAdmin())
+		manage := middleware.Require(permission.AIConnectionsManage)
+		r.GET("/", h.ListAll, manage)
+		r.DELETE("/{id}", h.RevokeAny, manage)
+		r.POST("/{id}/scoped", h.ScopeAny, manage)
+		r.POST("/{id}/without-details", h.StopAnyDetails, manage)
 	}, tenantMiddlewares...)
 	// Write-action confirmations (RFC-062 §10): the person the connection
 	// belongs to, in their browser session.
@@ -152,7 +153,7 @@ func registerMCPSkillRoutes(router Router, h *handler.MCPSkillsHandler, authMidd
 func registerMCPClientRoutes(router Router, h *handler.MCPClientsHandler, authMiddleware, userSyncMiddleware Middleware) {
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
 	router.Group("/api/v1/mcp-access/clients", func(r Router) {
-		r.GET("/", h.List, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.GET("/", h.List, middleware.Require(permission.AISettingsRead))
 		r.POST("/", h.Create, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)

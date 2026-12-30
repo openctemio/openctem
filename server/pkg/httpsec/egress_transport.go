@@ -40,6 +40,12 @@ func newRoutedTransport(base *http.Transport, d guardedDialer, opts clientOption
 
 // RoundTrip implements http.RoundTripper.
 func (rt *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if rt.dialer.publicOnly && req.URL.Scheme != schemeHTTPS {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
+	}
 	routes := CurrentRoutes()
 	if rt.opts.fixed {
 		routes = rt.opts.routes
@@ -103,6 +109,7 @@ func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOpt
 	proxyDial := d
 	proxyDial.privateOK = true
 	proxyDial.perRequest = false
+	proxyDial.publicOnly = false
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		dec, err := decideRoute(ctx, addr, d, opts, routes)
 		if err != nil {
@@ -166,7 +173,7 @@ func decideRoute(ctx context.Context, addr string, d guardedDialer, opts clientO
 		return routeDecision{}, fmt.Errorf("ssrf guard: %w", ErrBlockedDestination)
 	}
 	blocked := func(ip net.IP) bool { return isIPBlocked(ip, d.privateOK) }
-	if d.perRequest && !instancePrivateAllowed(ctx) {
+	if d.publicOnly || (d.perRequest && !instancePrivateAllowed(ctx)) {
 		blocked = isIPBlockedStrict
 	}
 	if ip := net.ParseIP(host); ip != nil {
@@ -182,7 +189,11 @@ func decideRoute(ctx context.Context, addr string, d guardedDialer, opts clientO
 	defer cancel()
 	ips, err := resolveSafeIPsWith(lctx, d.resolver, host, blocked)
 	if errors.Is(err, ErrUnresolvable) {
-		if opts.platform || routes.mayLookup(opts.class, host) {
+		lookup := routes
+		if d.publicOnly {
+			lookup = nil // the built-in services only, not the operator's list
+		}
+		if (opts.platform && !d.publicOnly) || lookup.mayLookup(opts.class, host) {
 			return routeDecision{target: addr}, nil
 		}
 		return routeDecision{}, &ProxyLookupError{Host: host}

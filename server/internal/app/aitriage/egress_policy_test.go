@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
@@ -24,6 +25,12 @@ import (
 )
 
 // --- fakes --------------------------------------------------------------
+
+// noCampaigns answers for an administrator, who sees every finding: nothing else is asked.
+type noCampaigns struct {
+	datascope.Repository
+	datascope.PentestAccessReader
+}
 
 // fakeLLM counts calls: the assertion that content was never sent.
 type fakeLLM struct {
@@ -351,6 +358,7 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	}
 	h.svc = NewAITriageService(h.triage, fakeFindings{mu: &h.findingsMu, byID: h.findings}, fakeTenants{t: tn}, nil,
 		nil, config.AITriageConfig{AnthropicAPIKey: "test-only", MaxTokens: 100}, logger.NewNop())
+	h.svc.SetDataScope(datascope.New(noCampaigns{}, func(context.Context) datascope.Caller { return datascope.Caller{IsAdmin: true} }, logger.NewNop()))
 	h.svc.SetAISettingsRepository(ai)
 	h.ai = ai
 	h.triage.settings = tn.Settings

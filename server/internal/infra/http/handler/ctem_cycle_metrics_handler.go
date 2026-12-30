@@ -2,12 +2,8 @@ package handler
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"net/http"
 	"time"
-
-	"github.com/go-chi/chi/v5"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -31,41 +27,25 @@ var metricKeyOrder = []string{
 // they are computed and persisted lazily so historical cycles are never
 // empty.
 func (h *CTEMCycleHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
-
 	if h.metrics == nil {
 		apierror.InternalServerError("metrics not available").WriteJSON(w)
 		return
 	}
-	tid, cid, ok := h.parseTenantCycle(w, tenantID, id)
+	tid, cid, ok := h.tenantAndCycle(w, r, cycleNotFound)
 	if !ok {
 		return
 	}
 	if !h.allowOrgMetrics(w, r, tid) {
 		return
 	}
+	tenantID, id := tid.String(), cid.String()
 
 	// Confirm the cycle belongs to the tenant and learn its status, and
 	// whether it has success criteria that were never evaluated (a cycle
 	// closed before charter evaluation existed).
-	var status string
-	var needsEvaluation bool
-	err := h.db.QueryRowContext(r.Context(),
-		`SELECT status,
-		        COALESCE(charter_evaluation IS NULL
-		                 AND jsonb_typeof(charter->'success_criteria') = 'array'
-		                 AND jsonb_array_length(charter->'success_criteria') > 0, FALSE)
-		   FROM ctem_cycles WHERE id = $1 AND tenant_id = $2`,
-		id, tenantID,
-	).Scan(&status, &needsEvaluation)
-	if errors.Is(err, sql.ErrNoRows) {
-		apierror.NotFound("cycle not found").WriteJSON(w)
-		return
-	}
+	status, needsEvaluation, err := h.repo.MetricsState(r.Context(), tid, cid)
 	if err != nil {
-		h.logger.Error("ctem cycle metrics: load status", "error", err)
-		apierror.InternalServerError("internal error").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, cycleResource)
 		return
 	}
 
@@ -231,18 +211,6 @@ func (h *CTEMCycleHandler) persistMetrics(ctx context.Context, tenantID, cycleID
 		return nil
 	}
 	return ev
-}
-
-// parseTenantCycle parses both ids, writing a 500 and returning ok=false
-// on failure (a malformed tenant/cycle id at this layer is unexpected).
-func (h *CTEMCycleHandler) parseTenantCycle(
-	w http.ResponseWriter, tenantID, cycleID string,
-) (shared.ID, shared.ID, bool) {
-	tid, cid, ok := h.parseIDs(tenantID, cycleID)
-	if !ok {
-		apierror.InternalServerError("internal error").WriteJSON(w)
-	}
-	return tid, cid, ok
 }
 
 func (h *CTEMCycleHandler) parseIDs(tenantID, cycleID string) (shared.ID, shared.ID, bool) {

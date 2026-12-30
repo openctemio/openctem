@@ -9,6 +9,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/serviceaccount"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -218,6 +219,79 @@ func (r *ServiceAccountRepository) IsServiceAccount(ctx context.Context, userID 
 		return false, fmt.Errorf("check service account: %w", err)
 	}
 	return ok, nil
+}
+
+// plainServiceAccountSQL finds a service account ($2) of the tenant ($1) that is
+// not an AI agent (whose access is not managed with service accounts).
+const plainServiceAccountSQL = `
+	SELECT u.id FROM users u
+	WHERE u.id = $2 AND u.kind = 'service' AND u.service_tenant_id = $1
+	  AND NOT EXISTS (SELECT 1 FROM ai_agents a WHERE a.user_id = u.id)`
+
+// TakesBuiltInRoles reports whether the user is a service account of the
+// tenant that is not an AI agent.
+func (r *ServiceAccountRepository) TakesBuiltInRoles(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	var ok bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (`+plainServiceAccountSQL+`)`, tenantID.String(), userID.String()).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check service account: %w", err)
+	}
+	return ok, nil
+}
+
+// withPlainServiceAccount runs fn in a transaction that holds the account's
+// row, when it is one plainServiceAccountSQL finds and roleID is a system role
+// such an account may hold. It answers false without running fn otherwise.
+func (r *ServiceAccountRepository) withPlainServiceAccount(ctx context.Context, tenantID, userID, roleID shared.ID, fn func(tx *sql.Tx) error) (bool, error) {
+	rid, err := role.ParseID(roleID.String())
+	if err != nil || !role.IsServiceAccountRoleID(rid) {
+		return false, nil //nolint:nilerr // not a role of the list: refused, not failed
+	}
+	found := false
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		var id string
+		err := tx.QueryRowContext(ctx, plainServiceAccountSQL+` FOR SHARE OF u`, tenantID.String(), userID.String()).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("lock service account: %w", err)
+		}
+		found = true
+		return fn(tx)
+	})
+	return found && err == nil, err
+}
+
+// GiveBuiltInRole gives a service account of the tenant one of the system
+// roles it may hold (role.IsServiceAccountRoleID). What kind of account it is
+// is read here, in the transaction that stores the role.
+func (r *ServiceAccountRepository) GiveBuiltInRole(ctx context.Context, tenantID, userID, roleID shared.ID, by *shared.ID) (bool, error) {
+	return r.withPlainServiceAccount(ctx, tenantID, userID, roleID, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO user_roles (user_id, tenant_id, role_id, assigned_by, assigned_at)
+			VALUES ($1, $2, $3, $4, NOW())
+			ON CONFLICT (user_id, tenant_id, role_id) DO NOTHING`,
+			userID.String(), tenantID.String(), roleID.String(), nullIDPtr(by)); err != nil {
+			return fmt.Errorf("give service account role: %w", err)
+		}
+		return nil
+	})
+}
+
+// TakeBuiltInRole takes such a role away. account is false when GiveBuiltInRole
+// would have refused; removed when the account held the role.
+func (r *ServiceAccountRepository) TakeBuiltInRole(ctx context.Context, tenantID, userID, roleID shared.ID) (account, removed bool, err error) {
+	account, err = r.withPlainServiceAccount(ctx, tenantID, userID, roleID, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2 AND role_id = $3`,
+			userID.String(), tenantID.String(), roleID.String())
+		if err != nil {
+			return fmt.Errorf("take service account role: %w", err)
+		}
+		n, err := res.RowsAffected()
+		removed = n > 0
+		return err
+	})
+	return account, removed, err
 }
 
 // RoleHasServiceAccountHolder reports whether a service account of the tenant

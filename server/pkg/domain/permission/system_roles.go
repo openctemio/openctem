@@ -38,22 +38,22 @@ var systemRoles = []SystemRole{
 	},
 	{
 		ID: "00000000-0000-0000-0000-000000000003", Slug: "member", Name: "Member",
-		Description: "Works with assets, findings, scans and remediation inside their data scope; no deletes, no administration.",
+		Description: "Works with assets, findings, scans and remediation inside their data scope; no deletes, no administration, no change of the business unit of an asset group.",
 		Permissions: RolePermissions[tenant.RoleMember],
 	},
 	{
-		ID: "00000000-0000-0000-0000-000000000004", Slug: "viewer", Name: "Viewer",
+		ID: "00000000-0000-0000-0000-000000000004", Slug: viewerSlug, Name: "Viewer",
 		Description: "Read-only access inside their data scope. New members start here unless another role is chosen.",
 		Permissions: RolePermissions[tenant.RoleViewer],
 	},
 	{
-		ID: "00000000-0000-0000-0000-000000000011", Slug: "fixer", Name: "Fixer",
+		ID: "00000000-0000-0000-0000-000000000011", Slug: "fixer", Name: "Remediator",
 		Description: "Fixes the findings of their team and those assigned to them: starts a fix, marks it applied, comments and asks security for a decision. Never closes, verifies or re-scores.",
 		Permissions: RolePermissions[tenant.RoleFixer],
 	},
 	{
-		ID: "00000000-0000-0000-0000-000000000012", Slug: "fix_lead", Name: "Fix lead",
-		Description: "A fixer who also assigns findings and plans remediation tasks inside their data scope.",
+		ID: "00000000-0000-0000-0000-000000000012", Slug: "fix_lead", Name: "Remediation lead",
+		Description: "A remediator who also assigns findings and plans remediation tasks inside their data scope.",
 		Permissions: RolePermissions[tenant.RoleFixLead],
 	},
 }

@@ -12,13 +12,14 @@ default).
 | Setting | Default | Bounds |
 | --- | --- | --- |
 | `enabled` | off | members can ask the assistant only when it is on and the organization's AI is on |
-| `ceiling` | `internal` | `public`, `internal`, `restricted`; `restricted` only while the organization uses its own AI provider (400 `AI_RESTRICTED_NEEDS_OWN_PROVIDER`) |
+| `ceiling` | `internal` | `public`, `internal`, `restricted`; `restricted` only for the organization's own AI provider or a platform model marked as internal (400 `AI_RESTRICTED_NEEDS_OWN_PROVIDER`), and only until that connection changes ([rule](ai-use-cases.md#where-restricted-may-go)) |
 | `keep_prompts` | off | keeps the masked text sent to the AI provider with each answer |
 | `retention_days` | 30 | 1 to 365, counted from a conversation's last message |
 | `hourly_limit`, `daily_limit` | 30, 200 | questions one person may ask; 0 = unlimited, at most 100000 |
 
-Reading needs `settings:read`; a change needs an owner or administrator with
-`settings:write`. A change that sends more, keeps more or allows more (turning
+Reading needs `settings:read`, `ai_settings:read` or `ai_settings:limit`; a change needs
+`ai_settings:limit`, and whoever is no owner or administrator only tightens (403
+`AI_LOOSENING_ADMIN`). A setting changed since it was read is 409. A change that sends more, keeps more or allows more (turning
 it on, a higher ceiling, keeping prompts, a longer retention, a higher or
 unlimited limit) needs a recent second factor (403 `STEP_UP_REQUIRED`), is
 audited `assistant.settings_updated` at critical severity, and every owner and

@@ -82,6 +82,7 @@ func TestFederatedHandlersUseTheTable(t *testing.T) {
 		"awaiting":            {auth.ErrSSOAwaitingApproval, "SSO_AWAITING_APPROVAL"},
 		"not a member":        {auth.ErrSSONotAMember, "SSO_NOT_A_MEMBER"},
 		"federated member":    {auth.ErrSSOFederatedNotMember, "SSO_NOT_A_MEMBER"},
+		"refused by the org":  {auth.ErrSSOSignInRefused, "ACCOUNT_LINK_REQUIRED"},
 		"link":                {auth.ErrAccountLinkRequiresVerification, "ACCOUNT_LINK_REQUIRED"},
 		"takeover":            {auth.ErrSSOFederatedTakeover, "ACCOUNT_LINK_REQUIRED"},
 		"console":             {auth.ErrUseAdminConsole, "USE_ADMIN_CONSOLE"},
@@ -143,6 +144,7 @@ func TestSAMLRedirectCarriesACode(t *testing.T) {
 		auth.ErrSSOFederatedNotMember:   "not_member",
 		auth.ErrSSODomainNotAllowed:     "domain_not_allowed",
 		auth.ErrSSOFederatedTakeover:    "saml_ask_admin",
+		auth.ErrSSOSignInRefused:        "saml_ask_admin",
 		auth.ErrUseAdminConsole:         "use_console",
 		errors.New("assertion expired"): "saml_failed",
 	} {

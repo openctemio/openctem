@@ -11,8 +11,9 @@
 
 'use client'
 
-import useSWR, { type SWRConfiguration } from 'swr'
+import type { SWRConfiguration } from 'swr'
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { useTenant } from '@/context/tenant-provider'
 import type { IntakeNoise } from '@/components/dashboard-kit/types'
 import type { DashboardKind } from './dashboards.types'
@@ -155,6 +156,8 @@ export interface KpiTileValue {
   n?: number
   series?: WidgetPoint[]
   drill?: string
+  /** The counts the figure is made of (P0 and P1, breached, uncovered). */
+  parts?: Array<{ key: string; value: number; drill?: string }>
 }
 
 export interface WidgetValue {
@@ -181,6 +184,11 @@ export interface WidgetValue {
     days: number
   }
   previous_reason?: string
+  /**
+   * When the figures were computed, set when the widget could not be computed
+   * since and they are older than the schedule; absent: the dashboard's time.
+   */
+  figures_at?: string
   /** The change of the open count is complete from this time on; absent when it is for the whole period. */
   change_known_since?: string
   scalar?: {
@@ -345,10 +353,11 @@ export function useDashboardData(
   config?: SWRConfiguration
 ) {
   const { currentTenant } = useTenant()
-  return useSWR<DashboardData>(
+  return useFollow<DashboardData>(
     currentTenant && id ? dashboardDataKey(kind, id) : null,
     (url: string) => get<DashboardData>(url),
-    { revalidateOnFocus: false, refreshInterval: dashboardRefreshInterval, ...config }
+    dashboardRefreshInterval,
+    { revalidateOnFocus: false, ...config }
   )
 }
 
@@ -362,11 +371,7 @@ export const MIN_POLL_MS = 30_000
  * next scheduled refresh plus 5s (at least 30s); 15s while the first build
  * runs; never for a manual dashboard (no next refresh).
  */
-export function dashboardRefreshInterval(
-  data: DashboardData | undefined,
-  now = Date.now()
-): number {
-  if (!data) return 0
+export function dashboardRefreshInterval(data: DashboardData, now = Date.now()): number {
   if (!data.facts_built_at) return BUILDING_POLL_MS
   if (!data.next_refresh_at) return 0
   const due = Date.parse(data.next_refresh_at)
