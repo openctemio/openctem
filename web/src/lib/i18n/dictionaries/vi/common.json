@@ -43,6 +43,7 @@
   "common.awaitingApproval.note": "Ghi chú:",
   "common.awaitingApproval.reason": "Lý do:",
   "common.back": "Quay lại",
+  "common.backTo": "Quay lại {name}",
   "common.bootstrap.busyBody": "Máy chủ yêu cầu giảm tần suất. Hệ thống sẽ thử lại sau vài giây, hoặc bạn có thể thử lại ngay.",
   "common.bootstrap.busyTitle": "Máy chủ đang bận",
   "common.bootstrap.retry": "Thử lại",

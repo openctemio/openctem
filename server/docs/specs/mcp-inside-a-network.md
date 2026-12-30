@@ -1,6 +1,6 @@
 # Connecting an AI application to an installation inside a network
 
-- Status: Agreed; the first pull request (R1 to R8, R17, R20 to R22) is built
+- Status: Agreed; the first two pull requests (R1 to R15, R17, R20 to R22) are built
 - Design: [mcp-authorization.md](../architecture/mcp-authorization.md), [RFC-062](../rfcs/RFC-062-mcp-authorization.md) §5
 
 Read against v0.38.0.
@@ -62,22 +62,27 @@ anybody tries.
 **The Connect tab**
 
 - **R9.** The address shown and in every command is the installation's public address, not that of the address bar. When
-  they differ, one line says so: "You opened this page as {a}. Applications must use {b}."
+  they differ, one line under the address says so: "You opened this page as {a}. Applications must use the address
+  above." No command shows before the address is known.
 - **R10.** Each application says where it calls from: "Runs on your computer" or "Calls from the internet". For the second
-  kind, an installation whose address is plainly internal, or has a port other than 443, says: "This application cannot reach
-  {address}. It works only with an address the internet can reach, on port 443. Choose Claude Code or another application
-  that runs on your computer." The steps stay, folded. The custom connectors of claude.ai, Claude Desktop, Cowork and
+  kind, one line under the group says "Cannot reach this internal address." when the address is plainly internal, or "Works
+  only on port 443." when only its port differs. Chosen, it says: "This application cannot reach {address}", why, and to
+  choose an application that runs on your computer. The steps stay, folded. An address that may be reachable, but with an own
+  certificate authority, gets only the line "Needs a certificate that browsers trust everywhere." The custom connectors of claude.ai, Claude Desktop, Cowork and
   the Claude mobile apps are of this kind; Claude Code on a computer is of the first.
 - **R11.** Plainly internal means: a private, link-local or loopback address, a name without a dot, or a name that ends in
   `.local`, `.internal`, `.lan`, `.home.arpa` or `.localdomain`. No lookup is made. In all other cases the general
   sentence of today stays.
 - **R12.** When the installation has its own certificate authority, the steps begin with "Trust this installation's
   certificate": the download, the SHA-256 fingerprint, how the chosen application is told to trust it, and "Compare the
-  fingerprint with your administrator". No step ever turns certificate checking off.
+  fingerprint with your administrator". No step ever turns certificate checking off. Where the documentation of an
+  application names no setting, the step names the certificates of the operating system. An application that calls from the
+  internet gets no such step: trust on this computer does not help it.
 - **R13.** An application that publishes no document shows the way with a registered client id, with that id filled in when
-  the organization has registered it, or whom to ask.
+  the organization has registered it (found by the application's name), or whom to ask. It stands folded under "The
+  sign-in is refused".
 - **R14.** When sign-in is off because the public address is not https, the tab says that instead of steps. A person who
-  may read settings also sees what to change.
+  may read settings also sees what to change. A job with a key stays available, because keys work without signing in.
 - **R15.** **Test connection** also compares the published address with the one in use, and opens the matching entry of
   "It does not connect?". That list gains: the certificate is not trusted, the application calls from the internet, the
   description could not be read.
@@ -170,7 +175,8 @@ anybody tries.
 ## Interface
 
 - `GET /api/v1/mcp-access/status` gains `address`, `address_internal`, `sign_in` (`on`, `no_https_address`) and
-  `private_ca` (`null` or the list of SHA-256 fingerprints). Every member may read it; all of it is public already.
+  `private_ca` (`null` or the list of SHA-256 fingerprints of the authorities that have not expired). `address` is the origin
+  only, empty when none is set; the page derives the rule about the port from it. Every member may read it; all of it is public already.
 - `GET /api/v1/oauth/requests/{id}` gains `document` (`published`, `stored`, `shipped`) and `document_date`.
 - No new setting. The behaviour is the same with and without internet access, so nobody has to say which one it is.
 
@@ -211,7 +217,7 @@ anybody tries.
 | R1, R17 | `internal/app/mcpoauth/shipped_documents_test.go`: every copy passes `parseClientMetadataDocument`, and its host is a known sign-in service |
 | R7 | `web/src/features/mcp-oauth/__tests__/consent-view.test.tsx` |
 | R20, scenarios 17 and 18 | `internal/app/mcpoauth/cimd_proxy_test.go`; that the proxy is then asked by name, `pkg/httpsec/egress_test.go` |
-| R9 to R15, scenarios 13 to 16 | web tests of the Connect tab (planned with pull request 2), `mcp_settings_device_test.go` |
+| R9 to R15, scenarios 13 to 16 | `web/src/features/mcp-oauth/__tests__/inside-network.test.tsx`, `mcp_settings_device_test.go`, `pkg/domain/mcpoauth/installation_test.go` |
 | R22 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`; by hand with Claude Code 2.1.358: both given, and reading only where the organization allows no more |
 | R16 | a script test (planned with pull request 3) |
 | Scenario 1 by hand | Done on 29 December 2026 with Claude Code 2.1.358, `https` and an own certificate authority. Outbound traffic refused: the consent page after 0.5 s. No answer to the look-up or to the connection: 2.5 s at the first sign-in, 0.6 s at the second, with a stored and with a shipped copy. An unknown application is refused after 5 s |

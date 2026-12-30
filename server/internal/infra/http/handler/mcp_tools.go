@@ -199,8 +199,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 		},
 		{
 			Name: "finding_stats",
-			Description: "Aggregate finding posture for this tenant: totals by severity and " +
-				"status plus risk rollups (open KEV findings, high-EPSS open findings, SLA-breached). " +
+			Description: "Counts of this organization's findings you can see. " + mcpFindingStatsNote +
 				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +
 				"total of list_active_cves.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
@@ -586,6 +585,24 @@ func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulne
 	return a
 }
 
+// mcpFindingStatsNote tells a model which states each figure of finding_stats
+// counts, so a count of every state is never repeated as the open one.
+const mcpFindingStatsNote = "open and open_by_severity count open findings only, and open_by_severity adds up " +
+	"to open: use them to say how many are open, in all or of one severity. kev_open, epss_high_open and " +
+	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
+	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
+	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
+	"In both severity splits info means informational, severity none included. "
+
+// severityCounts is a split by severity under the names the answers use.
+func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
+	out := make(map[string]int64, len(in))
+	for k, v := range in {
+		out[string(k)] = v
+	}
+	return out
+}
+
 func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
 	return h.findingStats(ctx, tenantID, findingListArgs{})
 }
@@ -612,23 +629,20 @@ func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
-	bySeverity := make(map[string]int64, len(stats.BySeverity))
-	for k, v := range stats.BySeverity {
-		bySeverity[string(k)] = v
-	}
 	byStatus := make(map[string]int64, len(stats.ByStatus))
 	for k, v := range stats.ByStatus {
 		byStatus[string(k)] = v
 	}
 	out := map[string]any{
-		"total":          stats.Total,
-		"open":           stats.OpenCount,
-		"resolved":       stats.ResolvedCount,
-		"by_severity":    bySeverity,
-		"by_status":      byStatus,
-		"kev_open":       stats.KevOpen,
-		"epss_high_open": stats.EpssHighOpen,
-		"sla_breached":   stats.SLABreached,
+		metaTotal:                stats.Total,
+		stateFilterOpen:          stats.OpenCount,
+		"open_by_severity":       severityCounts(stats.OpenBySeverity),
+		"resolved":               stats.ResolvedCount,
+		"by_severity_all_states": severityCounts(stats.BySeverity),
+		"by_status":              byStatus,
+		"kev_open":               stats.KevOpen,
+		"epss_high_open":         stats.EpssHighOpen,
+		"sla_breached":           stats.SLABreached,
 	}
 	h.noteScope(ctx, tenantID, out)
 	return out, nil

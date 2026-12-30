@@ -10,6 +10,7 @@ import (
 
 	_ "github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -73,7 +74,7 @@ func TestCTEMCycleHandler_ActivateSkipsNonUUIDServices(t *testing.T) {
 			tenantID, shared.NewID().String(), charter).Scan(&cycleID); err != nil {
 			t.Fatalf("seed cycle: %v", err)
 		}
-		h := NewCTEMCycleHandler(raw, nil, logger.NewNop())
+		h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: raw}), nil, logger.NewNop())
 		w := httptest.NewRecorder()
 		h.Activate(w, cycleRequest(http.MethodPost, "/api/v1/ctem-cycles/"+cycleID+"/activate", tenantID, cycleID))
 		if w.Code != http.StatusOK {

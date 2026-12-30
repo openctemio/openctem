@@ -40,6 +40,9 @@ export interface CampaignSummary {
   overdue_tasks: number
   /** Tasks outside the caller's data scope (count only). */
   hidden_tasks: number
+  /** Visible archived tasks, left out of every other figure: tasks +
+   * archived_tasks is the total of the campaign's task list. */
+  archived_tasks: number
   /** Primary findings of the visible tasks. */
   findings: number
   closed_findings: number
