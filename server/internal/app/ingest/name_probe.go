@@ -22,6 +22,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/safego"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // NameClass is what the probe found out about a name.
@@ -121,8 +124,9 @@ func (p dnsNameProber) Probe(ctx context.Context, name string) NameClass {
 }
 
 // probeNames classifies the names (at most MaxProbedNames; the rest stay
-// unknown) with bounded concurrency.
-func probeNames(ctx context.Context, p NameProber, names []string) map[string]NameClass {
+// unknown) with bounded concurrency. A probe that panics leaves its name
+// unknown, as a resolver error does; log may be nil.
+func probeNames(ctx context.Context, log *logger.Logger, p NameProber, names []string) map[string]NameClass {
 	out := make(map[string]NameClass, len(names))
 	if len(names) > MaxProbedNames {
 		names = names[:MaxProbedNames]
@@ -135,14 +139,14 @@ func probeNames(ctx context.Context, p NameProber, names []string) map[string]Na
 	for _, n := range names {
 		sem <- struct{}{}
 		wg.Add(1)
-		go func(n string) {
+		safego.Go(log, "ingest_name_probe", func() {
 			defer wg.Done()
 			defer func() { <-sem }()
 			c := p.Probe(ctx, n)
 			mu.Lock()
 			out[n] = c
 			mu.Unlock()
-		}(n)
+		})
 	}
 	wg.Wait()
 	return out

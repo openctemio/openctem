@@ -29,7 +29,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTenant } from '@/context/tenant-provider'
+import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
+import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { ErrorState } from '@/features/shared/components/error-state'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
 import { allowPublisher, requestPublisherAccess } from '../api/access-requests'
@@ -43,10 +46,9 @@ import {
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
-import { formatDateTime } from '@/lib/app-locale'
+import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
-import { NotOnAIList } from './not-on-ai-list'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -64,6 +66,7 @@ interface ConsentViewProps {
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
   const { clientKind, blockedMessage } = useMcpLabels()
+  const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -235,6 +238,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   })
   const requested = asked || !!request.access_requested
   const device = request.flow === 'device'
+  // Every call of the application would be refused: whom to ask, and no Allow.
+  const noAI = !blocked && ownAccess?.role === 'none'
+  // Not known because the read failed: Allow could make a connection that does nothing.
+  const accessUnread = !blocked && !ownAccess && !!accessError
 
   return (
     <EntryCard>
@@ -268,6 +275,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           </>
         )}
       </div>
+      {(request.document === 'stored' || request.document === 'shipped') && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'mcp.consent.documentCopy',
+            "This server could not read the publisher's page. It used the description from {date}.",
+            { date: formatDate(request.document_date, { dateStyle: 'medium', timeZone: 'UTC' }) }
+          )}
+        </p>
+      )}
 
       <div className="flex flex-col gap-3.5">
         <section aria-labelledby="consent-org" className="space-y-2">
@@ -376,7 +392,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   )}{' '}
                   {t(
                     'mcp.details.warning',
-                    'Login data is removed first, but not everything can be recognized. Host names stay readable, and what was sent cannot be taken back.'
+                    'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
                   )}
                 </p>
               </div>
@@ -475,7 +491,14 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
-        {!blocked && <NotOnAIList newTab />}
+        {noAI && <NoAIAccess />}
+        {accessUnread && (
+          <ErrorState
+            title={t('mcp.consent.ownAccess', 'Your AI access')}
+            error={accessError}
+            onRetry={() => void readAccess()}
+          />
+        )}
         {!verified && !blocked && !device && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
@@ -533,14 +556,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           {deciding === 'deny' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {t('mcp.common.cancel', 'Cancel')}
         </Button>
-        <Button
-          variant="signal"
-          onClick={() => void decide('approve')}
-          disabled={deciding !== null || isSwitching || grantable.length === 0 || !!blocked}
-        >
-          {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t('mcp.consent.allow', 'Allow')}
-        </Button>
+        {!noAI && !accessUnread && (
+          <Button
+            variant="signal"
+            onClick={() => void decide('approve')}
+            disabled={
+              deciding !== null || isSwitching || !ownAccess || grantable.length === 0 || !!blocked
+            }
+          >
+            {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {t('mcp.consent.allow', 'Allow')}
+          </Button>
+        )}
       </EntryActions>
 
       <ConfirmDialog

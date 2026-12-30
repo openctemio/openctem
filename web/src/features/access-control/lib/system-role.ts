@@ -18,7 +18,8 @@ const SYSTEM_ROLE: Record<string, { name: string; description: string }> = {
   admin: { name: 'Administrator', description: 'Administrative access to most resources' },
   member: {
     name: 'Member',
-    description: 'Standard member with read/write access to assigned resources',
+    description:
+      'Standard member with read/write access to assigned resources. Cannot set the business unit of an asset group.',
   },
   fix_lead: {
     name: 'Fix lead',

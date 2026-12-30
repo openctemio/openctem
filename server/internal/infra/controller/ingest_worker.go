@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestjob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -127,10 +128,56 @@ func (c *IngestWorkerController) ReconcileTimeout() time.Duration {
 	return c.cfg.LeaseTimeout + c.cfg.MaxJobDuration
 }
 
+// drainRound is what the workers of one round share. A worker is either asking
+// the queue or running a job, and goes from one to the other in one move, so
+// "nobody is busy" is never seen in between.
+type drainRound struct {
+	mu              sync.Mutex
+	asking, working int
+	changed         chan struct{} // closed, and replaced, on every move
+}
+
+func (r *drainRound) move(asking, working int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asking, r.working = r.asking+asking, r.working+working
+	close(r.changed)
+	r.changed = make(chan struct{})
+}
+
+// idle is for a worker that found nothing; true means ask again. While another
+// runs a job it waits the poll interval; while others only ask, it waits for
+// their answer; when nobody is busy the round is over.
+func (r *drainRound) idle(ctx context.Context, poll time.Duration) bool {
+	t := time.NewTimer(poll)
+	defer t.Stop()
+	for {
+		r.mu.Lock()
+		busy, working, changed := r.asking+r.working, r.working, r.changed
+		r.mu.Unlock()
+		if busy == 0 {
+			return false
+		}
+		var due <-chan time.Time
+		if working > 0 {
+			due = t.C
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-due:
+			return true
+		case <-changed:
+		}
+	}
+}
+
 // Reconcile reclaims stale jobs, then drains pending jobs with Workers
 // goroutines, at most MaxPerTick jobs in all. Each goroutine claims one job
 // at a time, so a claimed job is always being worked on (it holds its
-// scope) and the claim's lane and tenant order decides what runs next.
+// scope) and the claim's lane and tenant order decides what runs next. A
+// goroutine that finds nothing asks again while another still runs a job, so
+// one long job does not leave the rest of the queue to wait for it.
 func (c *IngestWorkerController) Reconcile(ctx context.Context) (int, error) {
 	released, dead, err := c.queue.ReleaseStale(ctx, c.cfg.LeaseTimeout)
 	switch {
@@ -167,10 +214,17 @@ func (c *IngestWorkerController) Reconcile(ctx context.Context) (int, error) {
 		firstErr  error
 		wg        sync.WaitGroup
 	)
+	// Every worker counts as asking before the first one starts.
+	round := &drainRound{asking: c.cfg.Workers, changed: make(chan struct{})}
 	for range c.cfg.Workers {
 		wg.Add(1)
-		go func() {
+		// A panic outside one job's processing ends this worker for the
+		// tick (Done and the round still settle); the claimed job is retried
+		// when its lease expires.
+		safego.Go(c.logger, "ingest_worker", func() {
 			defer wg.Done()
+			asking := 1
+			defer func() { round.move(-asking, 0) }()
 			for processed.Load() < int64(c.cfg.MaxPerTick) && ctx.Err() == nil && time.Since(start) < c.cfg.LeaseTimeout {
 				jobs, err := c.queue.ClaimBatch(ctx, c.cfg.WorkerID, 1)
 				if err != nil {
@@ -182,14 +236,23 @@ func (c *IngestWorkerController) Reconcile(ctx context.Context) (int, error) {
 					return
 				}
 				if len(jobs) == 0 {
-					return
+					asking = 0
+					round.move(-1, 0)
+					if !round.idle(ctx, c.cfg.Interval) {
+						return
+					}
+					asking = 1
+					round.move(1, 0)
+					continue
 				}
+				round.move(-1, 1)
 				for _, job := range jobs {
 					c.processOne(ctx, job)
 					processed.Add(1)
 				}
+				round.move(1, -1)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if firstErr == nil && ctx.Err() != nil {
@@ -220,10 +283,16 @@ func (c *IngestWorkerController) processOne(ctx context.Context, job *ingestjob.
 		errors.New("ingest job exceeded its maximum duration"))
 	jobCtx, cancelCause := context.WithCancelCause(jobCtx)
 	renewDone := make(chan struct{})
-	go func() {
+	safego.Go(c.logger, "ingest_lease_renew", func() {
 		defer close(renewDone)
-		c.renewLoop(jobCtx, cancelCause, job)
-	}()
+		// Without renewal the lease would lapse under the running job: a
+		// panic here cancels the job, which is then retried.
+		if err := safego.Run(c.logger, "ingest_lease_renew", func() {
+			c.renewLoop(jobCtx, cancelCause, job)
+		}); err != nil {
+			cancelCause(err)
+		}
+	})
 	result, err := c.processGuarded(jobCtx, job)
 	lost := errors.Is(context.Cause(jobCtx), ingestjob.ErrLeaseLost)
 	cancelCause(nil)

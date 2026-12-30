@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/accessrequest"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -33,13 +34,13 @@ func (m accessRequestMailer) name() string {
 }
 
 func (m accessRequestMailer) send(to, subject, body string) {
-	go func() {
+	safego.Go(m.log, "mail_access_request", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := m.email.SendReport(ctx, "", []string{to}, subject, body); err != nil {
 			m.log.Warn("access request email failed", "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 func (m accessRequestMailer) SendConfirmation(_ context.Context, to, company, confirmURL string) error {

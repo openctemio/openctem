@@ -115,6 +115,8 @@ func (r *SSOChangeRepository) List(ctx context.Context, tenantID shared.ID, pend
 // Approve claims the change and writes the live config in one transaction:
 // either both happen or neither does, and two owners approving at once cannot
 // both apply it (the claim is a conditional UPDATE on status = 'pending').
+// A change that would stop the last working connection while single sign-on
+// is required is refused with identityprovider.ErrLastConnection and waits on.
 func (r *SSOChangeRepository) Approve(ctx context.Context, tenantID, id, decidedBy shared.ID, write ssochange.LiveWrite) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		if err := decideSSOChange(ctx, tx, tenantID, id, decidedBy, ssochange.StatusApproved); err != nil {
@@ -125,7 +127,9 @@ func (r *SSOChangeRepository) Approve(ctx context.Context, tenantID, id, decided
 			if write.SAML.TenantID() != tenantID {
 				return fmt.Errorf("%w: saml config belongs to another organization", shared.ErrValidation)
 			}
-			return upsertSAMLProvider(ctx, tx, write.SAML)
+			return keepLastConnection(ctx, tx, tenantID.String(), func() error {
+				return upsertSAMLProvider(ctx, tx, write.SAML)
+			})
 		case write.IdPCreate != nil:
 			if write.IdPCreate.TenantID() != tenantID.String() {
 				return fmt.Errorf("%w: identity provider belongs to another organization", shared.ErrValidation)
@@ -135,7 +139,9 @@ func (r *SSOChangeRepository) Approve(ctx context.Context, tenantID, id, decided
 			if write.IdPUpdate.TenantID() != tenantID.String() {
 				return fmt.Errorf("%w: identity provider belongs to another organization", shared.ErrValidation)
 			}
-			return updateIdentityProvider(ctx, tx, write.IdPUpdate)
+			return keepLastConnection(ctx, tx, tenantID.String(), func() error {
+				return updateIdentityProvider(ctx, tx, write.IdPUpdate)
+			})
 		case write.DomainJIT != nil:
 			if write.DomainJIT.TenantID() != tenantID {
 				return fmt.Errorf("%w: domain belongs to another organization", shared.ErrValidation)

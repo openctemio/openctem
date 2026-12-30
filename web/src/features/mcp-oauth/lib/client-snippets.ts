@@ -4,6 +4,8 @@
  * usual steps per application are in client-setup.ts.
  */
 
+import { claudeCodeSettings } from './client-setup'
+
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
 
@@ -20,8 +22,8 @@ export interface Snippets {
   sshForward: string
 }
 
-/** Every snippet for the MCP endpoint at url (https://host/api/v1/mcp). */
-export function buildSnippets(url: string): Snippets {
+/** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
+export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',
@@ -39,7 +41,7 @@ export function buildSnippets(url: string): Snippets {
           httpUrl: url,
           oauth: {
             enabled: true,
-            clientId: 'octc_...',
+            clientId,
             redirectUri: `http://localhost:${CALLBACK_PORT}/oauth/callback`,
           },
         },
@@ -49,7 +51,7 @@ export function buildSnippets(url: string): Snippets {
     deviceBridgeJson: json({ mcpServers: { [SERVER]: { command: 'npx', args: bridgeArgs } } }),
     sshForward: [
       `ssh -L ${CALLBACK_PORT}:127.0.0.1:${CALLBACK_PORT} you@your-server`,
-      `claude mcp add --transport http --callback-port ${CALLBACK_PORT} ${SERVER} ${url}`,
+      `claude mcp add-json ${SERVER} ${claudeCodeSettings(url, { callbackPort: CALLBACK_PORT })}`,
       `claude mcp login ${SERVER}`,
     ].join('\n'),
   }

@@ -20,10 +20,11 @@ type fakeList struct {
 	match   []aiaccess.Subject
 	set     []aiaccess.Subject
 	readErr error
+	service shared.ID // a service account
 }
 
-func (f *fakeList) LevelOf(_ context.Context, _, p shared.ID) (aiaccess.Level, error) {
-	return f.levels[p], f.readErr
+func (f *fakeList) LevelOf(_ context.Context, _, p shared.ID) (aiaccess.Held, error) {
+	return aiaccess.Held{Level: f.levels[p], ByOwner: f.service == p && !p.IsZero()}, f.readErr
 }
 
 func (f *fakeList) Matching(context.Context, shared.ID, aiaccess.Filter) ([]aiaccess.Subject, error) {
@@ -116,6 +117,13 @@ func TestRequire(t *testing.T) {
 		if !c.may {
 			require.ErrorIs(t, err, ErrRequired)
 		}
+	}
+	// A service account is not told about itself, and the refusal stays the same one.
+	f.service = nobody
+	for who, byOwner := range map[shared.ID]bool{nobody: true, shared.NewID(): false} {
+		err := s.Require(t.Context(), shared.NewID(), who, aiaccess.Use)
+		require.ErrorIs(t, err, ErrRequired)
+		require.Equal(t, byOwner, errors.Is(err, ErrOwnerRequired))
 	}
 	// SECURITY: a list that cannot be read lets nobody through, and does not
 	// tell them that they are not on it.

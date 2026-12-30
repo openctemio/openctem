@@ -243,8 +243,8 @@ func TestCTEMCycleHandler_ListAndUnlinkProfiles(t *testing.T) {
 	custom := mustID(ctx, t, db, `INSERT INTO attacker_profiles (tenant_id, name, profile_type) VALUES ($1,'Insider','malicious_insider') RETURNING id`, tenantID)
 	foreign := mustID(ctx, t, db, `INSERT INTO attacker_profiles (tenant_id, name, profile_type) VALUES ($1,'Foreign','custom') RETURNING id`, otherTenant)
 
-	h := NewCTEMCycleHandler(db, nil, logger.NewNop())
-	ap := NewAttackerProfileHandler(db, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), nil, logger.NewNop())
+	ap := NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(&postgres.DB{DB: db}), logger.NewNop())
 
 	// Link through the existing endpoint: the foreign profile is ignored.
 	{
@@ -346,7 +346,7 @@ func TestBusinessService_AssetCount(t *testing.T) {
 	mustExec(ctx, t, db, `INSERT INTO business_service_assets (tenant_id, service_id, asset_id, dependency_type) VALUES
 		($1,$2,$3,'runs_on'),($1,$2,$3,'depends_on'),($1,$2,$4,'runs_on')`, tenantID, linked, a1, a2)
 
-	h := NewBusinessServiceHandler(db, logger.NewNop())
+	h := NewBusinessServiceHandler(postgres.NewBusinessServiceRepository(&postgres.DB{DB: db}), logger.NewNop())
 	w := httptest.NewRecorder()
 	h.List(w, cycleRequest(http.MethodGet, "/api/v1/business-services", tenantID, ""))
 	if w.Code != http.StatusOK {
@@ -390,7 +390,7 @@ func TestCTEMCycleHandler_GetScopeCarriesAssetFields(t *testing.T) {
 		cycle, kept, gone)
 	mustExec(ctx, t, db, `DELETE FROM assets WHERE id=$1`, gone)
 
-	h := NewCTEMCycleHandler(db, nil, logger.NewNop())
+	h := NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(&postgres.DB{DB: db}), nil, logger.NewNop())
 	get := func(tenant, id string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.GetScope(w, cycleRequest(http.MethodGet, "/api/v1/ctem-cycles/"+id+"/scope", tenant, id))

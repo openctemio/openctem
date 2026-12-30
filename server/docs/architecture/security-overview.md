@@ -164,7 +164,8 @@ parents, and its services), and so the priority class of the assets'
 findings.
 
 - Changing a criticality, a unit's parent, or the assets linked (add, remove,
-  link, unlink), and deleting a service, need `ctem:priority_rules:write` in
+  link, unlink; also through the unit of an asset group), and deleting a
+  service or an asset group that has a unit, need `ctem:priority_rules:write` in
   addition to the area's write permission: owners, administrators and the
   program lead role. Members keep creating units and services and editing
   names, descriptions and owners. A change that keeps the stored criticality

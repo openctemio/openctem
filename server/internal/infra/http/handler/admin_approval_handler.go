@@ -306,6 +306,8 @@ func (h *AdminApprovalHandler) writeError(w http.ResponseWriter, err error, what
 		apierror.Forbidden("Another platform owner must decide on your request.").WriteJSON(w)
 	case errors.Is(err, admin.ErrApproverNotEligible):
 		apierror.Forbidden("Only an active platform owner who is not a break-glass account can approve.").WriteJSON(w)
+	case errors.Is(err, admin.ErrApproverTooNew):
+		apierror.Forbidden("Only somebody who was a platform owner before the owner was blocked can approve this.").WriteJSON(w)
 	case errors.Is(err, admin.ErrNotRequester):
 		apierror.Forbidden("Only the administrator who asked can cancel this request.").WriteJSON(w)
 	case errors.Is(err, admin.ErrApprovalNotPending):

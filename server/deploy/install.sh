@@ -80,7 +80,7 @@
 #   --set NAME=VALUE             any other .env setting for a new .env (repeatable)
 #   --admin-site, --admin-host, --admin-port, --admin-bind, --admin-cidrs,
 #   --admin-public               the platform console's site (see setup.sh -h)
-#   --timeout SECONDS            readiness deadline (default 900;
+#   --timeout SECONDS            readiness deadline (default 1800;
 #                                OPENCTEM_INSTALL_TIMEOUT)
 #   --no-verify                  skip the image signature check (says so loudly)
 #   --force                      continue past failed host checks
@@ -124,7 +124,7 @@ cred_file="${OPENCTEM_INSTALL_CREDENTIALS_FILE:-}"
 kit_out="${OPENCTEM_INSTALL_RECOVERY_KIT_OUT:-}"
 kit_pass_file="${OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE:-}"
 encrypt="${OPENCTEM_INSTALL_ENCRYPT_BACKUPS:-}"
-timeout="${OPENCTEM_INSTALL_TIMEOUT:-900}"
+timeout="${OPENCTEM_INSTALL_TIMEOUT:-1800}"
 version="${OPENCTEM_VERSION:-}"
 yes="" force="" no_verify="" install_docker="" upgrade_from="" upgrade_in_place=""
 setup_args=() sets=()
