@@ -97,6 +97,14 @@ func TestCreateTeamWithAccess_OwnerAndMembers(t *testing.T) {
 	}
 }
 
+func TestCreateTeamWithAccess_OwnerOnlyRefusalIsAboutTheNewTeam(t *testing.T) {
+	h := newTeamHarness(t)
+	_, err := h.createTeam(h.admin, "ct-words", allAssetsJSON)
+	if !errors.Is(err, accesscontrol.ErrNewTeamPrivilegedOwnerOnly) {
+		t.Errorf("admin gives a new team all assets: %v", err)
+	}
+}
+
 func TestCreateTeamWithAccess_RefusedWritesNothing(t *testing.T) {
 	h := newTeamHarness(t)
 	member := func(id shared.ID) string { return `,"members":[{"user_id":"` + id.String() + `","role":"member"}]` }

@@ -94,6 +94,9 @@ type ToolSensor struct {
 	// (ToolExcluded*); "" when it can. ExcludedDetail says what refused.
 	Excluded       string
 	ExcludedDetail string
+	// Capabilities are what a job may require of the sensor (its effective
+	// capabilities, the list the claim compares with).
+	Capabilities []string
 	// Trust is the tool's trust level on this sensor (ToolTrust): builtin,
 	// unverified, or "" without a contract.
 	Trust string
@@ -202,6 +205,7 @@ func ComputeToolAvailability(catalog []CatalogTool, sensors []SensorInventory, z
 			continue
 		}
 		online := a.CanTakeJobs(now)
+		capabilities := a.EffectiveCapabilities()
 		state := a.AssessHealth(now, DefaultHealthPolicy()).State.Published()
 		for _, rt := range a.Reported.Tools {
 			if !rt.Installed || rt.Name == "" {
@@ -215,7 +219,7 @@ func ComputeToolAvailability(catalog []CatalogTool, sensors []SensorInventory, z
 			}
 			c := inv.contract(rt.Name)
 			ts := ToolSensor{SensorID: a.ID, Name: a.Name, State: state, Online: online,
-				ZoneIDs: inv.ZoneIDs, Version: NormalizeVersion(rt.Version), Content: rt.Content,
+				ZoneIDs: inv.ZoneIDs, Version: NormalizeVersion(rt.Version), Content: rt.Content, Capabilities: capabilities,
 				Trust: ToolTrust(rt.Name, c), Tier: CommandTierFor(scanJobType, Job{Type: scanJobType, Tool: CanonicalTool(rt.Name)}, c)}
 			ts.Excluded, ts.ExcludedDetail = toolExclusion(inv, rt.Name, zoneID)
 			t.Sensors = append(t.Sensors, ts)
@@ -234,6 +238,28 @@ func ComputeToolAvailability(catalog []CatalogTool, sensors []SensorInventory, z
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// MissingCapability is the first of required that keeps every sensor listed
+// from taking a job of the tool, "" when some sensor may take it. An offline
+// sensor counts: the job waits for it. A view that lists no sensors although
+// it counts some says nothing ("").
+func (t *ToolAvailability) MissingCapability(required []string) string {
+	if t == nil || len(required) == 0 || (len(t.Sensors) == 0 && t.SensorsTotal > 0) {
+		return ""
+	}
+	missing := required[0]
+	for _, s := range t.Sensors {
+		if s.Excluded != "" {
+			continue
+		}
+		i := slices.IndexFunc(required, func(c string) bool { return !slices.Contains(s.Capabilities, c) })
+		if i < 0 {
+			return ""
+		}
+		missing = required[i]
+	}
+	return missing
 }
 
 // finish derives the counts, versions and status from the sensors listed.

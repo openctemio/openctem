@@ -226,7 +226,7 @@ func (f *ssoLinkFixture) linkedKeys() []useridentity.Key { return f.idents.keysO
 // organization's SSO. After an explicit, proved link it can.
 func TestSSOLink_PasswordAccountLinksThenSignsInThroughSSO(t *testing.T) {
 	f := newSSOLinkFixture(t)
-	if _, err := f.login(); !errors.Is(err, ErrAccountLinkRequiresVerification) {
+	if _, err := f.login(); !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("before the link the sign-in must ask for the link, got %v", err)
 	}
 

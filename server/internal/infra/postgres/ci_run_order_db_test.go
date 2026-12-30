@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,15 @@ func TestReopenForCIRun_ReadsTheClosingRunByID(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if p := plan.String(); !strings.Contains(p, "(id = (InitPlan") {
+	// The id is compared as a uuid with the result of the subquery, which
+	// PostgreSQL 17 and later print in place and 16 prints as the parameter
+	// the InitPlan returns. A comparison as text prints as (id)::text.
+	p := plan.String()
+	byID := strings.Contains(p, "(id = (InitPlan")
+	for _, m := range regexp.MustCompile(`InitPlan \d+ \(returns (\$\d+)\)`).FindAllStringSubmatch(p, -1) {
+		byID = byID || strings.Contains(p, "(id = "+m[1]+")")
+	}
+	if !byID {
 		t.Errorf("the closing run is not read by its id:\n%s", p)
 	}
 }

@@ -336,6 +336,27 @@ func TestVAEvidence_RescanClosesOnlyProvenFindings(t *testing.T) {
 	assert.Equal(t, "not_verified/"+vaevidence.ReasonDifferentMachine, reasons[other.String()])
 }
 
+// A part of the rescan that was not saved, or was saved later than newer scans
+// may have looked, may hold the finding: nothing closes.
+func TestVAEvidence_LostReportClosesNothing(t *testing.T) {
+	for want, lose := range map[string]func(*ingestreport.CoverageReport){
+		coverageReportNotCompleted: func(r *ingestreport.CoverageReport) { r.State = protov2.StateFailed },
+		coverageReportRanAgain:     func(r *ingestreport.CoverageReport) { r.RanAgain = true },
+	} {
+		fixed := shared.NewID()
+		store := &fakeVAStore{stored: map[string]vaevidence.StoredFinding{fixed.String(): storedVA(fixed)}, open: []shared.ID{fixed}}
+		svc, repo, cmd := vaRescanService(t, CoverageAutoResolveEnforce, store)
+		c := goodCheck()
+		store.byCmd, store.checks = map[string][]vaevidence.HostCheck{cmd.String(): {c}}, []vaevidence.HostCheck{c}
+		lost := repo.cov.Reports[0]
+		lose(&lost)
+		repo.cov.Reports = append(repo.cov.Reports, lost)
+		out := svc.EvaluateCommandCoverage(context.Background(), shared.NewID(), cmd)
+		assert.Equal(t, want, out.Reason)
+		assert.Empty(t, store.resolved, want)
+	}
+}
+
 func TestVAEvidence_RescanDryRunAndNoChecks(t *testing.T) {
 	id := shared.NewID()
 	store := &fakeVAStore{stored: map[string]vaevidence.StoredFinding{id.String(): storedVA(id)}, open: []shared.ID{id}}

@@ -19,7 +19,7 @@ func TestSystemRolePermissions_MatchSeed(t *testing.T) {
 	ctx := context.Background()
 
 	rows, err := db.QueryContext(ctx, `
-		SELECT r.id::text, r.slug, r.has_full_data_access, COALESCE(rp.permission_id, '')
+		SELECT r.id::text, r.slug, r.name, r.has_full_data_access, COALESCE(rp.permission_id, '')
 		FROM roles r
 		LEFT JOIN role_permissions rp ON rp.role_id = r.id
 		WHERE r.is_system AND r.tenant_id IS NULL`)
@@ -30,19 +30,20 @@ func TestSystemRolePermissions_MatchSeed(t *testing.T) {
 
 	type seeded struct {
 		slug     string
+		name     string
 		fullData bool
 		perms    map[string]bool
 	}
 	db2go := map[string]*seeded{}
 	for rows.Next() {
-		var id, slug, perm string
+		var id, slug, name, perm string
 		var full bool
-		if err := rows.Scan(&id, &slug, &full, &perm); err != nil {
+		if err := rows.Scan(&id, &slug, &name, &full, &perm); err != nil {
 			t.Fatalf("scan: %v", err)
 		}
 		s := db2go[id]
 		if s == nil {
-			s = &seeded{slug: slug, fullData: full, perms: map[string]bool{}}
+			s = &seeded{slug: slug, name: name, fullData: full, perms: map[string]bool{}}
 			db2go[id] = s
 		}
 		if perm != "" {
@@ -65,6 +66,9 @@ func TestSystemRolePermissions_MatchSeed(t *testing.T) {
 		}
 		if s.slug != r.Slug || s.fullData != r.HasFullDataAccess {
 			t.Errorf("system role %s: seeded slug %q full data %v, Go says %q %v", r.ID, s.slug, s.fullData, r.Slug, r.HasFullDataAccess)
+		}
+		if s.name != r.Name {
+			t.Errorf("system role %s: seeded name %q, Go says %q", r.Slug, s.name, r.Name)
 		}
 		goPerms := map[string]bool{}
 		for _, p := range r.Permissions {

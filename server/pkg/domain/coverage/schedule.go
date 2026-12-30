@@ -58,13 +58,16 @@ func BatchWait(every time.Duration) time.Duration {
 }
 
 // BatchReady reports whether a due batch of n pairs starts now: it fills
-// one task of the tool (minBatch targets), or its oldest due pair has
-// waited BatchWait(every). Otherwise the batch keeps collecting pairs.
-func BatchReady(n, minBatch int, oldestWait, every time.Duration) bool {
+// one task of the tool (minBatch targets), it holds a pair never tried
+// before (firstTry: somebody waits for a new asset's first result), or its
+// oldest due pair has waited BatchWait(every). Otherwise the batch keeps
+// collecting pairs. A capability has one active run at a time, so new assets
+// that keep arriving share the next run instead of starting one each.
+func BatchReady(n, minBatch int, firstTry bool, oldestWait, every time.Duration) bool {
 	if n <= 0 {
 		return false
 	}
-	if minBatch <= 1 || n >= minBatch {
+	if firstTry || minBatch <= 1 || n >= minBatch {
 		return true
 	}
 	return oldestWait >= BatchWait(every)

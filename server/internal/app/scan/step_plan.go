@@ -23,6 +23,7 @@ import (
 
 	"github.com/openctemio/contract/outcome"
 
+	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
@@ -349,7 +350,7 @@ func StepCommandPayload(run *scanrun.Run, step *scanworkflow.Step, toolName, ste
 		scanrun.PayloadKeyStepKey:     step.StepKey,
 		"step_id":                     step.ID.String(),
 		scanworkflow.PayloadKeyConfig: config,
-		"required_capabilities":       step.Capabilities,
+		"required_capabilities":       stage.RequiredCapabilities(toolName, step.Capabilities),
 		"preferred_tool":              toolName,
 		"scanner":                     toolName,
 		"timeout_seconds":             step.TimeoutSeconds,
@@ -386,6 +387,11 @@ func StepCommandPayload(run *scanrun.Run, step *scanworkflow.Step, toolName, ste
 		// takeover check: only its takeover templates), over the step's.
 		config = stg.WithStageToolConfig(toolName, config)
 		payload[scanworkflow.PayloadKeyConfig] = config
+		// The sensor sees a job of the tool's own capability; ingest reads
+		// from this which stage the results answer.
+		if stage.RunsAsOther(stg, toolName) {
+			payload[commanddom.PayloadKeyStepCapability] = stg.ID()
+		}
 	}
 	// A capability job (RFC-055): the sensor checks that the tool implements
 	// the capability, checks the output against its contract and stamps it
