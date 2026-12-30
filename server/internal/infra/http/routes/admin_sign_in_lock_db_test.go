@@ -97,6 +97,15 @@ func TestEmergencyOff_CountsAndDefaultsToLocked(t *testing.T) {
 	if code, _ := root.do(http.MethodGet, base+"connections/"+theirs+"/turn-off", nil, false); code != http.StatusNotFound {
 		t.Errorf("another organization's numbers: %d, want 404", code)
 	}
+	nobody := "/api/v1/admin/tenants/" + shared.NewID().String() + "/sso/"
+	for path, body := range map[string]map[string]any{
+		"lock":   reason,
+		"unlock": {"reason": "the directory is safe", "locked_at": "2026-01-02T03:04:05Z"},
+	} {
+		if code, got := root.do(http.MethodPost, nobody+path, body, true); code != http.StatusNotFound || !strings.Contains(strings.ToLower(got), "organization not found") {
+			t.Errorf("%s of an organization that does not exist: %d %s, want 404", path, code, got)
+		}
+	}
 	if !isOn(mine) || !isOn(theirs) {
 		t.Fatal("a refused request turned a connection off")
 	}
