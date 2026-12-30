@@ -67,6 +67,7 @@ vi.mock('@/features/pentest/api/use-pentest-api', async (orig) => ({
   useAdaptedCampaigns: () => campaigns(),
 }))
 vi.mock('@/features/simulation/api/use-simulation-api', async (orig) => ({
+  useSimulation: () => ({ data: undefined, isValidating: false }),
   ...(await orig<typeof import('@/features/simulation/api/use-simulation-api')>()),
   useSimulations: () => simulations(),
   useSimulationTechniqueCounts: () => simulations(),

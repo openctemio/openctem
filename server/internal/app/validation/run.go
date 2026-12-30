@@ -364,6 +364,38 @@ func (s *RunService) ValidateFinding(ctx context.Context, tenantID, findingID sh
 	return cmdID, nil
 }
 
+// CanCheckSimulation reports whether a run of a simulation with this target
+// and technique would send a check now (nil), or why not. Nothing is sent.
+func (s *RunService) CanCheckSimulation(ctx context.Context, tenantID, assetID shared.ID, technique string) error {
+	_, _, err := s.simulationCheck(ctx, tenantID, assetID, technique)
+	return err
+}
+
+// simulationCheck finds the target and the executor of a simulation's check:
+// a target with a network address, a validation sensor online for the
+// organization (otherwise the run would wait in "running" behind a command
+// nothing executes) and a technique the safe-check executor supports.
+func (s *RunService) simulationCheck(ctx context.Context, tenantID, assetID shared.ID, technique string) (*asset.Asset, ExecutorKind, error) {
+	a, err := s.assets.GetByID(ctx, tenantID, assetID)
+	if err != nil {
+		return nil, "", fmt.Errorf("asset lookup: %w", err)
+	}
+	if !isNetworkAddressable(a.Type()) {
+		return nil, "", ErrNotNetworkAddressable
+	}
+	if strings.TrimSpace(a.Name()) == "" {
+		return nil, "", fmt.Errorf("%w: asset has no address to validate against", shared.ErrValidation)
+	}
+	if err := s.ensureSensorAvailable(ctx, tenantID); err != nil {
+		return nil, "", err
+	}
+	kind, err := s.selector.Select(TechniqueID(technique), nil, s.available)
+	if err != nil {
+		return nil, "", fmt.Errorf("no safe-check executor for technique %s: %w", technique, err)
+	}
+	return a, kind, nil
+}
+
 // DispatchSimulationCheck dispatches a real safe-check probe for an
 // attack-simulation run (RFC-012 Phase 1b). Unlike ValidateFinding it is not
 // finding-scoped: the job carries the simulation run id, and the completion
@@ -376,32 +408,9 @@ func (s *RunService) DispatchSimulationCheck(ctx context.Context, tenantID, simR
 		return shared.ID{}, fmt.Errorf("%w: tenant, run and asset ids are required", shared.ErrValidation)
 	}
 
-	a, err := s.assets.GetByID(ctx, tenantID, assetID)
+	a, kind, err := s.simulationCheck(ctx, tenantID, assetID, technique)
 	if err != nil {
-		return shared.ID{}, fmt.Errorf("asset lookup: %w", err)
-	}
-	if !isNetworkAddressable(a.Type()) {
-		return shared.ID{}, ErrNotNetworkAddressable
-	}
-	address := strings.TrimSpace(a.Name())
-	if address == "" {
-		return shared.ID{}, fmt.Errorf("%w: asset has no address to validate against", shared.ErrValidation)
-	}
-
-	// Capability gate: only dispatch a live safe-check when a validation sensor
-	// is online for the tenant. Otherwise the caller (tryDispatchLive) falls
-	// back to the synthetic path and finalizes the run, rather than stranding it
-	// in "running" behind a command nothing will ever execute.
-	if err := s.ensureSensorAvailable(ctx, tenantID); err != nil {
 		return shared.ID{}, err
-	}
-
-	// Only dispatch when the simulation's technique is one the safe-check
-	// executor genuinely supports; otherwise let the caller fall back.
-	tech := TechniqueID(technique)
-	kind, err := s.selector.Select(tech, nil, s.available)
-	if err != nil {
-		return shared.ID{}, fmt.Errorf("no safe-check executor for technique %s: %w", technique, err)
 	}
 
 	job := ValidationJob{
@@ -409,11 +418,11 @@ func (s *RunService) DispatchSimulationCheck(ctx context.Context, tenantID, simR
 		TenantID:        tenantID,
 		SimulationRunID: simRunID,
 		ExecutorKind:    kind,
-		Technique:       tech,
+		Technique:       TechniqueID(technique),
 		Target: Target{
 			AssetID:   assetID,
 			Type:      a.Type().String(),
-			Address:   address,
+			Address:   strings.TrimSpace(a.Name()),
 			AssetName: a.Name(),
 		},
 		TimeoutSeconds: defaultTimeoutSeconds,

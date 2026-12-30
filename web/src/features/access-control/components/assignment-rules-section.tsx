@@ -52,8 +52,8 @@ import {
 } from '@/features/access-control'
 import type { SectionProps } from './teams-section'
 import { AssignmentRuleDetailSheet } from '@/features/access-control/components/assignment-rule-detail-sheet'
+import { useRuleTest } from '@/features/access-control/lib/use-rule-test'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { fetcherWithOptions } from '@/lib/api/client'
 import { Can, useCanMutate } from '@/lib/permissions'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -119,6 +119,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
 
   const [ruleParam, setRuleParam] = useUrlFilter('rule', '')
   const selectedRuleId = ruleParam || null
+  const { testRule, isTesting } = useRuleTest()
   const setSelectedRuleId = useCallback(
     (id: string | null) => setRuleParam(id ?? ''),
     [setRuleParam]
@@ -301,29 +302,8 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
             label: t('org.assignmentRules.testRule', 'Test rule'),
             icon: Play,
             route: 'POST /api/v1/assignment-rules/{id}/test',
-            onClick: async () => {
-              try {
-                const result = await fetcherWithOptions<{ matching_findings: number }>(
-                  `/api/v1/assignment-rules/${rule.id}/test`,
-                  { method: 'POST' }
-                )
-                if (result) {
-                  toast.success(
-                    t(
-                      'org.assignmentRules.testMatched',
-                      'Rule matched {count, plural, one {# finding} other {# findings}}',
-                      {
-                        count: result.matching_findings,
-                      }
-                    )
-                  )
-                }
-              } catch (error) {
-                toast.error(
-                  getErrorMessage(error, t('org.assignmentRules.testFailed', 'Could not test rule'))
-                )
-              }
-            },
+            disabled: isTesting,
+            onClick: () => void testRule(rule.id),
           },
           {
             label: t('org.assignmentRules.delete', 'Delete'),

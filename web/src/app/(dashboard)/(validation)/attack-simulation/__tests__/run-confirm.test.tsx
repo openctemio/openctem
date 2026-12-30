@@ -1,10 +1,15 @@
 /** Run sends live safe-check traffic: nothing is dispatched until it is confirmed. */
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const runSimulation = vi.hoisted(() => vi.fn())
+const detail = vi.hoisted(() => ({ sends: undefined as boolean | undefined, checking: false }))
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulation: (id: string) => ({
+    data: id && detail.sends !== undefined ? { id, sends_traffic: detail.sends } : undefined,
+    isValidating: detail.checking,
+  }),
   useSimulationRuns: () => ({
     data: undefined,
     error: undefined,
@@ -48,6 +53,7 @@ vi.mock('@/components/layout', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { toast } from 'sonner'
 import AttackSimulationPage from '../page'
 
 /** Run of the active simulation (the draft one's Run is disabled). */
@@ -58,7 +64,52 @@ async function activeRun() {
   return enabled[0]
 }
 
+beforeEach(() => {
+  detail.sends = true
+  detail.checking = false
+  vi.mocked(toast.success).mockClear()
+})
+
 describe('Attack simulation Run', () => {
+  it('says that nothing is sent when nothing is, and names the result "Expected"', async () => {
+    detail.sends = false
+    runSimulation.mockResolvedValue({ status: 'completed', result: 'expected' })
+    render(<AttackSimulationPage />)
+    await userEvent.click(await activeRun())
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(
+      'This works out what your controls should do. Nothing is sent.'
+    )
+    expect(dialog).not.toHaveTextContent('live safe-check traffic')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run simulation' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Simulation completed: Expected')
+    )
+  })
+
+  it('warns of traffic when a check is sent, and does not call it completed', async () => {
+    runSimulation.mockResolvedValue({ status: 'running', result: '' })
+    render(<AttackSimulationPage />)
+    await userEvent.click(await activeRun())
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('This sends live safe-check traffic')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run simulation' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        'Check sent. Its result appears in the run history.'
+      )
+    )
+  })
+
+  it('waits until it is known whether something is sent', async () => {
+    detail.sends = undefined
+    detail.checking = true
+    render(<AttackSimulationPage />)
+    await userEvent.click(await activeRun())
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByRole('button', { name: 'Run simulation' })).toBeDisabled()
+  })
+
   it('dispatches only after the confirmation', async () => {
     runSimulation.mockResolvedValue({ result: 'detected' })
     render(<AttackSimulationPage />)

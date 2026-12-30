@@ -2,11 +2,13 @@ package compliance
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/simulation"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 func TestMapOutcomeToResult(t *testing.T) {
@@ -21,12 +23,17 @@ func TestMapOutcomeToResult(t *testing.T) {
 		{"garbage", simulation.RunResultError},
 	}
 	for _, tc := range cases {
-		got, det, prev := mapOutcomeToResult(tc.outcome)
-		if got != tc.want {
-			t.Errorf("mapOutcomeToResult(%q) = %q, want %q", tc.outcome, got, tc.want)
+		got := mapOutcomeToResult(tc.outcome)
+		if got.result != tc.want {
+			t.Errorf("mapOutcomeToResult(%q) = %q, want %q", tc.outcome, got.result, tc.want)
 		}
-		if det == "" || prev == "" {
-			t.Errorf("mapOutcomeToResult(%q) must return non-empty detection/prevention text", tc.outcome)
+		for _, word := range []string{got.detection, got.prevention} {
+			if word == "" || len(word) > 20 {
+				t.Errorf("%q: %q does not fit its column", tc.outcome, word)
+			}
+		}
+		if got.detectionDetail == "" || got.preventionDetail == "" {
+			t.Errorf("%q: no sentence says what the word means", tc.outcome)
 		}
 	}
 }
@@ -35,13 +42,24 @@ func TestMapOutcomeToResult(t *testing.T) {
 
 type fakeRunRepo struct {
 	simulation.RunRepository
-	run     *simulation.SimulationRun
-	getErr  error
-	updated *simulation.SimulationRun
+	run       *simulation.SimulationRun
+	getErr    error
+	updated   *simulation.SimulationRun
+	createErr error
 }
 
 func (r *fakeRunRepo) GetByID(_ context.Context, _, _ shared.ID) (*simulation.SimulationRun, error) {
 	return r.run, r.getErr
+}
+func (r *fakeRunRepo) List(_ context.Context, f simulation.RunFilter, p pagination.Pagination) (pagination.Result[*simulation.SimulationRun], error) {
+	if !f.Sent {
+		return pagination.Result[*simulation.SimulationRun]{}, errors.New("asked for every run")
+	}
+	return pagination.NewResult([]*simulation.SimulationRun{r.run}, 1, p), nil
+}
+func (r *fakeRunRepo) Create(_ context.Context, run *simulation.SimulationRun) error {
+	r.run = run
+	return r.createErr
 }
 func (r *fakeRunRepo) Update(_ context.Context, run *simulation.SimulationRun) error {
 	r.updated = run
@@ -110,5 +128,46 @@ func TestFinalizeRun_SkipsAlreadyFinalizedRun(t *testing.T) {
 	}
 	if runRepo.updated != nil {
 		t.Error("an already-completed run must not be updated again (idempotent)")
+	}
+}
+
+type fakeSafeCheck struct{ refuse error }
+
+func (c fakeSafeCheck) DispatchSimulationCheck(context.Context, shared.ID, shared.ID, shared.ID, string) (shared.ID, error) {
+	return shared.NewID(), c.refuse
+}
+func (c fakeSafeCheck) CanCheckSimulation(context.Context, shared.ID, shared.ID, string) error {
+	return c.refuse
+}
+
+// What a run will do is known before it is started, and a check that was sent
+// is never recorded as a run that sent nothing.
+func TestSendsTraffic(t *testing.T) {
+	sim := newSim(t, simulation.SimulationTypeAtomic, nil)
+	if err := sim.SetConfig(nil, []string{shared.NewID().String()}, nil); err != nil {
+		t.Fatal(err)
+	}
+	runs := &fakeRunRepo{}
+	svc := &SimulationService{simRepo: &fakeSimRepo{sim: sim}, runRepo: runs, logger: logger.NewNop()}
+	if svc.SendsTraffic(t.Context(), sim) {
+		t.Error("sends without anything that can send")
+	}
+	svc.safeCheck = fakeSafeCheck{refuse: errors.New("no sensor")}
+	if svc.SendsTraffic(t.Context(), sim) {
+		t.Error("sends though the check is refused")
+	}
+	svc.safeCheck = fakeSafeCheck{}
+	if !svc.SendsTraffic(t.Context(), sim) {
+		t.Error("does not send though the check is allowed")
+	}
+	if svc.SendsTraffic(t.Context(), newSim(t, simulation.SimulationTypeAtomic, nil)) {
+		t.Error("sends without a target")
+	}
+
+	runs.createErr = errors.New("database away")
+	run := simulation.NewSimulationRun(sim.TenantID(), sim.ID())
+	run.Start()
+	if _, err := svc.tryDispatchLive(t.Context(), sim.TenantID(), sim, run); err == nil {
+		t.Error("a check was sent, its run was lost, and nobody is told")
 	}
 }
