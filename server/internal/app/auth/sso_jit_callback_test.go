@@ -129,6 +129,8 @@ type mockOktaIdP struct {
 	nonce string
 	// authTime, when set, is the id_token auth_time claim.
 	authTime *jwtv5.NumericDate
+	// userInfoSub, when set, replaces the userinfo answer's sub ("" = none).
+	userInfoSub *string
 }
 
 // mockOkta serves the token, userinfo and JWKS endpoints for one email.
@@ -179,11 +181,24 @@ func mockOkta(t *testing.T, email string, mode idTokenMode) *mockOktaIdP {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"email": email, "email_verified": true, "name": "JIT Person"})
+		body := map[string]any{"sub": "okta-sub-" + email, "email": email, "email_verified": true, "name": "JIT Person"}
+		setUserInfoSub(body, idp.userInfoSub)
+		_ = json.NewEncoder(w).Encode(body)
 	})
 	idp.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(idp.srv.Close)
 	return idp
+}
+
+// setUserInfoSub applies a test's override to a userinfo answer.
+func setUserInfoSub(body map[string]any, override *string) {
+	switch {
+	case override == nil:
+	case *override == "":
+		delete(body, "sub")
+	default:
+		body["sub"] = *override
+	}
 }
 
 // cbSignInRecorder, when set by a test, is wired into the callback fixture.

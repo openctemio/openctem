@@ -108,6 +108,13 @@ func TestParseCoverageGaps_EdgeAndVendor(t *testing.T) {
 	}
 }
 
+func TestParseCoverageGaps_ChecksUnanswered(t *testing.T) {
+	gaps, total := ParseCoverageGaps(json.RawMessage(`[{"host":"a.example.com","reason":"checks_unanswered"}]`), 1)
+	if total != 1 || len(gaps) != 1 || gaps[0].Reason != GapReasonChecksUnanswered {
+		t.Fatalf("gaps %+v total %d", gaps, total)
+	}
+}
+
 // slots_full is accepted: a closed-enum value, kept as sent.
 func TestParseCoverageGaps_SlotsFull(t *testing.T) {
 	if got, _, ok := NormalizeGapReason(GapReasonSlotsFull, ""); !ok || got != GapReasonSlotsFull {

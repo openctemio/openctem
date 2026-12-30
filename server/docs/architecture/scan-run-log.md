@@ -33,6 +33,12 @@ sensor can fill it; a result without it (an older sensor) stores nothing.
   organization's proxy pool, with `egress.endpoints`: the endpoint ids that carried the traffic).
 - `checks`: the ids of the checks the task ran (template, rule or probe ids), once per task.
   Ids only: never template bodies, requests, URLs with query strings, headers or responses.
+- `checks_not_run` (optional): the checks that say nothing about a host,
+  `[{"check": "<id>", "hosts": ["<host>"]}]`: not every request of theirs to it was answered. Without
+  `hosts` the check could not leave the sensor at all; it is then not in `checks`.
+  `checks_not_run_total` counts all, above the list when it was cut. An empty list says that every
+  check was answered; no list, that the sensor cannot tell. What it means for closing findings:
+  [finding-closure.md](finding-closure.md). The run log shows how many could not be sent.
 - One row per host the task sent requests to; a host's `checks_total` says when it got a smaller
   set than the task.
 
