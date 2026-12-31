@@ -316,6 +316,7 @@ type MCPHandler struct {
 	signInRules middleware.StepUpPolicyProvider
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
+	undoer      MCPUndoer // takes recorded changes back
 	moveFollows finding.MoveFollowers
 	// listClock and gatherNotices stand in for time.Now and
 	// finding.GatherStatusNotices in tests of a list (nil = those).

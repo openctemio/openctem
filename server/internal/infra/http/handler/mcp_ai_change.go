@@ -31,6 +31,7 @@ var mcpUnrecordedChanges = map[string]string{
 	toolNameProposeFindingStatus: "files a request; the finding changes only when a person decides it",
 	toolNameWithdrawRequest:      "withdraws a request that waits for a person; the finding does not change",
 	toolNameDraftPentestFinding:  "creates a new draft; there is no earlier value to put back",
+	toolNameUndoChange:           "puts recorded values back and marks that record; an undo is not undone",
 }
 
 // argNote is why, in report_fix.
@@ -68,7 +69,7 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 	if p == nil {
 		return ctx, errors.New("record AI change: no connection")
 	}
-	c := vulnerability.AIChange{ClientName: safetext.Truncate(p.ClientName, 255), CallID: shared.NewID()}
+	c := vulnerability.AIChange{ClientName: safetext.Truncate(p.ClientName, 255), CallID: shared.NewID(), Written: &vulnerability.AIWritten{}}
 	var a map[string]json.RawMessage
 	if err := json.Unmarshal(args, &a); err != nil {
 		return ctx, toolInputError{"invalid arguments: expected a JSON object"}
@@ -122,4 +123,18 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 // maskedReason is the stored form of why a change was made.
 func maskedReason(why string) string {
 	return safetext.Truncate(safetext.MaskEmails(safetext.RedactSecrets(why)), mcpAIReasonLimit)
+}
+
+// writtenChange names the record a call wrote for a finding, for the answer
+// that lets the application take it back.
+func writtenChange(ctx context.Context, finding shared.ID) (change, run string) {
+	c, ok := vulnerability.AIChangeFrom(ctx)
+	if !ok {
+		return "", ""
+	}
+	changeID, runID, ok := c.Written.Of(finding)
+	if !ok {
+		return "", ""
+	}
+	return changeID.String(), runID.String()
 }

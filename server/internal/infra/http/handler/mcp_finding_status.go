@@ -67,6 +67,8 @@ const (
 
 	errFindingUUID   = "finding_id must be a finding UUID"
 	fieldListChanged = "changed"
+	fieldChangeID    = "change_id"
+	fieldRunID       = "run_id"
 )
 
 // Why one finding of a list stays as it is, when it is not an error code of
@@ -385,8 +387,12 @@ func (h *MCPHandler) toolFindingStatus(ctx context.Context, tenantID string, raw
 	if err != nil {
 		return nil, err
 	}
-	return answered(map[string]any{argStatus: aiAgentWorkDone, aiCheckFindingID: f.ID().String(), fieldFindingStatus: f.Status().String(),
-		fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)},
+	out := map[string]any{argStatus: aiAgentWorkDone, aiCheckFindingID: f.ID().String(), fieldFindingStatus: f.Status().String(),
+		fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)}
+	if change, run := writtenChange(ctx, f.ID()); change != "" {
+		out[fieldChangeID], out[fieldRunID] = change, run
+	}
+	return answered(out,
 		answerDone, sayDone+"The status of the finding is now "+strings.ReplaceAll(f.Status().String(), "_", " ")+"."), nil
 }
 
@@ -394,6 +400,8 @@ func (h *MCPHandler) toolFindingStatus(ctx context.Context, tenantID string, raw
 type statusChanged struct {
 	FindingID string `json:"finding_id"`
 	Status    string `json:"finding_status"`
+	// ChangeID names the record undo_change takes back.
+	ChangeID string `json:"change_id,omitempty"`
 }
 
 type statusUnchanged struct {
@@ -423,7 +431,7 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 	ctx, cancel := context.WithTimeout(ctx, statusListTimeout)
 	defer cancel()
 	done, left := []statusChanged{}, []statusUnchanged{}
-	start, notReached := now(), 0
+	start, notReached, runID := now(), 0, ""
 	for _, c := range changes {
 		if now().Sub(start) >= budget {
 			notReached++
@@ -432,7 +440,11 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 		}
 		f, code, err := h.applyFindingStatus(ctx, tenantID, c)
 		if err == nil {
-			done = append(done, statusChanged{c.FindingID, f.Status().String()})
+			change, run := writtenChange(ctx, f.ID())
+			if run != "" {
+				runID = run
+			}
+			done = append(done, statusChanged{c.FindingID, f.Status().String(), change})
 			continue
 		}
 		e := classifyMCPError(err)
@@ -453,5 +465,9 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 	if notReached > 0 {
 		say += fmt.Sprintf(" %d were not reached in time. Send those again.", notReached)
 	}
-	return answered(map[string]any{"done": len(done), fieldListChanged: done, "unchanged": left}, state, say)
+	out := map[string]any{"done": len(done), fieldListChanged: done, "unchanged": left}
+	if runID != "" {
+		out[fieldRunID] = runID
+	}
+	return answered(out, state, say)
 }

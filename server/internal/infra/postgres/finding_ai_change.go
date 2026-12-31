@@ -40,7 +40,7 @@ func recordAIChange(ctx context.Context, tx *sql.Tx, write func() error) error {
 		c.GrantID.String()); err != nil {
 		return fmt.Errorf("record AI change: lock the run: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `
+	rows, err := tx.QueryContext(ctx, `
 		INSERT INTO mcp_ai_changes AS c (tenant_id, user_id, grant_id, client_name, call_id, run_id, reason, finding_id,
 			old_status, new_status, old_closure_reason, new_closure_reason,
 			old_acceptance_expires_at, new_acceptance_expires_at, old_assignee_id, new_assignee_id,
@@ -67,10 +67,79 @@ func recordAIChange(ctx context.Context, tx *sql.Tx, write func() error) error {
 			tags_added = ARRAY(SELECT unnest(c.tags_added || EXCLUDED.tags_added)
 				EXCEPT SELECT unnest(c.tags_removed || EXCLUDED.tags_removed)),
 			tags_removed = ARRAY(SELECT unnest(c.tags_removed || EXCLUDED.tags_removed)
-				EXCEPT SELECT unnest(c.tags_added || EXCLUDED.tags_added))`,
+				EXCEPT SELECT unnest(c.tags_added || EXCLUDED.tags_added))
+		RETURNING finding_id, id, run_id`,
 		c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.ClientName, c.CallID.String(), c.Reason,
-		aiRunGap, shared.NewID().String(), before); err != nil {
+		aiRunGap, shared.NewID().String(), before)
+	if err != nil {
 		return fmt.Errorf("record AI change: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var finding, change, run shared.ID
+		if err := rows.Scan(&finding, &change, &run); err != nil {
+			return fmt.Errorf("record AI change: %w", err)
+		}
+		c.Written.Add(finding, change, run)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("record AI change: %w", err)
+	}
+	return nil
+}
+
+// ListAIChanges returns those of ids that are records of the tenant.
+func (r *FindingRepository) ListAIChanges(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]vulnerability.AIChangeRecord, error) {
+	list := make([]string, len(ids))
+	for i, id := range ids {
+		list[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, user_id, grant_id, run_id, finding_id, old_status, new_status,
+			COALESCE(old_closure_reason, ''), COALESCE(new_closure_reason, ''),
+			old_assignee_id, new_assignee_id, tags_added, tags_removed, created_at, undone_at
+		FROM mcp_ai_changes WHERE tenant_id = $1 AND id = ANY($2::uuid[])`, tenantID.String(), pq.Array(list))
+	if err != nil {
+		return nil, fmt.Errorf("list AI changes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []vulnerability.AIChangeRecord
+	for rows.Next() {
+		c := vulnerability.AIChangeRecord{TenantID: tenantID}
+		var user, finding, oldAssignee, newAssignee sql.NullString
+		var undone sql.NullTime
+		if err := rows.Scan(&c.ID, &user, &c.GrantID, &c.RunID, &finding, &c.OldStatus, &c.NewStatus,
+			&c.OldClosureReason, &c.NewClosureReason, &oldAssignee, &newAssignee,
+			pq.Array(&c.TagsAdded), pq.Array(&c.TagsRemoved), &c.CreatedAt, &undone); err != nil {
+			return nil, fmt.Errorf("list AI changes: %w", err)
+		}
+		c.UserID, c.FindingID = parseNullID(user), parseNullID(finding)
+		c.OldAssignee, c.NewAssignee = parseNullID(oldAssignee), parseNullID(newAssignee)
+		if undone.Valid {
+			c.UndoneAt = &undone.Time
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// markUndone locks the finding and then marks its record undone, in the
+// transaction of the write that puts the values back.
+func markUndone(ctx context.Context, tx *sql.Tx, u vulnerability.AIUndo) error {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM findings WHERE tenant_id = $1 AND id = $2 FOR NO KEY UPDATE`,
+		u.TenantID.String(), u.FindingID.String()); err != nil {
+		return fmt.Errorf("undo AI change: lock the finding: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE mcp_ai_changes SET undone_at = now(), undone_by = $4
+		WHERE tenant_id = $1 AND id = $2 AND finding_id = $3 AND undone_at IS NULL`,
+		u.TenantID.String(), u.ChangeID.String(), u.FindingID.String(), u.ActorID.String())
+	if err != nil {
+		return fmt.Errorf("undo AI change: mark the record: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("undo AI change: mark the record: %w", err)
+	} else if n == 0 {
+		return vulnerability.ErrAlreadyUndone
 	}
 	return nil
 }

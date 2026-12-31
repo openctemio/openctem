@@ -365,7 +365,8 @@ func TestUndo_TheToolTakesBackItsOwnChanges(t *testing.T) {
 	fix := r.inProgress(r.assetIn, p.id.String())
 
 	single := r.act(p, "update_findings", map[string]any{"finding_ids": []string{one}, "status": "confirmed"})
-	list := r.act(p, "update_findings", map[string]any{"finding_ids": []string{two, three}, "status": "confirmed"})
+	list := r.act(p, "update_findings", map[string]any{"changes": []map[string]any{
+		{"finding_id": two, "status": "confirmed"}, {"finding_id": three, "status": "confirmed"}}})
 	claim := r.act(p, "report_fix", map[string]any{"finding_ids": []string{fix}, "note": "patched"})
 	for name, c := range map[string]struct {
 		out, finding string
