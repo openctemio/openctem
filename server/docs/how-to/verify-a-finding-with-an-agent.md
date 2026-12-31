@@ -8,6 +8,7 @@ OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira
 
 For a whole list, say "check every finding assigned to me until none is left". The skill `openctem-verify-findings` tells
 the agent how: which evidence each kind of finding needs, how to go on after an interruption, and what to leave to you.
+It gives no finding to a person unless you ask for that, and ends with one proposal for what to do next.
 Install it from **Settings › Outside AI apps (MCP)**, or let the agent read it with `get_guide`.
 
 ```mermaid
