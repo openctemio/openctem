@@ -87,6 +87,50 @@ The reason of a change made just after unlocking starts with the unlock reason
 and can be edited; the server still requires it. A reason an organization sees
 is never filled in.
 
+### One code to unlock and do one thing
+
+An action started from its own button while the session is read-only asks once.
+`POST /api/v1/admin/auth/elevate` takes an optional `confirm` object, `{action,
+target, nonce}`: after the code (or key) is accepted and the `console.elevated`
+row is written, the elevation and a confirmation of that action are stored
+together. The confirmation is the same single-use, one-minute mark a per-action
+step-up leaves, and it is also bound to the target and to the dialog: `nonce` is
+a random value the console makes for each dialog and sends again with the act in
+the `X-Admin-Confirm` header. The session keeps only its hash, and the audit log
+records the request with the value redacted. That action on
+that organization or account, with that value, spends it, once; a request
+without the value is refused and leaves it. Locking, signing out and any newer
+confirmation drop it. It does not pay for an owner recovery, which shares the
+route of creating a first owner and asks for its own code. It is stored under
+`unlock:<action>`, a name an API instance of an earlier version never asks for.
+
+With a security key the request for the challenge
+(`/auth/step-up/webauthn/options`) carries the same `confirm` with the value's
+hash (`nonce_hash`). The server keeps it with the challenge, and the unlock that
+follows must name the same action, target and dialog. A touch for a plain unlock
+pays for a plain unlock only.
+
+The server holds the list of what may be confirmed this way
+(`routes/admin_confirmable.go`):
+
+| Action | Target | Console dialog that uses it |
+|---|---|---|
+| `organization.suspend`, `organization.unsuspend` | organization id | suspend and lift |
+| `organization.owner_create` | organization id | create first owner |
+| `organization.owner_setup_link` | user id | new setup link |
+| `platform_user.reset_link`, `platform_user.mark_verified` | user id | none: a read-only session cannot open the user's page |
+| `settings.email` | `settings` | save the SMTP settings |
+
+Any other action, a target of the wrong shape, or a role without the action's
+permission is answered 400 and nothing is granted. Security keys, backup codes,
+sign-up, sign-in and provider settings, removing a second factor, changing an
+owner's address, deleting an organization and approving a second request keep
+their own confirmation. The elevation record names the confirmed action and
+target.
+
+The console unlocks for 30 minutes with the smallest role of the
+administrator's own that holds the permission.
+
 The Overview's "Needs attention" list includes the installation's own state
 from the Health page: a service that does not answer, a volume below 20%
 (warning) or 10% (critical) free, a failed, stale or unreported backup, a
