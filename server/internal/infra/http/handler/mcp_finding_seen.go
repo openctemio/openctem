@@ -48,6 +48,7 @@ const (
 	detailFieldPackage  = "package"
 	detailFieldRequest  = "request"
 	detailFieldResponse = "response"
+	detailFieldText     = "text"
 
 	seenFull    = "full"
 	seenLimited = "limited"

@@ -215,11 +215,11 @@ func (b *builder) place(l *Location, f *vulnerability.Finding, sources Sources) 
 	}
 }
 
-// maskedCode is code with its secrets, hidden characters and personal data
-// gone. Hidden characters go before the second mask, and both before any cut:
-// half a number is not recognized any more.
-func maskedCode(code, path string) (text string, hidden bool) {
-	seen, hidden := safetext.CleanForModel(codesecret.Mask(code, path))
+// cleanedCode takes code that codesecret.Mask has passed once and removes its
+// hidden characters, masks again and drops personal data. All of it before any
+// cut: half a number is not recognized any more.
+func cleanedCode(masked, path string) (text string, hidden bool) {
+	seen, hidden := safetext.CleanForModel(masked)
 	return clean(codesecret.Mask(seen, path)), hidden
 }
 
@@ -232,14 +232,13 @@ func noLines(code string) bool {
 // around are the recorded lines that hold the reported one, at most
 // MaxAroundLines and MaxAroundBytes of them.
 func (b *builder) around(f *vulnerability.Finding) *Around {
-	raw, first := f.ContextSnippet(), f.ContextStartLine()
-	if noLines(raw) || first < 1 || !f.ContextFits() {
+	masked, first := codesecret.Mask(f.ContextSnippet(), f.FilePath()), f.ContextStartLine()
+	if noLines(masked) || first < 1 || !f.ContextFits() {
 		return nil
 	}
-	text, hidden := maskedCode(raw, f.FilePath())
+	text, hidden := cleanedCode(masked, f.FilePath())
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	seen, _ := safetext.CleanForModel(raw)
-	if len(lines) != len(strings.Split(strings.TrimRight(seen, "\n"), "\n")) {
+	if len(lines) != f.ContextLines() {
 		// A hidden block took lines with it: the numbers would be wrong.
 		b.leave("around", ReasonUnsafe)
 		return nil

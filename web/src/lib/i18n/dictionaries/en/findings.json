@@ -762,6 +762,7 @@
   "findings.code.showMore": "Show more",
   "findings.codeContext.showLess": "Show less",
   "findings.codeContext.showMore": "Show more",
+  "findings.codeLines.notSent": "This scan did not send the lines of code. Scan again to see them.",
   "findings.columns.created": "Created",
   "findings.columns.exploitSignals": "Signals and EPSS",
   "findings.columns.location": "Location",

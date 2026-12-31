@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -475,10 +476,11 @@ func reasonOf(r aievidence.Reason) Reason {
 }
 
 func (b *builder) code(f *vulnerability.Finding) string {
-	if noLines(f.Snippet()) {
+	masked := codesecret.Mask(f.Snippet(), f.FilePath())
+	if noLines(masked) {
 		return ""
 	}
-	text, hidden := maskedCode(f.Snippet(), f.FilePath())
+	text, hidden := cleanedCode(masked, f.FilePath())
 	if strings.TrimSpace(text) == "" {
 		return ""
 	}

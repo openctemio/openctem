@@ -132,15 +132,18 @@ func TestDetails_AroundIsMasked(t *testing.T) {
 		t.Errorf("part of a key: %q", a.Text)
 	}
 
-	// A block that is hidden as a whole keeps the numbers of the lines after it.
+	// A block that is hidden as a whole takes lines with it. The lines after it
+	// would get wrong numbers, so none are sent and the answer says why.
 	f = codeFinding(t)
 	begin := "-----BEGIN RSA " + "PRIVATE KEY-----"
 	f.SetContextSnippet("k = '''" + begin + "\nMIIabc\nMIIdef\n-----END RSA " + "PRIVATE KEY-----'''\nrows = db.execute(q)")
 	f.SetContextStartLine(10)
 	d = readFrom(t, f, fromRepository)
-	a = d.Evidence.Around
-	if a == nil || strings.Contains(a.Text, "MIIabc") || strings.Split(a.Text, "\n")[14-a.FirstLine] != "rows = db.execute(q)" {
+	if a = d.Evidence.Around; a != nil {
 		t.Errorf("%+v", a)
+	}
+	if !slices.ContainsFunc(d.LeftOut, func(l LeftOut) bool { return l.Part == "around" && l.Reason == ReasonUnsafe }) {
+		t.Errorf("not said: %v", d.LeftOut)
 	}
 }
 

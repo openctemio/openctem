@@ -63,7 +63,7 @@ func told(t *testing.T, f *vulnerability.Finding, s said, parts ...Part) (secret
 		parts = Parts
 	}
 	st := &store{rec: exchange(leakedValue)}
-	all, err := NewService(st, s, s).Read(t.Context(), []*vulnerability.Finding{f}, parts, connection)
+	all, err := NewService(st, s, s).Read(t.Context(), []*vulnerability.Finding{f}, parts, connection, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

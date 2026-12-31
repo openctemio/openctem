@@ -20,8 +20,12 @@ const codeRepo = "git.example.com/team/shop"
 // noEvidence is a store with nothing in it.
 type noEvidence struct{}
 
-func (noEvidence) ForAI(context.Context, shared.ID, []shared.ID) (map[shared.ID]evidencedom.ForAI, error) {
-	return nil, nil
+func (noEvidence) ForAI(_ context.Context, _ shared.ID, ids []shared.ID) (map[shared.ID]evidencedom.ForAI, error) {
+	out := map[shared.ID]evidencedom.ForAI{}
+	for _, id := range ids {
+		out[id] = evidencedom.ForAI{}
+	}
+	return out, nil
 }
 
 func (noEvidence) CountForAI(context.Context, shared.ID, shared.ID) (int, error) { return 0, nil }

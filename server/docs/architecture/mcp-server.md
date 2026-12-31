@@ -578,7 +578,16 @@ The grant keeps the time of the switch the person agreed under. A switch that wa
 every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
-by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
+by the same rules as for the platform's own AI.
+
+With `location` and `evidence`, a finding in source or configuration code also names its repository (host, owner and name,
+never a login, port or query), commit, branch and last line, and `evidence.around` holds the stored lines around it, cleaned
+like the reported ones. `code_access`, beside `untrusted_data`, holds only fixed values: how much code is in the answer
+(`recorded`: `around`, `line` or `none`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
+the person's own Git access, only for a path that is safe to open) and, without lines, why (`why_none`) and a fixed
+sentence. No lines means not enough data, never a false positive. It is absent for secrets and kinds that are not shared.
+
+On top of that every text loses secrets, e-mail addresses, telephone numbers and
 the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
 gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
 recognized in them (`findingdetails/secret.go`).

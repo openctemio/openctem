@@ -762,6 +762,7 @@
   "findings.code.showMore": "Hiển thị thêm",
   "findings.codeContext.showLess": "Thu gọn",
   "findings.codeContext.showMore": "Xem thêm",
+  "findings.codeLines.notSent": "Lượt quét này không gửi dòng mã. Quét lại để thấy.",
   "findings.columns.created": "Ngày tạo",
   "findings.columns.exploitSignals": "Tín hiệu và EPSS",
   "findings.columns.location": "Vị trí",
