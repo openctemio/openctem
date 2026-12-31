@@ -165,8 +165,8 @@ func TestMCP_ListFindingsSortsByTheNamesItShows(t *testing.T) {
 			t.Errorf("sort %q = %q, want %q", sent, got, want)
 		}
 	}
-	for own, name := range findingSortAliases {
-		if !slices.Contains(vulnerability.FindingFields.SortableFields(nil), name) {
+	for _, own := range []string{"cvss", "epss", "kev", "priority", "first_seen", "last_seen", "created", "updated"} {
+		if name := findingSortColumn(own); !slices.Contains(vulnerability.FindingFields.SortableFields(nil), name) {
 			t.Errorf("%q leads to %q, which the list cannot sort by", own, name)
 		}
 	}

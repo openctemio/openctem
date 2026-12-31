@@ -408,11 +408,23 @@ type findingListArgs struct {
 	Limit         int      `json:"limit"`
 }
 
-// findingSortAliases are the names an AI application tries for a sort because
-// the filter, or the row it reads, is called so.
-var findingSortAliases = map[string]string{
-	"cvss": "cvss_score", "epss": "epss_score", "kev": "is_in_kev", "priority": "priority_class",
-	"first_seen": "first_detected_at", "last_seen": "last_seen_at", "created": "created_at", "updated": "updated_at",
+// findingSortColumn is the list's own name for one an AI application tries
+// because the filter, or the row it reads, is called so; "" for any other.
+func findingSortColumn(name string) string {
+	switch name {
+	case "cvss", "epss":
+		return name + "_score"
+	case "first_seen":
+		return "first_detected_at"
+	case "last_seen", "created", "updated":
+		return name + "_at"
+	case "kev":
+		return "is_in_kev"
+	case "priority":
+		return "priority_class"
+	default:
+		return ""
+	}
 }
 
 // findingSortWords puts the list's own names in a sort. The SLA status has no
@@ -423,7 +435,7 @@ func findingSortWords(sort string) string {
 	for i, k := range keys {
 		k = strings.TrimSpace(k)
 		name := strings.ToLower(strings.TrimPrefix(k, "-"))
-		switch own := findingSortAliases[name]; {
+		switch own := findingSortColumn(name); {
 		case name == "sla_status" || name == "sla":
 			k = "open_sla_deadline"
 		case own != "" && strings.HasPrefix(k, "-"):
