@@ -215,7 +215,7 @@ func TestWhoDid_WhoClosed_DB(t *testing.T) {
 }
 
 // An AI or an API key is always with its person.
-func TestWhoDid_ThroughAnAgent_DB(t *testing.T) {
+func TestWhoDid_ThroughAnAssistant_DB(t *testing.T) {
 	w := newWhoDid(t)
 	id := shared.NewID()
 	if _, err := w.db.ExecContext(w.assistant(), `INSERT INTO finding_activities (id, tenant_id, finding_id, activity_type, actor_id, actor_type, source, changes)

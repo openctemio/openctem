@@ -4,15 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/openctemio/openctem/server/pkg/domain/user"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"io"
 	"net/http"
 	"sort"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	retestapp "github.com/openctemio/openctem/server/internal/app/retest"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -21,7 +18,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
