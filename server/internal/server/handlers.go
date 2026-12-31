@@ -767,6 +767,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
+			if svc.FindingActions != nil {
+				mcpHandler.SetFindingAssigners(svc.Vulnerability, svc.FindingActions)
+			}
 		}
 		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)

@@ -123,7 +123,7 @@ func sayMissing(ctx context.Context, write bool, needs ...string) string {
 	worst := missingNothing
 	names, perms := make([]string, 0, len(needs)), make([]string, 0, len(needs))
 	for _, need := range needs {
-		either := strings.Split(need, eitherPermission)
+		either := splitNeed(need)
 		m := whatIsMissingOfAny(ctx, either...)
 		switch d := slices.Index(missingRank, m) - slices.Index(missingRank, worst); {
 		case m == missingNothing, d < 0:
@@ -184,7 +184,7 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 			if perm == string(permission.FindingsWrite) {
 				need += eitherPermission + string(permission.FindingsRequest) // either files a request
 			}
-			m := whatIsMissingOfAny(ctx, strings.Split(need, eitherPermission)...)
+			m := whatIsMissingOfAny(ctx, splitNeed(need)...)
 			if m == missingRight || m == missingNothing {
 				continue
 			}
@@ -201,3 +201,6 @@ func sayWhoLacks(ctx context.Context, moves []findinglifecycle.Decision) {
 		}
 	}
 }
+
+// splitNeed is each permission of a need, any of which is enough.
+func splitNeed(need string) []string { return strings.Split(need, eitherPermission) }

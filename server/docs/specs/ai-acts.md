@@ -82,7 +82,7 @@ rights, and an organization, or a person for one application, switches asking on
   the kind "status" too: the stricter of the two holds. Where the person is asked, the page names the person or team. If that
   is another one when they press, nothing is done (R8b).
 - **R8i.** With both in one entry the status comes first. Both are checked before anything is written; when one cannot be done,
-  neither is. They are one record (R22).
+  neither is. They are one record (R26, R22).
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -153,7 +153,7 @@ person choose and asking inside the application are planned.
 
 ### The record of a change
 
-- **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
+- **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
   it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to and the tags, each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
@@ -255,7 +255,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - Two columns on the connection, `mcp_oauth_grants.change_mode` (`page`, `app` or `none`; default `page`) and
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
-- `mcp_ai_changes`: one row for each finding a call changed at once (R21). References to the finding and to persons become
+- `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
   empty when those are deleted. Rows are kept; no purge removes them yet.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
@@ -295,7 +295,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 12a | `TestAStoredChoiceKeepsItsMeaning`, `TestAnOrganizationCanSwitchAskingBackOn`, `TestMCPChangeModeMigration` |
 | R4 | `TestNoToolWidensTheScanScope`, `TestMCP_NoTokenReachesTheScope` |
 | 12b | `TestChangeModeRows` |
-| R21, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
+| R26, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |

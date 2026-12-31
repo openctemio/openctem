@@ -76,7 +76,7 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 			`"required":["finding_id","status","closure_reason","justification"]}`),
 		// Either permission, as the REST request route.
 		RequiredPerm: string(permission.FindingsWrite),
-		OrPerm:       string(permission.FindingsRequest),
+		OrPerms:      []string{string(permission.FindingsRequest)},
 		ActPerm:      string(permission.FindingsRequest),
 		Propose:      true,
 		prepare:      h.prepareProposeFindingStatus,
