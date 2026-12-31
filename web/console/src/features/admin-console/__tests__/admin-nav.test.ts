@@ -90,10 +90,7 @@ const SETTINGS: [group: string, rows: string[]][] = [
 ]
 
 const shown = (sections: typeof adminNav) =>
-  sections.map((s) => [
-    s.title ?? '',
-    s.items.filter((i) => !i.hideInSidebar).map((i) => i.title),
-  ])
+  sections.map((s) => [s.title ?? '', s.items.filter((i) => !i.hideInSidebar).map((i) => i.title)])
 
 describe('console menu', () => {
   it('lists these rows in the main sidebar, in this order', () => {

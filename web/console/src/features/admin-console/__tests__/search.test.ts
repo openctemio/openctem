@@ -81,9 +81,7 @@ describe('console search words', () => {
     const viewers = searchConsole(viewer, VI, 'tạo tổ chức').map((h) => h.href)
     expect(owners).toContain('/organizations?new=1')
     expect(viewers).not.toContain('/organizations?new=1')
-    expect(searchConsole(viewer, VI, 'cảm biến').map((h) => h.href)).not.toContain(
-      '/sensors?add=1'
-    )
+    expect(searchConsole(viewer, VI, 'cảm biến').map((h) => h.href)).not.toContain('/sensors?add=1')
   })
 
   it('leaves the fields of a page the role may not open out', () => {

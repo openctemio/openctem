@@ -52,7 +52,8 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
   const [opened, setOpened] = useState(false)
   // ?add=1 (the console search's "Add sensor") opens the form; it issues nothing.
   const [requested, setRequested] = useUrlFilter('add', '')
-  const formOpen = opened || (canEdit && requested === '1')
+  // Acting read-only it opens too: the form then offers the elevation.
+  const formOpen = opened || requested === '1'
   const setFormOpen = (next: boolean) => {
     setOpened(next)
     if (!next) setRequested('')

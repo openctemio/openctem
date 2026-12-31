@@ -23,7 +23,10 @@ import { useListParams } from '@/hooks/use-list-params'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useOrganizations } from '@console/features/admin-console/api/use-admin-organizations'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
-import { CreateOrganizationDialog } from '@console/features/admin-console/components/create-organization-dialog'
+import {
+  CreateOrganizationBlocked,
+  CreateOrganizationDialog,
+} from '@console/features/admin-console/components/create-organization-dialog'
 import { SSOPostureBadges } from '@console/features/admin-console/components/sso-posture-badges'
 import { OwnerInvitationBadge } from '@console/features/admin-console/components/owner-invitation'
 import {
@@ -220,8 +223,10 @@ export default function AdminOrganizationsPage() {
             'Every organization on this installation, with its owner, limits and single sign-on setup.'
           )}
         >
-          {adminHas(admin, 'platform.tenants.create') && (
+          {adminHas(admin, 'platform.tenants.create') ? (
             <CreateOrganizationDialog onCreated={(org) => router.push(organizationHref(org.id))} />
+          ) : (
+            <CreateOrganizationBlocked />
           )}
         </PageHeader>
         <DataTable
@@ -312,7 +317,9 @@ export default function AdminOrganizationsPage() {
                 value={ai}
                 foldLabel
                 onChange={(v) => list.setFilter('ai', v)}
-                options={[{ value: 'refused', label: t('admin.org.aiRefused', 'Cannot ask the AI') }]}
+                options={[
+                  { value: 'refused', label: t('admin.org.aiRefused', 'Cannot ask the AI') },
+                ]}
               />
             </>
           }
