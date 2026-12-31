@@ -38,6 +38,15 @@ func TestPageFacts_CountOnlyForAMarkedPage(t *testing.T) {
 	}
 }
 
+// Where a round starts is a read of a finding's whole timeline: the statement
+// of a list does not make it for every row.
+func TestPageFacts_ListReadsNoRound(t *testing.T) {
+	list, _ := pageFactsSQL(nil, shared.NewID(), []shared.ID{shared.NewID()}, false)
+	if strings.Contains(list, "round_at") {
+		t.Error("the statement of a list reads where each finding's round starts")
+	}
+}
+
 // A select list that changed its beginning is refused, not read with a column
 // too few.
 func TestWithMarked_NeedsItsPlace(t *testing.T) {

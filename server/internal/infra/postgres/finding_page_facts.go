@@ -88,13 +88,11 @@ func (r *FindingRepository) TurnSignals(ctx context.Context, tenantID shared.ID,
 }
 
 // pageSQL is the page's findings, read once for all parts: planning a read of
-// findings costs more than reading a page of them.
-func pageSQL(tenant, ids string) string {
-	return `SELECT f.id, f.tenant_id, f.source, f.status, f.reviewer_id, f.reviewer_at, f.reviewer_by,
-			f.verification, f.resolved_by, f.resolved_at,
-			(SELECT a.created_at FROM finding_activities a
-				WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id AND ` + vulnerability.ReopenSQL("a") + `
-				ORDER BY a.created_at DESC LIMIT 1) AS round_at
+// findings costs more than reading a page of them. more are further columns a
+// caller's parts read (roundAtColumn).
+func pageSQL(tenant, ids string, more ...string) string {
+	return `SELECT ` + strings.Join(append([]string{`f.id, f.tenant_id, f.source, f.status, f.reviewer_id, f.reviewer_at, f.reviewer_by,
+			f.verification, f.resolved_by, f.resolved_at`}, more...), ", ") + `
 		FROM findings f WHERE f.tenant_id = ` + tenant + ` AND f.id = ANY(` + ids + `)`
 }
 
@@ -129,8 +127,8 @@ func pagePersonSQL(tenant string) string {
 }
 
 // namedPageSQL is the statement of parts that name people.
-func namedPageSQL(tenant, ids string, parts []string) string {
-	return `WITH page AS MATERIALIZED (` + pageSQL(tenant, ids) + `),
+func namedPageSQL(tenant, ids string, parts []string, more ...string) string {
+	return `WITH page AS MATERIALIZED (` + pageSQL(tenant, ids, more...) + `),
 		facts(id, fact, people) AS MATERIALIZED ((` + strings.Join(parts, ") UNION ALL (") + `))
 		SELECT id, fact, FALSE FROM facts UNION ALL ` + pagePersonSQL(tenant)
 }

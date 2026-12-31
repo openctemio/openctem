@@ -157,6 +157,18 @@ describe('FindingWhoDid', () => {
     expect(row('Triage')).not.toHaveClass('max-md:hidden')
   })
 
+  it('keeps the lines of a value on one edge: a name is a block that follows the alignment', () => {
+    render(<FindingWhoDid triage={{ id: 'u8', name: 'Ha Le', decision: 'confirmed' }} />)
+    const name = screen.getByText('Ha Le')
+    // A flex box keeps its content at the start of a right-aligned value.
+    expect(name.closest('.flex')?.closest('dd') ?? null).toBeNull()
+  })
+
+  it('leaves room under the history link, as under every group', () => {
+    const { container } = render(<FindingWhoDid historyLink triage={{ id: 'u8', name: 'Ha Le' }} />)
+    expect(container.querySelector('[data-slot="finding-who-did"]')).toHaveClass('md:pb-3')
+  })
+
   it('has no fold for a single step', () => {
     render(<FindingWhoDid triage={{ id: 'u8', name: 'Ha Le' }} />)
     expect(screen.queryByRole('button', { name: 'All steps' })).toBeNull()

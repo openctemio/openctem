@@ -237,7 +237,8 @@ export function FindingWhoDid({ triage, steps, historyLink }: FindingWhoDidProps
   const latest = rows.reduce((a, b) => (time(b.at) >= time(a.at) ? b : a)).key
 
   return (
-    <div data-slot="finding-who-did">
+    // The links stand below the group, so the group's room goes under them too.
+    <div data-slot="finding-who-did" className={historyLink ? 'md:pb-3' : undefined}>
       <PropertyGroup caption={t('findings.whoDid.title', 'Who did what')}>
         {rows.map((row) => (
           <PropertyRow

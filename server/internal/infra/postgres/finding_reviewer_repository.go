@@ -62,17 +62,21 @@ const reviewerAIFactSQL = `SELECT f.id, json_build_object('AskedAI', json_agg(q.
 
 // lastTriageFactSQL answers who made the last triage decision and the AI that
 // made it for them; no client of a campaign reads these findings, so the label
-// needs no rule of its own. A finding that is new (again) has none: the
-// timeline keeps the old one. triagedBySQL is the same rule for the filter.
+// needs no rule of its own. A finding that is new (again) has none, nor one
+// reopened after the decision: the timeline keeps the old one. A reopening is
+// looked for in the same pass as the decision. triagedBySQL is the same rule
+// for the filter.
 func lastTriageFactSQL(tenant string) string {
 	return `SELECT f.id, json_build_object('Triage', json_build_object('By', json_build_object('UserID', t.actor_id),
 			'At', t.created_at, 'Decision', t.decision, 'Via', ` + labelJSONSQL("t.created_at") + `)), ARRAY[t.actor_id, l.person_id]
 		FROM page f
-		JOIN LATERAL (SELECT d.* FROM (SELECT a.id, a.actor_id, a.created_at, a.via_id, ` + vulnerability.TriageDecisionSQL("a") + ` AS decision
+		JOIN LATERAL (SELECT d.* FROM (SELECT a.id, a.actor_id, a.created_at, a.via_id, ` + vulnerability.TriageDecisionSQL("a") + ` AS decision,
+					` + vulnerability.ReopenSQL("a") + ` AS reopens
 				FROM finding_activities a WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id) d
-			WHERE d.decision IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1) t ON TRUE
+			WHERE d.reopens OR d.decision IS NOT NULL
+			ORDER BY d.created_at DESC, (d.decision IS NOT NULL) DESC, d.id DESC LIMIT 1) t ON t.decision IS NOT NULL
 		LEFT JOIN via_labels l ON l.tenant_id = ` + tenant + ` AND l.id = t.via_id
-		WHERE f.source <> 'pentest' AND f.status <> 'new' AND (f.round_at IS NULL OR t.created_at >= f.round_at)`
+		WHERE f.source <> 'pentest' AND f.status <> 'new'`
 }
 
 // FindingPeople reads whom each of ids names (peopleFactsSQL), in one
@@ -81,8 +85,8 @@ func (r *FindingRepository) FindingPeople(ctx context.Context, tenantID shared.I
 	return r.findingPeople(ctx, tenantID, ids, peopleFactsSQL("$1::uuid"))
 }
 
-func (r *FindingRepository) findingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID, parts []string) (map[shared.ID]vulnerability.FindingPeople, error) {
-	facts, err := r.readPageFacts(ctx, namedPageSQL("$1::uuid", "$2::uuid[]", parts), tenantID.String(), idArray(ids))
+func (r *FindingRepository) findingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID, parts []string, more ...string) (map[shared.ID]vulnerability.FindingPeople, error) {
+	facts, err := r.readPageFacts(ctx, namedPageSQL("$1::uuid", "$2::uuid[]", parts, more...), tenantID.String(), idArray(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +100,7 @@ func (r *FindingRepository) findingPeople(ctx context.Context, tenantID shared.I
 // FindingPeopleSteps is FindingPeople with who took each step since the last
 // reopen. It is what one finding shows; lists do not pay for it.
 func (r *FindingRepository) FindingPeopleSteps(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error) {
-	return r.findingPeople(ctx, tenantID, ids, append(peopleFactsSQL("$1::uuid"), stepFactsSQL("$1::uuid")...))
+	return r.findingPeople(ctx, tenantID, ids, append(peopleFactsSQL("$1::uuid"), stepFactsSQL("$1::uuid")...), roundAtColumn("$1::uuid"))
 }
 
 // MoveReviewers puts to (nil: nobody) in the reviewer's place of each finding

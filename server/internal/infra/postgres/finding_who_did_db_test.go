@@ -99,6 +99,10 @@ func TestWhoDid_LaterFixReportAndReopen_DB(t *testing.T) {
 	if p = w.people(); p.FixReported == nil || p.FixReported.By.Name != "First Person" {
 		t.Errorf("after the reopen and a new report: %+v", p.FixReported)
 	}
+	w.entry("status_changed", "user", &second, "Second Person", status("in_progress", "false_positive"), 5)
+	if p = w.people(); p.Triage == nil || p.Triage.By.Name != "Second Person" {
+		t.Errorf("a decision of the new round: %+v", p.Triage)
+	}
 }
 
 // retest inserts an attempt made ago minutes ago.

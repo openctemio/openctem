@@ -45,6 +45,14 @@ func stepFactsSQL(tenant string) []string {
 	return []string{fixReportFactSQL(tenant), retestFactSQL(tenant), approvalFactSQL(tenant), closeFactSQL(tenant)}
 }
 
+// roundAtColumn is when the finding was last reopened, the start of its present
+// round. It reads the finding's timeline: for one finding, not for a list.
+func roundAtColumn(tenant string) string {
+	return `(SELECT a.created_at FROM finding_activities a
+				WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id AND ` + vulnerability.ReopenSQL("a") + `
+				ORDER BY a.created_at DESC LIMIT 1) AS round_at`
+}
+
 // sinceRound keeps what belongs to the finding's present round.
 func sinceRound(column string) string {
 	return `(f.round_at IS NULL OR ` + column + ` >= f.round_at)`
