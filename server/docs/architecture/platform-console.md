@@ -47,8 +47,9 @@ needed:
 The palette lists them under "Settings › <group>".
 
 The palette (Cmd/Ctrl+K, `features/admin-console/lib/console-search.ts`) finds
-a page by its name and by its catalog words (`admin.nav.<id>.words`, English
-and Vietnamese). A word typed without marks finds names with marks; a word
+a page by its name and by its catalog words (`admin.nav.<id>.words`, in both
+catalogs). The words follow the console's language: a Vietnamese word finds
+nothing in the English console. A word typed without marks finds names with marks; a word
 typed with marks finds only that word. Once something is typed it also lists a
 few settings, each opening its page at that part, and four actions: create
 organization, add sensor, show backup command, create backup codes. An action
