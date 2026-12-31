@@ -135,7 +135,7 @@ func (s *VulnerabilityService) FalsePositivePolicy(ctx context.Context, tenantID
 	if err != nil {
 		return FPPolicyDecision{}, err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if err := s.assertMayWorkOn(ctx, tid, f); err != nil {
 		return FPPolicyDecision{}, err
 	}
 	return s.falsePositivePolicy(ctx, tid, fid)

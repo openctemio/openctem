@@ -39,7 +39,7 @@ func (s *VulnerabilityService) viaTaskOwner(ctx context.Context, f *vulnerabilit
 func (s *VulnerabilityService) visibleForMove(ctx context.Context, tenantID shared.ID, actor vulnerability.TransitionActor,
 	findings []*vulnerability.Finding,
 ) (map[shared.ID]*vulnerability.Finding, error) {
-	out, err := s.visibleFindings(ctx, tenantID, findings)
+	out, err := s.findingsMayWorkOn(ctx, tenantID, findings)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func (s *VulnerabilityService) taskOwnerOnly(ctx context.Context, tenantID share
 	if s.dataScope == nil || !actor.IsPerson() || len(findings) == 0 {
 		return nil
 	}
-	inScope, err := s.visibleFindings(ctx, tenantID, findings)
+	inScope, err := s.findingsMayWorkOn(ctx, tenantID, findings)
 	if err != nil {
 		return nil
 	}
