@@ -1,5 +1,6 @@
 'use client'
 
+import { useCopied } from '@/hooks/use-copied'
 import { DOCS } from '@/lib/docs-links'
 import { useDocsHref } from '@/context/brand-provider'
 import { useEffect, useState } from 'react'
@@ -153,7 +154,7 @@ function downloadText(content: string, filename: string, type = 'text/plain') {
 /** One snippet with Copy (and Download for files). */
 export function Snippet({ text, label, file }: { text: string; label: string; file?: string }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, markCopied } = useCopied(1500)
   return (
     <div className="flex min-w-0 flex-col rounded-lg border bg-muted/50 sm:flex-row sm:items-start">
       {/* Focusable, so a keyboard can scroll a long snippet. */}
@@ -187,9 +188,8 @@ export function Snippet({ text, label, file }: { text: string; label: string; fi
           size="sm"
           onClick={async () => {
             await copyToClipboard(text)
-            setCopied(true)
+            markCopied()
             toast.success(t('sensors.snippets.copiedToast', undefined, { label }))
-            setTimeout(() => setCopied(false), 1500)
           }}
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}

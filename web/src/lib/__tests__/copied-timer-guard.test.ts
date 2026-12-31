@@ -43,8 +43,7 @@ describe('copied timer guard', () => {
       (file) => {
         const source = fs.readFileSync(file, 'utf8')
         return [...source.matchAll(BARE_TIMER)].map(
-          (m) =>
-            `${path.relative(WEB_ROOT, file)}:${source.slice(0, m.index).split('\n').length}`
+          (m) => `${path.relative(WEB_ROOT, file)}:${source.slice(0, m.index).split('\n').length}`
         )
       }
     )
