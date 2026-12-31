@@ -33,3 +33,28 @@ func TestMeasureReportFixOf200(t *testing.T) {
 	slices.Sort(took)
 	t.Logf("median of %d: %s (fastest %s)", len(took), took[len(took)/2], took[0])
 }
+
+// TestMeasureUpdateFindings200 times 200 calls of update_findings, which takes
+// one finding a call. Compare as above (update_findings out of the list).
+func TestMeasureUpdateFindings200(t *testing.T) {
+	r := newMCPRequestRig(t)
+	var took []time.Duration
+	var total time.Duration
+	var p mcpPerson
+	for i := range 200 {
+		if i%50 == 0 { // under the limit of changes of one connection
+			p = r.person(r.tenantA, r.slugA, "member", writeScopes...)
+		}
+		id := r.newFinding(p)
+		start := time.Now()
+		r.act(p, "update_findings", map[string]any{"finding_ids": []string{id}, "status": "confirmed"})
+		d := time.Since(start)
+		took, total = append(took, d), total+d
+		if r.statusOf(id) != "confirmed" {
+			t.Fatalf("call %d not confirmed: %s", i, r.statusOf(id))
+		}
+	}
+	t.Logf("records of the last connection: %s", r.aiChanges(p))
+	slices.Sort(took)
+	t.Logf("median of %d calls: %s, total %s", len(took), took[len(took)/2], total)
+}
