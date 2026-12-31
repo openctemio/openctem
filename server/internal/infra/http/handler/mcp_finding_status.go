@@ -95,6 +95,7 @@ func (h *MCPHandler) updateFindingsTool() mcpTool {
 		moreHint:     "Without it, call once for each finding.",
 		oldArgs:      []string{argFindingIDs, argStatus, argReason},
 		normalize:    normalizeUpdateFindings,
+		check:        func(raw json.RawMessage) error { _, err := parseUpdateFindings(raw); return err },
 		records:      namedChanges,
 		list:         true,
 		plan:         h.planFindingStatus,
@@ -178,6 +179,8 @@ type findingChange struct {
 
 type updateFindingsArgs struct {
 	Changes []findingChange `json:"changes"`
+	// Read by the confirmation step; here so a confirmed call still parses.
+	ConfirmationID string `json:"confirmation_id,omitempty"`
 }
 
 func parseUpdateFindings(raw json.RawMessage) (updateFindingsArgs, error) {

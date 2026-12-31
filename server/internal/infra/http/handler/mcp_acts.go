@@ -133,7 +133,14 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil, true
 	}
-	if id, _ := args["confirmation_id"].(string); way == aiact.WayRun || id != "" {
+	id, _ := args["confirmation_id"].(string)
+	// A call that names only its confirmation has nothing to read.
+	if tool.check != nil && (id == "" || len(args) > 1) {
+		if err := tool.check(canonical); err != nil {
+			return toolErrorResult(classifyMCPError(err)), nil, true
+		}
+	}
+	if way == aiact.WayRun || id != "" {
 		if terr := h.spendAct(ctx, p); terr != nil {
 			return toolErrorResult(*terr), nil, true
 		}

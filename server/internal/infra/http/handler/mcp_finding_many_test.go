@@ -236,3 +236,42 @@ func TestUpdateFindings_EarlierShapeSameDigest(t *testing.T) {
 		t.Errorf("%s / %s (%v)", was, now, err)
 	}
 }
+
+// A call that names too many findings, or is too large, costs nothing.
+func TestActLimit_MalformedCostsNothing(t *testing.T) {
+	b := newManyBench(t, 201)
+	b.h.SetActRecordLimit(newMemoryActCounter(250, time.Hour))
+	long := make([]string, 150)
+	for i, id := range b.ids[:150] {
+		long[i] = fmt.Sprintf(`{"finding_id":%q,"status":"confirmed","reason":%q}`, id, strings.Repeat("x", 900))
+	}
+	for want, args := range map[string]string{
+		"1 to 200":  b.args(b.ids...),
+		"too large": `{"changes":[` + strings.Join(long, ",") + `]}`,
+	} {
+		_, text, isErr := b.call(t, bulkPerms, args)
+		if !isErr || !strings.Contains(text, want) || !strings.Contains(text, mcpErrInvalidArgument) {
+			t.Fatalf("%s: %s", want, text)
+		}
+	}
+	if _, text, isErr := b.call(t, bulkPerms, b.args(b.ids[:200]...)); isErr || len(b.moved) != 200 {
+		t.Errorf("after the refusals: %s, moved %d", text, len(b.moved))
+	}
+}
+
+// The same call sent again with the confirmation the person gave is carried out.
+func TestUpdateFindings_ConfirmedCallRuns(t *testing.T) {
+	b := newManyBench(t, 1)
+	b.asks = true
+	// The fake confirmer keeps no card to compare the finding with.
+	b.h.toolNamed("update_findings").changed = nil
+	raw := strings.TrimSuffix(b.args(b.ids...), "}") + `,"confirmation_id":"` + wtConfirmation + `"}`
+	args, _, err := strictArgs(b.h.toolNamed("update_findings"), json.RawMessage(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("update_findings", args)
+	if _, text, isErr := b.call(t, bulkPerms, raw); isErr || len(b.moved) != 1 {
+		t.Fatalf("%s, moved %v", text, b.moved)
+	}
+}

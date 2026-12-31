@@ -205,6 +205,9 @@ type mcpTool struct {
 	// normalize turns a call into the one shape, before its digest.
 	oldArgs   []string
 	normalize func(args map[string]any) error
+	// check refuses a call that cannot be read before it is counted against
+	// any limit.
+	check func(args json.RawMessage) error
 	// records is how many records a call changes, for the daily limit; one
 	// when nil.
 	records func(args json.RawMessage) int
