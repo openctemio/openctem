@@ -113,7 +113,7 @@
   "admin.ai.confirmButton": "Đổi nhà cung cấp AI",
   "admin.ai.confirmDesc": "Áp dụng ngay cho mọi tổ chức ở chế độ AI nền tảng. Ghi vào nhật ký kiểm toán quản trị (không bao giờ ghi khóa) và gửi tới mọi quản trị viên.",
   "admin.ai.confirmTitle": "Thay đổi nhà cung cấp AI của nền tảng?",
-  "admin.ai.description": "Các tổ chức ở chế độ AI nền tảng gửi phát hiện tới nhà cung cấp này bằng khóa này để AI kiểm tra. Đây là chi phí và là bên xử lý dữ liệu của họ, nên mặc định tắt cho đến khi bạn bật. Các tổ chức luôn có thể dùng khóa riêng.",
+  "admin.ai.description": "Tổ chức dùng AI nền tảng gửi phát hiện tới đây để AI kiểm tra, bạn trả phí, nên mặc định tắt.",
   "admin.ai.enabled": "Cung cấp AI nền tảng",
   "admin.ai.enabledHelp": "Tắt: các tổ chức ở chế độ nền tảng không chạy được AI kiểm tra.",
   "admin.ai.internal.control": "Mô hình này chạy trong mạng của chúng tôi và không chuyển dữ liệu đi đâu khác",

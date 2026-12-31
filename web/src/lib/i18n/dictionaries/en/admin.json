@@ -113,7 +113,7 @@
   "admin.ai.confirmButton": "Change AI provider",
   "admin.ai.confirmDesc": "Applies at once to every organization in platform AI mode. Recorded in the admin audit log (never the key) and sent to every administrator.",
   "admin.ai.confirmTitle": "Change the platform AI provider?",
-  "admin.ai.description": "Organizations in platform AI mode send findings to this provider with this key for an AI check. It is a cost and a processor of their data, so it is off until you turn it on. Organizations can always use their own key instead.",
+  "admin.ai.description": "Platform-mode organizations send findings here for an AI check at your cost, so it starts off.",
   "admin.ai.enabled": "Offer platform AI",
   "admin.ai.enabledHelp": "Off: organizations in platform mode cannot run an AI check.",
   "admin.ai.internal.control": "This model runs inside our network and passes nothing on",

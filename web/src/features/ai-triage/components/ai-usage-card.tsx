@@ -155,7 +155,7 @@ export function AIUsageCard({
               )
             : t(
                 'settings.ai.limits.description',
-                'Tokens used by AI check this month. The monthly limit is set by your platform administrator.'
+                'Tokens AI check used this month, against the limit your platform administrator sets.'
               )}
         </CardDescription>
       </CardHeader>

@@ -228,7 +228,7 @@ export function AIAgentsSection() {
           <CardDescription>
             {t(
               'settings.ai.agents.description',
-              'An AI agent works on findings like a person, as its own service account. People or teams are accountable for it and must attest to it on a schedule; without an active owner it pauses.'
+              'A service account that works on findings, and pauses without an active accountable owner.'
             )}
           </CardDescription>
         </div>
