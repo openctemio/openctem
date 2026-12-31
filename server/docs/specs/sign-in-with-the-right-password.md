@@ -78,6 +78,8 @@ Steady answers
   note of a request for access.
 - **R18.** Sign-ups of one address at the same moment make one account and send one mail; every one of them gets the usual
   answer.
+- **R19.** A temporary sign-in pause on an account does not end an administrator's open console session. Suspending,
+  deactivating or removing the account ends it on the next request.
 
 Limits by address
 
@@ -168,6 +170,8 @@ address.
     administrator without access to users gets 403 as today.
 17. **Refused with a space** (R15): a password typed with a space at the end is refused, then the sign-in page says that it
     ends with a space. A password that is accepted never shows it.
+18. **Open console session** (R19): a pause on the account leaves the session working; suspending or deactivating the
+    account ends it on the next request.
 19. **Office behind one address** (R23): 50 correct sign-ins in a minute all succeed; with and without the shared store.
 20. **One IPv6 network** (R22): six wrong tries from two addresses of one /64 are limited; another /64 is not.
 
@@ -226,6 +230,7 @@ address.
 | R22 | `pkg/httpsec`: `TestNetworkKey`; `internal/infra/http/middleware`: `TestSignInLimit_IPv6NetworkIsOneAddress` |
 | R23 | `TestSignInLimit_*`; `internal/infra/http/routes`: `TestConsoleSignInBudget_CorrectSignInsDoNotCount_DB` |
 | R18 | `TestSignUp_AtTheSameMoment_DB`, `TestSignUpAnswers_AtTheSameMoment_DB` |
+| R19 | `internal/server`: `TestConsoleSession_FollowsTheAccount_DB` |
 
 In a real Chromium, its own password manager log shows which field it takes as the account and which as the new password,
 for each form. The question it then asks the person is drawn by the browser itself and is checked by hand, as are other
