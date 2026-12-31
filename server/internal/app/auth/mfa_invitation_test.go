@@ -186,7 +186,7 @@ func (r *mfaInvRefreshRepo) GetByTokenHash(context.Context, string) (*sessiondom
 }
 
 type mfaInvUserRepo struct {
-	userdom.Repository
+	userdom.SignInAccounts
 	u *userdom.User
 }
 

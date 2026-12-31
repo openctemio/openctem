@@ -239,12 +239,12 @@ func TestSignUp_ControlCharacterInName_DB(t *testing.T) {
 // meetingUsers lets n sign-ups pass the account lookup only together, so all of
 // them find the address free.
 type meetingUsers struct {
-	userdom.Repository
+	userdom.SignInAccounts
 	met sync.WaitGroup
 }
 
 func (m *meetingUsers) GetByEmail(ctx context.Context, email string) (*userdom.User, error) {
-	u, err := m.Repository.GetByEmail(ctx, email)
+	u, err := m.SignInAccounts.GetByEmail(ctx, email)
 	m.met.Done()
 	m.met.Wait()
 	return u, err
@@ -255,7 +255,7 @@ func TestSignUp_AtTheSameMoment_DB(t *testing.T) {
 	h := newLockoutHarness(t)
 	h.svc.passwordHasher = password.New(password.WithCost(4))
 	h.svc.signupPolicy = signupdom.Static{Mode: signupdom.ModeSelfService, Accounts: signupdom.AccountsOpen}
-	users := &meetingUsers{Repository: h.svc.userRepo}
+	users := &meetingUsers{SignInAccounts: h.svc.userRepo}
 	users.met.Add(n)
 	h.svc.userRepo = users
 	address := "same-" + uniqueSuffix() + "@lock.example"
