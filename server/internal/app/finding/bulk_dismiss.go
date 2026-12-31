@@ -112,6 +112,10 @@ const (
 	BulkSkipChanged = "changed"
 	// BulkSkipNotAllowed (undo): the status path refused the reopen.
 	BulkSkipNotAllowed = "not_allowed"
+	// BulkSkipNeedsOwnRequest: the caller has the finding as its assignee,
+	// without its asset, and it needs a second person. A group takes the
+	// asset, so it is asked for on the finding itself.
+	BulkSkipNeedsOwnRequest = "needs_own_request"
 )
 
 // Bulk dismissal row statuses.
@@ -323,6 +327,8 @@ type bulkMember struct {
 	ev      policyEvaluation
 	end     *time.Time
 	serious bool
+	// assigneeOnly: the caller has the finding as its assignee, not its asset.
+	assigneeOnly bool
 }
 
 // bulkPlan is how a bulk dismiss splits.
@@ -589,7 +595,7 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 	// The caller's scope answers are kept for this call (the group's
 	// per-member checks then cost no query).
 	ctx = datascope.WithRequestMemo(ctx)
-	byID, visible, err := s.bulkVisibleFindings(ctx, in.TenantID, ids)
+	byID, visible, assigneeOnly, err := s.bulkVisibleFindings(ctx, in.TenantID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -643,14 +649,15 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 			// approval (an authenticator code), never alone in bulk.
 			alone = !sole
 		}
-		m := bulkMember{f: f, ev: ev, serious: approvalpolicy.MaterialForFalsePositive(ev.facts, ev.org.policy.EPSS())}
+		m := bulkMember{f: f, ev: ev, assigneeOnly: assigneeOnly[id],
+			serious: approvalpolicy.MaterialForFalsePositive(ev.facts, ev.org.policy.EPSS())}
 		if status == vulnerability.FindingStatusAccepted {
 			m.end, _ = memberEnd(in.ExpiresAt, now, ev.result.MaxAcceptance)
 		}
 		if alone {
 			plan.decide = append(plan.decide, m)
 		} else {
-			plan.group = append(plan.group, m)
+			plan.toGroup(m)
 		}
 		if f.RuleID() != "" {
 			rules[[2]string{f.ToolName(), f.RuleID()}]++
@@ -666,7 +673,7 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 	}
 	if room := max(BulkDismissDailyBudget-used, 0); len(plan.decide) > room {
 		plan.budgetOverflow = len(plan.decide) - room
-		plan.group = append(plan.group, plan.decide[room:]...)
+		plan.toGroup(plan.decide[room:]...)
 		plan.decide = plan.decide[:room]
 	}
 	// Splitting into small calls must not avoid the step-up: the last hour's
@@ -691,6 +698,20 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 		plan.applyGroupPreview(gp)
 	}
 	return plan, nil
+}
+
+// toGroup adds members that need a second person to the group. A group takes
+// the asset: a finding the caller has as its assignee only is left out, to be
+// asked for on the finding itself.
+func (p *bulkPlan) toGroup(members ...bulkMember) {
+	for _, m := range members {
+		if m.assigneeOnly {
+			p.skipped = append(p.skipped, BulkDismissItem{ID: m.f.ID().String(), Title: m.f.Title(),
+				Severity: string(m.f.Severity()), Reason: BulkSkipNeedsOwnRequest})
+			continue
+		}
+		p.group = append(p.group, m)
+	}
 }
 
 // bulkDismissTarget validates the status, reason and end of a bulk dismiss.
@@ -721,16 +742,20 @@ func bulkDismissTarget(in BulkDismissInput) (vulnerability.FindingStatus, approv
 	return status, kind, reason, nil
 }
 
-// bulkVisibleFindings loads ids of the tenant in one query and keeps the ones in
-// the caller's scope (asset only, as assertFindingScope on a single request;
-// one or two queries). Out of scope reads exactly like missing. visible keeps
-// the order of ids.
-func (s *VulnerabilityService) bulkVisibleFindings(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]*vulnerability.Finding, []shared.ID, error) {
+// bulkVisibleFindings loads ids of the tenant in one query and keeps the ones
+// the caller may work on, as assertMayWorkOn on a single request: the asset in
+// their scope, or the finding assigned to them (never a pentest one). Out of
+// scope reads exactly like missing; one or two queries. visible keeps the order
+// of ids; assigneeOnly names those the caller has as assignee only.
+func (s *VulnerabilityService) bulkVisibleFindings(ctx context.Context, tenantID shared.ID, ids []shared.ID) (
+	byID map[shared.ID]*vulnerability.Finding, visible []shared.ID, assigneeOnly map[shared.ID]bool, err error,
+) {
 	findings, err := s.findingRepo.GetByIDs(ctx, tenantID, ids)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to batch fetch findings: %w", err)
+		return nil, nil, nil, fmt.Errorf("failed to batch fetch findings: %w", err)
 	}
-	byID := make(map[shared.ID]*vulnerability.Finding, len(findings))
+	assigneeOnly = map[shared.ID]bool{}
+	byID = make(map[shared.ID]*vulnerability.Finding, len(findings))
 	assetIDs := make([]shared.ID, 0, len(findings))
 	for _, f := range findings {
 		if f.TenantID() == tenantID {
@@ -741,14 +766,20 @@ func (s *VulnerabilityService) bulkVisibleFindings(ctx context.Context, tenantID
 	if s.dataScope != nil && len(byID) > 0 {
 		inScope, err := s.dataScope.FindingFilterForCaller(ctx, tenantID, assetIDs)
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to resolve data scope: %w", err)
+			return nil, nil, nil, fmt.Errorf("failed to resolve data scope: %w", err)
 		}
 		opens, err := campaignFilter(ctx, s.dataScope, tenantID, findings)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for id, f := range byID {
-			if !inScope(f.AssetID(), nil) || !opens(f) {
+			switch {
+			case !opens(f):
+				delete(byID, id)
+			case inScope(f.AssetID(), nil):
+			case !isPentest(f) && inScope(f.AssetID(), f.AssignedTo()):
+				assigneeOnly[id] = true
+			default:
 				delete(byID, id)
 			}
 		}
@@ -758,13 +789,13 @@ func (s *VulnerabilityService) bulkVisibleFindings(ctx context.Context, tenantID
 		visibleAssets = append(visibleAssets, f.AssetID())
 	}
 	s.dataScope.PrimeAssets(ctx, tenantID, visibleAssets)
-	visible := make([]shared.ID, 0, len(byID))
+	visible = make([]shared.ID, 0, len(byID))
 	for _, id := range ids {
 		if _, ok := byID[id]; ok {
 			visible = append(visible, id)
 		}
 	}
-	return byID, visible, nil
+	return byID, visible, assigneeOnly, nil
 }
 
 // bulkMoveCheck is the lifecycle check of a single request for one finding:
@@ -898,7 +929,7 @@ func (s *VulnerabilityService) decideOnRights(ctx context.Context, in BulkDismis
 				switch {
 				case err != nil:
 					skip(m, BulkSkipFailed)
-				case !reach(m.f.AssetID(), nil):
+				case !reach(m.f.AssetID(), nil) && !s.bulkStillAssigned(actCtx, in.TenantID, m, reach):
 					skip(m, BulkSkipNotFound)
 				case !yield(actCtx, m):
 					return
@@ -906,6 +937,18 @@ func (s *VulnerabilityService) decideOnRights(ctx context.Context, in BulkDismis
 			}
 		}
 	}
+}
+
+// bulkStillAssigned reports whether the author still has m as its assignee,
+// read now: an assignment can end while a long call runs.
+func (s *VulnerabilityService) bulkStillAssigned(ctx context.Context, tenantID shared.ID, m bulkMember,
+	reach func(assetID shared.ID, assignedTo *shared.ID) bool,
+) bool {
+	if isPentest(m.f) {
+		return false
+	}
+	cur, err := s.findingRepo.GetByID(ctx, tenantID, m.f.ID())
+	return err == nil && reach(cur.AssetID(), cur.AssignedTo())
 }
 
 // applyBulkDismiss decides the decide-now members one by one, then asks for
@@ -969,7 +1012,14 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 	// Members that joined the group after the plan (a raced decision, or a
 	// budget used meanwhile) join only when the bulk carries a note the group
 	// accepts; otherwise they are reported, never grouped without a note.
-	late := append(append([]bulkMember{}, raced...), lateOverflow...)
+	var late []bulkMember
+	for _, m := range append(append([]bulkMember{}, raced...), lateOverflow...) {
+		if m.assigneeOnly {
+			skip(m, BulkSkipNeedsOwnRequest)
+			continue
+		}
+		late = append(late, m)
+	}
 	// The decisions above took time: the group is asked for with the
 	// author's rights of now. Without decisions, those of the request are
 	// as fresh.

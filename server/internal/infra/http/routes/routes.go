@@ -386,6 +386,8 @@ type Handlers struct {
 	// AdminSuspension: Console > Organizations suspend / lift, and
 	// Console > Users block / unblock.
 	AdminSuspension *handler.AdminSuspensionHandler
+	// AdminSignInLock: turn off a sign-in connection at once, and unlock.
+	AdminSignInLock *handler.AdminSignInLockHandler
 	// AdminSignup: Console > Settings > Sign-up (the sign-up policy).
 	AdminSignup *handler.AdminSignupHandler
 	// AdminSignupEvents: Console > Customers > Sign-ups (the sign-up feed and
@@ -517,6 +519,8 @@ func Register(
 	permCache *accesscontrol.PermissionCacheService,
 	permVersion *accesscontrol.PermissionVersionService,
 ) {
+	setReadSlots(cfg.Database.MaxOpenConns)
+
 	// Pick the membership reader: cache when available, repo otherwise.
 	if membershipReader == nil {
 		membershipReader = tenantRepo
