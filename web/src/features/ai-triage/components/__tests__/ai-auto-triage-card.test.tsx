@@ -22,10 +22,10 @@ describe('AIAutoTriageCard', () => {
     policy = { enabled: false, severities: ['critical', 'high'], delay_seconds: 60 }
   })
 
-  it('asks before turning automatic triage on, then saves', async () => {
+  it('asks before turning the automatic check on, then saves', async () => {
     update.mockResolvedValue({ ...policy, enabled: true, loosened: true })
     render(<AIAutoTriageCard canEdit aiEnabled />)
-    await userEvent.click(screen.getByRole('switch', { name: /Triage new findings automatically/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /Check new findings automatically/ }))
     await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
     expect(update).not.toHaveBeenCalled()
     expect(await screen.findByText('Send more findings automatically?')).toBeInTheDocument()
@@ -42,7 +42,7 @@ describe('AIAutoTriageCard', () => {
   it('says which findings are sent', async () => {
     render(<AIAutoTriageCard canEdit aiEnabled />)
     expect(screen.getByText(/scanned and imported findings are not sent/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('switch', { name: /Triage new findings automatically/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /Check new findings automatically/ }))
     await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
     expect(await screen.findByText(/that are added one by one will go/)).toBeInTheDocument()
     expect(screen.getByTestId('confirm-audited')).toBeInTheDocument()
@@ -52,7 +52,7 @@ describe('AIAutoTriageCard', () => {
     policy = { enabled: true, severities: ['critical'], delay_seconds: 60 }
     update.mockResolvedValue({ ...policy, enabled: false })
     render(<AIAutoTriageCard canEdit aiEnabled />)
-    await userEvent.click(screen.getByRole('switch', { name: /Triage new findings automatically/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /Check new findings automatically/ }))
     await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }))
@@ -60,9 +60,9 @@ describe('AIAutoTriageCard', () => {
     expect(screen.queryByText('Send more findings automatically?')).not.toBeInTheDocument()
   })
 
-  it('is read only without the permission and says when AI triage is off', () => {
+  it('is read only without the permission and says when AI check is off', () => {
     render(<AIAutoTriageCard canEdit={false} aiEnabled={false} />)
-    expect(screen.getByRole('switch', { name: /Triage new findings automatically/ })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: /Check new findings automatically/ })).toBeDisabled()
     expect(screen.getByText(/AI check is off/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
   })

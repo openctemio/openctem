@@ -102,7 +102,7 @@ export function AIPermissionGroup({
               aria-hidden="true"
             />
             <span className="text-sm font-medium">{module.name}</span>
-            <Badge variant="secondary" className="ms-auto text-xs">
+            <Badge variant="secondary" className="ms-auto">
               {t('org.aiRights.count', '{selected} of {total}', {
                 selected: count,
                 total: module.permissions.length,

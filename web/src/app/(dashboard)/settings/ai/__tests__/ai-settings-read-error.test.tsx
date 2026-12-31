@@ -81,7 +81,7 @@ describe('Settings > AI when its reads fail', () => {
   it.each([
     ['Use cases', ["Couldn't load use cases", "Couldn't load changes without a person"]],
     ['Assistant', ["Couldn't load assistant"]],
-    ['Features', ["Couldn't load automatic triage", "Couldn't load AI agents"]],
+    ['Features', ["Couldn't load automatic check", "Couldn't load AI agents"]],
     ['Limits and data', ["Couldn't load use and limits", "Couldn't load data masking"]],
   ])('%s: each part says so with a retry, and claims nothing', async (tab, titles) => {
     show()
