@@ -154,7 +154,8 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 ## Changing many findings
 
-Ask your AI to confirm findings or start work on them and it can do up to 200 in one call, each with its own reason. This
+Ask your AI to confirm findings, start work on them or assign them, and it can do up to 200 in one call, each with its own
+reason. It can assign a finding to you, to nobody, or to the owner of its asset; you choose anyone else on the finding's page. This
 needs your right to change many findings at once, and the change being made at once (not asked first). Where you chose to be
 asked, or your organization asks for or forbids many at once, it sends one finding in each call. The answer names every
 finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
