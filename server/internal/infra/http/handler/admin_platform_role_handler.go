@@ -243,6 +243,14 @@ func (h *AdminPlatformRoleHandler) change(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, errAnswered):
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
+	default:
+		writePlatformRoleError(w, err, h.log)
+	}
+}
+
+// writePlatformRoleError answers a refused or failed platform role change.
+func writePlatformRoleError(w http.ResponseWriter, err error, log *logger.Logger) {
+	switch {
 	case errors.Is(err, platformrole.ErrSelf):
 		apierror.Forbidden("You cannot change your own platform roles.").WriteJSON(w)
 	case errors.Is(err, platformrole.ErrAboveOwn):
@@ -262,7 +270,7 @@ func (h *AdminPlatformRoleHandler) change(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, platformrole.ErrAuditUnavailable):
 		apierror.ServiceUnavailable("The audit log cannot be written; nothing was changed.").WriteJSON(w)
 	default:
-		h.log.Error("change platform role", "error", err)
+		log.Error("change platform role", "error", err)
 		apierror.InternalServerError("could not change the platform role").WriteJSON(w)
 	}
 }

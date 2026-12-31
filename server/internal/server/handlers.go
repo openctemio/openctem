@@ -309,6 +309,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// On the console pool: the app role may not read the approvals.
 	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
 	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
+	// The administrator routes and the roles routes share one roles service.
+	platformRoles := platformrole.NewService(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin, platformRoleRoster{adminConsoleSvc}, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
 	adminApprovals.SetOwnerSince(adminApprovalRepo.PlatformOwnerSinceBefore)
 	if svc.UserProvisioning != nil {
@@ -1108,13 +1110,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminDestinationTestLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 10}, log),
 		// Searching and opening accounts: generous for a person, a wall for a script.
 		AdminDirectoryReadLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 120}, log),
-		AdminConsole:              handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).WithApprovals(adminApprovals),
-		AccountPromotion:          handler.NewAccountPromotionHandler(adminConsoleSvc, log),
-		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
-		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
-			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
-			platformRoleRoster{adminConsoleSvc}, log), log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
-		AdminAuditChain: handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
+		AdminConsole: handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).
+			WithApprovals(adminApprovals).WithPlatformRoles(platformRoles, svc.SecondApproval),
+		AccountPromotion:  handler.NewAccountPromotionHandler(adminConsoleSvc, log),
+		AdminApproval:     handler.NewAdminApprovalHandler(adminApprovals, log),
+		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformRoles, log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
+		AdminAuditChain:   handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
 		AdminAuthMiddleware: middleware.NewAdminAuthMiddleware(adminConsoleSvc, log).WithElevation(cfg.AdminElevationRequired).
 			WithPlatformRoles(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB))),
 		AdminStepUp: middleware.AdminStepUpFunc(func(ctx context.Context, a *admin.AdminUser, sess *admin.Session, code, purpose string, c middleware.AdminStepUpClient) error {

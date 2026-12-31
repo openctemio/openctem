@@ -33,6 +33,13 @@ both. Solved when every prompt that is left protects something.
 - **R9.** Locking, signing out and any newer confirmation drop it.
 - **R10.** A security key confirms with one touch, bound to the same action and
   target.
+- **R11.** A change to who is an administrator, what they hold or how they sign
+  in asks for a fresh proof each time, never the step-up window. Ending a
+  session, cancelling a pending promotion and renaming one's own key stay on
+  the window.
+- **R12.** A new administrator can be given a platform role in the same request
+  with one proof. Both permissions and the role's second approval are checked,
+  both acts are audited, and when the role cannot be given nobody is created.
 
 ## Acceptance scenarios
 
@@ -58,10 +65,20 @@ both. Solved when every prompt that is left protects something.
    - When it is sent
    - Then the answer is 400 and the session stays read-only
 
+6. **Administrator acts** (R11)
+   - Given a session that typed a code two minutes ago
+   - When an administrator is changed, without a new code
+   - Then the server asks for one
+7. **New administrator with a role** (R12)
+   - Given an owner who creates an administrator with a platform role
+   - When the role waits for a second approval or the reason is missing
+   - Then the request is refused and no administrator exists
+
 ## Permissions and isolation
 
 - Who may do it: platform administrators, with the same permissions as before.
-  No route changes its permission or its step-up class.
+  No route changes its permission. The routes of R11 move from the step-up
+  window to a fresh proof, and renaming a security key gains the window.
 - Another organization: a confirmation names one target and cannot be spent on
   another. No new cross-organization read.
 - What could be abused, and what stops it: a stolen session cannot unlock or
@@ -99,5 +116,7 @@ shows the code field.
 | Requirement | Test |
 |---|---|
 | R1 | `handler`: `TestAdminMe_StepUpUntil` |
+| R11 | `routes`: `TestFactorRoutesDemandFreshStepUp`, `TestAdministratorSignInRoutesNeverRideTheWindow` |
+| R12 | `handler`: `TestAdminProvisionWithPlatformRole_DB`; `create-admin-dialog.test.tsx` |
 | R2 | `step-up-code-hint.test.tsx`, `ride-window-routes.test.ts` |
 | R3, R4 | `step-up-code-hint.test.tsx`, `unlock-reason.test.tsx` |

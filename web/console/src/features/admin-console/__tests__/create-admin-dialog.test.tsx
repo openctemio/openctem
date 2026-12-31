@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
-import { assignPlatformRole } from '../api/use-platform-roles'
 import { CreateAdminDialog } from '../components/create-admin-dialog'
 import { AdminApiError } from '@console/lib/admin-api/client'
 
@@ -13,7 +12,6 @@ vi.mock('../api/use-admin-users', () => ({
 }))
 
 vi.mock('../api/use-platform-roles', () => ({
-  assignPlatformRole: vi.fn(),
   usePlatformRoles: () => ({
     data: {
       roles: [
@@ -87,66 +85,41 @@ describe('CreateAdminDialog', () => {
       } as never)
     )
 
-    it('creates the account as read-only and then gives the role', async () => {
-      vi.mocked(assignPlatformRole).mockResolvedValue(undefined)
+    // One request: the person confirms once, and nobody is left half set up.
+    it('sends the account and the role in one request', async () => {
       await inviteOperator('runs the fleet')
       expect(await screen.findByText('Operator was given.')).toBeInTheDocument()
-      expect(provisionAdministrator).toHaveBeenCalledWith(
-        expect.objectContaining({ role: 'readonly' })
-      )
-      expect(assignPlatformRole).toHaveBeenCalledWith(
-        'a1',
-        'operator',
-        'runs the fleet',
-        // Leaving the page would lose the one-time link.
-        expect.objectContaining({ keepPage: true })
-      )
-    })
-
-    it('asks for the reason before anything is created', async () => {
-      await inviteOperator()
-      expect(await screen.findByText('Enter a reason.')).toBeInTheDocument()
-      expect(provisionAdministrator).not.toHaveBeenCalled()
-    })
-
-    it.each([
-      [new AdminApiError('no', 403, 'FORBIDDEN'), /Operator was not given/],
-      [
-        new AdminApiError('ask', 428, 'SECOND_APPROVAL_REQUIRED'),
-        /Operator was not given.*needs a second approval.*no request was sent/,
-      ],
-    ])('keeps the one-time link and says that the role is missing', async (err, text) => {
-      vi.mocked(assignPlatformRole).mockRejectedValue(err)
-      await inviteOperator('runs the fleet')
-      expect(await screen.findByText(text)).toBeInTheDocument()
       expect(screen.getByText(link)).toBeInTheDocument()
+      expect(provisionAdministrator).toHaveBeenCalledTimes(1)
+      expect(provisionAdministrator).toHaveBeenCalledWith({
+        email: 'bob@corp.example',
+        name: 'Bob',
+        role: 'readonly',
+        break_glass: false,
+        platform_role: 'operator',
+        reason: 'runs the fleet',
+      })
     })
 
-    it('says that the role is given on Roles after the approval, once the request is sent', async () => {
-      vi.mocked(assignPlatformRole).mockRejectedValue(
-        new AdminApiError('ask', 428, 'SECOND_APPROVAL_REQUIRED')
+    it.each([undefined, 'too short'])(
+      'asks for a reason of ten characters before anything is sent (%s)',
+      async (reason) => {
+        await inviteOperator(reason)
+        expect(await screen.findByText(/At least 10 characters/)).toBeInTheDocument()
+        expect(provisionAdministrator).not.toHaveBeenCalled()
+      }
+    )
+
+    it('says that nobody was added when the role needs a second approval', async () => {
+      vi.mocked(provisionAdministrator).mockRejectedValue(
+        new AdminApiError('no', 409, 'ROLE_NEEDS_APPROVAL')
       )
       await inviteOperator('runs the fleet')
-      await screen.findByText(/no request was sent/)
-      act(() => vi.mocked(assignPlatformRole).mock.calls[0][3]?.onSent?.())
       expect(
-        screen.getByText(/Operator was not given.*request was sent.*give it on Roles/i)
+        await screen.findByText(/Operator needs a second approval, so nobody was added/)
       ).toBeInTheDocument()
-      expect(screen.queryByText(/no request was sent/)).toBeNull()
-    })
-
-    it('cannot be closed while the role is being given', async () => {
-      let given: () => void = () => undefined
-      vi.mocked(assignPlatformRole).mockReturnValue(new Promise<void>((r) => (given = r)))
-      await inviteOperator('runs the fleet')
-      await screen.findByText('Giving Operator.')
-      const done = screen.getByRole('button', { name: 'Done' })
-      expect(done).toBeDisabled()
-      await userEvent.keyboard('{Escape}')
-      expect(screen.getByText(link)).toBeInTheDocument()
-      await act(async () => given())
-      expect(screen.getByText('Operator was given.')).toBeInTheDocument()
-      expect(done).toBeEnabled()
+      // What was typed stays, to send without the role.
+      expect(screen.getByLabelText('Email')).toHaveValue('bob@corp.example')
     })
   })
 
