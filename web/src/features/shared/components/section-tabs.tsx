@@ -136,6 +136,8 @@ function useKeptScroll(ref: React.RefObject<HTMLElement | null>, key: string, ic
       nav.dataset.fadeStart = String(kept.start)
       nav.dataset.fadeEnd = String(kept.end)
       nav.scrollLeft = kept.x
+      // Tells the strip that this place is the person's, not one to re-centre.
+      nav.dataset.kept = ''
     }
     nav.addEventListener('scroll', keep, { passive: true })
     return () => nav.removeEventListener('scroll', keep)

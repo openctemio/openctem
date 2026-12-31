@@ -94,20 +94,41 @@ export function useTabStripScroll(
     // The user scrolled the active tab out of view: it stays there until the
     // user brings it back or opens another tab.
     let leftByUser = false
+    // The user placed the row since it was last brought to the current tab.
+    let placedByUser = false
+    // Where the last reveal left the row. Scroll snapping may stop it short of
+    // the middle, with the tab still under a fade; answering the scroll event of
+    // our own move would then send the row back and forth for ever.
+    let landed: number | null = null
     const revealActive = () => {
       const active = activeTab()
       if (!active) return
       leftByUser = false
+      placedByUser = false
       if (!inView(active)) {
         const a = active.getBoundingClientRect()
         const s = el.getBoundingClientRect()
         // Centred (the browser clamps at the ends): a tab near the end then
         // brings the strip to its end, where the fade is off.
+        const from = el.scrollLeft
         el.scrollBy({ left: a.left - s.left - (s.width - a.width) / 2, behavior: 'auto' })
+        if (el.scrollLeft !== from) landed = el.scrollLeft
       }
       update()
     }
-    revealActive()
+    // A place kept from the last page (`data-kept`) is the user's: it stays as
+    // long as the current tab is whole, under a fade or not.
+    const keptWhole = () => {
+      const active = activeTab()
+      if (el.dataset.kept === undefined || !active) return false
+      const a = active.getBoundingClientRect()
+      const s = el.getBoundingClientRect()
+      return a.left >= s.left && a.right <= s.right
+    }
+    if (keptWhole()) {
+      leftByUser = placedByUser = true
+      landed = el.scrollLeft
+    } else revealActive()
     update()
     // A scroll the user did not make (the browser restoring or re-snapping
     // the strip after a layout change or a back navigation, a script) must
@@ -128,9 +149,10 @@ export function useTabStripScroll(
         userUntil = Date.now() + 600
         const active = activeTab()
         leftByUser = !!active && !inView(active)
+        placedByUser = true
         update()
       } else {
-        revealActive()
+        if (el.scrollLeft !== landed) revealActive()
         update()
       }
     }
@@ -155,14 +177,17 @@ export function useTabStripScroll(
     // view, unless the user scrolled away from it.
     // The width is the frame's: the strip also narrows when its own scroll
     // button shows, mid-swipe, and that pulled the row back from the person.
+    // So a change of the strip alone leaves a row the person placed, even one
+    // whose current tab the button then cuts.
     let width = userTarget.clientWidth
     const resizedRow = () => {
       if (userTarget.clientWidth === width) return false
       width = userTarget.clientWidth
       return true
     }
-    const onResize = () => {
-      if (resizedRow() || !leftByUser) revealActive()
+    const onResize = (entries: readonly ResizeObserverEntry[] = []) => {
+      const stripOnly = entries.every((entry) => entry.target === el)
+      if (resizedRow() || (!leftByUser && !(stripOnly && placedByUser))) revealActive()
       update()
     }
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : undefined
