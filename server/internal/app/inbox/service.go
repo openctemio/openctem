@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
@@ -73,16 +74,26 @@ type Queues struct {
 	Expiring     *int64
 	Tasks        *int64
 	ReadyToClose *int64
+	ToReview     *int64
+	// assignedToReview is what Assigned and ToReview have in common.
+	assignedToReview int64
 }
 
 // Summary is the caller's Inbox: the queues and the Inbox total.
 type Summary struct {
 	Queues Queues
 	// Total is assigned + review + requested + expiring + tasks +
-	// ready_to_close, over the queues present. My team and Due soon are not
+	// ready_to_close + to_review, over the queues present, less the
+	// findings that are both assigned to me and wait for my check: each counts
+	// once. My team and Due soon are not
 	// in it: My team is other people's work and Due soon is a part of
 	// Assigned to me.
-	Total int64
+	// It is nil when a queue in it was not counted: a sum with parts missing
+	// would be too small.
+	Total *int64
+	// NotCounted names the queues whose count did not come in time (their
+	// JSON names). Their figure is absent, never zero.
+	NotCounted []string
 }
 
 // Service builds the summary.
@@ -111,7 +122,7 @@ var findingQueueViews = []string{ //nolint:gochecknoglobals // fixed table
 //
 //   - assigned, team, due_soon, expiring, requested: findings:read;
 //   - review: findings:read and findings:approve;
-//   - ready_to_close: findings:read and findings:verify;
+//   - ready_to_close, to_review: findings:read and findings:verify;
 //   - tasks: findings:remediation:read and the remediation module.
 func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 	if c.UserID == "" {
@@ -128,8 +139,10 @@ func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 		has = func(string) bool { return false }
 	}
 	var q Queues
+	var notCounted []string
 	if has(permission.FindingsRead.String()) {
-		if err := s.countFindingQueues(ctx, c, has, &q); err != nil {
+		var err error
+		if notCounted, err = s.countFindingQueues(ctx, c, has, &q); err != nil {
 			return nil, err
 		}
 	}
@@ -145,25 +158,49 @@ func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 		}
 		q.Tasks = &n
 	}
-	sum := &Summary{Queues: q}
-	for _, n := range []*int64{q.Assigned, q.Review, q.Requested, q.Expiring, q.Tasks, q.ReadyToClose} {
+	sum := &Summary{Queues: q, NotCounted: notCounted}
+	// Assigned and expiring are parts of the total, so without them there is
+	// none.
+	if len(notCounted) > 0 {
+		return sum, nil
+	}
+	var total int64
+	for _, n := range []*int64{q.Assigned, q.Review, q.Requested, q.Expiring, q.Tasks, q.ReadyToClose, q.ToReview} {
 		if n != nil {
-			sum.Total += *n
+			total += *n
 		}
 	}
+	total -= q.assignedToReview
+	sum.Total = &total
 	return sum, nil
 }
 
-func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(string) bool, q *Queues) error {
+// countFindingQueues fills the finding queues and returns the names of those
+// whose count did not come in time.
+func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(string) bool, q *Queues) ([]string, error) {
 	if s.findings == nil {
-		return errors.New("inbox finding counter not configured")
+		return nil, errors.New("inbox finding counter not configured")
 	}
+	canVerify, keys := has(permission.FindingsVerify.String()), findingQueueViews
+	if canVerify {
+		keys = append(slices.Clone(keys), vulnerability.QuickViewToReview, vulnerability.QuickViewMyQueueToReview)
+	}
+	var notCounted []string
 	include := s.findings.IncludeInformational(ctx, c.TenantID, c.InformationalChoice)
 	views, err := s.findings.CountQuickViewsOf(ctx, finding.FilterCaller{
 		TenantID: c.TenantID, UserID: c.UserID, IsAdmin: c.IsAdmin, APIKey: c.APIKey, Has: has,
-	}, include, findingQueueViews)
-	if err != nil {
-		return fmt.Errorf("count finding queues: %w", err)
+	}, include, keys)
+	switch {
+	case errors.Is(err, vulnerability.ErrFindingCountTimeout):
+		// The other queues are counted on their own; the lists still open.
+		notCounted = []string{"assigned", "team", "due_soon", "expiring"}
+		if canVerify {
+			notCounted = append(notCounted, "to_review")
+		}
+		// Anything returned beside the error holds no counts.
+		views = nil
+	case err != nil:
+		return nil, fmt.Errorf("count finding queues: %w", err)
 	}
 	for _, v := range views {
 		n := v.Count
@@ -176,6 +213,10 @@ func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(str
 			q.DueSoon = &n
 		case vulnerability.QuickViewMyAcceptedExpiring:
 			q.Expiring = &n
+		case vulnerability.QuickViewToReview:
+			q.ToReview = &n
+		case vulnerability.QuickViewMyQueueToReview:
+			q.assignedToReview = n
 		}
 	}
 
@@ -184,7 +225,7 @@ func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(str
 		TenantID: c.TenantID, CallerID: c.UserID, CanApprove: canApprove,
 	})
 	if err != nil {
-		return fmt.Errorf("count approval queues: %w", err)
+		return nil, fmt.Errorf("count approval queues: %w", err)
 	}
 	requested := queues[vulnerability.ApprovalQueueRequested]
 	q.Requested = &requested
@@ -193,15 +234,15 @@ func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(str
 		q.Review = &review
 	}
 
-	if has(permission.FindingsVerify.String()) {
+	if canVerify {
 		n, err := s.findings.CountClosureProposals(ctx, c.TenantID)
 		if err != nil {
-			return fmt.Errorf("count closure proposals: %w", err)
+			return nil, fmt.Errorf("count closure proposals: %w", err)
 		}
 		ready := int64(n)
 		q.ReadyToClose = &ready
 	}
-	return nil
+	return notCounted, nil
 }
 
 func (s *Service) moduleOn(ctx context.Context, tenantID, moduleID string) bool {

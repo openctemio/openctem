@@ -99,6 +99,26 @@ func PayloadCapability(payload json.RawMessage) string {
 	return strings.TrimSpace(p.Capability)
 }
 
+// PayloadKeyStepCapability names the capability a job serves when its tool
+// runs it as another one (a takeover check is a template scan to the
+// sensor). For the platform only: a sensor does not read it.
+const PayloadKeyStepCapability = "step_capability"
+
+// PayloadStepCapability is the capability PayloadKeyStepCapability names; ""
+// when the job is what its tool runs.
+func PayloadStepCapability(payload json.RawMessage) string {
+	if len(payload) == 0 || !bytes.Contains(payload, []byte(`"`+PayloadKeyStepCapability+`"`)) {
+		return ""
+	}
+	var p struct {
+		StepCapability string `json:"step_capability"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return ""
+	}
+	return strings.TrimSpace(p.StepCapability)
+}
+
 // PayloadTargets are the targets a command payload names ("targets" and
 // "target", the keys sensors read), trimmed and de-duplicated, in order.
 func PayloadTargets(payload json.RawMessage) []string {

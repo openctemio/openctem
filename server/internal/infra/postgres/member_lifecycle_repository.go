@@ -129,10 +129,11 @@ func accessReport(ctx context.Context, q lifecycleQueryer, m *tenant.Membership)
 			(SELECT COUNT(*) FROM remediation_tasks WHERE tenant_id = $1 AND assignee_user_id = $2
 			  AND state <> ALL($4)),
 			(SELECT COUNT(*) FROM remediation_campaigns WHERE tenant_id = $1 AND assigned_to = $2
-			  AND status = ANY($5))`,
+			  AND status = ANY($5)),
+			(`+fullDataRoleSQL+`)`,
 		tid, uid, pq.Array(closedFindingStatuses()), pq.Array(closedTaskStates), pq.Array(openCampaignStatuses),
 	).Scan(&rep.DirectGrants, &rep.VisibleAssets, &rep.AssignedFindings, &rep.OwnedAssets,
-		&rep.OwnedTasks, &rep.OwnedCampaigns); err != nil {
+		&rep.OwnedTasks, &rep.OwnedCampaigns, &rep.FullData); err != nil {
 		return nil, fmt.Errorf("access report counts: %w", err)
 	}
 	return rep, nil

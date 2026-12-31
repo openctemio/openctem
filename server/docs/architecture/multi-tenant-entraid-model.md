@@ -89,7 +89,7 @@ The signed `state` is likewise a routing hint, not a trust boundary: knowing ano
 ## Edge cases
 
 - **A user belongs to multiple tenants** — each tenant has its own `?org=<slug>` entry; whichever slug is in the state wins. There is no cross-tenant "pick an org" step for SSO (the app resolves exactly the tenant in the state).
-- **A user belongs to no tenant yet** — if the provider allows JIT and the user's email is on a verified domain of that tenant, a membership is provisioned on the fly; otherwise the sign-in is refused with 403 `SSO_NOT_A_MEMBER` and nothing is created (invite-only). See the [verified-domain JIT gate](sso-authentication.md).
+- **A user belongs to no tenant yet** — if the provider allows JIT and the user's email is on a verified domain of that tenant, a membership is provisioned on the fly; otherwise the sign-in is refused with 403 `ACCOUNT_LINK_REQUIRED` (the one answer to a person the organization does not let in) and nothing is created (invite-only). See the [verified-domain JIT gate](sso-authentication.md).
 - **A tenant with no Entra configured** (Initech) — simply has no `tenant_identity_providers` row and uses local email/password login.
 
 ---

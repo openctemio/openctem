@@ -1,8 +1,11 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/ctis/v2"
@@ -51,6 +54,13 @@ func TestDecideCoverage(t *testing.T) {
 		want   string
 	}{
 		{"completed full run", func(*ingestreport.CommandCoverage) {}, coverageEligible},
+		{"a report that failed and ran again later", func(c *ingestreport.CommandCoverage) {
+			c.Reports[0].RanAgain = true
+		}, coverageReportRanAgain},
+		{"one report of two ran again later", func(c *ingestreport.CommandCoverage) {
+			c.Reports = append(c.Reports, c.Reports[0])
+			c.Reports[1].RanAgain = true
+		}, coverageReportRanAgain},
 		{"the coverage type is a closed enum: Full is not full", func(c *ingestreport.CommandCoverage) {
 			c.Reports[0].Header = coverageHeader(t, "nuclei", ctis.ReportMetadata{CoverageType: "Full"})
 		}, coveragePartial},
@@ -221,6 +231,7 @@ type coverageFindingRepo struct {
 	open     int
 	query    ingestreport.CoverageQuery
 	resolved []shared.ID
+	staleErr error
 	// candidates is what CoverageCandidateAssets returns; the call's
 	// arguments are recorded.
 	candidates       []shared.ID
@@ -234,7 +245,7 @@ func (r *coverageFindingRepo) CommandCoverage(context.Context, shared.ID, shared
 
 func (r *coverageFindingRepo) CoverageStaleFindings(_ context.Context, _ shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, int, error) {
 	r.query = q
-	return r.stale, r.open, nil
+	return r.stale, r.open, r.staleErr
 }
 
 func (r *coverageFindingRepo) CoverageCandidateAssets(_ context.Context, _ shared.ID, tool string, targets []string) ([]shared.ID, error) {
@@ -337,6 +348,30 @@ func TestEvaluateCommandCoverage_DryRunChangesNothing(t *testing.T) {
 	}
 	if repo.query.ToolName != "nuclei" || repo.query.ProfileID != "p-1" {
 		t.Fatalf("candidate query = %+v", repo.query)
+	}
+}
+
+// A judge that cannot read its data closes nothing and says so as an error;
+// a receipt that is not complete is an ordinary state.
+func TestEvaluateCommandCoverage_AFailedQueryIsAnError(t *testing.T) {
+	for name, c := range map[string]struct {
+		err           error
+		level, reason string
+	}{
+		"query failed":       {errors.New("column does not exist"), "ERROR", coverageError},
+		"receipt incomplete": {ingestreport.ErrReceiptIncomplete, "WARN", coverageReceiptIncomplete},
+	} {
+		svc, repo := coverageService(t, CoverageAutoResolveEnforce, []string{"nuclei"})
+		var buf bytes.Buffer
+		svc.logger = logger.New(logger.Config{Level: "info", Format: "json", Output: &buf})
+		repo.staleErr = c.err
+		out := svc.EvaluateCommandCoverage(context.Background(), shared.NewID(), shared.NewID())
+		if out.Reason != c.reason || len(repo.resolved) != 0 {
+			t.Errorf("%s: reason %q, resolved %v", name, out.Reason, repo.resolved)
+		}
+		if !strings.Contains(buf.String(), `"level":"`+c.level+`"`) || !strings.Contains(buf.String(), "candidate query failed") {
+			t.Errorf("%s: want an %s line, got %s", name, c.level, buf.String())
+		}
 	}
 }
 

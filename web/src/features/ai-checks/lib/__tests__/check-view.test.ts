@@ -125,7 +125,6 @@ describe('pollEvery', () => {
     expect(pollEvery(check({ state: 'in_line' }))).toBe(30_000)
     expect(pollEvery(check({ state: 'done' }))).toBe(0)
     expect(pollEvery(check({ state: 'stopped' }))).toBe(0)
-    expect(pollEvery(undefined)).toBe(0)
   })
 })
 

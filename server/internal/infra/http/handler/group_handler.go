@@ -141,6 +141,11 @@ type CreateGroupRequest struct {
 	GroupType          string                    `json:"group_type" validate:"required,oneof=security_team team department project external"`
 	Settings           *group.GroupSettings      `json:"settings,omitempty"`
 	NotificationConfig *group.NotificationConfig `json:"notification_config,omitempty"`
+	// Access the team carries, set in the same step. Needs team:roles:assign
+	// and, where the organization asks it, a recent confirmation.
+	Access *accesscontrol.NewTeamAccess `json:"access,omitempty"`
+	// Members added in the same step. Needs team:groups:members.
+	Members []accesscontrol.NewTeamMember `json:"members,omitempty" validate:"max=100,dive"`
 }
 
 // UpdateGroupRequest represents the request to update a group.
@@ -345,13 +350,18 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 		GroupType:          req.GroupType,
 		Settings:           req.Settings,
 		NotificationConfig: req.NotificationConfig,
+		Access:             req.Access,
+		Members:            req.Members,
 	}
 
 	actx := h.buildAuditContext(r)
 
 	g, err := h.service.CreateGroup(ctx, input, userID, actx)
 	if err != nil {
-		h.handleServiceError(w, err)
+		// As when a member is added: name the outside members in the way.
+		if !writeTeamGrantErrorFor(w, r, err) {
+			h.handleServiceError(w, err)
+		}
 		return
 	}
 

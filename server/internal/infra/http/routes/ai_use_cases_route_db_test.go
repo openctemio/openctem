@@ -113,7 +113,20 @@ func TestAIUseCasesRoutes_AuthzStepUpAuditIsolation_DB(t *testing.T) {
 	if !strings.Contains(resp, string(middleware.CodeStepUpRequired)) {
 		t.Fatalf("stale sign-in: %s", resp)
 	}
-	resp = h.expect(admin, http.MethodPut, list+"/summary", `{"mode":"suggest","ceiling":"restricted","min_confidence":0.85}`, http.StatusForbidden)
+	// Restricted is offered for the organization's own provider, not for the platform's
+	// model without the mark as internal.
+	const restricted = `{"mode":"suggest","ceiling":"restricted","min_confidence":0.85}`
+	if resp = h.expect(admin, http.MethodPut, list+"/summary", restricted, http.StatusBadRequest); !strings.Contains(resp, "AI_RESTRICTED_NEEDS_OWN_PROVIDER") {
+		t.Fatalf("restricted for the platform's model: %s", resp)
+	}
+	if body = h.expect(reader, http.MethodGet, list, "", http.StatusOK); !strings.Contains(body, `"restricted_offered":false`) {
+		t.Fatalf("restricted is not offered: %s", body)
+	}
+	h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model) VALUES ($1, 'own', 'openai_compatible', 'https://ai.example.org/v1', 'm1')`, org)
+	if body = h.expect(reader, http.MethodGet, list, "", http.StatusOK); !strings.Contains(body, `"restricted_offered":true`) {
+		t.Fatalf("restricted is offered: %s", body)
+	}
+	resp = h.expect(admin, http.MethodPut, list+"/summary", restricted, http.StatusForbidden)
 	if !strings.Contains(resp, string(middleware.CodeStepUpRequired)) {
 		t.Fatalf("ceiling above internal on a stale sign-in: %s", resp)
 	}

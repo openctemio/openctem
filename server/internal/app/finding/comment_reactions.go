@@ -15,6 +15,11 @@ type AuditLogger interface {
 	LogEvent(ctx context.Context, actx audit.AuditContext, event audit.AuditEvent) error
 }
 
+// auditBatcher writes the entries of one act together, one error per event.
+type auditBatcher interface {
+	LogEvents(ctx context.Context, actx audit.AuditContext, events []audit.AuditEvent) []error
+}
+
 // SetAuditService wires the audit trail for comment moderation (an admin
 // removing someone else's reaction). Nil leaves it unaudited.
 func (s *VulnerabilityService) SetAuditService(a AuditLogger) {

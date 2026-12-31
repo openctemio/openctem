@@ -112,6 +112,8 @@ the source attribute. Authorization is unchanged: suggest stays
 
 - One profile per (tenant, integration, object kind, project, issue type); one open draft and one published
   version per profile (partial unique indexes).
+- Reading a profile whose published or draft version row is missing still returns the profile: the missing
+  numbers are listed in `missing_versions` and that version is left out. Saving a draft writes the draft row again.
 - Inbound capability is a property of the attribute in code; the stored spec cannot widen it.
 - Redaction and encoding run on every rendered value and cannot be disabled by a profile.
 - An unreachable target status or a missing required transition value is an error, never a guessed status.

@@ -232,9 +232,11 @@ func (r *AIAgentWorkRepository) agreeOnce(ctx context.Context, tenant, person, c
 
 // storeAIAgentWorkScope puts the scope for work on a sign-in whose person agreed
 // to a kind of it, and takes it off any other: what the sign-in was allowed with
-// may be older than their last word. The caller holds the row of the sign-in. It
-// returns the scopes stored.
-func storeAIAgentWorkScope(ctx context.Context, tx *sql.Tx, tenant shared.ID, grant string) ([]mcpoauth.Scope, error) {
+// may be older than their last word. SECURITY: a sign-in allowed without work
+// (had is false) gets it only when they agreed after that, so an older agreement
+// adds nothing to a connection that only reads. The caller holds the row of the
+// sign-in. It returns the scopes stored.
+func storeAIAgentWorkScope(ctx context.Context, tx *sql.Tx, tenant shared.ID, grant string, had bool) ([]mcpoauth.Scope, error) {
 	var person, client string
 	if err := tx.QueryRowContext(ctx, `SELECT user_id::text, client_ref::text FROM mcp_oauth_grants WHERE tenant_id = $1 AND id = $2`,
 		tenant.String(), grant).Scan(&person, &client); err != nil {
@@ -246,9 +248,10 @@ func storeAIAgentWorkScope(ctx context.Context, tx *sql.Tx, tenant shared.ID, gr
 	var scopes []string
 	if err := tx.QueryRowContext(ctx, `
 		UPDATE mcp_oauth_grants g SET scopes = array_remove(g.scopes, $3::text) || CASE WHEN EXISTS (
-			SELECT 1 FROM mcp_connection_work w WHERE w.tenant_id = g.tenant_id AND w.person_id = g.user_id AND w.client_ref = g.client_ref AND w.agreed_kinds <> '{}')
+			SELECT 1 FROM mcp_connection_work w WHERE w.tenant_id = g.tenant_id AND w.person_id = g.user_id AND w.client_ref = g.client_ref AND w.agreed_kinds <> '{}'
+			   AND ($4 OR w.agreed_at > COALESCE(g.approved_at, g.created_at)))
 			THEN ARRAY[$3::text] ELSE '{}'::text[] END
-		WHERE g.tenant_id = $1 AND g.id = $2 RETURNING g.scopes`, tenant.String(), grant, string(mcpoauth.ScopeWorkTake)).Scan(pq.Array(&scopes)); err != nil {
+		WHERE g.tenant_id = $1 AND g.id = $2 RETURNING g.scopes`, tenant.String(), grant, string(mcpoauth.ScopeWorkTake), had).Scan(pq.Array(&scopes)); err != nil {
 		return nil, fmt.Errorf("scope for agent work: %w", err)
 	}
 	return toScopes(scopes), nil
@@ -482,7 +485,8 @@ func (r *AIAgentWorkRepository) Give(ctx context.Context, g aiagentwork.Gift) ([
 }
 
 // mayGive asks under the lock what may have changed since the person looked, and
-// returns how much work the connection has.
+// returns how much work the connection has. An application whose connections all
+// only read is given nothing: none of them could take it.
 func (r *AIAgentWorkRepository) mayGive(ctx context.Context, tx *sql.Tx, g aiagentwork.Gift) (open int, err error) {
 	// Held until the end: blocking the application waits for this giving, and
 	// then ends what it gave.
@@ -499,7 +503,8 @@ func (r *AIAgentWorkRepository) mayGive(ctx context.Context, tx *sql.Tx, g aiage
 	var live, agreed bool
 	err = tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1`+workSignIns+` AND NOT `+approvedBeforeChange("g")+`),
-		       EXISTS (SELECT 1 FROM mcp_connection_work w WHERE w.tenant_id = $1 AND w.person_id = $2 AND w.client_ref = $3 AND $4 = ANY(w.agreed_kinds)),
+		       EXISTS (SELECT 1 FROM mcp_connection_work w WHERE w.tenant_id = $1 AND w.person_id = $2 AND w.client_ref = $3 AND $4 = ANY(w.agreed_kinds))
+		         AND EXISTS (SELECT 1`+workSignIns+` AND g.scopes @> ARRAY['`+string(mcpoauth.ScopeWorkTake)+`']),
 		       (SELECT count(*) FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.person_id = $2 AND h.client_ref = $3 AND h.open)`,
 		append(key, string(g.Kind))...).Scan(&live, &agreed, &open)
 	switch {

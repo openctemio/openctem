@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import consoleConfig from '../../../console/next.config'
 import nextConfig from '../../../next.config'
 
 const WEB = join(__dirname, '..', '..', '..')
@@ -14,6 +15,15 @@ const read = (p: string) => readFileSync(join(WEB, p), 'utf8')
 describe('production serving', () => {
   it('sends no X-Powered-By header', () => {
     expect(nextConfig.poweredByHeader).toBe(false)
+  })
+
+  it.each([
+    ['web', nextConfig],
+    ['console', consoleConfig],
+  ])('%s: writes nothing beside the server code when a page is made again', (_, config) => {
+    // By default Next.js writes it to .next/server/route-cache, which is
+    // read-only here, and logs an error every time.
+    expect(config.experimental?.isrFlushToDisk).toBe(false)
   })
 
   it('creates .next/cache for the runtime user, so it can be a tmpfs on a read-only root', () => {

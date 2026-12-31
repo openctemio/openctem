@@ -160,3 +160,14 @@ func TestSet(t *testing.T) {
 		t.Fatalf("sorted: %v", got)
 	}
 }
+
+// How people get in (the sign-up policy, the sign-in providers, whether owners
+// set up their own sign-in) is the Platform owner's alone. Giving it to another
+// built-in role changes who can hand that on, so it is decided here.
+func TestSignupWriteIsThePlatformOwners(t *testing.T) {
+	for _, r := range BuiltinRoles() {
+		if got := RolePermissions(r.Key).Has(SettingsSignupWrite); got != (r.Key == RoleOwner) {
+			t.Errorf("%s holds %s: %v", r.Key, SettingsSignupWrite, got)
+		}
+	}
+}

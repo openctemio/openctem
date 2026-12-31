@@ -97,7 +97,7 @@ func wtRequest(t *testing.T, h *MCPHandler, principal bool, perms []string, body
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
 	ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
 	if principal {
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser, Permissions: perms})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser, Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}})
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body)).WithContext(ctx)
 	rec := httptest.NewRecorder()
@@ -158,6 +158,9 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	text, isErr := call(true, args)
 	if isErr || !strings.Contains(text, `"status":"confirmation_required"`) || !strings.Contains(text, "/mcp/confirm/"+wtConfirmation) || len(comments.added) != 0 {
 		t.Fatalf("first call: %v %s (written %d)", isErr, text, len(comments.added))
+	}
+	if !strings.Contains(text, `"expires_in_seconds":900`) {
+		t.Errorf("the answer does not say the request waits 15 minutes: %s", text)
 	}
 	// Second call before approval: refused.
 	withID := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`

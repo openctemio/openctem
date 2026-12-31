@@ -35,6 +35,19 @@ func findingVisibleCond(ctx context.Context, alias, tenantExpr string, scope *sh
 	return "(" + cond + " AND " + findingViewerCond(ctx, alias, tenantExpr, scope) + ")", args
 }
 
+// findingVisibleSetCond is findingVisibleCond for a read that collects from
+// all of the tenant's findings at once (filterspec.AssigneeScopeSetSQL): the
+// same rows, read another way.
+func findingVisibleSetCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope, args []any) (string, []any) {
+	cond := sqlTrue
+	if scope != nil {
+		var scopeArgs []any
+		cond, scopeArgs = filterspec.AssigneeScopeSetSQL(alias+".asset_id", alias+".assigned_to", scope, len(args)+1)
+		args = append(args, scopeArgs...)
+	}
+	return "(" + cond + " AND " + findingViewerCond(ctx, alias, tenantExpr, scope) + ")", args
+}
+
 // findingViewerCond is the pentest member rule of findingVisibleCond for the
 // viewer the service recorded on ctx (datascope.Enforcer.WithFindingViewer):
 // nothing for an administrator; the campaign rule for anyone else. With no

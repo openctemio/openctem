@@ -26,7 +26,7 @@ export function LoopViz({ result }: { result: StagesResult }) {
   // 1024 px is 660 px wide and five stages did not fit in it. The tiles fill
   // the card's height when its row is taller than they are.
   const chart = (
-    <div className="@container flex h-full flex-col overflow-hidden rounded-lg border">
+    <div className="@container -mx-3 flex h-full flex-col overflow-hidden">
       <ol
         className="-ms-px -mt-px grid flex-1 grid-cols-2 @min-[440px]:grid-cols-3 @min-[680px]:grid-cols-5"
         aria-label={t('dashboardKit.stage.listLabel', 'Stages')}
@@ -42,7 +42,7 @@ export function LoopViz({ result }: { result: StagesResult }) {
               aria-current={current ? 'step' : undefined}
               // Five stages in two or three columns end on a short row: the
               // last stage takes two columns there, so no blank cell is left.
-              className="flex min-w-0 flex-col gap-1.5 border-s border-t p-3 last:col-span-2 @min-[680px]:last:col-span-1"
+              className="flex min-w-0 flex-col gap-1.5 border-s border-t border-border-subtle p-3 last:col-span-2 @min-[680px]:last:col-span-1"
             >
               <div className="flex items-baseline justify-between gap-2 text-xs">
                 {/* A stage's name wraps ("Xác định phạm v…" said nothing). */}
@@ -86,7 +86,7 @@ export function LoopViz({ result }: { result: StagesResult }) {
               </div>
               {/* max-w-full: at 1024px a cell is about 110 px wide and "Needs attention"
                   ran 6 px past it; the status wraps instead. */}
-              <span className="mt-auto inline-flex w-fit max-w-full items-center gap-1 rounded-2xl border px-2 py-0.5 text-xs">
+              <span className="mt-auto inline-flex w-fit max-w-full items-center gap-1 text-xs">
                 <StageStateIcon state={s.state} />
                 {s.value == null && s.reason_key ? t(s.reason_key) : stateText(s.state)}
               </span>

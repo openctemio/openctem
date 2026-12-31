@@ -70,7 +70,6 @@ const (
 	codeSessionNotFound         apierror.Code = "SESSION_NOT_FOUND"
 	codeTokenFamilyMismatch     apierror.Code = "TOKEN_FAMILY_MISMATCH"
 	codeSSONotConfigured        apierror.Code = "SSO_NOT_CONFIGURED"
-	codeSSOProviderInactive     apierror.Code = "SSO_PROVIDER_INACTIVE"
 	codeSSOInvalidState         apierror.Code = "SSO_INVALID_STATE"
 	codeSSOInvalidRedirect      apierror.Code = "SSO_INVALID_REDIRECT"
 	codeSSOExchangeFailed       apierror.Code = "SSO_EXCHANGE_FAILED"
@@ -164,7 +163,7 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrMFACodeInvalid), http.StatusUnauthorized, codeMFACodeInvalid, "Invalid verification code.", ""},
 	{e(auth.ErrOwnSignInRequired), http.StatusForbidden, auth.CodeOwnSignInRequired, "Your session comes from another organization's identity provider. Sign in with your own account to open this organization.", ""},
 	{e(auth.ErrSSOMFAEvidenceRequired), http.StatusForbidden, codeMFAIDPEvidenceRequired, "This organization requires your identity provider to confirm a second factor. Sign in again through your identity provider with multi-factor authentication.", ""},
-	{e(auth.ErrMFAEnrollmentRequired), http.StatusForbidden, apierror.CodeMFAEnrollmentRequired, "This organization requires two-factor authentication. Sign in again to complete it.", ""},
+	{e(auth.ErrMFAEnrollmentRequired), http.StatusForbidden, apierror.CodeMFAEnrollmentRequired, "This organization requires two-factor authentication. Set it up to continue.", ""},
 	{e(auth.ErrMFANotSupported), http.StatusBadRequest, codeMFANotSupported, "Two-factor authentication for this account is managed by your identity provider.", ""},
 	{e(auth.ErrReauthRequired), http.StatusForbidden, apierror.CodeReauthRequired, "For your security, sign in again to set up two-factor authentication.", ""},
 	{e(auth.ErrMFAFederatedSession), http.StatusBadRequest, codeMFAFederatedSession, "This session was started through an identity provider; sign in with your password to set up two-factor authentication.", ""},
@@ -188,10 +187,10 @@ var authErrorTable = []authErrorEntry{
 	{e(session.ErrSessionNotFound), http.StatusNotFound, codeSessionNotFound, "Session not found.", ""},
 	{e(session.ErrTokenFamilyMismatch), http.StatusUnauthorized, codeTokenFamilyMismatch, "Invalid token.", ""},
 
-	// Organization SSO. An unknown organization answers exactly like one
-	// without that provider.
-	{e(auth.ErrSSOTenantNotFound, auth.ErrSSONoActiveProviders, auth.ErrSSOProviderNotFound, auth.ErrSSOProviderMisconfigured), http.StatusNotFound, codeSSONotConfigured, "SSO provider not configured.", ""},
-	{e(auth.ErrSSOProviderInactive), http.StatusBadRequest, codeSSOProviderInactive, "SSO provider is not active.", ""},
+	// Organization SSO. An unknown organization, one without that provider and
+	// one whose provider is off, not complete or has a secret that cannot be
+	// read answer the same.
+	{e(auth.ErrSSOTenantNotFound, auth.ErrSSONoActiveProviders, auth.ErrSSOProviderNotFound, auth.ErrSSOProviderInactive, auth.ErrSSOProviderMisconfigured, auth.ErrSSODecryptionFailed), http.StatusNotFound, codeSSONotConfigured, "SSO provider not configured.", ""},
 	{e(auth.ErrSSOInvalidState), http.StatusBadRequest, codeSSOInvalidState, "Invalid or expired state token.", ""},
 	{e(auth.ErrSSOInvalidRedirectURI), http.StatusBadRequest, codeSSOInvalidRedirect, "Invalid redirect URI.", ""},
 	{e(auth.ErrSSOExchangeFailed), http.StatusBadRequest, codeSSOExchangeFailed, "Failed to complete SSO authentication.", ""},
@@ -214,7 +213,9 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrSSOAwaitingApproval), http.StatusForbidden, codeSSOAwaitingApproval, "Your access to this organization is waiting for an administrator's approval.", "awaiting_approval"},
 	{e(auth.ErrSSONotAMember, auth.ErrSSOFederatedNotMember), http.StatusForbidden, codeSSONotAMember, "You do not have access to this organization. Contact your administrator.", "not_member"},
 	{e(auth.ErrEmailNotAuthoritative), http.StatusForbidden, codeEmailNotAuthoritative, "This provider cannot prove that you own this email address. Sign in with your password, or ask an administrator, and link the provider afterwards.", "link_required"},
-	{e(auth.ErrAccountLinkRequiresVerification, auth.ErrSSOFederatedTakeover), http.StatusForbidden, codeAccountLinkRequired, "If you have a password here, sign in with it, then link this sign-in under Account > Security.", "link_required"},
+	// One answer whatever the installation knows about the person
+	// (auth/sso_refusal.go).
+	{e(auth.ErrSSOSignInRefused, auth.ErrAccountLinkRequiresVerification, auth.ErrSSOFederatedTakeover), http.StatusForbidden, codeAccountLinkRequired, "You cannot sign in this way yet. If you have an account here, sign in with it, then link this sign-in under Account > Security. Otherwise ask your administrator.", "link_required"},
 
 	// Social sign-in.
 	{e(auth.ErrOAuthDisabled), http.StatusForbidden, codeOAuthDisabled, "OAuth is disabled.", ""},
@@ -319,7 +320,7 @@ func samlLoginErrorCode(err error) string {
 	// and the redirect must not tell whether an account exists for the
 	// address: it says to use a password, if there is one, or to ask an
 	// administrator.
-	if errors.Is(err, auth.ErrSSOFederatedTakeover) {
+	if errors.Is(err, auth.ErrSSOSignInRefused) || errors.Is(err, auth.ErrSSOFederatedTakeover) {
 		return "saml_ask_admin"
 	}
 	if en, ok := lookupAuthError(err); ok && en.Login != "" {

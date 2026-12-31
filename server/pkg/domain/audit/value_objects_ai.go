@@ -37,6 +37,10 @@ const (
 	ActionAIEvidenceStopped Action = "ai_settings.evidence_stopped"
 )
 
+// ActionAILooseningRefused records that somebody who may only tighten AI settings
+// tried to loosen one, once a minute with how often.
+const ActionAILooseningRefused Action = "ai_settings.loosening_refused"
+
 var _ = registerActions("ai_settings", map[Action]Severity{
 	ActionAISettingsUpdated:       SeverityCritical,
 	ActionAISettingsTested:        SeverityLow,
@@ -49,6 +53,7 @@ var _ = registerActions("ai_settings", map[Action]Severity{
 	ActionAIEvidenceAllowed:       SeverityCritical,
 	ActionAIEvidenceStopped:       SeverityMedium,
 	ActionAIAutoTriageUpdated:     SeverityMedium,
+	ActionAILooseningRefused:      SeverityMedium,
 })
 
 // Per-use-case AI settings (docs/architecture/ai-use-cases.md).

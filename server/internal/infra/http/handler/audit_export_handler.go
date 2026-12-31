@@ -25,7 +25,7 @@ const (
 var auditExportHeader = []string{
 	"time", "action", "severity", "result", "actor_id", "actor_email",
 	"resource_type", "resource_id", "resource_name", "ip", "request_id", "changes",
-	auditExportMessageColumn, "metadata",
+	auditExportMessageColumn, "metadata", "actor_name",
 }
 
 // auditExportLine is one JSON lines record: the CSV columns, with the changes
@@ -45,6 +45,7 @@ type auditExportLine struct {
 	Changes      *audit.Changes `json:"changes,omitempty"`
 	Message      string         `json:"message"`
 	Metadata     map[string]any `json:"metadata,omitempty"`
+	ActorName    string         `json:"actor_name,omitempty"`
 }
 
 func auditExportColumns(l *audit.AuditLog) auditExportLine {
@@ -62,6 +63,7 @@ func auditExportColumns(l *audit.AuditLog) auditExportLine {
 		Changes:      auditsvc.MaskChanges(l.Changes()),
 		Message:      l.Message(),
 		Metadata:     l.Metadata(),
+		ActorName:    l.ActorName(),
 	}
 	if l.ActorID() != nil {
 		line.ActorID = l.ActorID().String()
@@ -85,7 +87,7 @@ func auditExportCSVRow(l *audit.AuditLog) []string {
 	}
 	row := []string{c.Time, c.Action, c.Severity, c.Result, c.ActorID, c.ActorEmail,
 		c.ResourceType, c.ResourceID, c.ResourceName, c.IP, c.RequestID, changes,
-		c.Message, metadata}
+		c.Message, metadata, c.ActorName}
 	for i := range row {
 		row[i] = csvSafe(row[i])
 	}
@@ -161,6 +163,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	middleware.WholeOrBroken(ctx)
 	started := false
 	var csvw *csv.Writer
 	enc := json.NewEncoder(w)
@@ -207,9 +210,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if fl, ok := w.(http.Flusher); ok {
-			fl.Flush()
-		}
+		_ = http.NewResponseController(w).Flush()
 		return nil
 	}
 
@@ -229,6 +230,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.logger.Warn("audit log export ended early", "rows", rows, "error", err)
+		middleware.AbortResponse(ctx)
 	}
 
 	// Recorded after the stream, so the export does not list its own event;

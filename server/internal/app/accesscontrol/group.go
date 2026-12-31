@@ -46,6 +46,8 @@ type GroupService struct {
 	// bindings and roles enable team role bindings (group_role.go).
 	bindings groupdom.RoleBindingRepository
 	roles    *RoleService
+	// aiGivers names who may give AI. Nil: a refusal names nobody.
+	aiGivers func(ctx context.Context, tenant shared.ID) ([]string, error)
 	// poolLookup and poolStepUp guard edits of the security pool group
 	// (group_security_pool.go).
 	poolLookup SecurityPoolLookup
@@ -146,6 +148,10 @@ type CreateGroupInput struct {
 	GroupType          string                       `json:"group_type" validate:"required,oneof=security_team team department project external"`
 	Settings           *groupdom.GroupSettings      `json:"settings,omitempty"`
 	NotificationConfig *groupdom.NotificationConfig `json:"notification_config,omitempty"`
+	// Access and Members are set in the same step as the team (see
+	// group_create.go).
+	Access  *NewTeamAccess  `json:"access,omitempty"`
+	Members []NewTeamMember `json:"members,omitempty"`
 }
 
 // CreateGroup creates a new group.
@@ -188,6 +194,10 @@ func (s *GroupService) CreateGroup(ctx context.Context, input CreateGroupInput, 
 
 	if input.NotificationConfig != nil {
 		g.UpdateNotificationConfig(*input.NotificationConfig)
+	}
+
+	if input.Access != nil || len(input.Members) > 0 {
+		return s.createGroupWithContents(ctx, g, input, creatorUserID, actx)
 	}
 
 	// Create in database
@@ -654,19 +664,26 @@ func (s *GroupService) AddMember(ctx context.Context, input AddGroupMemberInput,
 		s.invalidateMembers(ctx, g.TenantID(), []shared.ID{input.UserID})
 	}
 
-	s.logger.Info("member added to group", "group_id", input.GroupID, "user_id", input.UserID.String(), "role", role)
+	s.memberAdded(ctx, g, member, actx)
+	return member, nil
+}
+
+// memberAdded records and announces a new membership.
+func (s *GroupService) memberAdded(ctx context.Context, g *groupdom.Group, member *groupdom.Member, actx auditapp.AuditContext) {
+	groupID, userID, role := g.ID(), member.UserID(), member.Role()
+	s.logger.Info("member added to group", "group_id", groupID.String(), "user_id", userID.String(), "role", role)
 
 	// Log audit event
 	actx.TenantID = g.TenantID().String()
-	event := auditapp.NewSuccessEvent(audit.ActionMemberAdded, audit.ResourceTypeGroup, input.GroupID).
+	event := auditapp.NewSuccessEvent(audit.ActionMemberAdded, audit.ResourceTypeGroup, groupID.String()).
 		WithMessage(fmt.Sprintf("Member added to group with role %s", role)).
-		WithMetadata("user_id", input.UserID.String()).
-		WithMetadata("role", input.Role)
+		WithMetadata("user_id", userID.String()).
+		WithMetadata("role", role.String())
 	s.logAudit(ctx, actx, event)
 
 	// Notify the added user
 	if s.notificationService != nil {
-		audienceID := input.UserID
+		audienceID := userID
 		notifParams := notification.NotificationParams{
 			TenantID:         g.TenantID(),
 			Audience:         notification.AudienceUser,
@@ -684,11 +701,9 @@ func (s *GroupService) AddMember(ctx context.Context, input AddGroupMemberInput,
 			notifParams.ActorID = &actorID
 		}
 		if err := s.notificationService.Notify(ctx, notifParams); err != nil {
-			s.logger.Error("failed to notify added member", "error", err, "user_id", input.UserID.String())
+			s.logger.Error("failed to notify added member", "error", err, "user_id", userID.String())
 		}
 	}
-
-	return member, nil
 }
 
 // UpdateGroupMemberRoleInput represents the input for updating a member's role

@@ -40,11 +40,42 @@ export const MCP_READ_SCOPE = 'mcp:read'
 /** Comments, fixes and requests, without asking each time. */
 export const MCP_WORK_SCOPE = 'mcp:work'
 
+/** Works on findings for the person; deletes, approves and scans nothing. */
+export const MCP_FINDINGS_WORK_SCOPE = 'mcp:findings.work'
+
 /** Works for the person: whatever they may change. */
 export const MCP_WRITE_SCOPE = 'mcp:write'
 
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
+
+/** Takes the work its person gives it and reports back. */
+export const MCP_WORK_TAKE_SCOPE = 'mcp:work.take'
+
+/** The narrower write scopes each wide one also carries; taking work is in neither. */
+const WIDE_WRITES: [wide: string, narrow: string[]][] = [
+  [
+    MCP_WRITE_SCOPE,
+    [
+      MCP_COMMENT_SCOPE,
+      MCP_PROPOSE_SCOPE,
+      MCP_PENTEST_DRAFT_SCOPE,
+      MCP_WORK_SCOPE,
+      MCP_FINDINGS_WORK_SCOPE,
+    ],
+  ],
+  [MCP_WORK_SCOPE, [MCP_COMMENT_SCOPE, MCP_PROPOSE_SCOPE]],
+]
+
+/** The ticked wide scope that already carries this one, whether it is ticked itself or not. */
+export function coveringScope(
+  { scope, write }: { scope: string; write: boolean },
+  ticked: ReadonlySet<string>
+): string | undefined {
+  if (!write)
+    return scope !== MCP_READ_SCOPE && ticked.has(MCP_READ_SCOPE) ? MCP_READ_SCOPE : undefined
+  return WIDE_WRITES.find(([wide, narrow]) => ticked.has(wide) && narrow.includes(scope))?.[0]
+}
 
 /** Comments ask first until the person allows one of the two scopes that work without asking. */
 export const runsCommentsAtOnce = (allowed: string[]) =>
@@ -91,8 +122,12 @@ export function useMcpLabels() {
           return t('mcp.scope.propose.short', 'Proposals')
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.short', 'Everyday work')
+        case MCP_FINDINGS_WORK_SCOPE:
+          return t('mcp.scope.findingsWork.short', 'Work on findings')
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.short', 'Work for you')
+        case MCP_WORK_TAKE_SCOPE:
+          return t('mcp.scope.workTake.short', 'Work you give it')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
@@ -165,8 +200,12 @@ export function useMcpLabels() {
           )
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
+        case MCP_FINDINGS_WORK_SCOPE:
+          return t('mcp.scope.findingsWork.title', 'Work on findings for you')
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
+        case MCP_WORK_TAKE_SCOPE:
+          return t('mcp.scope.workTake.title', 'Take work you give, report back')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -187,6 +226,17 @@ export function useMcpLabels() {
           return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
         case MCP_WORK_SCOPE:
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
+        case MCP_FINDINGS_WORK_SCOPE:
+          return [
+            t(
+              'mcp.scope.findingsWork.actsDesc',
+              'Confirm, assign, change severity, create fix tasks, ask for a re-check.'
+            ),
+            t(
+              'mcp.scope.findingsWork.asksDesc',
+              'It asks you each time unless you allow otherwise.'
+            ),
+          ]
         case MCP_WRITE_SCOPE:
           return [
             t(

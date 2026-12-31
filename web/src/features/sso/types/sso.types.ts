@@ -52,6 +52,8 @@ export interface IdentityProvider {
   tenant_identifier: string
   /** The domain the Entra ID directory was found by, when it was. */
   directory_domain?: string
+  /** The stored client secret cannot be decrypted: sign-in is refused until it is entered again. */
+  client_secret_unreadable?: boolean
   scopes: string[]
   allowed_domains: string[]
   auto_provision: boolean
@@ -111,7 +113,21 @@ export interface UpdateIdentityProviderRequest {
   is_active?: boolean
 }
 
+/** What a person sees before a sign-in page an organization entered itself. */
+export interface SSOLeavingPage {
+  /**
+   * The short name the person came with, or the display name in a browser that
+   * signed in to the organization before. Missing when neither is known.
+   */
+  organization?: string
+  host: string
+}
+
 export interface SSOAuthorizeResponse {
+  /** Set when that page comes first; no sign-in has started then. */
+  leave?: SSOLeavingPage
+  /** Kept in an HttpOnly cookie and sent back with the callback. */
+  leaving?: string
   authorization_url: string
   state: string
   /** One-time secret kept in an HttpOnly cookie and sent back with the callback. */
@@ -130,6 +146,8 @@ export interface SSOCallbackResponse {
   }
   tenant_id: string
   tenant_slug: string
+  /** The browser's new signed list of addresses that need no page. */
+  left?: string
 }
 
 // ============================================
@@ -138,6 +156,6 @@ export interface SSOCallbackResponse {
 
 export const SSO_DEFAULT_ROLES = [
   { value: 'viewer', label: 'Viewer' },
-  { value: 'fixer', label: 'Fixer' },
+  { value: 'fixer', label: 'Remediator' },
   { value: 'member', label: 'Member' },
 ] as const

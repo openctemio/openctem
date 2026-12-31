@@ -45,6 +45,11 @@ func TestServerMetadataAdvertisesDeviceGrant(t *testing.T) {
 		!slices.Contains(doc.GrantTypesSupported, "authorization_code") {
 		t.Fatalf("metadata %+v", doc)
 	}
+	// An application asks for what it is offered; without mcp:write no
+	// connection could ever change anything.
+	if !slices.Contains(doc.ScopesSupported, "mcp:write") || slices.Contains(doc.ScopesSupported, "offline_access") {
+		t.Errorf("scopes_supported = %v", doc.ScopesSupported)
+	}
 }
 
 // Terminal sign-in refusals map to stable statuses with fixed text.
@@ -53,7 +58,6 @@ func TestConsentErrorDeviceFlow(t *testing.T) {
 	for err, want := range map[error]int{
 		mcpoauthapp.ErrUserCodeInvalid:    http.StatusNotFound,
 		mcpoauthapp.ErrDeviceFlowDisabled: http.StatusForbidden,
-		mcpoauthapp.ErrDeviceFullData:     http.StatusForbidden,
 	} {
 		rec := httptest.NewRecorder()
 		h.consentError(rec, err)

@@ -83,7 +83,11 @@ findings in 16 ms and pages them in 52 ms; one host's domain 0.1 ms;
 
 `GET /findings/quick-views` (`findings:read`, heavy-read limiter) returns the
 list's built-in views in display order, each with the caller's count and the
-`GET /findings` query string that lists it:
+`GET /findings` query string that lists it. `views=` (comma separated) counts
+the named views only; unknown keys are ignored. When counting runs past its
+5 s limit the answer is still 200 with every view and its `params`, without
+`count` and `informational_hidden` (absent means unknown, never zero) and with
+`Cache-Control: no-store`, so the lists can still be read.
 
 | Key | `params` |
 |---|---|
@@ -129,6 +133,11 @@ The findings list offers it in Add filter as "Decided by one person".
 
 Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
 [finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).
+
+Fields added for who checks a finding: `reviewer` (`me`, `nobody`), `reviewer_id` (any of), `triaged_by` (`me`), `triaged_by_id`
+(any of; who made the last triage decision). `reviewer=nobody` includes a reviewer who left or may no longer verify. The numbers beside
+them come from `GET /findings/reviewer-counts`, and the quick views `to_review` and `to_review_free` are counted only when
+`GET /findings/quick-views?views=` names them.
 
 Fields added for the dashboard's closure quality widget
 ([dashboards](dashboards.md#closure-quality-campaigns-and-detection-quality)):
@@ -272,9 +281,15 @@ that reads another table pins the caller's tenant.
   `min_risk_score`, `tags` with `tags_mode=all`, ...) are aliases until
   2026-12-20 (`Deprecation`, `Sunset`, `Warning`).
 - Counts stop at 10,000: `total` is exact up to it, and above it
-  `total_capped` is true. Offsets stop at 10,000 too; `cursor` (empty for the
+  `total_capped` is true. Offsets and `total_pages` stop at 10,000 too, so
+  they never prove that a list was read to its end. `cursor` (empty for the
   first page) pages in `last_seen desc, id desc` order with `next_cursor` and
-  no depth limit. A cursor carries a position only, never a tenant or scope.
+  no depth limit; the last page carries no `next_cursor`. An asset seen again
+  during the walk moves in that order. With `sort=-id` the cursor pages by id,
+  which never changes: a walk then holds every asset once, whatever is added,
+  deleted or seen meanwhile. Its first page says in `text_order` how a sort by
+  name orders text (`bytes` or `language`), for a client that sorts afterwards. `POST /assets/search` takes the same position as
+  `page.cursor`. A cursor carries a position only, never a tenant or scope.
 - `network` (the /24 of IPv4, the /64 of IPv6, `asset_ip_network`, index
   `idx_assets_ip_network`), `port` and `service` (open ports,
   [asset-ports.md](asset-ports.md)) filter the IP addresses tab. Every
@@ -314,6 +329,12 @@ and offers a change of all matching findings only up to its limit of 10,000.
 
 A bad filter is `400` with code `INVALID_FILTER` and `details[]` naming the
 `param` (GET) or JSON `path` (POST). Free-text values are never echoed.
+A `sort` the list does not have gets the fields it does have in
+`details[].reason` ("not a sortable field; choose from severity, …"). A field
+the caller has no permission for is left out of that list, and asking for it
+reads the same as asking for a name that does not exist. The assistant and MCP
+tool `list_findings` answers with the same text, and its input schema names
+the fields before the call.
 
 ## Unknown params and aliases
 
@@ -416,7 +437,10 @@ whether or not the page passes `rowCountCapped` itself
   id tie-breaker. All rows come from one read-only `REPEATABLE READ` snapshot,
   in batches of 1,000 with a 60 s statement timeout each.
 - **Size**: at most 10,000 rows (`X-Export-Max-Rows`). The `X-Export-Truncated`
-  and `X-Export-Rows` trailers say whether rows were left out. Larger exports are
+  and `X-Export-Rows` trailers say whether rows were left out. An export that
+  cannot be finished breaks the connection and sends neither trailer: the client
+  gets a transfer error (curl exits with an error), never a shorter file that looks
+  whole. The audit log and AI check exports end the same way. Larger exports are
   not offered yet: they need the background operations resource (research 230
   D10), and until then the caller narrows the filter.
 - **Fields**: the `FindingExportRow` allowlist (41 columns, the same for CSV and

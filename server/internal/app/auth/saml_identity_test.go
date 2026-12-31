@@ -29,7 +29,7 @@ func samlHarness(t *testing.T, verified map[string]bool) (*SSOService, *cbUserRe
 		AccessTokenDuration: time.Minute, RefreshTokenDuration: time.Hour, SessionDuration: time.Hour,
 	}
 	svc := NewSSOService(cbIPRepo{}, cbTenantRepo{}, users, cbSessionRepo{}, cbRefreshRepo{}, crypto.NewNoOpEncryptor(), cfg, logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(ids)
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: verified})
 	return svc, users, members, ids

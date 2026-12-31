@@ -6,6 +6,7 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -77,8 +78,8 @@ type groupRig struct {
 	results *aicheckapp.Results
 }
 
-func newGroupRig(t *testing.T) *groupRig {
-	g := newEngineRig(t)
+func newGroupRig(t *testing.T, on ...*sql.DB) *groupRig {
+	g := newEngineRig(t, on...)
 	d := &fakeDecider{skip: map[shared.ID]bool{}}
 	store := &noRecord{groupStore: g.checks}
 	return &groupRig{engineRig: g, store: store, decider: d, results: aicheckapp.NewResults(g.checks, store, g.world, d)}

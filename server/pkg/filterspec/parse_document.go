@@ -309,7 +309,7 @@ func (p *docParser) sort(spec *Spec, v any) {
 		p.e.path("sort", "must be an array of strings", "", true)
 		return
 	}
-	sk, probs := parseSortKeys(p.reg, keys)
+	sk, probs := parseSortKeys(p.reg, keys, p.opts.Has)
 	for _, pr := range probs {
 		p.e.path("sort", pr.reason, pr.value, false)
 	}
@@ -337,10 +337,19 @@ func (p *docParser) page(spec *Spec, v any) {
 				spec.PerPage = min(int(i), p.opts.maxPerPage())
 			}
 		case paramCursor:
-			// Reserved: keyset cursors arrive with export (RFC-048 §3.5).
-			if obj[k] != nil {
-				p.e.path("page.cursor", "cursors are not supported on this endpoint yet", "", true)
+			if obj[k] == nil {
+				continue
 			}
+			if !p.opts.Cursor {
+				p.e.path("page.cursor", "cursors are not supported on this endpoint yet", "", true)
+				continue
+			}
+			c, ok := obj[k].(string)
+			if !ok {
+				p.e.path("page.cursor", "must be a string", "", true)
+				continue
+			}
+			spec.Cursor = &c
 		default:
 			p.e.path("page."+safePathKey(k), "unknown key", "", true)
 		}

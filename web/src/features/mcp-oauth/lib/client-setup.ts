@@ -35,6 +35,24 @@ export const APPLICATION_NAMES: Record<Exclude<ApplicationId, 'other' | 'own'>, 
   goose: 'goose',
 }
 
+/** Calls this installation from the internet; every other one from the person's computer. */
+export const FROM_INTERNET: readonly ApplicationId[] = ['claude-app']
+
+/** Publishes a description of itself, so nobody has to register it. */
+export const SELF_DESCRIBED: readonly ApplicationId[] = ['claude-code', 'claude-app', 'vscode']
+
+/**
+ * The variable that names a file of further trusted certificates, where the
+ * application's documentation gives one (read on 29 December 2026). The others
+ * go by the certificates of the operating system.
+ */
+export const CA_VARIABLES: Partial<Record<ApplicationId, string>> = {
+  'claude-code': 'NODE_EXTRA_CA_CERTS',
+  codex: 'CODEX_CA_CERTIFICATE',
+  gemini: 'NODE_EXTRA_CA_CERTS',
+  opencode: 'NODE_EXTRA_CA_CERTS',
+}
+
 /** The version whose commands we ran. Missing: read in its documentation only. */
 export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
   'claude-code': '2.1.358',
@@ -45,7 +63,16 @@ export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
 }
 
 /** The skills of the package (its manifest.json). */
-export const SKILL_NAMES = ['openctem-check-cve', 'openctem-my-work-today'] as const
+export const SKILL_NAMES = [
+  'openctem-check-assets',
+  'openctem-check-cve',
+  'openctem-fix-findings',
+  'openctem-my-work-today',
+  'openctem-setup',
+  'openctem-verify-findings',
+  'openctem-weekly-report',
+  'openctem-write-findings',
+] as const
 
 export interface SetupCode {
   /** Adds the server and signs in. */
@@ -59,6 +86,18 @@ export interface SetupCode {
   removeConnection?: string
 }
 
+/**
+ * What an application asks for when its settings can name it: whatever the
+ * person may do. On the sign-in page the person gives that or less. Without it
+ * an application asks for the advertised scopes, which only read.
+ */
+export const ASKED_SCOPES = ['mcp:read', 'mcp:write'] as const
+
+/** The settings of Claude Code for the endpoint, quoted for a shell. */
+export function claudeCodeSettings(url: string, oauth: { callbackPort?: number } = {}): string {
+  return `'${JSON.stringify({ type: 'http', url, oauth: { ...oauth, scopes: ASKED_SCOPES.join(' ') } })}'`
+}
+
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
 /** The code of every application for the MCP endpoint at url. */
@@ -68,7 +107,7 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
   return {
     'claude-code': {
       connect: lines(
-        `claude mcp add --transport http --scope user openctem ${url}`,
+        `claude mcp add-json --scope user openctem ${claudeCodeSettings(url)}`,
         'claude mcp login openctem'
       ),
       skills: lines('claude plugin marketplace add ./', 'claude plugin install openctem@openctem'),
@@ -115,7 +154,10 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
       removeConnection: 'copilot mcp remove openctem',
     },
     gemini: {
-      connect: `gemini mcp add --transport http --scope user openctem ${url}`,
+      // Its command cannot name what to ask for.
+      config: json({
+        mcpServers: { openctem: { httpUrl: url, oauth: { enabled: true, scopes: ASKED_SCOPES } } },
+      }),
       skills: 'gemini extensions install .',
       update: 'gemini extensions update openctem',
       removeSkills: 'gemini extensions uninstall openctem',

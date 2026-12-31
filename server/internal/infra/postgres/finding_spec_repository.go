@@ -99,20 +99,54 @@ func findingWindowWhere(w *filterspec.Where, page pagination.Pagination, more bo
 // ListWhere lists one page of findings matching a compiled filter, with the
 // total, in one read-only transaction with a statement timeout.
 func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	res, _, err := r.listWhere(ctx, w, page, false)
+	res, _, err := r.listWhere(ctx, w, page, false, nil)
 	return res, err
 }
 
 // ListWhereCapped is ListWhere with a total that stops at
 // vulnerability.FindingCountCap; more says that further findings match.
 func (r *FindingRepository) ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (res pagination.Result[*vulnerability.Finding], more bool, err error) {
-	return r.listWhere(ctx, w, page, true)
+	return r.listWhere(ctx, w, page, true, nil)
 }
 
-func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (pagination.Result[*vulnerability.Finding], bool, error) {
+// ListWhereMarked is ListWhere (with capped, ListWhereCapped), and says whether any finding is marked as a
+// duplicate of one on the page. It looks at every finding of the organization,
+// so also at those the caller cannot read: it only decides whether their count
+// is worth asking for (FindingPageFactsWhere) and never leaves the server. As
+// the time of that read depends on it, it is for callers with all data only.
+func (r *FindingRepository) ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error) {
+	result, more, err = r.listWhere(ctx, w, page, capped, &marked)
+	return result, more, marked, err
+}
+
+// withMarked puts the look for a marked duplicate before the columns of
+// selectList.
+func withMarked(selectList string) (string, error) {
+	columns, ok := strings.CutPrefix(strings.TrimSpace(selectList), "SELECT ")
+	if !ok {
+		return "", errors.New("the columns of the findings list do not start with SELECT: no place for the marked duplicates")
+	}
+	return "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), " + columns, nil
+}
+
+// listWhere sets marked, when there is one, as ListWhereMarked says.
+func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool, marked *bool) (pagination.Result[*vulnerability.Finding], bool, error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	if err := checkFindingWhere(w); err != nil {
 		return empty, false, err
+	}
+	selectList, scan := r.selectQuery(), r.scanFindingFromRows
+	if marked != nil {
+		var err error
+		if selectList, err = withMarked(selectList); err != nil {
+			return empty, false, err
+		}
+		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
+			var rowMarked bool
+			f, err := r.doScan(func(dest ...any) error { return scanNullAsZero(rows, append([]any{&rowMarked}, dest...)...) })
+			*marked = *marked || rowMarked
+			return f, err
+		}
 	}
 	tx, err := r.beginFindingRead(ctx)
 	if err != nil {
@@ -130,12 +164,14 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	}
 	var findings []*vulnerability.Finding
 	if first := findingWindowWhere(w, page, more); first != "" {
-		if findings, err = r.findingPage(ctx, tx, first, w, page); err != nil {
+		// A short window page is read again in full. Its rows are the start of
+		// the full page, so what scan noted about them stays true.
+		if findings, err = findingPage(ctx, tx, selectList, scan, first, w, page); err != nil {
 			return empty, false, err
 		}
 	}
 	if len(findings) < page.Limit() {
-		if findings, err = r.findingPage(ctx, tx, w.SQL, w, page); err != nil {
+		if findings, err = findingPage(ctx, tx, selectList, scan, w.SQL, w, page); err != nil {
 			return empty, false, err
 		}
 	}
@@ -146,9 +182,9 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 }
 
 // findingPage reads one page of where, a condition with the arguments and the
-// order of w.
-func (r *FindingRepository) findingPage(ctx context.Context, tx *sql.Tx, where string, w *filterspec.Where, page pagination.Pagination) ([]*vulnerability.Finding, error) {
-	query := buildFindingPageQuery(r.selectQuery(), where, w.OrderBy, page.Limit(), page.Offset())
+// order of w. selectList and scan are the columns and how a row of them is read.
+func findingPage(ctx context.Context, tx *sql.Tx, selectList string, scan func(*sql.Rows) (*vulnerability.Finding, error), where string, w *filterspec.Where, page pagination.Pagination) ([]*vulnerability.Finding, error) {
+	query := buildFindingPageQuery(selectList, where, w.OrderBy, page.Limit(), page.Offset())
 	rows, err := tx.QueryContext(ctx, query, w.Args...)
 	if err != nil {
 		return nil, findingTimeout(ctx, fmt.Errorf("failed to query findings: %w", err))
@@ -158,7 +194,7 @@ func (r *FindingRepository) findingPage(ctx context.Context, tx *sql.Tx, where s
 	// and the allocation must not depend on a request value.
 	findings := make([]*vulnerability.Finding, 0, maxFindingPageRows)
 	for rows.Next() {
-		f, err := r.scanFindingFromRows(rows)
+		f, err := scan(rows)
 		if err != nil {
 			return nil, err
 		}

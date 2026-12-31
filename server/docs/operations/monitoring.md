@@ -164,6 +164,7 @@ Besides the Go runtime and process metrics:
 | `openctem_scan_runs_open`, `openctem_scan_runs_past_deadline` | | Open scan runs and those the reaper should have ended. |
 | `openctem_outbox_entries`, `openctem_outbox_oldest_pending_seconds` | status | Notification outbox. |
 | `openctem_ai_queue_runs`, `openctem_ai_queue_oldest_waiting_seconds` | lane (`one`, `chosen`, `automatic`), state (`waiting`, `running`) | AI triage runs that wait or run, and how long the longest has waited. |
+| `openctem_team_rule_failures_total` | step (`rule`, `asset_groups`, `current`, `remove`) | Passes over the rules that fill a team that could not finish. The team keeps its assets; the next pass (at most 30 minutes later) tries again. Alert when it keeps rising: a team may then also keep assets it should lose. |
 | `openctem_ai_triage_runs_total` | outcome (`completed` or the failure code) | AI triage runs that ended. |
 | `openctem_ai_calls_in_flight` | | Places at AI models each replica holds now. Sum it over the replicas. |
 | `openctem_schema_version`, `openctem_schema_dirty` | source (applied, shipped) | Database migration state. |
@@ -671,13 +672,17 @@ carries only fixed values, never a message, address, id or user detail:
 | `route` | the page's route template, such as `/findings/[id]` (never the address); `unknown` when the report did not have that shape, `none` when absent (a page built before the field) |
 | `web_version` | the web build, such as `v0.33.0`, or `dev`; `unknown` or `none` likewise |
 | `origin` | what caught it: `page` (a section's error screen, the menu stayed), `app` (the root error screen replaced the whole console), `event` (an uncaught error), `promise` (an unhandled rejection), `other`, or `none` when absent |
+| `place` | where it was thrown: the console's own script file with line and column, such as `0a1b2c3d.js:1:2345`; `outside` when the top of the stack is not one of the console's files (a browser extension, a script of another site), of which nothing is named; `unknown` when the report did not have that shape; `none` when there was no stack or the page was built before the field |
 
 Group them by `route` and `web_version` (for example
 `docker logs <api> 2>&1 | grep 'web client error reported'`): several
 reports on one route from one build point at one bug; `NetworkError`
 reports spread over many routes point at the network or the API being
-unreachable, not at the console. The route and version are not metric
-labels, so the metric stays small.
+unreachable, not at the console. `outside` reports that come from few
+browsers are usually an extension there, not a bug in the console. A file named by
+`place` is under `.next/static/chunks/` in the web image of that
+`web_version`; the line and column lead to the failing code. The route,
+version and place are not metric labels, so the metric stays small.
 
 ### PostgresDown
 

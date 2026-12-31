@@ -6,13 +6,14 @@
 //   - a personal dashboard (and a preview) reads the caller's own data scope
 //     and the pentest campaign rule for the caller;
 //   - an organization dashboard reads the whole organization, after the
-//     dashboard service checked dashboards:org:view and the audience; list
-//     rows (finding titles) still follow the viewer's campaign membership.
+//     dashboard service checked dashboards:org:view and the audience; names
+//     (findings, assets, fixes, campaigns) are only the ones the viewer may
+//     open (org_names.go).
 //
 // Results are stored per dashboard (snapshot.go): a personal snapshot is
 // served only to its owner and only while their scope is the one it was
 // computed for; an organization snapshot holds organization-wide figures and
-// is served to every permitted viewer, its list rows filtered per viewer.
+// is served to every permitted viewer, its names filtered per viewer.
 package widgets
 
 import (
@@ -169,6 +170,10 @@ type WidgetValue struct {
 	// day on which reopened and held findings were not yet recorded: the change
 	// is complete from this time on.
 	ChangeKnownSince *time.Time `json:"change_known_since,omitempty"`
+	// FiguresAt is when the figures were computed, set when the widget could
+	// not be computed since and they are older than the refresh schedule;
+	// absent when they are of the dashboard's computed_at.
+	FiguresAt *time.Time `json:"figures_at,omitempty"`
 	// changesFrom is the first day of the daily flow the figure was built from.
 	changesFrom time.Time
 
@@ -187,6 +192,10 @@ type WidgetValue struct {
 	Brief    *BriefValue    `json:"brief,omitempty"`
 	KPIs     *KPIsValue     `json:"kpis,omitempty"`
 	Posture  *PostureValue  `json:"posture,omitempty"`
+	// NamesLimited: an organization widget whose names are only the ones
+	// this viewer may open; totals are still the organization's. It is set by
+	// who the viewer is, not by whether anything was left out.
+	NamesLimited bool `json:"names_limited,omitempty"`
 }
 
 // ScalarValue is one count, with the previous period and a sparkline when
@@ -318,7 +327,8 @@ func (s *Service) PersonalData(ctx context.Context, c dashboardapp.Caller, id st
 // OrgData returns every widget of an organization dashboard the caller may
 // read (dashboards:org:view and the audience, checked by the dashboard
 // service; outside the audience the dashboard is not found). The figures
-// are organization-wide; list rows follow the caller's campaign membership.
+// are organization-wide; names are only the ones the caller may open
+// (orgForViewer).
 func (s *Service) OrgData(ctx context.Context, c dashboardapp.Caller, id string) (*DashboardData, error) {
 	d, err := s.dash.GetOrg(ctx, c, id)
 	if err != nil {
@@ -328,7 +338,7 @@ func (s *Service) OrgData(ctx context.Context, c dashboardapp.Caller, id string)
 	if err != nil {
 		return nil, err
 	}
-	return s.forViewer(ctx, out, c, s.campaignViewer(ctx, c))
+	return s.orgForViewer(ctx, out, c)
 }
 
 // Preview computes one widget spec for the caller's own scope (the gallery
@@ -445,7 +455,7 @@ func (s *Service) personalForViewer(ctx context.Context, d *DashboardData, c das
 // fields never leave the server.
 func (s *Service) forViewer(ctx context.Context, d *DashboardData, c dashboardapp.Caller, viewer *shared.ID) (*DashboardData, error) {
 	s.maskModulesOff(ctx, d, c.TenantID)
-	maskAttackPaths(d, c)
+	maskNeeds(d, c)
 	var member map[string]bool
 	for i := range d.Widgets {
 		it := d.Widgets[i].Items
@@ -689,8 +699,15 @@ func (s *Service) count(ctx context.Context, v *WidgetValue, f dashboard.WidgetF
 	if err != nil {
 		return err
 	}
+	return s.countRows(ctx, v, rowsNow, f, gb, win, compare, limit, scope)
+}
+
+// countRows shapes counts already read. A scalar (no group-by) sums the rows,
+// however they were grouped.
+func (s *Service) countRows(ctx context.Context, v *WidgetValue, rowsNow []dashboard.CountRow, f dashboard.WidgetFilter, gb []dashboard.Dimension, win Window, compare bool, limit int, scope dashboard.ReadScope) error {
 	traceable := historyCompatible(f, gb)
 	var days []dashboard.DayRow
+	var err error
 	// The history traces a scalar (sparkline, previous) or one group-by
 	// (previous); a matrix shows the current counts only.
 	if traceable && (len(gb) == 0 || (compare && len(gb) == 1)) {

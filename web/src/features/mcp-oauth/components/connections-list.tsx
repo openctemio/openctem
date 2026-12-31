@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Bot,
   Database,
@@ -42,6 +42,10 @@ interface ConnectionsListProps {
   onRevoke: (id: string) => Promise<void>
   /** Sets a connection that reads all organization data back to its person's scope. */
   onScope?: (id: string) => Promise<void>
+  /** Lets a narrow connection read everything its person may (their own page only). */
+  onReadAsMe?: (id: string) => Promise<void>
+  /** The viewer reads more than the data given to them directly. */
+  readsAll?: boolean
   /** Stops a connection from reading details of findings; it stays connected. */
   onStopDetails?: (id: string) => Promise<void>
   /** Decides whether an application asks before each comment (the person's own page). */
@@ -50,6 +54,8 @@ interface ConnectionsListProps {
   organizationComments?: 'run' | 'ask' | 'never'
   emptyTitle: string
   emptyDescription: string
+  /** The next step the empty text names (how to connect one). */
+  emptyAction?: ReactNode
 }
 
 const canComment = (c: McpConnection) =>
@@ -72,17 +78,21 @@ export function ConnectionsList({
   showUser = false,
   onRevoke,
   onScope,
+  onReadAsMe,
+  readsAll = false,
   onStopDetails,
   onAskFirst,
   organizationComments = 'run',
   emptyTitle,
   emptyDescription,
+  emptyAction,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
+  const [widening, setWidening] = useState<string | null>(null)
   const [shown, setShown] = useState(STEP)
 
   if (isLoading) {
@@ -103,7 +113,14 @@ export function ConnectionsList({
     )
   }
   if (!connections || connections.length === 0) {
-    return <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} />
+    return (
+      <EmptyState
+        icon={Bot}
+        title={emptyTitle}
+        description={emptyDescription}
+        action={emptyAction}
+      />
+    )
   }
 
   const stopDetails = async (c: McpConnection) => {
@@ -162,6 +179,29 @@ export function ConnectionsList({
       )
     } finally {
       setScoping(null)
+    }
+  }
+
+  /** Reads only what was given directly while its person reads more. */
+  const narrow = (c: McpConnection) =>
+    !!onReadAsMe && readsAll && c.follows_person === false && !c.full_data
+
+  const readAsMe = async (c: McpConnection) => {
+    if (!onReadAsMe) return
+    setWidening(c.id)
+    try {
+      await onReadAsMe(c.id)
+      toast.success(
+        t('mcp.connections.widened', '{name} now reads everything you may read', {
+          name: c.client_name,
+        })
+      )
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, t('mcp.connections.widenFailed', 'Could not change the application'))
+      )
+    } finally {
+      setWidening(null)
     }
   }
 
@@ -266,10 +306,16 @@ export function ConnectionsList({
                     {t('mcp.client.registeredByOrg', 'Registered by your organization')}
                   </span>
                 )}
-                {c.full_data && (
+                {(c.follows_person || c.full_data) && (
                   <Badge variant="outline" className="gap-1">
                     <Database className="h-3 w-3" aria-hidden />
-                    {t('mcp.connections.fullData', 'All organization data')}
+                    {t('mcp.connections.fullData', 'Reads what its person reads')}
+                  </Badge>
+                )}
+                {narrow(c) && (
+                  <Badge variant="outline" className="gap-1">
+                    <ShieldMinus className="h-3 w-3" aria-hidden />
+                    {t('mcp.connections.narrow', 'Reads only your own data')}
                   </Badge>
                 )}
                 {c.finding_details && (
@@ -285,6 +331,17 @@ export function ConnectionsList({
                 </p>
               )}
               <ScopeBadges scopes={c.scopes} />
+              {narrow(c) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={widening === c.id}
+                  onClick={() => void readAsMe(c)}
+                >
+                  {widening === c.id && <Loader2 className="animate-spin" aria-hidden />}
+                  {t('mcp.connections.readAsMe', 'Read everything I may read')}
+                </Button>
+              )}
               {comments(c)}
               <p className="text-muted-foreground text-xs">
                 {[

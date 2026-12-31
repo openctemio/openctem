@@ -131,11 +131,12 @@ func readBlocker(ctx context.Context, q queryer, pid int) string {
 
 // clearIfAborted settles a file whose session was lost or stopped: when
 // PostgreSQL says that its transaction was aborted, nothing of it was applied
-// and the dirty mark goes. It reports whether it cleared the mark. The lost
-// session's migration lock is taken again first, and the mark is cleared only
-// if it is still this version's.
-func (r *Runner) clearIfAborted(ctx context.Context, lost *sql.Conn, t tables, version int64, xid string) bool {
-	if xid == "" {
+// and the dirty mark goes. canceled: PostgreSQL has said so already, and the
+// transaction id ("" when it was not seen) is not needed. It reports whether it
+// cleared the mark. The lost session's migration lock is taken again first, and
+// the mark is cleared only if it is still this version's.
+func (r *Runner) clearIfAborted(ctx context.Context, lost *sql.Conn, t tables, version int64, xid string, canceled bool) bool {
+	if xid == "" && !canceled {
 		return false
 	}
 	// The run may have been stopped: the mark is worth settling all the same.
@@ -146,7 +147,7 @@ func (r *Runner) clearIfAborted(ctx context.Context, lost *sql.Conn, t tables, v
 	cleared := false
 	quiet := &Runner{DB: r.DB, LockTimeout: 6 * time.Second}
 	err := quiet.withLock(cctx, func(conn *sql.Conn, _ tables) error {
-		for {
+		for !canceled {
 			var status sql.NullString
 			if err := conn.QueryRowContext(cctx, `SELECT pg_xact_status($1::text::xid8)`, xid).Scan(&status); err != nil {
 				return err

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -60,7 +62,7 @@ func TestClosureProposals_OneFindingPerProposal_DB(t *testing.T) {
 	} {
 		cond, args := proposalScope(scope, 2)
 		var raw []byte
-		if err := db.QueryRowContext(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) SELECT COUNT(*)`+proposalFromSQL+proposalEligibleSQL+" AND "+cond,
+		if err := db.QueryRowContext(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) SELECT COUNT(*)`+proposalReadFromSQL+proposalEligibleSQL+" AND "+cond,
 			append([]any{tenant}, args...)...).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
@@ -87,6 +89,52 @@ func TestClosureProposals_OneFindingPerProposal_DB(t *testing.T) {
 		}
 		if n, err := repo.CountClosureProposals(ctx, mustID(t, tenant), scope); err != nil || n != proposals {
 			t.Errorf("%s: count = %d, %v; want %d", name, n, err, proposals)
+		}
+	}
+}
+
+// A confirm takes its row locks in the order of its ORDER BY, the shared lock
+// order of findings, so that it cannot take them in the opposite order to
+// another confirm or another writer of findings.
+// That holds while the one place that locks is the top of the plan: a lock
+// taken further down, inside a subquery, follows whatever order the plan reads
+// in. Read from the plan.
+func TestClosureProposals_ConfirmLocksInFindingOrder_DB(t *testing.T) {
+	db := openSensorDB(t)
+	type node struct {
+		Type  string `json:"Node Type"`
+		Plans []node `json:"Plans"`
+	}
+	const tenant = "a4444444-4444-4444-8444-444444444444"
+	for name, scope := range map[string]*shared.DataScope{
+		"whole organization": nil,
+		"one member":         {TenantID: mustID(t, tenant), UserID: mustID(t, "c4444444-4444-4444-8444-444444444444")},
+	} {
+		cond, args := proposalScope(scope, 3)
+		var raw []byte
+		if err := db.QueryRowContext(context.Background(), `EXPLAIN (FORMAT JSON) `+confirmChosenSQL(cond),
+			append([]any{tenant, pq.Array([]string{"d4444444-4444-4444-8444-444444444444"})}, args...)...).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var plan []struct {
+			Plan node `json:"Plan"`
+		}
+		if err := json.Unmarshal(raw, &plan); err != nil || len(plan) != 1 {
+			t.Fatalf("plan: %v", err)
+		}
+		locks := 0
+		var walk func(n node)
+		walk = func(n node) {
+			if n.Type == "LockRows" {
+				locks++
+			}
+			for _, c := range n.Plans {
+				walk(c)
+			}
+		}
+		walk(plan[0].Plan)
+		if locks != 1 || plan[0].Plan.Type != "LockRows" {
+			t.Errorf("%s: rows are not locked once, above the ordering: %s", name, raw)
 		}
 	}
 }

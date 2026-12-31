@@ -82,6 +82,31 @@ flag is set AND whose owner is the system tenant. Use the shared predicates in
 A tenant's own row that carries the flag then stays private to that tenant.
 There is no allowlist for this rule.
 
+## SQL in HTTP handlers
+
+A handler should call a service, and the service a repository, so the tenant
+predicate, validation, transactions and domain errors live in one place. Some
+handlers still run SQL themselves. Two tests in this package keep that from
+growing and keep it isolated while it is moved out:
+
+- `TestHandlerSQLOnlyShrinks` counts, per file in
+  `internal/infra/http/handler`, the calls that send a statement or open a
+  transaction (`QueryContext`, `QueryRowContext`, `ExecContext`, `BeginTx`
+  and their siblings) in files that import `database/sql` or another driver
+  package. `handler_sql.txt` holds the baseline. A file that is not listed, or
+  a count above its baseline, fails; a count below its baseline fails until
+  the baseline is lowered, so the list only shrinks.
+- `TestNoTenantlessHandlerStatements` runs the by-id check above over the
+  handler SQL. Handlers get no allowlist and no platform-method exception.
+
+Move one handler per pull request: the SQL goes into a repository in
+`internal/infra/postgres` behind a domain interface, every method takes the
+caller's tenant, and the handler maps `shared.ErrNotFound` to 404.
+`attacker_profile_repository.go` is the worked example. A child table with
+no `tenant_id` of its own reaches its rows only through its parent's tenant,
+in the same statement (a join, `USING` or `EXISTS` on the parent), as in
+`ctem_cycle_repository.go`.
+
 ## The table list
 
 `tenant_tables.txt` is generated from the migrated schema.

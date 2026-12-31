@@ -703,20 +703,6 @@ func (r *IngestJobRepository) V2SegmentContents(ctx context.Context, reportRef s
 	return out, nil
 }
 
-// RequeueDeadV2 gives a report's dead jobs a fresh retry budget.
-func (r *IngestJobRepository) RequeueDeadV2(ctx context.Context, reportRef shared.ID) (int, error) {
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE ingest_jobs
-		SET status = 'pending', attempts = 0, error = NULL, available_at = NOW(),
-			locked_by = NULL, locked_at = NULL, updated_at = NOW()
-		WHERE ingest_report_id = $1 AND status = 'dead'`, reportRef.String())
-	if err != nil {
-		return 0, fmt.Errorf("requeue dead v2 jobs: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
-}
-
 // ClearV2Payloads empties the segment payloads of a finished report. Every
 // segment has an outcome by then; a segment job the worker still holds (the
 // one that finalized) is not re-run, because the processor skips segments of
@@ -1027,13 +1013,14 @@ func (r *IngestJobRepository) PurgeFinishedJobsForPlatform(ctx context.Context, 
 }
 
 // PurgeFinishedReportsForPlatform deletes finished protocol v2 reports
-// (completed, failed, expired) last updated before the cutoff, with their
-// jobs (ON DELETE CASCADE). At most limit rows.
+// (completed, expired) last updated before the cutoff, and those that failed
+// before it (failedKeptSinceSQL), with their jobs (ON DELETE CASCADE). At most limit rows.
 func (r *IngestJobRepository) PurgeFinishedReportsForPlatform(ctx context.Context, before time.Time, limit int) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 		DELETE FROM ingest_reports WHERE id IN (
 			SELECT id FROM ingest_reports
-			WHERE state IN ('completed', 'failed', 'expired') AND updated_at < $1
+			WHERE (state IN ('completed', 'expired') AND updated_at < $1)
+				OR (state = 'failed' AND `+failedKeptSinceSQL+` < $1)
 			LIMIT $2)`, before, limit)
 	if err != nil {
 		return 0, fmt.Errorf("purge ingest reports: %w", err)
