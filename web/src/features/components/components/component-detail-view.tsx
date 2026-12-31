@@ -70,6 +70,7 @@ import {
   SeverityBadge,
 } from '@/features/shared'
 import { TableSkeleton } from '@/components/list-page-parts'
+import { technologyFindingsHref } from '@/features/assets/components/service-cells/open-findings-link'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
@@ -98,7 +99,7 @@ type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
 export function ComponentDetailView({ id }: { id: string }) {
   const { t } = useTranslation()
-  const { data: pkg, error, isLoading } = useComponent(id)
+  const { data: pkg, error, isLoading, mutate } = useComponent(id)
   // The trail ends with the package's name, not "Details".
   useBreadcrumbTitle(pkg?.name)
   const [tabParam, setTabParam] = useUrlFilter('tab', 'versions')
@@ -141,10 +142,19 @@ export function ComponentDetailView({ id }: { id: string }) {
             }
           />
         ) : (
-          <ErrorState
-            title={t('components.detail.loadError', 'Could not load the component')}
-            error={error}
-          />
+          <div className="space-y-4">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/components">
+                <ArrowLeft aria-hidden />
+                {t('components.detail.back', 'All components')}
+              </Link>
+            </Button>
+            <ErrorState
+              title={t('components.detail.loadError', 'the component')}
+              error={error}
+              onRetry={() => void mutate()}
+            />
+          </div>
         )}
       </Main>
     )
@@ -257,7 +267,7 @@ export function ComponentDetailView({ id }: { id: string }) {
                 <span className="text-sm text-muted-foreground">
                   {t('components.col.risk', 'Risk')}
                 </span>
-                <RiskScoreBadge score={pkg.risk_score} scan={{ kind: 'reported' }} />
+                <RiskScoreBadge score={pkg.risk_score} scan={{ kind: 'unknown' }} />
               </div>
             )}
           </PageHeader>
@@ -682,7 +692,23 @@ function UsageRow({
         <TableCell className="max-w-[16rem] truncate font-mono text-xs" title={u.location}>
           {u.location || '—'}
         </TableCell>
-        <TableCell className="tabular-nums">{u.open_findings}</TableCell>
+        <TableCell className="tabular-nums">
+          {u.open_findings > 0 ? (
+            <Link
+              href={technologyFindingsHref(u.asset_id, [u.version_id])}
+              className="font-medium underline underline-offset-4"
+              aria-label={t(
+                'components.usages.openFindings',
+                '{count, plural, one {# open finding} other {# open findings}} on {asset}',
+                { count: u.open_findings, asset: u.asset_name }
+              )}
+            >
+              {u.open_findings}
+            </Link>
+          ) : (
+            u.open_findings
+          )}
+        </TableCell>
         <TableCell className="text-end">
           <Button variant="ghost" size="sm" onClick={onGraph}>
             <Network className="me-1.5 h-4 w-4" aria-hidden />
@@ -719,10 +745,20 @@ function UsagePaths({ usage }: { usage: ComponentUsage }) {
   if (!paths.length || paths.every((p) => p.length <= 1)) {
     return (
       <p className="text-sm text-muted-foreground">
-        {t(
-          'components.usages.noPaths',
-          'Declared directly by the project (no parent package recorded).'
-        )}
+        {usage.relationship === 'direct'
+          ? t(
+              'components.usages.noPaths',
+              'Declared directly by the project (no parent package recorded).'
+            )
+          : usage.relationship === 'transitive'
+            ? t(
+                'components.usages.noPathsTransitive',
+                'Brought in by another package. The report does not say which one.'
+              )
+            : t(
+                'components.usages.noPathsUnknown',
+                'Unknown: the report does not say how the packages depend on each other.'
+              )}
       </p>
     )
   }
