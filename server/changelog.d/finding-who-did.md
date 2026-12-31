@@ -5,4 +5,4 @@
   reviewer while the finding waits for their check.
 - A finding closed by a retest or by a covering scan says so.
 - The timeline no longer writes an e-mail address or an id where a name is missing; it reads "Former member".
-- Docs: `server/docs/specs/reviewer-and-fixer.md`
+- Docs: server/docs/specs/reviewer-and-fixer.md
