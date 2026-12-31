@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import { Main } from '@/components/layout'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -42,7 +43,10 @@ export default function MCPSettingsPage() {
   const [urlTab, setUrlTab] = useUrlFilter('tab', 'connect')
   const [, setWay] = useUrlFilter('way', '')
   const canWriteKeys = useHasPermission(Permission.ApiKeysWrite)
-  const { currentTenant } = useTenant()
+  const { currentTenant, tenants, loadTenants } = useTenant()
+  useEffect(() => {
+    loadTenants()
+  }, [loadTenants])
   const isOrgAdmin = currentTenant?.role === 'owner' || currentTenant?.role === 'admin'
   // The policy, clients and requests are read by owners and administrators (API gate).
   const hasSettingsRead = useHasPermission(Permission.SettingsRead)
@@ -76,6 +80,7 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
+      severalOrganizations={tenants.length > 1}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}

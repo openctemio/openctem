@@ -7,6 +7,8 @@ import { PAGE_GUTTER } from '@/components/layout/main'
 import { useCornerBar } from '@/components/ui/corner-clearance'
 import { cn } from '@/lib/utils'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
+import { useDocsHref } from '@/context/brand-provider'
+import { DOCS } from '@/lib/docs-links'
 import { formatLocalized, formatRelative } from '@/lib/format-date'
 import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useFeedFreshness } from '../hooks/use-feed-freshness'
@@ -33,12 +35,16 @@ export function FeedFreshnessBanner() {
   // After the session bootstrap, like the other shell banners, so the shell
   // does not ask in parallel with it.
   const bootstrapPending = useBootstrapPending()
+  const docsHref = useDocsHref()
   const { freshness } = useFeedFreshness(!bootstrapPending)
   const barRef = useRef<HTMLDivElement>(null)
   useCornerBar(barRef, freshness?.stale === true)
   if (!freshness?.stale) return null
 
   let what: string
+  // Nothing was ever loaded: the message then says whom to ask and where the
+  // steps are. It names nothing about this installation.
+  let neverLoaded = false
   if (freshness.stale_since) {
     what = t(
       'threatIntel.freshness.banner.stale',
@@ -51,6 +57,7 @@ export function FeedFreshnessBanner() {
       'The platform has not been able to check its vulnerability data recently.'
     )
   } else {
+    neverLoaded = true
     what = t(
       'threatIntel.freshness.banner.neverLoaded',
       'Vulnerability data has not been loaded yet.'
@@ -87,9 +94,26 @@ export function FeedFreshnessBanner() {
               t('threatIntel.freshness.banner.which', 'Affected: {list}.', {
                 list: which.join(', '),
               }) + ' '}
-            {t(
-              'threatIntel.freshness.banner.impact',
-              'New vulnerabilities may not be shown. The platform administrators have been told.'
+            {neverLoaded ? (
+              <>
+                {t(
+                  'threatIntel.freshness.banner.askAdmin',
+                  'New vulnerabilities may not be shown. Ask your platform administrator to load it.'
+                )}{' '}
+                <a
+                  href={docsHref(DOCS.operations.vulnFeed)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium underline underline-offset-4"
+                >
+                  {t('threatIntel.freshness.banner.setupGuide', 'Setup guide')}
+                </a>
+              </>
+            ) : (
+              t(
+                'threatIntel.freshness.banner.impact',
+                'New vulnerabilities may not be shown. The platform administrators have been told.'
+              )
             )}
           </p>
         </div>

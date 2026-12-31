@@ -51,6 +51,8 @@ interface ConnectPanelProps {
   statusLoading?: boolean
   /** Opens another tab; absent for a person who has only this one. */
   onOpenTab?: (tab: 'applications' | 'policy') => void
+  /** The person belongs to more than one organization. */
+  severalOrganizations?: boolean
 }
 
 /**
@@ -68,6 +70,7 @@ export function ConnectPanel({
   status,
   statusLoading = false,
   onOpenTab,
+  severalOrganizations = false,
 }: ConnectPanelProps) {
   const { t } = useTranslation()
   const [urlWay, setWay] = useUrlFilter('way', 'app')
@@ -207,6 +210,24 @@ export function ConnectPanel({
           </SelectContent>
         </Select>
       </div>
+
+      {severalOrganizations && signIn && way !== 'job' && (
+        <p className="text-muted-foreground text-sm">
+          {t(
+            'mcp.connect.oneOrg',
+            'One connection reaches one organization. The page that asks you to allow it shows which one: check the name, or choose another.'
+          )}{' '}
+          {way === 'app'
+            ? t(
+                'mcp.connect.oneOrgApp',
+                'Claude and Cursor accept an address only once, so they hold one organization at a time. To change it, disconnect and connect again.'
+              )
+            : t(
+                'mcp.connect.oneOrgOwn',
+                'Do not add this address under two names: some versions mix the two up.'
+              )}
+        </p>
+      )}
 
       {steps}
 

@@ -12,7 +12,9 @@ import { Main, useBreadcrumbTitle } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { ColumnDef } from '@tanstack/react-table'
 import {
+  DataTable,
   DetailField,
   DetailFieldGrid,
   ErrorState,
@@ -55,6 +57,40 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
   const unavailableNote = user ? platformUserUnavailableNote(t, user) : undefined
   // The breadcrumb names the account and is the way back to the list.
   useBreadcrumbTitle(user ? user.name || user.email : undefined)
+
+  type Session = NonNullable<typeof user>['sessions'][number]
+  const sessionColumns: ColumnDef<Session>[] = [
+    {
+      accessorKey: 'ip_address',
+      header: t('admin.users.session.ip', 'IP address'),
+      meta: { kind: 'name', primary: true },
+      cell: ({ row }) => (
+        <span className="tabular-nums" title={row.original.user_agent}>
+          {row.original.ip_address || (
+            <EmptyCell title={t('admin.users.noIp', 'No address recorded')} />
+          )}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'auth_method',
+      header: t('admin.users.session.method', 'Method'),
+      meta: { kind: 'text', cardFact: true },
+      cell: ({ row }) => authProviderLabel(t, row.original.auth_method),
+    },
+    {
+      accessorKey: 'created_at',
+      header: t('admin.users.session.started', 'Started'),
+      meta: { kind: 'datetime-recent', cardFact: true },
+      cell: ({ row }) => <RelativeTime date={row.original.created_at} />,
+    },
+    {
+      accessorKey: 'last_activity_at',
+      header: t('admin.users.session.lastSeen', 'Last seen'),
+      meta: { kind: 'datetime-recent', cardFigure: true },
+      cell: ({ row }) => <RelativeTime date={row.original.last_activity_at} />,
+    },
+  ]
 
   return (
     <Main>
@@ -210,44 +246,15 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
                     title={t('admin.users.noSessions', 'No active sessions')}
                   />
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="text-start text-muted-foreground">
-                        <tr>
-                          <th className="py-2 pe-3 text-start font-medium">
-                            {t('admin.users.session.ip', 'IP address')}
-                          </th>
-                          <th className="py-2 pe-3 text-start font-medium">
-                            {t('admin.users.session.method', 'Method')}
-                          </th>
-                          <th className="py-2 pe-3 text-start font-medium">
-                            {t('admin.users.session.started', 'Started')}
-                          </th>
-                          <th className="py-2 text-start font-medium">
-                            {t('admin.users.session.lastSeen', 'Last seen')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {user.sessions.map((s) => (
-                          <tr key={s.id}>
-                            <td className="py-2 pe-3 tabular-nums" title={s.user_agent}>
-                              {s.ip_address || (
-                                <EmptyCell title={t('admin.users.noIp', 'No address recorded')} />
-                              )}
-                            </td>
-                            <td className="py-2 pe-3">{authProviderLabel(t, s.auth_method)}</td>
-                            <td className="py-2 pe-3">
-                              <RelativeTime date={s.created_at} />
-                            </td>
-                            <td className="py-2">
-                              <RelativeTime date={s.last_activity_at} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    columns={sessionColumns}
+                    data={user.sessions}
+                    getRowId={(s) => s.id}
+                    showToolbar={false}
+                    showSearch={false}
+                    showColumnToggle={false}
+                    showSelectionCount={false}
+                  />
                 )}
               </CardContent>
             </Card>
