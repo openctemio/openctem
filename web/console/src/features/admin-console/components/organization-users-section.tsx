@@ -179,12 +179,12 @@ export function OrganizationUsersSection({
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-section">{t('admin.organizationUsersSection.users', 'Users')}</h2>
+          <h2 className="text-section">{t('admin.organizationUsersSection.users', 'Members')}</h2>
           <p className="text-sm text-muted-foreground">
             {ownersAllSuspended
               ? t(
                   'admin.organizationUsersSection.everyOwnerOfThisOrganization',
-                  'Every owner of this organization is suspended, blocked or erased. Such an owner still owns the organization, so the console cannot create another one; a super admin can recover ownership (with a reason and an authenticator code; the new owner gets a set-password link by email only).'
+                  'Every owner of this organization is suspended, blocked or erased. Such an owner still owns the organization, so the console cannot create another one; a platform owner can recover ownership (with a reason and an authenticator code; the new owner gets a set-password link by email only).'
                 )
               : invitation
                 ? t(

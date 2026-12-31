@@ -618,7 +618,7 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
           <p className="text-muted-foreground">
             {t(
               'admin.feedRelay.offlineHint',
-              'No sensor can reach the feeds? A super admin can switch to direct above, or load a signed offline feed bundle on the server.'
+              'No sensor can reach the feeds? A platform owner can switch to direct above, or load a signed offline feed bundle on the server.'
             )}{' '}
             <SafeExternalLink
               href={AIRGAP_GUIDE}

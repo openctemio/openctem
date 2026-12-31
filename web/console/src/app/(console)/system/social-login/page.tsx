@@ -6,6 +6,7 @@ import { useAdmin } from '@console/features/admin-console/components/admin-conso
 import { useSocialLoginSettings } from '@console/features/admin-console/api/use-platform-settings'
 import { SocialLoginSettingsForm } from '@console/features/admin-console/components/social-login-settings-form'
 import { adminCan } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /** Settings -> Social login: Google, GitHub and Microsoft sign-in. */
 export default function SocialLoginSettingsPage() {
@@ -23,10 +24,7 @@ export default function SocialLoginSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice needed="super_admin" />}
     >
       {data && (
         <SocialLoginSettingsForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />
