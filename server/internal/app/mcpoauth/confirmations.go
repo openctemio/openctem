@@ -26,7 +26,8 @@ import (
 // application: a compromised or prompt-injected agent can answer an
 // in-client prompt, but it cannot sign in as the person. The confirmation
 // is bound to the connection, the tool and a digest of the arguments, lives
-// five minutes and is used once.
+// the time in ConfirmationTTL for the answer and, once confirmed,
+// ConfirmationUseTTL for its one use.
 
 // ConfirmPagePath is the web page that shows a confirmation.
 const ConfirmPagePath = "/mcp/confirm/"

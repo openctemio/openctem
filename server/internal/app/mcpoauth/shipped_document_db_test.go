@@ -454,6 +454,8 @@ func TestAnApprovedShippedCopyIsNotAStoredOne(t *testing.T) {
 func TestTheUnreadPublisherIsAskedOnce(t *testing.T) {
 	in := newInside(t)
 	in.ship(in.clock, redirect)
+	// The test database takes about 100 connections for every test that runs.
+	in.db.SetMaxOpenConns(20)
 	var wg sync.WaitGroup
 	failed := make(chan *mcpoauth.AuthorizeError, 100)
 	for range 100 {
