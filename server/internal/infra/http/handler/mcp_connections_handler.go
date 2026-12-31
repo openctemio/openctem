@@ -60,16 +60,20 @@ type MCPConnection struct {
 	// Flow is "code" (the application connected through the browser) or
 	// "device" (a terminal signed in with a code).
 	Flow string `json:"flow"`
-	// AsksFirst: the application asks its person before each comment.
+	// AsksFirst: its person switched on asking before each change.
 	AsksFirst bool `json:"asks_first"`
 }
 
 // MCPConnectionList is a list of connections.
 type MCPConnectionList struct {
 	Data []MCPConnection `json:"data"`
-	// Comments is what the organization lets AI do with a comment; only
-	// with "run" does asks_first decide. Only in a person's own list.
+	// Comments is what the organization lets AI do with a comment. Only in a
+	// person's own list.
 	Comments string `json:"comments,omitempty" enums:"run,ask,never"`
+	// Changes is what the organization does with a change: at_once, ask
+	// (before every change, so asks_first does not decide) or read_only.
+	// Only in a person's own list.
+	Changes string `json:"changes,omitempty" enums:"at_once,ask,read_only"`
 }
 
 func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConnectionList {
@@ -132,6 +136,13 @@ func (h *MCPConnectionsHandler) list(w http.ResponseWriter, r *http.Request, min
 			return
 		}
 		out.Comments = string(way)
+		rule, err := h.svc.ChangeRule(r.Context(), tenantID)
+		if err != nil {
+			h.log.Error("read the organization's choice for AI", "error", logger.SanitizeError(err))
+			apierror.InternalServerError("failed to list connections").WriteJSON(w)
+			return
+		}
+		out.Changes = string(rule)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -308,8 +319,8 @@ func (h *MCPConnectionsHandler) setAskFirst(w http.ResponseWriter, r *http.Reque
 }
 
 // AskFirstMine serves POST /api/v1/mcp-access/my-connections/{id}/ask-first.
-// @Summary      Let one of my AI applications ask before each comment
-// @Description  From the next call the application asks the caller before it writes a comment or withdraws a request. Someone else's connection is not found. Audited.
+// @Summary      Let one of my AI applications ask before each change
+// @Description  From the next call the application asks the caller before every change. Someone else's connection is not found. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"
@@ -321,8 +332,8 @@ func (h *MCPConnectionsHandler) AskFirstMine(w http.ResponseWriter, r *http.Requ
 }
 
 // AskNoMoreMine serves DELETE /api/v1/mcp-access/my-connections/{id}/ask-first.
-// @Summary      Let one of my AI applications comment without asking
-// @Description  From the next call the application writes a comment, and withdraws a request it filed, without asking the caller first, where the organization allows it. What a pentest client reads and a reported fix still ask. Needs a recent sign-in where the organization asks for one. Someone else's connection is not found. Audited.
+// @Summary      Let one of my AI applications make changes at once
+// @Description  From the next call the application makes changes without asking the caller first, where the organization allows it. Deleting and widening the scan scope still ask. Needs a recent sign-in where the organization asks for one. Someone else's connection is not found. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"

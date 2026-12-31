@@ -37,8 +37,8 @@ const (
 	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
 	// (findings:comment, never findings:severity or findings:write). Each
-	// one asks the person first unless the connection runs at once
-	// (Grant.AsksFirst), so the title does not promise it.
+	// one is added at once unless asking is on (Grant.AsksFirst, aiact), so
+	// the title does not promise either.
 	// Never offered up front: only through an insufficient_scope challenge,
 	// and only when the organization allows it.
 	ScopeFindingsComment Scope = "mcp:findings.comment"
@@ -153,7 +153,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 			// Only to ask for a re-check: no tool under this scope closes a finding.
 			permission.FindingsVerify,
 		},
-		title: "Work on findings for you: confirm, assign, change severity, create fix tasks and ask for a re-check. It asks you each time unless you allow otherwise",
+		title: "Work on findings for you: confirm, assign, change severity, create fix tasks and ask for a re-check",
 		write: true,
 	},
 	ScopeWrite: {

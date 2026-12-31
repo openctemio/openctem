@@ -261,10 +261,11 @@ var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
 	"findings:credentials:read":  GroupReadFindings,
 }
 
-// fixedList is what no change mode and no setting moves off our page. What is
-// never an AI's (approvals, secrets, administration) is listed too, so the
-// list is whole on its own. A delete is on it unless its permission is named
-// as recoverable, so a new one is on it until someone decides otherwise.
+// fixedList is what, when it asks, asks on our page: no change mode moves it.
+// Its permissions always ask. What is never an AI's (approvals, secrets,
+// administration) is listed too, so the list is whole on its own. A delete is
+// on it unless its permission is named as recoverable, so a new one is on it
+// until someone decides otherwise.
 var fixedList = struct { //nolint:gochecknoglobals // fixed table
 	groups      map[Group]bool
 	permissions map[string]bool

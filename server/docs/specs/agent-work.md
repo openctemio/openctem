@@ -5,7 +5,7 @@
 
 ## Problem
 
-A person connects their own AI agent. It can read, and write after a confirmation, but nobody can give it a finding, and
+A person connects their own AI agent. It can read and write, but nobody can give it a finding, and
 nobody sees that somebody else's agent is on the same finding already. Solved when a person can give findings to their own
 agent, one agent at a time works on a finding, and work ends when a right it stands on ends.
 
