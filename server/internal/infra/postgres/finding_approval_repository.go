@@ -576,7 +576,13 @@ func applyApprovedInTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approva
 		// findings alone).
 		query, args, err = pentestAcceptanceWriteSQL(a.TenantID, a.FindingID, status, a.ApprovedBy, closure, acceptanceEnd)
 	} else {
-		query, args, err = statusWriteSQL(a.TenantID, []shared.ID{a.FindingID}, status, "", a.ApprovedBy, closure, acceptanceEnd, nil)
+		// nil: the statuses a person may move from. A VEX statement's request
+		// follows the moves a statement may ask for; staying put is no move.
+		var from []vulnerability.FindingStatus
+		if a.RequestedByActor == vulnerability.ApprovalActorVEX && status == vulnerability.FindingStatusFalsePositive {
+			from = append(vulnerability.VEXRequestFromStatuses(), status)
+		}
+		query, args, err = statusWriteSQL(a.TenantID, []shared.ID{a.FindingID}, status, "", a.ApprovedBy, closure, acceptanceEnd, from)
 	}
 	if err != nil {
 		return err
