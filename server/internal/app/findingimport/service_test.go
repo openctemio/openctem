@@ -93,7 +93,8 @@ func (f *fakeRepo) MatchVEXDocument(_ context.Context, _ shared.ID, q vulnerabil
 	return out, nil
 }
 
-func (f *fakeRepo) ApplyVEXDocument(_ context.Context, _ shared.ID, ids []shared.ID, v vulnerability.InteropVEX, closeIt bool, _ string) ([]shared.ID, []shared.ID, error) {
+func (f *fakeRepo) ApplyVEXDocument(_ context.Context, _ shared.ID, ids []shared.ID, v vulnerability.InteropVEX, request []shared.ID, _ string) ([]shared.ID, []shared.ID, error) {
+	closeIt := len(request) > 0
 	f.applies = append(f.applies, applyCall{ids: ids, vex: v, closeIt: closeIt})
 	var closed []shared.ID
 	if closeIt {

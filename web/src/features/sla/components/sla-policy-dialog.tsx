@@ -166,7 +166,7 @@ export function SlaPolicyDialog({ open, onOpenChange, policy, onSuccess }: SlaPo
           <DialogDescription>
             {t(
               'settings.slaPolicies.dialog.description',
-              'Set the remediation windows in days. A finding with a CTEM priority class (P0–P3) gets its deadline from the priority window; a finding without a class yet uses its severity window. Saving changes deadlines computed from now on; existing deadlines stay as they are.'
+              'Saving recalculates open findings, and their dates only move earlier.'
             )}
           </DialogDescription>
         </DialogHeader>

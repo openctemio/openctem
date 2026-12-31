@@ -12,3 +12,13 @@ func TestDomainNoticeMessages(t *testing.T) {
 		t.Errorf("requested = %+v", r)
 	}
 }
+
+// The English notice names the role as the pages do, not by its stored key.
+func TestDomainJoinedBody(t *testing.T) {
+	for role, want := range map[string]string{"fixer": "Remediator", "viewer": "viewer", "member": "member"} {
+		got := domainJoinedBody("a@corp.example", role, "corp.example")
+		if got != "a@corp.example joined as "+want+" through the verified domain corp.example." {
+			t.Errorf("%s: %q", role, got)
+		}
+	}
+}

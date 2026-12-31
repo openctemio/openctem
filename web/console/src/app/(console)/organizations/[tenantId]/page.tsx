@@ -26,7 +26,10 @@ import { useOrganization } from '@console/features/admin-console/api/use-admin-o
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { OrganizationAIBudgetPanel } from '@console/features/admin-console/components/organization-ai-budget-panel'
 import { OrganizationAuditChainPanel } from '@console/features/admin-console/components/organization-audit-chain-panel'
-import { OrganizationDashboardDataPanel } from '@console/features/admin-console/components/organization-dashboard-data-panel'
+import {
+  OrganizationDashboardDataMenu,
+  OrganizationDashboardDataPanel,
+} from '@console/features/admin-console/components/organization-dashboard-data-panel'
 import { OrganizationLimitsPanel } from '@console/features/admin-console/components/organization-limits-panel'
 import { OrganizationModulesPanel } from '@console/features/admin-console/components/organization-modules-panel'
 import { OrganizationScanPolicyPanel } from '@console/features/admin-console/components/organization-scan-policy-panel'
@@ -121,26 +124,25 @@ export default function AdminOrganizationPage({
               {canSuspend && org.status === 'suspended' && (
                 <OrganizationSuspensionAction org={org} onDone={refresh} />
               )}
+              <OrganizationDashboardDataMenu tenantId={org.id} canRebuild={canManageUsers} />
             </PageHeader>
             <OrganizationSuspendedNotice org={org} />
             <Tabs value={tab} onValueChange={setTab}>
-              <div className="-mx-1 overflow-x-auto px-1">
-                <TabsList>
-                  <TabsTrigger value="overview">
-                    {t('admin.org.tab.overview', 'Overview')}
-                  </TabsTrigger>
-                  <TabsTrigger value="users">{t('admin.org.tab.users', 'Members')}</TabsTrigger>
-                  <TabsTrigger value="limits">{t('admin.org.tab.limits', 'Limits')}</TabsTrigger>
-                  <TabsTrigger value="sso">{t('admin.org.tab.sso', 'Single sign-on')}</TabsTrigger>
-                  <TabsTrigger value="scope">{t('admin.org.tab.scope', 'Scope')}</TabsTrigger>
-                  <TabsTrigger value="activity">
-                    {t('admin.org.tab.activity', 'Activity')}
-                  </TabsTrigger>
-                  <TabsTrigger value="audit-chain">
-                    {t('admin.org.tab.auditChain', 'Audit chain')}
-                  </TabsTrigger>
-                </TabsList>
-              </div>
+              <TabsList>
+                <TabsTrigger value="overview">
+                  {t('admin.org.tab.overview', 'Overview')}
+                </TabsTrigger>
+                <TabsTrigger value="users">{t('admin.org.tab.users', 'Members')}</TabsTrigger>
+                <TabsTrigger value="limits">{t('admin.org.tab.limits', 'Limits')}</TabsTrigger>
+                <TabsTrigger value="sso">{t('admin.org.tab.sso', 'Single sign-on')}</TabsTrigger>
+                <TabsTrigger value="scope">{t('admin.org.tab.scope', 'Scope')}</TabsTrigger>
+                <TabsTrigger value="activity">
+                  {t('admin.org.tab.activity', 'Activity')}
+                </TabsTrigger>
+                <TabsTrigger value="audit-chain">
+                  {t('admin.org.tab.auditChain', 'Audit chain')}
+                </TabsTrigger>
+              </TabsList>
 
               <TabsContent value="overview">
                 <PageStack>

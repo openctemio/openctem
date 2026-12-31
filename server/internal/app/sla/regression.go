@@ -68,9 +68,15 @@ func (r *RegressionRestarter) RestartForRegression(ctx context.Context, tenantID
 		if deadline.IsZero() {
 			continue // no SLA for this finding (informational, info days = 0)
 		}
+		capped := false
+		// The known exploited cap is a vulnerability rule: a benchmark check
+		// keeps its compliance window.
+		if c.InKEV && c.Practice != sladom.PracticeCompliance {
+			deadline, capped = sladom.CapKEVDeadline(ctx, r.calc, tenantID.String(), assetID, now, deadline)
+		}
 		ok, err := r.store.RestartSLA(ctx, tenantID, sladom.RegressionRestart{
 			FindingID: c.FindingID, Deadline: deadline, PreviousDeadline: c.SLADeadline,
-			PreviousStatus: c.SLAStatus, Trigger: trigger, RestartedAt: now,
+			PreviousStatus: c.SLAStatus, Trigger: trigger, RestartedAt: now, KEVCapped: capped,
 		})
 		if err != nil {
 			r.logger.Warn("regression SLA: deadline not written", "finding_id", c.FindingID.String(), "error", err)

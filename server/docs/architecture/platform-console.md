@@ -317,8 +317,8 @@ How each applies without a restart:
   without success, a first message that failed, or the answer "not seen". A
   new address (webhook address, or mail server, user and sender) starts
   again. When none works the console says that alerts reach nobody: in "Needs
-  attention" on Overview, one line on the Alerts page, a mark in the header of
-  every other page ([specification](../specs/alerts-and-incidents.md)).
+  attention" on Overview, as each destination's state on the Alerts page, and as
+  a mark in the header of every other page ([specification](../specs/alerts-and-incidents.md)).
 - AI provider: the AI client reads the console provider per request when no
   environment key is set; platform mode is refused with a clear message
   (`AI_PLATFORM_NOT_CONFIGURED`) until a provider is on. A provider sends

@@ -372,14 +372,15 @@ func (s *DashboardService) GetRiskTrend(ctx context.Context, tenantID shared.ID,
 
 // RiskTrendPoint represents a single point in a risk trend time-series.
 type RiskTrendPoint struct {
-	Date             string  `json:"date"`
-	RiskScoreAvg     float64 `json:"risk_score_avg"`
-	FindingsOpen     int     `json:"findings_open"`
-	SLACompliancePct float64 `json:"sla_compliance_pct"`
-	P0Open           int     `json:"p0_open"`
-	P1Open           int     `json:"p1_open"`
-	P2Open           int     `json:"p2_open"`
-	P3Open           int     `json:"p3_open"`
+	Date         string  `json:"date"`
+	RiskScoreAvg float64 `json:"risk_score_avg"`
+	FindingsOpen int     `json:"findings_open"`
+	// SLACompliancePct is nil on a day when no open finding had a deadline.
+	SLACompliancePct *float64 `json:"sla_compliance_pct"`
+	P0Open           int      `json:"p0_open"`
+	P1Open           int      `json:"p1_open"`
+	P2Open           int      `json:"p2_open"`
+	P3Open           int      `json:"p3_open"`
 	// Scoring versions the day's numbers were computed with (the oldest
 	// among the scores counted); nil = before versions.
 	RiskVersion     *int64 `json:"risk_version,omitempty"`

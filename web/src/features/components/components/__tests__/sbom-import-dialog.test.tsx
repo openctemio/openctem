@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -19,6 +21,13 @@ import {
   readSbomFile,
   SbomImportDialog,
 } from '../sbom-import-dialog'
+
+const formats = JSON.parse(
+  readFileSync(
+    resolve(__dirname, '../../../../../../server/internal/app/asset/testdata/sbom_formats.json'),
+    'utf8'
+  )
+) as { name: string; body: string; refused: string }[]
 
 const preview: SbomImportResult = {
   dry_run: true,
@@ -88,6 +97,26 @@ describe('SBOM import wizard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(importSbom).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['{"packages":[]}', /not a CycloneDX or SPDX package list/],
+    ['null', /not a CycloneDX or SPDX package list/],
+    ['{"spdxVersion":"SPDX-3.0"}', /SPDX version is not supported/],
+  ])('says in the reader language why %s is refused', async (body, message) => {
+    render(<SbomImportDialog open onOpenChange={() => {}} />)
+    await userEvent.click(screen.getByRole('option', { name: /shop-repo/ }))
+    await userEvent.upload(screen.getByLabelText('SBOM file'), sbomFile(body))
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(importSbom).not.toHaveBeenCalled()
+  })
+
+  // The same examples as the API's own test.
+  it.each(formats)('takes or refuses $name as the API does', async ({ body, refused }) => {
+    const read = readSbomFile(sbomFile(body))
+    if (refused) await expect(read).rejects.toThrow(refused)
+    else await expect(read).resolves.toBeTruthy()
   })
 
   it('refuses a file over the size limit without reading it', async () => {

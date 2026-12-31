@@ -25,6 +25,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -109,7 +111,7 @@ type aiFixedInputs struct {
 	policy func(tenant.AIConnection) aimask.Policy
 }
 
-func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+func (i aiFixedInputs) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
 	if i.seen != nil {
 		*i.seen = append(*i.seen, conn)
 	}
@@ -117,8 +119,9 @@ func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vul
 	if i.policy != nil {
 		p = i.policy(conn)
 	}
+	hidden, err := codeview.Load(ctx, codeviewtest.Places{}, []*vulnerability.Finding{f})
 	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: p, RunKey: key,
-		Asset: i.asset()}, nil
+		Asset: i.asset(), Hidden: hidden}, err
 }
 
 func (i aiFixedInputs) asset() *aibundle.Asset {

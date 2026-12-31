@@ -43,7 +43,7 @@ export function stepUpErrorMessage(err: unknown, t: Translate): string {
   if (err.code === 'WEBAUTHN_REQUIRED')
     return t('admin.confirm.keyRequired', 'Confirm this action with your security key or passkey.')
   if (err.status === 403)
-    return t('admin.confirm.roleRefused', 'Your console role cannot do this. Ask a super admin.')
+    return t('admin.confirm.roleRefused', 'Your console role cannot do this. Ask a platform owner.')
   return err.message
 }
 

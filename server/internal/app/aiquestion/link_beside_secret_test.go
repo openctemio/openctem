@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext/linksample"
@@ -39,6 +40,7 @@ func TestQuestion_LinkBesideASecret(t *testing.T) {
 						Masker:  masker,
 					}
 					put(&in, text)
+					in.Hidden = codeviewtest.Loaded(t, nil, in.Finding)
 					q, err := New(in)
 					if err != nil {
 						t.Fatal(err)

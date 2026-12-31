@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"time"
 	"unicode/utf8"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -17,16 +16,16 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
-// Write-tool confirmation (RFC-062 §10). A write tool called through an MCP
-// connection does nothing until the person the connection belongs to
-// approves the exact action in the OpenCTEM web UI, outside the AI
-// application: a compromised or prompt-injected agent can answer an
-// in-client prompt, but it cannot sign in as the person. The confirmation
-// is bound to the connection, the tool and a digest of the arguments, lives
-// the time in ConfirmationTTL for the answer and, once confirmed,
-// ConfirmationUseTTL for its one use.
+// Changes that wait for a person (docs/specs/agent-press.md). A tool that
+// changes something does nothing until the person the connection belongs to
+// presses Confirm in the console, outside the AI application: a compromised
+// or prompt-injected agent can answer an in-client prompt, but it cannot sign
+// in as the person. The press carries out the stored arguments. A
+// confirmation belongs to the person and their connection, waits
+// ConfirmationTTL for the press and runs once.
 
 // ConfirmPagePath is the web page that shows a confirmation.
 const ConfirmPagePath = "/mcp/confirm/"
@@ -56,14 +55,6 @@ func ArgsDigest(tool string, args map[string]any) string {
 type PendingConfirmation struct {
 	ID  string
 	URL string
-}
-
-// RequestConfirmation records a write action waiting for the person's
-// approval and returns where to approve it. Only a connection made by a
-// person (an OAuth principal) can ask: there is nobody to confirm for an
-// API key.
-func (s *Service) RequestConfirmation(ctx context.Context, p *Principal, tool, digest, summary string, actor Actor) (*PendingConfirmation, error) {
-	return s.RequestConfirmationWith(ctx, p, tool, digest, summary, nil, actor)
 }
 
 // SummaryMessage is a confirmation summary as a stable code and typed
@@ -102,84 +93,138 @@ func (m *SummaryMessage) check() error {
 // whole. Nothing is ever cut: the person would approve what they cannot read.
 var ErrSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
 
-// RequestConfirmationWith is RequestConfirmation with the summary also as a
-// message code and values, which the page needs to offer Confirm. An action
-// whose text or values do not fit is refused with shared.ErrValidation.
-func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, tool, digest, summary string, msg *SummaryMessage, actor Actor) (*PendingConfirmation, error) {
-	if s.confirmations == nil {
-		return nil, ErrConfirmationsUnavailable
+// Proposal is a change that was worked out and not made.
+type Proposal struct {
+	Tool string
+	// Args are the canonical arguments the tool runs with, ArgsDigest is
+	// ArgsDigest of them.
+	Args       json.RawMessage
+	ArgsDigest string
+	// Items are the records with their values before and after, a JSON array;
+	// empty for a tool that names none.
+	Items json.RawMessage
+	// Summary and Message are what the person is shown. Without a message
+	// the page offers no Confirm.
+	Summary string
+	Message *SummaryMessage
+}
+
+// maxProposalArgs and maxProposalItems are what the table takes.
+const (
+	maxProposalArgs  = 128 * 1024
+	maxProposalItems = 1024 * 1024 * 3 / 4 // the stored form has more spaces
+)
+
+// Digest is the version of what the person is shown and of the records
+// behind it. The same change always has the same digest.
+func (a *Proposal) Digest() string {
+	v := map[string]any{"summary": safetext.Clean(a.Summary), "items": string(a.Items)}
+	if a.Message != nil {
+		v["code"], v["params"] = a.Message.Code, a.Message.Params
 	}
-	if p == nil {
+	b, _ := json.Marshal(v)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// Origin is who proposes: a connection of the person.
+type Origin struct {
+	TenantID, UserID, GrantID shared.ID
+	// ClientName and ClientID name its application.
+	ClientName, ClientID string
+}
+
+// OriginOf is the origin of a connection's principal.
+func OriginOf(p *Principal) Origin {
+	return Origin{TenantID: shared.MustIDFromString(p.TenantID), UserID: shared.MustIDFromString(p.UserID),
+		GrantID: shared.MustIDFromString(p.GrantID), ClientName: p.ClientName, ClientID: p.ClientID}
+}
+
+// confirmation is the row of a proposal. One whose text or values cannot be
+// shown whole is refused with shared.ErrValidation.
+func (s *Service) confirmation(o Origin, a Proposal, status mcpoauth.ConfirmationStatus) (*mcpoauth.Confirmation, error) {
+	if o.UserID.IsZero() || o.GrantID.IsZero() {
 		return nil, mcpoauth.ErrConfirmationRequired
 	}
-	// What the person approves must be what is stored: no bidi, zero-width or
-	// tag characters can make the page read differently from the text.
-	summary = safetext.Clean(summary)
-	if utf8.RuneCountInString(summary) > maxSummaryChars {
+	if len(a.Args) > maxProposalArgs || len(a.Items) > maxProposalItems {
 		return nil, ErrSummaryTooLong
-	}
-	if msg != nil {
-		if err := msg.check(); err != nil {
-			return nil, err
-		}
 	}
 	now := s.now()
 	c := &mcpoauth.Confirmation{
-		ID:         shared.NewID(),
-		TenantID:   shared.MustIDFromString(p.TenantID),
-		GrantID:    shared.MustIDFromString(p.GrantID),
-		UserID:     shared.MustIDFromString(p.UserID),
-		Tool:       tool,
-		ArgsDigest: digest,
-		Summary:    summary,
-		CreatedAt:  now,
-		ExpiresAt:  now.Add(mcpoauth.ConfirmationTTL),
+		ID: shared.NewID(), TenantID: o.TenantID, UserID: o.UserID, GrantID: o.GrantID,
+		Tool: a.Tool, Args: a.Args, ArgsDigest: a.ArgsDigest, Status: status, CreatedAt: now, ExpiresAt: now.Add(mcpoauth.ConfirmationTTL),
 	}
-	if msg != nil {
-		c.SummaryCode, c.SummaryParams = msg.Code, msg.Params
+	return c, setShown(c, a)
+}
+
+// setShown puts what the person is shown of a into c.
+func setShown(c *mcpoauth.Confirmation, a Proposal) error {
+	// What the person approves must be what is stored: no bidi, zero-width or
+	// tag characters can make the page read differently from the text.
+	a.Summary = safetext.Clean(a.Summary)
+	if utf8.RuneCountInString(a.Summary) > maxSummaryChars {
+		return ErrSummaryTooLong
+	}
+	c.Summary, c.Items, c.ViewDigest, c.SummaryCode, c.SummaryParams = a.Summary, a.Items, a.Digest(), "", nil
+	if a.Message != nil {
+		if err := a.Message.check(); err != nil {
+			return err
+		}
+		c.SummaryCode, c.SummaryParams = a.Message.Code, a.Message.Params
+	}
+	return nil
+}
+
+// RequestConfirmation records a change that waits for its person and returns
+// where they decide. There is nobody to ask for an API key.
+func (s *Service) RequestConfirmation(ctx context.Context, o Origin, a Proposal, actor Actor) (*PendingConfirmation, error) {
+	if s.confirmations == nil {
+		return nil, ErrConfirmationsUnavailable
+	}
+	c, err := s.confirmation(o, a, mcpoauth.ConfirmationPending)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.confirmations.CreateConfirmation(ctx, c); err != nil {
 		return nil, err
 	}
-	s.logAudit(ctx, p.TenantID, p.UserID, actor,
-		auditapp.NewSuccessEvent(auditdom.ActionMCPActionRequested, auditdom.ResourceTypeMCPGrant, c.ID.String()).
-			WithResourceName(tool).
-			WithMessage(p.ClientName+" asked to run "+tool+"; waiting for confirmation").
-			WithMetadata("tool", tool).
-			WithMetadata("grant_id", p.GrantID).
-			WithMetadata("client_id", p.ClientID))
-	return &PendingConfirmation{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String()}, nil
+	c.ClientName = o.ClientName
+	s.logAudit(ctx, o.TenantID.String(), o.UserID.String(), actor, decisionEvent(auditdom.ActionMCPActionRequested, c).
+		WithMessage(o.ClientName+" asked to run "+a.Tool+"; waiting for confirmation").WithMetadata("client_id", o.ClientID))
+	return &PendingConfirmation{ID: c.ID.String(), URL: s.ConfirmationPage(o.TenantID.String(), c.ID.String())}, nil
 }
 
-// UseConfirmation consumes the approved confirmation of this exact action;
-// anything else is mcpoauth.ErrConfirmationRequired.
-func (s *Service) UseConfirmation(ctx context.Context, p *Principal, id, tool, digest string) error {
+// RecordChange records a change that runs at once, before it runs. Its
+// result is stored with SaveConfirmationResult.
+func (s *Service) RecordChange(ctx context.Context, o Origin, a Proposal) (shared.ID, error) {
 	if s.confirmations == nil {
-		return ErrConfirmationsUnavailable
+		return shared.ID{}, ErrConfirmationsUnavailable
 	}
-	cid, err := shared.IDFromString(id)
-	if p == nil || err != nil {
-		return mcpoauth.ErrConfirmationRequired
+	c, err := s.confirmation(o, a, mcpoauth.ConfirmationUsed)
+	if err != nil {
+		return shared.ID{}, err
 	}
-	return s.confirmations.UseConfirmation(ctx, shared.MustIDFromString(p.TenantID), shared.MustIDFromString(p.GrantID),
-		cid, tool, digest, s.now())
+	return c.ID, s.confirmations.CreateConfirmation(ctx, c)
 }
 
-// ConfirmationView is a confirmation as the web page shows it.
+// ConfirmationView is a confirmation as its person and application see it.
 type ConfirmationView struct {
-	ID string
-	// URL is the page of the confirmation; ConfirmationStatus sets it.
-	URL        string
-	Tool       string
-	Summary    string
-	ClientName string
-	Status     mcpoauth.ConfirmationStatus
-	Expired    bool
-	ExpiresAt  time.Time
-	// SummaryCode and SummaryParams: the summary as a code and values
-	// (empty on older rows).
-	SummaryCode   string
-	SummaryParams map[string]any
+	mcpoauth.Confirmation
+	Expired bool
+}
+
+// Waits reports whether the person can still answer.
+func (v *ConfirmationView) Waits() bool {
+	return v.Status == mcpoauth.ConfirmationPending && !v.Expired
+}
+
+// view is c as the page and the application see it.
+func (s *Service) view(c *mcpoauth.Confirmation) *ConfirmationView {
+	v := &ConfirmationView{Confirmation: *c, Expired: !s.now().Before(c.ExpiresAt)}
+	// Cleaned again on the way out: the client name (a registered metadata
+	// document) is shown to the person too.
+	v.Summary, v.ClientName = safetext.Clean(c.Summary), safetext.SingleLine(c.ClientName, 200)
+	return v
 }
 
 // GetConfirmation returns a confirmation of the signed-in user in the
@@ -192,39 +237,67 @@ func (s *Service) GetConfirmation(ctx context.Context, tenantID, userID, id shar
 	if err != nil {
 		return nil, err
 	}
-	return &ConfirmationView{
-		// Cleaned again on the way out: rows written before the clean on
-		// write, and the client name (a registered metadata document), are
-		// shown to the person too.
-		ID: c.ID.String(), Tool: c.Tool, Summary: safetext.Clean(c.Summary), ClientName: safetext.SingleLine(c.ClientName, 200), Status: c.Status,
-		SummaryCode: c.SummaryCode, SummaryParams: c.SummaryParams,
-		Expired: !s.now().Before(c.ExpiresAt), ExpiresAt: c.ExpiresAt,
-	}, nil
+	return s.view(c), nil
 }
 
 // ConfirmationStatus is GetConfirmation for the application that asked for
 // it: another connection's confirmation, also of the same person, is not
 // found.
 func (s *Service) ConfirmationStatus(ctx context.Context, p *Principal, id string) (*ConfirmationView, error) {
-	if s.confirmations == nil {
-		return nil, ErrConfirmationsUnavailable
-	}
 	cid, err := shared.IDFromString(id)
 	if p == nil || err != nil {
 		return nil, shared.ErrNotFound
 	}
-	c, err := s.confirmations.GetConfirmation(ctx, shared.MustIDFromString(p.TenantID), shared.MustIDFromString(p.UserID), cid)
+	v, err := s.GetConfirmation(ctx, shared.MustIDFromString(p.TenantID), shared.MustIDFromString(p.UserID), cid)
 	if err != nil {
 		return nil, err
 	}
-	if c.GrantID.String() != p.GrantID {
+	if v.GrantID.String() != p.GrantID {
 		return nil, shared.ErrNotFound
 	}
-	return &ConfirmationView{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String(), Tool: c.Tool, Status: c.Status, Expired: !s.now().Before(c.ExpiresAt), ExpiresAt: c.ExpiresAt}, nil
+	return v, nil
 }
 
-// DecideConfirmation records the person's approval or refusal.
-func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id shared.ID, approve bool, actor Actor) error {
+// ConfirmationPage is where the person answers a confirmation. The link names
+// the organization, so that the page opens in it whichever one the person's
+// browser is in.
+func (s *Service) ConfirmationPage(tenantID, id string) string {
+	return weblink.WithOrg(s.endpoints.Issuer+ConfirmPagePath+id, tenantID)
+}
+
+// ReplaceConfirmation stores what the change of v is now, in place of the
+// version the person saw, and returns the new version. The time to answer
+// does not start again.
+func (s *Service) ReplaceConfirmation(ctx context.Context, v *ConfirmationView, a Proposal) (*ConfirmationView, error) {
+	c, seen := v.Confirmation, v.ViewDigest
+	if err := setShown(&c, a); err != nil {
+		return nil, err
+	}
+	if err := s.confirmations.ReplaceConfirmationView(ctx, &c, seen, s.now()); err != nil {
+		return nil, err
+	}
+	return s.view(&c), nil
+}
+
+// ClaimConfirmation makes the caller the one who carries v out, in the
+// version they saw. mcpoauth.ErrNotFound: it was answered, has expired or was
+// replaced.
+func (s *Service) ClaimConfirmation(ctx context.Context, v *ConfirmationView, actor Actor) error {
+	if err := s.confirmations.ClaimConfirmation(ctx, v.TenantID, v.UserID, v.ID, v.ViewDigest, s.now()); err != nil {
+		return err
+	}
+	s.logAudit(ctx, v.TenantID.String(), v.UserID.String(), actor,
+		decisionEvent(auditdom.ActionMCPActionConfirmed, &v.Confirmation).WithMessage("MCP write action confirmed"))
+	return nil
+}
+
+// SaveConfirmationResult stores what became of a change, a JSON object.
+func (s *Service) SaveConfirmationResult(ctx context.Context, tenantID, id shared.ID, result json.RawMessage) error {
+	return s.confirmations.SaveConfirmationResult(ctx, tenantID, id, result)
+}
+
+// DenyConfirmation records the person's refusal.
+func (s *Service) DenyConfirmation(ctx context.Context, tenantID, userID, id shared.ID, actor Actor) error {
 	if s.confirmations == nil {
 		return ErrConfirmationsUnavailable
 	}
@@ -232,14 +305,10 @@ func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id s
 	if err != nil {
 		return err
 	}
-	if err := s.confirmations.DecideConfirmation(ctx, tenantID, userID, id, approve, s.now()); err != nil {
+	if err := s.confirmations.DenyConfirmation(ctx, tenantID, userID, id, s.now()); err != nil {
 		return err
 	}
-	action, msg := auditdom.ActionMCPActionRefused, "MCP write action refused"
-	if approve {
-		action, msg = auditdom.ActionMCPActionConfirmed, "MCP write action confirmed"
-	}
-	s.logAudit(ctx, tenantID.String(), userID.String(), actor, decisionEvent(action, c).WithMessage(msg))
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor, decisionEvent(auditdom.ActionMCPActionRefused, c).WithMessage("MCP write action refused"))
 	return nil
 }
 
@@ -247,6 +316,8 @@ func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id s
 const (
 	StoppedChanged    = "changed"
 	StoppedRestricted = "campaign_restricted"
+	// StoppedEnded: the connection ended, or may not do it any more.
+	StoppedEnded = "not_allowed_now"
 )
 
 // ConfirmationStopped records that nothing was done, because of reason
@@ -262,6 +333,9 @@ func (s *Service) ConfirmationStopped(ctx context.Context, tenantID, userID, id 
 	}
 	ev := decisionEvent(auditdom.ActionMCPActionConfirmed, c).WithMetadata("reason", reason).
 		WithMessage("MCP write action stopped: what the page showed is no longer true")
+	if reason == StoppedEnded {
+		ev = ev.WithMessage("MCP write action stopped: the connection has ended or may not do this any more")
+	}
 	if reason == StoppedRestricted {
 		ev = ev.WithMessage("MCP write action stopped: the pentest campaign is closed to AI applications")
 	}
