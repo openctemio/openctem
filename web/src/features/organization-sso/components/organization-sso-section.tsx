@@ -154,12 +154,12 @@ export function OrganizationSSOSection() {
         const provider = providerName(c.provider, t)
         const Icon = organizationProviderIcon(c.provider as SSOLoginProviderType)
         const on = c.on && !lock
-        const usage = lock
-          ? t('orgSso.usedIt', '{used} of {total} people used it.', {
+        const usage = on
+          ? t('orgSso.canSignIn', '{used} of {total} people can sign in this way.', {
               used: c.can_sign_in,
               total: c.members,
             })
-          : t('orgSso.haveUsedIt', '{used} of {total} people have used it.', {
+          : t('orgSso.usedIt', '{used} of {total} people used it.', {
               used: c.can_sign_in,
               total: c.members,
             })

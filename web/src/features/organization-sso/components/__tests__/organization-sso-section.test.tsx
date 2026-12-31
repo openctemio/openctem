@@ -71,7 +71,9 @@ describe('OrganizationSSOSection', () => {
   it('shows the connection and lets an owner disconnect it', () => {
     render(<OrganizationSSOSection />)
     expect(screen.getByText('Microsoft', { selector: 'span' })).toBeInTheDocument()
-    expect(screen.getByText('example.com. 31 of 42 people have used it.')).toBeInTheDocument()
+    expect(
+      screen.getByText('example.com. 31 of 42 people can sign in this way.')
+    ).toBeInTheDocument()
     expect(button()).toBeInTheDocument()
   })
 

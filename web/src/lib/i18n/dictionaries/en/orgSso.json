@@ -1,4 +1,5 @@
 {
+  "orgSso.canSignIn": "{used} of {total} people can sign in this way.",
   "orgSso.connected": "Connected",
   "orgSso.description": "People use the account they already have at work.",
   "orgSso.disconnect.canSignIn": "Sign in this way",
@@ -13,7 +14,6 @@
   "orgSso.disconnect.title": "Disconnect {provider} from {organization}?",
   "orgSso.disconnectNamed": "Disconnect {name}",
   "orgSso.disconnected": "Disconnected",
-  "orgSso.haveUsedIt": "{used} of {total} people have used it.",
   "orgSso.last.body": "This is the last connection. Without it, members could not get in. Nothing changed.",
   "orgSso.last.close": "Close",
   "orgSso.last.title": "Turn off \"Require single sign-on\" first",

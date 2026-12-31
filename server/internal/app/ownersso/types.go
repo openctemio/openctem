@@ -54,7 +54,8 @@ type Connection struct {
 	Domains     []string
 	On          bool
 	SetBy       string
-	// CanSignIn of Members is who has used it and could sign in through it.
+	// CanSignIn of Members (active people) is how many hold an identity the
+	// connection accepts, whether or not it is on now.
 	CanSignIn             int
 	Members               int
 	ClientSecretExpiresOn *time.Time

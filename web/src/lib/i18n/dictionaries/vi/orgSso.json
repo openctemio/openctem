@@ -1,4 +1,5 @@
 {
+  "orgSso.canSignIn": "{used} trên {total} người đăng nhập được bằng cách này.",
   "orgSso.connected": "Đã kết nối",
   "orgSso.description": "Mọi người dùng tài khoản công ty đã có.",
   "orgSso.disconnect.canSignIn": "Đang đăng nhập bằng cách này",
@@ -13,7 +14,6 @@
   "orgSso.disconnect.title": "Ngắt {provider} khỏi {organization}?",
   "orgSso.disconnectNamed": "Ngắt kết nối {name}",
   "orgSso.disconnected": "Đã ngắt kết nối",
-  "orgSso.haveUsedIt": "{used} trên {total} người đã dùng.",
   "orgSso.last.body": "Đây là kết nối cuối cùng. Không có nó, thành viên không vào được. Chưa có gì thay đổi.",
   "orgSso.last.close": "Đóng",
   "orgSso.last.title": "Hãy tắt \"Bắt buộc đăng nhập một lần\" trước",
