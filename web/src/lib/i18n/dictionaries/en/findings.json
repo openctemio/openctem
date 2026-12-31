@@ -1294,6 +1294,7 @@
   "findings.filter.edit": "Edit filter {filter}",
   "findings.filter.editTitle": "Edit {field} filter",
   "findings.filter.field.acceptance_expires_at": "Acceptance expires",
+  "findings.filter.field.ai_checked": "Checked by AI",
   "findings.filter.field.asset_criticality": "Asset criticality",
   "findings.filter.field.asset_domain": "Domain",
   "findings.filter.field.asset_group_id": "Asset group",

@@ -79,7 +79,7 @@ const maxMCPCommentLen = 4000
 const statusConfirmationRequired = "confirmation_required"
 
 // mcpConfirmationArg is the argument of every tool that may have to ask.
-const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only to ask what became of an earlier confirmation_required answer with the same arguments: its confirmation_id"}`
+const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"its confirmation_id, to ask what became of a confirmation_required answer (same arguments)"}`
 
 // summaryParamContent names the AI-written text in a confirmation summary's values.
 const summaryParamContent = "content"
@@ -101,6 +101,13 @@ const (
 	fieldCommentFinding    = "finding_id"
 )
 
+// The conclusion of an application on a comment: arguments, summary values and
+// answer.
+const (
+	argCommentResult = "result"
+	argCommentNeeds  = "needs"
+)
+
 // summaryParamSeverity names the finding severity in a confirmation summary's values.
 const summaryParamSeverity = "severity"
 
@@ -110,11 +117,15 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
 			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
 			"the campaign lead or a reviewer may set; the client then reads it, so set it only when the user means the client to. A user who is " +
-			"the campaign's client writes for the client only, so set \"client\" for them.",
+			"the campaign's client writes for the client only, so set \"client\" for them. " +
+			"Say in result what you concluded: list_findings shows it and with ai_checked=false leaves the finding out " +
+			"until it changes. The status stays.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
-			`"content":{"type":"string","description":"comment text (plain text, at most 4000 characters)"},` +
-			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest findings: team (default, the campaign team only) or client (the campaign client reads it too; lead or reviewer only)"},` +
+			`"content":{"type":"string","description":"plain text, at most 4000 characters"},` +
+			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest findings: team (default) or client"},` +
+			`"result":{"type":"string","enum":["` + strings.Join(vulnerability.AIResultNames(), `","`) + `"],"description":"your conclusion, content is why; not for pentest, bug bounty, red team, incident or threat intelligence findings"},` +
+			`"needs":{"type":"array","items":{"type":"string","enum":["` + strings.Join(vulnerability.AINeedNames(), `","`) + `"]},"description":"what is missing; required with needs_person and not_enough_data"},` +
 			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
@@ -128,6 +139,35 @@ type addCommentArgs struct {
 	FindingID  string `json:"finding_id"`
 	Content    string `json:"content"`
 	Visibility string `json:"visibility"`
+	// Result and Needs are what the application concluded, checked in
+	// conclusion.
+	Result     string   `json:"result"`
+	Needs      []string `json:"needs"`
+	conclusion *vulnerability.AIConclusion
+}
+
+// takeConclusion checks result and needs.
+func (a *addCommentArgs) takeConclusion() error {
+	if a.Result == "" {
+		if len(a.Needs) > 0 {
+			return toolInputError{"needs goes with result"}
+		}
+		return nil
+	}
+	c, err := vulnerability.NewAIConclusion(a.Result, a.Needs)
+	if err != nil {
+		return toolInputError{strings.TrimPrefix(err.Error(), shared.ErrValidation.Error()+": ")}
+	}
+	a.conclusion = c
+	return nil
+}
+
+// refusedOn refuses a conclusion on a finding that stays with people.
+func (a *addCommentArgs) refusedOn(f *vulnerability.Finding) error {
+	if a.conclusion != nil && !f.TakesAIResult() {
+		return toolInputError{"this kind of finding takes no result of an AI application; write the comment without result and needs"}
+	}
+	return nil
 }
 
 func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
@@ -154,7 +194,8 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 		a.Visibility != string(vulnerability.CommentVisibilityClient) {
 		return a, toolInputError{"visibility must be team or client"}
 	}
-	return a, nil
+	err := a.takeConclusion()
+	return a, err
 }
 
 // commentVisibility is who will read the comment. The caller's role in the
@@ -186,6 +227,9 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return "", nil, err
 	}
+	if err := a.refusedOn(f); err != nil {
+		return "", nil, err
+	}
 	pentestFinding, vis, err := h.commentVisibility(ctx, tenantID, a)
 	if err != nil {
 		return "", nil, err
@@ -199,6 +243,14 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 		summaryParamFindingID: a.FindingID,
 		summaryParamFinding:   title, summaryParamSeverity: f.Severity().String(), summaryParamContent: a.Content,
 	}}
+	if c := a.conclusion; c != nil {
+		msg.Params[argCommentResult] = string(c.Result)
+		summary += "\n\nConclusion of the application: " + string(c.Result)
+		if len(c.Needs) > 0 {
+			msg.Params[argCommentNeeds] = c.Needs
+			summary += "\nStill needed: " + strings.Join(c.Needs, ", ")
+		}
+	}
 	if pentestFinding {
 		msg.Params[summaryParamClientVisible] = vis == vulnerability.CommentVisibilityClient
 		visibleToClient := "no (campaign team only)"
@@ -263,6 +315,9 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
+	if err := a.refusedOn(f); err != nil {
+		return nil, err
+	}
 	_, vis, err := h.commentVisibility(ctx, tenantID, a)
 	if err != nil {
 		return nil, err
@@ -276,13 +331,19 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 		// Said outright, so a role that changes this moment cannot widen it.
 		ActingUserID: actingUser(ctx), Visibility: string(vis),
 		Source: string(vulnerability.SourceMCP), ClientName: clientName, OnceWithin: mcpRepeatWindow,
-		ConnectionID: connectionOf(ctx),
+		ConnectionID: connectionOf(ctx), Conclusion: a.conclusion,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return answered(map[string]any{argStatus: answerDone, fieldCommentID: c.ID().String(), fieldCommentFinding: a.FindingID,
-		fieldCommentVisibility: string(c.Visibility())}, answerDone, sayDone+"The comment is on the finding."), nil
+	out := map[string]any{argStatus: answerDone, fieldCommentID: c.ID().String(), fieldCommentFinding: a.FindingID,
+		fieldCommentVisibility: string(c.Visibility())}
+	say := "The comment is on the finding."
+	if a.conclusion != nil {
+		out[argCommentResult] = string(a.conclusion.Result)
+		say = "The comment and your result are on the finding. Its status did not change."
+	}
+	return answered(out, answerDone, sayDone+say), nil
 }
 
 // confirmAct stores the change and answers where the person confirms it.

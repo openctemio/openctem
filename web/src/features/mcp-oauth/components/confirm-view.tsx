@@ -410,11 +410,14 @@ interface DescribedAction {
   lead: string
   content: string
   clientVisible?: boolean
+  /** What the application concluded, in the reader's language. */
+  result?: string
+  needs?: string
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible']
+const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible', 'result', 'needs']
 
 /** The changes this page can show whole; each names what it does in its text. */
 const CODES = new Set([
@@ -451,7 +454,26 @@ function describeAction(
     return null
   const msg = messageOf(item.summary_code, { finding: p.finding, severity: p.severity })
   const lead = msg && hasServerText(t, locale, msg) ? serverText(t, locale, msg, '') : ''
-  return lead ? { lead, content: p.content, clientVisible: p.client_visible } : null
+  const result = p.result === undefined ? '' : codeText(t, locale, 'mcp.ai_result', p.result)
+  const needs = p.needs === undefined ? [] : p.needs
+  const needed = Array.isArray(needs)
+    ? needs.map((n) => codeText(t, locale, 'mcp.ai_need', n))
+    : [null]
+  if (!lead || result === null || needed.includes(null) || (needed.length > 0 && !result))
+    return null
+  return {
+    lead,
+    content: p.content,
+    clientVisible: p.client_visible,
+    result: result || undefined,
+    needs: needed.join(', ') || undefined,
+  }
+}
+
+/** The text of one code of a closed list, or null when the page does not know it. */
+function codeText(t: Translate, locale: string, list: string, code: unknown): string | null {
+  const msg = typeof code === 'string' && /^[a-z_]+$/.test(code) && messageOf(`${list}.${code}`, {})
+  return msg && hasServerText(t, locale, msg) ? serverText(t, locale, msg, '') : null
 }
 
 /**
@@ -461,7 +483,7 @@ function describeAction(
  * characters are shown as visible escapes, never applied (toDisplayBlock), so
  * it reads exactly as it is stored.
  */
-function ActionSummary({ lead, content, clientVisible }: DescribedAction) {
+function ActionSummary({ lead, content, clientVisible, result, needs }: DescribedAction) {
   const { t } = useTranslation()
   return (
     <div className="space-y-2" data-slot="mcp-confirm-summary">
@@ -469,6 +491,18 @@ function ActionSummary({ lead, content, clientVisible }: DescribedAction) {
       <pre className={PRE} translate="no" aria-label={t('serverText.mcp.text_label', 'Text')}>
         {toDisplayBlock(content, MAX_TEXT_DISPLAY_CHARS)}
       </pre>
+      {result && (
+        <p className="text-sm font-medium" data-slot="mcp-confirm-result">
+          {t('serverText.mcp.ai_result_line', 'Conclusion of the application: {result}', {
+            result,
+          })}
+        </p>
+      )}
+      {needs && (
+        <p className="text-sm" data-slot="mcp-confirm-needs">
+          {t('serverText.mcp.ai_need_line', 'Still needed: {needs}', { needs })}
+        </p>
+      )}
       {clientVisible !== undefined && (
         <p className="text-sm font-medium" data-slot="mcp-confirm-visibility">
           {clientVisible

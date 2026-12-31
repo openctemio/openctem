@@ -107,6 +107,9 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 | Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
 | Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
 
+With the comment the agent can say its conclusion in `result`. The findings list then has the filter **Checked by AI**, and the agent
+skips the finding next time, until something about it changes.
+
 A proposal is refused while another one is pending, and for a pentest finding, which is reviewed in its campaign. A comment still works.
 
 ## 6. A person decides

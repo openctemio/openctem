@@ -183,6 +183,39 @@ person choose and asking inside the application are planned.
 
 Only the record exists. Nothing reads it yet: no page, API or undo.
 
+### What an AI concluded
+
+- **R27.** With a comment an application may say what it concluded: `real`, `false_positive`, `duplicate`, `needs_person`,
+  `not_enough_data`, `fix_holds` or `fix_fails`. For `needs_person` and `not_enough_data` it also says what is missing, from a
+  fixed list. The comment is the reason. It needs no other right than the comment.
+- **R28.** A result is an opinion. It changes nothing of the finding: no status, severity, assignee, deadline, ticket or
+  automation. A result without a named application is refused.
+- **R29.** A finding has at most one current result of each application of a person: a newer one ends the older one, which is kept.
+  A renamed application is still the same one. The same comment repeated within ten minutes is one result (R12); the same words with
+  another result are a new comment, and so are the same words with the same result once the first result has ended.
+- **R30.** A result ends when something about the finding changes that the application did not know: the severity, the code excerpt,
+  a detection by another rule or with another kind of proof, a check that gave an answer, a comment by a person, the finding was
+  reopened, or a fix was reported. A new sighting by the same rule does not end it, nor does a comment of an application. The
+  reason is kept with the ended result. A result whose comment is edited ends; one whose comment is deleted is not shown any more.
+- **R30a.** Of the status changes only "reopened" and "fix reported" end a result. Confirming, starting work and closing do not:
+  they usually follow from the result. If they ended it, an application that says `real` and then confirms the finding, or says
+  `false_positive` and gets it closed, would make its own answer old at once, and the finding would come back to be checked.
+- **R30b.** A person can judge a result, with a reason that is stored as a comment. That comment does not end the result it judges.
+- **R30c.** While a fix is reported, the question is whether the fix holds. Then only `fix_holds`, `fix_fails`, `needs_person` and
+  `not_enough_data` count as a current result, also when another one was stored after the report by an application that read the
+  finding before it. When the finding goes back to work, the others count again.
+- **R31.** `list_findings` shows the newest result as `ai_check`: `result`, `needs`, `at`, `current` (false once it ended, and as R30c says) and
+  `differs` (current results of several applications disagree). It names no application and no person. The filter `ai_checked` is
+  on the Findings page, in saved views, exports and the tools: true lists findings with a current result, false all others, also
+  those whose result ended. It narrows what the caller sees and never widens it.
+- **R32.** Findings of pentests, bug bounty programs, red teams, incidents and threat intelligence take no result: their readers are
+  chosen one by one, and a result would tell others about them. The call is refused before anything is written or asked, and such a
+  finding is never listed as checked.
+- **R33.** When two findings are merged, the results of both are kept on the finding that stays. Those of the finding that goes end as
+  replaced: they are about a finding that is gone, and "this is a duplicate" is not true of the one that stays. The results of the
+  finding that stays end too when the other one brings something they did not know: a newer comment by a person, a newer check that
+  gave an answer, or a detection by another rule or with another kind of proof.
+
 ## Acceptance scenarios
 
 1. **Same as the console** (R1, R8): given a finding in progress of a Remediator, a Member and a Viewer, then each gets through the
@@ -241,7 +274,32 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
     program and dismissing a Critical finding still ask, and approving or managing members is still not possible. (Decision only.)
 13. **Chosen at consent** (R11a): given a person who ticks "Ask me before each change", then the first change asks.
 
+14. **Checked and left out** (R27 to R29, R31): given 3 new findings, when the application comments on one with `real`, then its
+    status, severity and history of status changes are as before, `ai_check` says `real` and current, and `ai_checked=false` lists
+    the other two.
+15. **Seen again** (R30): given a checked finding, when the next scan sees it with the same rule, then it stays checked. When another
+    rule finds it, its severity changes or a person comments, then `ai_checked=false` lists it again and `ai_check` is not current.
+16. **What follows does not end it** (R30a): given a finding with `real`, when it is confirmed, work starts and it is closed, then the
+    result is still current. When it is reopened or a fix is reported, then not.
+17. **A person judges it** (R30b): given a result, when a person's reason for a judgement is stored, then the result is still current.
+    Any other comment of a person ends it.
+18. **Who sees it** (R31): given results on findings in and out of a member's data scope and in another organization, then the filter
+    lists for the member only the first ones.
+19. **Stays with people** (R32): given a pentest or bug bounty finding, when the application sends a result, then it is refused, no
+    comment is stored and nobody is asked.
+20. **Merged** (R33): given a finding with `duplicate` that is merged into one with `real`, then the finding that stays has both, `real`
+    is current and `duplicate` ended. When the one that goes has a newer comment by a person, then `ai_checked=false` lists the
+    finding that stays again.
+21. **Late for the fix** (R30c): given a finding whose fix was reported, when an application stores `real`, then `ai_checked=false` still
+    lists it. When one stores `fix_holds`, then not.
+22. **Checked again** (R29): given a result that ended two minutes ago, when the application sends the same comment and result again,
+    then the finding has a new current result.
+
 ## Permissions and isolation
+
+- A result needs `findings:comment`, reading it `findings:read`. What a false result can do: hide a finding from a list filtered by
+  `ai_checked=false`. It is still in every other list and count, its deadline runs, and the next change brings it back. An application
+  misled by hostile text can write a wrong result as it can write a wrong comment; the finding page names the application.
 
 - `update_findings` needs `findings:status`, or `findings:fix_apply` to start a fix of one's own.
   An entry that assigns needs `findings:assign` (R8h).
@@ -278,6 +336,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
   empty when those are deleted. Rows are kept; no purge removes them yet.
 - `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
+- One table, `finding_ai_results`: one row for each result, with the comment it came with, the label of the application, when and why
+  it ended, and what a person said of it. The database ends a result in the transaction of the change that makes it old, whoever makes
+  the change. The table also has room for results of work handed to an application and of the platform's own AI (planned). An
+  organization's rows go with it, a finding's rows with the finding.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
@@ -323,12 +385,22 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
+| 14 | `TestAICheckResultNeverMovesFinding`, `TestCommentWithAResult`, `TestAIConclusion`, `confirm-view.test.tsx` |
+| 15 | `TestAICheckStaysCurrentOnSameSighting`, `TestAICheckGoesStale` |
+| 16, 17 | `TestAICheckOutlivesWhatFollows` |
+| R29, 22 | `TestAICheckOnePerApplication` |
+| 21 | `TestAICheckOfReportedFix`, `TestFindingsList_AIChecked` |
+| 18 | `TestFindingsList_AIChecked` |
+| 19 | `TestAICheckRefusedOnFindingsThatStayWithPeople`, `TestCommentWithAResult` |
+| 20 | `TestApproveAndMerge_KeepsAIResults` |
 
 ## Planned
 
 - A person chooses the mode of each of their applications, with a confirmation that it is them.
 - With `none`, acts that ask today run without the question, within limits per day, listed and reversible.
 - With `app`, the question is asked inside the application.
+- The finding page shows the result, and a person says whether it is right.
+- Results of work handed to an application and of the platform's own AI are stored the same way.
 
 ## Out of scope
 
