@@ -172,7 +172,11 @@ func (a *oauthApp) comment(finding, text, how string) toolAnswer {
 	}
 	args["confirmation_id"] = id
 	done := a.tool("add_finding_comment", args)
-	if again := a.tool("add_finding_comment", args); !again.failed || !strings.Contains(again.text, "not_confirmed") {
+	want := `"code":"used"`
+	if how == "deny" {
+		want = `"code":"refused"`
+	}
+	if again := a.tool("add_finding_comment", args); !again.failed || !strings.Contains(again.text, want) {
 		t.Errorf("one confirmation used twice: %.300s", again.text)
 	}
 	return done

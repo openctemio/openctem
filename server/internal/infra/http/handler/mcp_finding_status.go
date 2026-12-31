@@ -271,6 +271,7 @@ func (h *MCPHandler) toolFindingStatus(ctx context.Context, tenantID string, raw
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{argStatus: aiAgentWorkDone, aiCheckFindingID: f.ID().String(), fieldFindingStatus: f.Status().String(),
-		fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)}, nil
+	return answered(map[string]any{argStatus: aiAgentWorkDone, aiCheckFindingID: f.ID().String(), fieldFindingStatus: f.Status().String(),
+		fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)},
+		answerDone, sayDone+"The status of the finding is now "+strings.ReplaceAll(f.Status().String(), "_", " ")+"."), nil
 }

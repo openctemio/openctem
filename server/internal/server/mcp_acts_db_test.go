@@ -279,7 +279,7 @@ func TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled(t *testing.T) {
 		_ = json.Unmarshal([]byte(out), &asked)
 		// Not before the person said yes, and then exactly this one.
 		args := map[string]any{"approval_id": id, "confirmation_id": asked.ID}
-		if out := r.act(p, "withdraw_request", args); !strings.Contains(out, "not_confirmed") || state(id) != "pending" {
+		if out := r.act(p, "withdraw_request", args); !strings.Contains(out, `"code":"waiting"`) || state(id) != "pending" {
 			t.Errorf("%s, not confirmed: %.600s", name, out)
 		}
 		if code, body := r.call(p.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+asked.ID+"/approve", nil); code >= 300 {
@@ -368,7 +368,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 			t.Errorf("the page lacks %s: %.1500s", want, page)
 		}
 	}
-	if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, "not_confirmed") {
+	if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, `"code":"waiting"`) {
 		t.Errorf("before the answer: %.600s", out)
 	}
 	untouched("not answered")
@@ -379,7 +379,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	r.decide(p, expired, "approve")
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
 	for name, no := range map[string]string{"refused": refused, "expired": expired} {
-		if out := r.act(p, "report_fix", withConfirmation(args, no)); !strings.Contains(out, "not_confirmed") {
+		if out := r.act(p, "report_fix", withConfirmation(args, no)); !strings.Contains(out, `"code":"`+name+`"`) {
 			t.Errorf("%s: %.600s", name, out)
 		}
 		untouched(name)
