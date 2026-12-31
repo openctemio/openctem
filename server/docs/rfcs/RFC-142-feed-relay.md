@@ -103,6 +103,40 @@ the sensor that enrolls with the install's token is designated once it reports `
 Existing installations stay `direct` (the migration records it for a database that has users).
 There is never an automatic fallback to direct; an unreadable setting counts as relay.
 
+**Switching without the console.** A platform in direct mode switches to
+relay by itself, once, when all of this holds: the vulnerability feed is
+enabled and relay mode is not locked; a designated sensor was added with a
+relay token issued on the platform host (the setting records it as
+`host_relays`), is eligible, accepts work and was seen in the last 10
+minutes; the feed was never imported and the last try failed, or it has been
+failing for over 6 hours; that failure is a failure to reach the feed
+(`unreachable`, `proxy_unreachable`, `proxy_refused`, `http_status`); and no
+administrator saved the setting with direct mode after the token was issued
+(`chosen_at`). A file that was fetched and refused never switches. The switch
+is a compare-and-swap (an administrator's save wins), writes a critical audit
+row (`platform.feed_delivery_auto_relay`: sensor, token id, error code) and
+sends the administrators one notice. Sensors added by an earlier release have
+no recorded origin and switch nothing. The token tool creates the setting in
+relay mode only when the feed was never imported.
+
+**What the console is told.** The administrator's status answer
+(`GET /api/v1/admin/settings/feed-relay`) holds one `state`, computed by the
+server (first match wins: `off`, `offline_folder`, `attention`, `applying`,
+`downloading`, `machine_no_internet`, `machine_offline`, `up_to_date`,
+`machine_unusable`, `connected`, `sensor_ready`, `waiting`, `loading`,
+`needs_machine`, `starting`), with a `reason` for a relay that cannot be used,
+the sensor concerned (shared sensors only), the progress, when a wait ends,
+the next try, and the kind of install (`OPENCTEM_INSTALL_KIND`). The console
+only maps them to words. Requirements and tests:
+[feed relay switch](../specs/feed-relay-switch.md).
+
+**Waits.** While no import ever worked the importer tries every 2 minutes
+(20 minutes after that, or when the checks refused what was fetched). A
+designated relay, or one whose token is pending, asks for a round every 15
+seconds, another eligible sensor every minute; a platform sensor added less
+than 10 minutes ago with no capability report yet is asked to come back in 15
+seconds. An organization's sensor is always refused.
+
 The console status shows per feed the applied release and its age, the round in progress (files and
 bytes delivered, claimer) and one stale reason from a fixed list (`no_relay_designated`,
 `relay_offline`, `signer_refused`, `sensor_refused`, `upstream_missing`, `nothing_delivered`,
@@ -156,8 +190,9 @@ sensor that enrolled with it once it is an active platform sensor reporting
 admin audit row (`platform.feed_relay_sensor_designated`, with the token's
 reason). Past three the sensor stays enrolled, not designated, and the console
 names it (`over_limit`) until an administrator saves the setting. Designation
-happens in either mode; the mode is set to relay only on a new installation
-(nothing stored). A token nobody enrolled with is dropped an hour after it
+happens in either mode; the token sets the mode to relay only on a new
+installation (nothing stored, the feed never imported), and section 2.4 says
+when the platform switches later. A token nobody enrolled with is dropped an hour after it
 expired; a sensor that never becomes a relay is given up after a day. Issuing
 the token writes the pairing service's audit row and
 `platform.feed_relay_token_issued` (actor `bootstrap`). An administrator's save
@@ -185,6 +220,7 @@ under `umask 077`.
 | Rollback or replay | importer sequence and expiry, KEV/EPSS data date; a replayed round is refused by the sensor (sequence, nonce) and the API (round bound to its claimer, single use, expiry) |
 | Freeze | per-feed staleness as today; administrator alerts when no relay is seen for an hour or the vulnerability feed is 48 hours old (§2.5); round failures on the console; direct mode and bundle directories stay available as explicit administrator actions |
 | A compromised API points the relay at internal or arbitrary URLs | signer and sensor origin allowlists; single-segment names; sensor SSRF guard |
+| The platform is made to switch to relay | only failures to reach the feed, only to a relay added from the platform host and not against a later administrator choice; nothing the API accepts writes `host_relays` or `chosen_at`; what the relay delivers is verified against the pinned root as before |
 | An organization's sensor used as relay | refused by the API, the signer and sdk-go (§2.2); a relay token designates only an active instance-scope sensor (the pairing lookup and the service both check) |
 | A compromised API chooses the key a relay trusts | the relay pins the job signer's public key read on the platform host (§2.6), never one served by the API |
 | A leaked relay command | its token is single use, lives 30 minutes and is stored as a keyed hash; the rest of the block is public |

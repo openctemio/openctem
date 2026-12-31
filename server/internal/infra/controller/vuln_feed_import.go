@@ -15,6 +15,7 @@ type VulnFeedImportController struct {
 	importer *vulnfeed.Importer
 	events   CorpusEventEmitter
 	logger   *logger.Logger
+	lastRun  time.Time
 }
 
 // CorpusEventEmitter reports the material changes of the corpus after an
@@ -41,10 +42,25 @@ func NewVulnFeedImportController(im *vulnfeed.Importer, log *logger.Logger) *Vul
 // Name returns the controller name.
 func (c *VulnFeedImportController) Name() string { return "vuln-feed-import" }
 
-// Interval: every 20 minutes. A bundle is published every hour; a run with
-// nothing newer fetches only the key set and the pointer, and a platform
-// that applied the previous bundle fetches only the delta.
-func (c *VulnFeedImportController) Interval() time.Duration { return feedstatus.IntervalVulnfeed }
+// feedFirstRetry is how often an import is tried while none ever worked.
+const feedFirstRetry = vulnfeed.FirstRetry
+
+// Interval: the controller wakes every feedFirstRetry and imports when
+// importDue says so: every 20 minutes, and at once while nothing was ever
+// imported. A bundle is published every hour; a run with nothing newer
+// fetches only the key set and the pointer, and a platform that applied the
+// previous bundle fetches only the delta.
+func (c *VulnFeedImportController) Interval() time.Duration { return feedFirstRetry }
+
+// importDue: the interval passed since the last run, or nothing was ever
+// imported and the last try was not refused by the checks (a new
+// installation, or one waiting for its relay).
+func importDue(now, lastRun time.Time, d vulnfeed.Delivery) bool {
+	if lastRun.IsZero() || now.Sub(lastRun) >= vulnfeed.RunInterval-feedFirstRetry/2 {
+		return true
+	}
+	return d.Enabled && d.LastSuccess.IsZero() && !feedstatus.Refused(d.Code)
+}
 
 // FeedImportTimeout leaves room for a first snapshot (direct or relayed).
 const FeedImportTimeout = 45 * time.Minute
@@ -75,6 +91,15 @@ func feedNeedsWarning(stale bool, lastSuccess, now time.Time) bool {
 // Reconcile imports and checks staleness. A failed import is returned, so
 // the controller's error counter sees it.
 func (c *VulnFeedImportController) Reconcile(ctx context.Context) (int, error) {
+	now := time.Now()
+	d, derr := c.importer.Delivery(ctx)
+	if derr != nil {
+		d = vulnfeed.Delivery{}
+	}
+	if !importDue(now, c.lastRun, d) {
+		return 0, nil
+	}
+	c.lastRun = now
 	res, err := c.importer.Run(ctx)
 	if err != nil {
 		c.logger.Warn("vulnerability bundle not imported", "error", err)
