@@ -1,7 +1,6 @@
 /**
  * The reason of a change starts with the reason typed to unlock the session,
- * and can be edited. A reason the organization sees is never filled in
- *.
+ * and can be edited. A reason the organization sees is never filled in.
  */
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
