@@ -33,6 +33,10 @@ func TestFoldWidget(t *testing.T) {
 	groups := func(total float64, rows ...CategoryRow) WidgetValue {
 		return WidgetValue{Category: &CategoryValue{Rows: rows, Total: total}}
 	}
+	by := func(v WidgetValue, gb ...dashboard.Dimension) WidgetValue {
+		v.GroupBy = gb
+		return v
+	}
 	row := func(key string, v float64) CategoryRow { return CategoryRow{Key: key, Value: v, Drill: "/x?" + key} }
 	rate := func(key string, v float64, n int64) CategoryRow {
 		return CategoryRow{Key: key, Value: v, N: count(n)}
@@ -46,37 +50,37 @@ func TestFoldWidget(t *testing.T) {
 	}{
 		{
 			name: "count group-by: small groups go to other, which opens no list", metric: "findings.open", restricted: true,
-			in:   groups(33, row("a", 20), row("b", 10), row("c", 2), row("d", 1)),
-			want: groups(33, row("a", 20), CategoryRow{Key: "other", Value: 13}),
+			in:   by(groups(33, row("a", 20), row("b", 10), row("c", 2), row("d", 1)), dashboard.DimSource),
+			want: by(groups(33, row("a", 20), CategoryRow{Key: "other", Value: 13}), dashboard.DimSource),
 		},
 		{
 			name: "count group-by: rows cut by the limit are in other", metric: "findings.open", restricted: true,
-			in:   groups(40, row("a", 20), row("b", 10)),
-			want: groups(40, row("a", 20), row("b", 10), CategoryRow{Key: "other", Value: 10}),
+			in:   by(groups(40, row("a", 20), row("b", 10)), dashboard.DimSource),
+			want: by(groups(40, row("a", 20), row("b", 10), CategoryRow{Key: "other", Value: 10}), dashboard.DimSource),
 		},
 		{
 			name: "count group-by: a few cut rows take the smallest shown group", metric: "findings.open", restricted: true,
-			in:   groups(32, row("a", 20), row("b", 10)),
-			want: groups(32, row("a", 20), CategoryRow{Key: "other", Value: 12}),
+			in:   by(groups(32, row("a", 20), row("b", 10)), dashboard.DimSource),
+			want: by(groups(32, row("a", 20), CategoryRow{Key: "other", Value: 12}), dashboard.DimSource),
 		},
 		{
 			name: "count group-by: rows cut by the limit are in other for everyone", metric: "findings.open",
-			in:   groups(32, row("a", 20), row("b", 10)),
-			want: groups(32, row("a", 20), row("b", 10), CategoryRow{Key: "other", Value: 2}),
+			in:   by(groups(32, row("a", 20), row("b", 10)), dashboard.DimSource),
+			want: by(groups(32, row("a", 20), row("b", 10), CategoryRow{Key: "other", Value: 2}), dashboard.DimSource),
 		},
 		{
 			name: "count group-by: a viewer who sees everything gets every group", metric: "findings.open",
-			in: groups(3, row("a", 2), row("b", 1)), want: groups(3, row("a", 2), row("b", 1)),
+			in: by(groups(3, row("a", 2), row("b", 1)), dashboard.DimSource), want: by(groups(3, row("a", 2), row("b", 1)), dashboard.DimSource),
 		},
 		{
 			name: "count group-by: under five in total, only the total", metric: "findings.open", restricted: true,
-			in:   groups(3, row("a", 2), row("b", 1)),
-			want: WidgetValue{Category: &CategoryValue{Rows: []CategoryRow{}, Total: 3, Unsplit: true}},
+			in:   by(groups(3, row("a", 2), row("b", 1)), dashboard.DimSource),
+			want: by(WidgetValue{Category: &CategoryValue{Rows: []CategoryRow{}, Total: 3, Unsplit: true}}, dashboard.DimSource),
 		},
 		{
-			name: "count group-by: a small figure of the previous window is dropped", metric: "surface.new_assets", restricted: true,
-			in:   groups(20, CategoryRow{Key: "a", Value: 20, Previous: num(3)}, CategoryRow{Key: "b", Value: 0, Previous: num(8)}),
-			want: groups(20, CategoryRow{Key: "a", Value: 20}, CategoryRow{Key: "b", Value: 0, Previous: num(8)}),
+			name: "count group-by: a small figure of the previous window is dropped", metric: "findings.open", restricted: true,
+			in:   by(groups(20, CategoryRow{Key: "a", Value: 20, Previous: num(3)}, CategoryRow{Key: "b", Value: 0, Previous: num(8)}), dashboard.DimSource),
+			want: by(groups(20, CategoryRow{Key: "a", Value: 20}, CategoryRow{Key: "b", Value: 0, Previous: num(8)}), dashboard.DimSource),
 		},
 		{
 			name: "rate rows built on under five items are left out", metric: "compliance.benchmarks", restricted: true,
@@ -108,21 +112,44 @@ func TestFoldWidget(t *testing.T) {
 				CategoryRow{Key: "other", Value: 3, N: count(12)}),
 		},
 		{
-			name: "matrix: small cells go to other", metric: "findings.open", restricted: true,
-			in: WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a", "b", "c"},
-				Cells: [][]*int64{{count(20), count(3), count(2)}}}},
-			want: WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a", "other"},
-				Cells: [][]*int64{{count(20), count(5)}}}},
+			name: "count group-by: severity is a fixed scale and never folds", metric: "findings.open", restricted: true,
+			in:   by(groups(12, row("critical", 2), row("high", 10)), dashboard.DimSeverity),
+			want: by(groups(12, row("critical", 2), row("high", 10)), dashboard.DimSeverity),
+		},
+		{
+			name: "count group-by: rows cut from a fixed scale are in other", metric: "findings.open", restricted: true,
+			in:   by(groups(3, row("breached", 2)), dashboard.DimSLAState),
+			want: by(groups(3, row("breached", 2), CategoryRow{Key: "other", Value: 1}), dashboard.DimSLAState),
+		},
+		{
+			name: "asset types name no one", metric: "surface.new_assets", restricted: true,
+			in: groups(3, row("host", 2), row("domain", 1)), want: groups(3, row("host", 2), row("domain", 1)),
+		},
+		{
+			name: "matrix: a source with a small cell keeps its total", metric: "findings.open", restricted: true,
+			in: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"critical", "high"}, Cols: []string{"a", "b"},
+				Cells: [][]*int64{{count(2), count(8)}, {count(9), count(9)}}}}, dashboard.DimSeverity, dashboard.DimSource),
+			want: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"critical", "high"}, Cols: []string{"a", "b"},
+				Cells: [][]*int64{{nil, count(8)}, {nil, count(9)}}, ColTotals: []*int64{count(11), nil}}}, dashboard.DimSeverity, dashboard.DimSource),
+		},
+		{
+			name: "matrix: fixed scales never fold", metric: "findings.age_bands", restricted: true,
+			in: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"critical"}, Cols: []string{"0_7d"},
+				Cells: [][]*int64{{count(2)}}}}, dashboard.DimSeverity, dashboard.DimAgeBand),
+			want: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"critical"}, Cols: []string{"0_7d"},
+				Cells: [][]*int64{{count(2)}}}}, dashboard.DimSeverity, dashboard.DimAgeBand),
 		},
 		{
 			name: "matrix: under five in total, only the total", metric: "findings.open", restricted: true,
-			in:   WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a"}, Cells: [][]*int64{{count(3)}}}},
-			want: WidgetValue{Matrix: &MatrixValue{Rows: []string{}, Cols: []string{}, Cells: [][]*int64{}, Unsplit: true, Total: 3}},
+			in: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a"}, Cells: [][]*int64{{count(3)}}}},
+				dashboard.DimSource, dashboard.DimSeverity),
+			want: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{}, Cols: []string{}, Cells: [][]*int64{}, Unsplit: true, Total: 3}},
+				dashboard.DimSource, dashboard.DimSeverity),
 		},
 		{
 			name: "matrix: a viewer who sees everything gets every cell", metric: "findings.open",
-			in:   WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a"}, Cells: [][]*int64{{count(3)}}}},
-			want: WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a"}, Cells: [][]*int64{{count(3)}}}},
+			in:   by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a"}, Cells: [][]*int64{{count(3)}}}}, dashboard.DimSource, dashboard.DimSeverity),
+			want: by(WidgetValue{Matrix: &MatrixValue{Rows: []string{"r"}, Cols: []string{"a"}, Cells: [][]*int64{{count(3)}}}}, dashboard.DimSource, dashboard.DimSeverity),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

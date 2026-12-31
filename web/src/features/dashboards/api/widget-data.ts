@@ -241,11 +241,14 @@ export interface WidgetValue {
   matrix?: {
     rows: string[]
     cols: string[]
-    /** null: a small count moved into the "other" column. */
+    /** null: a cell of a line sent without its split. */
     cells: (number | null)[][]
     /** Restricted viewer: too little to split, only `total` is sent. */
     unsplit?: boolean
     total?: number
+    /** The total of a row or column sent without its split; null for the others. */
+    row_totals?: (number | null)[]
+    col_totals?: (number | null)[]
   }
   items?: {
     /** The full list's count under the same filter, when the server sends it. */

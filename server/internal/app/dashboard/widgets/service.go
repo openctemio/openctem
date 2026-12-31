@@ -196,6 +196,8 @@ type WidgetValue struct {
 	// this viewer may open; totals are still the organization's. It is set by
 	// who the viewer is, not by whether anything was left out.
 	NamesLimited bool `json:"names_limited,omitempty"`
+	// GroupBy is what Category or Matrix is grouped by.
+	GroupBy []dashboard.Dimension `json:"group_by,omitempty"`
 }
 
 // ScalarValue is one count, with the previous period and a sparkline when
@@ -278,13 +280,17 @@ type SeriesValue struct {
 type MatrixValue struct {
 	Rows []string `json:"rows"`
 	Cols []string `json:"cols"`
-	// Cells[row][col]; null is a count moved into "other" for a restricted
-	// viewer.
+	// Cells[row][col]; null is a cell of a line sent to a restricted viewer
+	// without its split.
 	Cells [][]*int64 `json:"cells"`
 	// Unsplit: the counts are too small to split for this viewer, so only
 	// Total is given.
 	Unsplit bool  `json:"unsplit,omitempty"`
 	Total   int64 `json:"total,omitempty"`
+	// RowTotals and ColTotals: the total of a line sent without its split
+	// (null for the others).
+	RowTotals []*int64 `json:"row_totals,omitempty"`
+	ColTotals []*int64 `json:"col_totals,omitempty"`
 }
 
 // ItemRow is one finding of a list.
@@ -736,6 +742,7 @@ func (s *Service) countRows(ctx context.Context, v *WidgetValue, rowsNow []dashb
 	if compare && (!traceable || len(gb) > 1) {
 		v.PreviousReason = ReasonNoHistoryForBy
 	}
+	v.GroupBy = gb
 	switch len(gb) {
 	case 0:
 		var n int64

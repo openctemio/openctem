@@ -18,6 +18,8 @@ vi.mock('next/link', () => ({
 import { widgetModel } from '../api/widget-adapter'
 import { WidgetView } from '../components/widget-view'
 import { barRows } from '@/components/dashboard-kit/bar-viz'
+import { MatrixTable } from '@/components/dashboard-kit/table-viz'
+import { HeatmapViz } from '@/components/dashboard-kit/grid-viz'
 
 const base: WidgetValue = {
   id: 'w',
@@ -89,5 +91,47 @@ describe('small groups', () => {
     expect(out.filter((r) => r.key === 'other')).toEqual([
       { key: 'other', label: 'Other', value: 37 },
     ])
+  })
+
+  it('shows the total of a line sent without its split', () => {
+    const m = widgetModel(
+      {
+        ...base,
+        shape: 'matrix',
+        matrix: {
+          rows: ['team-a', 'team-b'],
+          cols: ['x', 'y'],
+          cells: [
+            [null, null],
+            [9, 0],
+          ],
+          row_totals: [22, null],
+        },
+      },
+      spec,
+      false
+    )
+    const result = m.result
+    if (result?.shape !== 'matrix') throw new Error('not a matrix')
+    expect(result.row_totals).toEqual([22, null])
+    for (const view of [<MatrixTable key="t" result={result} />, <HeatmapViz key="h" result={result} />]) {
+      const { unmount } = render(view)
+      expect(screen.getAllByText('Total').length).toBeGreaterThan(0)
+      expect(screen.getByText('22')).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('shows the totals of columns sent without their split', () => {
+    const result = {
+      shape: 'matrix' as const,
+      rows: [{ key: 'a', label: 'A' }],
+      cols: [{ key: 'x', label: 'X' }],
+      cells: [[null]],
+      col_totals: [17],
+    }
+    render(<MatrixTable result={result} />)
+    expect(screen.getByRole('rowheader', { name: 'Total' })).toBeInTheDocument()
+    expect(screen.getByText('17')).toBeInTheDocument()
   })
 })

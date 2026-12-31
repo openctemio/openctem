@@ -265,9 +265,6 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 	if aggregated {
 		all.Assets.ByType = dashboard.FoldSmallGroups(all.Assets.ByType)
 		all.Assets.BySubType = dashboard.FoldSmallGroups(all.Assets.BySubType)
-		all.Assets.ByStatus = dashboard.FoldSmallGroups(all.Assets.ByStatus)
-		all.Findings.BySeverity = dashboard.FoldSmallGroups(all.Findings.BySeverity)
-		all.Findings.ByStatus = dashboard.FoldSmallGroups(all.Findings.ByStatus)
 	}
 
 	return &DashboardStats{

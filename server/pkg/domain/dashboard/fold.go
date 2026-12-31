@@ -6,9 +6,11 @@ import (
 )
 
 // Small groups. A restricted viewer of an organization figure is shown no
-// count of 1 to 4 for one group: small groups are folded into "Other", and
-// the groups shown plus "Other" always add up to the total, so the total
-// cannot give a small group back. Spec: docs/specs/dashboard-names-by-viewer.md.
+// count of 1 to 4 for one group of a dimension that names something (see
+// Dimension.NamesGroup): small groups are folded into "Other", and the groups
+// shown plus "Other" always add up to the total, so the total cannot give a
+// small group back. A fixed scale (severity, SLA state, age) names no one and
+// is never folded. Spec: docs/specs/dashboard-names-by-viewer.md.
 
 // SmallGroupFloor is the smallest count a restricted viewer is shown for one
 // group of a breakdown.
@@ -90,90 +92,118 @@ func FoldSmallGroups(groups map[string]int) map[string]int {
 // FoldedMatrix is a count matrix after folding.
 type FoldedMatrix struct {
 	Rows, Cols []string
-	// Cells[row][col]; nil is a count moved into "Other".
+	// Cells[row][col]; nil is a cell of a line sent without its split.
 	Cells [][]*int64
 	// Unsplit: the matrix is 1 to 4 in total, so only Total is shown.
 	Unsplit bool
 	Total   int64
+	// RowTotals and ColTotals give the total of a line sent without its
+	// split, and nil for the others. At most one of the two is set.
+	RowTotals, ColTotals []*int64
 }
 
-// FoldMatrix folds a count matrix until no shown cell is 1 to 4. A row under
-// the floor joins the "Other" row (which takes further rows until it reaches
-// the floor); then the small cells of each row move into the "Other" column.
-// The shown cells add up to the matrix's total.
-func FoldMatrix(rows, cols []string, cells [][]int64) FoldedMatrix {
-	sums := make([]int64, len(rows))
+// FoldMatrix folds a count matrix along the axes that name a group. Small
+// groups of such an axis go together into "Other". Then a line (a row, or a
+// column when only the columns name groups) that still has a cell of 1 to 4
+// keeps its total and loses its split. With neither axis named nothing is
+// folded.
+func FoldMatrix(rows, cols []string, cells [][]int64, rowsNamed, colsNamed bool) FoldedMatrix {
+	if !rowsNamed && !colsNamed {
+		return FoldedMatrix{Rows: rows, Cols: cols, Cells: pointers(cells)}
+	}
 	var total int64
-	for i := range cells {
-		for _, n := range cells[i] {
-			sums[i] += n
-		}
-		total += sums[i]
+	for _, line := range cells {
+		total += sum(line)
 	}
 	if small(total) {
 		return FoldedMatrix{Rows: []string{}, Cols: []string{}, Cells: [][]*int64{}, Unsplit: true, Total: total}
 	}
+	if !rowsNamed {
+		t := FoldMatrix(cols, rows, transpose(cells, len(cols)), true, false)
+		out := FoldedMatrix{Rows: rows, Cols: t.Rows, Cells: make([][]*int64, len(rows)), ColTotals: t.RowTotals}
+		for i := range rows {
+			out.Cells[i] = make([]*int64, len(t.Rows))
+			for j := range t.Rows {
+				out.Cells[i][j] = t.Cells[j][i]
+			}
+		}
+		return out
+	}
 
-	moved, _, _ := FoldCounts(rows, sums, 0)
-	names := make([]string, 0, len(rows)+1)
-	lines := make([][]int64, 0, len(rows)+1)
-	other := make([]int64, len(cols))
-	var otherSum int64
-	for i := range rows {
-		if !moved[i] {
-			names, lines = append(names, rows[i]), append(lines, cells[i])
+	rows, cells = mergeSmall(rows, cells)
+	if colsNamed {
+		var byCol [][]int64
+		cols, byCol = mergeSmall(cols, transpose(cells, len(cols)))
+		cells = transpose(byCol, len(rows))
+	}
+	out := FoldedMatrix{Rows: rows, Cols: cols, Cells: pointers(cells)}
+	for i, line := range cells {
+		if !slices.ContainsFunc(line, small) {
 			continue
 		}
-		otherSum += sums[i]
-		for j, n := range cells[i] {
+		if out.RowTotals == nil {
+			out.RowTotals = make([]*int64, len(cells))
+		}
+		n := sum(line)
+		out.RowTotals[i] = &n
+		clear(out.Cells[i])
+	}
+	return out
+}
+
+// mergeSmall merges the small lines of an axis into one "other" line, last.
+func mergeSmall(names []string, lines [][]int64) ([]string, [][]int64) {
+	sums := make([]int64, len(lines))
+	width := 0
+	for i, line := range lines {
+		sums[i], width = sum(line), len(line)
+	}
+	folded, _, _ := FoldCounts(names, sums, 0)
+	outNames := make([]string, 0, len(names)+1)
+	out := make([][]int64, 0, len(lines)+1)
+	other := make([]int64, width)
+	for i, line := range lines {
+		if !folded[i] {
+			outNames, out = append(outNames, names[i]), append(out, line)
+			continue
+		}
+		for j, n := range line {
 			other[j] += n
 		}
 	}
-	if otherSum > 0 {
-		names, lines = append(names, OtherGroup), append(lines, other)
+	if sum(other) > 0 {
+		outNames, out = append(outNames, OtherGroup), append(out, other)
 	}
+	return outNames, out
+}
 
-	// Fold inside each row. A nil cell has moved into the row's "Other".
-	folded := make([][]*int64, len(lines))
-	rest := make([]int64, len(lines))
-	var anyRest bool
-	for i, line := range lines {
-		gone, sum, _ := FoldCounts(cols, line, 0)
-		folded[i] = make([]*int64, len(cols))
+func sum(line []int64) int64 {
+	var total int64
+	for _, n := range line {
+		total += n
+	}
+	return total
+}
+
+// transpose turns lines of the given width into width lines.
+func transpose(lines [][]int64, width int) [][]int64 {
+	out := make([][]int64, width)
+	for j := range out {
+		out[j] = make([]int64, len(lines))
+		for i := range lines {
+			out[j][i] = lines[i][j]
+		}
+	}
+	return out
+}
+
+func pointers(cells [][]int64) [][]*int64 {
+	out := make([][]*int64, len(cells))
+	for i, line := range cells {
+		out[i] = make([]*int64, len(line))
 		for j := range line {
-			if !gone[j] {
-				n := line[j]
-				folded[i][j] = &n
-			}
-		}
-		rest[i] = sum
-		anyRest = anyRest || sum > 0
-	}
-
-	// A column with nothing left to show is dropped.
-	var keep []int
-	for j, c := range cols {
-		if c == OtherGroup {
-			continue
-		}
-		if slices.ContainsFunc(folded, func(line []*int64) bool { return line[j] != nil }) {
-			keep = append(keep, j)
-		}
-	}
-	out := FoldedMatrix{Rows: names, Cols: make([]string, 0, len(keep)+1), Cells: make([][]*int64, len(lines))}
-	for _, j := range keep {
-		out.Cols = append(out.Cols, cols[j])
-	}
-	if anyRest {
-		out.Cols = append(out.Cols, OtherGroup)
-	}
-	for i := range lines {
-		for _, j := range keep {
-			out.Cells[i] = append(out.Cells[i], folded[i][j])
-		}
-		if anyRest {
-			n := rest[i]
-			out.Cells[i] = append(out.Cells[i], &n)
+			n := line[j]
+			out[i][j] = &n
 		}
 	}
 	return out

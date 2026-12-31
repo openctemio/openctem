@@ -77,60 +77,90 @@ func TestFoldCounts_NeverIsolatesASmallGroup(t *testing.T) {
 	}
 }
 
-// matrixText writes a folded matrix as one line per row: "name: n n -".
+// matrixText writes a folded matrix as one line per row: "name: n n -". A line
+// without its split ends with "=total"; totals of columns are a last line.
 func matrixText(m FoldedMatrix) string {
 	if m.Unsplit {
 		return "total " + strconv.FormatInt(m.Total, 10)
+	}
+	text := func(c *int64) string {
+		if c == nil {
+			return "-"
+		}
+		return strconv.FormatInt(*c, 10)
 	}
 	lines := []string{strings.Join(m.Cols, " ")}
 	for i, row := range m.Rows {
 		cells := make([]string, len(m.Cells[i]))
 		for j, c := range m.Cells[i] {
-			cells[j] = "-"
-			if c != nil {
-				cells[j] = strconv.FormatInt(*c, 10)
-			}
+			cells[j] = text(c)
 		}
-		lines = append(lines, row+": "+strings.Join(cells, " "))
+		line := row + ": " + strings.Join(cells, " ")
+		if m.RowTotals != nil && m.RowTotals[i] != nil {
+			line += " =" + text(m.RowTotals[i])
+		}
+		lines = append(lines, line)
+	}
+	if m.ColTotals != nil {
+		totals := make([]string, len(m.ColTotals))
+		for j, c := range m.ColTotals {
+			totals[j] = text(c)
+		}
+		lines = append(lines, "totals: "+strings.Join(totals, " "))
 	}
 	return strings.Join(lines, "; ")
 }
 
 func TestFoldMatrix(t *testing.T) {
+	severities := []string{"critical", "high"}
 	for _, tc := range []struct {
-		name       string
-		rows, cols []string
-		cells      [][]int64
-		want       string
+		name                 string
+		rowsNamed, colsNamed bool
+		rows, cols           []string
+		cells                [][]int64
+		want                 string
 	}{
-		{"nothing small", []string{"r"}, []string{"a", "b"}, [][]int64{{9, 0}}, "a b; r: 9 0"},
+		{"nothing small", true, false, []string{"r"}, severities, [][]int64{{9, 0}}, "critical high; r: 9 0"},
 		{
-			"small cells go to the row's other column, and a zero stays a zero",
-			[]string{"r", "s"}, []string{"a", "b", "c", "d"},
-			[][]int64{{20, 3, 2, 0}, {9, 8, 7, 6}},
-			"a b c d other; r: 20 - - 0 5; s: 9 8 7 6 0",
+			"fixed scales on both sides are never folded", false, false,
+			[]string{"critical"}, []string{"0_7d", "8_30d"}, [][]int64{{2, 1}},
+			"0_7d 8_30d; critical: 2 1",
 		},
 		{
-			"one small cell takes the next smallest of its row",
-			[]string{"r"}, []string{"a", "b", "c"}, [][]int64{{20, 7, 1}}, "a other; r: 20 8",
+			"severity by team: small teams go together into other, the severities stay", true, false,
+			[]string{"a", "b", "c"}, severities, [][]int64{{30, 30}, {0, 3}, {2, 0}},
+			"critical high; a: 30 30; other: - - =5",
 		},
 		{
-			"a small row folds, with the next smallest until five",
-			[]string{"r", "s", "t"}, []string{"a", "b"},
-			[][]int64{{30, 30}, {6, 0}, {1, 1}},
-			"a b other; r: 30 30 0; other: - - 8",
+			"a team with a small cell keeps its total and loses its split", true, false,
+			[]string{"a", "b"}, severities, [][]int64{{20, 2}, {9, 0}},
+			"critical high; a: - - =22; b: 9 0",
 		},
-		{"under the floor in total", []string{"r", "s"}, []string{"a", "b"}, [][]int64{{1, 0}, {0, 3}}, "total 4"},
-		{"all zero", []string{"r"}, []string{"a"}, [][]int64{{0}}, "a; r: 0"},
 		{
-			"an existing other row and column are merged into the fold",
-			[]string{"other", "r"}, []string{"a", "other"},
-			[][]int64{{1, 1}, {9, 1}},
-			"other; other: 12",
+			"teams folded together keep their split when no cell of it is small", true, false,
+			[]string{"a", "b", "c"}, severities, [][]int64{{30, 30}, {3, 3}, {3, 3}},
+			"critical high; a: 30 30; other: 6 6",
+		},
+		{
+			"named columns: the same along the columns", false, true,
+			severities, []string{"a", "b", "c"}, [][]int64{{20, 9, 2}, {2, 8, 1}},
+			"a other; critical: - 11; high: - 9; totals: 22 -",
+		},
+		{
+			"both named: groups fold on both sides, then a row with a small cell is unsplit", true, true,
+			[]string{"r", "s"}, []string{"a", "b", "c"}, [][]int64{{20, 7, 1}, {9, 9, 1}},
+			"a other; r: 20 8; s: 9 10",
+		},
+		{"under the floor in total", true, false, []string{"r", "s"}, severities, [][]int64{{1, 0}, {0, 3}}, "total 4"},
+		{"all zero", true, false, []string{"r"}, []string{"a"}, [][]int64{{0}}, "a; r: 0"},
+		{
+			"an existing other row is merged into the fold", true, false,
+			[]string{"other", "r"}, severities, [][]int64{{1, 1}, {9, 6}},
+			"critical high; other: 10 7",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := matrixText(FoldMatrix(tc.rows, tc.cols, tc.cells))
+			got := matrixText(FoldMatrix(tc.rows, tc.cols, tc.cells, tc.rowsNamed, tc.colsNamed))
 			if got != tc.want {
 				t.Errorf("got  %q\nwant %q", got, tc.want)
 			}
@@ -138,11 +168,11 @@ func TestFoldMatrix(t *testing.T) {
 	}
 }
 
-// No shown cell is 1 to 4, the shown cells still add up to the total, and a
-// matrix under the floor shows no split.
-func TestFoldMatrix_NeverShowsASmallCell(t *testing.T) {
+// Along a folded axis no shown cell and no total is 1 to 4, nothing is lost,
+// and a matrix under the floor shows no split.
+func TestFoldMatrix_NeverShowsASmallGroup(t *testing.T) {
 	r := rand.New(rand.NewSource(2)) //nolint:gosec // test data
-	for i := 0; i < 5000; i++ {
+	for i := 0; i < 20000; i++ {
 		names := func(n int) []string {
 			out := make([]string, n)
 			for k := range out {
@@ -162,30 +192,51 @@ func TestFoldMatrix_NeverShowsASmallCell(t *testing.T) {
 				}
 			}
 		}
-		m := FoldMatrix(rows, cols, cells)
+		rowsNamed := r.Intn(2) == 0
+		colsNamed := !rowsNamed || r.Intn(2) == 0
+		m := FoldMatrix(rows, cols, cells, rowsNamed, colsNamed)
 		if m.Unsplit {
 			if total == 0 || total >= SmallGroupFloor || m.Total != total || len(m.Rows)+len(m.Cols)+len(m.Cells) != 0 {
 				t.Fatalf("%v: %+v", cells, m)
 			}
 			continue
 		}
-		var shown int64
-		for _, line := range m.Cells {
-			if len(line) != len(m.Cols) {
-				t.Fatalf("%v: %s", cells, matrixText(m))
+		// The named lines: rows, or columns when only they name groups.
+		lines, totals := m.Cells, m.RowTotals
+		if !rowsNamed {
+			totals = m.ColTotals
+			lines = make([][]*int64, len(m.Cols))
+			for b := range lines {
+				for a := range m.Rows {
+					lines[b] = append(lines[b], m.Cells[a][b])
+				}
 			}
+		}
+		var sum int64
+		for k, line := range lines {
+			var lineSum int64
 			for _, c := range line {
 				if c == nil {
+					if totals == nil || totals[k] == nil {
+						t.Fatalf("%v: a cell is missing without a total: %s", cells, matrixText(m))
+					}
 					continue
 				}
 				if *c > 0 && *c < SmallGroupFloor {
 					t.Fatalf("%v: a shown cell is %d: %s", cells, *c, matrixText(m))
 				}
-				shown += *c
+				lineSum += *c
 			}
+			if totals != nil && totals[k] != nil {
+				lineSum = *totals[k]
+			}
+			if lineSum > 0 && lineSum < SmallGroupFloor {
+				t.Fatalf("%v: a group of %d: %s", cells, lineSum, matrixText(m))
+			}
+			sum += lineSum
 		}
-		if shown != total || (total > 0 && total < SmallGroupFloor) {
-			t.Fatalf("%v: shown %d of %d: %s", cells, shown, total, matrixText(m))
+		if sum != total {
+			t.Fatalf("%v: shown %d of %d: %s", cells, sum, total, matrixText(m))
 		}
 	}
 }

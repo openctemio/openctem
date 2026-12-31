@@ -292,6 +292,8 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
         rows: m.rows.map((k) => seriesLabel(rowDim, k)),
         cols: m.cols.map((k) => seriesLabel(colDim, k)),
         cells: m.cells,
+        row_totals: m.row_totals,
+        col_totals: m.col_totals,
       }
       return out
     }

@@ -7,6 +7,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -341,6 +342,7 @@ func TestOrgData_SmallGroupsFold_DB(t *testing.T) {
 	h := e.h
 	code, body := e.call(h.owner, true, nil, http.MethodPost, "/api/v1/organization/dashboards",
 		map[string]any{"name": "Groups", "layout": []any{
+			metricWidget("w_src", "findings.open", map[string]any{"group_by": []string{"source"}}),
 			metricWidget("w_sev", "findings.open", map[string]any{"group_by": []string{"severity"}}),
 		}})
 	if code != http.StatusCreated {
@@ -352,8 +354,8 @@ func TestOrgData_SmallGroupsFold_DB(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &d)
 	e.org = d.ID
 
-	groups := func(user shared.ID, admin bool, perms []string) (rows []map[string]any, unsplit bool, total float64) {
-		c, _ := rawWidgets(e.exits(t, user, admin, perms)["data"].data)["w_sev"]["category"].(map[string]any)
+	groups := func(id string, user shared.ID, admin bool, perms []string) (rows []map[string]any, unsplit bool, total float64) {
+		c, _ := rawWidgets(e.exits(t, user, admin, perms)["data"].data)[id]["category"].(map[string]any)
 		list, _ := c["rows"].([]any)
 		for _, x := range list {
 			row, _ := x.(map[string]any)
@@ -363,11 +365,11 @@ func TestOrgData_SmallGroupsFold_DB(t *testing.T) {
 		total, _ = c["total"].(float64)
 		return rows, unsplit, total
 	}
-	ownerRows, _, ownerTotal := groups(h.owner, true, nil)
+	ownerRows, _, ownerTotal := groups("w_src", h.owner, true, nil)
 	if len(ownerRows) == 0 || ownerTotal == 0 {
 		t.Fatalf("the organization has no groups: %v %v", ownerRows, ownerTotal)
 	}
-	rows, unsplit, total := groups(h.memberA, false, memberPerms())
+	rows, unsplit, total := groups("w_src", h.memberA, false, memberPerms())
 	if total != ownerTotal {
 		t.Errorf("total %v, the owner sees %v", total, ownerTotal)
 	}
@@ -379,8 +381,21 @@ func TestOrgData_SmallGroupsFold_DB(t *testing.T) {
 	if total < 5 && (!unsplit || len(rows) != 0) {
 		t.Errorf("a total of %v is split: %v (unsplit %v)", total, rows, unsplit)
 	}
+	// Severity is a fixed scale: the same groups for both.
+	ownerSeverity, _, _ := groups("w_sev", h.owner, true, nil)
+	if severity, unsplit, _ := groups("w_sev", h.memberA, false, memberPerms()); unsplit || asText(severity) != asText(ownerSeverity) {
+		t.Errorf("severity folded: %v, the owner sees %v", severity, ownerSeverity)
+	}
 	// What is stored is not folded.
-	if after, _, _ := groups(h.owner, true, nil); len(after) != len(ownerRows) {
+	if after, _, _ := groups("w_src", h.owner, true, nil); len(after) != len(ownerRows) {
 		t.Errorf("the owner's groups changed: %v", after)
 	}
+}
+
+func asText(rows []map[string]any) string {
+	var out []string
+	for _, r := range rows {
+		out = append(out, fmt.Sprint(r["key"], "=", r["value"]))
+	}
+	return strings.Join(out, " ")
 }

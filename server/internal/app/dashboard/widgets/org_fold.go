@@ -14,21 +14,27 @@ const metricNewAssets = "surface.new_assets"
 // foldWidget applies the group rules of an organization dashboard to one
 // widget, on a copy: a stored value is never changed.
 //
-//   - A count by group or a count matrix is folded for a restricted viewer.
-//     The rows a limit cut are in "Other" for everyone.
+//   - A count by group or a count matrix is folded for a restricted viewer
+//     along the dimensions that name a group; fixed scales are kept. The rows
+//     a limit cut are in "Other" for everyone.
 //   - A weekly count split by team folds the same way.
 //   - A rate, duration or median row built on too few items is left out.
 //   - Fixed bands, parts and overlapping causes name no one and are kept.
 func foldWidget(w *WidgetValue, m dashboard.Metric, restricted bool) {
 	counted := m.Kind == dashboard.MetricKindCount || m.ID == metricNewAssets
+	// Whether group-by i names a group; asset types do not. A value that does
+	// not say what it is grouped by is folded.
+	named := func(i int) bool {
+		return m.ID != metricNewAssets && (i >= len(w.GroupBy) || w.GroupBy[i].NamesGroup())
+	}
 	switch {
 	case w.Matrix != nil:
 		if restricted && counted {
-			w.Matrix = foldMatrix(w.Matrix)
+			w.Matrix = foldMatrix(w.Matrix, named(0), named(1))
 		}
 	case w.Category == nil:
 	case counted:
-		w.Category = foldGroups(w.Category, restricted)
+		w.Category = foldGroups(w.Category, restricted && named(0))
 	case m.ID == dashboard.MetricTicketsPerTeamWeek:
 		if restricted {
 			w.Category = foldTeams(w.Category)
@@ -148,7 +154,7 @@ func leaveOutThinRows(c *CategoryValue) *CategoryValue {
 }
 
 // foldMatrix folds a count matrix.
-func foldMatrix(m *MatrixValue) *MatrixValue {
+func foldMatrix(m *MatrixValue, rowsNamed, colsNamed bool) *MatrixValue {
 	cells := make([][]int64, len(m.Cells))
 	for i, line := range m.Cells {
 		cells[i] = make([]int64, len(line))
@@ -158,6 +164,9 @@ func foldMatrix(m *MatrixValue) *MatrixValue {
 			}
 		}
 	}
-	f := dashboard.FoldMatrix(m.Rows, m.Cols, cells)
-	return &MatrixValue{Rows: f.Rows, Cols: f.Cols, Cells: f.Cells, Unsplit: f.Unsplit, Total: f.Total}
+	f := dashboard.FoldMatrix(m.Rows, m.Cols, cells, rowsNamed, colsNamed)
+	return &MatrixValue{
+		Rows: f.Rows, Cols: f.Cols, Cells: f.Cells, Unsplit: f.Unsplit, Total: f.Total,
+		RowTotals: f.RowTotals, ColTotals: f.ColTotals,
+	}
 }

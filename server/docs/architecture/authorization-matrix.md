@@ -2405,7 +2405,7 @@ computed with the same SQL condition as every scoped list:
 |---|---|
 | Owner / admin / full-data role / unrestricted member | the organization |
 | Restricted member | only their in-scope assets and those assets' findings (0 in a fail-closed organization without a group) |
-| Restricted member with **`dashboards:org:view`** (was `dashboard:aggregate`, renamed by migration `dashboard_ownership`; owner and admin by default, custom roles when granted; full-data grade, see [dashboards](dashboards.md)) | the organization totals on these legacy endpoints; a breakdown group under 5 is counted in "other", with the next smallest group while "other" is still under 5, so a total does not single out an asset they cannot see. Organization dashboards show a restricted viewer the organization totals with [names and small groups limited](../specs/dashboard-names-by-viewer.md) |
+| Restricted member with **`dashboards:org:view`** (was `dashboard:aggregate`, renamed by migration `dashboard_ownership`; owner and admin by default, custom roles when granted; full-data grade, see [dashboards](dashboards.md)) | the organization totals on these legacy endpoints; an asset type or sub-type under 5 is counted in "other", with the next smallest while "other" is still under 5, so a total does not single out an asset they cannot see; counts by severity and status are shown as they are. Organization dashboards show a restricted viewer the organization totals with [names and small named groups limited](../specs/dashboard-names-by-viewer.md) |
 
 Recent activity and top risks are row data and stay limited to the viewer's
 own scope whatever the permission: an aggregate viewer's top risks are queried

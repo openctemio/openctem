@@ -27,6 +27,9 @@ export function heatStep(value: number, max: number): number {
   return Math.min(SEQUENTIAL_STEPS - 1, Math.floor((value / max) * SEQUENTIAL_STEPS))
 }
 
+const TOTAL_HEAD = 'self-end px-0.5 text-center text-xs leading-tight text-muted-foreground'
+const TOTAL_CELL = 'flex h-8 items-center justify-center tabular-nums'
+
 const isSeverity = (k: string): k is SeverityLevel => k in SEVERITY_DOT_COLORS
 
 export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: DrillFn }) {
@@ -47,12 +50,14 @@ export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: Dr
         n: formatCount(top.v, locale),
       })
     : undefined
+  // Totals are plain figures, outside the colour scale.
+  const total = t('dashboardKit.table.total', 'Total')
   const chart = (
     <div className="flex flex-col gap-2">
       <div
         className="grid gap-0.5 text-xs"
         style={{
-          gridTemplateColumns: `minmax(4.5rem,auto) repeat(${result.cols.length}, minmax(2.25rem,1fr))`,
+          gridTemplateColumns: `minmax(4.5rem,auto) repeat(${result.cols.length + (result.row_totals ? 1 : 0)}, minmax(2.25rem,1fr))`,
         }}
       >
         <span />
@@ -65,6 +70,7 @@ export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: Dr
             {label(c)}
           </span>
         ))}
+        {result.row_totals && <span className={TOTAL_HEAD}>{total}</span>}
         {result.rows.map((r, i) => (
           <div key={r.key} className="contents">
             <span className="flex min-w-0 items-center gap-1.5 pe-2 text-muted-foreground">
@@ -103,8 +109,24 @@ export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: Dr
                 </DrillLink>
               )
             })}
+            {result.row_totals && (
+              <span className={TOTAL_CELL}>
+                {formatCount(result.row_totals[i] ?? null, locale)}
+              </span>
+            )}
           </div>
         ))}
+        {result.col_totals && (
+          <div className="contents">
+            <span className="self-center pe-2 text-muted-foreground">{total}</span>
+            {result.cols.map((c, j) => (
+              <span key={c.key} className={TOTAL_CELL}>
+                {formatCount(result.col_totals?.[j] ?? null, locale)}
+              </span>
+            ))}
+            {result.row_totals && <span />}
+          </div>
+        )}
       </div>
       {max > 0 && (
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-hidden>
