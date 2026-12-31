@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -134,7 +135,7 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 
 // GroupOf returns the group of a permission; false for one nobody placed.
 func GroupOf(perm string) (Group, bool) {
-	g, ok := groupOf[perm]
+	g, ok := groupOf[aiperm.Canonical(perm)]
 	return g, ok
 }
 

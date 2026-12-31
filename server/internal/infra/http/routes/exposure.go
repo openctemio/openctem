@@ -741,7 +741,7 @@ func registerAITriageRoutes(
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// The queue. ai_settings:limit pauses it, in one press and without a code;
+	// The queue. ai:settings:limit pauses it, in one press and without a code;
 	// the service leaves continuing to owners and administrators.
 	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
 		with(middleware.RequireAny(permission.AISettingsRead, permission.AISettingsLimit))...)

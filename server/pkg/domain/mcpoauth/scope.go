@@ -59,7 +59,7 @@ const (
 	// out (aiact.Carried).
 	ScopeRead Scope = "mcp:read"
 	// ScopeWorkTake lets the application take the work its person gives it
-	// (ai_work:take). It is on a connection exactly as long as the person
+	// (ai:work:assign_own). It is on a connection exactly as long as the person
 	// agreed to a kind of work, whether the application asked for it or not
 	// (docs/specs/agent-work.md).
 	ScopeWorkTake Scope = "mcp:work.take"

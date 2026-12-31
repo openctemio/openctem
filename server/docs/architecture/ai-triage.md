@@ -10,7 +10,7 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 
 > The sub-modules `ai_triage.bulk`, `.auto`, `.workflow`, `.byok`, `.agent` and
 > `.custom_prompts` were removed (migration 20261028153739). The feature is gated by
-> the `ai_triage` module and the `ai_triage:*` permissions only. Model output is
+> the `ai_triage` module and the AI triage permissions (`ai:work:assign`, `ai:runs:read`) only. Model output is
 > a suggestion stored on the triage result; the service never writes a
 > finding's severity or priority (guarded by `no_human_free_change_test.go`).
 
@@ -34,7 +34,7 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 - **Upgrade**: migration 003140 keeps AI triage on for organizations that
   already had a triage result (`enabled_by = upgrade`, one audit row
   `ai_settings.opt_in_migrated` each); every other organization starts off.
-- **Members**: the AI triage button (`ai_triage:trigger` and
+- **Members**: the AI triage button (`ai:work:assign` and
   `findings:write`); bulk also needs `findings:bulk_update`. Everybody, owners and
   administrators too, must also stand on the
   [list of who can use AI](authorization-matrix.md#who-can-use-ai).
@@ -60,7 +60,7 @@ or, with `token_payer: "organization"`, the organization's own (limit 0: none).
   source (Platform AI, Own provider, Off) with the own provider's form
   (write-only key, Test connection). Use cases: the per-use-case mode and
   data class ceiling ([AI use cases](ai-use-cases.md)). Features: automatic triage, AI agents.
-  Knowledge (with `ai_knowledge:read`). Limits and data: the month's token use
+  Knowledge (with `ai:knowledge:read`). Limits and data: the month's token use
   against the limit, a link to the TLP policy, data masking. Activity (with
   `audit:read` and the audit module): the latest AI events from the audit log.
   Read-only for anyone who may not change it; a notice when no provider is set up.
@@ -124,7 +124,7 @@ Checked against the code of v0.19.1 and develop on 2026-11-05 (no change
 between them in this area).
 
 Entry points: `POST /api/v1/findings/{id}/ai-triage` (the button;
-`ai_triage:trigger` + `findings:write`), the workflow action
+`ai:work:assign` + `findings:write`), the workflow action
 `trigger_ai_triage`, auto-triage of new findings (organization setting) and
 `POST /api/v1/findings/ai-triage` for up to 100 findings (also
 `findings:bulk_update`; the older `/ai-triage/bulk` is deprecated, sunset
@@ -145,7 +145,7 @@ sequenceDiagram
     participant M as LLM provider (pkg/httpsec client)
   end
   U->>H: POST /api/v1/findings/{id}/ai-triage
-  H->>H: module gate ai_triage,<br/>RequireAll(findings:write, ai_triage:trigger), data-scope guard
+  H->>H: module gate ai_triage,<br/>RequireAll(findings:write, ai:work:assign), data-scope guard
   H->>S: RequestTriage
   S->>S: loadAISettings: EffectiveMode not disabled, ownProviderBlocked,<br/>platformReady, requireTriageOn (use case not off)
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
@@ -379,8 +379,8 @@ claims a run, so nothing is claimed that cannot be sent.
   `DELETE /findings/ai-triage/requests` (all of one's own),
   `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
   A run that started is not canceled. A run others joined goes on for them.
-- **Who looks after AI** (`ai_settings:read` or `ai_settings:limit`, to pause
-  `ai_settings:limit`, to continue an owner or administrator): `GET` and `PUT /organization/settings/ai/queue` show what
+- **Who looks after AI** (`ai:settings:read` or `ai:settings:limit`, to pause
+  `ai:settings:limit`, to continue an owner or administrator): `GET` and `PUT /organization/settings/ai/queue` show what
   waits and runs by lane, the longest wait, the places and the marked findings (including hidden ones),
   and pause or continue the organization's AI work. A pause also tells people who
   ask the assistant.
@@ -405,7 +405,7 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
 - **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
   comment of a colleague. The client of a pentest campaign gets none of it
   (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
-  cost needs `ai_triage:read`.
+  cost needs `ai:runs:read`.
 - **Whose AI**: the person who asked first is responsible for the run. The answer
   (`given_by`), the list and the audit entry name them. An AI is never an assignee.
 - **What it was made with**: just before each call the run keeps that person and their name
@@ -502,7 +502,7 @@ web, network or cloud finding the answer and its evidence are shown, and a perso
 files the request.
 
 The person who asked is checked again right before that request is filed: an
-active member with `findings:write` and `ai_triage:trigger`, the finding in their
+active member with `findings:write` and `ai:work:assign`, the finding in their
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
@@ -757,7 +757,7 @@ it).
 `GET/PUT /api/v1/organization/settings/ai` and `POST .../test`:
 
 - GET returns the settings and the key as `{set, last4, updated_at,
-  updated_by}`; the key is never returned. Needs `ai_settings:read`.
+  updated_by}`; the key is never returned. Needs `ai:settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
   omit to keep, `""` to remove; `sign_in`; `headers`, see Extra headers; `max_parallel`,
   `calls_per_minute` and `answer_seconds`, 0 for the default). Needs owner or administrator,
@@ -774,7 +774,7 @@ it).
   saves it, the platform defaults apply (`AI_AUTO_TRIAGE_DEFAULT_ENABLED`,
   `AI_AUTO_TRIAGE_DEFAULT_SEVERITIES`, `AI_AUTO_TRIAGE_DELAY`); a save writes
   every key, so an explicit "off" wins over a default that is on. Read with
-  `ai_settings:read` or `ai_settings:limit`; changed with `ai_settings:limit`, by whoever is no
+  `ai:settings:read` or `ai:settings:limit`; changed with `ai:settings:limit`, by whoever is no
   owner or administrator only to tighten (`403 AI_LOOSENING_ADMIN`). A loosening (turning
   it on, or adding a severity while on) needs re-verification when the organization requires it (`403
   STEP_UP_REQUIRED`, asked by the service), is audited high

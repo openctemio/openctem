@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	ext "github.com/openctemio/openctem/server/pkg/extension"
@@ -68,6 +69,6 @@ func (r *router) Handle(rt ext.Route) error {
 		return fmt.Errorf("route %s: registered twice", k)
 	}
 	r.seen[k] = true
-	r.routes = append(r.routes, Route{Method: rt.Method, Path: rt.Path, Permission: permission.Permission(rt.Permission), Grant: rt.Grant, Handler: rt.Handler})
+	r.routes = append(r.routes, Route{Method: rt.Method, Path: rt.Path, Permission: permission.Permission(aiperm.Canonical(rt.Permission)), Grant: rt.Grant, Handler: rt.Handler})
 	return nil
 }

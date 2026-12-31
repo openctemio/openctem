@@ -8,6 +8,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 )
 
@@ -74,6 +75,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 	}
 	defer permRows.Close()
 
+	listed := map[string]bool{}
 	for permRows.Next() {
 		var p role.Permission
 		var moduleID sql.NullString
@@ -83,6 +85,12 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 			return nil, fmt.Errorf("failed to scan permission: %w", err)
 		}
 
+		// Under the current name, once when the table holds both spellings.
+		p.ID = aiperm.Canonical(p.ID)
+		if listed[p.ID] {
+			continue
+		}
+		listed[p.ID] = true
 		p.ModuleID = moduleID.String
 		p.Description = description.String
 
@@ -112,6 +120,7 @@ func (r *PermissionRepository) ListPermissions(ctx context.Context) ([]*role.Per
 	defer rows.Close()
 
 	var permissions []*role.Permission
+	listed := map[string]bool{}
 	for rows.Next() {
 		var p role.Permission
 		var moduleID, description sql.NullString
@@ -120,6 +129,11 @@ func (r *PermissionRepository) ListPermissions(ctx context.Context) ([]*role.Per
 			return nil, fmt.Errorf("failed to scan permission: %w", err)
 		}
 
+		p.ID = aiperm.Canonical(p.ID)
+		if listed[p.ID] {
+			continue
+		}
+		listed[p.ID] = true
 		p.ModuleID = moduleID.String
 		p.Description = description.String
 		permissions = append(permissions, &p)
@@ -133,13 +147,15 @@ func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Pe
 	query := `
 		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
-		WHERE id = $1
+		WHERE id = ANY($1)
+		ORDER BY id
+		LIMIT 1
 	`
 
 	var p role.Permission
 	var moduleID, description sql.NullString
 
-	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, id), &p.ID, &moduleID, &p.Name, &description, &p.IsActive)
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, pq.Array(aiperm.Spellings(id))), &p.ID, &moduleID, &p.Name, &description, &p.IsActive)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, role.ErrInvalidPermission
@@ -147,6 +163,7 @@ func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Pe
 		return nil, fmt.Errorf("failed to get permission: %w", err)
 	}
 
+	p.ID = aiperm.Canonical(p.ID)
 	p.ModuleID = moduleID.String
 	p.Description = description.String
 
@@ -155,10 +172,10 @@ func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Pe
 
 // Exists checks if a permission exists.
 func (r *PermissionRepository) Exists(ctx context.Context, id string) (bool, error) {
-	query := `SELECT EXISTS(SELECT 1 FROM permissions WHERE id = $1 AND is_active = TRUE)`
+	query := `SELECT EXISTS(SELECT 1 FROM permissions WHERE id = ANY($1) AND is_active = TRUE)`
 
 	var exists bool
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&exists)
+	err := r.db.QueryRowContext(ctx, query, pq.Array(aiperm.Spellings(id))).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("failed to check permission: %w", err)
 	}
@@ -175,7 +192,9 @@ func (r *PermissionRepository) ValidatePermissions(ctx context.Context, ids []st
 	// Get all valid permissions
 	query := `SELECT id FROM permissions WHERE id = ANY($1) AND is_active = TRUE`
 
-	rows, err := r.db.QueryContext(ctx, query, pq.Array(ids))
+	// Asked under every spelling a row may hold; answered in current names.
+	ids = aiperm.CanonicalAll(ids)
+	rows, err := r.db.QueryContext(ctx, query, pq.Array(aiperm.SpellingsAll(ids)))
 	if err != nil {
 		return false, nil, fmt.Errorf("failed to validate permissions: %w", err)
 	}
@@ -187,7 +206,7 @@ func (r *PermissionRepository) ValidatePermissions(ctx context.Context, ids []st
 		if err := rows.Scan(&id); err != nil {
 			return false, nil, fmt.Errorf("failed to scan permission: %w", err)
 		}
-		validSet[id] = true
+		validSet[aiperm.Canonical(id)] = true
 	}
 
 	if err := rows.Err(); err != nil {

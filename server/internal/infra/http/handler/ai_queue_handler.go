@@ -144,7 +144,7 @@ func (h *AITriageHandler) CancelRequests(w http.ResponseWriter, r *http.Request)
 
 // GetQueue handles GET /api/v1/organization/settings/ai/queue
 // @Summary      Read the organization's AI work queue
-// @Description  How many analyses wait and run for each lane (1: one press, 2: several chosen, 3: automatic), since when the longest waits, how many findings of automatic triage wait for room, and whether the work is paused. Places are only told for the organization's own model. Needs ai_settings:read or ai_settings:limit.
+// @Description  How many analyses wait and run for each lane (1: one press, 2: several chosen, 3: automatic), since when the longest waits, how many findings of automatic triage wait for room, and whether the work is paused. Places are only told for the organization's own model. Needs ai:settings:read or ai:settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -193,7 +193,7 @@ type UpdateAIQueueRequest struct {
 
 // UpdateQueue handles PUT /api/v1/organization/settings/ai/queue
 // @Summary      Pause or continue the organization's AI work
-// @Description  While it is paused nothing new is sent to the model; what waits keeps its place and what has started ends. Audited. Pausing needs ai_settings:limit and no recent sign-in; only an owner or administrator continues it (403 AI_LOOSENING_ADMIN).
+// @Description  While it is paused nothing new is sent to the model; what waits keeps its place and what has started ends. Audited. Pausing needs ai:settings:limit and no recent sign-in; only an owner or administrator continues it (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
