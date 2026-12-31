@@ -549,6 +549,16 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
+	if tool.changesData() {
+		now, terr := h.withRightsOfNow(r)
+		if terr != nil {
+			h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
+			h.writeResult(w, req.ID, toolErrorResult(*terr))
+			return
+		}
+		r, ctx = now, now.Context()
+	}
+
 	// The module gate and the permission check are the shared core every
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {

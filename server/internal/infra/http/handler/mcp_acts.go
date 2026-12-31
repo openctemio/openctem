@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -93,6 +94,33 @@ func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool,
 		}
 	}
 	return way, nil
+}
+
+// withRightsOfNow is r with what its connection may do at this moment, read
+// from the database: the request came in with permissions that a cache may
+// have kept from before a role was lowered. A call that changes something runs
+// with them or not at all. An API key has no connection and stays as it is.
+func (h *MCPHandler) withRightsOfNow(r *http.Request) (*http.Request, *mcpError) {
+	ctx := r.Context()
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil {
+		return r, nil
+	}
+	unread := &mcpError{Code: mcpErrUnavailable, Message: "the user's rights could not be read, so this call changed nothing; try again", Retryable: true}
+	tenantID, err1 := shared.IDFromString(p.TenantID)
+	userID, err2 := shared.IDFromString(p.UserID)
+	grantID, err3 := shared.IDFromString(p.GrantID)
+	if h.confirmer == nil || errors.Join(err1, err2, err3) != nil {
+		return nil, unread
+	}
+	now, err := h.confirmer.PrincipalOfConnection(ctx, tenantID, userID, grantID)
+	if errors.Is(err, mcpoauthapp.ErrInvalidToken) {
+		return nil, &mcpError{Code: mcpErrPermissionDenied, Message: "this connection has ended or is not allowed any more, so this call changed nothing. The user can connect again." + mcpPolicyDecision()}
+	}
+	if err != nil {
+		return nil, unread // the service logged why
+	}
+	return r.WithContext(middleware.WithRightsOfNow(ctx, now)), nil
 }
 
 // beforeAct decides about a call that changes something: refuse it, answer

@@ -140,7 +140,7 @@ func (f *fakeConfirmer) ConfirmationStopped(_ context.Context, _, _, _ shared.ID
 	f.stopped = append(f.stopped, reason)
 }
 
-func (f *fakeConfirmer) PrincipalOfConnection(_ context.Context, tenantID, userID, grantID shared.ID) (*mcpoauthapp.Principal, error) {
+func (f *fakeConfirmer) PrincipalOfConnection(ctx context.Context, tenantID, userID, grantID shared.ID) (*mcpoauthapp.Principal, error) {
 	if f.ended {
 		return nil, mcpoauthapp.ErrInvalidToken
 	}
@@ -148,6 +148,12 @@ func (f *fakeConfirmer) PrincipalOfConnection(_ context.Context, tenantID, userI
 		return nil, mcpoauthapp.ErrRightsUnread
 	}
 	perms := f.perms
+	if p := middleware.GetMCPPrincipal(ctx); p != nil && perms == nil {
+		// A call of the application: its rights did not change meanwhile.
+		same := *p
+		same.Permissions, _ = ctx.Value(middleware.PermissionsKey).([]string)
+		return &same, nil
+	}
 	if perms == nil {
 		perms = []string{"findings:read", "findings:comment", "findings:write", "findings:request", "findings:assign", "findings:status"}
 	}

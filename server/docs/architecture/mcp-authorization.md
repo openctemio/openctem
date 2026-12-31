@@ -271,7 +271,11 @@ account. The request then carries the grant's tenant and user, permissions
 everything), never the owner/admin bypass, auth provider `mcp_oauth`. It
 reads what its person may read ([Data reach](#data-reach)).
 `IsDelegatedCredential` stays true, so a connection never decides an approval
-alone. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
+alone. Those permissions may come from the cache, which a failed update
+leaves old for up to 5 minutes. A tool that changes something therefore reads
+the connection and the person's permissions again from the database
+(`PrincipalOfConnection`) before anything else is checked, and refuses with
+`unavailable` when it cannot. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
 IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with

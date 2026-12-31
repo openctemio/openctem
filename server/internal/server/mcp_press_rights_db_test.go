@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -58,6 +59,54 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 	},
 }
 
+// lowerBehindTheCache makes p a viewer in the database only: the cache of
+// permissions still has what they could do before.
+func (r *mcpPermRig) lowerBehindTheCache(p mcpPerson) {
+	r.t.Helper()
+	read := func() []string {
+		held, err := r.services.PermCache.GetPermissionsWithFallback(r.t.Context(), r.tenantA.String(), p.id.String())
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		return held
+	}
+	read()
+	r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+	if held := read(); !slices.Contains(held, "findings:comment") {
+		r.t.Fatalf("the old rights are not cached: %v", held)
+	}
+}
+
+// A change that runs at once has the rights of its person at that moment, not
+// the ones in the cache, whatever the kind of change.
+func TestMCP_AChangeAtOnceReadsTheRightsOfNow(t *testing.T) {
+	r := newMCPRequestRig(t)
+	r.exec(`UPDATE pentest_campaigns SET status = 'in_progress' WHERE id = $1`, r.campaign)
+	for tool, kind := range rightsKinds {
+		for _, lowered := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s lowered %t", tool, lowered), func(t *testing.T) {
+				p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+				asset := r.seedAsset(r.tenantA)
+				r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+				r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
+				k := kind(r, p, asset)
+				was := k.state()
+				if lowered {
+					r.lowerBehindTheCache(p)
+				}
+				_, out := r.appCall(p, tool, k.args)
+				asked, changed := strings.Contains(out, "confirmation_url"), k.state() != was
+				if lowered && (asked || changed) {
+					t.Errorf("a change the person may not make, asked %t, changed %t: %.600s", asked, changed, out)
+				}
+				if !lowered && asked == changed {
+					t.Errorf("their own change, asked %t, changed %t: %.600s", asked, changed, out)
+				}
+			})
+		}
+	}
+}
+
 // The press runs with what its person may do then. Whoever lost the role, the
 // sight of the record or the membership between the question and the press
 // changes nothing, whatever the kind of change.
@@ -83,14 +132,8 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 		"role": func(p mcpPerson, _ string) { becomes(p, "viewer") },
 		// The same change behind the server's back: the cache of permissions
 		// still has the old role, and a press does not ask it.
-		"role, with the old rights cached": func(p mcpPerson, _ string) {
-			r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
-			held, err := r.services.PermCache.GetPermissionsWithFallback(t.Context(), r.tenantA.String(), p.id.String())
-			if err != nil || !slices.Contains(held, "findings:comment") {
-				t.Fatalf("the old rights are not cached: %v %v", held, err)
-			}
-		},
-		"sight": unsee,
+		"role, with the old rights cached": func(p mcpPerson, _ string) { r.lowerBehindTheCache(p) },
+		"sight":                            unsee,
 		// The asset is not given to them: only their role reads it, and the
 		// connection follows it.
 		asAdmin: func(p mcpPerson, asset string) {

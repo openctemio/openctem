@@ -187,6 +187,34 @@ func TestPress_WaitsWhileTheRightsCannotBeRead(t *testing.T) {
 	}
 }
 
+// The request comes in with rights from before; what runs, or is asked, has
+// those of now.
+func TestCall_ChangesOnlyWithTheRightsOfNow(t *testing.T) {
+	cases := map[string]struct {
+		set  func(*fakeConfirmer)
+		code string
+	}{
+		"unread":  {func(f *fakeConfirmer) { f.unread = true }, mcpErrUnavailable},
+		"ended":   {func(f *fakeConfirmer) { f.ended = true }, mcpErrPermissionDenied},
+		"lowered": {func(f *fakeConfirmer) { f.perms = []string{"findings:read"} }, mcpErrPermissionDenied},
+	}
+	for name, c := range cases {
+		for _, atOnce := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s at once %t", name, atOnce), func(t *testing.T) {
+				b := newAssignBench(t, "1")
+				c.set(b.conf)
+				out, isErr := b.call(t, atOnce, `{"to":"An"}`)
+				if !isErr || out["error"] != c.code {
+					t.Errorf("answer: %v", out)
+				}
+				if len(b.done) != 0 || len(b.conf.rows) != 0 {
+					t.Errorf("changed %v, asked %d", b.done, len(b.conf.rows))
+				}
+			})
+		}
+	}
+}
+
 func TestPress_IsForThePersonInTheirSession(t *testing.T) {
 	b := newAssignBench(t, "1")
 	b.ask(t)

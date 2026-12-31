@@ -36,6 +36,12 @@ func ActAsConnection(session context.Context, p *mcpoauthapp.Principal) context.
 	return withMCPPrincipal(logger.ToContext(ctx, logger.FromContext(session)), p)
 }
 
+// WithRightsOfNow is the context of the same request of an application with p,
+// its connection as just read, in place of what the request came in with.
+func WithRightsOfNow(ctx context.Context, p *mcpoauthapp.Principal) context.Context {
+	return withMCPPrincipal(ctx, p)
+}
+
 type signedInAgainKey struct{}
 
 // SignInTiers are the rules a press of tier must pass. A critical act passes
