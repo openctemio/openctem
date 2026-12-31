@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
+import { StepUpDialogHost } from '@/components/step-up-dialog'
 import { TenantProvider } from '@/context/tenant-provider'
 import { ConfirmLink } from '@/features/mcp-oauth/components/confirm-link'
 import { serverTranslator } from '@/lib/server-translator'
@@ -26,6 +27,8 @@ export default async function ConfirmPage({ params }: ConfirmPageProps) {
   return (
     <TenantProvider>
       <ConfirmLink id={id ?? null} />
+      {/* Some changes need a new sign-in. */}
+      <StepUpDialogHost />
     </TenantProvider>
   )
 }

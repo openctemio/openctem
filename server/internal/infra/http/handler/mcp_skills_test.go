@@ -378,7 +378,7 @@ func (c *skillTextCheck) call(name string, args map[string]any) {
 	}
 	raw, _ := json.Marshal(args)
 	if name == toolReadWith || name == toolChangeWith {
-		if _, _, err := c.h.unwrapRunner(name, raw); err != nil {
+		if _, _, err := c.h.unwrapRunner(skillCallContext(), wtTenant, name, raw); err != nil {
 			c.bad("call %s %s: %s", name, raw, err.Message)
 		}
 		inner, _ := args["tool"].(string)

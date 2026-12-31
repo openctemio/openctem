@@ -31,33 +31,37 @@ const assign: ChangeView = {
   undo: 'yes',
 }
 
-function open(view: unknown) {
+const stored = (view: unknown, digest = 'v1') => ({
+  id: ID,
+  tool: 'update_findings',
+  summary: 'finding.assign: 2 finding',
+  summary_code: 'mcp.change',
+  summary_params: { view },
+  client_name: 'Desk Assistant',
+  status: 'pending',
+  digest,
+  expired: false,
+  expires_at: new Date(Date.now() + 300000).toISOString(),
+})
+
+const records = [
+  { id: 'f1', name: 'SQL injection', severity: 'high' },
+  { id: 'f2', name: 'Open redirect', severity: 'high' },
+]
+
+/** Opens the page; press answers each press on Confirm. */
+function open(
+  view: unknown,
+  { list = records, press }: { list?: unknown[]; press?: (digest: string) => Response } = {}
+) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) =>
-      String(input).includes('/api/v1/findings?')
-        ? new Response(
-            JSON.stringify({
-              data: [
-                { id: 'f1', title: 'SQL injection', severity: 'high' },
-                { id: 'f2', title: 'Open redirect', severity: 'high' },
-              ],
-            })
-          )
-        : new Response(
-            JSON.stringify({
-              id: ID,
-              tool: 'update_findings',
-              summary: 'finding.assign: 2 finding',
-              summary_code: 'mcp.change',
-              summary_params: { view },
-              client_name: 'Desk Assistant',
-              status: 'pending',
-              expired: false,
-              expires_at: new Date(Date.now() + 300000).toISOString(),
-            })
-          )
-    )
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/records')) return new Response(JSON.stringify({ records: list }))
+      if (url.endsWith('/approve') && press) return press(JSON.parse(String(init?.body)).digest)
+      return new Response(JSON.stringify(stored(view)))
+    })
   )
   render(<ConfirmView id={ID} />)
 }
@@ -77,6 +81,68 @@ describe('ChangeCard', () => {
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
   })
 
+  it('lists the records of any kind, and never a list with some missing', async () => {
+    const assets = Array.from({ length: 60 }, (_, i) => ({ id: `a${i}`, name: `host ${i}` }))
+    const view = {
+      ...assign,
+      act: 'asset.retire',
+      kind: 'asset',
+      count: 60,
+      ids: assets.map((a) => a.id),
+      by_severity: undefined,
+      examples: undefined,
+      fields: undefined,
+    }
+    open(view, { list: assets })
+    fireEvent.click(await screen.findByRole('button', { name: 'See all 60' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more (10 left)' }))
+    expect(await screen.findByText('host 59')).toBeInTheDocument()
+  })
+
+  it('says so when the list is not whole', async () => {
+    open(assign, { list: records.slice(1) })
+    fireEvent.click(await screen.findByRole('button', { name: 'See all 2' }))
+    expect(await screen.findByText('Could not load the list.')).toBeInTheDocument()
+    expect(screen.queryByText('Open redirect')).toBeNull()
+  })
+
+  it('shows the change as it is now, marks what differs and confirms that version', async () => {
+    const now = {
+      ...assign,
+      fields: [{ ...assign.fields![0], old: [{ label: 'Chi', count: 2 }] }],
+    }
+    const pressed: string[] = []
+    open(assign, {
+      press: (digest) => {
+        pressed.push(digest)
+        return digest === 'v1'
+          ? new Response(
+              JSON.stringify({
+                code: 'CONFIRMATION_CHANGED',
+                details: { confirmation: stored(now, 'v2') },
+              }),
+              { status: 409 }
+            )
+          : new Response(
+              JSON.stringify({
+                ...stored(now, 'v2'),
+                status: 'used',
+                result: { outcome: 'done', counts: { done: 2 } },
+              })
+            )
+      },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/nothing was done\. Check it again\./)).toBeInTheDocument()
+    expect(screen.getByText('Chi (2)')).toBeInTheDocument()
+    // Only the assignee differs.
+    expect(screen.getAllByText('Changed')).toHaveLength(1)
+    expect(pressed).toEqual(['v1'])
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('2 done')).toBeInTheDocument()
+    expect(pressed).toEqual(['v1', 'v2'])
+  })
+
   it('names what is lost, what is left out and a receiver outside the organization', async () => {
     open({
       ...assign,
@@ -93,7 +159,7 @@ describe('ChangeCard', () => {
     expect(screen.getByText('1 not found, or not yours to open')).toBeInTheDocument()
     expect(screen.getByText('outside your organization')).toBeInTheDocument()
     expect(screen.getByText('This cannot be undone')).toBeInTheDocument()
-    expect(screen.getByText('You sign in again to confirm')).toBeInTheDocument()
+    expect(screen.getByText('You may have to sign in again')).toBeInTheDocument()
   })
 
   it.each([

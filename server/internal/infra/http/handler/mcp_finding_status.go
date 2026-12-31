@@ -58,7 +58,6 @@ func (h *MCPHandler) updateFindingsTool() mcpTool {
 		Scopes:       []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeFindingsWork},
 		Write:        true,
 		plan:         h.planFindingStatus,
-		changed:      h.findingStatusChanged,
 		call:         h.toolFindingStatus,
 		Find: []string{"confirm a finding", "it is real", "true positive", "start work on a finding", "in progress", "change status", "xác nhận phát hiện",
 			"là lỗi thật", "đúng là lỗi", "bắt đầu xử lý", "đang xử lý", "đổi trạng thái"},
@@ -197,62 +196,6 @@ func (h *MCPHandler) planFindingStatus(ctx context.Context, tenantID string, raw
 		},
 		Items: []ChangeItem{{ID: id, Fields: []ChangeField{status}}},
 	}, nil
-}
-
-// shownMove reads what the page showed: the finding, its status then and now,
-// its severity and what follows.
-func shownMove(shown map[string]any) (a updateFindingsArgs, from string, v ChangeView, err error) {
-	b, err := json.Marshal(shown[changeViewParam])
-	if err != nil {
-		return a, "", v, err
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return a, "", v, err
-	}
-	if len(v.IDs) != 1 || len(v.Examples) != 1 || len(v.Fields) != 1 || len(v.Fields[0].Old) != 1 {
-		return a, "", v, fmt.Errorf("a shown change of status is not one of one finding")
-	}
-	return updateFindingsArgs{FindingIDs: v.IDs, Status: v.Fields[0].New.Value, Reason: v.Text}, v.Fields[0].Old[0].Value, v, nil
-}
-
-// findingStatusChanged compares a shown change with the finding as it is now.
-func (h *MCPHandler) findingStatusChanged(ctx context.Context, tenantID string, shown map[string]any) (*ConfirmationChange, error) {
-	a, from, v, err := shownMove(shown)
-	if err != nil {
-		return nil, err
-	}
-	c := ConfirmationChanged{ID: a.FindingIDs[0]}
-	stopped := func() (*ConfirmationChange, error) {
-		return &ConfirmationChange{Count: 1, Findings: []ConfirmationChanged{c}, Follows: []string{}}, nil
-	}
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, a.FindingIDs[0], actingUser(ctx), false)
-	if err != nil {
-		if classifyMCPError(err).Code == mcpErrNotFound {
-			c.Reason = changeGone
-			return stopped()
-		}
-		return nil, err
-	}
-	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return nil, err
-	}
-	c.Title = shownTitle(f, maxFixTitleRunes)
-	switch {
-	case f.Status().String() != from:
-		c.Reason, c.Now = changeStatus, f.Status().String()
-		return stopped()
-	case f.Severity().String() != v.Examples[0].Severity:
-		c.Reason, c.Now = changeSeverity, f.Severity().String()
-		return stopped()
-	}
-	follows, err := h.followsMove(ctx, tenantID, f)
-	if err != nil {
-		return nil, err
-	}
-	if more := slices.DeleteFunc(follows, func(s string) bool { return slices.Contains(v.Follows, s) }); len(more) > 0 {
-		return &ConfirmationChange{Findings: []ConfirmationChanged{}, Follows: more}, nil
-	}
-	return nil, nil //nolint:nilnil // nothing changed
 }
 
 func (h *MCPHandler) toolFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {

@@ -21,7 +21,7 @@ func TestMCP_AChangeRunsAtOnce(t *testing.T) {
 	id := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET severity = 'critical', status = 'new', assigned_to = $2 WHERE id = $1`, id, p.id.String())
 	waiting := func() string {
-		return r.one(`SELECT count(*)::text FROM mcp_action_confirmations WHERE user_id = $1`, p.id.String())
+		return r.one(`SELECT count(*)::text FROM mcp_action_confirmations WHERE user_id = $1 AND status = 'pending'`, p.id.String())
 	}
 
 	out := r.act(p, "update_findings", map[string]any{"finding_ids": []string{id}, "status": "confirmed"})
@@ -125,6 +125,8 @@ func TestMCP_AskingIsSwitchedOn(t *testing.T) {
 			r.one(`SELECT count(*)::text FROM finding_status_approvals WHERE finding_id = $1`, id) != "0" {
 			t.Fatalf("%s: something changed", when)
 		}
+		// Only a few changes of a connection wait at a time.
+		r.exec(`UPDATE mcp_action_confirmations SET status = 'denied', decided_at = now() WHERE user_id = $1`, p.id.String())
 	}
 	grant := r.one(`SELECT id::text FROM mcp_oauth_grants WHERE user_id = $1`, p.id.String())
 	r.exec(`UPDATE mcp_oauth_grants SET ask_first = true WHERE id = $1`, grant)

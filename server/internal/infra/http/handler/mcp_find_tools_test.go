@@ -161,7 +161,6 @@ func TestRunners_AreTheNamedTool(t *testing.T) {
 	for args, want := range map[string]string{
 		`{"tool":"list_campaigns"}`:                              refused, // exists, not for this connection
 		`{"tool":"read_with"}`:                                   refused,
-		`{"tool":"withdraw_request","arguments":{}}`:             toolChangeWith,
 		`{"tool":"get_task","Tool":"withdraw_request"}`:          mcpErrInvalidArgument,
 		`{"tool":"list_remediation_groups","arguments":{"x":1}}`: mcpErrInvalidArgument,
 	} {
@@ -174,8 +173,18 @@ func TestRunners_AreTheNamedTool(t *testing.T) {
 			t.Errorf("%s: %s, want the one answer", args, text)
 		}
 	}
-	if text, isErr := guideCall(t, h, true, allToolPerms(h), toolChangeWith, `{"tool":"get_task","arguments":{}}`); !isErr || !strings.Contains(text, toolReadWith) {
-		t.Errorf("change_with ran a reading tool: %s", text)
+	// The wrong runner names the right one, but only to a connection that may
+	// run the tool. For any other the answer is that of an unknown name.
+	for _, c := range []struct{ runner, tool, right string }{
+		{toolChangeWith, "get_task", toolReadWith}, {toolReadWith, "withdraw_request", toolChangeWith},
+	} {
+		args := `{"tool":"` + c.tool + `","arguments":{}}`
+		if text, isErr := guideCall(t, h, true, allToolPerms(h), c.runner, args); !isErr || !strings.Contains(text, "run it with "+c.right) {
+			t.Errorf("%s with %s: %s", c.tool, c.runner, text)
+		}
+		if text, _ := guideCall(t, h, true, []string{"assets:read"}, c.runner, args); text != refused {
+			t.Errorf("%s with %s, not allowed: %s, want the one answer", c.tool, c.runner, text)
+		}
 	}
 }
 
@@ -224,7 +233,12 @@ func TestDescribeYourself_IsNoReadingToolAndNoTeamKeysTool(t *testing.T) {
 		if listed != person {
 			t.Errorf("a person's connection %v: listed %v", person, listed)
 		}
-		if text, isErr := guideCall(t, h, person, allToolPerms(h), toolReadWith, `{"tool":"describe_agent","arguments":{"skills":[]}}`); !isErr || !strings.Contains(text, toolChangeWith) {
+		// The right runner is named only to a connection that may run the tool.
+		want := mcpErrPermissionDenied
+		if person {
+			want = toolChangeWith
+		}
+		if text, isErr := guideCall(t, h, person, allToolPerms(h), toolReadWith, `{"tool":"describe_agent","arguments":{"skills":[]}}`); !isErr || !strings.Contains(text, want) {
 			t.Errorf("a person's connection %v: read_with ran it: %s", person, text)
 		}
 	}

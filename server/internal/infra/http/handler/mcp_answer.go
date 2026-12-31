@@ -24,17 +24,24 @@ const (
 
 // The states of an answer. There are no others.
 const (
-	answerDone           = "done"
+	answerDone = "done"
+	// answerPartlyDone: some records were changed and some were not. It is
+	// never "done": an assistant may read only the state.
+	answerPartlyDone     = "partly_done"
 	answerWaiting        = "waiting"
 	answerRefused        = "refused"
 	answerNothingChanged = "nothing_changed"
 	answerUnknown        = "unknown"
 )
 
+// nextAfterPart is the step after a change that was made only in part.
+const nextAfterPart = "Read the records that were left before you call anything again, and tell the user which ones they are."
+
 const (
 	sayNotDone    = "NOT DONE. "
 	sayNotDoneYet = "NOT DONE YET. "
 	sayDone       = "Done. "
+	sayPartlyDone = "DONE ONLY IN PART. "
 	sayMaybeDone  = "This may be done already. "
 )
 
