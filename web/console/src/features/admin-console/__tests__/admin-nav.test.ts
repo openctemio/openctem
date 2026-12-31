@@ -90,10 +90,7 @@ const SETTINGS: [group: string, rows: string[]][] = [
 ]
 
 const shown = (sections: typeof adminNav) =>
-  sections.map((s) => [
-    s.title ?? '',
-    s.items.filter((i) => !i.hideInSidebar).map((i) => i.title),
-  ])
+  sections.map((s) => [s.title ?? '', s.items.filter((i) => !i.hideInSidebar).map((i) => i.title)])
 
 describe('console menu', () => {
   it('lists these rows in the main sidebar, in this order', () => {
@@ -227,5 +224,12 @@ describe('platform sensors navigation', () => {
     const scanning = adminNav.find((s) => s.title === 'Scanning')!.items
     expect(scanning[0]).toMatchObject({ url: '/sensors', permission: 'platform.sensors.read' })
     expect(urls('readonly')).toContain('/sensors')
+  })
+})
+
+describe('words that name a renamed page', () => {
+  it('no longer say Threat intelligence is a place in the menu', () => {
+    const texts = [...Object.values(en), ...Object.values(vi)] as string[]
+    expect(texts.filter((s) => /(Threat intelligence|Tình báo mối đe dọa) >/.test(s))).toEqual([])
   })
 })

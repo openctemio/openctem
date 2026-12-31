@@ -2854,7 +2854,7 @@
   "admin.sharedSensorEnroll.mintRightBefore": "Issue it right before you start the sensor: it works once and expires within the hour.",
   "admin.sharedSensorEnroll.name": "Sensor name (optional)",
   "admin.sharedSensorEnroll.namePlaceholder": "Its host name when empty",
-  "admin.sharedSensorEnroll.notForRelay": "For a feed relay sensor, use Threat intelligence > Feed delivery > Add a relay sensor instead.",
+  "admin.sharedSensorEnroll.notForRelay": "For a feed relay sensor, use Vulnerability data > Feed delivery > Add a relay sensor instead.",
   "admin.sharedSensorEnroll.reasonPlaceholder": "Second scanner for the Hanoi region, change 2231",
   "admin.sharedSensorEnroll.shownOnce": "Copy the token now: it is not shown again.",
   "admin.sharedSensorEnroll.title": "Enroll a platform sensor",

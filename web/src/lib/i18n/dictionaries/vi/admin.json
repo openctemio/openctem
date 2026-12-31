@@ -2854,7 +2854,7 @@
   "admin.sharedSensorEnroll.mintRightBefore": "Hãy tạo mã ngay trước khi khởi động sensor: mã chỉ dùng được một lần và hết hạn trong vòng một giờ.",
   "admin.sharedSensorEnroll.name": "Tên sensor (không bắt buộc)",
   "admin.sharedSensorEnroll.namePlaceholder": "Để trống sẽ dùng tên máy",
-  "admin.sharedSensorEnroll.notForRelay": "Với sensor chuyển tiếp nguồn dữ liệu, hãy dùng Tình báo mối đe dọa > Nhận nguồn dữ liệu > Thêm sensor chuyển tiếp.",
+  "admin.sharedSensorEnroll.notForRelay": "Với sensor chuyển tiếp nguồn dữ liệu, hãy dùng Dữ liệu lỗ hổng > Nhận nguồn dữ liệu > Thêm sensor chuyển tiếp.",
   "admin.sharedSensorEnroll.reasonPlaceholder": "Trình quét thứ hai cho khu vực Hà Nội, thay đổi 2231",
   "admin.sharedSensorEnroll.shownOnce": "Hãy sao chép mã ngay: mã sẽ không hiển thị lại.",
   "admin.sharedSensorEnroll.title": "Đăng ký sensor nền tảng",
