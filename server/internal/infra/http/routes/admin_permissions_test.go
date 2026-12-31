@@ -425,3 +425,28 @@ func TestCredentialActionsNeedTheCredentialsPermission(t *testing.T) {
 		t.Fatal("the owner holds the credentials permission")
 	}
 }
+
+// An administrator without the sensor read permission cannot read what a
+// shared sensor registered.
+func TestSharedSensorReadsNeedTheSensorReadPermission(t *testing.T) {
+	router, _ := inventoryRouter(t)
+	routes := map[string]bool{}
+	for _, k := range consoleRoutes(router) {
+		routes[k] = true
+	}
+	h := routerAs(t, admin.AdminRoleReadonly, []platformauthz.RoleKey{}, false)
+	for _, k := range []string{
+		"GET /api/v1/admin/shared-sensors/{sensor_id}/manifest",
+		"GET /api/v1/admin/shared-sensors/{sensor_id}/config-report",
+	} {
+		if !routes[k] {
+			t.Fatalf("route %q is not registered", k)
+		}
+		if adminRoutePermissions[k] != platformauthz.SensorsRead {
+			t.Fatalf("%s needs %s, got %s", k, platformauthz.SensorsRead, adminRoutePermissions[k])
+		}
+		if code := callConsole(h, k); code != http.StatusForbidden {
+			t.Errorf("%s without a role: %d, want 403", k, code)
+		}
+	}
+}
