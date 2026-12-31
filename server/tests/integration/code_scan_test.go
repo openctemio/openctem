@@ -249,7 +249,7 @@ func TestFullScanRequestNotAvailable(t *testing.T) {
 
 	call := func(as shared.ID, route http.HandlerFunc) (int, string) {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 		r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, as.String()))
 		r.SetPathValue("id", repo.String())
 		w := httptest.NewRecorder()
