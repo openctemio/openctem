@@ -232,10 +232,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => (next ? setOpen(true) : close())}
-    >
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="me-2 size-4" />
@@ -464,9 +461,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
               </dl>
             </DialogBody>
             <DialogFooter>
-              <Button onClick={close}>
-                {t('admin.createAdminDialog.done', 'Done')}
-              </Button>
+              <Button onClick={close}>{t('admin.createAdminDialog.done', 'Done')}</Button>
             </DialogFooter>
           </>
         ) : (

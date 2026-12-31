@@ -77,13 +77,14 @@ describe('CreateAdminDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Send invitation' }))
     }
     const link = 'https://app.example.test/set-password#token=abc'
-    beforeEach(() =>
+    // Braces on purpose: a function returned from a hook is run after the test.
+    beforeEach(() => {
       vi.mocked(provisionAdministrator).mockResolvedValue({
         admin,
         invitation_emailed: false,
         invitation_url: link,
       } as never)
-    )
+    })
 
     // One request: the person confirms once, and nobody is left half set up.
     it('sends the account and the role in one request', async () => {
