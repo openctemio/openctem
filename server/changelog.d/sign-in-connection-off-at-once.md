@@ -4,7 +4,8 @@
   permission can turn one connection off without waiting for an owner. The console shows first how
   many people are signed out, how many may be left without a way in, and how many owners still get
   in. Sessions started with that connection, or with one that was removed, end at once. It needs a reason and a fresh code, is
-  recorded in both audit logs, and every owner is told.
+  recorded in both audit logs, and every owner is told. The organization's log says "platform
+  administrator", not who; the platform's own log does.
 - The organization stays locked until the platform administrator unlocks it: nobody can add or
   turn on a connection, or approve such a change (409 `SSO_LOCKED`). An organization with no
   connection that is on can be locked by itself. Unlocking names the lock it removes.

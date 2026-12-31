@@ -101,7 +101,7 @@ func TestFindingsSearch_TrigramIndexesUsable(t *testing.T) {
 		"SELECT id FROM assets WHERE name ILIKE '%abcdef%'":        "idx_assets_name_trgm",
 		"SELECT id FROM assets WHERE description ILIKE '%abcdef%'": "idx_assets_description_trgm",
 		// The audit log search box (audit_repository.go) matches this exact expression.
-		"SELECT id FROM audit_logs WHERE to_tsvector('english', COALESCE(message, '') || ' ' || COALESCE(resource_name, '') || ' ' || COALESCE(actor_email, '')) @@ plainto_tsquery('english', 'abcdef')": "idx_audit_logs_search_fts",
+		"SELECT id FROM audit_logs WHERE audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ plainto_tsquery('english', 'abcdef')": "idx_audit_logs_words",
 	} {
 		plan := explainPlan(ctx, t, conn, query)
 		if !strings.Contains(plan, index) {

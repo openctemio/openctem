@@ -26,11 +26,13 @@ export interface McpConnection {
   expires_at: string
   /** May read all organization data while its person keeps a full-data role. */
   full_data?: boolean
+  /** It reads what its person may read, checked at every call. */
+  follows_person?: boolean
   /** Reads descriptions, places and evidence of findings now. */
   finding_details?: boolean
   /** "device": a terminal signed in with a code; "code": through the browser. */
   flow?: 'code' | 'device'
-  /** The application asks its person before each comment. */
+  /** Its person switched on asking before each change. */
   asks_first?: boolean
 }
 
@@ -38,6 +40,8 @@ interface McpConnectionList {
   data: McpConnection[]
   /** What the organization lets AI do with a comment; only in a person's own list. */
   comments?: 'run' | 'ask' | 'never'
+  /** What the organization does with a change; only in a person's own list. */
+  changes?: 'at_once' | 'ask' | 'read_only'
 }
 
 export interface McpScopeInfo {
@@ -127,6 +131,15 @@ export async function scopeMyConnection(id: string): Promise<void> {
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 
+/**
+ * Lets one of the person's own narrow connections read everything they may
+ * read. Asks for a fresh sign-in; nobody can do it for another person.
+ */
+export async function readAsMeMyConnection(id: string): Promise<void> {
+  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/person-reach`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
 /** Decides whether one of the person's own applications asks before each comment. */
 export async function setAskFirst(id: string, ask: boolean): Promise<void> {
   const url = `${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/ask-first`
@@ -199,7 +212,7 @@ export function useMcpStatus(enabled: boolean) {
 export interface McpReach {
   /** Assets of their teams and those they own; absent when not known. */
   visible_assets?: number
-  /** Their role may allow all organization data when signing in. */
+  /** Their role reads all organization data. */
   full_data: boolean
 }
 

@@ -6,14 +6,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -23,6 +26,11 @@ const (
 	aiErrAccessRequired apierror.Code = "AI_ACCESS_REQUIRED"
 	// aiErrAccessMoved: the search finds another number than was confirmed.
 	aiErrAccessMoved apierror.Code = "AI_ACCESS_COUNT_CHANGED"
+	// aiErrAccessTooHigh: the caller gives more AI than they have.
+	aiErrAccessTooHigh apierror.Code = "AI_ACCESS_LEVEL_TOO_HIGH"
+	// aiErrAccessNotAllowed: some entries, or a team that gives AI, are not the
+	// caller's to change.
+	aiErrAccessNotAllowed apierror.Code = "AI_ACCESS_NOT_ALLOWED"
 )
 
 const (
@@ -136,6 +144,9 @@ type AIAccessEntry struct {
 	// Through are the groups that give this person AI as well: taking the line
 	// away does not end those.
 	Through []AIAccessWay `json:"through,omitempty"`
+	// CanGiveFindings: the role of the person lets them give findings to AI. On the
+	// list only; left out for a group, where it depends on the person.
+	CanGiveFindings *bool `json:"can_give_findings,omitempty"`
 }
 
 // AIAccessList is a page of the list.
@@ -146,6 +157,11 @@ type AIAccessList struct {
 	PerPage int             `json:"per_page"`
 	// People is how many people can use AI now, each counted once.
 	People int `json:"people"`
+	// MissingFromList is how many people could give findings to AI by their role
+	// and are not on the list.
+	MissingFromList int `json:"missing_from_list"`
+	// May is the highest role the caller may give; with none they only take away.
+	May string `json:"may" enums:"use,work,none"`
 }
 
 func aiAccessFilter(search, kind, role string) (aiaccess.Filter, *apierror.Error) {
@@ -168,7 +184,7 @@ func aiAccessFilter(search, kind, role string) (aiaccess.Filter, *apierror.Error
 
 // List handles GET /api/v1/organization/settings/ai/access
 // @Summary      List who can use AI
-// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Owners and administrators only.
+// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Needs ai_access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -203,11 +219,32 @@ func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	out := AIAccessList{Data: make([]AIAccessEntry, 0, len(page.Entries)), Total: page.Total, People: page.People, Page: paging.Page, PerPage: paging.PerPage}
+	may, err := h.mayGive(r.Context(), tenant)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessList{
+		Data: make([]AIAccessEntry, 0, len(page.Entries)), Total: page.Total, People: page.People, Page: paging.Page, PerPage: paging.PerPage,
+		MissingFromList: page.Missing, May: aiRoleName(may),
+	}
 	for _, e := range page.Entries {
-		out.Data = append(out.Data, aiAccessEntry(e))
+		it := aiAccessEntry(e)
+		if e.Subject.Kind == aiaccess.KindPerson {
+			it.CanGiveFindings = &e.GivesFindings
+		}
+		out.Data = append(out.Data, it)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// mayGive is the highest level the caller may give: everything for owners and
+// administrators, else at most their own.
+func (h *AIAccessHandler) mayGive(ctx context.Context, tenant shared.ID) (aiaccess.Level, error) {
+	if middleware.IsAdmin(ctx) {
+		return aiaccess.Work, nil
+	}
+	return h.svc.LevelOf(ctx, tenant, aiPerson(ctx))
 }
 
 // aiRoleNone is the level "none" as the API writes it.
@@ -247,7 +284,7 @@ type AIAccessCandidates struct {
 
 // Candidates handles GET /api/v1/organization/settings/ai/access/candidates
 // @Summary      Search people and groups to give AI
-// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Owners and administrators only.
+// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Needs ai_access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -294,7 +331,7 @@ type AIAccessRecentUser struct {
 
 // RecentUsers handles GET /api/v1/organization/settings/ai/access/recent-users
 // @Summary      List who used AI lately and cannot now
-// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Owners and administrators only.
+// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Needs ai_access:manage.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
@@ -353,7 +390,7 @@ type AIAccessCountDetails struct {
 
 // Change handles PATCH /api/v1/organization/settings/ai/access
 // @Summary      Change who can use AI
-// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators only, on the list or not.
+// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators, on the list or not. Somebody else with ai_access:manage gives at most the role they have (403 AI_ACCESS_LEVEL_TOO_HIGH) and changes neither themselves nor an owner or administrator, nor gives AI to a directory group, their own group or a group with an owner or administrator: one such entry refuses everything (403 AI_ACCESS_NOT_ALLOWED).
 // @Tags         AI Settings
 // @Accept       json
 // @Produce      json
@@ -398,6 +435,11 @@ func (h *AIAccessHandler) Change(w http.ResponseWriter, r *http.Request) {
 		in.Who = append(in.Who, aiaccess.Subject{Kind: k, ID: id})
 	}
 	n, err := h.svc.Change(r.Context(), configAuditContext(r), in)
+	var no *aiaccess.NotAllowedError
+	if errors.As(err, &no) {
+		writeAIAccessNotAllowed(w, r, no)
+		return
+	}
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -408,7 +450,8 @@ func (h *AIAccessHandler) Change(w http.ResponseWriter, r *http.Request) {
 // AIAccessOwn says how far the caller may use AI.
 type AIAccessOwn struct {
 	Role string `json:"role" enums:"use,work,none"`
-	// CanChange: the caller may choose who can use AI, themselves included.
+	// CanChange: the caller may give others AI. Only owners and administrators may
+	// also give it to themselves.
 	CanChange bool `json:"can_change"`
 	// Ask names up to three people who can give it; left out when the caller has
 	// it or can change it.
@@ -435,7 +478,8 @@ func (h *AIAccessHandler) Own(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	out := AIAccessOwn{Role: aiRoleName(l), CanChange: middleware.IsAdmin(ctx)}
+	out := AIAccessOwn{Role: aiRoleName(l), CanChange: middleware.IsAdmin(ctx) ||
+		l != aiaccess.None && middleware.HasPermission(ctx, permission.AIAccessManage.String())}
 	if l == aiaccess.None {
 		if !out.CanChange {
 			if out.Ask, err = h.svc.Givers(ctx, tenant); err != nil {
@@ -445,6 +489,51 @@ func (h *AIAccessHandler) Own(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// AIAccessNotAllowedDetails is how many entries the caller may not change.
+type AIAccessNotAllowedDetails struct {
+	NotAllowed int `json:"not_allowed"`
+	All        int `json:"all"`
+	// Reasons counts them by reason (yourself, administrator, directory_group,
+	// own_group, administrator_group), for a caller who may see all people and groups.
+	Reasons map[aiaccess.Reason]int `json:"reasons,omitempty"`
+}
+
+// writeAIAccessNotAllowed answers a change that was refused as a whole. SECURITY:
+// why an entry is refused says something about it (that it is an administrator),
+// so only somebody who may see the people and the groups anyway reads the reasons.
+func writeAIAccessNotAllowed(w http.ResponseWriter, r *http.Request, no *aiaccess.NotAllowedError) {
+	if no.TooHigh {
+		apierror.New(http.StatusForbidden, aiErrAccessTooHigh, "You cannot give more AI than you have yourself. Nothing was changed.").WriteJSON(w)
+		return
+	}
+	out := AIAccessNotAllowedDetails{NotAllowed: no.Refused, All: no.All}
+	if ctx := r.Context(); middleware.HasPermission(ctx, permission.MembersRead.String()) && middleware.HasPermission(ctx, permission.GroupsRead.String()) {
+		out.Reasons = no.Reasons
+	}
+	apierror.New(http.StatusForbidden, aiErrAccessNotAllowed,
+		fmt.Sprintf("You may not change %d of these %d people and groups. Nothing was changed.", no.Refused, no.All)).WithDetails(out).WriteJSON(w)
+}
+
+// AIAccessAskDetails names up to three people who may do it.
+type AIAccessAskDetails struct {
+	Ask []string `json:"ask"`
+}
+
+// writeTeamGivesAI refuses adding somebody to a team that gives AI, and says whom
+// to ask.
+func writeTeamGivesAI(w http.ResponseWriter, no *accesscontrol.TeamGivesAIError) {
+	who := "an owner or administrator"
+	var ask []string
+	if no != nil && len(no.Ask) > 0 {
+		ask, who = no.Ask, strings.Join(no.Ask, ", ")
+	}
+	e := apierror.New(http.StatusForbidden, aiErrAccessNotAllowed, "Whoever is in this team can use AI, and you may not give that. Nothing was changed. Ask "+who+".")
+	if ask != nil {
+		e = e.WithDetails(AIAccessAskDetails{Ask: ask})
+	}
+	e.WriteJSON(w)
 }
 
 func (h *AIAccessHandler) fail(w http.ResponseWriter, err error) {

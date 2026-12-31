@@ -175,6 +175,11 @@ func (r *SimulationRunRepository) List(ctx context.Context, filter simulation.Ru
 		args = append(args, string(*filter.Status))
 		i++
 	}
+	if filter.Sent {
+		where += fmt.Sprintf(" AND status = 'completed' AND result IS DISTINCT FROM $%d", i)
+		args = append(args, string(simulation.RunResultExpected))
+		i++
+	}
 
 	var total int
 	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM attack_simulation_runs "+where, args...).Scan(&total); err != nil {

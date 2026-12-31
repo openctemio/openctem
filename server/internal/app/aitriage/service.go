@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
@@ -200,6 +201,7 @@ type TriageBroadcaster interface {
 
 // AITriageService handles AI-powered vulnerability triage operations.
 type AITriageService struct {
+	limits             *ailimitapp.Guard   // nil: refuses a loosening all the same
 	autonomy           AutonomySwitch      // nil: files nothing by itself
 	modules            AITriageModuleGuard // nil: auto-triage ignores modules
 	triageRepo         aitriagedom.Repository
@@ -876,7 +878,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			Temperature:  temperature,
 			JSONMode:     true,
 		})
-		s.recordTokens(ctx, tenantID, res)
+		s.recordTokens(ctx, tenantID, aiSettings.Payer(), res)
 		return res, err
 	}
 
@@ -888,21 +890,26 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	send := func(system, prompt string) (*llm.CompletionResponse, error) {
 		// BUDGET (RFC-008): pre-check before the LLM call. ErrBudgetExceeded
 		// fails the triage with an explicit audit trail.
-		// The cap counts every organization's tokens, with the platform key or
-		// its own: one counter, one limit.
+		// The platform's monthly limit holds for the platform's key; on its own
+		// key only the organization's stop does. The payer is that of the
+		// settings the provider was built from.
 		if s.budget != nil {
 			// Best-effort prompt-token estimate: the provider-side count
 			// is more accurate but we don't have it until after the call.
 			// Under-estimating is OK — we Record the real count below.
 			estimated := estimateTokens(system) + estimateTokens(prompt) + s.platformCfg.MaxTokens
-			if err := s.budget.Check(ctx, tenantID, estimated, waited); err != nil {
+			if err := s.budget.Check(ctx, tenantID, aiSettings.Payer(), estimated, waited); err != nil {
 				if errors.Is(err, ErrBudgetExceeded) {
 					s.logTriageBudgetExhausted(ctx, tenantID.String(), resultID.String(), findingID.String())
 					metrics.AITriageBudgetExhaustedTotal.WithLabelValues().Inc()
-					if claimed { // it waits until there is budget again
-						return nil, &aitriagedom.WaitsError{After: budgetRetry, Reason: aitriagedom.WaitBudget}
+					wait, code := aitriagedom.WaitBudget, FailBudgetExhausted
+					if errors.Is(err, ErrOwnLimitReached) {
+						wait, code = aitriagedom.WaitOwnLimit, FailOwnLimit
 					}
-					return nil, s.failTriage(ctx, result, FailBudgetExhausted)
+					if claimed { // it waits until there is budget again
+						return nil, &aitriagedom.WaitsError{After: budgetRetry, Reason: wait}
+					}
+					return nil, s.failTriage(ctx, result, code)
 				}
 				// ErrBudgetUnavailable (nobody waits, or strict):
 				// transient, the queue retries.
@@ -1127,7 +1134,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			s.logger.Error("AI triage: masking unavailable for the second question", "error", merr, "result_id", resultID.String())
 		}
 		r := aisecond.Ask(ctx, provider, budget, aisecond.Config{MaxTokens: s.platformCfg.MaxTokens, Temperature: temperature},
-			aisecond.Request{TenantID: tenantID, Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true,
+			aisecond.Request{TenantID: tenantID, Payer: aiSettings.Payer(), Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true,
 				Asset: now.Asset, Ransomware: now.Ransomware})
 		analysis.PromptTokens += r.TokensIn
 		analysis.CompletionTokens += r.TokensOut
@@ -1149,7 +1156,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	if propose || leans {
 		looked, why := s.groundFor(ctx, finding, ceiling, aiSettings.Connection(), func(system, prompt string) (*llm.CompletionResponse, error) {
 			if s.budget != nil {
-				if err := s.budget.Check(ctx, tenantID, estimateTokens(system)+estimateTokens(prompt)+s.platformCfg.MaxTokens, s.personWaits(ctx, result)); err != nil {
+				if err := s.budget.Check(ctx, tenantID, aiSettings.Payer(), estimateTokens(system)+estimateTokens(prompt)+s.platformCfg.MaxTokens, s.personWaits(ctx, result)); err != nil {
 					return nil, err
 				}
 			}
@@ -1284,11 +1291,11 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 // recordTokens counts what a call cost against the organization's budget,
 // whether or not its answer can be used. An error is logged and does not fail
 // the triage.
-func (s *AITriageService) recordTokens(ctx context.Context, tenantID shared.ID, res *llm.CompletionResponse) {
+func (s *AITriageService) recordTokens(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, res *llm.CompletionResponse) {
 	if s.budget == nil || res == nil || res.TotalTokens <= 0 {
 		return
 	}
-	if err := s.budget.Record(ctx, tenantID, res.TotalTokens); err != nil {
+	if err := s.budget.Record(ctx, tenantID, payer, res.TotalTokens); err != nil {
 		s.logger.Warn("failed to record AI triage token usage",
 			"tenant_id", tenantID.String(), "tokens", res.TotalTokens, "error", err)
 	}
@@ -2383,6 +2390,9 @@ const (
 	ConfigReasonOwnProviderNotConfigured = "own_provider_not_configured"
 	// ConfigReasonBudgetExhausted: the monthly AI token budget is used up.
 	ConfigReasonBudgetExhausted = "budget_exhausted"
+	// ConfigReasonOwnLimit: on the organization's own key, the monthly stop the
+	// organization set is reached.
+	ConfigReasonOwnLimit = "own_limit_reached"
 )
 
 // AIConfigInfo represents the AI configuration info returned to the UI.
@@ -2390,6 +2400,10 @@ type AIConfigInfo struct {
 	// Mode is the effective AI mode: platform, byok or disabled (disabled
 	// until the organization opted in).
 	Mode string `json:"mode"`
+	// TokenPayer says whose key pays and so whose numbers the monthly fields
+	// hold: platform (its limit) or organization (its own key: its own stop,
+	// 0 = none). Empty while AI is off.
+	TokenPayer string `json:"token_payer,omitempty"`
 	// Provider is the LLM provider: claude, openai, gemini
 	Provider string `json:"provider"`
 	// Model is the model being used
@@ -2399,7 +2413,7 @@ type AIConfigInfo struct {
 	// budget is not used up).
 	IsEnabled bool `json:"is_enabled"`
 	// Reason says why IsEnabled is false: not_enabled,
-	// platform_not_configured or budget_exhausted.
+	// platform_not_configured, budget_exhausted or own_limit_reached.
 	Reason string `json:"reason,omitempty"`
 	// PlatformConfigured: the platform has an AI provider, also said while
 	// the organization has not opted in.
@@ -2408,15 +2422,41 @@ type AIConfigInfo struct {
 	AutoTriageEnabled bool `json:"auto_triage_enabled"`
 	// AutoTriageSeverities is the list of severities for auto-triage
 	AutoTriageSeverities []string `json:"auto_triage_severities,omitempty"`
-	// MonthlyTokenLimit is the monthly token budget for platform AI (0 = unlimited)
+	// MonthlyTokenLimit is the month's tokens of who pays (0 = no limit)
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
-	// TokensUsedThisMonth is the platform AI tokens used this month
+	// TokensUsedThisMonth is the tokens used this month on the payer's key
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
 	// YourRole is how far the person who asks may use AI: use, work or none.
 	// Filled in where the person is known.
 	YourRole string `json:"your_role,omitempty"`
 	// BudgetResetsAt is when the monthly budget starts again (nil: none).
 	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
+}
+
+// monthlyTokens fills the month's numbers of whoever pays: the platform's
+// limit and count on its key, the organization's own stop and count on its own
+// key, where the platform's limit is no concern of it.
+func (s *AITriageService) monthlyTokens(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, info *AIConfigInfo) {
+	own := payer == tenant.AIPayerOrganization
+	if !own && !s.budget.Enabled() {
+		return
+	}
+	st, err := s.budget.Status(ctx, tenantID)
+	if err != nil {
+		return
+	}
+	limit, used, reached := st.Limit, st.Used, ConfigReasonBudgetExhausted
+	if own {
+		limit, used, reached = st.OwnLimit, st.OwnUsed, ConfigReasonOwnLimit
+	}
+	info.MonthlyTokenLimit, info.TokensUsedThisMonth = limit, used
+	if st.PeriodEnd.IsZero() || (limit == 0 && !own) {
+		return
+	}
+	info.BudgetResetsAt = &st.PeriodEnd
+	if limit > 0 && used >= limit {
+		info.Reason = reached
+	}
 }
 
 // GetAIConfig returns the AI availability and configuration for a tenant.
@@ -2481,16 +2521,10 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 			info.Reason = ConfigReasonPlatformNotConfigured
 		}
 	}
-	// The monthly cap counts the organization's tokens in both modes.
-	if mode != tenant.AIModeDisabled && info.Reason == "" && s.budget != nil && s.budget.Enabled() {
-		if st, err := s.budget.Status(ctx, tid); err == nil {
-			info.MonthlyTokenLimit, info.TokensUsedThisMonth = st.Limit, st.Used
-			if st.Limit > 0 && !st.PeriodEnd.IsZero() {
-				info.BudgetResetsAt = &st.PeriodEnd
-			}
-			if st.Limit > 0 && st.Used >= st.Limit {
-				info.Reason = ConfigReasonBudgetExhausted
-			}
+	if mode != tenant.AIModeDisabled {
+		info.TokenPayer = string(aiSettings.Payer())
+		if info.Reason == "" && s.budget != nil {
+			s.monthlyTokens(ctx, tid, aiSettings.Payer(), info)
 		}
 	}
 	info.IsEnabled = info.Reason == ""

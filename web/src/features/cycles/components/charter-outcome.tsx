@@ -7,6 +7,7 @@ import { HealthStatus } from '@/components/ui/health-status'
 import { useTranslation } from '@/context/i18n-provider'
 import { MetricStrip } from '@/features/shared'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 
 import type { CharterEvaluation } from '../types'
 import {
@@ -85,7 +86,7 @@ export function CharterOutcome({
           {
             key: 'completion',
             label: t('scoping.outcome.completionRate', 'Completion rate'),
-            value: rate === undefined ? '—' : `${Math.round(rate)}%`,
+            value: rate === undefined ? '—' : formatPercent(rate),
             hint:
               rate === undefined
                 ? t('scoping.outcome.nothingMeasurable', 'nothing measurable')

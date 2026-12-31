@@ -50,13 +50,10 @@ export interface ConsentRequest {
   /** A request for this publisher is already waiting. */
   access_requested?: boolean
   scopes: ConsentScope[]
-  /**
-   * The person's role has full organization data access, so the page offers
-   * "Allow access to all organization data" (off by default).
-   */
-  full_data_available?: boolean
   /** The organization lets this application read details of findings when the person agrees here. */
   finding_details_available?: boolean
+  /** The organization has details on, but this application cannot get them. */
+  finding_details_unavailable?: 'unverified_application'
   /** "Read for you" may be left out: narrower reading is asked for too. */
   wide_read_available?: boolean
   /** How that choice starts: the person's last answer for this application. */
@@ -65,6 +62,10 @@ export interface ConsentRequest {
   access_levels?: ConsentAccessLevel[]
   /** Where that choice starts. */
   access_level?: AccessLevel
+  /** What the organization does with a change; unknown values allow none. */
+  changes?: ChangeRule
+  /** The person already set this application to ask before each change. */
+  asks_already?: boolean
   /** Work the person can give it; `agreed` when they agreed to some before. */
   work?: { agreed?: boolean } | null
   expires_at: string
@@ -80,6 +81,8 @@ export interface ConsentRequest {
   your_ip?: string
   same_address?: boolean
 }
+
+export type ChangeRule = 'at_once' | 'ask' | 'read_only'
 
 export type AccessLevel = 'all' | 'findings' | 'propose' | 'read'
 
@@ -128,11 +131,12 @@ export async function fetchConsentRequest(id: string): Promise<ConsentRequest> {
 
 /** What the person chose beside Allow; a field only when the page asked. */
 export interface ConsentChoice {
-  fullData?: boolean
   findingDetails?: boolean
   /** The answer to "Read for you"; without it the server gives the narrower reading. */
   wideRead?: boolean
   accessLevel?: AccessLevel
+  /** Ask the person before each change; unset leaves changes at once. */
+  askBeforeChanges?: boolean
 }
 
 async function decide(
@@ -143,10 +147,10 @@ async function decide(
 ): Promise<string> {
   const init: RequestInit = { method: 'POST' }
   const body = {
-    ...(choice.fullData && { full_data: true }),
     ...(choice.findingDetails && { finding_details: true }),
     ...(choice.wideRead !== undefined && { wide_read: choice.wideRead }),
     ...(choice.accessLevel && { access_level: choice.accessLevel }),
+    ...(choice.askBeforeChanges && { ask_before_changes: true }),
   }
   if (Object.keys(body).length > 0) {
     init.headers = { 'Content-Type': 'application/json' }
@@ -174,8 +178,6 @@ async function decide(
 }
 
 /**
- * fullData allows the connection to read all organization data: offered only
- * to a full-data role (full_data_available) and always needs a fresh step-up.
  * findingDetails lets it read descriptions, places and evidence of findings:
  * offered only with finding_details_available.
  */

@@ -54,7 +54,7 @@ function useGroupText() {
       case 'comment':
         return {
           name: t('mcp.acts.group.comment', 'Comment'),
-          hint: t('mcp.acts.group.comment.hint', 'What a pentest client reads asks first'),
+          hint: t('mcp.acts.group.comment.hint', 'A comment a pentest client reads must say so'),
         }
       case 'take_work':
         return { name: t('mcp.acts.group.takeWork', 'Take work you give it') }
@@ -243,10 +243,10 @@ export function AIActsForm({
           options={[
             {
               key: 'normal',
-              label: t('mcp.acts.mode.normal', 'Ask before what is hard to take back'),
+              label: t('mcp.acts.mode.normal', 'Make changes at once'),
               hint: t(
                 'mcp.acts.mode.normal.hint',
-                'Reading, comments and requests happen at once.'
+                'Only deleting and widening the scan scope ask first.'
               ),
             },
             {
@@ -275,7 +275,7 @@ export function AIActsForm({
         <p className="text-muted-foreground text-cap">
           {t(
             'mcp.acts.floor',
-            'Reporting fixes, scanning, deleting, sending data out and changing many at once always ask. Approving, passwords and administration are done here only.'
+            'Deleting and widening what is scanned always ask. Approving, passwords and administration are done here only.'
           )}
         </p>
       </fieldset>

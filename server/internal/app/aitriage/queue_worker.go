@@ -163,7 +163,9 @@ func (w *QueueWorker) takeUp(ctx context.Context, c aitriagedom.ClaimedRun) erro
 // drain starts runs while there are places and work. Connections take turns: one
 // run each in a round, from the one after the connection served last. One that
 // cannot start a run is out until the next look, so a round without a start is
-// the last one.
+// the last one. Without a free worker nobody is asked and the rounds end: a
+// worker that gets free a moment later must not go to a connection further on,
+// the next look begins with the one whose turn it is.
 func (w *QueueWorker) drain(ctx context.Context) {
 	connections, err := w.queue.Connections(ctx)
 	if err != nil {
@@ -175,24 +177,28 @@ func (w *QueueWorker) drain(ctx context.Context) {
 		connections = slices.Concat(connections[i:], connections[:i])
 	}
 	for len(connections) > 0 {
-		connections = slices.DeleteFunc(connections, func(c aitriagedom.QueuedConnection) bool {
-			if ctx.Err() != nil || !w.startOne(ctx, c) {
-				return true
+		again := connections[:0]
+		for _, c := range connections {
+			if ctx.Err() != nil {
+				return
 			}
-			w.last = c.Connection
-			return false
-		})
+			select {
+			case w.slots <- struct{}{}:
+			default:
+				return
+			}
+			if w.startOne(ctx, c) {
+				w.last = c.Connection
+				again = append(again, c)
+			}
+		}
+		connections = again
 	}
 }
 
-// startOne starts the next run of a connection; false when there is no place,
-// no worker or no work.
+// startOne starts the next run of a connection on the worker taken for it;
+// false, with the worker free again, when there is no place or no work.
 func (w *QueueWorker) startOne(ctx context.Context, c aitriagedom.QueuedConnection) bool {
-	select {
-	case w.slots <- struct{}{}:
-	default:
-		return false
-	}
 	release := func() { <-w.slots }
 	placed, leave := ctx, func() {}
 	if tenant, ok := w.onConnection(ctx, c); ok {

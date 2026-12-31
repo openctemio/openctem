@@ -101,8 +101,9 @@ func (w *world) LogEvent(_ context.Context, c auditapp.AuditContext, e auditapp.
 func (w *world) service() *Service {
 	return NewService(Deps{Store: w, Usage: w, Sessions: w, Sockets: w, Owners: w, PlatformLog: w, OrganizationLog: w,
 		SocialSignIns: func() (google, microsoft, github bool) { return true, false, true },
-		StopRequiring: func(context.Context, shared.ID, auditapp.AuditContext) error {
+		StopRequiring: func(_ context.Context, _ shared.ID, c auditapp.AuditContext) error {
 			w.step("stop requiring")
+			w.organizationContext = append(w.organizationContext, c)
 			return w.stopErr
 		},
 	}, logger.NewNop())
@@ -125,11 +126,36 @@ func operator(t *testing.T) *admin.AdminUser {
 	return a
 }
 
+// named is what a request of the console carries about the administrator.
+func named(org shared.ID) auditapp.AuditContext {
+	return auditapp.AuditContext{TenantID: org.String(), ActorEmail: "platform-admin:ops@example.com", ActorIP: "198.51.100.7", UserAgent: "browser"}
+}
+
+// wantUnnamed checks that the organization's log was given nothing about the
+// administrator, and that the platform's own log was.
+func (w *world) wantUnnamed(t *testing.T, org shared.ID, entries int) {
+	t.Helper()
+	want := auditapp.AuditContext{TenantID: org.String(), ActorEmail: auditapp.PlatformActor}
+	if len(w.organizationContext) != entries {
+		t.Errorf("%d entries, want %d", len(w.organizationContext), entries)
+	}
+	for _, c := range w.organizationContext {
+		if c != want {
+			t.Errorf("the organization's log was given %+v, want %+v", c, want)
+		}
+	}
+	for _, l := range w.platform {
+		if l.AdminEmail != "ops@example.com" || l.IPAddress != "198.51.100.7" || l.UserAgent != "browser" {
+			t.Errorf("the platform's log has %q %q %q", l.AdminEmail, l.IPAddress, l.UserAgent)
+		}
+	}
+}
+
 func TestTurnOff_CutsAccessFirstThenTells(t *testing.T) {
 	person := shared.NewID()
 	w := &world{sessions: []ssolock.Session{{ID: "a", UserID: person.String()}, {ID: "b", UserID: person.String()}, {ID: "c", UserID: shared.NewID().String()}}}
 	in := request(func(r *Request) { r.StopRequiring = true })
-	actx := auditapp.AuditContext{TenantID: in.TenantID.String(), ActorEmail: "platform-admin:ops@example.com"}
+	actx := named(in.TenantID)
 	got, err := w.service().TurnOff(context.Background(), operator(t), in, actx)
 	if err != nil {
 		t.Fatal(err)
@@ -156,9 +182,10 @@ func TestTurnOff_CutsAccessFirstThenTells(t *testing.T) {
 		t.Errorf("platform log %+v", w.platform)
 	}
 	if len(w.organization) != 1 || w.organization[0].Action != auditdom.ActionSSOConnectionTurnedOff || w.organization[0].Severity != auditdom.SeverityCritical ||
-		w.organization[0].Metadata["reason"] != w.asked.Reason || w.organization[0].Metadata["changes_closed"] != 2 || w.organizationContext[0].ActorEmail != actx.ActorEmail {
-		t.Errorf("organization log %+v %+v", w.organization, w.organizationContext)
+		w.organization[0].Metadata["reason"] != w.asked.Reason || w.organization[0].Metadata["changes_closed"] != 2 {
+		t.Errorf("organization log %+v", w.organization)
 	}
+	w.wantUnnamed(t, in.TenantID, 2)
 }
 
 func TestTurnOff_NeedsAReasonAndAnAdministrator(t *testing.T) {
@@ -228,7 +255,7 @@ func TestTurnOff_PreviewFollowsTheChoice(t *testing.T) {
 func TestUnlock_ToldAndLoggedOnce(t *testing.T) {
 	w := &world{locked: true}
 	org, seen := shared.NewID(), time.Now()
-	if err := w.service().Unlock(context.Background(), operator(t), org, seen, " the directory is safe ", auditapp.AuditContext{TenantID: org.String()}); err != nil {
+	if err := w.service().Unlock(context.Background(), operator(t), org, seen, " the directory is safe ", named(org)); err != nil {
 		t.Fatal(err)
 	}
 	if !w.seen.Equal(seen) {
@@ -240,6 +267,7 @@ func TestUnlock_ToldAndLoggedOnce(t *testing.T) {
 	if len(w.platform) != 1 || w.platform[0].Action != ActionUnlocked || len(w.organization) != 1 || w.organization[0].Action != auditdom.ActionSSOUnlocked {
 		t.Errorf("logs %+v %+v", w.platform, w.organization)
 	}
+	w.wantUnnamed(t, org, 1)
 
 	w = &world{}
 	if err := w.service().Unlock(context.Background(), operator(t), org, seen, "again", auditapp.AuditContext{}); !errors.Is(err, ErrNotLocked) || len(w.told)+len(w.platform) != 0 {
@@ -256,7 +284,7 @@ func TestLockNow_CutsAccessThenTells(t *testing.T) {
 	person := shared.NewID().String()
 	w := &world{sessions: []ssolock.Session{{ID: "a", UserID: person}, {ID: "b", UserID: person}}}
 	org := shared.NewID()
-	people, err := w.service().LockNow(context.Background(), operator(t), org, " the directory was taken over ", auditapp.AuditContext{TenantID: org.String()})
+	people, err := w.service().LockNow(context.Background(), operator(t), org, " the directory was taken over ", named(org))
 	if err != nil || people != 1 {
 		t.Fatalf("%d people, %v; want 1", people, err)
 	}
@@ -273,6 +301,7 @@ func TestLockNow_CutsAccessThenTells(t *testing.T) {
 		len(w.organization) != 1 || w.organization[0].Action != auditdom.ActionSSOLocked || w.organization[0].Severity != auditdom.SeverityCritical {
 		t.Errorf("logs %+v %+v", w.platform, w.organization)
 	}
+	w.wantUnnamed(t, org, 1)
 }
 
 func TestLockNow_RefusedDoesNothing(t *testing.T) {

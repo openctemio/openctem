@@ -83,6 +83,21 @@ describe('a provider whose client secret cannot be read', () => {
   })
 })
 
+describe('removing a provider', () => {
+  it('says that open sessions continue and the settings are deleted', async () => {
+    state.providers = [
+      { id: 'p1', provider: 'okta', is_active: true, display_name: 'x', client_id: 'y' },
+    ]
+    render(<IdentityProvidersPanel tenantId="o1" organization="Example Corp" canManage />)
+    await userEvent.click(row(/^Okta/))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Open sessions continue; "Turn off now" ends them')
+    expect(dialog).toHaveTextContent('Its stored settings are deleted')
+    expect(dialog).toHaveTextContent('check they have another way first')
+  })
+})
+
 describe("a provider that waits for an owner's approval", () => {
   it('says so, never "Not set up"', () => {
     state.pending = [change({})]

@@ -63,7 +63,16 @@ export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
 }
 
 /** The skills of the package (its manifest.json). */
-export const SKILL_NAMES = ['openctem-check-cve', 'openctem-my-work-today'] as const
+export const SKILL_NAMES = [
+  'openctem-check-assets',
+  'openctem-check-cve',
+  'openctem-fix-findings',
+  'openctem-my-work-today',
+  'openctem-setup',
+  'openctem-verify-findings',
+  'openctem-weekly-report',
+  'openctem-write-findings',
+] as const
 
 export interface SetupCode {
   /** Adds the server and signs in. */
@@ -164,4 +173,45 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
     other: { skills: COPY_SKILLS },
     own: {},
   }
+}
+
+/** The public repository of the skills; it needs no account. */
+export const SKILLS_REPOSITORY = 'https://github.com/openctemio/skills'
+export const SKILLS_CLONE = `git clone ${SKILLS_REPOSITORY} openctem-skills`
+
+const copyCloned = (folder: string) =>
+  [`mkdir -p ${folder}`, `cp -R openctem-skills/skills/. ${folder}/`].join('\n')
+const cloned = (folder: string) => ({
+  add: `${SKILLS_CLONE}\n${copyCloned(folder)}`,
+  update: `git -C openctem-skills pull\n${copyCloned(folder)}`,
+})
+
+/**
+ * Adding the skills straight from that repository, as its README gives it for
+ * each application. Those without an entry add them from the downloaded file.
+ */
+export const BY_NAME: Partial<Record<ApplicationId, { add: string; update?: string }>> = {
+  'claude-code': {
+    add: 'claude plugin marketplace add openctemio/skills\nclaude plugin install openctem@openctem',
+    update: 'claude plugin marketplace update openctem\nclaude plugin update openctem@openctem',
+  },
+  codex: {
+    add: 'codex plugin marketplace add openctemio/skills\ncodex plugin add openctem@openctem',
+    update: 'codex plugin marketplace upgrade openctem\ncodex plugin add openctem@openctem',
+  },
+  'copilot-cli': {
+    add: 'copilot plugin marketplace add openctemio/skills\ncopilot plugin install openctem@openctem',
+    update: 'copilot plugin update openctem',
+  },
+  gemini: {
+    add: `gemini extensions install ${SKILLS_REPOSITORY}`,
+    update: 'gemini extensions update openctem',
+  },
+  // The address to enter for "Chat: Install Plugin from Source".
+  vscode: { add: SKILLS_REPOSITORY },
+  cursor: cloned('~/.agents/skills'),
+  opencode: cloned('~/.agents/skills'),
+  goose: cloned('~/.agents/skills'),
+  other: cloned('~/.agents/skills'),
+  kiro: cloned('~/.kiro/skills'),
 }

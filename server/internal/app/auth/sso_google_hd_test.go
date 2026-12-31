@@ -49,6 +49,8 @@ func (r tlsRedirectTransport) RoundTrip(req *http.Request) (*http.Response, erro
 type mockGoogleIdP struct {
 	srv   *httptest.Server
 	nonce string
+	// userInfoSub, when set, replaces the userinfo answer's sub ("" = none).
+	userInfoSub *string
 }
 
 // mockGoogle serves Google's token, userinfo and JWKS endpoints for one
@@ -96,7 +98,8 @@ func mockGoogle(t *testing.T, email, hd string) *mockGoogleIdP {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		body := map[string]any{"email": email, "email_verified": true, "name": "Google Person"}
+		body := map[string]any{"sub": "google-sub-" + email, "email": email, "email_verified": true, "name": "Google Person"}
+		setUserInfoSub(body, idp.userInfoSub)
 		if hd != "" {
 			body["hd"] = hd
 		}
@@ -114,11 +117,13 @@ type googleCase struct {
 	verified       map[string]bool
 	verifierErr    error
 	existing       *userdom.User // an existing member with this email
+	userInfoSub    *string
 }
 
 func runGoogleCallback(t *testing.T, c googleCase) (*SSOCallbackResult, *cbUserRepo, *cbMembers, error) {
 	t.Helper()
 	idp := mockGoogle(t, c.email, c.hd)
+	idp.userInfoSub = c.userInfoSub
 	target, _ := url.Parse(idp.srv.URL)
 	client := &http.Client{Transport: tlsRedirectTransport{target: target, base: idp.srv.Client().Transport}}
 
@@ -147,7 +152,7 @@ func runGoogleCallback(t *testing.T, c googleCase) (*SSOCallbackResult, *cbUserR
 	svc := NewSSOService(cbIPRepo{ip: ip}, cbTenantRepo{t: tn}, users, cbSessionRepo{}, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	svc.httpClient = client
 	svc.oidcVerifier = newOIDCVerifier(client, logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(newMemIdentities())
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: c.verified, err: c.verifierErr})
 

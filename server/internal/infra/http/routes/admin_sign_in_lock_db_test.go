@@ -157,6 +157,31 @@ func TestEmergencyOff_CountsAndDefaultsToLocked(t *testing.T) {
 			t.Errorf("%d entries, %v; want %d: %s", n, err, want, query)
 		}
 	}
+	signInLockEntriesAreUnnamed(h, org, root, reason["reason"].(string), 2)
+}
+
+// signInLockEntriesAreUnnamed checks the organization's entries about the sign-in
+// lock: they give the reason and say a platform administrator did it, never who, from
+// which address or with which browser. The platform's own log has all three.
+func signInLockEntriesAreUnnamed(h *chainHarness, org string, by *consoleAdmin, reason string, want int) {
+	h.t.Helper()
+	var entries, unnamed, explained, holding int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*), count(*) FILTER (WHERE actor_email = $2 AND actor_id IS NULL AND actor_ip IS NULL AND actor_agent IS NULL),
+			count(*) FILTER (WHERE metadata->>'reason' = $3),
+			count(*) FILTER (WHERE strpos(row_to_json(a)::text, $4) + strpos(row_to_json(a)::text, $5) + strpos(row_to_json(a)::text, '127.0.0.1') + strpos(row_to_json(a)::text, 'Go-http-client') > 0)
+		FROM audit_logs a WHERE tenant_id = $1 AND action IN ('sso.connection_turned_off', 'sso.locked', 'sso.unlocked')`,
+		org, auditapp.PlatformActor, reason, by.a.Email(), by.a.ID().String()).Scan(&entries, &unnamed, &explained, &holding); err != nil {
+		h.t.Fatal(err)
+	}
+	if entries != want || unnamed != want || explained == 0 || holding != 0 {
+		h.t.Errorf("%d entries in the organization's log, %d without the person, %d with the reason, %d that hold something about them; want %d, %d, some, 0",
+			entries, unnamed, explained, holding, want, want)
+	}
+	var full int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM admin_audit_logs WHERE resource_id = $1 AND admin_email = $2 AND ip_address = '127.0.0.1' AND user_agent LIKE 'Go-http-client%'
+		AND action IN ('organization.sso_connection_turned_off', 'organization.sso_locked', 'organization.sso_unlocked')`, org, by.a.Email()).Scan(&full); err != nil || full != want {
+		h.t.Errorf("%d entries with the person in the platform's log, %v; want %d", full, err, want)
+	}
 }
 
 // Locking by itself needs what turning off needs, and is refused while a connection
@@ -165,7 +190,7 @@ func TestLockSetup_RightsAndRefusals(t *testing.T) {
 	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
 		hs.AdminSignInLock = handler.NewAdminSignInLockHandler(signinlock.NewService(signinlock.Deps{
 			Store: postgres.NewSSOLockRepository(db), Usage: postgres.NewConnectionUsageRepository(db),
-			PlatformLog: postgres.NewAuditLogRepository(db),
+			PlatformLog: postgres.NewAuditLogRepository(db), OrganizationLog: auditapp.NewAuditService(postgres.NewAuditRepository(db), logger.NewNop()),
 		}, logger.NewNop()), postgres.NewAdminRepository(db), logger.NewNop())
 	})
 	org := h.organization(1)
@@ -202,6 +227,7 @@ func TestLockSetup_RightsAndRefusals(t *testing.T) {
 	if code, _ := root.do(http.MethodPost, path, reason, true); code != http.StatusConflict {
 		t.Errorf("locked twice: %d, want 409", code)
 	}
+	signInLockEntriesAreUnnamed(h, org, root, reason["reason"].(string), 1)
 }
 
 // The directory's provisioning token of a locked organization is told to try again

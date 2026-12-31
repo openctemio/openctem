@@ -169,7 +169,7 @@ function LockSetup({
             <p>
               {t(
                 'admin.ssoLock.lockSetupWhat',
-                'Nobody can add or turn on a connection until you unlock it. Open sessions of its single sign-on end now. Directory provisioning pauses while locked. Other sessions, API keys and AI connections keep working. Owners are told and see the reason.'
+                'Nobody can add or turn on a connection until you unlock it. Its open single sign-on sessions end now. Directory provisioning pauses while locked. Other sessions, API keys and AI connections keep working. Owners are told and see the reason.'
               )}
             </p>
           }

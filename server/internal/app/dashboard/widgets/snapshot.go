@@ -245,7 +245,7 @@ func (s *Service) RefreshOrg(ctx context.Context, c dashboardapp.Caller, id stri
 	if err != nil {
 		return nil, err
 	}
-	return s.forViewer(ctx, out, c, s.campaignViewer(ctx, c))
+	return s.orgForViewer(ctx, out, c)
 }
 
 // refreshNow recomputes d for scope under the dashboard's refresh lock and

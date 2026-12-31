@@ -187,6 +187,7 @@ func TestCompleteFederatedLogin_StampsIssuingTenant(t *testing.T) {
 	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), newSSOmockUserRepo(),
 		sessions, newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
 	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+	svc.SetTenantMemberRepo(newSSOmockTenantMemberCreator())
 	tn := createTestTenant("saml-org")
 
 	if _, err := svc.CompleteFederatedLogin(context.Background(), tn, "saml@example.com", "Saml", "member", true); err != nil {

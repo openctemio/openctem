@@ -47,6 +47,8 @@ type CommandCreator interface {
 // platform's poll/complete queue.)
 type JobDispatcher interface {
 	Dispatch(ctx context.Context, job ValidationJob) (shared.ID, error)
+	// Preflight asks the check Dispatch makes of a target; nothing is sent.
+	Preflight(ctx context.Context, tenantID shared.ID, t Target) error
 }
 
 // ValidateTargetPayload is the target section of a validate command payload.

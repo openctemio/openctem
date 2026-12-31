@@ -266,7 +266,9 @@ type QueuedConnection struct {
 const (
 	WaitProviderAway = "provider_away"
 	WaitBudget       = "budget_exhausted"
-	WaitPaused       = "paused"
+	// WaitOwnLimit: the organization's own monthly stop for its own key.
+	WaitOwnLimit = "own_limit_reached"
+	WaitPaused   = "paused"
 	// WaitNoAIAccess: nobody who waits for it can use AI.
 	WaitNoAIAccess = "no_ai_access"
 )

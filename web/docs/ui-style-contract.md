@@ -693,6 +693,9 @@ reference.
   a whole of one quiet part never reads as done) and one line of counts whose
   dots are coloured only above zero. A group header's mini bar is
   `ProgressCell`. Never a heavy solid bar.
+- A share is written by `formatPercent` (0 to 100) or `formatRate` (0 to 1) of
+  `lib/format-metric`, never rounded in place: a share next to an end reads
+  "<1%" or ">99%", so "100%" means all of them. A test finds others.
 - Every number on a dashboard opens the list it counts, with the same filter
   (not the unfiltered page).
 - A number that cannot be computed shows "Not enough data" and what is
@@ -1459,6 +1462,9 @@ Every settings page is built from the same parts (`@/features/shared`):
   never colour alone.
 - Every chart has a text alternative: its one-sentence summary as the figure's
   accessible name, and its table one menu item away.
+- **The card is the only frame.** Inside it there is no bordered or dashed box
+  around a group, a chip or a status; [visual style](ui/visual-style.md) says
+  what stays framed.
 - **A widget is as tall as its content.** The dashboard grid sets no row
   floor: a widget's stored height (`h`) only places it, spanning that many
   rows beside its neighbours. Widgets in one row share its height, and a
@@ -1468,7 +1474,7 @@ Every settings page is built from the same parts (`@/features/shared`):
   status chips one baseline.
 - **The editor (Customize) lays widgets out as the dashboard does.** Its grid
   has no row floor either, and a preview spans the rows it will span on the
-  dashboard (one row for the key figures strip and for a full-width widget
+  dashboard (one row for the key figures and for a full-width widget
   with no figure), so a preview is as tall as the widget will be. Its height
   control places a widget: "Span one more row" / "Span one row fewer"
   (Shift+Down / Shift+Up) set how many rows it spans beside its neighbours.

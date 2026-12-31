@@ -96,7 +96,7 @@ func TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission(t *testing.T) {
 					requireApproval(t, tn)
 				}
 				if s.full {
-					f.svc.SetTenantMemberRepo(fullMembers{f.members})
+					f.svc.SetTenantMemberRepo(stepMembers{fullMembers{f.members}, f.svc})
 				}
 				if u != nil {
 					f.users.byEmail[email] = u
@@ -114,12 +114,13 @@ func TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission(t *testing.T) {
 				// The fixture's own service has no session store: borrow one.
 				full := newEntraFixture(t, entraOrgDir, goodEntraToken(), verified).svc
 				f.svc.sso = full
-				full.refusalFloor, full.userRepo, full.tenantMemberRepo = 0, users, members
+				full.refusalFloor, full.userRepo = 0, users
+				full.SetTenantMemberRepo(stepMembers{members, full})
 				if s.hold {
 					requireApproval(t, f.tenant)
 				}
 				if s.full {
-					full.tenantMemberRepo = fullMembers{members}
+					full.SetTenantMemberRepo(stepMembers{fullMembers{members}, full})
 				}
 				if u != nil {
 					users.byEmail[email] = u

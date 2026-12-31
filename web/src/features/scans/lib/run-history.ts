@@ -74,7 +74,7 @@ export interface RunHistorySummary {
 export function successRate(ok: number, gaps: number, failed: number): number | null {
   const counted = ok + gaps + failed
   if (counted < MIN_RUNS_FOR_RATE) return null
-  return Math.round(((ok + gaps) / counted) * 100)
+  return ((ok + gaps) / counted) * 100
 }
 
 export function summarizeRuns(runs: { status: string }[]): RunHistorySummary {

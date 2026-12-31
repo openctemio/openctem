@@ -58,6 +58,7 @@ const (
 
 	samlMetadataNS  = "urn:oasis:names:tc:SAML:2.0:metadata"
 	schemeHTTPS     = "https"
+	schemeHTTP      = "http"
 	bindingRedirect = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
 	bindingPOST     = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
 )

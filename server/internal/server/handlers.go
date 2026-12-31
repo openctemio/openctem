@@ -101,8 +101,9 @@ import (
 // newCompensatingControlHandlerWithWiring constructs the handler and
 // attaches the B2 reclassify publisher when the services graph has
 // one wired. Kept as a helper so handlers.go stays declarative.
-func newCompensatingControlHandlerWithWiring(db *sql.DB, log *logger.Logger, svc *Services) *handler.CompensatingControlHandler {
+func newCompensatingControlHandlerWithWiring(db *sql.DB, log *logger.Logger, svc *Services, findings handler.FindingLookup) *handler.CompensatingControlHandler {
 	h := handler.NewCompensatingControlHandler(db, log)
+	h.SetFindings(findings)
 	if svc != nil {
 		h.WithDataScope(svc.DataScope)
 	}
@@ -762,7 +763,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
-			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Notifier: svc.Notification})
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
@@ -1139,7 +1140,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminDedup: handler.NewAdminDedupHandler(repos.AssetDedup, log).SetDataScope(svc.DataScope),
 
 		// CTEM RFC-005: Compensating Controls, Attacker Profiles, CTEM Cycles
-		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc),
+		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc, repos.RemediationTask),
 		AttackerProfile:       handler.NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(deps.DB), log),
 		CTEMCycle:             handler.NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(deps.DB), postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
 		VerificationChecklist: newVerificationChecklistHandler(deps.DB.DB, log, svc),

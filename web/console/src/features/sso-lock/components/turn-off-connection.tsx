@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { HintText } from '@/components/ui/hint-text'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslation } from '@/context/i18n-provider'
@@ -66,6 +67,10 @@ function TurnOffDialog({
   const { mutate: refreshLock } = useSignInLock(tenantId)
   const numbers = data?.numbers
   const names = { provider: label, name: organization }
+  const whenToLock = t(
+    'admin.ssoLock.whenToLockHint',
+    'Keep it locked if the directory or an owner may be taken over.'
+  )
 
   return (
     <AdminConfirmDialog
@@ -80,7 +85,7 @@ function TurnOffDialog({
         <p>
           {t(
             'admin.ssoLock.what',
-            'Sessions started with this connection end now, and so do sessions that do not record which connection started them. With the lock, sessions of connections that are off end too. Other sessions, API keys and AI connections keep working. Owners are told and see the reason.'
+            'Sessions started with this connection, or with none recorded, end now. With the lock, sessions of connections that are off end too. Other sessions, API keys and AI connections keep working. Owners are told and see the reason.'
           )}
         </p>
       }
@@ -174,9 +179,9 @@ function TurnOffDialog({
         </div>
       )}
       <div className="space-y-2">
-        <p id={`${id}-after`} className="text-sm font-medium">
-          {t('admin.ssoLock.afterwards', 'Afterwards')}
-        </p>
+        <HintText className="text-sm font-medium" hint={whenToLock} srHint={whenToLock}>
+          <span id={`${id}-after`}>{t('admin.ssoLock.afterwards', 'Afterwards')}</span>
+        </HintText>
         <RadioGroup
           aria-labelledby={`${id}-after`}
           value={locked ? 'locked' : 'open'}
@@ -188,7 +193,7 @@ function TurnOffDialog({
             label={t('admin.ssoLock.keepLocked', 'Keep it locked')}
             hint={t(
               'admin.ssoLock.keepLockedHint',
-              'Nobody can turn on or add a connection until you unlock it. Directory provisioning pauses while locked. Choose this when the directory or an owner may be taken over.'
+              'Until you unlock it, nobody can turn on a connection and directory provisioning is paused.'
             )}
           />
           <Choice
@@ -197,7 +202,7 @@ function TurnOffDialog({
             label={t('admin.ssoLock.ownerMay', 'Do not lock')}
             hint={t(
               'admin.ssoLock.ownerMayHint',
-              'For a fault or a short stop. It stays off until it is proposed again and an owner approves.'
+              'For a fault: it stays off until it is proposed again and an owner approves.'
             )}
           />
         </RadioGroup>

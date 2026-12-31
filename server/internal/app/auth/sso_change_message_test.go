@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,17 +31,20 @@ func TestSSOChangeNotice_MessageCode(t *testing.T) {
 	raw, _ := json.Marshal(DomainJITPayload{Domain: "example.com", JITEnabled: true, JITRole: "member"})
 	exp := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
 	svc.notifyOwners(context.Background(), &ssochange.Change{
-		ID: shared.NewID(), TenantID: shared.NewID(), Kind: ssochange.KindDomainJIT, Payload: raw, ExpiresAt: exp,
+		ID: shared.NewID(), TenantID: shared.NewID(), Kind: ssochange.KindDomainJIT, Payload: raw, ExpiresAt: exp, RequestedByEmail: "ann@example.com",
 	})
 	if len(inApp.got) != 1 || inApp.got[0].Message == nil {
 		t.Fatalf("notices = %+v", inApp.got)
+	}
+	if b := inApp.got[0].Body; strings.Contains(b, "ann@example.com") {
+		t.Errorf("the owners are told who: %s", b)
 	}
 	m := inApp.got[0].Message
 	if m.Code != "sso.change_pending" || m.Params["expires_at"] != "2026-12-01T09:30:00Z" {
 		t.Fatalf("message = %+v", m)
 	}
-	if r, ok := m.Params["requester"].(*notificationdom.Message); !ok || r.Code != "sso.platform_admin" {
-		t.Errorf("requester = %v", m.Params["requester"])
+	if r, ok := m.Params["requester"]; ok {
+		t.Errorf("requester = %v", r)
 	}
 	sum, ok := m.Params["summary"].(*notificationdom.Message)
 	if !ok || sum.Code != "sso.change.domain_jit_on" || sum.Params["domain"] != "example.com" || sum.Params["role"] != "member" {

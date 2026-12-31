@@ -121,12 +121,16 @@ function ResultBadge({ result }: { result: AuditResult }) {
   return <Badge variant={result === 'success' ? 'secondary' : 'destructive'}>{label}</Badge>
 }
 
-/** The actor the API gives for a platform administrator, who is not named. */
+/** The actor the API gives for a platform administrator, named only in a support session. */
 const PLATFORM_ACTOR = 'platform-admin'
 
 const actorText = (log: AuditLog, t: TFn) => {
   if (log.actor_email === PLATFORM_ACTOR)
-    return t('auditLog.platformAdministrator', 'Platform administrator')
+    return log.actor_name
+      ? t('auditLog.supportAdministrator', '{name} (platform administrator)', {
+          name: toDisplayText(log.actor_name, 200),
+        })
+      : t('auditLog.platformAdministrator', 'Platform administrator')
   return log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
 }
 // An event without a resource name shows the kind of resource, never its id.

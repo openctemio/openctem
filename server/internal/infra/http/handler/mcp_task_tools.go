@@ -210,10 +210,22 @@ func (h *MCPHandler) toolGetTask(ctx context.Context, tenantID string, raw json.
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]shared.ID, 0, len(res.Data))
+	for _, m := range res.Data {
+		ids = append(ids, m.FindingID)
+	}
+	known, err := h.findings.GetFindingsWithScope(ctx, tenantID, ids, actingUser(ctx), callerIsAdmin(ctx))
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]mcpTaskFindingDTO, 0, len(res.Data))
 	for _, m := range res.Data {
 		fid := m.FindingID.String()
-		rows = append(rows, mcpTaskFindingDTO{ID: fid, Title: findingdetails.InText(m.Title, false), Severity: m.Severity, Status: m.Status, PriorityClass: m.PriorityClass,
+		title := findingdetails.SecretTitle(m.Title) // its kind is not known
+		if f := known[m.FindingID]; f != nil {
+			title = findingdetails.Title(f, m.Title, false)
+		}
+		rows = append(rows, mcpTaskFindingDTO{ID: fid, Title: title, Severity: m.Severity, Status: m.Status, PriorityClass: m.PriorityClass,
 			Asset: m.AssetName, SLADeadline: m.SLADeadline, Verified: m.Verified, ConsoleURL: h.findingURL(ctx, tenantID, fid)})
 	}
 	data["findings"] = rows
@@ -298,18 +310,11 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	if err != nil {
 		return nil, err
 	}
-	status := string(c.Status)
-	if c.Expired && c.Status != mcpoauth.ConfirmationUsed && c.Status != mcpoauth.ConfirmationDenied {
-		status = "expired"
-	}
-	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
-	switch status {
-	case string(mcpoauth.ConfirmationPending):
+	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: reportedStatus(c), fieldExpiresAt: c.ExpiresAt}
+	if out[argStatus] == string(mcpoauth.ConfirmationPending) {
 		out["poll_after_seconds"] = pollConfirmationSeconds
-		out[answerNext] = "The user has not decided yet. Nothing has changed."
-	case string(mcpoauth.ConfirmationApproved):
-		out[answerNext] = "Call " + c.Tool + " again with the same arguments and confirmation_id. Nothing has changed yet."
 	}
+	confirmationStatusHead(out, c)
 	return out, nil
 }
 
