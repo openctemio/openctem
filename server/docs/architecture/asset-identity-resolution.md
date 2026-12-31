@@ -193,7 +193,9 @@ When neither an identifier nor the name matches, the correlator checks:
 - **DoS protection**: Skip correlation if asset has > N IPs (configurable, default 20)
 - **Type guard**: Only correlate same asset type (host ↔ host, address ↔ address, never host ↔ domain). A named host is never matched by IP to the `ip_address` asset of its address: the two are separate assets (the host contains the address, from a CTIS `has_address` relationship), and folding the host into the address asset dropped the host's name. An address asset and a host that share a name (a host named by its address) still meet in the exact-name step.
 
-**Key files**: `internal/app/ingest/correlator.go`, `correlator_test.go`
+- **Generic names**: a host that reports the name of an image or installer (`localhost`, `ubuntu`, `raspberrypi`; the list is `asset.IsGenericHostName`) lands on the asset of that name only with an address in common and no identifier that differs. Otherwise it is matched by address, or stored as `ubuntu#10.0.0.6` (`asset.HostOf` and the scope SQL read that as the host `ubuntu`). A generic name is no identifier and never replaces another name; see the [spec](../specs/generic-host-names.md).
+
+**Key files**: `internal/app/ingest/correlator.go`, `generic_name.go`, `correlator_test.go`
 
 ## Renames
 
@@ -203,7 +205,7 @@ A host matched by an identifier, a hostname or an IP takes the name the scanner 
 |---|---|
 | Better (IP → hostname → FQDN) | Yes |
 | Different, same quality (`x` → `y`, `x.corp` → `y.corp`) | Yes, if the IP matched exactly one asset and the name is not already one of its aliases |
-| Worse (FQDN → short name, hostname → IP) | No |
+| Worse (FQDN → short name, hostname → IP, anything → a generic name) | No |
 
 The alias rule keeps two sources that name one IP differently from renaming
 the asset back and forth on every scan. The cost: renaming a host back to a

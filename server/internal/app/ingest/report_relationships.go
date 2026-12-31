@@ -102,15 +102,18 @@ func storedReportAssets(tenantID shared.ID, report *ctis.Report, existingMap map
 	assetMap map[string]shared.ID,
 ) map[string]*asset.Asset {
 	out := make(map[string]*asset.Asset, len(assetMap))
+	// By id: an asset is not always cached under the name the report gives it.
+	byID := make(map[shared.ID]*asset.Asset, len(existingMap))
+	for _, a := range existingMap {
+		byID[a.ID()] = a
+	}
 	for i := range report.Assets {
 		ca := &report.Assets[i]
 		id, ok := assetMap[ca.ID]
 		if !ok || ca.ID == "" {
 			continue
 		}
-		rt := resolveCTISAssetType(ca)
-		name := asset.NormalizeName(getAssetName(ca), rt.normType, rt.normSubType)
-		if a, ok := existingMap[name]; ok && a.ID() == id && a.TenantID() == tenantID {
+		if a, ok := byID[id]; ok && a.TenantID() == tenantID {
 			out[ca.ID] = a
 		}
 	}

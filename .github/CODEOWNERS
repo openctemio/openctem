@@ -72,6 +72,8 @@
 /server/internal/infra/controller/sso_*.go @0xmanhnv
 /server/internal/infra/http/handler/sso_*.go @0xmanhnv
 /server/internal/infra/http/handler/org_sso_*.go @0xmanhnv
+/server/internal/infra/http/handler/organization_sso_*.go @0xmanhnv
+/server/internal/infra/http/routes/organization_sso.go @0xmanhnv
 /server/internal/infra/http/handler/saml_*.go @0xmanhnv
 /server/internal/infra/http/handler/scim_*.go @0xmanhnv
 /server/internal/infra/http/handler/identity_link_*.go @0xmanhnv
@@ -95,6 +97,7 @@
 /server/internal/server/admin_breakglass_*.go @0xmanhnv
 /server/internal/server/login_failures.go @0xmanhnv
 /server/internal/server/saml_*.go @0xmanhnv
+/server/internal/server/organization_sso.go @0xmanhnv
 /server/pkg/domain/admin/platform_idp.go @0xmanhnv
 /server/pkg/domain/identityprovider/** @0xmanhnv
 /server/pkg/domain/mfa/** @0xmanhnv

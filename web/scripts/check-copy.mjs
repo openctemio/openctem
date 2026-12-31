@@ -74,7 +74,7 @@ const NOT_JUST = /\bnot just\b|\bisn't just\b|\bnot only\b/i
 // Words that are capitalised by nature: products we integrate, standards,
 // acronyms are caught by the all-caps test below.
 const PROPER = new Set(
-  `CISA Tenable SC Qualys Defender Microsoft Entra Azure Google GitHub GitLab Bitbucket Jira Slack Teams
+  `CISA Claude Tenable SC Qualys Defender Microsoft Entra Azure Google GitHub GitLab Bitbucket Jira Slack Teams
   Telegram Discord PagerDuty Opsgenie Splunk Elastic Sentinel Okta Burp OpenVAS Nmap Nuclei Trivy Semgrep
   Opengrep Kubernetes Docker Linux Windows AWS GCP OpenCTEM CTEM KEV EPSS CVSS CVE CWE OWASP NIST ISO SOC MITRE
   ATT&CK SARIF CTIS SCIM SAML OIDC OAuth TOTP WebAuthn Vietnamese English Monday Tuesday Wednesday Thursday

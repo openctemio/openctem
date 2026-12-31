@@ -6,7 +6,7 @@
   "console/src/app/(console)/system/content-packs/page.tsx": 2,
   "console/src/app/(console)/users/[userId]/page.tsx": 1,
   "console/src/features/admin-console/components/scope-blocked-names-panel.tsx": 1,
-  "console/src/features/admin-console/components/shared-fleet-panels.tsx": 3,
+  "console/src/features/admin-console/components/shared-fleet-panels.tsx": 2,
   "src/app/(dashboard)/(discovery)/assets/changes/page.tsx": 1,
   "src/app/(dashboard)/(discovery)/credentials/page.tsx": 2,
   "src/app/(dashboard)/(discovery)/scans/workflows/page.tsx": 1,

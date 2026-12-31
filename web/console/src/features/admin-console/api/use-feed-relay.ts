@@ -96,10 +96,10 @@ export interface FeedRelayStatus {
 /**
  * How the platform receives its feeds, with the relay's status (any admin).
  * No polling: the status changes over minutes and SWR refreshes it when the
- * page regains focus.
+ * page regains focus. `enabled` false asks for nothing (no right to read it).
  */
-export function useFeedRelay() {
-  return useSWR<FeedRelayStatus>(FEED_RELAY, adminFetcher)
+export function useFeedRelay(enabled = true) {
+  return useSWR<FeedRelayStatus>(enabled ? FEED_RELAY : null, adminFetcher)
 }
 
 /**

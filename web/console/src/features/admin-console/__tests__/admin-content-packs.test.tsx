@@ -66,7 +66,9 @@ describe('stepUpErrorMessage', () => {
     expect(stepUpErrorMessage(new AdminApiError('Invalid or already used code', 401), t)).toBe(
       'Invalid or already used code'
     )
-    expect(stepUpErrorMessage(new AdminApiError('x', 403, 'FORBIDDEN'), t)).toMatch(/super admin/)
+    expect(stepUpErrorMessage(new AdminApiError('x', 403, 'FORBIDDEN'), t)).toMatch(
+      /platform owner/
+    )
     expect(stepUpErrorMessage(new AdminApiError('reason is required', 400), t)).toBe(
       'reason is required'
     )

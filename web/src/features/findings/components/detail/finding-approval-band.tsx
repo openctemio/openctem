@@ -38,6 +38,7 @@ import {
   useFindingApprovalPolicy,
   useFindingApprovals,
 } from '../../api/use-findings-api'
+import { actorDisplayName } from '@/features/shared/components/actor-name'
 import { ViaLine } from '@/features/shared/components/via-line'
 import { AIProposalBadge } from '../ai-proposal-badge'
 import { closureReasonLabel } from '../../lib/closure'
@@ -91,9 +92,7 @@ function RequestedBy({
   })
   if (!via) return line
   const [before, after] = line.split(WHO)
-  const person =
-    via.person?.name ||
-    (via.former_member ? t('findings.approvals.requesterFormer', 'Former member') : undefined)
+  const person = actorDisplayName(t, via.person?.name, via.former_member) || undefined
   return (
     <>
       {before}

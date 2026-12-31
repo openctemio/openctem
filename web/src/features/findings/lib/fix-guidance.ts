@@ -129,7 +129,10 @@ export function upgradeCommands(
     case 'packagist':
       return [{ label: 'composer', code: `composer require ${name}:^${version}` }]
     case 'maven': {
-      const [group, artifact] = name.includes(':') ? name.split(':') : ['', name]
+      // The name arrives as group:artifact or group/artifact. Without a group
+      // there is no dependency to paste, so none is offered.
+      const [group, artifact, ...rest] = name.split(/[:/]/)
+      if (!group || !artifact || rest.length) return []
       return [
         {
           label: 'pom.xml',

@@ -19,6 +19,9 @@ var (
 	ErrTokenFamilyMismatch  = errors.New("refresh token family mismatch (possible replay attack)")
 	ErrMaxSessionsReached   = errors.New("maximum number of active sessions reached")
 	ErrInvalidToken         = errors.New("invalid token")
+	// ErrConnectionOff refuses a session whose sign-in connection was turned
+	// off or removed before the session was written.
+	ErrConnectionOff = errors.New("the sign-in connection is turned off")
 )
 
 // SessionNotFoundError returns a session not found error with ID.

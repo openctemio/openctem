@@ -58,6 +58,23 @@ func TestDescribeSSOChange_NamesProviders(t *testing.T) {
 			want:   "change an identity provider (client secret)",
 			absent: []string{rowID},
 		},
+		{
+			name:   "SAML turned on",
+			change: change(ssochange.KindSAMLConfig, "", SAMLChangePayload{IDPEntityID: "e", IDPSSOURL: "https://idp.example.com/sso", Enabled: true}),
+			want:   `set the SAML configuration (IdP entity "e", sign-in URL "https://idp.example.com/sso", signing certificate SHA-256 (none), auto-provision off, enabled on)`,
+		},
+		{
+			name:   "SAML, on as before",
+			change: change(ssochange.KindSAMLConfig, "", SAMLChangePayload{IDPEntityID: "e", IDPSSOURL: "https://idp.example.com/sso", Enabled: true, EnabledUnchanged: true}),
+			want:   `set the SAML configuration (IdP entity "e", sign-in URL "https://idp.example.com/sso", signing certificate SHA-256 (none), auto-provision off; the connection is not turned on or off)`,
+			absent: []string{"enabled on"},
+		},
+		{
+			name:   "SAML, off as before",
+			change: change(ssochange.KindSAMLConfig, "", SAMLChangePayload{IDPEntityID: "e", IDPSSOURL: "https://idp.example.com/sso", EnabledUnchanged: true}),
+			want:   `set the SAML configuration (IdP entity "e", sign-in URL "https://idp.example.com/sso", signing certificate SHA-256 (none), auto-provision off; the connection is off and stays off)`,
+			absent: []string{"enabled"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

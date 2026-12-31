@@ -12,7 +12,7 @@ import type { Installation } from '../lib/installation'
 export interface ListedApplication<Id extends string> {
   id: Id
   name: string
-  /** It calls this installation from the internet, not from the person's computer. */
+  /** It calls this installation from the internet, not from a computer. */
   fromInternet: boolean
 }
 
@@ -78,7 +78,7 @@ export function ApplicationList<Id extends string>({
     >
       <div className="space-y-1">
         <h3 className="px-2 text-sm font-semibold">
-          {t('mcp.setup.onComputer', 'Runs on your computer')}
+          {t('mcp.setup.onComputer', 'Installed on a computer')}
         </h3>
         {applications.filter((a) => !a.fromInternet).map(option)}
         {!all && (
