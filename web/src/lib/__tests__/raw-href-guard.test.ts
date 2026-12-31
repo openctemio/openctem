@@ -137,7 +137,6 @@ const REVIEWED = new Set([
   // Account area navigation: ACCOUNT_NAV (config/account-nav.ts) holds literal same-origin paths;
   // the brand link picks between ACCOUNT_HOME_PATH (a literal in lib/middleware/config.ts) and a literal.
   'features/account/components/account-rail.tsx|Link|href={item.url}',
-  'features/account/components/account-shell.tsx|Link|href={item.url}',
   "features/account/components/account-shell.tsx|Link|href={organizationName === undefined ? ACCOUNT_HOME_PATH : '/account'}",
   // Exception batch source link: batchSourceHref() is a fixed same-origin path (/vulnerabilities or
   // /remediation/tasks) with the id or CVE ids passed through encodeURIComponent; href and sourceHref hold its result.
