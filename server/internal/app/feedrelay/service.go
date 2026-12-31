@@ -58,7 +58,7 @@ import (
 )
 
 // Capability is what a relay sensor reports.
-const Capability = "feed.relay@1"
+const Capability = sensor.CapabilityFeedRelay
 
 // ModeKey is the setting: the feed category of the outbound connections
 // registry (research/381), holding the mode (direct, the default, or relay)
