@@ -535,6 +535,14 @@ A tag is governing when an enabled team access rule (tag match), scan approval r
 - The set is cached for 15 seconds per organization, so a rule change applies within that time.
 - Jira routing rules read the finding's tags, not the asset's, and are not part of this set.
 
+## CSV import
+
+`POST /api/v1/assets/import/csv` (`assets:write` and `assets:import`, body at most 50 MB) adds the rows whose name the organization does not have yet; a row whose asset exists is counted as skipped and changes nothing.
+
+- The body is read completely before the first write. An upload that breaks off imports nothing.
+- Rows are written in batches of 500, one transaction each, with the organization's asset limit applied per batch. A batch the database refuses is written row by row, so the error names the row.
+- With less than 3 seconds of request time left the import stops and answers 503 `IMPORT_UNFINISHED`; `details` has `rows_read`, `assets_created`, `assets_skipped` and `errors`. Sending the same file again continues where it stopped. The audit entry is recorded as failed, with the counts.
+
 ## Related Documentation
 
 - [Data Sources Architecture](./data-sources.md)
