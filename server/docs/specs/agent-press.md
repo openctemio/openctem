@@ -5,7 +5,8 @@
 
 ## Why
 
-An application that asks for a change gets a link. The person opens it, presses Confirm, goes back, tells the application, and the
+A change runs at once unless the organization or the person wants to be asked, or it always asks ([ai-acts](ai-acts.md)). An
+application whose change has to be confirmed gets a link. The person opens it, presses Confirm, goes back, tells the application, and the
 application calls the same tool again. When it forgets, or the five minutes are over, nothing happens and the person believes it did.
 The page also says that a change is no longer as shown, but cannot show how it is now.
 
@@ -34,9 +35,10 @@ The page also says that a change is no longer as shown, but cannot show how it i
   critical acts: a second press within that time does not ask again. Where the rule is off, none is asked. The card says beforehand that
   a sign-in may be needed. Such a tool never runs at once: it always waits for the person. A press that finds the change different does
   not use up the sign-in.
-- **R9.** The application reads the outcome with `get_status`, or by calling the tool again with `confirmation_id`: `confirmation_pending`
-  with the seconds to wait, the stored result, or `not_confirmed` with the reason: `refused`, `expired` or `other_arguments`. Only the
-  connection that asked gets one of these. For any other, and for an unknown id, the answer is `not_confirmed` without a reason.
+- **R9.** The application reads the outcome with `get_status`, or by calling the tool again with `confirmation_id`: `waiting`
+  with the seconds to wait, the stored result, `refused`, `expired` or `different_arguments`. Only the connection that asked gets one of
+  these. For any other, and for an unknown id, the answer is `not_confirmed`. Every answer starts with `state` and `say`: a change made only in
+  part is `partly_done`, never `done`, and a change that was cut off is `unknown`, for the person too.
 - **R10.** "See all" shows every record of a waiting change with its own values, for every kind of record.
 - **R11.** A change that runs at once with a list of records is stored in the same way.
 - **R12.** A proposal belongs to one connection.

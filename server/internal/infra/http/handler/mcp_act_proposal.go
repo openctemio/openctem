@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -39,6 +40,8 @@ type actProposal struct {
 	Left []ChangeResult
 	// SignIn is the sign-in rule that the press must pass.
 	SignIn stepup.Tier
+	// View is the card of a tool with a plan.
+	View *ChangeView
 }
 
 // prepareAct is step 1: args and canonical come from strictArgs.
@@ -73,7 +76,7 @@ func (h *MCPHandler) plan(ctx context.Context, tenantID string, a *actProposal, 
 		}
 	}
 	c.View.LeftOut = addCounts(left, c.View.LeftOut)
-	a.Items, a.Left = c.Items, c.Left
+	a.Items, a.Left, a.View = c.Items, c.Left, &c.View
 	a.Summary, a.Message, err = c.View.message()
 	return err
 }
@@ -110,9 +113,15 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 	}
 	if err != nil {
 		h.logger.Warn("mcp confirmation request failed", "error", logger.SanitizeError(err))
+		if errors.Is(err, mcpoauthapp.ErrSummaryTooLong) {
+			return tooLongToShow(classifyMCPError(err))
+		}
 		return toolErrorResult(classifyMCPError(err))
 	}
+	asks, words := waitingAsks(a)
 	answer := map[string]any{
+		"asks":               asks,
+		fieldLink:            pending.URL,
 		argStatus:            statusConfirmationRequired,
 		"confirmation_url":   pending.URL,
 		"confirmation_id":    pending.ID,
@@ -124,75 +133,40 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 	if len(a.Left) > 0 {
 		answer["left_out"] = a.Left
 	}
-	text, _ := json.Marshal(answer)
-	return toolResult(string(text), false)
+	text, _ := json.Marshal(answered(answer, answerWaiting, sayNotDoneYet+"The user must confirm on the page in link."+words))
+	return toolResult(string(headFirst(text)), false)
 }
-
-// Why a confirmation does not stand for a change, told only to the
-// connection that asked for it.
-const (
-	reasonRefused        = "refused"
-	reasonExpired        = "expired"
-	reasonOtherArguments = "other_arguments"
-)
-
-const (
-	mcpErrNotConfirmed        = "not_confirmed"
-	mcpErrConfirmationPending = "confirmation_pending"
-)
 
 // answerAgain is the answer to a call that names a confirmation: what became
 // of that change. It never runs anything.
 func (h *MCPHandler) answerAgain(ctx context.Context, p *mcpoauthapp.Principal, tool *mcpTool, digest, id string) map[string]any {
-	refuse := func(e map[string]any) map[string]any {
-		b, _ := json.Marshal(map[string]any{fieldError: e})
-		return toolResult(string(b), true)
-	}
-	none := func(reason string) map[string]any {
-		e := map[string]any{fieldCode: mcpErrNotConfirmed, fieldMessage: "nothing was done with this confirmation_id. " +
-			"Call again without it when the user still wants the change.", fieldRetryable: false}
-		if reason != "" {
-			e["reason"] = reason
-		}
-		return refuse(e)
-	}
 	v, err := h.confirmer.ConfirmationStatus(ctx, p, id)
 	if err != nil {
 		e := classifyMCPError(err)
 		if e.Code == mcpErrNotFound {
-			return none("") // unknown, or of another connection
+			return unknownConfirmation.result("") // unknown, or of another connection
 		}
 		h.logger.Warn("mcp confirmation status failed", "error", logger.SanitizeError(err))
 		return toolErrorResult(e)
 	}
+	page := h.confirmer.ConfirmationPage(v.ID.String())
 	if v.Tool != tool.Name || v.ArgsDigest != digest {
-		return none(reasonOtherArguments)
+		return otherArguments.result(page)
 	}
-	switch confirmationState(v) {
-	case string(mcpoauth.ConfirmationDenied):
-		return none(reasonRefused)
-	case statusExpired:
-		return none(reasonExpired)
-	case string(mcpoauth.ConfirmationUsed):
-		res, err := answerOf(v.Result, id)
-		if err != nil {
-			return toolErrorResult(mcpError{Code: mcpErrInternal, Message: mcpInternalText})
-		}
-		// The database keeps the answer with spaces.
-		var answer bytes.Buffer
-		if err := json.Compact(&answer, res.Answer); err != nil {
-			return toolErrorResult(mcpError{Code: mcpErrInternal, Message: mcpInternalText})
-		}
-		return toolResult(answer.String(), res.Outcome == outcomeFailed)
-	case statusUnknown:
-		return toolErrorResult(mcpError{Code: mcpErrInternal, Message: unknownOutcomeText})
+	status := confirmationState(v)
+	if status != string(mcpoauth.ConfirmationUsed) {
+		return confirmationAnswers[status].result(page)
 	}
-	e := map[string]any{fieldCode: mcpErrConfirmationPending, fieldMessage: "the user has not confirmed yet; nothing has changed. Ask them to open confirmation_url.",
-		fieldRetryable: true, fieldPollAfter: pollConfirmationSeconds, "confirmation_url": h.confirmer.ConfirmationPage(v.ID.String())}
-	if v.Status == mcpoauth.ConfirmationUsed {
-		e[fieldMessage] = "the user confirmed; the change is being made."
+	res, err := storedAnswer(v.Result, id)
+	if err != nil {
+		return toolErrorResult(mcpError{Code: mcpErrInternal, Message: mcpInternalText})
 	}
-	return refuse(e)
+	// The database keeps neither the order of the fields nor their spacing.
+	var answer bytes.Buffer
+	if err := json.Compact(&answer, res.Answer); err != nil {
+		return toolErrorResult(mcpError{Code: mcpErrInternal, Message: mcpInternalText})
+	}
+	return toolResult(string(headFirst(answer.Bytes())), res.Outcome == outcomeFailed || res.Outcome == outcomeUnknown)
 }
 
 // States of a confirmation besides the stored ones.
@@ -202,8 +176,6 @@ const (
 	// statusUnknown: the server stopped while the change ran.
 	statusUnknown = "unknown"
 )
-
-const unknownOutcomeText = "the server stopped while the change was being made. Read the records again to see what was done; do not repeat it blindly."
 
 // confirmationState is the state of v now. A change has pressTimeout from the
 // press, and a minute to store its result.

@@ -71,6 +71,7 @@
   "findingApprovals.group.cancelTitle": "Cancel this group exception?",
   "findingApprovals.group.canceled": "Group exception canceled",
   "findingApprovals.group.canceledDesc": "{count} left out because they changed meanwhile.",
+  "findingApprovals.group.checking": "Checking who decides…",
   "findingApprovals.group.col.actions": "Open",
   "findingApprovals.group.col.members": "Findings",
   "findingApprovals.group.col.source": "Request",

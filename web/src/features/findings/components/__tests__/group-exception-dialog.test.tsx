@@ -124,6 +124,19 @@ describe('GroupExceptionDialog', () => {
     expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/findings/f-1')
   })
 
+  it('says it is checking, and is not offered, while the preview loads', async () => {
+    let answer: (v: typeof preview) => void = () => {}
+    api.preview.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const user = userEvent.setup()
+    renderDialog()
+    await chooseReason(user, 'Risk accepted')
+    const checking = await screen.findByRole('button', { name: 'Checking who decides…' })
+    expect(checking).toBeDisabled()
+    await waitFor(() => expect(api.preview).toHaveBeenCalled())
+    answer(preview)
+    expect(await screen.findByRole('button', { name: 'Request exception' })).toBeEnabled()
+  })
+
   it("enforces the preview's minimum note length", async () => {
     const user = userEvent.setup()
     renderDialog()

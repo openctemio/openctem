@@ -1,6 +1,6 @@
 package mcpoauth_test
 
-// Whether an application asks before each comment is decided by the person
+// Whether an application asks before each change is decided by the person
 // who connected it (docs/specs/ai-acts.md, R11a and R11b).
 //
 // DB-gated: DATABASE_URL must point at a migrated *_test database.
@@ -44,35 +44,6 @@ func TestAskFirstIsForThePersonOfTheConnection(t *testing.T) {
 		return p.RunsAtOnce
 	}
 
-	grant, token := connect()
-	// The connection of this test was allowed neither "Everyday work" nor "Work for you".
-	if atOnce(token) {
-		t.Fatal("a connection that was not allowed to work at once does")
-	}
-	if err := e.svc.SetAskFirst(ctx, tenant, grant, other, false, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
-		t.Errorf("another person: %v", err)
-	}
-	if err := e.svc.SetAskFirst(ctx, shared.MustIDFromString(e.other), grant, owner, false, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
-		t.Errorf("another organization: %v", err)
-	}
-	if atOnce(token) || e.audit.find(auditdom.ActionMCPAskFirstChanged) != nil {
-		t.Fatal("a refused change changed something")
-	}
-	if err := e.svc.SetAskFirst(ctx, tenant, grant, owner, false, mcpoauth.Actor{}); err != nil || !atOnce(token) {
-		t.Fatalf("switched off: %v", err)
-	}
-	if ev := e.audit.find(auditdom.ActionMCPAskFirstChanged); ev == nil || ev.Metadata["ask_first"] != false {
-		t.Errorf("audit: %+v", ev)
-	}
-
-	// Connected again: not asking is not kept, asking is.
-	again, token2 := connect()
-	if atOnce(token2) {
-		t.Error("the new connection kept the permission not to ask")
-	}
-	if err := e.svc.SetAskFirst(ctx, tenant, again, owner, true, mcpoauth.Actor{}); err != nil {
-		t.Fatal(err)
-	}
 	kept := func(grant shared.ID) bool {
 		t.Helper()
 		var on bool
@@ -81,24 +52,48 @@ func TestAskFirstIsForThePersonOfTheConnection(t *testing.T) {
 		}
 		return on
 	}
-	third, _ := connect()
-	if !kept(third) {
-		t.Error("the choice to be asked was lost")
-	}
-	// Any live connection that asks counts, not only the last one.
-	if err := e.svc.SetAskFirst(ctx, tenant, third, owner, false, mcpoauth.Actor{}); err != nil {
-		t.Fatal(err)
-	}
-	fourth, _ := connect()
-	if !kept(fourth) {
-		t.Error("a live connection asks, and the new one does not")
-	}
-	for _, g := range []shared.ID{again, fourth} {
-		if err := e.svc.SetAskFirst(ctx, tenant, g, owner, false, mcpoauth.Actor{}); err != nil {
+	set := func(grant shared.ID, ask bool) {
+		t.Helper()
+		if err := e.svc.SetAskFirst(ctx, tenant, grant, owner, ask, mcpoauth.Actor{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if fifth, _ := connect(); kept(fifth) {
+
+	grant, token := connect()
+	if !atOnce(token) {
+		t.Fatal("a connection nobody switched asking on for asks")
+	}
+	if err := e.svc.SetAskFirst(ctx, tenant, grant, other, true, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
+		t.Errorf("another person: %v", err)
+	}
+	if err := e.svc.SetAskFirst(ctx, shared.MustIDFromString(e.other), grant, owner, true, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
+		t.Errorf("another organization: %v", err)
+	}
+	if !atOnce(token) || e.audit.find(auditdom.ActionMCPAskFirstChanged) != nil {
+		t.Fatal("a refused change changed something")
+	}
+	set(grant, true)
+	if atOnce(token) {
+		t.Fatal("switched on, it does not ask")
+	}
+	if ev := e.audit.find(auditdom.ActionMCPAskFirstChanged); ev == nil || ev.Metadata["ask_first"] != true {
+		t.Errorf("audit: %+v", ev)
+	}
+
+	// Connected again: asking is kept.
+	again, token2 := connect()
+	if atOnce(token2) || !kept(again) {
+		t.Error("the choice to be asked was lost")
+	}
+	// Any live connection that asks counts, not only the last one.
+	set(again, false)
+	third, _ := connect()
+	if !kept(third) {
+		t.Error("a live connection asks, and the new one does not")
+	}
+	set(grant, false)
+	set(third, false)
+	if fourth, token4 := connect(); kept(fourth) || !atOnce(token4) {
 		t.Error("no connection asks, and the new one was set to")
 	}
 
@@ -108,5 +103,42 @@ func TestAskFirstIsForThePersonOfTheConnection(t *testing.T) {
 	}
 	if err := e.svc.SetAskFirst(ctx, tenant, third, owner, false, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
 		t.Errorf("an ended connection: %v", err)
+	}
+}
+
+// "Ask me before each change" on the consent page: the connection asks from
+// its first request, the page says so for the next one, and it is audited.
+func TestAskingChosenAtConsent(t *testing.T) {
+	e := newFullDataEnv(t)
+	owner := e.member(e.tenant, "owner")
+	asks := func(choice mcpoauth.Choice) bool {
+		t.Helper()
+		token, err := e.choose(owner, choice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := e.principal(token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return !p.RunsAtOnce
+	}
+	if asks(mcpoauth.Choice{}) {
+		t.Fatal("not ticked, and it asks")
+	}
+	if !asks(mcpoauth.Choice{AskBeforeChanges: true}) {
+		t.Fatal("ticked, and it does not ask")
+	}
+	var audited []any
+	for _, ev := range e.audit.events {
+		if ev.Action == auditdom.ActionMCPClientAuthorized {
+			audited = append(audited, ev.Metadata["ask_first"])
+		}
+	}
+	if len(audited) != 2 || audited[0] != false || audited[1] != true {
+		t.Fatalf("the consent audit says ask_first %v", audited)
+	}
+	if !asks(mcpoauth.Choice{}) {
+		t.Error("connected again without the tick, the choice to be asked was lost")
 	}
 }

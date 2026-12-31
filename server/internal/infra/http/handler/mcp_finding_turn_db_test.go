@@ -39,6 +39,13 @@ func TestMCPFindingTurn_DB(t *testing.T) {
 	if out := fx.tool("tester", "get_finding", `{"finding_id":"`+fix+`"}`); !strings.Contains(out, `\"turn\":\"fix\"`) {
 		t.Errorf("get_finding does not say the turn: %s", out)
 	}
+	fx.exec(`UPDATE findings SET reviewer_id = $1 WHERE id = $2`, fx.users["tester"], fix)
+	if out := fx.tool("tester", "get_finding", `{"finding_id":"`+fix+`"}`); !strings.Contains(out, `\"reviewer\":\"me\"`) {
+		t.Errorf("get_finding does not name the reviewer: %s", out)
+	}
+	if out := fx.tool("tester", "list_findings", `{"turn":"fix","source":"dast"}`); !strings.Contains(out, `\"reviewer\":\"me\"`) {
+		t.Errorf("list_findings does not name the reviewer: %s", out)
+	}
 	if out := fx.tool("tester", "list_findings", `{"turn":"somebody"}`); !strings.Contains(out, "turn") || strings.Contains(out, "WAITS") {
 		t.Errorf("an unknown turn: %s", out)
 	}

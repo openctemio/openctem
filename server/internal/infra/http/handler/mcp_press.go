@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
@@ -43,6 +44,9 @@ const (
 	outcomePartly = "partly"
 	// outcomeNothing is of the whole change only: every record was left out.
 	outcomeNothing = "nothing_changed"
+	// outcomeUnknown is of the whole change only: it was cut off, so nobody
+	// knows whether it was made.
+	outcomeUnknown = "unknown"
 )
 
 // resultNoAnswer is the code of a record the tool said nothing about.
@@ -61,7 +65,7 @@ type ChangeResult struct {
 
 // ActResult is what became of a change, as it is kept.
 type ActResult struct {
-	// Outcome is done, partly or failed.
+	// Outcome is done, partly, nothing_changed, failed or unknown.
 	Outcome string `json:"outcome"`
 	// Code is why the whole of it failed.
 	Code string `json:"code,omitempty"`
@@ -195,11 +199,7 @@ func (h *MCPHandler) mayPress(ctx context.Context, v *mcpoauthapp.ConfirmationVi
 	if tool.more != nil && slices.ContainsFunc(tool.more(v.Args), func(p string) bool { return !middleware.HasPermission(ctx, p) }) {
 		return nil, errPressEnded
 	}
-	way, err := h.actWay(ctx, tenantID, tool, v.Args)
-	if err != nil {
-		return nil, err
-	}
-	if way != aiact.WayRun && way != aiact.WayAsk {
+	if way := actWay(ctx, tool, v.Args); way != aiact.WayRun && way != aiact.WayAsk {
 		return nil, errPressEnded
 	}
 	return ctx, nil
@@ -298,8 +298,10 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 		case terr != nil && terr.ran:
 			text = nil // the change was made; only its answer cannot be given
 		case terr != nil:
-			res.Outcome, res.Code = outcomeFailed, terr.Code
-			text, _ = json.Marshal(map[string]any{fieldError: terr})
+			res.Outcome, res.Code = outcomeOfError(terr.Code), terr.Code
+			text = errorAnswer(*terr)
+		default:
+			res.madeInPart(text)
 		}
 		res.Answer = text
 	} else {
@@ -315,10 +317,11 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 	}
 	v.Result = h.keepResult(ctx, v.TenantID, v.ID, res)
 	outcome := auditdom.ResultSuccess
-	if res.Outcome == outcomeFailed {
+	failed := res.Outcome == outcomeFailed || res.Outcome == outcomeUnknown
+	if failed {
 		outcome = auditdom.ResultFailure
 	}
-	h.auditToolCall(r.WithContext(ctx), v.TenantID.String(), tool, v.Args, outcome, res.Outcome == outcomeFailed, len(res.Answer),
+	h.auditToolCall(r.WithContext(ctx), v.TenantID.String(), tool, v.Args, outcome, failed, len(res.Answer),
 		"confirmation_id", v.ID.String(), "outcome", res.Outcome)
 }
 
@@ -348,6 +351,8 @@ func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpToo
 		res.Outcome = outcomeNothing
 	case n == 0 && err == nil:
 		res.Outcome = outcomeDone
+	case n == len(items) && err != nil && interruptedCode(missing):
+		res.Outcome, res.Code = outcomeUnknown, mcpErrOutcomeUnknown
 	case n == len(items):
 		res.Outcome = outcomeFailed
 	default:
@@ -396,14 +401,73 @@ func (c ChangeResult) checked() ChangeResult {
 // that were not simply done.
 func carriedAnswer(res *ActResult, id string) json.RawMessage {
 	open := slices.DeleteFunc(slices.Clone(res.Records), func(c ChangeResult) bool { return c.Outcome == outcomeDone })
-	out := map[string]any{argStatus: res.Outcome, "change_id": id, "counts": res.Counts, "not_done": open}
+	state, say := res.head()
+	out := answered(map[string]any{argStatus: res.Outcome, "change_id": id, "counts": res.Counts, "not_done": open}, state, say)
+	if state == answerPartlyDone {
+		out[answerNext] = nextAfterPart
+	}
 	for _, c := range res.Records {
 		if c.Created != "" {
 			out["created"] = c.Created
 		}
 	}
 	b, _ := json.Marshal(out)
-	return b
+	return headFirst(b)
+}
+
+// madeInPart takes over from the answer of a tool that it changed only some
+// of the records, so that the page does not say done either.
+func (r *ActResult) madeInPart(answer json.RawMessage) {
+	var a struct {
+		State  string         `json:"state"`
+		Counts map[string]int `json:"counts"`
+	}
+	if json.Unmarshal(answer, &a) == nil && a.State == answerPartlyDone {
+		r.Outcome, r.Counts = outcomePartly, a.Counts
+	}
+}
+
+// interruptedCode reports whether an error with this code says nothing about
+// the outcome of a change that had started.
+func interruptedCode(code string) bool {
+	return code == mcpErrInternal || code == mcpErrUnavailable || code == mcpErrOutcomeUnknown
+}
+
+func outcomeOfError(code string) string {
+	if interruptedCode(code) {
+		return outcomeUnknown
+	}
+	return outcomeFailed
+}
+
+// head is the state and the sentence for what became of a change.
+func (r *ActResult) head() (state, say string) {
+	done, asked, left, failed := r.Counts[outcomeDone], r.Counts[outcomeAsked], r.Counts[outcomeLeftOut], r.Counts[outcomeFailed]
+	var parts []string
+	for _, p := range []struct {
+		n    int
+		text string
+	}{{asked, "%d wait for another person to decide"}, {left, "%d left as they are"}, {failed, "%d failed"}} {
+		if p.n > 0 {
+			parts = append(parts, fmt.Sprintf(p.text, p.n))
+		}
+	}
+	rest := strings.Join(parts, ", ")
+	switch {
+	case r.Outcome == outcomeUnknown:
+		return errorHead(mcpErrOutcomeUnknown)
+	case len(r.Counts) == 0 && r.Outcome == outcomeDone:
+		return answerDone, sayDone + "The change was made."
+	case len(r.Counts) == 0:
+		return errorHead(r.Code)
+	case done > 0 && rest == "":
+		return answerDone, sayDone + fmt.Sprintf("Records changed: %d.", done)
+	case done > 0:
+		return answerPartlyDone, sayPartlyDone + fmt.Sprintf("Records changed: %d. Of the others: %s.", done, rest)
+	case asked > 0:
+		return answerWaiting, sayNotDoneYet + "Of the records, " + rest + "."
+	}
+	return answerNothingChanged, sayNotDone + "Nothing was changed: " + rest + "."
 }
 
 // shownLeftOut are the records the card counted as left out.
@@ -447,9 +511,9 @@ func (h *MCPHandler) keepResult(ctx context.Context, tenantID, id shared.ID, res
 	return raw
 }
 
-// answerOf is what the application reads of the stored result raw of the
+// storedAnswer is what the application reads of the stored result raw of the
 // change id. A result kept without its answer says how the change ended.
-func answerOf(raw json.RawMessage, id string) (ActResult, error) {
+func storedAnswer(raw json.RawMessage, id string) (ActResult, error) {
 	var res ActResult
 	if err := json.Unmarshal(raw, &res); err != nil || len(res.Answer) > 0 {
 		return res, err
@@ -462,7 +526,8 @@ func answerOf(raw json.RawMessage, id string) (ActResult, error) {
 // outcomeOnly is the answer for a change that ran when its own answer cannot
 // be given. id names it, "" when it was not stored.
 func outcomeOnly(res ActResult, id string) (json.RawMessage, error) {
-	out := map[string]any{argStatus: res.Outcome, answerNext: "The change ran, but its full answer cannot be given. Read the records again to see what was done; do not repeat the change."}
+	state, say := res.head()
+	out := answered(map[string]any{argStatus: res.Outcome, answerNext: "The change ran, but its full answer cannot be given. Read the records again to see what was done; do not repeat the change."}, state, say)
 	if id != "" {
 		out["change_id"] = id
 	}
@@ -472,7 +537,11 @@ func outcomeOnly(res ActResult, id string) (json.RawMessage, error) {
 	if res.Code != "" {
 		out[fieldCode] = res.Code
 	}
-	return json.Marshal(out)
+	if state == answerPartlyDone {
+		out[answerNext] = nextAfterPart
+	}
+	b, err := json.Marshal(out)
+	return headFirst(b), err
 }
 
 // runChange runs a change that nobody has to confirm.
@@ -518,7 +587,7 @@ func (h *MCPHandler) runAtOnce(ctx context.Context, p *mcpoauthapp.Principal, te
 	defer cancel()
 	res := h.carryOut(ctx, tenantID, tool, canonical, a.Items, id.String(), a.Left...)
 	h.keepResult(ctx, o.TenantID, id, res)
-	if res.Outcome == outcomeFailed {
+	if res.Outcome == outcomeFailed || res.Outcome == outcomeUnknown {
 		return nil, failedChange(res)
 	}
 	return res.Answer, nil
@@ -571,5 +640,10 @@ func failedChange(res *ActResult) *mcpError {
 	if code == "" {
 		code = mcpErrConflict
 	}
-	return &mcpError{Code: code, Message: "none of the records was changed: " + string(res.Answer)}
+	if res.Outcome == outcomeUnknown {
+		e := writeInterrupted(nil)
+		return &e
+	}
+	_, say := res.head()
+	return &mcpError{Code: code, Message: "none of the records was changed: " + string(res.Answer), say: say}
 }

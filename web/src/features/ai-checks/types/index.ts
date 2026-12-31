@@ -126,6 +126,8 @@ export interface AICheck {
     /** Tokens the month lacks for this work; 0 or absent: enough. */
     budget_short?: number
     budget_raised_by?: 'platform_administrator'
+    /** budget_left is what is left of the organization's own limit for its own AI key. */
+    budget_own?: boolean
     budget_renews_at?: string
     /** Tokens the work's own limit lacks. */
     limit_short?: number

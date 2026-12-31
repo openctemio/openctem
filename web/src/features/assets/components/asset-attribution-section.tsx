@@ -39,6 +39,7 @@ import {
   type AttributionDecision,
 } from '../lib/attribution'
 import { scopeDraftForAsset } from '@/features/scope/lib/scope-from-asset'
+import { formatRate } from '@/lib/format-metric'
 
 /** Button labels: what the person is saying about the asset. */
 export function decisionLabel(t: AttributionT, d: AttributionDecision): string {
@@ -274,7 +275,7 @@ export function AssetAttributionSection({
                 {attribution.evidence.map((e) => (
                   <li key={`${e.rule}-${e.source}`} className="flex gap-2">
                     <span className="text-muted-foreground tabular-nums">
-                      {Math.round(e.weight * 100)}%
+                      {formatRate(e.weight)}
                     </span>
                     <span className="min-w-0 break-words">{describeEvidence(t, e)}</span>
                   </li>

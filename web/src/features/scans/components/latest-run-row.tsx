@@ -6,7 +6,7 @@ import { RunStatusBadge } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import type { ScanConfig } from '@/lib/api/scan-types'
 import { formatRelativePast } from '@/lib/format-date'
-import { formatAbsoluteTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatPercent } from '@/lib/format-metric'
 import { safeHref } from '@/lib/safe-href'
 import { formatScanDate } from '../lib/format'
 import { isRunInProgress, runHref } from '../lib/run-display'
@@ -60,7 +60,7 @@ export function LatestRunRow({ config }: { config: ScanConfig }) {
               aria-label={t('scans.sheet.runProgress')}
               className="order-last h-1.5 basis-full sm:order-none sm:min-w-12 sm:flex-1 sm:basis-0"
             />
-            <span aria-hidden>{progress}%</span>
+            <span aria-hidden>{formatPercent(progress)}</span>
           </>
         )}
         {at && (

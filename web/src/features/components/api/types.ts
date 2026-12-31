@@ -197,6 +197,16 @@ export interface SbomImportResult {
     edges_written: number
     links_removed: number
   }
+  /** When the file says it was made; null when it does not say. */
+  observed_at?: string | null
+  /** The file says itself that it names every package. */
+  complete?: boolean
+  /** Files left as they are because a newer list of them is known. */
+  older?: {
+    older_lists_skipped?: number
+    older_list_packages?: number
+    known_list_at?: string
+  }
 }
 
 export type SbomFormat = 'cyclonedx' | 'spdx'

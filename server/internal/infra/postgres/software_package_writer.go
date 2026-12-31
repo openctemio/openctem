@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/lib/pq"
 
@@ -222,6 +223,24 @@ func (w *SoftwarePackageWriter) WritePackages(ctx context.Context, tenantID shar
 	if len(nodes) == 0 && !snap.Replace {
 		return res, nil
 	}
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return res, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := setLocalStatementTimeout(ctx, tx, timeoutBatch); err != nil {
+		return res, err
+	}
+
+	if nodes, err = takePackageLists(ctx, tx, tenantID, snap, &res); err != nil {
+		return res, err
+	}
+	if len(nodes) == 0 {
+		if err := tx.Commit(); err != nil {
+			return res, fmt.Errorf("commit: %w", err)
+		}
+		return res, nil
+	}
 	edges, depth := software.PlanGraph(nodes)
 
 	idents := make([]pkgIdentity, 0, len(nodes))
@@ -232,15 +251,6 @@ func (w *SoftwarePackageWriter) WritePackages(ctx context.Context, tenantID shar
 			idents = append(idents, k)
 			names[k] = n.DisplayName
 		}
-	}
-
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return res, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := setLocalStatementTimeout(ctx, tx, timeoutBatch); err != nil {
-		return res, err
 	}
 
 	products, created, err := resolvePackageProducts(ctx, tx, tenantID, idents, names)
@@ -313,14 +323,17 @@ func (w *SoftwarePackageWriter) WritePackages(ctx context.Context, tenantID shar
 	if len(lVersion) > 0 {
 		written, err := upsertPackageLinks(ctx, tx, `
 			INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location, source,
-				evidence, confidence, relationship, dep_scope, depth, licenses, channel)
+				evidence, confidence, relationship, dep_scope, depth, licenses, channel, observed_at)
 			SELECT $1, $2, k.p::uuid, k.v::uuid, k.l, 'package', k.e, k.c, k.r, NULLIF(k.s, ''),
-			       NULLIF(k.d, -1)::smallint, k.lic::text[], $3
+			       NULLIF(k.d, -1)::smallint, k.lic::text[], $3, $14::timestamptz
 			FROM unnest($4::text[], $5::text[], $6::text[], $7::text[], $8::int[], $9::text[], $10::text[], $11::int[], $12::text[])
 			     WITH ORDINALITY AS k(p, v, l, e, c, r, s, d, lic, ord)
 			ORDER BY k.ord
 			ON CONFLICT ON CONSTRAINT uq_asset_software DO UPDATE SET
-				last_seen_at = now(), updated_at = now(), superseded_at = NULL,
+				last_seen_at = GREATEST(asset_software.last_seen_at, now()), updated_at = now(), superseded_at = NULL,
+				-- The newest time stated; none when this list states none.
+				observed_at = CASE WHEN EXCLUDED.observed_at IS NULL THEN NULL
+					ELSE GREATEST(asset_software.observed_at, EXCLUDED.observed_at) END,
 				evidence = EXCLUDED.evidence, confidence = EXCLUDED.confidence,
 				relationship = CASE WHEN EXCLUDED.relationship = 'unknown' THEN asset_software.relationship ELSE EXCLUDED.relationship END,
 				dep_scope = COALESCE(EXCLUDED.dep_scope, asset_software.dep_scope),
@@ -334,7 +347,8 @@ func (w *SoftwarePackageWriter) WritePackages(ctx context.Context, tenantID shar
 			RETURNING id, software_version_id, location`,
 			tenantID.String(), snap.AssetID.String(), channel,
 			pq.Array(lProduct), pq.Array(lVersion), pq.Array(lLocation), pq.Array(lEvidence), pq.Array(lConfidence),
-			pq.Array(lRelationship), pq.Array(lScope), pq.Array(lDepth), pq.Array(lLicenses), snap.Partial)
+			pq.Array(lRelationship), pq.Array(lScope), pq.Array(lDepth), pq.Array(lLicenses), snap.Partial,
+			listTimeArg(snap.ObservedAt))
 		if err != nil {
 			return res, fmt.Errorf("write package links: %w", err)
 		}
@@ -353,21 +367,11 @@ func (w *SoftwarePackageWriter) WritePackages(ctx context.Context, tenantID shar
 	if snap.Replace && len(locList) > 0 {
 		// A report prunes only the links of its own channel: another
 		// producer's inventory of the same file is not this report's to
-		// remove. Links from before channels were recorded (the legacy
-		// component table kept no producer, so none can be backfilled) are
-		// pruned only by a full inventory, never by a partial list.
-		// Rows written above carry last_seen_at = now() (the transaction start).
-		r, err := tx.ExecContext(ctx, `
-			DELETE FROM asset_software
-			WHERE tenant_id = $1 AND asset_id = $2 AND source = 'package'
-			  AND location = ANY($3) AND last_seen_at < now()
-			  AND (channel = $4 OR (channel IS NULL AND NOT $5))`,
-			tenantID.String(), snap.AssetID.String(), pq.Array(locList), channel, snap.Partial)
-		if err != nil {
-			return res, fmt.Errorf("prune package links: %w", err)
+		// remove.
+		if res.Removed, err = prunePackageLinks(ctx, tx, tenantID, snap, locList,
+			slices.DeleteFunc(slices.Clone(linkIDs), func(id string) bool { return id == "" })); err != nil {
+			return res, err
 		}
-		k, _ := r.RowsAffected()
-		res.Removed = int(k)
 		if _, err := tx.ExecContext(ctx, `
 			DELETE FROM asset_software_edges e
 			USING asset_software s

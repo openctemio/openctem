@@ -4,7 +4,8 @@ package handler
 // on it, for its person (docs/specs/ai-acts.md, R8d). It runs the function of
 // the button in the console, so the rights, the organization's lifecycle and
 // the history are the same. What follows a move can reach outside the
-// platform (a ticket, an automation), so the person confirms it on our page.
+// platform (a ticket, an automation). It runs at once; where asking is on,
+// the person confirms it on our page.
 
 import (
 	"bytes"

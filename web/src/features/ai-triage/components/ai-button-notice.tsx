@@ -78,6 +78,14 @@ export function AIButtonNotice({
       )
     )
   }
+  if (config.reason === 'own_limit_reached') {
+    reasons.push(
+      t(
+        'settings.ai.noButton.ownLimit',
+        'Your organization’s own monthly AI limit is used up. Change it under Limits, or wait for next month.'
+      )
+    )
+  }
   if (!canTrigger) {
     reasons.push(
       t(

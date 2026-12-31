@@ -63,11 +63,14 @@ const (
 
 // Reasons a question is refused before anything is read or sent.
 var (
-	ErrOff       = errors.New("assistant: turned off for the organization")
-	ErrAIOff     = errors.New("assistant: AI is off for the organization")
-	ErrNoModel   = errors.New("assistant: no AI model is set up")
-	ErrNoAccess  = errors.New("assistant: the person is not on the list of who can use AI")
-	ErrBudget    = errors.New("assistant: the organization's monthly AI budget is used up")
+	ErrOff      = errors.New("assistant: turned off for the organization")
+	ErrAIOff    = errors.New("assistant: AI is off for the organization")
+	ErrNoModel  = errors.New("assistant: no AI model is set up")
+	ErrNoAccess = errors.New("assistant: the person is not on the list of who can use AI")
+	ErrBudget   = errors.New("assistant: the organization's monthly AI budget is used up")
+	// ErrOwnBudget is ErrBudget for the monthly stop the organization set for
+	// its own key.
+	ErrOwnBudget = fmt.Errorf("%w: the organization's own stop", ErrBudget)
 	ErrRunning   = errors.New("assistant: an answer is already being written in this conversation")
 	ErrBusy      = errors.New("assistant: too many answers are being written")
 	ErrStoreDown = errors.New("assistant: the question limit could not be checked")
@@ -103,8 +106,8 @@ type MaskerSource interface {
 
 // Budget is the organization's monthly token budget (*aitriage.BudgetService).
 type Budget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
-	Record(ctx context.Context, tenantID shared.ID, tokens int) error
+	Check(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, estimatedTokens int, asked bool) error
+	Record(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, tokens int) error
 }
 
 // Access is the list of who can use AI (*aiaccess.Service).
@@ -178,6 +181,8 @@ type Status struct {
 	Reason string
 	// ResetsAt is when the used up budget starts again (reason budget).
 	ResetsAt *time.Time
+	// OwnLimit: with ReasonBudget, the limit reached is the organization's own.
+	OwnLimit bool
 }
 
 // Reasons of a status.
@@ -205,7 +210,7 @@ func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
 	case errors.Is(err, ErrNoAccess):
 		return Status{Reason: ReasonNoAccess}, nil
 	case errors.Is(err, ErrBudget):
-		st := Status{Reason: ReasonBudget}
+		st := Status{Reason: ReasonBudget, OwnLimit: errors.Is(err, ErrOwnBudget)}
 		if cfg, cerr := s.d.Config.GetAIConfig(ctx, tenantID); cerr == nil {
 			st.ResetsAt = cfg.BudgetResetsAt
 		}
@@ -251,13 +256,17 @@ func (s *Service) ready(ctx context.Context, c Caller) (assistantdom.Settings, e
 	if !set.Enabled {
 		return assistantdom.Settings{}, ErrOff
 	}
-	if cfg.Reason != "" && cfg.Reason != aitriage.ConfigReasonBudgetExhausted {
+	spent := cfg.Reason == aitriage.ConfigReasonBudgetExhausted || cfg.Reason == aitriage.ConfigReasonOwnLimit
+	if cfg.Reason != "" && !spent {
 		return assistantdom.Settings{}, ErrNoModel
 	}
 	if err := s.allowed(ctx, c); err != nil {
 		return assistantdom.Settings{}, err
 	}
-	if cfg.Reason != "" {
+	if cfg.Reason == aitriage.ConfigReasonOwnLimit {
+		return assistantdom.Settings{}, ErrOwnBudget
+	}
+	if spent {
 		return assistantdom.Settings{}, ErrBudget
 	}
 	return set, nil
