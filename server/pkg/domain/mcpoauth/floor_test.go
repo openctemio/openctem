@@ -62,6 +62,8 @@ func TestScopeWrite_TitleSaysWhatAlwaysAsks(t *testing.T) {
 		t.Errorf("title: %s", title)
 	}
 	named := map[string]bool{string(permission.ScopeWrite): true, "attack_surface:programs:write": true}
+	// Carried for one narrower act, and decided as that one.
+	narrow := map[string][]aiact.Group{string(permission.ScopeWrite): {aiact.GroupAssets}, string(permission.FindingsVerify): {aiact.GroupScans}}
 	asks := 0
 	for _, p := range Permissions([]Scope{ScopeWrite}) {
 		g, _ := aiact.GroupOf(p)
@@ -70,11 +72,11 @@ func TestScopeWrite_TitleSaysWhatAlwaysAsks(t *testing.T) {
 			want = aiact.WayAsk
 			asks++
 		}
-		if got := aiact.Decide(aiact.Settings{}, p); got != want {
+		if got := aiact.DecideAct(aiact.Settings{}, p, aiact.Facts{}, narrow[p]...); got != want {
 			t.Errorf("%s: %s, the title says %s", p, got, want)
 		}
 	}
-	if asks == 0 {
-		t.Error("nothing the scope carries asks")
+	if asks <= len(named) {
+		t.Errorf("%d permissions ask: the deletes or the scan scope are missing", asks)
 	}
 }
