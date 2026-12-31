@@ -97,6 +97,20 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
+## If you belong to several organizations
+
+One connection reaches one organization. The page that asks you to allow the application shows which one. Check the
+name, or choose another, before you press Allow. An organization that needs its own sign-in or two-factor says so on
+that page. On the page that takes a terminal's code, choose the organization before you enter the code.
+
+The application is told the organization's name when it connects and with every answer, whatever you called the
+connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the connection
+may change data.
+
+Claude and Cursor accept an address only once, so they can hold one organization at a time. To change it, disconnect
+the application and connect again. Do not add the same address under two names in Claude Code: some versions mix the
+two up.
+
 ## In your own AI agent
 
 These steps follow what the server does. They have not been tried with a particular AI agent yet.
@@ -151,6 +165,22 @@ These steps follow what the server does. They have not been tried with a particu
 4. **Fill in the settings of the AI:** the address and the header `Authorization: Bearer $OPENCTEM_KEY`.
 
 An organization can turn off API keys for MCP under **Policy**. The page then says so instead of showing steps.
+
+## Changing many findings
+
+Ask your AI to confirm findings or start work on them and it can do up to 200 in one call, each with its own reason. This
+needs your right to change many findings at once, and the change being made at once (not asked first). Where you chose to be
+asked, or your organization asks for or forbids many at once, it sends one finding in each call. The answer names every
+finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
+
+**A very long list.** Status changes, comments and asking for an approval are not limited per hour or per day of calls;
+an application may change 50,000 records a day. Keep in mind:
+
+- Ask it to send findings in calls of 200. A connection has 3,600 requests an hour.
+- A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),
+  it reads page 1 again until the list is empty; do not go to page 2.
+- Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
+- Over a limit the answer is `rate_limited` with `retry_after_seconds`: the application waits and goes on.
 
 ## Without the skills installed
 

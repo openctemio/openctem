@@ -478,3 +478,5 @@ pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores 
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
 pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
+internal/infra/postgres/finding_ai_change.go:lockAIChangeFindings	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted
+internal/infra/postgres/finding_ai_change.go:recordAIChange	writer: the record of a change keeps every finding the write changes, in scope or not; nothing is listed or counted

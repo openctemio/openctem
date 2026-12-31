@@ -113,7 +113,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
 | `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)) |
 | `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). Where the person is asked, the page shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
-| `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms one finding as real, or starts work on it (`finding_ids`, `status`, `reason`; [R8d](../specs/ai-acts.md)). Needs a connection with `mcp:write` or `mcp:findings.work` |
+| `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms findings as real, or starts work on them: up to 200 in one call, each with its own reason (`changes`: `finding_id`, `status`, `reason`; [R8d, R8e](../specs/ai-acts.md)). More than one needs `findings:bulk_update` and a change made at once. The earlier shape for one finding (`finding_ids`, `status`, `reason`) still works. Needs a connection with `mcp:write` or `mcp:findings.work` |
 | `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person, wherever it was filed |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`, `kinds`, `file`) | none | the guides (the skills below), one whole guide, or one of the files it names; text built into the server, the same for every organization |
@@ -586,6 +586,10 @@ gives its rule, place, facts and the lines around it with the value hidden, and 
 recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
+
+Changes: work on findings that can be put back is not counted by the 100 an hour and 500 a day of other changes; every change
+counts its records, at most 50,000 a day for an application and person. A refusal over a limit carries `retry_after_seconds`. A list of `update_findings` stops starting changes after 20 seconds, or two thirds of the time the request has left, so that it answers before the request times out; findings not reached are `not_reached`.
+One list of `update_findings` tells each person concerned once. See [MCP authorization](mcp-authorization.md).
 
 A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).
 Each API process counts for itself: with several processes the limit, and the audit entry about it, apply to each one, so set the number

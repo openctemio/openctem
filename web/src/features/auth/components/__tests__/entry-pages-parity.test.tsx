@@ -47,7 +47,11 @@ vi.mock('../../actions/local-auth-actions', () => ({
 vi.mock('../../actions/social-auth-actions', () => ({ initiateSocialLogin: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({ post: vi.fn() }))
 vi.mock('@/context/tenant-provider', () => ({
-  useTenant: () => ({ currentTenant: { id: 't1', name: 'Example Corp' } }),
+  useTenant: () => ({
+    currentTenant: { id: 't1', name: 'Example Corp' },
+    tenants: [],
+    loadTenants: vi.fn(),
+  }),
 }))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },

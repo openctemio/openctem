@@ -325,7 +325,7 @@ func (m memSensors) GetByID(_ context.Context, id shared.ID) (*sensor.Sensor, er
 	if s, ok := m[id]; ok {
 		return s, nil
 	}
-	return nil, errors.New("not found")
+	return nil, shared.ErrNotFound
 }
 
 func (m memSensors) List(_ context.Context, f sensor.Filter, _ pagination.Pagination) (pagination.Result[*sensor.Sensor], error) {
