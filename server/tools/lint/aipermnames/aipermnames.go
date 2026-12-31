@@ -21,7 +21,7 @@ const (
 	pairsDir = "pkg/domain/aiperm/"
 	// The migration that rewords the nine permissions; migrations up to it
 	// were written while the old names were the only ones.
-	wordingMigration = "20261231100000"
+	wordingMigration = "20261231110000"
 )
 
 var reOld = regexp.MustCompile(`\b(ai_triage:(trigger|read)|ai_work:take|ai_knowledge:(read|manage)|ai_settings:(read|limit)|ai_access:manage|ai_connections:manage)\b`)
