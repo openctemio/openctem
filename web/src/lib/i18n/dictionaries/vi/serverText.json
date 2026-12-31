@@ -317,6 +317,8 @@
   "serverText.mcp.client_visible.yes": "Khách hàng của chiến dịch xem được: có",
   "serverText.mcp.connection_reused.body": "Một token của {app} bị dùng hai lần nên kết nối đã kết thúc. Nếu còn dùng, hãy kết nối lại. Nếu bạn thấy bất thường, hãy đổi mật khẩu.",
   "serverText.mcp.connection_reused.title": "Đã kết thúc kết nối AI",
+  "serverText.mcp.decide_finding_status.accepted": "Chấp nhận ngay rủi ro của phát hiện “{finding}” (mức độ {severity}):",
+  "serverText.mcp.decide_finding_status.false_positive": "Đánh dấu ngay phát hiện “{finding}” (mức độ {severity}) là dương tính giả:",
   "serverText.mcp.draft_pentest_finding": "Lưu phát hiện pentest “{finding}” (mức độ {severity}) thành nháp:",
   "serverText.mcp.propose_finding_status.accepted": "Gửi yêu cầu chấp nhận rủi ro của phát hiện “{finding}” (mức độ {severity}):",
   "serverText.mcp.propose_finding_status.false_positive": "Gửi yêu cầu đánh dấu phát hiện “{finding}” (mức độ {severity}) là dương tính giả:",
