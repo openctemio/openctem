@@ -3,8 +3,10 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"math"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -342,8 +344,9 @@ type pendingReview struct {
 // prepareIdentity loads what the batch's identifiers point at, in a fixed
 // number of queries. It returns nil (identifier matching off for this batch)
 // when no store is wired or a lookup fails; ingest then matches by name and
-// IP as before.
-func (p *AssetProcessor) prepareIdentity(ctx context.Context, tenantID shared.ID, report *ctis.Report, cfg CorrelationConfig) *batchIdentity {
+// IP as before. named are the stored assets the report's names match: what
+// they hold decides whether a reported identifier contradicts it.
+func (p *AssetProcessor) prepareIdentity(ctx context.Context, tenantID shared.ID, report *ctis.Report, cfg CorrelationConfig, named map[string]*asset.Asset) *batchIdentity {
 	if p.identityStore == nil {
 		return nil
 	}
@@ -361,6 +364,8 @@ func (p *AssetProcessor) prepareIdentity(ctx context.Context, tenantID shared.ID
 		claimed:  map[asset.IdentifierKey]*asset.Asset{},
 	}
 	keySet := map[asset.IdentifierKey]bool{}
+	ids := map[string]shared.ID{}    // the assets the stored rows point at
+	heldBy := map[string]shared.ID{} // those and the ones a name matches
 	for i := range report.Assets {
 		ca := &report.Assets[i]
 		name := getAssetName(ca)
@@ -372,6 +377,9 @@ func (p *AssetProcessor) prepareIdentity(ctx context.Context, tenantID shared.ID
 		b.incoming[i] = identifiersFor(ca, rt.stored.Type, normalized)
 		for _, id := range b.incoming[i] {
 			keySet[id.Key()] = true
+			if a := named[normalized]; a != nil && id.Kind.IsSingleValued() {
+				heldBy[a.ID().String()] = a.ID()
+			}
 		}
 	}
 	if len(keySet) == 0 {
@@ -386,19 +394,14 @@ func (p *AssetProcessor) prepareIdentity(ctx context.Context, tenantID shared.ID
 		p.logger.Warn("asset identifier lookup failed, matching by name and IP only", "error", err)
 		return nil
 	}
-	ids := map[string]shared.ID{}
 	for _, r := range rows {
 		b.byKey[r.Key()] = append(b.byKey[r.Key()], r)
-		ids[r.AssetID.String()] = r.AssetID
+		ids[r.AssetID.String()], heldBy[r.AssetID.String()] = r.AssetID, r.AssetID
 	}
-	if len(ids) == 0 {
+	if len(heldBy) == 0 {
 		return b
 	}
-	idList := make([]shared.ID, 0, len(ids))
-	for _, id := range ids {
-		idList = append(idList, id)
-	}
-	held, err := p.identityStore.ListByAssets(ctx, tenantID, idList)
+	held, err := p.identityStore.ListByAssets(ctx, tenantID, slices.Collect(maps.Values(heldBy)))
 	if err != nil {
 		p.logger.Warn("asset identifier lookup failed, matching by name and IP only", "error", err)
 		return nil
@@ -406,7 +409,10 @@ func (p *AssetProcessor) prepareIdentity(ctx context.Context, tenantID shared.ID
 	for _, r := range held {
 		b.byAsset[r.AssetID.String()] = append(b.byAsset[r.AssetID.String()], r)
 	}
-	if b.assets, err = p.identityStore.GetAssetsByIDs(ctx, tenantID, idList); err != nil {
+	if len(ids) == 0 {
+		return b
+	}
+	if b.assets, err = p.identityStore.GetAssetsByIDs(ctx, tenantID, slices.Collect(maps.Values(ids))); err != nil {
 		p.logger.Warn("asset identifier lookup failed, matching by name and IP only", "error", err)
 		return nil
 	}

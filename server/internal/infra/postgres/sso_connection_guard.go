@@ -38,7 +38,7 @@ func workingConnections(ctx context.Context, tx *sql.Tx, tenantID string) (int, 
 // The organization's row is locked first, so two removals, or a removal and
 // turning the requirement on (UpdateSettingsSection), happen one after the
 // other. NO KEY UPDATE does not hold up rows that merely refer to the
-// organization.
+// organization. A write that saves a connection is wrapped in unlessLocked.
 func keepLastConnection(ctx context.Context, tx *sql.Tx, tenantID string, write func() error) error {
 	var required bool
 	err := tx.QueryRowContext(ctx, `

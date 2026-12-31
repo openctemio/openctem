@@ -6,6 +6,7 @@ import { useAdmin } from '@console/features/admin-console/components/admin-conso
 import { useMFAFloor } from '@console/features/admin-console/api/use-platform-settings'
 import { MFAFloorForm } from '@console/features/admin-console/components/mfa-floor-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /** Settings -> Two-factor: the lowest two-factor requirement of every organization. */
 export default function TwoFactorFloorPage() {
@@ -23,10 +24,7 @@ export default function TwoFactorFloorPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.mfa" />}
     >
       {data && <MFAFloorForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />}
     </SettingsPage>

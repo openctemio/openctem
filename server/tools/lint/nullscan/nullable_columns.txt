@@ -1193,6 +1193,7 @@ findings.first_detected_branch
 findings.first_detected_commit
 findings.first_detected_reported_at
 findings.fix_complexity
+findings.fix_known
 findings.hosted_viewer_uri
 findings.identity_algo
 findings.identity_fields
@@ -1477,9 +1478,21 @@ lifecycle_sub_statuses.updated_by
 mcp_access_requests.decided_at
 mcp_access_requests.decided_by
 mcp_access_requests.requested_by
+mcp_action_confirmations.args
 mcp_action_confirmations.decided_at
+mcp_action_confirmations.items
+mcp_action_confirmations.result
 mcp_action_confirmations.summary_code
 mcp_action_confirmations.summary_params
+mcp_action_confirmations.view_digest
+mcp_ai_changes.finding_id
+mcp_ai_changes.new_acceptance_expires_at
+mcp_ai_changes.new_assignee_id
+mcp_ai_changes.new_closure_reason
+mcp_ai_changes.old_acceptance_expires_at
+mcp_ai_changes.old_assignee_id
+mcp_ai_changes.old_closure_reason
+mcp_ai_changes.user_id
 mcp_connection_work.agreed_at
 mcp_connection_work.declared
 mcp_connection_work.declared_at
@@ -2182,6 +2195,7 @@ sensors.total_findings
 sensors.total_scans
 sensors.version
 sessions.device_fingerprint
+sessions.idp_connection_id
 sessions.idp_issuer
 sessions.idp_sid
 sessions.idp_sub
@@ -2229,6 +2243,7 @@ source_retirements.restored_at
 source_retirements.restored_by
 source_retirements.retired_by
 source_retirements.sensor_id
+sso_pending_changes.closed_reason
 sso_pending_changes.decided_at
 sso_pending_changes.decided_by
 sso_pending_changes.requested_by_admin

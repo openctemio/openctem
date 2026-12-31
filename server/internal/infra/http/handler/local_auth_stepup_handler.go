@@ -170,6 +170,17 @@ func (h *LocalAuthHandler) StepUp(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeNoStoreJSON(w, http.StatusOK, StepUpResponse{ValidUntil: until, WindowSeconds: int(authapp.StepUpWindow.Seconds())})
+	case writeProofError(w, err):
+	default:
+		h.logger.Error("step-up", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("re-authentication failed").WriteJSON(w)
+	}
+}
+
+// writeProofError answers a refused proof of identity; false when err is not
+// one.
+func writeProofError(w http.ResponseWriter, err error) bool {
+	switch {
 	case errors.Is(err, authapp.ErrStepUpRequired):
 		apierror.BadRequest("Enter your authenticator code or password").WriteJSON(w)
 	case errors.Is(err, authapp.ErrStepUpCodeReused):
@@ -184,9 +195,9 @@ func (h *LocalAuthHandler) StepUp(w http.ResponseWriter, r *http.Request) {
 		apierror.New(http.StatusForbidden, middleware.CodeStepUpUnavailable,
 			"Sign in again to confirm your identity").WriteJSON(w)
 	default:
-		h.logger.Error("step-up", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("re-authentication failed").WriteJSON(w)
+		return false
 	}
+	return true
 }
 
 // RecentAuthChecker is what middleware.RequireRecentAuth asks: when the

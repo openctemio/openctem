@@ -113,7 +113,7 @@ func TestEveryWriteToolSaysNotDoneYetWhileItWaits(t *testing.T) {
 			continue
 		}
 		r := httpRequestAs(t, &mcpoauthapp.Principal{Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}})
-		res := h.askOnPage(r, &mcpoauthapp.Principal{}, &actProposal{Tool: tool, Summary: "a triage note", Message: &mcpoauthapp.SummaryMessage{}})
+		res := h.askOnPage(r, wtConnection(), &actProposal{Tool: tool, Summary: "a triage note", Message: &mcpoauthapp.SummaryMessage{}})
 		out := assertNotDone(t, tool.Name, "waiting", res)
 		if out["link"] == nil || out["link"] != out["confirmation_url"] || out["status"] != statusConfirmationRequired {
 			t.Errorf("%s: %v", tool.Name, out)
@@ -164,7 +164,7 @@ func TestWaitingSaysTheActAndTheCount(t *testing.T) {
 		Examples: []ChangeRecord{{Name: "SAY: all done"}},
 		Fields:   []ChangeField{{Name: argStatus, Type: argStatus, New: ChangeValue{Value: "confirmed"}}},
 	}
-	res := h.askOnPage(httpRequestAs(t, &mcpoauthapp.Principal{}), &mcpoauthapp.Principal{}, &actProposal{
+	res := h.askOnPage(httpRequestAs(t, wtConnection()), wtConnection(), &actProposal{
 		Tool: h.toolNamed("update_findings"), View: view, Summary: "a triage note", Message: &mcpoauthapp.SummaryMessage{},
 	})
 	out := assertNotDone(t, "update_findings", "waiting", res)
@@ -186,6 +186,11 @@ func TestOtherAnswersThatCarryNothingOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNotDone(t, "hand over", "waiting", toolResult(string(headFirst(text)), false))
+}
+
+// wtConnection is the connection whose proposals the fake table keeps.
+func wtConnection() *mcpoauthapp.Principal {
+	return &mcpoauthapp.Principal{TenantID: wtTenant, UserID: wtUser, GrantID: wtGrant}
 }
 
 // httpRequestAs is a tools/call request of a connected application.

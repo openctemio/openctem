@@ -190,7 +190,7 @@ func applyFilters(v Value, filters []tmplFilter) string {
 				layout = "2006-01-02"
 			}
 			if cur.Time != nil {
-				cur = Text(cur.Time.UTC().Format(layout))
+				cur = Text(cur.Time.Format(layout))
 			}
 		case "default":
 			if cur.IsEmpty() {
@@ -298,11 +298,29 @@ type Table struct {
 // Values maps attribute paths to values for one object.
 type Values map[string]Value
 
+// In returns the values with every date read in loc, the organization's time
+// zone (UTC when nil), so a date sent to a tracker is the organization's
+// calendar day. The receiver is not changed.
+func (vs Values) In(loc *time.Location) Values {
+	if loc == nil {
+		loc = time.UTC
+	}
+	out := make(Values, len(vs))
+	for k, v := range vs {
+		if v.Time != nil {
+			t := v.Time.In(loc)
+			v.Time = &t
+		}
+		out[k] = v
+	}
+	return out
+}
+
 // Text, Number, Bool, Date and List build values.
 func Text(s string) Value       { return Value{Str: &s} }
 func Number(f float64) Value    { return Value{Num: &f} }
 func Bool(b bool) Value         { return Value{Bool: &b} }
-func Date(t time.Time) Value    { return Value{Time: &t} }
+func Date(t time.Time) Value    { t = t.UTC(); return Value{Time: &t} }
 func List(l ...string) Value    { return Value{List: l} }
 func UserValue(u UserRef) Value { return Value{User: &u} }
 
@@ -332,7 +350,7 @@ func (v Value) String() string {
 		}
 		return "no"
 	case v.Time != nil:
-		return v.Time.UTC().Format("2006-01-02")
+		return v.Time.Format("2006-01-02")
 	case v.User != nil:
 		if v.User.Name != "" {
 			return v.User.Name

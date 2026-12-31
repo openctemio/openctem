@@ -8,12 +8,14 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	evidenceapp "github.com/openctemio/openctem/server/internal/app/evidence"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -27,6 +29,51 @@ type FindingEvidenceItemsHandler struct {
 	service *evidenceapp.Service
 	logger  *logger.Logger
 	pentest PentestEvidenceGate
+	// findings and secretPlaces serve the code in an item: it is read as the
+	// code of its finding. Nil → items are returned without code.
+	findings     FindingByID
+	secretPlaces codeview.Places
+}
+
+// FindingByID reads one finding of a tenant.
+type FindingByID interface {
+	GetByID(ctx context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error)
+}
+
+// SetCodeSources wires the finding of an item and where the leaked secrets are.
+func (h *FindingEvidenceItemsHandler) SetCodeSources(findings FindingByID, places codeview.Places) {
+	h.findings, h.secretPlaces = findings, places
+}
+
+// responses are the records as the API shows them, with the places of leaked
+// secrets read once. When the finding or the places cannot be read, no code is
+// returned.
+func (h *FindingEvidenceItemsHandler) responses(ctx context.Context, tenantID, findingID shared.ID, recs ...*evidencedom.Record) []FindingEvidenceItemResponse {
+	var (
+		f      *vulnerability.Finding
+		hidden codeview.Hidden
+		err    error
+	)
+	if h.findings != nil {
+		if f, err = h.findings.GetByID(ctx, tenantID, findingID); err == nil {
+			more := make([]codeview.File, 0, len(recs))
+			for _, rec := range recs {
+				if rec.Item.File != nil {
+					more = append(more, codeview.File{AssetID: f.AssetID(), Path: rec.Item.File.Path})
+				}
+			}
+			hidden, err = codeview.Load(ctx, h.secretPlaces, []*vulnerability.Finding{f}, more...)
+		}
+		if err != nil {
+			h.logger.Warn("evidence code left out: it cannot be checked against leaked secrets", "error", logger.SanitizeError(err))
+		}
+	}
+	now := time.Now()
+	out := make([]FindingEvidenceItemResponse, 0, len(recs))
+	for _, rec := range recs {
+		out = append(out, toEvidenceItemResponse(rec, now, f, hidden))
+	}
+	return out
 }
 
 // PentestEvidenceGate applies a campaign's rules to evidence changes on a
@@ -112,8 +159,8 @@ type RevealEvidenceResponse struct {
 	MaskAfterSeconds int `json:"mask_after_seconds"`
 }
 
-func toEvidenceItemResponse(rec *evidencedom.Record, now time.Time) FindingEvidenceItemResponse {
-	item, sum := readableEvidence(rec.Item)
+func toEvidenceItemResponse(rec *evidencedom.Record, now time.Time, f *vulnerability.Finding, hidden codeview.Hidden) FindingEvidenceItemResponse {
+	item, sum := readableEvidence(rec.Item, f, hidden)
 	out := FindingEvidenceItemResponse{
 		ID: rec.ID.String(), FindingID: rec.FindingID.String(), Origin: string(rec.Origin), Kind: rec.Kind,
 		Role: string(rec.Role), Position: rec.Position,
@@ -170,12 +217,8 @@ func (h *FindingEvidenceItemsHandler) List(w http.ResponseWriter, r *http.Reques
 		h.writeError(w, err)
 		return
 	}
-	now := time.Now()
 	out := FindingEvidenceItemListResponse{
-		Data: make([]FindingEvidenceItemResponse, 0, len(recs)), EvidenceVersion: state.Version, ProofCount: state.ProofCount,
-	}
-	for _, rec := range recs {
-		out.Data = append(out.Data, toEvidenceItemResponse(rec, now))
+		Data: h.responses(r.Context(), tenantID, findingID, recs...), EvidenceVersion: state.Version, ProofCount: state.ProofCount,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -321,7 +364,7 @@ func (h *FindingEvidenceItemsHandler) Update(w http.ResponseWriter, r *http.Requ
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_ = json.NewEncoder(w).Encode(toEvidenceItemResponse(rec, time.Now()))
+	_ = json.NewEncoder(w).Encode(h.responses(r.Context(), tenantID, findingID, rec)[0])
 }
 
 // Reorder handles PUT /api/v1/findings/{id}/evidence-items/order.

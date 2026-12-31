@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
@@ -108,6 +109,15 @@ func TestWideRead_IsGrantedOnlyWhenChosen(t *testing.T) {
 			}
 			if c.want == narrowOnly+" mcp:write" && has["assets:read"] {
 				t.Errorf("the change scope brings the reading back: %v", p.Permissions)
+			}
+			// A change the person presses in the console has the same rights:
+			// what they took away does not come back there.
+			pressed, err := h.withConfirmations().PrincipalOfConnection(t.Context(), shared.MustIDFromString(h.tenant), user, shared.MustIDFromString(p.GrantID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(pressed.Permissions, p.Permissions) {
+				t.Errorf("a press may use %v, the token %v", pressed.Permissions, p.Permissions)
 			}
 			// A renewal cannot ask for what was taken away.
 			if c.want != c.asked {

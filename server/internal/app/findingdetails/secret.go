@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/ctis/v2"
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -105,17 +106,17 @@ func (b *builder) secret(f *vulnerability.Finding) {
 	case facts.Lines == ctis.SecretLinesAround || facts.Lines == ctis.SecretLinesWholeFile:
 		s.Where = whereInFiles
 	}
-	if s.Match = b.readableSecret(secretMatch, f.Snippet(), f.FilePath(), masked); s.Match == "" {
-		b.leave(secretMatch, ReasonNotLocated)
+	if s.Match = b.readableSecret(secretMatch, f.Snippet(), f.FilePath(), f.StartLine(), masked); s.Match == "" {
+		b.leave(secretMatch, b.whyNoCode(f.Snippet()))
 	}
 	if s.Where == whereInFiles {
 		at := place{first: f.ContextStartLine(), from: f.StartLine(), to: max(f.StartLine(), f.EndLine())}
-		if s.Lines = b.readableSecret(secretLines, f.ContextSnippet(), f.FilePath(), at.masked); s.Lines != "" {
+		if s.Lines = b.readableSecret(secretLines, f.ContextSnippet(), f.FilePath(), f.ContextStartLine(), at.masked); s.Lines != "" {
 			s.FirstLine = f.ContextStartLine()
 		}
 	}
 	if s.Lines == "" {
-		b.leave(secretLines, ReasonNotLocated)
+		b.leave(secretLines, b.whyNoCode(f.ContextSnippet()))
 		s.Next = whyNoLines(f, facts.Lines, s.Where)
 	}
 	b.d.Secret = s
@@ -138,15 +139,28 @@ func whyNoLines(f *vulnerability.Finding, state, where string) string {
 	return ""
 }
 
+// whyNoCode is why stored code of a leaked secret is not in the answer.
+func (b *builder) whyNoCode(stored string) Reason {
+	if stored != "" && !b.read.Checked() {
+		return ReasonNotChecked
+	}
+	return ReasonNotLocated
+}
+
 // readableSecret returns code around a secret, "" when it is not certain that the
 // value is hidden in it.
-func (b *builder) readableSecret(name, stored, file string, hidden func(string) bool) string {
+func (b *builder) readableSecret(name, stored, file string, first int, hidden func(string) bool) string {
 	if strings.TrimSpace(stored) == "" || ctis.SecretLines(stored) != stored || !hidden(stored) {
 		return ""
 	}
 	// What a reader does not see goes first: a rule could miss a word it splits.
 	seen, unseen := safetext.CleanForModel(stored)
-	shown := cleanAroundKeys(onlyMasks(codesecret.Mask(ctis.SecretLines(seen), file)))
+	shown := codeview.OnlyMasks(codesecret.Mask(ctis.SecretLines(seen), file))
+	// The lines of the other leaked secrets of the file are hidden as strictly.
+	if shown = b.read.Stored(first, shown); shown == "" {
+		return ""
+	}
+	shown = cleanAroundKeys(shown)
 	b.suspect(name, unseen || aiprompt.CleanCode(seen).Suspicious)
 	lines := strings.Split(strings.TrimRight(shown, "\n"), "\n")
 	if len(lines) > MaxCodeLines {
@@ -157,6 +171,7 @@ func (b *builder) readableSecret(name, stored, file string, hidden func(string) 
 }
 
 var (
+	maskRE    = regexp.MustCompile(`[*•]{3,}`)
 	keyLine   = regexp.MustCompile(`^\s*-----(?:BEGIN|END) (?:(?:RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY(?: BLOCK)?-----\s*$`)
 	hiddenKey = regexp.MustCompile(`^\s*\[hidden, ([0-9]{1,6}) lines\]\s*$`)
 )
@@ -358,7 +373,7 @@ func secretWords(f *vulnerability.Finding, s string) (text string, hid, ok bool)
 	}
 	path := secretPath(f)
 	known := map[string]bool{path: true, path[strings.LastIndexAny(path, `/\`)+1:]: true, plainName(f.SecretType()): true, plainName(f.RuleID()): true}
-	if m := matchName.FindStringSubmatch(onlyMasks(codesecret.Mask(f.Snippet(), f.FilePath()))); len(m) > 1 && !mayBeSecret(m[1]) {
+	if m := matchName.FindStringSubmatch(codeview.OnlyMasks(codesecret.Mask(f.Snippet(), f.FilePath()))); len(m) > 1 && !mayBeSecret(m[1]) {
 		known[m[1]] = true
 	}
 	seen, _ := safetext.CleanForModel(s)

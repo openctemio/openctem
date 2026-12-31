@@ -486,7 +486,10 @@ export function GroupExceptionDialog({
                 <Skeleton className="h-24 w-full" />
               ) : (
                 <>
-                  <ApprovalEvaluationBanner evaluation={preview.evaluation} group />
+                  {/* Nothing covered: nobody has to decide, and the evaluation is empty. */}
+                  {preview.included > 0 && (
+                    <ApprovalEvaluationBanner evaluation={preview.evaluation} group />
+                  )}
                   <p className="text-sm">
                     {t(
                       'findingApprovals.group.coverage',

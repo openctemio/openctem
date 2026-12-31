@@ -56,6 +56,11 @@ describe('SharedSensorEnroll', () => {
     expect(await screen.findByText(`SENSOR_INSTANCE_ENROLLMENT_TOKEN=${token}`)).toBeInTheDocument()
     expect(screen.getByText('Copy the token now: it is not shown again.')).toBeInTheDocument()
     expect(screen.queryByLabelText(/Sensor name \(optional\)/)).not.toBeInTheDocument()
+    // Copy gives the line that is shown, variable name included.
+    await user.click(screen.getByRole('button', { name: 'Copy the enrollment token' }))
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(`SENSOR_INSTANCE_ENROLLMENT_TOKEN=${token}`)
+    )
     await user.click(screen.getByRole('button', { name: 'Done' }))
     await waitFor(() =>
       expect(

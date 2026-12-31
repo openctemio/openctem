@@ -51,7 +51,7 @@ describe('/auth/continue', () => {
   })
 
   it('an organization in the address has no effect', async () => {
-    expect(await open('?org=acme&next=%2Ffindings')).toBe('/select-tenant')
+    expect(await open('?org=acme&next=%2Ffindings')).toBe('/select-tenant?next=%2Ffindings')
     expect(prepareLanding).toHaveBeenCalledWith(undefined)
   })
 

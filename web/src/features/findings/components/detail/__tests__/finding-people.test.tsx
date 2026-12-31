@@ -47,4 +47,28 @@ describe('FindingPeople', () => {
     expect(call.block).toMatchObject({ canAdd: true, canRemoveOthers: true })
     expect(call.block.picker.candidates).toEqual([{ id: 'u1', name: 'Eligible' }])
   })
+
+  it('shows the reviewer first, or that nobody is', () => {
+    render(
+      <FindingPeople
+        findingId="f-1"
+        assignee={<span>x</span>}
+        showReviewer
+        reviewer={{ id: 'u7', name: 'Lan Ng', able: true }}
+      />
+    )
+    const terms = screen.getAllByRole('term').map((e) => e.textContent)
+    expect(terms.indexOf('Reviewer')).toBe(0)
+    expect(screen.getByText('Lan Ng')).toBeInTheDocument()
+  })
+
+  it('says nobody yet without a reviewer', () => {
+    render(<FindingPeople findingId="f-1" assignee={<span>x</span>} showReviewer />)
+    expect(screen.getByText('Nobody yet')).toBeInTheDocument()
+  })
+
+  it('has no reviewer row on a campaign finding', () => {
+    render(<FindingPeople findingId="f-1" assignee={<span>x</span>} />)
+    expect(screen.queryByText('Reviewer')).toBeNull()
+  })
 })
