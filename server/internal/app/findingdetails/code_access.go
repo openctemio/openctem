@@ -13,7 +13,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Limits of the lines around a finding and of a branch name.
