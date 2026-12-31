@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -540,7 +542,8 @@ func (s *VulnerabilityService) IncludeInformational(ctx context.Context, tenantI
 }
 
 // CountQuickViews counts every built-in quick view (vulnerability
-// FindingQuickViews) for the caller, in one statement: each view's params
+// FindingQuickViews) for the caller: one statement, plus one for the views
+// about the caller and one for their team (narrowToRelated). Each view's params
 // are parsed with the strict findings registry and compiled as facets over
 // the caller's scoped WHERE (the list's own default branch rule), so a
 // count equals the total GET /findings?<params> returns to the same caller.
@@ -592,47 +595,83 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 		}
 		return spec, nil
 	}
-	facets := make([]*filterspec.Spec, len(views), 2*len(views))
-	// hiddenAt[i] is the facet that counts what view i leaves out (-1: none).
-	hiddenAt := make([]int, len(views))
-	for i, v := range views {
-		if facets[i], err = parse(v.Key, v.Params); err != nil {
-			return nil, err
-		}
-		hiddenAt[i] = -1
-	}
-	for i, v := range views {
-		if !strings.Contains(v.Params, vulnerability.ExcludeInformationalParam) {
-			continue
-		}
-		hidden, perr := parse(v.Key, strings.Replace(v.Params, vulnerability.ExcludeInformationalParam, "informational=true", 1))
-		if perr != nil {
-			return nil, perr
-		}
-		hiddenAt[i] = len(facets)
-		facets = append(facets, hidden)
-	}
 	base, err := parse("practice", practiceParams)
 	if err != nil {
 		return nil, err
 	}
-	where, preds, err := filterspec.CompileFacets(vulnerability.WithFindingDefaults(base), facets, vulnerability.FindingFields, actor)
-	if err != nil {
-		return nil, err
-	}
-	counts, over, err := countFacets(ctx, repo, where, preds, capped)
-	if err != nil {
-		return nil, err
+	// The views about the caller's own or team's findings are each counted in
+	// a statement narrowed to the ids of those findings.
+	groups := map[string][]int{}
+	for i, v := range views {
+		q, perr := url.ParseQuery(v.Params)
+		if perr != nil {
+			return nil, fmt.Errorf("quick view %s: %w", v.Key, perr)
+		}
+		rel := q.Get("related_to")
+		groups[rel] = append(groups[rel], i)
 	}
 	out := make([]QuickViewCount, len(views))
-	for i, v := range views {
-		out[i] = QuickViewCount{Key: v.Key, Params: v.Params, Count: counts[i], Capped: over[i]}
-		if j := hiddenAt[i]; j >= 0 {
-			n := counts[j]
-			out[i].InformationalHidden, out[i].HiddenCapped = &n, over[j]
+	for _, rel := range slices.Sorted(maps.Keys(groups)) {
+		idx := groups[rel]
+		facets := make([]*filterspec.Spec, 0, 2*len(idx))
+		for _, i := range idx {
+			spec, perr := parse(views[i].Key, views[i].Params)
+			if perr != nil {
+				return nil, perr
+			}
+			facets = append(facets, spec)
+		}
+		// hiddenAt[n] is the facet that counts what view idx[n] leaves out
+		// (-1: none).
+		hiddenAt := make([]int, len(idx))
+		for n, i := range idx {
+			hiddenAt[n] = -1
+			v := views[i]
+			if !strings.Contains(v.Params, vulnerability.ExcludeInformationalParam) {
+				continue
+			}
+			hidden, perr := parse(v.Key, strings.Replace(v.Params, vulnerability.ExcludeInformationalParam, "informational=true", 1))
+			if perr != nil {
+				return nil, perr
+			}
+			hiddenAt[n] = len(facets)
+			facets = append(facets, hidden)
+		}
+		where, preds, cerr := filterspec.CompileFacets(vulnerability.WithFindingDefaults(base), facets, vulnerability.FindingFields, actor)
+		if cerr != nil {
+			return nil, cerr
+		}
+		counts, over, cerr := countFacets(ctx, repo, narrowToRelated(where, rel, actor.TenantID().String(), c.UserID), preds, capped)
+		if cerr != nil {
+			return nil, cerr
+		}
+		for n, i := range idx {
+			out[i] = QuickViewCount{Key: views[i].Key, Params: views[i].Params, Count: counts[n], Capped: over[n]}
+			if j := hiddenAt[n]; j >= 0 {
+				hidden := counts[j]
+				out[i].InformationalHidden, out[i].HiddenCapped = &hidden, over[j]
+			}
 		}
 	}
 	return out, nil
+}
+
+// narrowToRelated narrows a count about the caller's own or team's findings
+// (rel "me" or "my_team") to the ids of those findings, so PostgreSQL starts
+// from them and reads nothing for a person who has none. The count keeps the
+// related_to condition and every visibility rule; this only says where to
+// look. Any other rel, and a caller who is no user, is unchanged.
+func narrowToRelated(w *filterspec.Where, rel, tenantID, userID string) *filterspec.Where {
+	ids := vulnerability.RelatedFindingIDsSQL(rel,
+		"$"+strconv.Itoa(w.NextArg), "$"+strconv.Itoa(w.NextArg+1))
+	if ids == "" || userID == "" {
+		return w
+	}
+	out := *w
+	out.SQL = w.SQL + " AND findings.id = ANY(ARRAY(" + ids + "))"
+	out.Args = append(append([]any(nil), w.Args...), tenantID, userID)
+	out.NextArg = w.NextArg + 2
+	return &out
 }
 
 // CountSpecs counts the findings each decoded filter selects, as the caller,
