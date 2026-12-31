@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -87,6 +88,8 @@ type Texts struct {
 	Code     string `json:"code,omitempty"`
 	// Around are the lines around Code.
 	Around *Around `json:"around,omitempty"`
+	// Flow is the way of the data, as the scanner followed it.
+	Flow *DataFlow `json:"flow,omitempty"`
 }
 
 // Details is what may leave.
@@ -134,6 +137,7 @@ func (d Details) Sent() []string {
 		add("package", e.Package != "")
 		add("code", e.Code != "")
 		add("around", e.Around != nil)
+		add("flow", e.Flow != nil)
 	}
 	if s := d.Secret; s != nil {
 		add("leak", true)
@@ -150,6 +154,8 @@ type Service struct {
 	store    aievidence.Store
 	comments Comments
 	steps    Steps
+	flows    Flows
+	log      *logger.Logger
 }
 
 // NewService builds the service.
@@ -176,18 +182,19 @@ func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, p
 			return nil, fmt.Errorf("finding details: %w", err)
 		}
 	}
+	flows, flowsUnread := s.readFlows(ctx, findings, parts)
 	said, err := s.readTalk(ctx, findings, connection, slices.Contains(parts, PartComments), slices.Contains(parts, PartHistory))
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[shared.ID]Details, len(findings))
 	for _, f := range findings {
-		out[f.ID()] = build(f, parts, recorded[f.ID()], said, sources)
+		out[f.ID()] = build(f, parts, recorded[f.ID()], flows[f.ID()], flowsUnread, said, sources)
 	}
 	return out, nil
 }
 
-func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk, sources Sources) Details {
+func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, flows []vulnerability.DataFlow, flowsUnread bool, said talk, sources Sources) Details {
 	b := newBuilder(f)
 	for _, p := range parts {
 		switch {
@@ -212,8 +219,10 @@ func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence,
 				b.leave(string(p), ReasonNone)
 			}
 		case p == PartEvidence:
-			b.evidence(f, recorded)
-			b.d.code = factsOf(f, sources)
+			whole := b.evidence(f, recorded, flows, flowsUnread && hasFlow(f))
+			if b.d.code = factsOf(f, sources); b.d.code != nil {
+				b.d.code.wholeFlow = whole
+			}
 		case p == PartComments:
 			b.comments(said.comments[f.ID()])
 		}
@@ -422,7 +431,9 @@ func (b *builder) location(f *vulnerability.Finding) *Location {
 	return &Location{File: b.short(string(PartLocation), clean(path), maxPlace), Line: f.StartLine()}
 }
 
-func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
+// evidence reports wholeFlow: every step of every data flow of f goes out with
+// its code.
+func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence, flows []vulnerability.DataFlow, flowUnread bool) (wholeFlow bool) {
 	k := kinds[f.Source()]
 	out := Texts{}
 	for _, t := range []struct {
@@ -454,12 +465,19 @@ func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
 	if k.code {
 		out.Code = b.code(f)
 		out.Around = b.around(f)
+		switch {
+		case flowUnread:
+			b.leave("flow", ReasonUnavailable)
+		case len(flows) > 0:
+			out.Flow, wholeFlow = b.flow(f, flows)
+		}
 	}
 	if out == (Texts{}) {
 		b.leave(string(PartEvidence), ReasonNone)
-		return
+		return false
 	}
 	b.d.Evidence = &out
+	return wholeFlow
 }
 
 // reasonOf is the reason an application reads.

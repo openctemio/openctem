@@ -382,7 +382,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 <p id="consent-details-desc" className="text-xs text-muted-foreground">
                   {t(
                     'mcp.consent.detailsDesc',
-                    'Descriptions, comments, history, addresses, code, the lines of code around a finding, and recorded requests go to this application and its AI model.'
+                    'Descriptions, comments, history, addresses, code, the lines of code around a finding and on the way of the data, and recorded requests go to this application and its AI model.'
                   )}{' '}
                   {t(
                     'mcp.details.leakedSecrets',

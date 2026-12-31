@@ -582,8 +582,10 @@ by the same rules as for the platform's own AI.
 
 With `location` and `evidence`, a finding in source or configuration code also names its repository (host, owner and name,
 never a login, port or query), commit, branch and last line, and `evidence.around` holds the stored lines around it, cleaned
-like the reported ones. `code_access`, beside `untrusted_data`, holds only fixed values: how much code is in the answer
-(`recorded`: `around`, `line` or `none`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
+like the reported ones. `evidence.flow` holds the data flow the scanner followed, chosen and cut by `aiquestion.FlowOf` like
+the one the platform's own AI reads, only for the commit of the finding; the flows of a set are read together in two
+tenant-filtered queries. `code_access`, beside `untrusted_data`, holds only fixed values: how much code is in the answer
+(`recorded`: `flow`, `around`, `line` or `none`), whether every step of the flow has its code (`complete`), whether the commit is known (`pinned`), where else to read (`also`: a clone or
 the person's own Git access, only for a path that is safe to open) and, without lines, why (`why_none`) and a fixed
 sentence. No lines means not enough data, never a false positive. It is absent for secrets and kinds that are not shared.
 

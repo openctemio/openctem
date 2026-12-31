@@ -250,6 +250,13 @@ func withReadiness(h *handler.ScanWorkflowHandler, scans *scanapp.Service) *hand
 	return h
 }
 
+// findingDetails builds the reader of a finding's details for an application.
+func findingDetails(repos *Repositories, log *logger.Logger) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetFlows(repos.DataFlow, log)
+	return s
+}
+
 // NewHandlers creates all HTTP handlers.
 func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	cfg := deps.Config
@@ -667,7 +674,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos, log), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
