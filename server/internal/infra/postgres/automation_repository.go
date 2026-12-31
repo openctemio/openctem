@@ -820,15 +820,11 @@ func (r *AutomationRepository) ClearOwnerRefused(ctx context.Context, tenantID, 
 	return nil
 }
 
-// CountAIAutomationsRefused counts the live automations of the whole installation that
-// ask the AI and whose owner may not: no active member, or without findings:write or
-// ai_triage:trigger. For the operator's checks; it returns a number and no names.
-func CountAIAutomationsRefused(ctx context.Context, q interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}) (int, error) {
-	var n int
-	err := q.QueryRowContext(ctx, `
-		SELECT count(*)
+// aiRefusedAutomations selects the live automations that ask the AI and whose
+// owner may not: no active member, or without findings:write or
+// ai_triage:trigger. One rule for the operator's count and for the console's
+// organization list; the caller puts its SELECT in front.
+const aiRefusedAutomations = `
 		FROM automations a
 		JOIN automation_versions v ON v.id = a.published_version_id AND v.tenant_id = a.tenant_id
 		WHERE a.is_active AND a.mode = 'live'
@@ -843,7 +839,16 @@ func CountAIAutomationsRefused(ctx context.Context, q interface {
 		            JOIN role_permissions rp ON rp.role_id = ur.role_id
 		            JOIN permissions p ON p.id = rp.permission_id AND p.is_active
 		            WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
-		              AND rp.permission_id IN ('findings:write', 'ai_triage:trigger'))))`).Scan(&n)
+		              AND rp.permission_id IN ('findings:write', 'ai_triage:trigger'))))`
+
+// CountAIAutomationsRefused counts the live automations of the whole installation that
+// ask the AI and whose owner may not: no active member, or without findings:write or
+// ai_triage:trigger. For the operator's checks; it returns a number and no names.
+func CountAIAutomationsRefused(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*)`+aiRefusedAutomations).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count automations whose owner may not ask the AI: %w", err)
 	}
