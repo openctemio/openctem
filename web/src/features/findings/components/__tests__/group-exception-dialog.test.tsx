@@ -221,6 +221,7 @@ describe('GroupExceptionDialog', () => {
     expect(screen.queryByTestId('approval-evaluation')).not.toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/approvals? needed|Eligible approvers/)
 
+    await user.type(screen.getByLabelText('Note'), 'No window until December')
     await user.click(screen.getByRole('button', { name: 'Request exception' }))
     expect(await screen.findByText('No open finding is covered by this exception.')).toBeVisible()
     expect(api.request).not.toHaveBeenCalled()
