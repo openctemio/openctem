@@ -72,11 +72,17 @@ func nameOrganization(ctx context.Context, result map[string]any) map[string]any
 	if name == "" || !ok {
 		return result
 	}
-	block, err := json.Marshal(map[string]any{"untrusted_data": map[string]string{"organization": name}})
+	var named struct {
+		UntrustedData struct {
+			Organization string `json:"organization"`
+		} `json:"untrusted_data"`
+	}
+	named.UntrustedData.Organization = name
+	block, err := json.Marshal(named)
 	if err != nil {
 		return result
 	}
-	result["content"] = append(content, map[string]any{"type": "text", "text": string(block)})
+	result["content"] = append(content, textBlock(string(block)))
 	return result
 }
 

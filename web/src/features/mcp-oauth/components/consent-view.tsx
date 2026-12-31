@@ -66,11 +66,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
   const { clientKind, blockedMessage } = useMcpLabels()
   const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
-  const { currentTenant, tenantId, tenants, isSwitching, refused, notes, choose } =
-    useOrganizationChoice(() => {
-      setError(null)
-      setMovedElsewhere(false)
-    })
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -87,6 +82,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
   // Another tab changed the organization between showing it and Allow.
   const [movedElsewhere, setMovedElsewhere] = useState(false)
+  const { currentTenant, tenantId, tenants, isSwitching, refused, notes, choose } =
+    useOrganizationChoice(() => {
+      setError(null)
+      setMovedElsewhere(false)
+    })
 
   const validId = isRequestId(requestId)
   const unavailable = t('mcp.consent.unavailable', 'This request is no longer available.')

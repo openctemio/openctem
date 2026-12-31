@@ -150,4 +150,4 @@ sidebar) or to filter a list.
 `useOrganizationChoice` from
 `src/features/mcp-oauth/lib/use-organization-choice.ts`.
 
-**Held by** `src/features/mcp-oauth/components/__tests__/device-organization.test.tsx`.
+**Held by** `src/features/mcp-oauth/__tests__/device-organization.test.tsx`.

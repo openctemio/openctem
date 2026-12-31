@@ -74,7 +74,7 @@ export function OrganizationRefused({ organization, code, returnTo }: Organizati
   }
 
   return (
-    <Alert role="alert">
+    <Alert>
       <AlertTriangle className="h-4 w-4 text-warning" />
       {title && <AlertTitle>{title}</AlertTitle>}
       <AlertDescription className="space-y-3">

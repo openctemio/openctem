@@ -119,7 +119,7 @@ export function DeviceCodeView() {
             </span>
             <OrganizationChooser
               organizations={tenants}
-              value={refused?.id ?? tenantId}
+              value={refused?.id ?? tenantId ?? ''}
               currentId={tenantId}
               fallbackName={currentTenant?.name}
               notes={notes}

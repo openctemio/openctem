@@ -396,7 +396,7 @@ describe('a person in several organizations', () => {
     expect(screen.queryByText(ownLine)).toBeNull()
   })
 
-  it('is not told to use two names on one address in an own agent', () => {
+  it('is not told to use two names on one address in your own app', () => {
     show({ ...member, severalOrganizations: true }, 'own')
     expect(screen.getByText(line)).toBeVisible()
     expect(screen.getByText(ownLine)).toBeVisible()
