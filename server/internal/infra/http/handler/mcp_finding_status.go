@@ -85,7 +85,7 @@ const (
 
 func (h *MCPHandler) updateFindingsTool() mcpTool {
 	return mcpTool{
-		Name: "update_findings",
+		Name: toolNameUpdateFindings,
 		Description: "Confirm that findings are real, or start work on them, when the user asked for it. Put all of them in one call, up to 200, " +
 			"each with its own reason. It is done at once, in the user's name, or the user picks and confirms them on one page; the answer says " +
 			"which. A finished fix goes through report_fix, a false positive or an accepted risk through propose_finding_status. " +
@@ -455,7 +455,7 @@ func (h *MCPHandler) applyFindingStatus(ctx context.Context, tenantID string, c 
 		Status: c.Status, Resolution: c.Reason, ActorID: actingUser(ctx), OnlyFrom: f.Status(),
 		WithoutStatusPermission: !has(permission.FindingsStatus), HasFixApplyPermission: has(permission.FindingsFixApply),
 	})
-	if errors.Is(err, shared.ErrConflict) {
+	if errors.Is(err, shared.ErrConflict) { //errmap:ok names why one finding of a list stays; the error itself goes on
 		return nil, leftChanged, err
 	}
 	return f, "", err

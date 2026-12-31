@@ -187,7 +187,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if terr := h.spendChange(ctx, p.TenantID, p.UserID, tool, records); terr != nil {
 		return toolErrorResult(*terr), nil
 	}
-	return nil, func(ctx context.Context) ([]byte, *mcpError) { return h.runChange(ctx, tenantID, tool, canonical) }
+	return nil, func(ctx context.Context) ([]byte, *mcpError) { return h.runRecorded(ctx, tenantID, tool, canonical) }
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.

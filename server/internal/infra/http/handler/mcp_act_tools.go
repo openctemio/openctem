@@ -63,7 +63,7 @@ func (h *MCPHandler) buildActTools() []mcpTool {
 	return []mcpTool{
 		h.reportFixTool(),
 		{
-			Name: "withdraw_request",
+			Name: toolNameWithdrawRequest,
 			Description: "Withdraw a pending request of the user (a proposed false positive or accepted risk), when they asked for it. " +
 				"It is withdrawn at once, in the user's name. The finding does not change.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +

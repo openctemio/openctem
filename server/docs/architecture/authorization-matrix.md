@@ -1104,7 +1104,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end, and the people it touches). Who has to act is listed by `GET /api/v1/tenants/{tenant}/members?two_factor=to_do`, **owners and administrators only** (403 otherwise; `docs/specs/stricter-two-factor-rule.md`) |
 | `GET /api/v1/organization/limits` | owner or admin (`RequireAdmin`) + `settings:read`; the organization comes from the credential (the limits that apply, usage, unavailable features; no operator notes; `docs/architecture/limits.md`) |
 | `GET /api/v1/organization/join-requests` | owner or admin (`RequireAdmin`) + `team:members:read` (the organization's own requests; RFC-104) |
-| `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer or member only; another organization's request is 404 |
+| `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer, Remediator or member only; another organization's request is 404 |
 | `GET /api/v1/organization/settings/domains` | owner or admin (`RequireAdmin`) + `settings:read` (the organization's own domains only) |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | **owner only** (`RequireOwner`) + `settings:write` + **step-up**; a domain of another organization is 404 (RFC-104) |
 | `DELETE /api/v1/tenants/{tenant}` | **Team owner only** + **step-up**; schedules the deletion (202, `deletion_due_at`): the organization is refused to every credential at once and deleted after 14 days (`organization-deletion.md`) |
@@ -1553,6 +1553,8 @@ and certificates are never logged — an IdP update records
 | `GET /api/v1/admin/tenants/{tenantId}/sso/{saml,identity-providers,verified-domains,enforcement}` | any admin |
 | `PUT/POST/PATCH/DELETE` on those SSO resources, and `PUT .../sso/enforcement` | **super_admin** + **step-up** (audited). SAML `PUT` and identity-provider `POST`/`PUT` on an organization **with an owner** only store a pending change (202) that an owner must approve; see below |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | any admin (what is waiting for the owner) |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/lock`, `GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | any admin (whether sign-in is locked; what turning a connection off would mean, in numbers) |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off`, `POST /api/v1/admin/tenants/{tenantId}/sso/lock`, `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | **super_admin** + **fresh step-up**, `reason` required. Takes effect without an owner; **critical** admin audit plus an entry with the reason in the organization's own log; every owner is told. 404 for another organization's connection. See "Turning a connection off at once" in `sso-authentication.md` |
 
 Verifying an SSO domain reads other organizations' rows for the same domain
 (`ListSSOClaims`): an SSO domain is claimed by one organization platform-wide
@@ -1938,6 +1940,23 @@ one needs `team:groups:write` on top of `assets:write`/`assets:delete`.
   page stays 404) nor the asset's other findings, never a finding on a
   private program asset hidden from them, and pentest findings keep their
   campaign-membership rule. Dashboards and their facts stay per asset scope.
+  They **may work on that finding**, by id as in bulk, through one rule
+  (`assertMayWorkOn` and `findingsMayWorkOn`): the reads about it (status
+  moves, verification plan, comments, evidence, review flags, "Kept open",
+  approval policy, duplicate candidates; the candidates come from the asset,
+  so an assignee without it gets none), changing its status (REST and MCP),
+  asking for a false positive or an accepted risk (also in bulk dismiss, and
+  decided at once where the organization allows one person and the role
+  approves), adding evidence to it, reacting to its comments, and editing or
+  deleting their own comment (only the author may). The role decides which of
+  these, and which moves: being assigned grants no permission. Moving a fix
+  applied finding to resolved is a status change, so it follows the role.
+  These still need the asset: deleting the finding, marking a duplicate,
+  assigning it, group approval (a bulk dismiss leaves out a finding that
+  needs a second person, as `needs_own_request`), `POST /verify`, the verify
+  and reject-fix actions, tags, severity, the bug bounty report, "Kept open"
+  and review decisions, deleting evidence, and uploading or removing its
+  files. A former assignee has nothing.
 - The **assignee of a remediation campaign** (`remediation_campaigns.assigned_to`)
   sees the campaign and the findings it tracks (list, counts, the campaign's
   findings page), not other findings, and not on hidden assets. The wider
@@ -1969,7 +1988,7 @@ one needs `team:groups:write` on top of `assets:write`/`assets:delete`.
   finding in the actor's own scope. Pentest findings keep their
   campaign-membership rule; an API key never gets the relation.
 
-What the assignee may do is their role's. The view is computed from the
+What the assignee may do on it is their role's. The view is computed from the
 assignment on every request, so unassigning removes it at once; assignments
 are recorded in the finding activity and the campaign audit. The
 organization comes from the caller (an assignee row of another organization
