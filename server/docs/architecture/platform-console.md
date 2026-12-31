@@ -29,7 +29,7 @@ doing, and ends with one Settings entry:
 |-------|-------|
 | (top) | Overview |
 | Customers | Organizations, Users, Requests, Sign-ups, Support access, Maintenance notices |
-| Scanning | Sensors, Vulnerability data |
+| Scanning | Platform sensors, Vulnerability data |
 | System | System health (tabs: Summary with services, storage, backup, certificates, schema and version; Queues and sensors; Background jobs, the stopped or failing ones first), Software updates, Administrators, Roles, Sessions, Approvals, Activity |
 | Settings | one entry; opens the settings rail |
 
