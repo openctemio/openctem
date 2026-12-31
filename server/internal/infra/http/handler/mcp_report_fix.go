@@ -59,11 +59,19 @@ func (h *MCPHandler) reportFixTool() mcpTool {
 			`"commit":{"type":"string","description":"the commit with the fix, 7 to 64 hexadecimal characters"},` + mcpConfirmationArg + `},` +
 			`"required":["finding_ids","note"]}`),
 		RequiredPerm: string(permission.FindingsFixApply),
+		records:      reportedFindings,
 		Write:        true,
 		prepare:      h.prepareReportFix,
 		changed:      h.fixChanged,
 		call:         h.toolReportFix,
 	}
+}
+
+// reportedFindings is how many findings a report names, for the daily limit.
+func reportedFindings(raw json.RawMessage) int {
+	var a reportFixArgs
+	_ = json.Unmarshal(raw, &a) // a call that cannot be read is refused later
+	return len(a.FindingIDs)
 }
 
 type reportFixArgs struct {

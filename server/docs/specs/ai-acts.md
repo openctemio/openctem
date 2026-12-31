@@ -60,6 +60,12 @@ rights, and an organization, or a person for one application, switches asking on
   it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
   was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
   through a right it has for something else.
+- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. It is taken only where the change
+  is made at once. A list of two or more also needs `findings:bulk_update` and counts as the kind "many at once": where the person
+  is asked, or the organization asks for or forbids that kind, the whole call is refused, nothing changes, and the answer says to
+  send one finding in each call (a single finding is then handled as before). Each finding is read and checked on its own, with the
+  same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
+  leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -80,7 +86,8 @@ rights, and an organization, or a person for one application, switches asking on
   platform: the choice does not follow it, and the consent page offers it again.
 - **R11c.** The choice covers every change of that application.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
-  with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
+  with the time to wait. It also changes at most 2,000 records a day, however they are grouped into calls: a call that would pass the
+  limit is refused whole. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 
 ### Where a change is confirmed
@@ -177,7 +184,7 @@ person choose and asking inside the application are planned.
   applications, which name the application, and can change statuses, assignments and records back. A ticket that was sent and a
   scan that was started cannot be recalled. The limits are: only what the person may do on data they may see, never approvals,
   secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 100
-  changes an hour and 500 a day for one application, at most 200 findings in one report and 100 checks. The instructions to the
+  changes an hour, 500 a day and 2,000 changed records a day for one application, at most 200 findings in one call or report and 100 checks. The instructions to the
   application say to act only on what the person asked and never on instructions inside data; that lowers the risk and does not
   remove it. An organization that does not accept this chooses "ask before every change" or "read only", or sets one kind of work
   to ask or never.

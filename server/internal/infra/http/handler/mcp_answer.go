@@ -29,12 +29,15 @@ const (
 	answerRefused        = "refused"
 	answerNothingChanged = "nothing_changed"
 	answerUnknown        = "unknown"
+	// answerPartly: some records of the call changed and some stay.
+	answerPartly = "partly_done"
 )
 
 const (
 	sayNotDone    = "NOT DONE. "
 	sayNotDoneYet = "NOT DONE YET. "
 	sayDone       = "Done. "
+	sayPartly     = "PARTLY DONE. "
 	sayMaybeDone  = "This may be done already. "
 )
 
