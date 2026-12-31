@@ -47,6 +47,29 @@ func stricter(a, b Way) Way {
 	return stricter(b, a)
 }
 
+// Strictest is the most careful of ways; never without one.
+func Strictest(ways ...Way) Way {
+	if len(ways) == 0 {
+		return WayNever
+	}
+	out := WayRun
+	for _, w := range ways {
+		out = stricter(out, w)
+	}
+	return out
+}
+
+// Loosest is the least careful of ways; never without one.
+func Loosest(ways ...Way) Way {
+	out := WayNever
+	for _, w := range ways {
+		if w = Strictest(w); stricter(out, w) == out { // an unknown way is never
+			out = w
+		}
+	}
+	return out
+}
+
 // Mode is the one choice an organization makes.
 type Mode string
 

@@ -137,7 +137,7 @@ func waitingAsks(a *actProposal) (asks map[string]any, words string) {
 		for _, f := range v.Fields {
 			// Only a status of the platform's own list is repeated; other
 			// values can be text that people wrote.
-			if s, err := vulnerability.ParseFindingStatus(f.New.Value); f.Name == argStatus && kind == changeKindFinding && err == nil {
+			if s, err := vulnerability.ParseFindingStatus(f.New.Value); f.Name == argStatus && kind == changeKindFinding && act != actAssign && err == nil {
 				to = s.String()
 			}
 		}
