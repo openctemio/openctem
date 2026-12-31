@@ -161,8 +161,12 @@ func run() int {
 	// The keys the build's extensions declared are read (by them): the
 	// environment check must not report them as set but unread.
 	cfg, err := config.LoadWithExtensionKeys(buildExtensions.ConfigKeys())
+	// A setting of a feature that left the core must not be lost unnoticed:
+	// the server refuses to start unless an extension of this build provides
+	// it, and -check-config reports the same.
+	removed := buildExtensions.CheckRemovedSettings(os.Getenv)
 	if *checkConfig {
-		return reportConfigCheck(os.Stdout, os.Stderr, cfg, err, os.Environ())
+		return reportConfigCheck(os.Stdout, os.Stderr, cfg, errors.Join(err, removed), os.Environ())
 	}
 	if err != nil {
 		log := logger.NewDefault()
@@ -170,10 +174,8 @@ func run() int {
 		return 1
 	}
 
-	// A setting of a feature that left the core must not be lost unnoticed:
-	// refuse to start unless an extension of this build provides it.
-	if err := buildExtensions.CheckRemovedSettings(os.Getenv); err != nil {
-		logger.NewDefault().Error("refusing to start", "error", err)
+	if removed != nil {
+		logger.NewDefault().Error("refusing to start", "error", removed)
 		return 1
 	}
 
