@@ -359,8 +359,9 @@ days; decided and expired rows are purged 30 days later
 - `GET /api/v1/organization/join-requests` (owner or admin, `team:members:read`):
   waiting requests with the requester's email, name and verification;
 - `POST .../join-requests/{id}/approve` `{role}` (owner or admin,
-  `team:members:write`): role `viewer` or `member` only (nobody becomes an
-  administrator by request), creates the membership with no data scope;
+  `team:members:write`): role `viewer`, `fixer` (Remediator) or `member` only
+  (nobody becomes an administrator by request), creates the membership with no
+  data scope;
 - `POST .../join-requests/{id}/reject`: the requester is not told who decided.
 
 Every query is scoped to the organization (or to the requester); another
