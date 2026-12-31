@@ -8,6 +8,7 @@
 
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { Button } from '@/components/ui/button'
 import { ActorName } from '@/features/shared/components/actor-name'
 import { PropertyGroup, PropertyRow } from '@/features/shared/components/detail/property-list'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -52,14 +53,14 @@ function HistoryLink() {
   // The activity panel of the finding page (`?activity=open`).
   const [, setActivity] = useUrlFilter('activity', '')
   return (
-    <button
-      type="button"
+    <Button
+      variant="link"
+      className="px-0 has-[>svg]:px-0 max-md:min-h-11"
       onClick={() => setActivity('open')}
-      className="mt-1 inline-flex items-center gap-0.5 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-11"
     >
       {t('findings.whoDid.history', 'View history')}
-      <ChevronRight className="size-3.5" aria-hidden />
-    </button>
+      <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />
+    </Button>
   )
 }
 
