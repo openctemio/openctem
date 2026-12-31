@@ -18,7 +18,7 @@ import (
 
 // reader is a connection to read only, of a person who may do more.
 func reader() *mcpoauthapp.Principal {
-	return &mcpoauthapp.Principal{GrantID: "g1", ClientID: "https://assistant.example/c.json", HeldAll: true,
+	return &mcpoauthapp.Principal{GrantID: wtGrant, ClientID: "https://assistant.example/c.json", HeldAll: true,
 		Scopes: []mcpoauth.Scope{mcpoauth.ScopeFindingsRead}, Permissions: []string{"findings:read"}}
 }
 
@@ -159,7 +159,7 @@ func TestMCPChallenge_NarrowestScope(t *testing.T) {
 	} {
 		a := newAsking(t)
 		comments, requests := &fakeCommenter{}, &fakeApprovalRequester{}
-		a.h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, comments)
+		a.h.SetWriteTools(&fakeConfirmer{}, comments)
 		a.h.SetProposalTools(requests, "https://openctem.example")
 		if ask, text := a.call(reader(), tool, c.args); ask != c.want {
 			t.Errorf("%s asks for %q, want %q: %s", tool, ask, c.want, text)
@@ -295,7 +295,7 @@ func TestMCPChallenge_PersonChoseReadOnly(t *testing.T) {
 		t.Fatal("the first call does not ask")
 	}
 	again := reader()
-	again.GrantID = "g2"
+	again.GrantID = "66666666-6666-6666-6666-666666666666"
 	for range 3 {
 		if ask, text := a.call(again, "add_finding_comment", commentArgs); ask != "" || !strings.Contains(text, saysTheyMay) {
 			t.Fatalf("asked again: %q %s", ask, text)

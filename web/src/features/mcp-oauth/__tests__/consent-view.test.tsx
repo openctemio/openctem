@@ -751,24 +751,27 @@ describe('ConsentView', () => {
       'mcp:findings.propose',
       'Đề xuất, hoặc rút lại đề xuất, dương tính giả và chấp nhận rủi ro',
     ],
-  ] as const)('names what is asked for without promising a question (%s, %s)', async (locale, scope, name) => {
-    const line = {
-      scope,
-      title: 'x',
-      write: true,
-      granted: true,
-      not_allowed: false,
+  ] as const)(
+    'names what is asked for without promising a question (%s, %s)',
+    async (locale, scope, name) => {
+      const line = {
+        scope,
+        title: 'x',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ ...consent, scopes: [line] }), { status: 200 })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      expect(await screen.findByText(name)).toBeInTheDocument()
     }
-    fetchFn.mockImplementationOnce(
-      async () => new Response(JSON.stringify({ ...consent, scopes: [line] }), { status: 200 })
-    )
-    render(
-      <I18nProvider locale={locale}>
-        <ConsentView requestId={REQUEST_ID} />
-      </I18nProvider>
-    )
-    expect(await screen.findByText(name)).toBeInTheDocument()
-  })
+  )
 
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({
