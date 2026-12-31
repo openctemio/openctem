@@ -1,6 +1,6 @@
 # AI triage
 
-The console calls this the **AI check** (vi: "AI kiểm tra"). Code, API paths,
+The console calls this the **AI check**. Code, API paths,
 permission keys, the module id and audit event names keep `ai_triage`.
 
 AI triage asks a language model for an advisory reading of one finding:
