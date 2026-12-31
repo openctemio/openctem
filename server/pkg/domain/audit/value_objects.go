@@ -642,6 +642,9 @@ const (
 	ActionSSOChangeRequested Action = "sso.change_requested"
 	ActionSSOChangeApproved  Action = "sso.change_approved"
 	ActionSSOChangeRejected  Action = "sso.change_rejected"
+	// ActionSSOOwnerSetupChanged: the platform administrator changed whether
+	// owners may set up their organization's sign-in.
+	ActionSSOOwnerSetupChanged Action = "sso.owner_setup_changed"
 	// Trusted organizations (RFC-058): recorded in both organizations' logs.
 	ActionSSOTrustRequested Action = "sso.trust_requested"
 	ActionSSOTrustAccepted  Action = "sso.trust_accepted"
@@ -1094,7 +1097,7 @@ func (a Action) IsValid() bool {
 		ActionSSOBreakGlassUsed,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOVerifiedDomainSignupPolicyChanged,
 		ActionMemberJoinedByDomain, ActionJoinRequestCreated, ActionJoinRequestApproved, ActionJoinRequestRejected,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
 		ActionSCIMGroupMappingsUpdated,
 		ActionCapabilityCreated, ActionCapabilityUpdated, ActionCapabilityDeleted,
@@ -1313,7 +1316,7 @@ func (a Action) Category() string {
 		ActionSSOIdentityProviderCreated, ActionSSOIdentityProviderUpdated, ActionSSOIdentityProviderDeleted,
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOBreakGlassUsed,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
 		ActionSCIMGroupMappingsUpdated:
 		return "sso"
@@ -1507,7 +1510,7 @@ func SeverityForAction(a Action) Severity {
 		ActionSSOIdentityProviderCreated, ActionSSOIdentityProviderUpdated, ActionSSOIdentityProviderDeleted,
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
 		ActionSCIMGroupMappingsUpdated,
 		ActionUserSuspended, ActionUserDeactivated,
 		ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,
