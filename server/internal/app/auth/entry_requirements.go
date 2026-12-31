@@ -177,7 +177,7 @@ func EntryRefusalFor(err error) error {
 			Message: "This organization requires your identity provider to confirm a second factor. Sign in again through your identity provider with multi-factor authentication.", cause: err}
 	case errors.Is(err, ErrMFAEnrollmentRequired):
 		return &EntryRefusal{Status: http.StatusForbidden, Code: apierror.CodeMFAEnrollmentRequired,
-			Message: "This organization requires two-factor authentication. Sign in again to complete it.", cause: err}
+			Message: "This organization requires two-factor authentication. Set it up to continue.", cause: err}
 	case errors.Is(err, ErrEmailNotVerified):
 		return &EntryRefusal{Status: http.StatusForbidden, Code: "EMAIL_NOT_VERIFIED",
 			Message: "This organization requires a verified email address. Verify your email and sign in again.", cause: err}

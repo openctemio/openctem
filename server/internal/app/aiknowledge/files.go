@@ -73,6 +73,7 @@ type Tree struct {
 
 // folders is what decides who sees which file.
 type folders struct {
+	list   []*kdom.Source
 	byID   map[shared.ID]*kdom.Source
 	member map[shared.ID]bool
 }
@@ -86,7 +87,7 @@ func (s *Service) folders(ctx context.Context, a Actor) (*folders, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &folders{byID: make(map[shared.ID]*kdom.Source, len(list)), member: make(map[shared.ID]bool, len(mine))}
+	f := &folders{list: list, byID: make(map[shared.ID]*kdom.Source, len(list)), member: make(map[shared.ID]bool, len(mine))}
 	for _, x := range list {
 		f.byID[x.ID] = x
 	}
@@ -100,6 +101,13 @@ func (s *Service) folders(ctx context.Context, a Actor) (*folders, error) {
 func (f *folders) open(a Actor, id shared.ID) bool {
 	src := f.byID[id]
 	return src != nil && (src.Visibility == kdom.VisibilityOrganization || a.Owner || f.member[id])
+}
+
+// readable reports a folder whose texts in use the person reads without managing
+// the knowledge. A restricted folder is read only by the teams it names: one open to
+// the whole organization stays with those who manage it.
+func (f *folders) readable(a Actor, id shared.ID) bool {
+	return f.open(a, id) && f.byID[id].Status == kdom.SourceApproved && f.byID[id].ForMembers()
 }
 
 func (f *folders) opensDraft(a Actor, d *kdom.Draft) bool {
@@ -148,7 +156,7 @@ func (f *folders) file(v Viewer, id shared.ID, versions []*kdom.Document, draft 
 	}
 	src := f.byID[out.SourceID]
 	if !v.Manage {
-		if out.InUse == nil || src == nil || src.Status != kdom.SourceApproved || !f.open(v.Actor, src.ID) {
+		if out.InUse == nil || src == nil || !f.readable(v.Actor, src.ID) {
 			return nil
 		}
 		return &File{ID: id, SourceID: src.ID, Title: out.InUse.Title, InUse: out.InUse, Versions: []*kdom.Document{out.InUse}}
@@ -764,7 +772,7 @@ func (s *Service) Readers(ctx context.Context, v Viewer, sourceID shared.ID) ([]
 		return nil, err
 	}
 	src := f.byID[sourceID]
-	if src == nil || (!v.Manage && !f.open(v.Actor, sourceID)) {
+	if src == nil || (!v.Manage && !f.readable(v.Actor, sourceID)) {
 		return nil, kdom.ErrSourceNotFound
 	}
 	all, err := s.repo.SourceReaders(ctx, v.TenantID, sourceID)

@@ -12,7 +12,13 @@ import vi_ from '@/lib/i18n/dictionaries/vi/myWork.json'
 
 const perms = new Set<string>()
 let locale = 'en'
-type AssetsState = { total: number; isLoading: boolean; isError: boolean; hasLoaded: boolean }
+type AssetsState = {
+  total: number
+  totalCapped?: boolean
+  isLoading: boolean
+  isError: boolean
+  hasLoaded: boolean
+}
 let state: AssetsState = { total: 0, isLoading: false, isError: false, hasLoaded: true }
 const useAssets = vi.fn((_filters?: Record<string, unknown>) => state)
 
@@ -67,6 +73,12 @@ describe('Assets I own link', () => {
     const link = screen.getByRole('link', { name: /Assets I own/ })
     expect(link.getAttribute('href')).toBe('/assets?owned_by=me')
     expect(link.textContent).toContain('3')
+  })
+
+  it('says "10,000+" when the count stopped', () => {
+    state = { ...state, total: 10_000, totalCapped: true }
+    render(<OwnedAssetsLink />)
+    expect(screen.getByRole('link', { name: /Assets I own/ })).toHaveTextContent('10,000+')
   })
 
   it('counts with the same read as the list (only the page size differs)', () => {

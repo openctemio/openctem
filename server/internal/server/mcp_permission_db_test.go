@@ -171,7 +171,7 @@ func TestMCP_FixApplyAloneMovesNoFinding(t *testing.T) {
 	for _, status := range []string{"in_progress", "fix_applied", "resolved", "false_positive"} {
 		out := h.tool("propose_finding_status", map[string]any{"finding_id": h.findingIn, "status": status,
 			"closure_reason": "detection_error", "justification": "a note"}, perms...)
-		if !strings.Contains(out, `"error"`) {
+		if !strings.Contains(out, `"isError":true`) || !strings.Contains(out, "NOT DONE") {
 			t.Errorf("propose %s = %.300s, want refused", status, out)
 		}
 	}

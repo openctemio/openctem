@@ -64,7 +64,7 @@ func modeToSource(m tenant.AIMode) string {
 func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID, defaults tenant.AISettings) (tenant.AISettings, error) {
 	const q = `
 		SELECT source, provider, base_url, model, key_enc, key_last4, key_updated_at, key_updated_by::text,
-		       enabled_at, enabled_by, policy, max_parallel, sign_in, headers_enc, header_names, ca_pem, calls_per_minute, answer_seconds, updated_at, updated_by::text
+		       enabled_at, enabled_by, policy, max_parallel, sign_in, headers_enc, header_names, ca_pem, calls_per_minute, answer_seconds, updated_at, updated_by::text, own_monthly_tokens
 		  FROM tenant_ai_settings WHERE tenant_id = $1`
 	var (
 		source, provider, baseURL, model, last4, enabledBy string
@@ -76,9 +76,10 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		signIn, caPEM                                      string
 		headersEnc                                         sql.NullString
 		headerNames                                        []string
+		ownMonthly                                         int64
 	)
 	err := r.db.QueryRowContext(ctx, q, tenantID.String()).Scan(&source, &provider, &baseURL, &model, &keyEnc, &last4,
-		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &signIn, &headersEnc, pq.Array(&headerNames), &caPEM, &perMinute, &answerSeconds, &updAt, &updBy)
+		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &signIn, &headersEnc, pq.Array(&headerNames), &caPEM, &perMinute, &answerSeconds, &updAt, &updBy, &ownMonthly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaults, nil
 	}
@@ -101,6 +102,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	out.EnabledBy = enabledBy
 	out.MaxParallel, out.PerMinute, out.AnswerSeconds = int(parallel.Int64), int(perMinute.Int64), int(answerSeconds.Int64)
 	out.SignIn, out.HeadersEnc, out.CAPEM = signIn, headersEnc.String, caPEM
+	out.OwnMonthlyTokens = ownMonthly
 	if len(headerNames) > 0 {
 		out.HeaderNames = headerNames
 	}
@@ -119,14 +121,22 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	if pol.AutoTriageDelaySeconds != nil {
 		out.AutoTriageDelaySeconds = *pol.AutoTriageDelaySeconds
 	}
-	out.AutoTriageBy = pol.AutoTriageBy
+	out.AutoTriageBy, out.StoredPolicy = pol.AutoTriageBy, string(policyRaw)
 	return out, nil
 }
 
+// aiOtherConnection is true when Save's values send AI requests somewhere else than
+// the stored row: another source or, for an own provider, another provider, address
+// or model.
+const aiOtherConnection = `(source <> $2 OR ($2 = 'own' AND (provider, base_url, model) IS DISTINCT FROM ($3, $4, $5)))`
+
 // Save writes the source, own provider, key and consent. The policy column
 // is left as it is; a permission to send real data ends when the source, the
-// provider, the address, the sign-in, the authority, the extra headers or the model changes. expected is the updated_at the caller read (nil: it read
-// no row); a row changed since then is not overwritten (shared.ErrConflict).
+// provider, the address, the sign-in, the authority, the extra headers or the model changes. The choice of
+// restricted ends at another source, provider, address or model: the connection it was made for is
+// forgotten, so going back does not bring it back, and the class stays stored for the page to say that it
+// ended. expected is the updated_at the caller read (nil: it read no row); a row changed since then is not
+// overwritten (shared.ErrConflict).
 func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.ID, s tenant.AISettings, expected *time.Time) error {
 	var key sql.NullString
 	if s.APIKey != "" {
@@ -145,13 +155,13 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		const ins = `
 		INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, key_enc, key_last4,
 		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by, max_parallel,
-		                                sign_in, calls_per_minute, answer_seconds, headers_enc, header_names, ca_pem)
+		                                sign_in, calls_per_minute, answer_seconds, headers_enc, header_names, ca_pem, own_monthly_tokens)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, 0),
-		        $14, NULLIF($15, 0), NULLIF($16, 0), $17, $18, $19)
+		        $14, NULLIF($15, 0), NULLIF($16, 0), $17, $18, $19, $20)
 		ON CONFLICT (tenant_id) DO NOTHING`
 		res, err = r.db.ExecContext(ctx, ins, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, s.MaxParallel,
-			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names), s.CAPEM)
+			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names), s.CAPEM, s.OwnMonthlyTokens)
 	} else {
 		const upd = `
 		UPDATE tenant_ai_settings SET
@@ -159,15 +169,22 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		       key_updated_at = $8, key_updated_by = NULLIF($9, '')::uuid, enabled_at = $10, enabled_by = $11,
 		       updated_by = NULLIF($12, '')::uuid, updated_at = now(), max_parallel = NULLIF($14, 0),
 		       sign_in = $15, calls_per_minute = NULLIF($16, 0), answer_seconds = NULLIF($17, 0),
-		       headers_enc = $18, header_names = $19, ca_pem = $20,
+		       headers_enc = $18, header_names = $19, ca_pem = $20, own_monthly_tokens = $21,
 		       -- Real data and evidence were allowed for one source, provider, address, sign-in,
 		       -- authority, set of extra headers and model. A kept set keeps its ciphertext.
 		       masking = CASE WHEN (source, provider, base_url, model, sign_in, headers_enc, ca_pem) IS DISTINCT FROM ($2, $3, $4, $5, $15, $18, $20)
-		                      THEN masking - 'connections' - 'evidence' ELSE masking END
+		                      THEN masking - 'connections' - 'evidence' ELSE masking END,
+		       -- Restricted data was chosen for one source, provider, address and model
+		       -- (tenant.AITopLevel): without its name the class does not count until chosen again.
+		       assistant = CASE WHEN ` + aiOtherConnection + ` THEN assistant - 'restricted_for' ELSE assistant END,
+		       use_cases = CASE WHEN ` + aiOtherConnection + `
+		                        THEN (SELECT COALESCE(jsonb_object_agg(u.key, CASE WHEN u.value ? 'restricted_for'
+		                                     THEN u.value - 'restricted_for' ELSE u.value END), '{}'::jsonb)
+		                                FROM jsonb_each(use_cases) u) ELSE use_cases END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel,
-			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names), s.CAPEM)
+			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names), s.CAPEM, s.OwnMonthlyTokens)
 	}
 	if err != nil {
 		return fmt.Errorf("save AI settings: %w", err)
@@ -184,8 +201,9 @@ var _ tenant.AutoTriagePolicyRepository = (*TenantAISettingsRepository)(nil)
 // set (an explicit "off" then wins over a platform default). A missing
 // settings row is created with the column defaults (AI stays off until an
 // administrator consents); the row's updated_at is left alone, so a
-// concurrent edit of the provider settings is not reported as a conflict.
-func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, tenantID shared.ID, p tenant.AutoTriagePolicy) error {
+// concurrent edit of the provider settings is not reported as a conflict. It is
+// written only over the stored form the caller read.
+func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, tenantID shared.ID, stored string, p tenant.AutoTriagePolicy) (bool, error) {
 	sev := p.Severities
 	if sev == nil {
 		sev = []string{}
@@ -193,15 +211,22 @@ func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, t
 	enabled, delay := p.Enabled, p.DelaySeconds
 	raw, err := json.Marshal(aiPolicyJSON{AutoTriageEnabled: &enabled, AutoTriageSeverities: sev, AutoTriageDelaySeconds: &delay, AutoTriageBy: p.By})
 	if err != nil {
-		return fmt.Errorf("encode AI policy: %w", err)
+		return false, fmt.Errorf("encode AI policy: %w", err)
 	}
-	const q = `
-		INSERT INTO tenant_ai_settings (tenant_id, policy) VALUES ($1, $2)
-		ON CONFLICT (tenant_id) DO UPDATE SET policy = EXCLUDED.policy`
-	if _, err := r.db.ExecContext(ctx, q, tenantID.String(), raw); err != nil {
-		return fmt.Errorf("save AI policy: %w", err)
+	q, args := `UPDATE tenant_ai_settings SET policy = $2::jsonb WHERE tenant_id = $1 AND policy = $3::jsonb`,
+		[]any{tenantID.String(), raw, stored}
+	if stored == "" {
+		q, args = `INSERT INTO tenant_ai_settings (tenant_id, policy) VALUES ($1, $2::jsonb) ON CONFLICT (tenant_id) DO NOTHING`, args[:2]
 	}
-	return nil
+	res, err := r.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return false, fmt.Errorf("save AI policy: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("save AI policy: %w", err)
+	}
+	return n == 1, nil
 }
 
 var _ tenant.AIMaskingRepository = (*TenantAISettingsRepository)(nil)

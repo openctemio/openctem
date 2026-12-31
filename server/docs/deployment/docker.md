@@ -17,7 +17,7 @@ deploy OpenCTEM with Docker Compose or the all-in-one image, follow
 | `server/Dockerfile.migrations`, `Dockerfile.seed` | The `migrations` and `seed` release images |
 | `server/docker-compose.yml` | Base services: PostgreSQL 17 and Redis 7 (ports published for development). Supported PostgreSQL: 16, 17 and 18; 17 is recommended. |
 | `server/docker-compose.dev.yml` | The API in the `development` target, source bind-mounted |
-| `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-roles` and `migrate` services |
+| `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-check`, `db-roles` and `migrate` services |
 | `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; unencrypted unless turned on ([encrypting backups](backup-and-restore.md#encrypting-these-backups)) |
 | `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)); `backup-encryption on`, `off`, `status` |
 | `server/deploy/docker-compose.backup.yml` | Optional overlay: WAL archiving and scheduled full/differential backups to S3-compatible storage, an SFTP host or a local path ([guide](backup-and-restore.md)) |
@@ -180,7 +180,8 @@ Start order in `server/deploy/docker-compose.yml` (`depends_on`):
 flowchart LR
     SETUP["setup.sh: .env 0600, generated passwords, APP_ENCRYPTION_KEY, FINGERPRINT_KEY, METRICS_TOKEN, sensor enrollment token"] --> TLS["datastore-tls one-shot: private CA in volume datastore-tls"]
     TLS --> PG["postgres healthy, redis"]
-    PG --> ROLES["db-roles: least-privilege-roles.sql as superuser"]
+    PG --> CHK["db-check: openctem-migrate check, changes nothing"]
+    CHK --> ROLES["db-roles: least-privilege-roles.sql as superuser"]
     ROLES --> MIG["migrate: openctem-migrate up as DB_MIGRATE_USER"]
     MIG --> GR["db-grants: same script after migrate"]
     GR --> API["api: needs db-grants completed, signer healthy, redis"]
@@ -208,7 +209,13 @@ its backups, `certs/`, `backup-secrets/`), leaving an `UPGRADED.txt` that names
 the new directory. A run stopped by a failed check resumes with the same
 command. In a git checkout, check out the new release tag and run
 `./install.sh --upgrade` (or `--upgrade --version vX.Y.Z`). A lower release is
-refused: going back is a restore.
+refused: going back is a restore. Started anyway on a database a newer release
+migrated, the stack stops at the `db-check` one-shot, before any right is
+granted: `docker compose logs db-check` says so, and nothing was changed. Start
+the newer release again, or restore the backup taken before the upgrade.
+
+An `API_VERSION` or `MIGRATIONS_IMAGE` pinned to a release older than the
+compose file also stops at `db-check`; its log says to remove the override.
 
 Choose a moment without a running backup or long report. Compose stops the old
 API before the migrations start, so nobody is served while a migration waits for

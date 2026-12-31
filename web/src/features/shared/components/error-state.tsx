@@ -7,6 +7,13 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import Link from '@/components/link'
+import {
+  breadcrumbLabel,
+  breadcrumbLabelKey,
+  recordLabel,
+  recordLabelKey,
+} from '@/components/layout/breadcrumb-labels'
+import { isIdSegment, recordParentPath } from '@/components/layout/breadcrumb-routes'
 import { useTranslation } from '@/context/i18n-provider'
 import { accessStateOf, errorDetails } from '@/lib/api/access-state'
 import { safeHref } from '@/lib/safe-href'
@@ -23,10 +30,36 @@ interface ErrorStateProps {
   onRetry?: () => void
   /**
    * Where a record that is not there leads back to: the list it belongs to
-   * (`{ href: '/remediation/tasks', label: 'Back to tasks' }`). A detail page
-   * passes it, so a dead link is never a dead end.
+   * (`{ href: '/remediation/tasks', label: 'Back to tasks' }`). Without it, a
+   * page whose address names a record leads to the level above that record
+   * that has a page, named as the breadcrumb names it, so a dead link is
+   * never a dead end.
    */
   back?: { href: string; label: string }
+}
+
+/**
+ * The way back from a record that is not there: `back`, else the level above
+ * it. Read from the address when the 404 is drawn (a failed read renders on
+ * the client), so the error state needs no router of its own.
+ */
+function notFoundBack(
+  back: ErrorStateProps['back'],
+  t: Translate
+): ErrorStateProps['back'] | undefined {
+  if (back) return back
+  const pathname = typeof window === 'undefined' ? '' : window.location.pathname
+  const path = pathname ? recordParentPath(pathname) : undefined
+  if (!path) return undefined
+  const segments = path.split('/')
+  const segment = segments.at(-1) ?? ''
+  const key = breadcrumbLabelKey(path, segment)
+  const name = isIdSegment(segment)
+    ? t(recordLabelKey(segments.at(-2)), recordLabel(segments.at(-2)))
+    : key
+      ? t(key, breadcrumbLabel(path, segment))
+      : breadcrumbLabel(path, segment)
+  return { href: path, label: t('common.backTo', 'Back to {name}', { name }) }
 }
 
 /**
@@ -39,7 +72,8 @@ interface ErrorStateProps {
  * Rendered as the destructive Alert, the one error surface in the style contract.
  *
  * A refusal is not a failure: a missing permission says so and who can grant
- * it, a switched-off module says that, and neither offers a Retry that cannot
+ * it, a switched-off module says that, a missing two-factor set-up links to it,
+ * and none of them offers a Retry that cannot
  * help or shows the raw API message. A record that is not there (404, the
  * usual case: a detail page opened from an old link) says so in plain words,
  * without a Retry that cannot bring it back or the server's English message.
@@ -79,14 +113,30 @@ function serverFailed(t: Translate): string {
   )
 }
 
-export function ErrorState({ title, error, onRetry, back }: ErrorStateProps) {
+export function ErrorState({ title, error, onRetry, back: backProp }: ErrorStateProps) {
   const { t } = useTranslation()
   const access = accessStateOf(error)
   const requestId = (error as { requestId?: unknown } | undefined)?.requestId
   if (access === 'no_access' || access === 'module_off') {
     return <AccessNotice kind={access} title={title} details={errorDetails(error)} />
   }
+  if (access === 'two_factor') {
+    return (
+      <AccessNotice
+        kind="two_factor"
+        title={title}
+        actions={
+          <Button asChild size="sm">
+            <Link href="/account/security#two-factor">
+              {t('common.twoFactorSetUp', 'Set up two-factor')}
+            </Link>
+          </Button>
+        }
+      />
+    )
+  }
   if ((error as { statusCode?: unknown } | undefined)?.statusCode === 404) {
+    const back = notFoundBack(backProp, t)
     return (
       <EmptyState
         icon={SearchX}

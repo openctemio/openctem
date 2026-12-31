@@ -10,11 +10,13 @@ import (
 	"context"
 	"database/sql"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
@@ -403,6 +405,11 @@ func TestAssetListWhere_CountCap(t *testing.T) {
 		FROM generate_series(1, $2) g`, tenant.String(), asset.CountCap+5); err != nil {
 		t.Fatal(err)
 	}
+	// Without statistics on the new rows a busy server can pick a plan that
+	// runs into the read's time limit.
+	if _, err := testdb.OpenMigrator(t).ExecContext(ctx, `ANALYZE assets`); err != nil {
+		t.Fatal(err)
+	}
 	w, err := filterspec.Compile(&filterspec.Spec{}, assetlist.Fields, filterspec.SystemActor(tenant, "count cap test"))
 	if err != nil {
 		t.Fatal(err)
@@ -413,5 +420,135 @@ func TestAssetListWhere_CountCap(t *testing.T) {
 	}
 	if !res.Capped || res.Total != asset.CountCap || len(res.Data) != 10 {
 		t.Fatalf("capped=%v total=%d rows=%d", res.Capped, res.Total, len(res.Data))
+	}
+}
+
+// A walk by id holds every asset once at any size, whatever happens to others
+// meanwhile: page numbers and the total stop at asset.CountCap, and an asset
+// seen again moves in the last seen order.
+func TestAssetListWhere_KeysetByIDHoldsEveryAsset(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	t.Cleanup(func() { removeManyAssets(t, db, tenant) })
+	insert := func(prefix string, n int) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, scope, exposure, last_seen)
+			SELECT uuid_generate_v7(), $1, $3::text || g || '.example.com', 'subdomain', 'low', 'active', 'external', 'public', now() - g * interval '1 second'
+			FROM generate_series(1, $2) g`, tenant.String(), n, prefix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := asset.CountCap + 105
+	insert("walk-", want)
+	w, err := filterspec.Compile(&filterspec.Spec{}, assetlist.Fields, filterspec.SystemActor(tenant, "walk test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	var after *asset.Cursor
+	for n := 1; ; n++ {
+		page, err := repo.ListWhere(ctx, asset.WhereQuery{Where: w, PerPage: 100, Keyset: true, KeysetByID: true, After: after})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range page.Data {
+			seen[a.Name()]++
+		}
+		if n == 3 {
+			insert("new-", 1)
+			if _, err := db.ExecContext(ctx, `DELETE FROM assets WHERE tenant_id = $1 AND name = $2`, tenant.String(), page.Data[0].Name()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.ExecContext(ctx, `UPDATE assets SET last_seen = now() + interval '1 hour' WHERE tenant_id = $1 AND name IN ('walk-5000.example.com', 'walk-5.example.com')`, tenant.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		c, err := asset.DecodeCursor(page.NextCursor)
+		if err != nil || !c.ByID() {
+			t.Fatalf("cursor %+v: %v", c, err)
+		}
+		after = &c
+	}
+	delete(seen, "new-1.example.com")
+	if len(seen) != want {
+		t.Errorf("the walk held %d assets, want %d", len(seen), want)
+	}
+	for name, n := range seen {
+		if n != 1 {
+			t.Errorf("%s came %d times", name, n)
+		}
+	}
+}
+
+// Who reads by id and sorts afterwards must sort text as the list does, and
+// that depends on the database.
+func TestAssetListWhere_TextOrderIsTheListsOrder(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewAssetRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	t.Cleanup(func() { removeManyAssets(t, db, tenant) })
+	names := []string{"b.example.com", "B.example.org", "a-b.example.com", "ab.example.com", "a_b.example.com", "a.example.com", "\u00e9.example.com", "z.example.com", "10.example.com", "9.example.com"}
+	for _, n := range names {
+		if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, scope, exposure)
+			VALUES (uuid_generate_v7(), $1, $2, 'subdomain', 'low', 'active', 'external', 'public')`, tenant.String(), n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(spec *filterspec.Spec, q asset.WhereQuery) asset.WhereResult {
+		t.Helper()
+		w, err := filterspec.Compile(spec, assetlist.Fields, filterspec.SystemActor(tenant, "text order test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q.Where, q.PerPage = w, 5
+		res, err := repo.ListWhere(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	walk := list(&filterspec.Spec{}, asset.WhereQuery{Keyset: true, KeysetByID: true})
+	c, err := asset.DecodeCursor(walk.NextCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next := list(&filterspec.Spec{}, asset.WhereQuery{Keyset: true, KeysetByID: true, After: &c}); next.TextOrder != "" {
+		t.Errorf("the second page says %q again", next.TextOrder)
+	}
+	byName := &filterspec.Spec{Sort: []filterspec.SortKey{{Field: "name"}}}
+	first := list(byName, asset.WhereQuery{Page: 1})
+	if first.TextOrder != "" {
+		t.Errorf("a page of the list says %q", first.TextOrder)
+	}
+	var got []string
+	for _, a := range append(first.Data, list(byName, asset.WhereQuery{Page: 2}).Data...) {
+		got = append(got, a.Name())
+	}
+	want := slices.Clone(names)
+	slices.Sort(want) // by bytes
+	switch inBytes := slices.Equal(got, want); walk.TextOrder {
+	case asset.TextOrderBytes:
+		if !inBytes {
+			t.Errorf("says bytes, but the list reads %q", got)
+		}
+	case asset.TextOrderLanguage:
+		if inBytes {
+			t.Errorf("says language, but the list reads %q", got)
+		}
+	default:
+		t.Errorf("text order %q", walk.TextOrder)
+	}
+
+	// The same question to a database set up for a language.
+	var language string
+	ask := strings.Replace(textOrderSQL, "'B'", `'B' COLLATE "en-x-icu"`, 1)
+	if err := db.QueryRowContext(ctx, ask, asset.TextOrderLanguage, asset.TextOrderBytes).Scan(&language); err != nil || language != asset.TextOrderLanguage {
+		t.Errorf("with a language's rules: %q, %v", language, err)
 	}
 }

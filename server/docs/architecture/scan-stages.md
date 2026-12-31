@@ -119,12 +119,16 @@ tool runs it:
 - **Fixed tool settings.** An implementation may always run a stage with
   settings of its own, set over the step's at dispatch so a step cannot
   widen them (`stage.WithStageToolConfig`). `check.takeover` on nuclei runs
-  with `tags: [takeover]` and its job does not name the capability: sensors
-  declare only `vuln.templates@1` on nuclei, and every sensor version runs a
-  nuclei job with that tag set (the sensor checks the tags again and refuses
-  intrusive ones). Its findings take the existing takeover path: a takeover
-  template match in a command-bound nuclei report on an asset the command
-  covered confirms an open `dangling_cname` as `subdomain_takeover`.
+  with `tags: [takeover]` as a template scan: sensors declare only
+  `vuln.templates@1` on nuclei, so the job requires `vuln.templates` of the
+  sensor (`stage.RequiredCapabilities`) and does not name the stage as its
+  `capability`. Every sensor version runs a nuclei job with that tag set (the
+  sensor checks the tags again and refuses intrusive ones). The job carries
+  `step_capability: check.takeover@1` for the platform only: ingest binds the
+  report to it, so its findings are external attack surface findings. They
+  take the existing takeover path: a takeover template match in a
+  command-bound nuclei report on an asset the command covered confirms an open
+  `dangling_cname` as `subdomain_takeover`.
 - **Taxonomy v1** lists 22 capabilities. The routed stages above have
   implementations. Seven are **planned**: they have a contract but no routed
   implementation (`intel.passive`, `detect.services`,
@@ -477,6 +481,7 @@ lookups scoped to the scan's organization:
 | Its pinned tool is not installed | `TOOL_NOT_INSTALLED` |
 | Its tool is turned off (platform or organization) | `TOOL_DISABLED` |
 | No online sensor may run its tool (in the scan's zone when pinned) | `NO_SENSOR_FOR_TOOL` |
+| Sensors have its tool, but none of them reports a capability its job requires | `NO_SENSOR_FOR_TOOL` |
 | It needs the results of a skipped step | `DEPENDENCY_SKIPPED` |
 
 Such a step run is created `skipped` with the code (`error_code`) and the
@@ -492,6 +497,10 @@ is audited); an automatic trigger is recorded as a blocked run.
 **During the run** a step whose capability no tool implements when its turn
 comes (a tool was turned off meanwhile) is skipped with `NO_MATCHING_TOOL`
 instead of failed, and its dependents are skipped with `DEPENDENCY_SKIPPED`.
+So is a step for the organization's own sensors when none of them reports what
+its job requires (`NO_SENSOR_FOR_TOOL`): no sensor would ever claim the job and
+the run would wait for its deadline. A sensor that reports it and is offline
+keeps the step queued, as before.
 
 **At claim time** a scan task whose tool the organization retired as a
 source on the claiming sensor ([source retirement](source-retirement.md)) is

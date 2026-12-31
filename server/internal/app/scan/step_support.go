@@ -186,6 +186,16 @@ func (s *Service) workflowStepSkips(ctx context.Context, sc *scan.Scan, wf *scan
 				return nil, err
 			}
 			skips[step.StepKey] = StepSkip{Code: scanrun.FailureNoSensorForTool, Reason: "skipped: " + lowerFirst(tu.Domain.Message)}
+			continue
+		}
+		// The tool is there; the job may still require a capability no
+		// sensor with it reports. A scan sent to shared sensors is not
+		// judged by the organization's own.
+		if sc.SensorPreference == scan.SensorPreferencePlatform && !sc.RunOnTenantRunner {
+			continue
+		}
+		if skip, ok := s.StepSensorSkip(ctx, sc.TenantID, sc.ScanZoneID, name, step); ok {
+			skips[step.StepKey] = skip
 		}
 	}
 	continueOnFailure := wf != nil && wf.Settings.ContinueOnFailedDependency

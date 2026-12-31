@@ -57,6 +57,9 @@ const (
 	// TypeSSOChangePending tells an organization owner that a platform
 	// administrator proposed an SSO change that waits for their approval.
 	TypeSSOChangePending = "sso_change_pending"
+	// TypeSSOConnectionChanged tells an organization owner that a sign-in
+	// connection was added, changed, turned on or off, or removed.
+	TypeSSOConnectionChanged = "sso_connection_changed"
 	// TypeMemberLifecycle tells administrators that a member lifecycle action
 	// needs them: a disable paused schedules, or a deprovisioned member still
 	// owns work to reassign.
@@ -451,7 +454,7 @@ func IsValidType(t string) bool {
 		TypeMemberInvited, TypeMemberJoined, TypeRoleChanged,
 		TypeCampaignMemberAdded, TypeCampaignMemberRemoved, TypeCampaignMemberRoleChange,
 		TypeCampaignStatusChange,
-		TypeSLABreach, TypeSystemAlert, TypeSSOChangePending,
+		TypeSLABreach, TypeSystemAlert, TypeSSOChangePending, TypeSSOConnectionChanged,
 		TypeMemberLifecycle, TypeCISecurity, TypeSensorSecurity, TypeScopeChange,
 		TypeScanWindowOverride, TypeScanApproval, TypeAttackSurfaceDigest, TypeCoverageGap,
 		TypeFindingApproval, TypeFindingApprovalDigest, TypeMCPAccessRequest,

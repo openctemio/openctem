@@ -51,6 +51,9 @@ const SAFE_CALLS = new Set([
   'hrefWith',
   'newScanHref',
   'contextHref',
+  // features/organization/components/two-factor-impact.tsx: `/settings/members?` with two
+  // fixed words and a boolean as URLSearchParams values.
+  'peopleToDoHref',
   // app/(dashboard)/settings/roles/page.tsx: `/settings/roles?role=` with the id URI-encoded in the query.
   'roleHref',
   // app/(dashboard)/settings/sla-policies/page.tsx: `/settings/sla-policies?policy=` with the id URI-encoded in the query.
@@ -206,6 +209,8 @@ const REVIEWED = new Set([
   'features/scans/components/managed-scans-section.tsx|Link|href={COVERAGE_SETTINGS_HREF}',
   // Same constant internal route, shown in the runs tab's coverage summary.
   'features/scans/components/scan-runs-tab.tsx|Link|href={COVERAGE_SETTINGS_HREF}',
+  // PLATFORM_CA_DOWNLOAD_PATH is the string constant '/api/v1/sensors/platform-ca' exported by platform-ca-panel.tsx.
+  'features/mcp-oauth/components/trust-certificate.tsx|a|href={PLATFORM_CA_DOWNLOAD_PATH}',
   // Prop passthroughs: every caller passes a literal or route builder.
   'features/shared/components/link-card.tsx|Link|href={href}',
   'features/dashboard/components/activity-item.tsx|Link|href={href}',

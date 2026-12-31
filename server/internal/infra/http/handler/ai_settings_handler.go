@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"time"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -64,7 +66,7 @@ type AIKeyInfo struct {
 // AISettingsResponse is the organization's AI settings. The key is never in it.
 type AISettingsResponse struct {
 	// PermissionsEnded names what this save turned off, because the connection is
-	// another one now: real_data, evidence. Only in the reply to a save.
+	// another one now: real_data, evidence, restricted (the data class). Only in the reply to a save.
 	PermissionsEnded []string `json:"permissions_ended,omitempty"`
 	// Enabled: an administrator turned AI triage on; finding content may be
 	// sent to the AI provider (within the AI data policy).
@@ -92,6 +94,10 @@ type AISettingsResponse struct {
 	// each API process, AnswerSeconds how long an answer may take (0: not chosen).
 	CallsPerMinute int `json:"calls_per_minute"`
 	AnswerSeconds  int `json:"answer_seconds"`
+	// OwnMonthlyTokens is the monthly tokens at which the organization stops
+	// calls with its own key (0: none). The platform's limit does not apply to
+	// those calls.
+	OwnMonthlyTokens int64 `json:"own_monthly_tokens"`
 	// HeaderNames are the extra headers sent to an own address, by name only.
 	HeaderNames []string `json:"header_names"`
 	// CAPEM are certificate authorities (PEM) trusted for this connection only,
@@ -133,6 +139,9 @@ type UpdateAISettingsRequest struct {
 	CallsPerMinute *int `json:"calls_per_minute" validate:"omitempty,min=0,max=6000"`
 	// AnswerSeconds is how long an answer may take, 10 to 600; 0 takes the default.
 	AnswerSeconds *int `json:"answer_seconds" validate:"omitempty,min=0,max=600"`
+	// OwnMonthlyTokens is the organization's own monthly stopping point for
+	// calls with its own key; 0 takes it away.
+	OwnMonthlyTokens *int64 `json:"own_monthly_tokens" validate:"omitempty,min=0,max=1000000000000"`
 	// Headers are up to 10 extra headers for an own address, name and value, for
 	// a gateway with a key of its own. Write-only: omit to keep the stored ones;
 	// any other value replaces them all, {} removes them.
@@ -192,14 +201,14 @@ func toAISettingsResponse(v tenantai.View) AISettingsResponse {
 		Enabled:          v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
 		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
-		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
+		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, OwnMonthlyTokens: v.OwnMonthlyTokens, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
 		OwnProviderAllowed: v.OwnProviderAllowed, Providers: tenantai.Providers, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 	}
 }
 
 func (r UpdateAISettingsRequest) update() tenantai.Update {
 	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel,
-		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, Headers: r.Headers, CAPEM: r.CAPEM}
+		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, OwnMonthlyTokens: r.OwnMonthlyTokens, Headers: r.Headers, CAPEM: r.CAPEM}
 }
 
 func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
@@ -215,6 +224,8 @@ func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
 
 func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ailimitapp.ErrLoosening):
+		writeAILooseningRefused(w)
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
@@ -250,7 +261,7 @@ func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request, req a
 
 // Get handles GET /api/v1/organization/settings/ai
 // @Summary      Read the organization's AI settings
-// @Description  Whether AI triage is on, where the AI comes from (platform, own provider, off) and the own provider's kind, base URL, model and key status (set, last four characters, when and by whom; never the key). Owners and administrators.
+// @Description  Whether AI triage is on, where the AI comes from (platform, own provider, off) and the own provider's kind, base URL, model and key status (set, last four characters, when and by whom; never the key). Needs ai_settings:read.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -338,8 +349,10 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 // (*tenantai.Service).
 type AIAutoTriageStore interface {
 	GetAutoTriage(ctx context.Context, tenantID string) (tenant.AutoTriagePolicy, error)
-	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext) (tenantai.AutoTriageView, error)
+	SaveAutoTriage(ctx context.Context, tenantID string, in tenant.AutoTriagePolicy, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AutoTriageView, error)
 }
+
+var _ AIAutoTriageStore = (*tenantai.Service)(nil)
 
 // AIAutoTriageResponse is the automatic AI triage policy in force (the
 // platform defaults apply to an organization that never saved it).
@@ -379,7 +392,7 @@ func (h *AISettingsHandler) autoTriage(w http.ResponseWriter, r *http.Request) (
 
 // GetAutoTriage handles GET /api/v1/organization/settings/ai/auto-triage
 // @Summary      Read the automatic AI triage policy
-// @Description  Whether new findings are sent to the AI provider without a person asking, for which severities and after what delay (the platform defaults apply until an administrator saves it). Owners and administrators.
+// @Description  Whether new findings are sent to the AI provider without a person asking, for which severities and after what delay (the platform defaults apply until an administrator saves it). Needs ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -400,7 +413,7 @@ func (h *AISettingsHandler) GetAutoTriage(w http.ResponseWriter, r *http.Request
 
 // UpdateAutoTriage handles PUT /api/v1/organization/settings/ai/auto-triage
 // @Summary      Change the automatic AI triage policy
-// @Description  Replaces the policy. Turning it on, or adding a severity while it is on, sends more finding content to the AI provider without a person asking: it needs a recent sign-in (403 STEP_UP_REQUIRED), is audited high and every owner and administrator is told. Turning it off, fewer severities and the delay apply at once. Owners and administrators with settings:write.
+// @Description  Replaces the policy. Turning it on, or adding a severity while it is on, sends more finding content to the AI provider without a person asking: it needs a recent sign-in (403 STEP_UP_REQUIRED), is audited high and every owner and administrator is told. Turning it off, fewer severities and the delay apply at once. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -425,7 +438,7 @@ func (h *AISettingsHandler) UpdateAutoTriage(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	v, err := store.SaveAutoTriage(r.Context(), tenantID,
-		tenant.AutoTriagePolicy{Enabled: req.Enabled, Severities: req.Severities, DelaySeconds: req.DelaySeconds}, h.actx(r))
+		tenant.AutoTriagePolicy{Enabled: req.Enabled, Severities: req.Severities, DelaySeconds: req.DelaySeconds}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

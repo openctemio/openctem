@@ -14,7 +14,7 @@ import (
 // fixed scope table).
 func MCPBearerChallenge(e mcpoauth.Endpoints) string {
 	return `Bearer resource_metadata="` + e.ResourceMetadata + `", scope="` +
-		mcpoauth.Join(mcpoauth.ReadScopes()) + `"`
+		mcpoauth.Join(mcpoauth.OfferedScopes()) + `"`
 }
 
 // MCPChallenge adds the discovery challenge to every 401 the wrapped chain

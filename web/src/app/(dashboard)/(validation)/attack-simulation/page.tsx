@@ -27,6 +27,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { formatDateSafe } from '@/lib/format-date'
 import {
+  useSimulation,
   useSimulations,
   useRunSimulation,
   type Simulation,
@@ -74,6 +75,15 @@ function matchesView(sim: Simulation, view: SimulationView): boolean {
   }
 }
 
+/**
+ * Whether a run ever saw a control detect something. A run that sent nothing,
+ * and a check of whether the target can be reached, say nothing about it: 0%
+ * would read as "your controls missed everything".
+ */
+function detectionMeasured(sim: Simulation): boolean {
+  return sim.last_result === 'detected' || sim.detection_rate > 0
+}
+
 export default function AttackSimulationPage() {
   const { t } = useTranslation()
   const { data, isLoading, error, mutate } = useSimulations()
@@ -84,6 +94,10 @@ export default function AttackSimulationPage() {
     ? (viewParam as SimulationView)
     : 'all'
   const [runTarget, setRunTarget] = useState<Simulation | null>(null)
+  // Whether this run would send something is asked when the dialog opens; until
+  // that is known (or when it cannot be read) the dialog warns of traffic.
+  const { data: runDetail, isValidating: checkingRun } = useSimulation(runTarget?.id ?? '')
+  const sendsNothing = runDetail?.id === runTarget?.id && runDetail?.sends_traffic === false
   // The run history opens over the list (one screen, one job).
   const [historyOf, setHistoryOf] = useState<Simulation | null>(null)
 
@@ -92,6 +106,13 @@ export default function AttackSimulationPage() {
       setRunTarget(null)
       try {
         const result = await runSimulation(simId)
+        if (result?.status === 'running') {
+          toast.success(
+            t('validation.simulation.sent', 'Check sent. Its result appears in the run history.')
+          )
+          mutate()
+          return
+        }
         toast.success(
           t('validation.simulation.ranDone', 'Simulation completed: {result}', {
             result: result?.result
@@ -189,6 +210,8 @@ export default function AttackSimulationPage() {
         cell: ({ row }) =>
           !row.original.last_result ? (
             <EmptyCell title={t('validation.simulation.neverRun', 'Never run')} />
+          ) : !detectionMeasured(row.original) ? (
+            <EmptyCell title={t('validation.simulation.notMeasured', 'Not measured')} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Progress value={clampRate(row.original.detection_rate) * 100} className="h-2 w-16" />
@@ -335,10 +358,18 @@ export default function AttackSimulationPage() {
           title={t('validation.simulation.confirmTitle', 'Run the simulation "{name}" now?', {
             name: runTarget?.name ?? '',
           })}
-          desc={t(
-            'validation.simulation.confirmDesc',
-            'This sends live safe-check traffic that imitates the technique to your environment now. Your security controls may raise alerts. The result is recorded on the simulation.'
-          )}
+          desc={
+            sendsNothing
+              ? t(
+                  'validation.simulation.confirmDescExpected',
+                  'This works out what your controls should do. Nothing is sent.'
+                )
+              : t(
+                  'validation.simulation.confirmDesc',
+                  'This sends live safe-check traffic that imitates the technique to your environment now. Your security controls may raise alerts. The result is recorded on the simulation.'
+                )
+          }
+          disabled={checkingRun}
           confirmText={t('validation.simulation.confirmButton', 'Run simulation')}
           handleConfirm={async () => {
             if (runTarget) await handleRun(runTarget.id)

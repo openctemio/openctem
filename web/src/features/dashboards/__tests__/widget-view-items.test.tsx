@@ -86,3 +86,36 @@ describe('WidgetView change of the open count', () => {
     expect(screen.queryByText(/Complete from/)).toBeNull()
   })
 })
+
+describe('WidgetView with an older figure of its own', () => {
+  const HOUR = 3_600_000
+  const at = (h: number) => new Date(Date.now() - h * HOUR).toISOString()
+
+  it('keeps the figure and says when it is from', () => {
+    const now = at(0)
+    render(
+      <WidgetView
+        widget={widget('fix.next', 'table')}
+        value={{ ...items(2, 791), figures_at: at(3) } as WidgetValue}
+        asOf={now}
+        pageAsOf={now}
+      />
+    )
+    expect(screen.getByTestId('items-table')).toBeInTheDocument()
+    expect(screen.getByText(/Updated 3 hours ago/)).toBeInTheDocument()
+    expect(screen.getByText(/Stale for 3/)).toBeInTheDocument()
+  })
+
+  it('says nothing about a figure as new as the dashboard', () => {
+    const now = at(0)
+    render(
+      <WidgetView
+        widget={widget('fix.next', 'table')}
+        value={items(2, 791)}
+        asOf={now}
+        pageAsOf={now}
+      />
+    )
+    expect(screen.queryByText(/Updated/)).toBeNull()
+  })
+})

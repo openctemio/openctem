@@ -36,6 +36,28 @@ type MCPSettingsHandler struct {
 	work         MCPWorkPolicy
 	// actGroups are the kinds of work shown in "when AI has to ask".
 	actGroups func() []aiact.Group
+	// installation is the public address applications connect to.
+	installation mcpoauth.Installation
+	// privateCA returns the SHA-256 of the installation's own certificate
+	// authorities; nil with a public certificate.
+	privateCA func() []string
+	reconnect MCPReconnectReader
+}
+
+// MCPReconnectReader names the caller's applications that were connected
+// before they could be allowed to work on findings (*mcpoauth.Service).
+type MCPReconnectReader interface {
+	ToReconnect(ctx context.Context, tenantID, userID shared.ID) ([]string, error)
+}
+
+// SetReconnect lets the connect page tell a person which of their applications
+// to connect again.
+func (h *MCPSettingsHandler) SetReconnect(r MCPReconnectReader) { h.reconnect = r }
+
+// SetInstallation gives the connect page the address applications must use and
+// the certificate authorities their computers have to trust.
+func (h *MCPSettingsHandler) SetInstallation(in mcpoauth.Installation, privateCA func() []string) {
+	h.installation, h.privateCA = in, privateCA
 }
 
 // MCPWorkPolicy ends the open work of applications the policy gives none any
@@ -163,8 +185,14 @@ func (h *MCPSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.response(*s))
 }
 
-// MCPStatusResponse says which ways to connect work: on or off, nothing else
-// of the policy.
+// Values of MCPStatusResponse.SignIn.
+const (
+	mcpSignInOn             = "on"
+	mcpSignInNoHTTPSAddress = "no_https_address"
+)
+
+// MCPStatusResponse says which ways to connect work (on or off, nothing else
+// of the policy) and what is public about the installation's address.
 type MCPStatusResponse struct {
 	Enabled bool `json:"enabled"`
 	// APIKeysAllowed: a job may use an API key on the MCP server.
@@ -173,12 +201,26 @@ type MCPStatusResponse struct {
 	DeviceFlowAllowed bool `json:"device_flow_allowed"`
 	// RequireDPoP: only applications that prove their key on every request.
 	RequireDPoP bool `json:"require_dpop"`
+	// Address is the public address applications must use; empty when none is set.
+	Address string `json:"address"`
+	// AddressInternal: the internet plainly cannot reach the address.
+	AddressInternal bool `json:"address_internal"`
+	// SignIn: applications can sign in, or cannot because the address is not https.
+	SignIn string `json:"sign_in" enums:"on,no_https_address"`
+	// PrivateCA: SHA-256 (hex) of the installation's own certificate
+	// authorities; null with a public certificate.
+	PrivateCA []string `json:"private_ca" extensions:"x-nullable"`
+	// ToReconnect are the caller's own applications that may do more for them
+	// once they are connected again; absent when there is none.
+	ToReconnect []string `json:"to_reconnect,omitempty"`
 }
 
 // Status serves GET /api/v1/mcp-access/status: on or off, for every member,
-// so that nobody follows steps the policy refuses. No host and no scope.
+// so that nobody follows steps the policy refuses. No host of the policy and
+// no scope; the address and the certificates are public. Only the
+// applications to connect again are the caller's own.
 // @Summary      Which ways to connect an AI application work in the organization
-// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). The policy itself is read by owners and administrators.
+// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). Also the public address applications must use, whether it is plainly internal, whether signing in works there, and the SHA-256 of the installation's own certificate authorities, and the caller's own applications to connect again. The policy itself is read by owners and administrators.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -190,10 +232,35 @@ func (h *MCPSettingsHandler) Status(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteServiceError(w, h.logger, err, "Settings")
 		return
 	}
-	writeJSON(w, http.StatusOK, MCPStatusResponse{
+	out := MCPStatusResponse{
 		Enabled: !s.Disabled, APIKeysAllowed: !s.APIKeysDisabled,
 		DeviceFlowAllowed: !s.DeviceFlowDisabled, RequireDPoP: s.RequireDPoP,
-	})
+		Address: h.installation.Address, AddressInternal: h.installation.Internal,
+		SignIn: mcpSignInNoHTTPSAddress,
+	}
+	if h.installation.SignIn {
+		out.SignIn = mcpSignInOn
+	}
+	if h.privateCA != nil {
+		out.PrivateCA = h.privateCA()
+	}
+	out.ToReconnect = h.toReconnect(r.Context())
+	writeJSON(w, http.StatusOK, out)
+}
+
+// toReconnect is a hint: without an answer the page shows its steps all the same.
+func (h *MCPSettingsHandler) toReconnect(ctx context.Context) []string {
+	tenantID, terr := shared.IDFromString(middleware.GetTenantID(ctx))
+	userID, uerr := shared.IDFromString(middleware.GetUserID(ctx))
+	if h.reconnect == nil || terr != nil || uerr != nil {
+		return nil
+	}
+	names, err := h.reconnect.ToReconnect(ctx, tenantID, userID)
+	if err != nil {
+		h.logger.Warn("mcp status: applications to connect again", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return names
 }
 
 // Update serves PUT /api/v1/mcp-access/settings.

@@ -18,6 +18,9 @@ import (
 // simulation runs for real on a sensor; the completion hook finalizes the run.
 type SafeCheckDispatcher interface {
 	DispatchSimulationCheck(ctx context.Context, tenantID, simRunID, assetID shared.ID, technique string) (shared.ID, error)
+	// CanCheckSimulation is nil when such a check would be sent now. Nothing
+	// is sent.
+	CanCheckSimulation(ctx context.Context, tenantID, assetID shared.ID, technique string) error
 }
 
 // SimulationActScope decides which targets the acting user may probe
@@ -430,8 +433,8 @@ func (s *SimulationService) RunSimulation(ctx context.Context, tenantID, simID, 
 	// with a safe-checkable technique. On success the run stays "running" and is
 	// finalized asynchronously by the command-completion hook; otherwise fall
 	// through to the clearly-labeled synthetic path below.
-	if s.tryDispatchLive(ctx, tid, sim, run) {
-		return run, nil
+	if sent, err := s.tryDispatchLive(ctx, tid, sim, run); err != nil || sent {
+		return run, err
 	}
 
 	// Execute the simulation technique
@@ -447,9 +450,7 @@ func (s *SimulationService) RunSimulation(ctx context.Context, tenantID, simID, 
 		}
 	}
 
-	// Update simulation stats
-	detectionRate, preventionRate := resultRates(result)
-	sim.RecordRun(string(result), detectionRate, preventionRate)
+	sim.RecordExpectation()
 	if err := s.simRepo.Update(ctx, sim); err != nil {
 		s.logger.Warn("failed to update simulation after run", "error", err)
 	}
@@ -464,44 +465,66 @@ func (s *SimulationService) RunSimulation(ctx context.Context, tenantID, simID, 
 	return run, nil
 }
 
-// resultRates maps a run result to (detectionRate, preventionRate) for the
-// simulation's rolling stats. Shared by the synthetic and live paths.
+// SendsTraffic reports whether running the simulation now would send a check
+// to its target. When it would not, a run only works out what the controls
+// should do.
+func (s *SimulationService) SendsTraffic(ctx context.Context, sim *simulation.Simulation) bool {
+	target, ok := s.liveTarget(sim)
+	return ok && s.safeCheck.CanCheckSimulation(ctx, sim.TenantID(), target, sim.MitreTechniqueID()) == nil
+}
+
+// liveTarget is the asset a real check of the simulation goes to; false when
+// no check can be sent.
+func (s *SimulationService) liveTarget(sim *simulation.Simulation) (shared.ID, bool) {
+	targets := sim.TargetAssets()
+	if s.safeCheck == nil || s.runRepo == nil || len(targets) == 0 {
+		return shared.ID{}, false
+	}
+	id, err := shared.IDFromString(targets[0])
+	return id, err == nil
+}
+
+// sentRuns counts the completed runs of the simulation that sent a check.
+func (s *SimulationService) sentRuns(ctx context.Context, sim *simulation.Simulation) int {
+	tid, sid := sim.TenantID(), sim.ID()
+	res, err := s.runRepo.List(ctx, simulation.RunFilter{TenantID: &tid, SimulationID: &sid, Sent: true}, pagination.New(1, 1))
+	if err != nil {
+		s.logger.Warn("count simulation runs", "error", err)
+		return sim.TotalRuns() + 1
+	}
+	return int(res.Total)
+}
+
+// resultRates maps the result of a check that was sent to (detectionRate,
+// preventionRate) for the simulation's rolling stats.
 func resultRates(result simulation.RunResult) (detection, prevention float64) {
 	switch result {
 	case simulation.RunResultDetected:
 		return 1.0, 0.0
 	case simulation.RunResultPrevented:
 		return 0.0, 1.0
-	case simulation.RunResultPartial:
-		return 0.5, 0.0
 	default:
 		return 0.0, 0.0
 	}
 }
 
-// tryDispatchLive attempts a real safe-check dispatch for the run. Returns true
-// when a job was enqueued (run left "running", persisted, to be finalized by the
-// completion hook) and false when the caller should fall back to the synthetic
-// path. Never returns an error: any ineligibility (no dispatcher, no target,
-// non-network asset, unsupported technique, persist failure) is a soft fallback.
-func (s *SimulationService) tryDispatchLive(ctx context.Context, tenantID shared.ID, sim *simulation.Simulation, run *simulation.SimulationRun) bool {
-	if s.safeCheck == nil || s.runRepo == nil {
-		return false
-	}
-	targets := sim.TargetAssets()
-	if len(targets) == 0 {
-		return false
-	}
-	assetID, err := shared.IDFromString(targets[0])
-	if err != nil {
-		return false
+// tryDispatchLive sends a real safe-check for the run when it can: true when a
+// job was enqueued and the run is kept as "running", to be finalized by the
+// completion hook; false when nothing was sent (no dispatcher, no target, a
+// target without a network address, a technique no check covers, no sensor).
+// A check that was sent for a run that could not be kept is an error, so it is
+// never recorded as "nothing was sent".
+func (s *SimulationService) tryDispatchLive(ctx context.Context, tenantID shared.ID, sim *simulation.Simulation, run *simulation.SimulationRun) (bool, error) {
+	assetID, ok := s.liveTarget(sim)
+	if !ok {
+		return false, nil
 	}
 
 	cmdID, err := s.safeCheck.DispatchSimulationCheck(ctx, tenantID, run.ID(), assetID, sim.MitreTechniqueID())
 	if err != nil {
 		s.logger.Debug("simulation live dispatch not applicable; using synthetic path",
 			"simulation_id", sim.ID().String(), "reason", err.Error())
-		return false
+		return false, nil
 	}
 
 	run.SetOutput(map[string]any{
@@ -513,13 +536,11 @@ func (s *SimulationService) tryDispatchLive(ctx context.Context, tenantID shared
 		"status":         "dispatched — awaiting sensor safe-check result",
 	})
 	if err := s.runRepo.Create(ctx, run); err != nil {
-		s.logger.Warn("failed to persist running simulation run; falling back to synthetic",
-			"simulation_id", sim.ID().String(), "error", err)
-		return false
+		return false, fmt.Errorf("keep the run of a check that was sent: %w", err)
 	}
 	s.logger.Info("simulation dispatched for live safe-check",
 		"simulation_id", sim.ID().String(), "run_id", run.ID().String(), "command_id", cmdID.String())
-	return true
+	return true, nil
 }
 
 // FinalizeRun completes a running simulation run from a real sensor safe-check
@@ -540,7 +561,7 @@ func (s *SimulationService) FinalizeRun(ctx context.Context, tenantID, runID sha
 		return nil
 	}
 
-	result, detection, prevention := mapOutcomeToResult(outcome)
+	live := mapOutcomeToResult(outcome)
 	output := map[string]any{
 		"execution_mode": "live",
 		"verified":       true,
@@ -557,139 +578,107 @@ func (s *SimulationService) FinalizeRun(ctx context.Context, tenantID, runID sha
 		"disclaimer": "Live reachability probe only. 'detected'/'bypassed' here describe whether the " +
 			"target was reachable, NOT whether a security control observed the activity. See " +
 			"validation_evidence.detection_status for the detection verdict.",
+		simulation.OutputDetectionDetail:  live.detectionDetail,
+		simulation.OutputPreventionDetail: live.preventionDetail,
 	}
-	run.Complete(result, detection, prevention, output)
+	run.Complete(live.result, live.detection, live.prevention, output)
 	if err := s.runRepo.Update(ctx, run); err != nil {
 		return fmt.Errorf("failed to finalize simulation run: %w", err)
 	}
 
 	// Roll the simulation's stats forward (best-effort).
 	if sim, gerr := s.simRepo.GetByID(ctx, tenantID, run.SimulationID()); gerr == nil {
-		det, prev := resultRates(result)
-		sim.RecordRun(string(result), det, prev)
+		det, prev := resultRates(live.result)
+		sim.RecordRun(string(live.result), s.sentRuns(ctx, sim), det, prev)
 		if uerr := s.simRepo.Update(ctx, sim); uerr != nil {
 			s.logger.Warn("failed to update simulation stats after live finalize", "error", uerr)
 		}
 	}
 	s.logger.Info("simulation run finalized from live safe-check",
-		"run_id", runID.String(), "outcome", logger.SanitizeValue(outcome), "result", string(result))
+		"run_id", runID.String(), "outcome", logger.SanitizeValue(outcome), "result", string(live.result))
 	return nil
 }
 
-// detectionNotAssessed is the detection string for every LIVE safe-check
-// result. A reachability probe never observes a control reacting, so the
-// run must not carry a detection verdict — that question is answered by
-// validation_evidence.detection_status (see app/validation/detection.go).
-const detectionNotAssessed = "Detection not assessed — live safe-check measures reachability only"
+// liveOutcome is what a real safe-check says of a run. A reachability probe
+// never observes a control reacting, so the detection is never assessed: that
+// question is answered by validation_evidence.detection_status
+// (app/validation/detection.go).
+type liveOutcome struct {
+	result                            simulation.RunResult
+	detection, prevention             string
+	detectionDetail, preventionDetail string
+}
 
 // mapOutcomeToResult translates a validation safe-check outcome (reachability
 // semantics) into a simulation run result:
-//   - not_detected → prevented (target unreachable; control/segmentation held)
-//   - detected     → bypassed  (target reachable; technique path is open)
-//   - inconclusive → partial
-//   - error/other  → error
-func mapOutcomeToResult(outcome string) (result simulation.RunResult, detection, prevention string) {
+//   - not_detected: prevented (target unreachable; control/segmentation held)
+//   - detected: bypassed (target reachable; technique path is open)
+//   - inconclusive: partial
+//   - error/other: error
+func mapOutcomeToResult(outcome string) liveOutcome {
+	out := liveOutcome{detection: simulation.ObservedNotAssessed,
+		detectionDetail: "The check measures whether the target can be reached, not whether a control saw it."}
 	switch outcome {
-	// The detection string is detectionNotAssessed on every branch: a
-	// reachability probe cannot tell whether a control saw anything, and
-	// phrasing it as a detection result made the UI's detection-rate KPI
-	// read as a graded control outcome.
 	case "not_detected":
-		return simulation.RunResultPrevented,
-			detectionNotAssessed,
-			"Target not reachable — technique path closed (reachability control held)"
+		out.result, out.prevention = simulation.RunResultPrevented, simulation.ObservedNotReachable
+		out.preventionDetail = "The target could not be reached, so the path of the technique is closed."
 	case "detected":
-		return simulation.RunResultBypassed,
-			detectionNotAssessed,
-			"Target reachable — technique path is open"
+		out.result, out.prevention = simulation.RunResultBypassed, simulation.ObservedReachable
+		out.preventionDetail = "The target could be reached, so the path of the technique is open."
 	case "inconclusive":
-		return simulation.RunResultPartial,
-			detectionNotAssessed,
-			"Reachability inconclusive — partial signal"
+		out.result, out.prevention = simulation.RunResultPartial, simulation.ObservedInconclusive
+		out.preventionDetail = "The check could not tell whether the target can be reached."
 	default:
-		return simulation.RunResultError,
-			"Detection not assessed — probe did not complete",
-			"Probe did not complete"
+		out.result, out.prevention = simulation.RunResultError, simulation.ObservedNotRun
+		out.detectionDetail, out.preventionDetail = "The check did not complete.", "The check did not complete."
 	}
+	return out
 }
 
-// executeSimulationTechnique runs the actual technique check.
-// This is the BAS execution engine core — it evaluates whether security controls
-// detected/prevented the simulated attack technique.
+// executeSimulationTechnique works out from the simulation's settings what the
+// controls should do. Nothing is sent and no control is exercised, so the
+// result is always RunResultExpected, whatever the settings say.
 func (s *SimulationService) executeSimulationTechnique(sim *simulation.Simulation) (
 	result simulation.RunResult, detection, prevention string, output map[string]any,
 ) {
-	output = make(map[string]any)
-	output["technique_id"] = sim.MitreTechniqueID()
-	output["technique_name"] = sim.MitreTechniqueName()
-	output["tactic"] = sim.MitreTactic()
-	output["simulation_type"] = string(sim.SimulationType())
-
-	// HONESTY (RFC-012 Phase 0): no live technique is executed here — the
-	// outcome below is derived from configuration, not from exercising a
-	// control. Flag every run as an unverified *simulation* so operators are
-	// never told a control was validated when nothing ran. Phase 1 replaces
-	// this with a real sensor-dispatched safe-check (see RFC-012).
-	output["verified"] = false
-	output["execution_mode"] = "simulated"
-	output["disclaimer"] = "No live technique execution — this is a configuration-based simulation of the expected posture, not a validated control test."
-
-	config := sim.Config()
-
-	// Check if this is a dry run
-	if dryRun, ok := config["dry_run"].(bool); ok && dryRun {
+	output = map[string]any{
+		"technique_id":        sim.MitreTechniqueID(),
+		"technique_name":      sim.MitreTechniqueName(),
+		"tactic":              sim.MitreTactic(),
+		"simulation_type":     string(sim.SimulationType()),
+		"verified":            false,
+		"execution_mode":      "simulated",
+		"detection_validated": false,
+		"disclaimer":          "Nothing was sent. This is what the controls should do according to the settings of the simulation, not what they did.",
+	}
+	if dryRun, ok := sim.Config()["dry_run"].(bool); ok && dryRun {
 		output["dry_run"] = true
-		return simulation.RunResultError, "dry_run: no execution performed", "n/a", output
 	}
 
-	// Derive the *simulated* expected posture from configuration. These values
-	// describe intent, not a live result — hence verified:false above.
-	detectionSource, _ := config["detection_source"].(string)
-
+	var detail, prevented string
+	detection, prevention = simulation.ObservedPartlyExpected, simulation.ObservedNotAssessed
+	prevented = "The settings do not say whether a control should stop the technique."
 	switch sim.SimulationType() {
 	case simulation.SimulationTypeAtomic:
-		// Atomic: single technique test. A configured detection source means the
-		// operator EXPECTS coverage — it is not proof the technique was caught.
-		if detectionSource != "" {
-			detection = fmt.Sprintf("Simulated: detection expected via %s (not live-validated)", detectionSource)
-			result = simulation.RunResultDetected
-			output["detection_source"] = detectionSource
-			output["detection_validated"] = false
+		// A configured detection source means the organization expects coverage;
+		// it is no proof that the technique was caught.
+		if source, _ := sim.Config()["detection_source"].(string); source != "" {
+			output["detection_source"] = source
+			detection, detail = simulation.ObservedExpected, fmt.Sprintf("%s should detect the technique.", source)
 		} else {
-			detection = "Simulated: no detection source configured"
-			result = simulation.RunResultBypassed
-			output["detection_validated"] = false
+			detection, detail = simulation.ObservedNotExpected, "No detection source is set, so nothing is expected to detect the technique."
 		}
-
 	case simulation.SimulationTypeCampaign:
-		// Campaign: multi-step attack chain (simulated, not executed).
-		detection = "Simulated: campaign posture (steps not live-executed)"
-		result = simulation.RunResultPartial
 		output["campaign_steps"] = len(sim.TargetAssets())
-
+		detail = "The steps of the campaign were not run."
 	case simulation.SimulationTypeControlTest:
-		// Control test: describes the expected control, not a live exercise.
-		detection = "Simulated: control-test posture (not live-executed)"
-		result = simulation.RunResultDetected
 		output["control_test"] = true
-
+		detection, detail = simulation.ObservedExpected, "The control under test should detect the technique."
 	default:
-		detection = "Unknown simulation type"
-		result = simulation.RunResultError
+		detection, detail = simulation.ObservedNotAssessed, "The kind of simulation is not known."
 	}
-
-	// Prevention text mirrors the simulated posture — worded to avoid asserting
-	// a real control outcome.
-	switch result {
-	case simulation.RunResultDetected:
-		prevention = "Simulated: technique expected to be detected (not live-validated)"
-	case simulation.RunResultBypassed:
-		prevention = "Simulated: technique expected to bypass controls (not live-validated)"
-	default:
-		prevention = "Simulated: partial expected coverage (not live-validated)"
-	}
-
-	return result, detection, prevention, output
+	output[simulation.OutputDetectionDetail], output[simulation.OutputPreventionDetail] = detail, prevented
+	return simulation.RunResultExpected, detection, prevention, output
 }
 
 // ListSimulationRuns lists runs for a specific simulation.

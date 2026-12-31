@@ -186,4 +186,12 @@ func TestUsableOwner_BlockedOrErasedOwnerNeedsRecovery_DB(t *testing.T) {
 	if got := noOwner(); len(got) != 0 {
 		t.Fatalf("owner=none after recovery: %v", got)
 	}
+
+	// The insert itself asks again, so a block between the first check and the
+	// insert is seen.
+	late := org("late")
+	exec(`UPDATE users SET status = 'suspended', blocked_at = now(), last_login_at = now() WHERE id = $1`, owner(late))
+	if err := tenants.CreateFirstOwnerMembership(ctx, newOwner(late), true); !errors.Is(err, shared.ErrConflict) || usable(late) != 0 {
+		t.Fatalf("recovery just after an owner was blocked: err = %v, usable owners %d", err, usable(late))
+	}
 }

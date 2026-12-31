@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DetailChipList, DetailSection, DetailStat, DetailStatGrid } from '@/features/shared'
 import type { LifecycleRef, MemberAccessReport } from '../types/member.types'
 import { ownedScheduleCount } from '../lib/member-lifecycle'
+import { roleRefDisplayName } from '@/features/access-control/lib/system-role'
 import { useUserTeamAccess } from '@/features/access-control/api/use-team-access'
 import { formatDate } from '@/lib/app-locale'
 
@@ -38,6 +39,7 @@ export function MemberAccessReportView({
   ownedOnly = false,
 }: MemberAccessReportViewProps) {
   const { t } = useTranslation()
+  const none = t('common.chipList.none', 'None')
   // Access this person inherits from teams (api RFC-127). Nothing is fetched
   // for the offboarding view, and a caller who may not read it just sees none.
   const { grants: teamGrants } = useUserTeamAccess(ownedOnly ? null : report?.user_id)
@@ -68,7 +70,9 @@ export function MemberAccessReportView({
           <DetailStatGrid aria-label={t('org.accessReport.summary', 'Access summary')}>
             <DetailStat
               label={t('org.accessReport.visibleAssets', 'Visible assets')}
-              value={report.visible_assets}
+              value={
+                report.full_data ? t('org.accessReport.allAssets', 'All') : report.visible_assets
+              }
               caption={
                 report.status === 'suspended'
                   ? t('org.accessReport.noneWhileDisabled', 'none while disabled')
@@ -94,7 +98,11 @@ export function MemberAccessReportView({
             count={report.roles?.length ?? 0}
           >
             <DetailChipList
-              chips={chips(report.roles, false)}
+              empty={none}
+              chips={chips(
+                report.roles?.map((r) => ({ ...r, name: roleRefDisplayName(t, r) })),
+                false
+              )}
               label={t('org.accessReport.roles', 'Roles')}
             />
           </DetailSection>
@@ -104,6 +112,7 @@ export function MemberAccessReportView({
             count={report.groups?.length ?? 0}
           >
             <DetailChipList
+              empty={none}
               chips={chips(report.groups)}
               label={t('org.accessReport.accessGroups', 'Access groups')}
             />
@@ -114,6 +123,7 @@ export function MemberAccessReportView({
             count={teamGrants.length}
           >
             <DetailChipList
+              empty={none}
               chips={teamGrants.map((g) => ({
                 key: `${g.group_id}-${g.role_id}`,
                 label: t('org.accessReport.fromTeam', '{role} from team {team}', {
@@ -136,6 +146,7 @@ export function MemberAccessReportView({
             count={report.api_keys?.length ?? 0}
           >
             <DetailChipList
+              empty={none}
               chips={chips(report.api_keys)}
               label={t('org.accessReport.apiKeys', 'API keys')}
             />
@@ -148,10 +159,11 @@ export function MemberAccessReportView({
             <p className="mb-2 text-xs text-muted-foreground">
               {t(
                 'org.lifecycle.serviceAccountKeysNote',
-                'Keys this member minted for service accounts. They are revoked when the member is offboarded or loses the administrator role.'
+                'Keys this member minted for service accounts. They are revoked when the member is removed or loses the administrator role.'
               )}
             </p>
             <DetailChipList
+              empty={none}
               chips={chips(report.service_account_keys)}
               label={t('org.lifecycle.serviceAccountKeys', 'Service account keys')}
             />
@@ -162,6 +174,7 @@ export function MemberAccessReportView({
             count={report.campaigns?.length ?? 0}
           >
             <DetailChipList
+              empty={none}
               chips={chips(report.campaigns)}
               label={t('org.accessReport.pentestEngagements', 'Pentest engagements')}
             />
@@ -174,6 +187,7 @@ export function MemberAccessReportView({
         count={ownedScheduleCount(report)}
       >
         <DetailChipList
+          empty={none}
           chips={schedules}
           label={t('org.accessReport.ownedSchedules', 'Owned schedules')}
         />
@@ -199,8 +213,10 @@ export function MemberAccessReportView({
       {!ownedOnly && report.status === 'suspended' && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Workflow className="h-3.5 w-3.5" />
-          Disabled: groups, grants and ownership are kept frozen until the member is re-enabled or
-          offboarded.
+          {t(
+            'org.accessReport.disabledNote',
+            'Disabled: groups, grants and ownership are kept frozen until the member is re-enabled or removed from the organization.'
+          )}
         </p>
       )}
     </div>

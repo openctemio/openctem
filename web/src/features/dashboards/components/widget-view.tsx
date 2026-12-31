@@ -103,6 +103,17 @@ function RatioCauses({ value }: { value: WidgetValue | undefined }): ReactNode {
   )
 }
 
+/** Says that thin rows were left out, never how many. */
+function RowsLeftOutNote({ value }: { value: WidgetValue | undefined }): ReactNode {
+  const { t } = useTranslation()
+  if (!value?.category?.rows_left_out) return null
+  return (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {t('dashboards.widget.rowsLeftOut', 'Rows with too few items are not shown')}
+    </p>
+  )
+}
+
 function Viz({
   model,
   value,
@@ -269,6 +280,7 @@ export function WidgetView({
     return (
       <>
         <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+        <RowsLeftOutNote value={value} />
         <ChangeKnownNote since={value?.change_known_since} />
       </>
     )
@@ -276,7 +288,7 @@ export function WidgetView({
     <WidgetFrame
       title={title}
       definition={metric ? t(metricDefinitionKey(metric), '') || undefined : undefined}
-      asOf={model.state === 'loading' ? null : asOf}
+      asOf={model.state === 'loading' ? null : (value?.figures_at ?? asOf)}
       pageAsOf={pageAsOf}
       state={model.state}
       skeleton={skeletonFor(value?.shape)}
@@ -291,6 +303,7 @@ export function WidgetView({
       className={className}
     >
       <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+      <RowsLeftOutNote value={value} />
       <ChangeKnownNote since={value?.change_known_since} />
     </WidgetFrame>
   )

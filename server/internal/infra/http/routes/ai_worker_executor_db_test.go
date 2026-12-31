@@ -488,3 +488,47 @@ func TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB(t *testing.T) {
 		t.Fatal("the job for a worker holds a real host name")
 	}
 }
+
+// Restricted stored from before a choice named its connection does not count for a job
+// for an AI worker either. A choice that names one does: the machine is the
+// organization's own.
+func TestAIWorker_RestrictedNeedsAChoice_DB(t *testing.T) {
+	h := newAIWorkerHarness(t)
+	a := h.aiAgentOnWorkers("triage")
+	h.exec(`UPDATE ai_agents SET data_class_ceiling = 'restricted' WHERE user_id = $1`, a.ID.String())
+	for name, tc := range map[string]struct {
+		chosen *tenant.AITopLevel
+		want   aidom.DataClass
+	}{
+		"stored before the upgrade": {nil, aidom.DataClassInternal},
+		"chosen":                    {&tenant.AITopLevel{Connection: tenant.AIConnectionPlatform, Mark: "mark-1"}, aidom.DataClassRestricted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			set := aidom.DefaultUseCaseSetting()
+			set.Ceiling, set.RestrictedFor = aidom.DataClassRestricted, tc.chosen
+			pol, err := h.useCases.GetUseCases(context.Background(), shared.MustIDFromString(h.org))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := h.useCases.SaveUseCase(context.Background(), shared.MustIDFromString(h.org), aidom.UseCaseTriage, pol.For(aidom.UseCaseTriage), set); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			f := h.findingFor(a, "high")
+			h.exec(`UPDATE findings SET snippet = 'rows = db.query(sql_text)' WHERE id = $1`, f)
+			d, err := h.ask(a, h.org, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Run.DataClass != tc.want {
+				t.Errorf("run data class %s, want %s", d.Run.DataClass, tc.want)
+			}
+			p, _, _, _ := h.jobOf(d.Run.CommandID.String())
+			if !strings.Contains(string(p.Job), "Outdated TLS") {
+				t.Error("the job has no question")
+			}
+			if got := strings.Contains(string(p.Job), "sql_text"); got != (tc.want == aidom.DataClassRestricted) {
+				t.Errorf("code in the job: %v", got)
+			}
+		})
+	}
+}

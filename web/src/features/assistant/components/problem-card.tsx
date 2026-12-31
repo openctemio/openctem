@@ -31,6 +31,16 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   ASSISTANT_LIMIT_REACHED: ['limit', 'You have reached your question limit', ''],
   ASSISTANT_BUDGET_USED: ['budget', 'The AI budget is used up', ''],
   budget: ['budget', 'The AI budget is used up', ''],
+  ASSISTANT_OWN_LIMIT_USED: [
+    'ownBudget',
+    'Organization AI limit used up',
+    'An administrator of your organization can change it.',
+  ],
+  own_budget: [
+    'ownBudget',
+    'Organization AI limit used up',
+    'An administrator of your organization can change it.',
+  ],
   ASSISTANT_BUSY: ['busy', 'Too many answers are being written', 'Ask again in a moment.'],
   ASSISTANT_ANSWER_RUNNING: [
     'running',
@@ -56,12 +66,6 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   AI_ACCESS_REQUIRED: ['noAccess', 'You cannot use AI yet', ''],
   no_ai_access: ['noAccess', 'You cannot use AI yet', ''],
   ASSISTANT_NO_MODEL: ['noModel', 'No AI model is set up', ''],
-  setup_ai: ['setupAI', 'AI is not set up yet', 'Only administrators see this button until it is.'],
-  setup_assistant: [
-    'setupAssistant',
-    'Nobody can ask yet',
-    'Only administrators see this button until the assistant is on.',
-  ],
 }
 const OTHER = ['other', 'Something went wrong', 'Ask again.'] as const
 
@@ -84,12 +88,11 @@ const AGAIN = new Set([
 const SETTINGS: Record<string, readonly [key: string, label: string, href: string]> = {
   limit: ['changeLimit', 'Change the limit', '/settings/ai?tab=assistant'],
   budget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
+  ownBudget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
   model: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   refused: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   noAccess: ['openAccess', 'Who can use AI', '/settings/ai/access'],
   noModel: ['setUp', 'Set up AI', '/settings/ai'],
-  setupAI: ['setUp', 'Set up AI', '/settings/ai'],
-  setupAssistant: ['openSettings', 'Open the settings', '/settings/ai?tab=assistant'],
 }
 
 /** "15:20", with the day when it is another one. */
@@ -144,7 +147,7 @@ export function ProblemCard({
       : t('aiAccess.you.askAdmin', 'Ask an administrator of your organization for it.'))
   const when = reopens(t, {
     retryAt: problem.retryAt,
-    resetsAt: key === 'budget' ? resetsAt : undefined,
+    resetsAt: key === 'budget' || key === 'ownBudget' ? resetsAt : undefined,
   })
   const text = [
     whom,

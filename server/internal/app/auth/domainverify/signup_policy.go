@@ -106,7 +106,7 @@ func (s *Service) unambiguousHolder(ctx context.Context, domain string) (*verifi
 	}
 	var holder *verifieddomain.VerifiedDomain
 	for _, c := range claims {
-		if !c.AdmitsSSO() {
+		if !c.IsVerified() || c.Purpose() != verifieddomain.PurposeSSO {
 			continue
 		}
 		if c.ClaimConflict() || holder != nil {

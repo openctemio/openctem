@@ -206,7 +206,8 @@ describe('AI source', () => {
     await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('AI source saved', {
-        description: 'Real data and scanner evidence are off for the changed connection.',
+        description:
+          'What you allowed for the old connection is off. Choose again for the new one.',
       })
     )
   })

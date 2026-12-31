@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -49,6 +50,8 @@ func timeoutHandler(limit func(*http.Request) time.Duration, log *logger.Logger)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), limit(r))
 			defer cancel()
+			end := &responseEnd{}
+			ctx = context.WithValue(ctx, responseEndKey{}, end)
 
 			// Create a channel to signal completion
 			done := make(chan struct{})
@@ -96,7 +99,10 @@ func timeoutHandler(limit func(*http.Request) time.Duration, log *logger.Logger)
 
 			select {
 			case <-done:
-				// Request completed normally
+				if end.now.Load() {
+					panic(http.ErrAbortHandler)
+				}
+				tw.commitTrailers()
 				return
 			case <-ctx.Done():
 				// Timeout occurred
@@ -108,6 +114,8 @@ func timeoutHandler(limit func(*http.Request) time.Duration, log *logger.Logger)
 				tw.timedOut = true
 				if !tw.written {
 					apierror.New(http.StatusGatewayTimeout, "TIMEOUT", "Request timeout").WriteJSON(w)
+				} else if end.now.Load() || end.whenCut.Load() {
+					panic(http.ErrAbortHandler)
 				}
 			}
 		})
@@ -165,6 +173,26 @@ func (tw *timeoutWriter) commitHeaderLocked() {
 	}
 	for k, v := range tw.h {
 		dst[k] = v
+	}
+}
+
+// commitTrailers copies the trailers the handler declared to the real response.
+// They get their values after the first write, when commitHeaderLocked has
+// already run. Called once the handler has ended.
+func (tw *timeoutWriter) commitTrailers() {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.timedOut || !tw.written {
+		return
+	}
+	dst := tw.ResponseWriter.Header()
+	for _, names := range tw.h.Values("Trailer") {
+		for name := range strings.SplitSeq(names, ",") {
+			key := http.CanonicalHeaderKey(strings.TrimSpace(name))
+			if v, ok := tw.h[key]; ok {
+				dst[key] = v
+			}
+		}
 	}
 }
 

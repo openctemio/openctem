@@ -19,6 +19,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { GuidedStep, GuidedSteps, useOpenStep } from '@/features/shared/components/guided-step'
 
 import { type McpConnection, type McpStatus, useMyReach, useOrgClients } from '../api/connections'
+import { SKILLS_CLONE } from '../lib/client-setup'
 import { CALLBACK_PORT } from '../lib/client-snippets'
 import { computerAddresses } from '../lib/return-address'
 import { SkillsDownload } from './client-setup'
@@ -84,7 +85,7 @@ export function OwnWay({
   const { current, stepProps, go } = useOpenStep([
     registered,
     connected,
-    (assets ?? 0) > 0,
+    fullData || (assets ?? 0) > 0,
     connected,
     connected,
   ])
@@ -215,11 +216,20 @@ export function OwnWay({
           <Folded title={t('mcp.setup.skillsTitle', 'Add the skills')}>
             <Text>
               {t(
-                'mcp.setup.own.skills',
-                'Unpack the file and give your framework the path of the folder skills. The README in the file names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
+                'mcp.setup.own.byName',
+                'Run this, then give your framework the folder openctem-skills/skills; the README there names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
               )}
             </Text>
-            <SkillsDownload />
+            <SnippetBlock label={command} code={SKILLS_CLONE} />
+            <Folded title={t('mcp.setup.offline', 'Without internet access')}>
+              <Text>
+                {t(
+                  'mcp.setup.own.skills',
+                  'Unpack the file and give your framework the path of the folder skills. The README in the file names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
+                )}
+              </Text>
+              <SkillsDownload />
+            </Folded>
             <Text>
               {t(
                 'mcp.setup.noInstall',
@@ -235,29 +245,21 @@ export function OwnWay({
           n={3}
           id="mcp-own-3"
           title={t('mcp.own.data', 'Choose the data it sees')}
-          state={state((assets ?? 0) > 0)}
+          state={state(fullData || (assets ?? 0) > 0)}
           stateLabel={
-            assets === undefined
+            fullData || assets === undefined
               ? undefined
               : t('mcp.steps.assets', '{count, plural, one {# asset} other {# assets}}', {
                   count: assets,
                 })
           }
-          warning={assets === 0}
+          warning={!fullData && assets === 0}
           {...stepProps(3)}
         >
-          {assets === 0 ? (
-            <>
-              <NoAssetsNote of="connection" fullData={fullData} canJoin={canJoin} />
-              {fullData && (
-                <Text>
-                  {t(
-                    'mcp.own.dataFull',
-                    'Or tick "Allow access to all organization data" when you sign in. That connection lasts at most 7 days and stops after 24 hours without use, so for an AI agent that keeps running a team is better.'
-                  )}
-                </Text>
-              )}
-            </>
+          {fullData ? (
+            <Text>{t('mcp.own.dataAll', 'It reads what you can read in the console.')}</Text>
+          ) : assets === 0 ? (
+            <NoAssetsNote of="connection" fullData={false} canJoin={canJoin} />
           ) : (
             <Text>
               {t('mcp.own.dataSome', 'It sees the assets of your teams and those you own.')}
@@ -366,7 +368,7 @@ export function OwnWay({
                   <Text>
                     {t(
                       'mcp.own.codeHow',
-                      'For an AI agent that can sign in with a code: it prints 8 letters, good for 10 minutes. This way cannot allow all organization data.'
+                      'For an AI agent that can sign in with a code: it prints 8 letters, good for 10 minutes.'
                     )}
                   </Text>
                   <Button asChild size="sm" variant="outline">
@@ -387,7 +389,12 @@ export function OwnWay({
           state={state(connected)}
           {...stepProps(5)}
         >
-          <ConnectionTest mcpOff={mcpOff} onRead={setMine} onTrouble={onTrouble} />
+          <ConnectionTest
+            endpoint={endpoint}
+            mcpOff={mcpOff}
+            onRead={setMine}
+            onTrouble={onTrouble}
+          />
         </GuidedStep>
       </GuidedSteps>
       <p className="text-muted-foreground text-xs">

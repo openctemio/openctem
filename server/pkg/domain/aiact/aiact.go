@@ -1,6 +1,6 @@
 // Package aiact decides whether an AI agent working for a person may do
-// something at once, must ask the person first, or may not do it at all
-// (docs/specs/ai-acts.md). It only ever narrows: the permission check, the
+// something at once, must ask the person first, or may not do it at all, and
+// where the person is asked (docs/specs/ai-acts.md). It only ever narrows: the permission check, the
 // data scope and the rules of the act itself come first and stay in force.
 package aiact
 
@@ -18,27 +18,28 @@ const (
 	WayRun   Way = "run"   // at once
 	WayAsk   Way = "ask"   // after the person confirmed the exact act on our page
 	WayNever Way = "never" // only in the console
+	// WayAskApp: after the person agreed inside the connected application.
+	WayAskApp Way = "ask_app"
 )
 
-// wayPerson is a default: ask, until the person switched the group on for
-// themselves. It is never the answer of Decide.
-const wayPerson Way = "person"
-
-// stricter is the more careful of two ways. A value nobody knows counts as
+// stricter is the more careful of two ways: run, then ask inside the
+// application, then ask on our page, then never. A value nobody knows counts as
 // never.
 func stricter(a, b Way) Way {
 	rank := func(w Way) int {
 		switch w {
 		case WayRun:
 			return 0
-		case WayAsk:
+		case WayAskApp:
 			return 1
-		default:
+		case WayAsk:
 			return 2
+		default:
+			return 3
 		}
 	}
 	if rank(a) >= rank(b) {
-		if rank(a) == 2 {
+		if rank(a) == 3 {
 			return WayNever
 		}
 		return a
@@ -50,8 +51,9 @@ func stricter(a, b Way) Way {
 type Mode string
 
 const (
-	// ModeNormal asks before what is hard to take back. It is what an
-	// organization that chose nothing has.
+	// ModeNormal makes changes at once and asks only before what cannot be
+	// undone or can widen what is scanned. It is what an organization that
+	// chose nothing has.
 	ModeNormal Mode = "normal"
 	// ModeAskAll asks before every change.
 	ModeAskAll Mode = "ask_all"
@@ -99,9 +101,9 @@ type rule struct {
 	given bool
 }
 
-// rules are the shipped way and the floor of every group. What can start a
-// scan, change a ticket or run an automation has the floor ask: a fix, a
-// status, a task, a pentest result, an asset.
+// rules are the shipped way and the floor of every group. A change runs at
+// once unless the organization, or the person for one application, asks to
+// be asked. Permanent deletion always asks: it cannot be undone.
 var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupReadFindings:   {reads: true, way: WayRun, floor: WayRun},
 	GroupReadAssets:     {reads: true, way: WayRun, floor: WayRun},
@@ -112,15 +114,15 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupTakeWork:       {way: WayRun, floor: WayRun, given: true},
 	GroupRequest:        {way: WayRun, floor: WayRun},
 	GroupPentestDraft:   {way: WayRun, floor: WayRun},
-	GroupAssign:         {way: wayPerson, floor: WayRun},
-	GroupFix:            {way: WayAsk, floor: WayAsk},
-	GroupStatus:         {way: WayAsk, floor: WayAsk},
-	GroupTasks:          {way: WayAsk, floor: WayAsk},
-	GroupPentestResult:  {way: WayAsk, floor: WayAsk},
-	GroupAssets:         {way: WayAsk, floor: WayAsk},
-	GroupScans:          {way: WayAsk, floor: WayAsk},
-	GroupBulk:           {way: WayAsk, floor: WayAsk},
-	GroupExport:         {way: WayAsk, floor: WayAsk},
+	GroupAssign:         {way: WayRun, floor: WayRun},
+	GroupFix:            {way: WayRun, floor: WayRun},
+	GroupStatus:         {way: WayRun, floor: WayRun},
+	GroupTasks:          {way: WayRun, floor: WayRun},
+	GroupPentestResult:  {way: WayRun, floor: WayRun},
+	GroupAssets:         {way: WayRun, floor: WayRun},
+	GroupScans:          {way: WayRun, floor: WayRun},
+	GroupBulk:           {way: WayRun, floor: WayRun},
+	GroupExport:         {way: WayRun, floor: WayRun},
 	GroupDelete:         {way: WayAsk, floor: WayAsk},
 	GroupDecide:         {way: WayNever, floor: WayNever},
 	GroupSecrets:        {way: WayNever, floor: WayNever},
@@ -143,40 +145,70 @@ var groupOf = func() map[string]Group { //nolint:gochecknoglobals // index of th
 	return m
 }()
 
+// ChangeRule is what an organization does with a change as a whole, for the
+// pages that tell a person before they connect an application.
+type ChangeRule string
+
+const (
+	// ChangesAtOnce: changes run at once, unless a kind of work is set
+	// otherwise or the person asks to be asked.
+	ChangesAtOnce ChangeRule = "at_once"
+	// ChangesAsk: the organization asks before every change.
+	ChangesAsk ChangeRule = "ask"
+	// ChangesNever: applications may only read.
+	ChangesNever ChangeRule = "read_only"
+)
+
+// ChangeRule is the rule of the organization's mode. A value this version does
+// not know allows no changes.
+func (s Settings) ChangeRule() ChangeRule {
+	switch s.Mode {
+	case "", ModeNormal:
+		return ChangesAtOnce
+	case ModeAskAll:
+		return ChangesAsk
+	default:
+		return ChangesNever
+	}
+}
+
 // Settings are the choices that count for one call. The zero value is an
 // organization and a person who chose nothing, on a connection that may work.
 type Settings struct {
 	Mode Mode
 	// Groups are the groups the organization set differently from its mode.
 	Groups map[Group]Way
-	// PersonGroups are the groups the person switched on for themselves; it
-	// counts only where the group waits for that.
-	PersonGroups map[Group]bool
 	// ConnectionReads is a connection its person allowed only to read.
 	ConnectionReads bool
+	// Change is how this connection's person wants changes confirmed. The zero
+	// value, and a value this version does not know, is ChangeOnPage.
+	Change ChangeMode
 }
 
 // Decide says how an agent may use a permission under the settings. also names
 // further groups the act belongs to (many at once, sending out): the
 // strictest of all counts. A permission or group nobody placed is WayNever.
+// It states no facts about an act, so the change mode never makes its answer
+// easier; a caller about to do something uses DecideAct.
 func Decide(s Settings, perm string, also ...Group) Way {
 	g, ok := GroupOf(perm)
 	if !ok {
 		return WayNever
 	}
-	way := s.wayOf(g)
-	for _, more := range also {
-		way = stricter(way, s.wayOf(more))
-	}
-	return way
+	return s.decide(perm, Facts{}, append([]Group{g}, also...))
 }
 
-// DecideAct is Decide for an act narrower than its permission. acts name its
-// kinds of work. They can only make it stricter, with the one exception the
-// table lists: a permission carried for a single act counts as that act, and
-// only where acts names it.
-func DecideAct(s Settings, perm string, acts ...Group) Way {
-	kinds := KindsOf(perm, acts...)
+// DecideAct is Decide for one act. f is what the caller knows about it. acts
+// name its kinds of work. They can only make it stricter, with the one
+// exception the table lists: a permission carried for a single act counts as
+// that act, and only where acts names it.
+func DecideAct(s Settings, perm string, f Facts, acts ...Group) Way {
+	return s.decide(perm, f, KindsOf(perm, acts...))
+}
+
+// decide is the one decision: what the organization and the connection allow,
+// and then, only for what would ask on our page, the connection's change mode.
+func (s Settings) decide(perm string, f Facts, kinds []Group) Way {
 	if len(kinds) == 0 {
 		return WayNever
 	}
@@ -184,7 +216,34 @@ func DecideAct(s Settings, perm string, acts ...Group) Way {
 	for _, g := range kinds {
 		way = stricter(way, s.wayOf(g))
 	}
-	return way
+	// These can widen what is scanned, or are a kind no connection carries, so
+	// no setting lets them run.
+	if fixedList.permissions[perm] || notCarried[perm] {
+		way = stricter(way, WayAsk)
+	}
+	if way != WayAsk {
+		return way
+	}
+	// The fixed list comes before anything a person or a connection chose.
+	if confirmedOnPage(perm, f, kinds) || s.organizationAsks(kinds) {
+		return WayAsk
+	}
+	switch s.Change {
+	case ChangeInApp:
+		return WayAskApp
+	case ChangeAtOnce:
+		return WayRun
+	default: // on our page, also for a value this version does not know
+		return WayAsk
+	}
+}
+
+// organizationAsks reports whether the organization chose to be asked, for
+// every change or for one of these kinds. No connection changes that.
+func (s Settings) organizationAsks(kinds []Group) bool {
+	return s.Mode == ModeAskAll || slices.ContainsFunc(kinds, func(g Group) bool {
+		return s.Groups[g] == WayAsk
+	})
 }
 
 // KindsOf are the kinds of work of an act: its permission's own and acts.
@@ -220,7 +279,7 @@ func (s Settings) wayOf(g Group) Way {
 		case "", ModeNormal:
 		case ModeAskAll:
 			if !r.given {
-				way = stricter(resolvePerson(way, false), WayAsk)
+				way = stricter(way, WayAsk)
 			}
 		default: // read only, and a mode this version does not know
 			return WayNever
@@ -228,11 +287,14 @@ func (s Settings) wayOf(g Group) Way {
 	}
 	if set, ok := s.Groups[g]; ok {
 		way = set
+		if way == WayAskApp { // no organization choice: not known, so never
+			way = WayNever
+		}
 		if r.given && way == WayAsk { // nobody would be asked
 			way = WayNever
 		}
 	}
-	return stricter(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
+	return stricter(way, r.floor)
 }
 
 // BlocksReading reports whether the settings keep a kind of reading from an
@@ -324,14 +386,4 @@ func ValidateChoice(mode string, groups map[string]string) error {
 		}
 	}
 	return nil
-}
-
-func resolvePerson(w Way, on bool) Way {
-	if w != wayPerson {
-		return w
-	}
-	if on {
-		return WayRun
-	}
-	return WayAsk
 }

@@ -479,5 +479,6 @@
   "dashboards.widget.failed": "This widget could not be shown",
   "dashboards.widget.legacy": "Earlier tile",
   "dashboards.widget.note": "Note",
+  "dashboards.widget.rowsLeftOut": "Rows with too few items are not shown",
   "dashboards.widget.titleBy": "{metric} by {dimension}"
 }

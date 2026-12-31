@@ -38,6 +38,8 @@ export interface SearchableItem extends Pick<SettingsNavItem, 'id' | 'title' | '
   desc: string
   groupLabel: string
   groupTitle: string
+  /** Menu name and former group name, which find the page too. */
+  searchWords?: string[]
   searchAnchors: SearchableAnchor[]
 }
 
@@ -81,6 +83,7 @@ export function searchSettings(
         item.title,
         item.groupTitle,
         ...(item.keywords ?? []),
+        ...(item.searchWords ?? []),
       ])
     ) {
       out.push({

@@ -40,7 +40,8 @@ func TestCovers(t *testing.T) {
 
 func TestRoleTemplates_CIRunsForTheFixer(t *testing.T) {
 	for _, tpl := range permission.RoleTemplates() {
-		want := tpl.ID == "security-analyst" || tpl.ID == "remediation-owner"
+		// The security lead holds everything the analyst does.
+		want := tpl.ID == "security-analyst" || tpl.ID == "vulnerability-manager" || tpl.ID == "remediation-owner"
 		if got := hasPerm(tpl, permission.CIRunsRead); got != want {
 			t.Errorf("%s holds scans:ci:runs:read = %v, want %v", tpl.ID, got, want)
 		}

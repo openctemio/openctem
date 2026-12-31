@@ -141,7 +141,10 @@ func (h *SimulationHandler) GetSimulation(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toSimulationResponse(sim))
+	resp := toSimulationResponse(sim)
+	sends := h.service.SendsTraffic(r.Context(), sim)
+	resp.SendsTraffic = &sends
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // UpdateSimulation updates a simulation.
@@ -458,10 +461,14 @@ type SimulationResponse struct {
 	// DetectionRate is the share of runs a control detected, a fraction in 0..1 (not a percentage).
 	DetectionRate float64 `json:"detection_rate"`
 	// PreventionRate is the share of runs a control prevented, a fraction in 0..1 (not a percentage).
-	PreventionRate float64   `json:"prevention_rate"`
-	Tags           []string  `json:"tags"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	PreventionRate float64 `json:"prevention_rate"`
+	// SendsTraffic: running it now would send a check to its target; when
+	// false a run only works out what the controls should do. Only on the read
+	// of one simulation.
+	SendsTraffic *bool     `json:"sends_traffic,omitempty"`
+	Tags         []string  `json:"tags"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 func toSimulationResponse(s *simulation.Simulation) SimulationResponse {

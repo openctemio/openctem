@@ -193,6 +193,14 @@ POST /api/v1/groups/{groupId}/scope-rules/reconcile
 
 **Stale assignment cleanup**: When assets no longer match any active rule but were auto-assigned, `ReconcileGroup` detects and removes them by comparing current auto-assigned assets against the full set of matched assets across all rules.
 
+**A rule that cannot be read removes nothing**: a team loses an asset only when every rule that could still give it was read. When one rule fails (the read, or storing what it matched), the pass keeps every asset the team has, and still adds what the other rules match. The failure is logged as an error and counted in `openctem_team_rule_failures_total`. The periodic pass (every 30 minutes) tries again, and removes once all rules are read. A rule that was read and matches nothing is not a failure: its assets are removed.
+
+**Whoever acts hears it**: saving a rule or running the rules by hand answers `503 TEAM_RULES_UNFINISHED` when a rule or a removal failed, never a success; the saved rule stays, and saving it again tries again. Removing a person from a team, removing an asset from it, switching off or deleting a rule or a team, take the access away in the same database statement (triggers on `group_members`, `asset_owners`, `groups` and `group_asset_scope_rules`), so when that fails the whole action fails.
+
+**A removal that failed leaves access open** until the next pass, at most 30 minutes later: every asset a rule gave belongs to a rule that is still on, and the pass covers every team with one. `openctem_team_rule_failures_total{step="remove"}` counts it.
+
+**One asset**: `EvaluateAsset` reads the asset groups of the asset itself when its caller does not pass them (a tag change does not). When they cannot be read, the teams that have an asset group rule keep the asset. The access of a team's members is taken back only after the assignment was removed.
+
 ### Limits
 
 | Constraint | Value |
@@ -285,7 +293,7 @@ All under `/api/v1/assignment-rules`:
 | `GET` | `/{id}` | Get single rule | `assignment_rules:read` |
 | `PUT` | `/{id}` | Update rule (partial) | `assignment_rules:write` |
 | `DELETE` | `/{id}` | Delete rule | `assignment_rules:delete` |
-| `POST` | `/{id}/test` | Test rule against recent findings (dry run) | `assignment_rules:read` |
+| `POST` | `/{id}/test` | Test rule against existing findings (dry run) | `assignment_rules:read` |
 
 ### Request/Response Examples
 
@@ -351,6 +359,9 @@ POST /api/v1/assignment-rules/{id}/test
   "rule_id": "uuid",
   "rule_name": "Critical Web Vulnerabilities",
   "matching_findings": 23,
+  "examined": 1840,
+  "total": 1840,
+  "complete": true,
   "target_group_id": "uuid",
   "sample_findings": [
     {
@@ -364,7 +375,7 @@ POST /api/v1/assignment-rules/{id}/test
 }
 ```
 
-TestRule fetches up to 500 recent findings and evaluates the rule conditions against them in-memory using `AssignmentEngine.MatchesConditions()`.
+TestRule compares the rule with every finding the caller may see, the newest first, in batches of 1,000 (`internal/app/assignment/rule_dry_run.go`). It stops at 50,000 findings or after 5 seconds; `complete` is then `false`, `examined` says how many were looked at and `matching_findings` is a lower bound. A read that fails is an error (503 `QUERY_TIMEOUT` when the time ran out before anything was looked at), never "0 matches". A person runs one test at a time on a server; a second one is answered 409.
 
 ---
 

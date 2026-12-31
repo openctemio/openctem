@@ -24,7 +24,7 @@ export function BusinessUnitAssets({
   onChanged?: () => void
 }) {
   const { can } = usePermissions()
-  const { assets, total, isLoading, error, mutate } = useAssets({
+  const { assets, total, totalCapped, isLoading, error, mutate } = useAssets({
     businessUnitIds: [unit.id],
     pageSize: PAGE,
   })
@@ -46,6 +46,7 @@ export function BusinessUnitAssets({
       error={error}
       onRetry={() => mutate()}
       total={total}
+      totalCapped={totalCapped}
       viewAllHref={`/assets?business_unit_ids=${unit.id}`}
       // Links set the asset's effective criticality: the API also needs the
       // priority rules permission.

@@ -24,6 +24,8 @@ import {
   StackedCell,
   type MetricStripItem,
 } from '@/features/shared'
+import Link from '@/components/link'
+import { Button } from '@/components/ui/button'
 import { FilterToggle } from '@/features/shared/components/filter-toggle'
 import { ProviderIcon } from '@/features/scm-connections'
 import { useUrlFilter, useUrlFilterList } from '@/hooks/use-url-param'
@@ -292,8 +294,16 @@ export function CIPipelinesPanel() {
                     'A pipeline appears after its first run, and you see the pipelines of repositories you have access to. Ask an administrator to connect a pipeline or to give you access to a repository.'
                   )
             }
-            // No action here: "Connect a CI provider" is the page header's one
-            // main action.
+            // The trust configuration the text names is on the Connections tab.
+            action={
+              canWrite ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/ci-cd?tab=connections">
+                    {t('scans.ci.openConnections', 'Open connections')}
+                  </Link>
+                </Button>
+              ) : undefined
+            }
           />
         </>
       ) : (
@@ -310,19 +320,36 @@ export function CIPipelinesPanel() {
           onRowClick={(p) => setOpenId(p.id ?? '')}
           showSearch={false}
           paginationNoun={t('scans.ci.noun.pipelines', 'pipelines')}
-          emptyMessage={t('scans.ci.noPipelineMatches', 'No pipeline matches')}
-          emptyDescription={
-            hasOverrides
-              ? t(
-                  'scans.ci.noOverrides',
-                  'No repository you can see overrides the gate settings. Turn off Has overrides to see every pipeline.'
+          // What hides the rows is one press away: the hint's own button.
+          emptyState={
+            <EmptyState
+              card={false}
+              icon={Workflow}
+              title={t('scans.ci.noPipelineMatches', 'No pipeline matches')}
+              description={
+                hasOverrides
+                  ? t(
+                      'scans.ci.noOverrides',
+                      'No repository you can see overrides the gate settings.'
+                    )
+                  : !includeInactive
+                    ? t('scans.ci.inactiveHidden', 'Inactive pipelines are hidden.')
+                    : q
+                      ? t('common.table.adjustSearch', 'Try adjusting your search or filters')
+                      : undefined
+              }
+              action={
+                hasOverrides ? (
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    {t('common.table.clearFilters', 'Clear filters')}
+                  </Button>
+                ) : includeInactive ? undefined : (
+                  <Button variant="outline" size="sm" onClick={() => setInactive(true)}>
+                    {t('scans.ci.showInactive', 'Show inactive')}
+                  </Button>
                 )
-              : includeInactive
-                ? undefined
-                : t(
-                    'scans.ci.inactiveHidden',
-                    'Inactive pipelines are hidden: turn on Show inactive.'
-                  )
+              }
+            />
           }
           search={{
             value: searchText,

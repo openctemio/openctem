@@ -15,6 +15,7 @@ import (
 	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
 	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	"github.com/go-chi/chi/v5"
 
@@ -129,11 +130,11 @@ func (h *ScopeHandler) discover(tenantID string, t *scopedom.Target) {
 func (h *ScopeHandler) startWaits(tenantID string, t *scopedom.Target) {
 	if h.waitStarter != nil && t != nil && t.IsActive() {
 		if id, err := shared.IDFromString(tenantID); err == nil {
-			go func() {
+			safego.Go(safego.With(h.logger, "tenant_id", tenantID), "scope_start_waiting_scans", func() {
 				ctx, cancel := context.WithTimeout(context.Background(), scopeWaitTimeout)
 				defer cancel()
 				h.waitStarter.StartScansAwaitingScope(ctx, id)
-			}()
+			})
 		}
 	}
 }

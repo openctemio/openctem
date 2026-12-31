@@ -331,10 +331,12 @@ export function RoleDetailSheet({
       )
   }, [groupedPermissions, searchQuery])
 
-  // Filtered permission count (based on tenant's modules)
-  const filteredPermissionCount = useMemo(() => {
-    return groupedPermissions.reduce((sum, m) => sum + m.permissions.length, 0)
-  }, [groupedPermissions])
+  // The number the role list shows. The catalogue may not carry all of them
+  // (a feature that is off here), so the difference is named, not hidden.
+  const permissionCount = role?.permissions.length ?? 0
+  const outsideCatalogue = isLoadingModules
+    ? 0
+    : permissionCount - groupedPermissions.reduce((sum, m) => sum + m.permissions.length, 0)
 
   // Permission stats (based on filtered permissions)
   const permissionStats = useMemo(() => {
@@ -402,7 +404,7 @@ export function RoleDetailSheet({
       label: (
         <>
           {t('org.roleDetail.tabPermissions', 'Permissions')}
-          <TabsCount value={filteredPermissionCount} />
+          <TabsCount value={permissionCount} />
         </>
       ),
     },
@@ -488,7 +490,7 @@ export function RoleDetailSheet({
             <DetailStatGrid aria-label={t('org.roleDetail.keyNumbers', 'Key numbers')}>
               <DetailStat
                 label={t('org.roleDetail.statPermissions', 'Permissions')}
-                value={filteredPermissionCount}
+                value={permissionCount}
                 caption={t(
                   'org.roleDetail.statBreakdown',
                   '{read} read, {write} write, {del} delete',
@@ -517,6 +519,15 @@ export function RoleDetailSheet({
                 }
               />
             </DetailStatGrid>
+            {outsideCatalogue > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'org.roleDetail.outsideCatalogue',
+                  '{count, plural, one {# permission belongs to a feature that is not available here} other {# permissions belong to features that are not available here}}',
+                  { count: outsideCatalogue }
+                )}
+              </p>
+            )}
 
             <DetailSection
               title={t('org.roleDetail.byModule', 'Permissions by module')}
@@ -818,12 +829,12 @@ export function RoleDetailSheet({
           isTeamRole
             ? t('confirm.role.demoteTitle', 'Change {name} from {role} to {to}?', {
                 name: pendingRemove ? pendingRemove.name || pendingRemove.email || '' : '',
-                role: role.name,
+                role: roleDisplayName(t, role),
                 to: demoteLabel,
               })
             : t('confirm.role.removeMemberTitle', 'Remove {name} from the role {role}?', {
                 name: pendingRemove ? pendingRemove.name || pendingRemove.email || '' : '',
-                role: role.name,
+                role: roleDisplayName(t, role),
               })
         }
         desc={
@@ -831,7 +842,7 @@ export function RoleDetailSheet({
             ? t(
                 'confirm.role.demoteDesc',
                 'This changes their role in the organization. They lose what the {role} role grants at once. You can promote them again on the Members page.',
-                { role: role.name }
+                { role: roleDisplayName(t, role) }
               )
             : t(
                 'confirm.role.removeMemberDesc',

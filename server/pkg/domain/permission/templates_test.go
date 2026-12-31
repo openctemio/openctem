@@ -55,36 +55,41 @@ func TestRoleTemplates_AreCreatableCustomRoles(t *testing.T) {
 // Separation of duties: whoever can ask for something cannot also approve it.
 func TestRoleTemplates_SeparationOfDuties(t *testing.T) {
 	for _, tpl := range permission.RoleTemplates() {
-		// The person who applies a fix never verifies it.
-		if hasPerm(tpl, permission.FindingsFixApply) && hasPerm(tpl, permission.FindingsVerify) {
-			t.Errorf("%s: fix_apply and verify together", tpl.ID)
-		}
-		// Risk acceptance and false positives: requester (status) is not approver.
-		if hasPerm(tpl, permission.FindingsApprove) {
-			for _, p := range []permission.Permission{permission.FindingsStatus, permission.FindingsFixApply, permission.FindingsTriage, permission.FindingsBulkUpdate} {
-				if hasPerm(tpl, p) {
-					t.Errorf("%s: findings:approve together with %s", tpl.ID, p)
-				}
+		checkSeparationOfDuties(t, tpl)
+	}
+}
+
+func checkSeparationOfDuties(t *testing.T, tpl permission.RoleTemplate) {
+	t.Helper()
+	// The person who applies a fix never verifies it.
+	if hasPerm(tpl, permission.FindingsFixApply) && hasPerm(tpl, permission.FindingsVerify) {
+		t.Errorf("%s: fix_apply and verify together", tpl.ID)
+	}
+	// Risk acceptance and false positives: requester (status) is not approver.
+	if hasPerm(tpl, permission.FindingsApprove) {
+		for _, p := range []permission.Permission{permission.FindingsStatus, permission.FindingsFixApply, permission.FindingsTriage, permission.FindingsBulkUpdate} {
+			if hasPerm(tpl, p) {
+				t.Errorf("%s: findings:approve together with %s", tpl.ID, p)
 			}
 		}
-		// Suppression rules: author is not approver.
-		if hasPerm(tpl, permission.SuppressionsApprove) && hasPerm(tpl, permission.SuppressionsWrite) {
-			t.Errorf("%s: writes and approves suppression rules", tpl.ID)
-		}
-		// Scope: whoever widens scope does not approve it, nor the
-		// exclusions they request.
-		if hasPerm(tpl, permission.ScopeWrite) && (hasPerm(tpl, permission.ScopeApprove) || hasPerm(tpl, permission.ScopeExclusionsApprove)) {
-			t.Errorf("%s: writes and approves scope", tpl.ID)
-		}
-		// Scan approvals: whoever creates or changes a scan does not approve
-		// its run.
-		if hasPerm(tpl, permission.ScansApprove) && hasPerm(tpl, permission.ScansWrite) {
-			t.Errorf("%s: writes scans and approves their runs", tpl.ID)
-		}
-		// Whoever re-scores a finding does not mark it fixed.
-		if hasPerm(tpl, permission.FindingsFixApply) && hasPerm(tpl, permission.FindingsSeverity) {
-			t.Errorf("%s: fix_apply and severity together", tpl.ID)
-		}
+	}
+	// Suppression rules: author is not approver.
+	if hasPerm(tpl, permission.SuppressionsApprove) && hasPerm(tpl, permission.SuppressionsWrite) {
+		t.Errorf("%s: writes and approves suppression rules", tpl.ID)
+	}
+	// Scope: whoever widens scope does not approve it, nor the
+	// exclusions they request.
+	if hasPerm(tpl, permission.ScopeWrite) && (hasPerm(tpl, permission.ScopeApprove) || hasPerm(tpl, permission.ScopeExclusionsApprove)) {
+		t.Errorf("%s: writes and approves scope", tpl.ID)
+	}
+	// Scan approvals: whoever creates or changes a scan does not approve
+	// its run.
+	if hasPerm(tpl, permission.ScansApprove) && hasPerm(tpl, permission.ScansWrite) {
+		t.Errorf("%s: writes scans and approves their runs", tpl.ID)
+	}
+	// Whoever re-scores a finding does not mark it fixed.
+	if hasPerm(tpl, permission.FindingsFixApply) && hasPerm(tpl, permission.FindingsSeverity) {
+		t.Errorf("%s: fix_apply and severity together", tpl.ID)
 	}
 }
 
@@ -332,15 +337,15 @@ var templateVersions = map[string]struct {
 	digest  string
 }{
 	"program-lead":          {4, "d0047b0c9ee8d826"},
-	"security-analyst":      {7, "30a3fcf009ede180"},
-	"vulnerability-manager": {5, "ab8e4e7f06aa4e50"},
+	"security-analyst":      {8, "1ecd971634ff0727"},
+	"vulnerability-manager": {6, "19bd8406db500a5f"},
 	"remediation-owner":     {3, "f5220a916dcb96e3"},
 	"remediation-lead":      {1, "75ae33b525c394cb"},
-	"appsec-engineer":       {4, "a68fff118ead9717"},
+	"appsec-engineer":       {5, "2d726261f73a766a"},
 	"ci-integrator":         {2, "e12bf49f4beef986"},
 	"scan-operator":         {2, "e662a3285d8959e5"},
 	"sensor-operator":       {1, "dad7da0b5236b92c"},
-	"validation-engineer":   {4, "06263e2a1d3c4029"},
+	"validation-engineer":   {5, "1d4cbccc4cd66825"},
 	"validation-lead":       {2, "1d4cbccc4cd66825"},
 	"detection-engineer":    {2, "14271523bbf61908"},
 	"external-tester":       {1, "8861f6f0f788e217"},

@@ -23,6 +23,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/admission"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
@@ -107,6 +108,8 @@ const tokenTypeBearer = "Bearer"
 
 // SSOService handles per-tenant SSO authentication.
 type SSOService struct {
+	leaving *LeavingGate // nil shows no page (SetLeavingGate)
+
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
 	// onSignIn runs after a sign-in created a session (signin_hook.go).
@@ -127,6 +130,8 @@ type SSOService struct {
 	// (managed_sign_in.go).
 	orgSignIns OrganizationSignInStore
 	httpClient *http.Client
+	// refusalFloor is the shortest time to a refusal (sso_refusal.go).
+	refusalFloor time.Duration
 	// limits caps the number of connections (sso_connections). Nil: no cap.
 	limits limits.Checker
 	// oidcVerifier verifies id_tokens and logout tokens (pkg/oidc).
@@ -139,7 +144,8 @@ type SSOService struct {
 	tests SAMLTestStore
 
 	// For tenant membership creation
-	tenantMemberRepo TenantMemberCreator
+	tenantMemberRepo membershipReader
+	admissions       admission.Store
 
 	// domainVerifier is the SSO P1 verified-domain gate. When wired, it is the
 	// PRIMARY JIT auto-provisioning gate (a DNS-proven domain). When nil, the
@@ -206,10 +212,14 @@ func (s *SSOService) SetSessionRevocationStore(store SessionRevocationStore, ttl
 	s.revocationTTL = ttl
 }
 
-// TenantMemberCreator creates tenant memberships for auto-provisioned users and
-// looks up existing membership (used to gate federated account binding).
+// TenantMemberCreator admits a person to an organization in one step and looks
+// up existing membership (used to gate federated account binding).
 type TenantMemberCreator interface {
-	CreateMembership(ctx context.Context, m *tenantdom.Membership) error
+	admission.Store
+	membershipReader
+}
+
+type membershipReader interface {
 	GetMembership(ctx context.Context, userID, tenantID shared.ID) (*tenantdom.Membership, error)
 }
 
@@ -259,12 +269,13 @@ func NewSSOService(
 		httpClient:       httpClient,
 		oidcVerifier:     newOIDCClient(httpClient),
 		tests:            newMemorySAMLTestStore(),
+		refusalFloor:     refusalFloor,
 	}
 }
 
 // SetTenantMemberRepo sets the tenant membership creator for auto-provisioning.
 func (s *SSOService) SetTenantMemberRepo(repo TenantMemberCreator) {
-	s.tenantMemberRepo = repo
+	s.tenantMemberRepo, s.admissions = repo, repo
 }
 
 // SetDomainVerifier wires the verified-domain JIT gate (SSO P1). Nil-safe: when
@@ -377,6 +388,7 @@ type SSOAuthorizeInput struct {
 	// re-authentication): prompt=login and max_age=0, and the callback
 	// refuses an id_token whose auth_time is not fresh.
 	ForceReauth bool
+	Leaving     LeavingInput
 }
 
 // SSOAuthorizeResult is the result of generating an SSO authorization URL.
@@ -387,6 +399,12 @@ type SSOAuthorizeResult struct {
 	// flow. The caller keeps it in an HttpOnly cookie and sends it back with
 	// the callback; the API refuses a callback without it. Never log it.
 	BrowserBinding string `json:"browser_binding"`
+	// Leave is set, and everything else empty, when the person first has to
+	// see where the browser goes. No sign-in has started then.
+	Leave *LeavingPage `json:"leave,omitempty"`
+	// Leaving is set when that page was shown: the caller keeps it in an
+	// HttpOnly cookie and sends it back with the callback.
+	Leaving string `json:"leaving,omitempty"`
 }
 
 // validateRedirectURI pins the caller-supplied redirect_uri to the configured
@@ -460,6 +478,7 @@ func redirectURIMatches(parsed *url.URL, allowed string) bool {
 // DB path decrypts it; the env path carries it directly), so downstream code
 // never decrypts again.
 type resolvedProvider struct {
+	id               string
 	provider         identityproviderdom.Provider
 	displayName      string
 	clientID         string
@@ -493,6 +512,8 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, tenantID, provider)
 	if err == nil {
 		if !ip.IsActive() {
+			// The answer is the one of an organization without it; the log says more.
+			s.logger.Info("SSO refused: the provider is turned off", "provider_id", ip.ID(), "tenant_id", tenantID)
 			return nil, ErrSSOProviderInactive
 		}
 		if ip.Provider() == identityproviderdom.ProviderEntraID && !isEntraDirectoryID(ip.TenantIdentifier()) {
@@ -502,10 +523,12 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 		}
 		secret, derr := s.encryptor.DecryptString(ip.ClientSecretEncrypted())
 		if derr != nil {
-			s.logger.Error("failed to decrypt client secret", "provider_id", ip.ID(), "error", derr)
+			s.logger.Error("SSO refused: the client secret cannot be read; enter it again in the admin console",
+				"provider_id", ip.ID(), "tenant_id", tenantID, "error", derr)
 			return nil, ErrSSODecryptionFailed
 		}
 		return &resolvedProvider{
+			id:               ip.ID(),
 			provider:         ip.Provider(),
 			displayName:      ip.DisplayName(),
 			clientID:         ip.ClientID(),
@@ -554,6 +577,20 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 		return nil, err
 	}
 
+	return s.authorizeWith(ctx, t, rp, input)
+}
+
+// authorizeWith starts the sign-in through rp, unless the page before an
+// address the organization entered has to be shown first.
+func (s *SSOService) authorizeWith(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider, input SSOAuthorizeInput) (*SSOAuthorizeResult, error) {
+	leaving, err := s.leaving.decide(ctx, oidcLeavingConnection(t, rp), input.Leaving)
+	if err != nil {
+		return nil, err
+	}
+	if leaving.page != nil {
+		return &SSOAuthorizeResult{Leave: leaving.page}, nil
+	}
+
 	// Create the server-side single-use state record (nonce, PKCE verifier,
 	// browser binding hash) and its opaque handle — see generateState.
 	state, nonce, codeChallenge, binding, err := s.generateState(ctx, input.OrgSlug, input.Provider, input.RedirectURI, input.ForceReauth)
@@ -565,7 +602,7 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 	if err != nil {
 		return nil, err
 	}
-	return &SSOAuthorizeResult{AuthorizationURL: authURL, State: state, BrowserBinding: binding}, nil
+	return &SSOAuthorizeResult{AuthorizationURL: authURL, State: state, BrowserBinding: binding, Leaving: leaving.shown}, nil
 }
 
 // providerAuthorizationURL is the provider's authorization request, the same
@@ -631,6 +668,8 @@ type SSOCallbackInput struct {
 	// BrowserBinding is the secret returned by the authorize call to the
 	// browser that started this flow.
 	BrowserBinding string
+	// Leaving is what the authorize call returned as leaving, if anything.
+	Leaving string
 }
 
 // SSOCallbackResult is the result of a successful SSO callback.
@@ -642,6 +681,8 @@ type SSOCallbackResult struct {
 	User         *userdom.User `json:"user"`
 	TenantID     string        `json:"tenant_id"`
 	TenantSlug   string        `json:"tenant_slug"`
+	// Left is the browser's new list of addresses that need no page, or "".
+	Left string `json:"left,omitempty"`
 }
 
 // HandleCallback handles the SSO OAuth callback.
@@ -683,24 +724,18 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		return nil, err
 	}
 	t, rp, userInfo, claims := got.tenant, got.rp, got.info, got.claims
+	verified := time.Now()
 
-	// Find or create user and provision into tenant. The tenant is passed so the
-	// proof-before-link guard can require a DNS-verified tenant domain before a
-	// federated login may CLAIM a pre-existing passwordless account (Case 2).
-	u, err := s.findOrCreateUser(ctx, t, userInfo, rp)
+	// A session must be tied to a real membership in THIS tenant. Existing
+	// members are unaffected; anybody else is admitted only by just-in-time
+	// provisioning, otherwise the login is refused (fail-closed). The account,
+	// the link and the membership are decided first and then written together
+	// (federated_admission.go).
+	u, err := s.admit(ctx, func(bool) (*userdom.User, pendingAdmission, error) {
+		return s.decideOIDC(ctx, t, userInfo, rp)
+	})
 	if err != nil {
-		return nil, fmt.Errorf("find or create user: %w", err)
-	}
-
-	// SECURITY (FIX 2): a session must be tied to a real membership in THIS
-	// tenant. Existing members are unaffected; a non-member is JIT-provisioned
-	// ONLY when the provider auto-provisions AND the verified email domain is on
-	// a NON-EMPTY AllowedDomains allow-list. Otherwise the login is refused
-	// (fail-closed — no silent member grant).
-	if s.tenantMemberRepo != nil {
-		if err := s.ensureTenantMembership(ctx, u, t, rp, userInfo.Email); err != nil {
-			return nil, err
-		}
+		return nil, s.refuseSignIn(ctx, t, verified, err)
 	}
 	if err := s.recordOrganizationSignIn(ctx, u, t); err != nil {
 		return nil, err
@@ -736,6 +771,7 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		User:         u,
 		TenantID:     t.ID().String(),
 		TenantSlug:   t.Slug(),
+		Left:         s.leaving.leftAfter(oidcLeavingConnection(t, rp), input.Leaving),
 	}, nil
 }
 
@@ -871,6 +907,12 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 			}
 			return nil, ErrSSOUserInfoFailed
 		}
+		// The profile answer describes a person only when it names the subject
+		// of the verified id_token.
+		if userInfo.Subject == "" || userInfo.Subject != claims.Subject {
+			s.logger.Error("SSO user info failed", "provider", providerName, "error", "sub does not match the id_token")
+			return nil, ErrSSOUserInfoFailed
+		}
 		// The account binding comes from the signature-verified, JWKS-pinned
 		// id_token (not the userinfo body), so it is authoritative for
 		// distinguishing IdPs.
@@ -894,17 +936,27 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	return &redeemedIdentity{tenant: t, rp: rp, info: userInfo, claims: claims, fresh: fresh}, nil
 }
 
-// ensureTenantMembership enforces that a federated login lands on a real
-// membership in the target tenant. Existing members pass through untouched. A
-// non-member is auto-provisioned (JIT) ONLY when the provider auto-provisions
-// AND the verified email's domain is on a NON-EMPTY AllowedDomains allow-list;
-// otherwise the login is refused with ErrSSONotAMember (fail-closed). Callers
-// must have a non-nil tenantMemberRepo.
-func (s *SSOService) ensureTenantMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, rp *resolvedProvider, email string) error {
+// decideMembership enforces that a federated login lands on a real membership
+// in the target tenant, and adds the one to create to p. Existing members pass
+// through untouched. A non-member is auto-provisioned (JIT) only when
+// jitProvisioningAllowed says so; otherwise the login is refused with
+// ErrSSONotAMember (fail-closed). Callers must have a non-nil tenantMemberRepo.
+func (s *SSOService) decideMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, rp *resolvedProvider,
+	email string, p *pendingAdmission) error {
 	// Already a member? Nothing to do (existing members are unaffected).
-	// An offboarded tombstone is not a membership: only JIT may re-admit the
-	// person (from zero), under the same rules as a newcomer.
-	if m, err := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID()); err == nil && m != nil && !m.IsOffboarded() {
+	// A removed person is not admitted again by signing in: an invitation, an
+	// administrator or directory synchronization brings them back. A
+	// membership that cannot be read admits nobody.
+	m, err := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID())
+	if err != nil && !shared.IsNotFound(err) {
+		return fmt.Errorf("look up membership: %w", err)
+	}
+	if m != nil && m.IsOffboarded() {
+		s.logger.Warn("SSO login refused: the person was removed from the organization",
+			"user_id", u.ID().String(), "tenant_id", t.ID().String(), "source", rp.source)
+		return ErrSSONotAMember
+	}
+	if err == nil && m != nil {
 		if m.AwaitsApproval() {
 			return ErrSSOAwaitingApproval
 		}
@@ -917,8 +969,15 @@ func (s *SSOService) ensureTenantMembership(ctx context.Context, u *userdom.User
 			"source", rp.source, "auto_provision", rp.autoProvision)
 		return ErrSSONotAMember
 	}
+	return s.addMembership(ctx, u, t, email, rp.defaultRole, p)
+}
 
-	membership, err := tenantdom.NewMembership(u.ID(), t.ID(), s.jitRoleFor(ctx, t, email, rp.defaultRole), nil)
+// addMembership adds the membership of a person just-in-time provisioning
+// admits. When the organization approves newcomers it is stored held, and the
+// sign-in is answered with ErrSSOAwaitingApproval.
+func (s *SSOService) addMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, email, defaultRole string,
+	p *pendingAdmission) error {
+	membership, err := tenantdom.NewMembership(u.ID(), t.ID(), s.jitRoleFor(ctx, t, email, defaultRole), nil)
 	if err != nil {
 		return fmt.Errorf("build membership: %w", err)
 	}
@@ -926,26 +985,17 @@ func (s *SSOService) ensureTenantMembership(ctx context.Context, u *userdom.User
 	if err != nil {
 		return err
 	}
-	if err := s.tenantMemberRepo.CreateMembership(ctx, membership); err != nil {
-		// A concurrent login may have created the membership between our lookup
-		// and here — re-check before failing (fail-closed on genuine failure).
-		if m, gErr := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID()); gErr == nil && m != nil && !m.IsOffboarded() {
-			return nil
-		}
-		// No free seat under the organization's limit: say so.
-		if lim := (*limits.ErrLimitReached)(nil); errors.As(err, &lim) {
-			return err
-		}
-		s.logger.Warn("SSO auto-provision membership failed",
-			"user_id", u.ID().String(), "tenant_id", t.ID().String(), "error", err)
-		return ErrSSONotAMember
-	}
-	s.logger.Info("SSO auto-provisioned tenant membership",
-		"user_id", u.ID().String(), "tenant_id", t.ID().String(), "role", membership.Role().String(), "held", held)
+	p.Membership = membership
 	if held {
-		s.notifyAwaitingApproval(ctx, t, email)
-		return ErrSSOAwaitingApproval
+		p.answer = ErrSSOAwaitingApproval
 	}
+	p.after(func() {
+		s.logger.Info("SSO auto-provisioned tenant membership",
+			"user_id", u.ID().String(), "tenant_id", t.ID().String(), "role", membership.Role().String(), "held", held)
+		if held {
+			s.notifyAwaitingApproval(ctx, t, email)
+		}
+	})
 	return nil
 }
 
@@ -1457,6 +1507,7 @@ func (s *SSOService) parseEntraIDUserInfo(body io.Reader) (*SSOUserInfo, error) 
 
 func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	var data struct {
+		Sub           string `json:"sub"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"` // OIDC standard claim
 		Name          string `json:"name"`
@@ -1472,6 +1523,7 @@ func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("okta: %w", ErrEmailUnverifiedAtIDP)
 	}
 	return &SSOUserInfo{
+		Subject:       data.Sub,
 		Email:         data.Email,
 		Name:          data.Name,
 		EmailVerified: true, // gated on the OIDC email_verified claim above
@@ -1480,6 +1532,7 @@ func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 
 func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	var data struct {
+		Sub           string `json:"sub"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"` // OIDC; Workspace also emits this
 		Name          string `json:"name"`
@@ -1494,6 +1547,7 @@ func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("google workspace: %w", ErrEmailUnverifiedAtIDP)
 	}
 	return &SSOUserInfo{
+		Subject:       data.Sub,
 		Email:         data.Email,
 		Name:          data.Name,
 		AvatarURL:     data.Picture,
@@ -1501,15 +1555,30 @@ func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	}, nil
 }
 
-// findOrCreateUser finds an existing user or creates a new SSO user.
-// Handles race condition: if two concurrent SSO logins create the same user,
-// the second attempt will retry the lookup after a duplicate key error.
-func (s *SSOService) findOrCreateUser(ctx context.Context, t *tenantdom.Tenant, userInfo *SSOUserInfo, rp *resolvedProvider) (*userdom.User, error) {
+// decideOIDC decides whether the person of a verified OIDC identity gets into
+// t, and what has to be stored for it. Nothing is written here.
+func (s *SSOService) decideOIDC(ctx context.Context, t *tenantdom.Tenant, userInfo *SSOUserInfo, rp *resolvedProvider) (*userdom.User, pendingAdmission, error) {
+	u, p, err := s.findPerson(ctx, t, userInfo, rp)
+	if err != nil {
+		return nil, p, fmt.Errorf("find or create user: %w", err)
+	}
+	if s.tenantMemberRepo != nil {
+		if err := s.decideMembership(ctx, u, t, rp, userInfo.Email, &p); err != nil {
+			return nil, p, err
+		}
+	}
+	return u, p, nil
+}
+
+// findPerson finds the account of an identity, or makes the one to create,
+// with the link to add. Nothing is written here.
+func (s *SSOService) findPerson(ctx context.Context, t *tenantdom.Tenant, userInfo *SSOUserInfo, rp *resolvedProvider) (*userdom.User, pendingAdmission, error) {
+	var p pendingAdmission
 	if userInfo.Email == "" {
-		return nil, ErrSSONoEmail
+		return nil, p, ErrSSONoEmail
 	}
 	if rp == nil {
-		return nil, ErrSSOProviderNotFound
+		return nil, p, ErrSSOProviderNotFound
 	}
 	provider := rp.provider
 
@@ -1519,10 +1588,11 @@ func (s *SSOService) findOrCreateUser(ctx context.Context, t *tenantdom.Tenant, 
 	if key.Valid() {
 		u, ident, err := s.accounts().lookup(ctx, key, userInfo.LegacySubject)
 		if err != nil {
-			return nil, fmt.Errorf("resolve federated identity: %w", err)
+			return nil, p, fmt.Errorf("resolve federated identity: %w", err)
 		}
 		if u != nil {
-			return s.returningFederatedUser(ctx, t, u, ident, userInfo), nil
+			p.after(func() { s.returningFederatedUser(ctx, t, u, ident, userInfo) })
+			return u, p, nil
 		}
 	}
 
@@ -1530,7 +1600,8 @@ func (s *SSOService) findOrCreateUser(ctx context.Context, t *tenantdom.Tenant, 
 	// under the proof-before-link guards.
 	existingUser, err := s.userRepo.GetByEmail(ctx, userInfo.Email)
 	if err == nil && existingUser != nil {
-		return s.adoptExistingUser(ctx, t, existingUser, userInfo, provider)
+		p, err := s.adoptExisting(ctx, t, existingUser, userInfo, provider)
+		return existingUser, p, err
 	}
 
 	// No account yet. The organization's SSO is what admits new people,
@@ -1547,7 +1618,7 @@ func (s *SSOService) findOrCreateUser(ctx context.Context, t *tenantdom.Tenant, 
 	}).Admitted() {
 		s.logger.Warn("SSO login refused: no account and just-in-time provisioning not permitted",
 			"provider", provider, "source", rp.source)
-		return nil, ErrSSONotAMember
+		return nil, p, ErrSSONotAMember
 	}
 
 	// Map identity provider to auth provider
@@ -1559,34 +1630,25 @@ func (s *SSOService) findOrCreateUser(ctx context.Context, t *tenantdom.Tenant, 
 	// account; NewOAuthUser rejects OIDC and broke first-login for those IdPs.
 	newUser, err := userdom.NewFederatedUser(userInfo.Email, userInfo.Name, userInfo.AvatarURL, authProvider)
 	if err != nil {
-		return nil, err
+		return nil, p, err
 	}
-	if err := s.userRepo.Create(ctx, newUser); err != nil {
-		// Handle race condition: another concurrent request may have created
-		// the user between our GetByEmail and Create calls.
-		// Retry the lookup if creation fails (likely unique constraint violation).
-		retryUser, retryErr := s.userRepo.GetByEmail(ctx, userInfo.Email)
-		if retryErr == nil && retryUser != nil {
-			// SECURITY: the concurrently-created (or previously-missed) account
-			// must pass the SAME adoption guard as the normal path — otherwise a
-			// login whose initial GetByEmail errored/missed could adopt a
-			// different-provider or password-backed local account here without
-			// any provider/issuer check (takeover via the race/error path).
-			s.logger.Debug("user created by concurrent request, using existing", "email", userInfo.Email)
-			return s.adoptExistingUser(ctx, t, retryUser, userInfo, provider)
-		}
-		return nil, fmt.Errorf("create user: %w", err)
-	}
-	recordSignup(ctx, s.signups, signupevent.Event{Kind: signupevent.KindAccountCreated, Source: signupevent.SourceSSO,
-		Email: newUser.Email(), TenantID: t.ID(), UserID: newUser.ID()})
+	p.NewUser = newUser
 	if key.Valid() {
-		if err := s.accounts().bind(ctx, newUser, key); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrSSODomainNotAllowed, err)
+		if p.Identity, err = s.newIdentity(newUser, key); err != nil {
+			return nil, p, ErrSSODomainNotAllowed // newIdentity logged the cause
 		}
 	}
+	p.after(func() {
+		s.accountCreated(ctx, newUser, t)
+		s.logger.Info("created SSO user", "user_id", newUser.ID().String(), "email", userInfo.Email, "provider", provider)
+	})
+	return newUser, p, nil
+}
 
-	s.logger.Info("created SSO user", "user_id", newUser.ID().String(), "email", userInfo.Email, "provider", provider)
-	return newUser, nil
+// accountCreated records the sign-up of an account an organization admitted.
+func (s *SSOService) accountCreated(ctx context.Context, u *userdom.User, t *tenantdom.Tenant) {
+	recordSignup(ctx, s.signups, signupevent.Event{Kind: signupevent.KindAccountCreated, Source: signupevent.SourceSSO,
+		Email: u.Email(), TenantID: t.ID(), UserID: u.ID()})
 }
 
 // returningFederatedUser completes the login of an account found by its
@@ -1616,15 +1678,15 @@ func (s *SSOService) returningFederatedUser(ctx context.Context, t *tenantdom.Te
 	return u
 }
 
-// adoptExistingUser applies the proof-before-link / account-takeover guard
-// before returning an existing account for a federated login, then records the
-// login. It is the SINGLE place adoption is authorized, so BOTH the normal
+// adoptExisting applies the proof-before-link / account-takeover guard to an
+// existing account a federated login names, and returns the link to add and the
+// login to record. It is the SINGLE place adoption is authorized, so BOTH the normal
 // lookup path and the create-race retry path enforce the same checks. Matching
 // an email is NEVER, on its own, enough to bind a federated identity — the four
 // pre-existing-account cases are handled as follows (fail-closed):
 //
 //	Case 4 (same IdP identity already bound): never reaches here — the
-//	   returning user is found by (issuer, subject) in findOrCreateUser.
+//	   returning user is found by (issuer, subject) in findPerson.
 //	Case 3 (a DIFFERENT federated identity bound): a different auth provider,
 //	   another issuer, or another subject at the same issuer — rejected
 //	   (cross-IdP takeover). The provider enum is coarse (every Okta org /
@@ -1639,7 +1701,8 @@ func (s *SSOService) returningFederatedUser(ctx context.Context, t *tenantdom.Te
 //	   WITHOUT a password — the IdP verified the email AND the email domain is a
 //	   DNS-verified domain of THIS tenant (see requireClaimableOwnershipProof).
 //	   Otherwise refused, so an attacker cannot claim an invited seat.
-func (s *SSOService) adoptExistingUser(ctx context.Context, t *tenantdom.Tenant, existingUser *userdom.User, userInfo *SSOUserInfo, provider identityproviderdom.Provider) (*userdom.User, error) {
+func (s *SSOService) adoptExisting(ctx context.Context, t *tenantdom.Tenant, existingUser *userdom.User, userInfo *SSOUserInfo, provider identityproviderdom.Provider) (pendingAdmission, error) {
+	var p pendingAdmission
 	existingProvider := existingUser.AuthProvider()
 	expectedProvider := s.mapAuthProvider(provider)
 
@@ -1653,7 +1716,7 @@ func (s *SSOService) adoptExistingUser(ctx context.Context, t *tenantdom.Tenant,
 				"existing_provider", existingProvider,
 				"sso_provider", expectedProvider,
 			)
-			return nil, ErrSSODifferentMethod
+			return p, ErrSSODifferentMethod
 		}
 
 		// The existing account is LOCAL. A password-backed local account is a real,
@@ -1663,17 +1726,17 @@ func (s *SSOService) adoptExistingUser(ctx context.Context, t *tenantdom.Tenant,
 		if existingUser.PasswordHash() != nil {
 			s.logger.Warn("SSO login blocked: email owns a password account; proof-before-link required",
 				"email", userInfo.Email, "sso_provider", expectedProvider)
-			return nil, ErrAccountLinkRequiresVerification
+			return p, ErrAccountLinkRequiresVerification
 		}
 
 		// The existing account is a claimable, passwordless local account (Case 2 —
 		// invited / SCIM-provisioned). Require provable ownership before binding.
 		if err := s.requireClaimableOwnershipProof(ctx, t, userInfo); err != nil {
-			return nil, err
+			return p, err
 		}
 	}
 
-	// The IdP's identity was not found (findOrCreateUser looks it up first),
+	// The IdP's identity was not found (findPerson looks it up first),
 	// so the account holds no binding for it. An account bound to another
 	// subject at the same IdP, or to another IdP, is a different person's
 	// account: refused (Case 3). Matching the email is never enough.
@@ -1681,12 +1744,12 @@ func (s *SSOService) adoptExistingUser(ctx context.Context, t *tenantdom.Tenant,
 	if key.Valid() {
 		sameIssuer, otherIssuer, err := s.accounts().boundIdentities(ctx, existingUser, key)
 		if err != nil {
-			return nil, fmt.Errorf("check federated identities: %w", err)
+			return p, fmt.Errorf("check federated identities: %w", err)
 		}
 		if sameIssuer {
 			s.logger.Warn("SSO login blocked: email bound to another subject at this identity provider",
 				"email", userInfo.Email, "issuer", userInfo.Issuer)
-			return nil, fmt.Errorf("%w: %w", ErrSSODifferentMethod, ErrFederatedIdentityConflict)
+			return p, fmt.Errorf("%w: %w", ErrSSODifferentMethod, ErrFederatedIdentityConflict)
 		}
 		if otherIssuer != nil {
 			s.logger.Warn("SSO login blocked: email bound to a different identity provider",
@@ -1694,7 +1757,7 @@ func (s *SSOService) adoptExistingUser(ctx context.Context, t *tenantdom.Tenant,
 				"bound_issuer", otherIssuer.Key.Issuer,
 				"login_issuer", userInfo.Issuer,
 			)
-			return nil, ErrSSODifferentMethod
+			return p, ErrSSODifferentMethod
 		}
 	}
 
@@ -1707,23 +1770,30 @@ func (s *SSOService) adoptExistingUser(ctx context.Context, t *tenantdom.Tenant,
 		if err := s.requireFederatedDomainProof(ctx, t, userInfo.Email); err != nil {
 			s.logger.Warn("SSO login blocked: account has no matching IdP binding and the email domain is not DNS-verified for this organization",
 				"sso_provider", expectedProvider)
-			return nil, fmt.Errorf("%w: %w", ErrAccountLinkRequiresVerification, err)
+			return p, ErrAccountLinkRequiresVerification
 		}
 	}
 
 	if key.Valid() {
-		if err := s.accounts().bind(ctx, existingUser, key); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrSSODomainNotAllowed, err)
+		ident, err := s.newIdentity(existingUser, key)
+		if err != nil {
+			return p, ErrSSODomainNotAllowed // newIdentity logged the cause
 		}
+		p.Identity = ident
 	}
+	p.after(func() { s.recordAdoptedLogin(ctx, existingUser, userInfo.Name) })
+	return p, nil
+}
 
-	syncFederatedProfile(existingUser, userInfo.Name)
-	existingUser.UpdateLastLogin()
-	s.voidPasswordLink(existingUser)
-	if updateErr := s.userRepo.Update(ctx, existingUser); updateErr != nil {
-		s.logger.Warn("failed to update last login", "error", updateErr)
+// recordAdoptedLogin records the first login of an existing account through an
+// organization.
+func (s *SSOService) recordAdoptedLogin(ctx context.Context, u *userdom.User, name string) {
+	syncFederatedProfile(u, name)
+	u.UpdateLastLogin()
+	s.voidPasswordLink(u)
+	if err := s.userRepo.Update(ctx, u); err != nil {
+		s.logger.Warn("failed to update last login", "error", err)
 	}
-	return existingUser, nil
 }
 
 // voidPasswordLink clears an outstanding set-password or reset link of a
@@ -1959,6 +2029,9 @@ func (s *SSOService) requireFederatedDomainProof(ctx context.Context, t *tenantd
 		return ErrSSOFederatedDomainUnverified
 	}
 	verified, err := s.domainVerifier.IsVerifiedDomain(ctx, t.ID().String(), emailDomain)
+	if err != nil {
+		s.logger.Error("federated login: the verified-domain check failed", "tenant_id", t.ID().String(), "error", err)
+	}
 	if err != nil || !verified {
 		return ErrSSOFederatedDomainUnverified
 	}
@@ -1995,8 +2068,6 @@ func (s *SSOService) completeFederatedLogin(ctx context.Context, t *tenantdom.Te
 		return nil, ErrSSOFederatedNotMember
 	}
 
-	newUser := false
-	var u *userdom.User
 	if key.Valid() {
 		found, ident, lerr := s.accounts().lookup(ctx, key, legacySubject)
 		if lerr != nil {
@@ -2021,72 +2092,11 @@ func (s *SSOService) completeFederatedLogin(ctx context.Context, t *tenantdom.Te
 		}
 	}
 
-	existing, err := s.userRepo.GetByEmail(ctx, email)
-	if err != nil && !shared.IsNotFound(err) {
-		// A failed lookup is not "no such account".
-		return nil, fmt.Errorf("look up account: %w", err)
-	}
-	if err == nil && existing != nil {
-		u = existing
-		if err := s.admitExistingSAMLAccount(ctx, u, t, email, name, key); err != nil {
-			return nil, err
-		}
-	} else {
-		// No account yet: the organization's SSO admits new people only through
-		// just-in-time provisioning (auto-provision on, DNS-verified email
-		// domain, allowed domains). Refuse before creating anything, so a
-		// refused login leaves no orphan account and no tenant-less session.
-		if !s.jitProvisioningAllowed(ctx, t, &resolvedProvider{autoProvision: autoProvision, source: "saml"}, email) {
-			s.logger.Warn("federated login refused: no account and just-in-time provisioning not permitted",
-				"tenant_id", t.ID().String())
-			return nil, ErrSSONotAMember
-		}
-		newUser = true
-		// Create a claimable passwordless local user (same shape as an invite).
-		newU, cerr := userdom.New(email, name)
-		if cerr != nil {
-			return nil, fmt.Errorf("%w: %v", shared.ErrValidation, cerr)
-		}
-		if cerr := s.userRepo.Create(ctx, newU); cerr != nil {
-			adopted, isNew, aerr := s.samlAccountMadeMeanwhile(ctx, t, email, name, key, cerr)
-			if aerr != nil {
-				return nil, aerr
-			}
-			newU, newUser = adopted, isNew
-		} else {
-			recordSignup(ctx, s.signups, signupevent.Event{Kind: signupevent.KindAccountCreated, Source: signupevent.SourceSSO,
-				Email: newU.Email(), TenantID: t.ID(), UserID: newU.ID()})
-			if key.Valid() {
-				if berr := s.accounts().bind(ctx, newU, key); berr != nil {
-					return nil, berr
-				}
-			}
-		}
-		u = newU
-	}
-
-	if newUser && s.tenantMemberRepo != nil {
-		held := false
-		membership, memErr := tenantdom.NewMembership(u.ID(), t.ID(), s.jitRoleFor(ctx, t, email, defaultRole), nil)
-		if memErr == nil {
-			held, memErr = holdIfApprovalRequired(t, membership)
-		}
-		if memErr == nil {
-			memErr = s.tenantMemberRepo.CreateMembership(ctx, membership)
-		}
-		if memErr != nil {
-			// A concurrent login may have provisioned it; otherwise refuse
-			// rather than issue a session with no membership.
-			if m, gErr := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID()); gErr != nil || m == nil {
-				s.logger.Warn("federated auto-provision membership failed", "user_id", u.ID().String(), "error", memErr)
-				if lim := (*limits.ErrLimitReached)(nil); errors.As(memErr, &lim) {
-					return nil, memErr
-				}
-				return nil, ErrSSONotAMember
-			}
-		} else if held {
-			s.notifyAwaitingApproval(ctx, t, email)
-		}
+	u, err := s.admit(ctx, func(again bool) (*userdom.User, pendingAdmission, error) {
+		return s.decideSAML(ctx, t, email, name, defaultRole, autoProvision, key, again)
+	})
+	if err != nil {
+		return nil, err
 	}
 	// A membership that waits for an administrator's approval gets no
 	// session in the organization (RFC-058).
@@ -2099,51 +2109,93 @@ func (s *SSOService) completeFederatedLogin(ctx context.Context, t *tenantdom.Te
 	return s.federatedSessionResult(ctx, u, t, fed)
 }
 
-// samlAccountMadeMeanwhile resolves an account that appeared between the
-// lookup and the insert. Bound to this very identity, it is the same person's
-// other first sign-in: it goes on as a new account (isNew), unless the person
-// was removed from t. Any other account passes the checks of an account found
-// at once.
-func (s *SSOService) samlAccountMadeMeanwhile(ctx context.Context, t *tenantdom.Tenant, email, name string,
-	key useridentity.Key, createErr error) (u *userdom.User, isNew bool, err error) {
+// decideSAML decides whether the person of a verified assertion that is not
+// linked yet gets into t, and what has to be stored for it. Nothing is written
+// here. again: another sign-in stored something meanwhile.
+func (s *SSOService) decideSAML(ctx context.Context, t *tenantdom.Tenant, email, name, defaultRole string,
+	autoProvision bool, key useridentity.Key, again bool) (*userdom.User, pendingAdmission, error) {
+	var p pendingAdmission
+	if again && key.Valid() {
+		u, err := s.samlAccountMadeMeanwhile(ctx, t, key, email, defaultRole, &p)
+		if u != nil || err != nil {
+			return u, p, err
+		}
+	}
+	existing, err := s.userRepo.GetByEmail(ctx, email)
+	if err != nil && !shared.IsNotFound(err) {
+		// A failed lookup is not "no such account".
+		return nil, p, fmt.Errorf("look up account: %w", err)
+	}
+	if err == nil && existing != nil {
+		p.Identity, err = s.admitExistingSAMLAccount(ctx, existing, t, email, key)
+		p.after(func() { s.recordAdoptedLogin(ctx, existing, name) })
+		return existing, p, err
+	}
+
+	// No account yet: the organization's SSO admits new people only through
+	// just-in-time provisioning (auto-provision on, DNS-verified email
+	// domain, allowed domains).
+	if !s.jitProvisioningAllowed(ctx, t, &resolvedProvider{autoProvision: autoProvision, source: "saml"}, email) {
+		s.logger.Warn("federated login refused: no account and just-in-time provisioning not permitted",
+			"tenant_id", t.ID().String())
+		return nil, p, ErrSSONotAMember
+	}
+	// A claimable passwordless local user (same shape as an invite).
+	u, err := userdom.New(email, name)
+	if err != nil {
+		s.logger.Error("federated login: the new account could not be made", "tenant_id", t.ID().String(), "error", err)
+		return nil, p, shared.ErrValidation
+	}
+	p.NewUser = u
 	if key.Valid() {
-		found, _, lerr := s.accounts().lookup(ctx, key, "")
-		if lerr != nil {
-			return nil, false, fmt.Errorf("resolve federated identity: %w", lerr)
-		}
-		if found != nil {
-			if s.tenantMemberRepo == nil {
-				return found, true, nil
-			}
-			m, merr := s.tenantMemberRepo.GetMembership(ctx, found.ID(), t.ID())
-			if merr != nil && !shared.IsNotFound(merr) {
-				return nil, false, fmt.Errorf("look up membership: %w", merr)
-			}
-			if m != nil && m.IsOffboarded() {
-				return nil, false, ErrSSOFederatedNotMember
-			}
-			return found, m == nil, nil
+		if p.Identity, err = s.newIdentity(u, key); err != nil {
+			return nil, p, err
 		}
 	}
-	other, gerr := s.userRepo.GetByEmail(ctx, email)
-	if gerr != nil || other == nil {
-		return nil, false, fmt.Errorf("create user: %w", createErr)
+	p.after(func() { s.accountCreated(ctx, u, t) })
+	if s.tenantMemberRepo != nil {
+		if err := s.addMembership(ctx, u, t, email, defaultRole, &p); err != nil {
+			return nil, p, err
+		}
 	}
-	if err := s.admitExistingSAMLAccount(ctx, other, t, email, name, key); err != nil {
-		return nil, false, err
+	return u, p, nil
+}
+
+// samlAccountMadeMeanwhile finds the account that the same person's other first
+// sign-in made and linked between the lookup and the insert (nil: none). An
+// older server stores the membership later than the account, so a missing one
+// is added; a person who was removed from t is refused.
+func (s *SSOService) samlAccountMadeMeanwhile(ctx context.Context, t *tenantdom.Tenant, key useridentity.Key,
+	email, defaultRole string, p *pendingAdmission) (*userdom.User, error) {
+	found, _, err := s.accounts().lookup(ctx, key, "")
+	if err != nil {
+		return nil, fmt.Errorf("resolve federated identity: %w", err)
 	}
-	return other, false, nil
+	if found == nil || s.tenantMemberRepo == nil {
+		return found, nil
+	}
+	m, err := s.tenantMemberRepo.GetMembership(ctx, found.ID(), t.ID())
+	if err != nil && !shared.IsNotFound(err) {
+		return nil, fmt.Errorf("look up membership: %w", err)
+	}
+	if m == nil {
+		return found, s.addMembership(ctx, found, t, email, defaultRole, p)
+	}
+	if m.IsOffboarded() {
+		return nil, ErrSSOFederatedNotMember
+	}
+	return found, nil
 }
 
 // admitExistingSAMLAccount lets t's SAML IdP sign in an existing account
 // found by email: never a password account, only a member of t, only on a
-// domain t DNS-verified; the assertion's identity is then bound.
+// domain t DNS-verified. It returns the link to add (nil: none).
 func (s *SSOService) admitExistingSAMLAccount(ctx context.Context, u *userdom.User, t *tenantdom.Tenant,
-	email, name string, key useridentity.Key) error {
+	email string, key useridentity.Key) (*useridentity.Identity, error) {
 	// Account-takeover guard: a password-backed local account must not be
 	// accessible via an external assertion.
 	if u.AuthProvider() == userdom.AuthProviderLocal && u.PasswordHash() != nil {
-		return ErrSSOFederatedTakeover
+		return nil, ErrSSOFederatedTakeover
 	}
 	// Cross-tenant takeover guard: users are global, so GetByEmail can match a
 	// user who belongs to a DIFFERENT tenant. A federated assertion (SAML in
@@ -2154,7 +2206,7 @@ func (s *SSOService) admitExistingSAMLAccount(ctx context.Context, u *userdom.Us
 	// match) are created + auto-provisioned below; existing users must have
 	// been invited (membership) first. Fail closed on lookup error.
 	if err := s.requireFederatedMembership(ctx, u, t); err != nil {
-		return err
+		return nil, err
 	}
 	// Membership alone does not let this organization's IdP speak for the
 	// account. Users are global: an organization can make someone a member
@@ -2167,21 +2219,12 @@ func (s *SSOService) admitExistingSAMLAccount(ctx context.Context, u *userdom.Us
 	if err := s.requireFederatedDomainProof(ctx, t, email); err != nil {
 		s.logger.Warn("federated login refused: email domain is not DNS-verified for this organization",
 			"user_id", u.ID().String(), "tenant_id", t.ID().String())
-		return err
+		return nil, err
 	}
-	if err := s.bindSAMLIdentity(ctx, u, t, key); err != nil {
-		return err
-	}
-	syncFederatedProfile(u, name)
-	u.UpdateLastLogin()
-	s.voidPasswordLink(u)
-	if uerr := s.userRepo.Update(ctx, u); uerr != nil {
-		s.logger.Warn("federated login: update last login", "error", uerr)
-	}
-	return nil
+	return s.newSAMLIdentity(ctx, u, t, key)
 }
 
-// bindSAMLIdentity binds the assertion's identity to an existing account
+// newSAMLIdentity is the link of the assertion's identity to an existing account
 // that passed the membership and domain checks. The identity was not found
 // by lookup, so an account already bound to another subject at this IdP is
 // someone else's: refused.
@@ -2191,33 +2234,34 @@ func (s *SSOService) admitExistingSAMLAccount(ctx context.Context, u *userdom.Us
 // has a stable subject bound in t is never matched by email alone. Its
 // subject is how it is found; an email-only assertion naming it is another
 // person's (a reassigned or edited address), refused.
-func (s *SSOService) bindSAMLIdentity(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, key useridentity.Key) error {
+func (s *SSOService) newSAMLIdentity(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, key useridentity.Key) (*useridentity.Identity, error) {
 	if !key.Valid() {
 		bound, err := s.accounts().hasScopedIdentity(ctx, u, t.ID())
 		if err != nil {
-			return fmt.Errorf("check federated identities: %w", err)
+			return nil, fmt.Errorf("check federated identities: %w", err)
 		}
 		if bound {
 			s.logger.Warn("federated login refused: the account has a stable subject in this organization and the assertion has none",
 				"user_id", u.ID().String(), "tenant_id", t.ID().String())
-			return ErrFederatedIdentityConflict
+			return nil, ErrFederatedIdentityConflict
 		}
-		return nil
+		return nil, nil //nolint:nilnil // nothing to link
 	}
 	sameIssuer, _, err := s.accounts().boundIdentities(ctx, u, key)
 	if err != nil {
-		return fmt.Errorf("check federated identities: %w", err)
+		return nil, fmt.Errorf("check federated identities: %w", err)
 	}
 	if sameIssuer {
 		s.logger.Warn("federated login refused: email bound to another subject at this identity provider",
 			"user_id", u.ID().String(), "tenant_id", t.ID().String())
-		return ErrFederatedIdentityConflict
+		return nil, ErrFederatedIdentityConflict
 	}
-	return s.accounts().bind(ctx, u, key)
+	return s.newIdentity(u, key)
 }
 
 // requireFederatedMembership admits an existing account through t's SAML IdP
-// only when it is a member of t (not offboarded). Fail closed on lookup error.
+// only when it is a member of t (not offboarded, not waiting for approval).
+// Fail closed on lookup error.
 func (s *SSOService) requireFederatedMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant) error {
 	if s.tenantMemberRepo == nil {
 		return nil
@@ -2227,6 +2271,9 @@ func (s *SSOService) requireFederatedMembership(ctx context.Context, u *userdom.
 		s.logger.Warn("federated login refused: user is not a member of the target tenant",
 			"user_id", u.ID().String(), "tenant_id", t.ID().String())
 		return ErrSSOFederatedNotMember
+	}
+	if m.AwaitsApproval() {
+		return ErrSSOAwaitingApproval
 	}
 	return nil
 }
@@ -2668,6 +2715,18 @@ func (s *SSOService) GetProviderByType(ctx context.Context, tenantID, provider s
 // ListProviders lists all identity provider configurations for a tenant.
 func (s *SSOService) ListProviders(ctx context.Context, tenantID string) ([]*identityproviderdom.IdentityProvider, error) {
 	return s.ipRepo.ListByTenant(ctx, tenantID)
+}
+
+// ClientSecretUnreadable reports whether the stored client secret cannot be
+// decrypted: nobody can sign in through the provider until it is entered again.
+// It is false when no secret is stored.
+func (s *SSOService) ClientSecretUnreadable(ip *identityproviderdom.IdentityProvider) bool {
+	stored := ip.ClientSecretEncrypted()
+	if stored == "" {
+		return false
+	}
+	_, err := s.encryptor.DecryptString(stored)
+	return err != nil
 }
 
 // DeleteProvider deletes an identity provider configuration.

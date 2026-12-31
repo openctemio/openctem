@@ -20,6 +20,10 @@ import type { SearchableAnchor } from '@/config/settings-search'
 export interface VisibleSettingsItem extends SettingsNavItem {
   /** Translated title. */
   label: string
+  /** The name in the folding menu: the short one where the page has one. */
+  menuLabel: string
+  /** Other words search finds the page by: its menu name, its group's old name. */
+  searchWords: string[]
   /** Translated description. */
   desc: string
   /** Translated group title. */
@@ -43,7 +47,7 @@ export interface VisibleSettingsGroup extends Omit<SettingsNavGroup, 'items'> {
  * An item is hidden when the user lacks its permission, or its module (or
  * integration sub-module) is off for the tenant: the same decision the main
  * sidebar makes (useNavItemAccess, subModuleStatus). A group with no visible
- * item is dropped. "Your membership" items carry no permission, so every signed-in
+ * item is dropped. "You" items carry no permission, so every signed-in
  * user sees at least that group. An item marked onlyWhenLimitsApply (Usage &
  * limits) is listed only while a limit or a module deny applies to the
  * organization: the session bootstrap says so (limits_apply, owners and
@@ -64,6 +68,9 @@ export function useSettingsNav(): VisibleSettingsGroup[] {
       settingsNav
         .map((group) => {
           const label = t(`settings.group.${group.id}`, group.title)
+          const former = group.formerTitle
+            ? [t(`settings.groupFormer.${group.id}`, group.formerTitle), group.formerTitle]
+            : []
           const items = group.items
             .filter(
               (item) =>
@@ -71,20 +78,28 @@ export function useSettingsNav(): VisibleSettingsGroup[] {
                 (!item.onlyWhenLimitsApply || limitsApply) &&
                 subModuleStatus(item.module, item.subModuleKey, subModules) !== false
             )
-            .map((item) => ({
-              ...item,
-              label: t(`settings.item.${item.id}`, item.title),
-              desc: t(`settings.desc.${item.id}`, item.description),
-              groupLabel: label,
-              groupTitle: group.title,
-              sectionLabel: item.section
-                ? t(`settings.section.${item.section}`, item.section)
-                : undefined,
-              searchAnchors: (item.anchors ?? []).map((a) => ({
-                ...a,
-                label: t(`settings.anchor.${item.id}.${a.id}`, a.title),
-              })),
-            }))
+            .map((item) => {
+              const title = t(`settings.item.${item.id}`, item.title)
+              const menuLabel = item.menuTitle
+                ? t(`settings.menu.${item.id}`, item.menuTitle)
+                : title
+              return {
+                ...item,
+                label: title,
+                menuLabel,
+                searchWords: [menuLabel, item.menuTitle ?? item.title, ...former],
+                desc: t(`settings.desc.${item.id}`, item.description),
+                groupLabel: label,
+                groupTitle: group.title,
+                sectionLabel: item.section
+                  ? t(`settings.section.${item.section}`, item.section)
+                  : undefined,
+                searchAnchors: (item.anchors ?? []).map((a) => ({
+                  ...a,
+                  label: t(`settings.anchor.${item.id}.${a.id}`, a.title),
+                })),
+              }
+            })
           return { ...group, label, items }
         })
         .filter((group) => group.items.length > 0),

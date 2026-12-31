@@ -200,7 +200,8 @@ func activityQuery(limited bool) string {
 		       COALESCE(NULLIF(a.message, ''), a.action)::text AS summary,
 		       jsonb_strip_nulls(jsonb_build_object('changes', a.changes, 'message', a.message)) AS details,
 		       1 AS repeat_count, NULL::timestamptz AS last_at,
-		       a.action::text AS action, COALESCE(NULLIF(a.actor_email, ''), 'system')::text AS actor, a.result::text AS result
+		       a.action::text AS action, CASE WHEN EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = a.actor_id) THEN 'platform-admin:' || COALESCE(a.actor_email, '')
+		            ELSE COALESCE(NULLIF(a.actor_email, ''), 'system') END::text AS actor, a.result::text AS result
 		FROM audit_logs a
 		WHERE $8::boolean
 		  AND a.tenant_id = $1 AND a.resource_type = ANY($12::text[]) AND a.resource_id = $2::text
@@ -374,7 +375,10 @@ func (r *SensorEventRepository) activityPage(ctx context.Context, q sensor.Activ
 			it.Action = string(audit.Action(action.String).Canonical())
 			it.Details["action"] = it.Action
 		}
-		it.Actor, it.Result = actor.String, result.String
+		readable, hide := audit.HidePlatformPerson(actor.String)
+		it.Actor, it.Result = readable, result.String
+		it.Summary, _ = hide(it.Summary).(string)
+		it.Details, _ = hide(it.Details).(map[string]any)
 		items = append(items, it)
 	}
 	return items, rows.Err()

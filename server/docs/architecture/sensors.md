@@ -1552,8 +1552,11 @@ secrets in it are masked. It is stored **sealed**, never in plaintext
 - The payload is emptied when its segment job completes (and, as before,
   when its report finishes); `payload_sha` and `payload_bytes` stay for the
   commit check. A failed attempt keeps it for the retry; a dead job keeps it
-  sealed until the staging purge (7 days) so a re-sent failed report can
-  re-run.
+  sealed until the staging purge, 30 days after the report first failed. The
+  server runs a failed report again by itself 1, 6 and 24 hours after that and
+  once with every new server version, through the checks of a new delivery; a
+  report that was refused is not run again
+  ([failed-report-runs-again.md](../specs/failed-report-runs-again.md)).
 - Payloads queued in plaintext by an earlier release are sealed in place by
   the worker every 10 minutes (`SealPlaintextSensorPayloadsForPlatform`: batches of at
   most 100 rows and 64 MiB of stored payloads, `FOR UPDATE SKIP LOCKED`,

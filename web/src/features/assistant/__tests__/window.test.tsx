@@ -341,8 +341,9 @@ describe('assistant window', () => {
       offer_setup: true,
     })
     render(<Shell />)
-    await screen.findByRole('button', { name: 'Ask' })
-    expect(screen.queryByRole('button', { name: 'Ask about this' })).toBeNull()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: /^Ask/ })).toBeNull()
   })
 
   it('offers the page again after it was taken away', async () => {

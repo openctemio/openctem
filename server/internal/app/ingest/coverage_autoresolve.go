@@ -109,6 +109,7 @@ const (
 	coverageReservedTool        = "reserved_tool"
 	coverageNoCoveredAssets     = "no_covered_assets"
 	coverageUncoveredTargets    = "uncovered_targets"
+	coverageReportRanAgain      = "report_ran_again"
 )
 
 // coverageDecision is the pure verdict on one command's run.
@@ -133,6 +134,25 @@ func decideCoverage(c *ingestreport.CommandCoverage) coverageDecision {
 // be an explicitly full scan of a default branch.
 func decideRepoCoverage(c *ingestreport.CommandCoverage) coverageDecision {
 	return decideRunCoverage(c, true)
+}
+
+// reportsLost says why what a run did not report proves nothing: a report of it
+// could not be saved, or was saved later than newer scans may have looked
+// (docs/specs/failed-report-runs-again.md). "" when neither.
+func reportsLost(c *ingestreport.CommandCoverage) string {
+	why := ""
+	if c == nil {
+		return why
+	}
+	for _, r := range c.Reports {
+		if r.State == protov2.StateFailed {
+			return coverageReportNotCompleted
+		}
+		if r.RanAgain {
+			why = coverageReportRanAgain
+		}
+	}
+	return why
 }
 
 // decideRunCoverage says whether a command's run proves coverage, and of what.
@@ -173,6 +193,9 @@ func decideRunCoverage(c *ingestreport.CommandCoverage, repo bool) coverageDecis
 	}
 	if len(c.Reports) == 0 {
 		return coverageDecision{reason: coverageNoReports}
+	}
+	if why := reportsLost(c); why != "" {
+		return coverageDecision{reason: why}
 	}
 
 	q := ingestreport.CoverageQuery{ProfileID: c.ProfileID}
@@ -342,6 +365,18 @@ func coverageCandidateError(err error) string {
 	return coverageError
 }
 
+// logCoverageFailure logs why nothing closes. An error, not a warning: while
+// it lasts every run ends like this, and no finding closes. A receipt that is
+// not complete is an ordinary state of one run.
+func (s *Service) logCoverageFailure(msg string, err error, args ...any) {
+	args = append(args, "reason", coverageCandidateError(err), "error", logger.SanitizeError(err))
+	if errors.Is(err, ingestreport.ErrReceiptIncomplete) {
+		s.logger.Warn(msg, args...)
+		return
+	}
+	s.logger.Error(msg, args...)
+}
+
 // CoverageOutcome is what one evaluation did.
 type CoverageOutcome struct {
 	Mode         CoverageAutoResolveMode
@@ -385,8 +420,8 @@ func (s *Service) keptNotRechecked(ctx context.Context, tenantID, commandID shar
 		err = repo.NoteNotRechecked(ctx, tenantID, kept)
 	}
 	if err != nil {
-		s.logger.Warn("coverage auto-resolve: findings that were not checked again could not be noted",
-			"command_id", commandID.String(), "error", logger.SanitizeError(err))
+		s.logCoverageFailure("coverage auto-resolve: findings that were not checked again could not be noted", err,
+			"command_id", commandID.String())
 	}
 	n := 0
 	for why, ids := range kept {
@@ -530,7 +565,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 
 	cov, err := repo.CommandCoverage(ctx, tenantID, commandID)
 	if err != nil {
-		s.logger.Warn("coverage auto-resolve: could not load the command's run", "command_id", commandID.String(), "error", err)
+		s.logCoverageFailure("coverage auto-resolve: could not load the command's run", err, "command_id", commandID.String())
 		out.Reason = coverageError
 		return out
 	}
@@ -540,6 +575,14 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 	// coverage mode.
 	s.releaseRunFindings(ctx, tenantID, commandID, cov)
 	s.holdRunFindings(ctx, tenantID, commandID, cov.Result, "")
+	// Everything below reads what the run did not report.
+	if why := reportsLost(cov); why != "" {
+		out.Reason = why
+		metrics.CoverageAutoResolveEvaluations.WithLabelValues(string(mode), out.Reason).Inc()
+		s.logger.Info("coverage auto-resolve: a report of the run was not saved in time, nothing closes",
+			"command_id", commandID.String(), "reason", why)
+		return out
+	}
 	// A finished filtered resolution marks the names it did not report
 	// (wildcard_dns.go), whatever the coverage mode.
 	s.evaluateWildcardDNS(ctx, tenantID, commandID, cov)
@@ -593,7 +636,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 	stale, open, err := repo.CoverageStaleFindings(ctx, tenantID, d.query)
 	if err != nil {
 		out.Reason = coverageCandidateError(err)
-		s.logger.Warn("coverage auto-resolve: candidate query failed", "command_id", commandID.String(), "reason", out.Reason, "error", err)
+		s.logCoverageFailure("coverage auto-resolve: candidate query failed", err, "command_id", commandID.String())
 		return out
 	}
 	out.NotRechecked = s.keptNotRechecked(ctx, tenantID, commandID, d.query, mode == CoverageAutoResolveEnforce)
@@ -737,7 +780,7 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 	stale, open, kept, err := repo.RepoCoverageStaleFindings(ctx, tenantID, d.query)
 	if err != nil {
 		out.Reason = coverageCandidateError(err)
-		s.logger.Warn("repository auto-resolve: candidate query failed", "command_id", commandID.String(), "reason", out.Reason, "error", err)
+		s.logCoverageFailure("repository auto-resolve: candidate query failed", err, "command_id", commandID.String())
 		return out
 	}
 	out.KeptOpenOnBranch = kept

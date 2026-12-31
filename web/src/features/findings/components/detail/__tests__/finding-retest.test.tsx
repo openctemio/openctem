@@ -364,6 +364,11 @@ describe('Proof of fix: Retest row', () => {
         'Inconclusive: the tool gave no verdict',
         /ended without a verdict.*Retest again/,
       ],
+      [
+        'not_sent',
+        'Inconclusive: this sensor could not send the check',
+        /lets only web checks out.*Verify it by hand/,
+      ],
     ] as const) {
       mockRetests = [
         retest({

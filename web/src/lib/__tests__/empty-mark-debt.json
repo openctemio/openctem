@@ -11,7 +11,6 @@
   "app/(dashboard)/(scoping)/cycles/[id]/page.tsx": 2,
   "app/(dashboard)/(scoping)/cycles/page.tsx": 1,
   "app/(dashboard)/(scoping)/programs/[id]/page.tsx": 3,
-  "app/(dashboard)/(scoping)/programs/page.tsx": 2,
   "app/(dashboard)/(validation)/validation/page.tsx": 2,
   "app/(dashboard)/findings/page.tsx": 3,
   "app/(dashboard)/settings/audit-log/page.tsx": 1,
