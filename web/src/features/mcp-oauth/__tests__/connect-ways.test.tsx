@@ -68,7 +68,7 @@ const admin = {
 const step = (name: RegExp) => screen.getByRole('button', { name, expanded: undefined })
 const openStep = () => screen.getByTestId('mcp-own-way').dataset.step
 
-function show(props: Partial<typeof admin>, way = '') {
+function show(props: Partial<typeof admin> & { severalOrganizations?: boolean }, way = '') {
   window.history.replaceState(null, '', `/settings/mcp${way && `?way=${way}`}`)
   return render(<ConnectPanel {...member} {...props} />)
 }
@@ -381,5 +381,33 @@ describe('it does not connect', () => {
     await user.click(screen.getByRole('button', { name: 'It does not connect?' }))
     await user.click(screen.getByRole('button', { name: 'Tools are missing' }))
     expect(screen.queryByRole('button', { name: 'Open Policy' })).toBeNull()
+  })
+})
+
+describe('a person in several organizations', () => {
+  const line = /One connection reaches one organization/
+  const appLine = /Claude and Cursor accept an address only once/
+  const ownLine = /Do not add this address under two names/
+
+  it('is told a ready-made application holds one organization at a time', () => {
+    show({ ...member, severalOrganizations: true })
+    expect(screen.getByText(line)).toBeVisible()
+    expect(screen.getByText(appLine)).toBeVisible()
+    expect(screen.queryByText(ownLine)).toBeNull()
+  })
+
+  it('is not told to use two names on one address in your own app', () => {
+    show({ ...member, severalOrganizations: true }, 'own')
+    expect(screen.getByText(line)).toBeVisible()
+    expect(screen.getByText(ownLine)).toBeVisible()
+    expect(screen.queryByText(appLine)).toBeNull()
+  })
+
+  it('says nothing about it to someone in one organization, or for a key', () => {
+    const { unmount } = show(member)
+    expect(screen.queryByText(line)).toBeNull()
+    unmount()
+    show({ ...member, severalOrganizations: true }, 'job')
+    expect(screen.queryByText(line)).toBeNull()
   })
 })

@@ -2626,6 +2626,19 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.GitHubTicket.SetWorkItemFindingLister(repos.Finding)
 	s.GitHubTicket.SetEgressGate(ticketEgress)
 
+	// Dates written to a tracker are the organization's calendar days.
+	orgZone := func(ctx context.Context, tenantID shared.ID) *time.Location {
+		t, err := repos.Tenant.GetByID(ctx, tenantID)
+		if err != nil {
+			log.Warn("organization time zone not read, ticket dates are in UTC", "tenant_id", tenantID.String(), "error", err)
+			return time.UTC
+		}
+		return t.TypedSettings().General.Location()
+	}
+	s.JiraSync.SetTimezoneResolver(orgZone)
+	if s.TicketMapping != nil {
+		s.TicketMapping.SetTimezoneResolver(orgZone)
+	}
 	// The data flow of a code finding, in the organization's language, for
 	// every ticket writer.
 	orgLanguage := auth.NewRepoEmailLocaleResolver(nil, repos.Tenant, log)
@@ -3207,6 +3220,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Source-asserted resolve (Tenable.sc mitigated rows, RFC-047; default dry_run).
 	s.Ingest.SetSourceResolveMode(ingest.ParseSourceResolveMode(cfg.Ingest.SourceResolve))
 	s.Ingest.SetVEXMode(ingest.ParseVEXMode(cfg.Ingest.VEX))
+	s.Ingest.SetVEXRequestGuard(s.Vulnerability)
 	// Ingest audit events are tenant-scoped, so they must go through the SAME
 	// audit service instance as every other tenant-scoped event: LogEvent also
 	// extends the per-tenant tamper-evident hash chain, and its chainMu is what

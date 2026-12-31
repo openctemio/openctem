@@ -13,8 +13,6 @@ internal/app/finding/verification_checklist.go:VerificationChecklistService.find
 internal/app/ingest/service.go:Service.Ingest	what one report or asset record holds
 internal/app/rekey/rekey.go:collectLeakedSecrets	keeps records: matches or changes findings by key, shows and counts none
 internal/app/tenantai/real_data.go:MaskingService.allow	not a query: the words of an audit entry
-internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery	pending: service deadlines
-internal/infra/controller/sla_escalation.go:warningSelectUpdateQuery	pending: service deadlines
 internal/infra/http/handler/compensating_control_handler.go:CompensatingControlHandler.LinkFindings	reads findings somebody already named by id
 internal/infra/http/routes/exposure.go:registerVulnerabilityRoutes	not a read of findings of its own
 internal/infra/postgres/ai_check_groups.go:aiAskedAs	the name of the asset an answer was given about, only to take it out of the text
@@ -306,6 +304,7 @@ internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountWhere	
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:cappedFacetsSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:findingCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:findingWindowWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:slaBreakdownSelect	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:withMarked	asks whether a listed finding has a marked duplicate, on whatever asset; shows and counts none
 internal/infra/postgres/finding_taint_source.go:DataFlowRepository.changedTaintSources	keeps records: matches or changes findings by key, shows and counts none
@@ -451,6 +450,7 @@ internal/infra/postgres/va_evidence_repository.go:VAEvidenceRepository.OpenFindi
 internal/infra/postgres/va_evidence_repository.go:VAEvidenceRepository.PendingMitigated	reads findings somebody already named by id
 internal/infra/postgres/vex_statement_repository.go:findingRefSelect	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/vex_statement_repository.go:noteStatementHeldByKeepOpen	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/vex_statement_requests.go:VEXStatementRepository.UnbackedRequests	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/via_label_read.go:ViaLabelRepository.ContributorsOf	reads findings somebody already named by id
 internal/infra/postgres/via_label_read.go:clientRowSQL	who may read one record; lists and counts no findings
 internal/infra/postgres/via_label_read.go:clientTaskSQL	who may read one record; lists and counts no findings

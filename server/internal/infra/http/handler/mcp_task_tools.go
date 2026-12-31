@@ -318,7 +318,7 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 		out[fieldState], out[fieldSay] = answer[fieldState], answer[fieldSay]
 		return out, nil
 	}
-	confirmationAnswers[status].head(out, h.confirmer.ConfirmationPage(c.ID.String()))
+	confirmationAnswers[status].head(out, h.confirmer.ConfirmationPage(c.TenantID.String(), c.ID.String()))
 	return out, nil
 }
 

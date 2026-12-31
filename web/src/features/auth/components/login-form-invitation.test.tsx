@@ -123,7 +123,21 @@ describe('LoginForm from an invitation', () => {
     loginAction.mockResolvedValue({ success: true, requiresTenantSelection: true })
     render(<LoginForm redirectTo="/findings" defaultEmail={EMAIL} />)
     await signIn()
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/select-tenant'))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/select-tenant?next=%2Ffindings'))
+  })
+
+  // Several organizations, signing in from an AI application's request.
+  it.each([
+    [
+      '/oauth/consent?request=0199b6a0-1c2d-7e3f-8a9b-0c1d2e3f4a5b',
+      '/select-tenant?next=%2Foauth%2Fconsent%3Frequest%3D0199b6a0-1c2d-7e3f-8a9b-0c1d2e3f4a5b',
+    ],
+    ['https://evil.example/oauth/consent', '/select-tenant'],
+  ])('takes %s through the picker', async (redirectTo, picker) => {
+    loginAction.mockResolvedValue({ success: true, requiresTenantSelection: true })
+    render(<LoginForm redirectTo={redirectTo} defaultEmail={EMAIL} />)
+    await signIn()
+    await waitFor(() => expect(push).toHaveBeenCalledWith(picker))
   })
 
   it('asks SAML to come back to the invitation', async () => {

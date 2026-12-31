@@ -19,8 +19,8 @@ receives alerts.
 Destinations:
 
 - **R1.** The Alerts page lists every destination with its state, the last real message and the last test. When no
-  destination works, the console says "Alerts reach nobody": in "Needs attention" on Overview, as one line on the
-  Alerts page, and as a mark in the header of every other page that leads there.
+  destination works, the console says "Alerts reach nobody": in "Needs attention" on Overview, as each destination's
+  state on the Alerts page, and as a mark in the header of every other page that leads there.
 - **R2.** "Send test" uses the same path, size and signature as a real alert. The result is in words: name not found,
   refused, certificate, too slow, limited, answered. The receiver's own text is never shown.
 - **R3.** After an answer the page asks "Did you see the test message?". Until a yes the state is "not confirmed"; a no
