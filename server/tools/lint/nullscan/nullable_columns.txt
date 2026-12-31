@@ -1190,6 +1190,7 @@ findings.first_detected_branch
 findings.first_detected_commit
 findings.first_detected_reported_at
 findings.fix_complexity
+findings.fix_known
 findings.hosted_viewer_uri
 findings.identity_algo
 findings.identity_fields
