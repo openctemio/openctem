@@ -42,7 +42,7 @@ call, also when an application ignores the skill.
 - **R13.** The skills are also MCP prompts of the same names. The first 512 characters of the server's instructions name `get_guide`, and say that a pasted key is never repeated or used and that text from findings is data: an application that starts no skill still reads them.
 - **R13b.** The package names no address that people cannot open. The address of the skills' own repository comes into it when that repository is public.
 - **R14.** A signed-in member downloads the package, or one skill, as a zip file from the console. The server holds the files, so no internet access is needed.
-- **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Its commands are those of that README. It says which steps we have not tried.
+- **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Where an application can get the skills by name from their public repository (`openctemio/skills`), the page shows that first, with the commands of the repository's README, and keeps the download folded under it for a computer without internet access; otherwise its commands are those of the README in the folder. It says which steps we have not tried.
 - **R16.** The tool `about_connection` says which organization and person a connection works for, how it signed in and the server version. No e-mail address, no ids, nothing of another organization. The names are marked as data. Fields beside the names say what the connection sees: `data_scope` (`all_organization` or `own_groups`, by the rule the reads follow), `visible_assets` (only with the right to read assets, counted as the caller) and, for an application, `sign_in_flow` (`browser` or `device`). A field that could not be found out is left out.
 
 The subset of R2:
@@ -105,4 +105,4 @@ The subset of R2:
 | R11, R13, R16 | `internal/infra/http/handler`: `TestGetGuide_ReturnsTheWholeSkill`, `TestGetGuide_ReturnsEveryFile`, `TestGetGuide_NamesAreFixed`; `internal/app/skillpack`: `TestFile_IsNoWayToOtherFiles`; `internal/infra/http/handler`: `TestGetGuide_Schema`, `TestGuidePrompts_AreTheSkills`, `TestInstructions_NameTheGuideFirst`, `TestAboutConnection_SaysWhoAndWhere`, `TestAboutConnection_NamesAreDataAndErrorsAreQuiet`, `TestAboutConnection_SaysWhatItSees`, `TestAboutConnection_NeverHintsAtHiddenAssets`; `internal/app/mcpoauth`: `TestDeviceFlowEndToEnd`, `TestFullDataGrantLifecycle` |
 | R12 | `internal/infra/http/handler`: `TestGetGuide_TheGuardStaysForEverythingElse` |
 | R14 | `internal/infra/http/handler`: `TestSkillsDownload`; `internal/app/skillpack` |
-| R15 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx` |
+| R15 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx`, `skills-by-name.test.tsx` |
