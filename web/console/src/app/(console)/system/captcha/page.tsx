@@ -6,6 +6,7 @@ import { useAdmin } from '@console/features/admin-console/components/admin-conso
 import { useCaptchaSettings } from '@console/features/admin-console/api/use-platform-settings'
 import { CaptchaSettingsForm } from '@console/features/admin-console/components/captcha-settings-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /** Settings -> CAPTCHA: the Turnstile keys (RFC-079). */
 export default function CaptchaSettingsPage() {
@@ -23,10 +24,7 @@ export default function CaptchaSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.general.write" />}
     >
       {data && (
         <CaptchaSettingsForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />

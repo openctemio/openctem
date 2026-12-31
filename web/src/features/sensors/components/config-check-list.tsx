@@ -90,7 +90,7 @@ export function FixSnippetTabs({
     <div className="min-w-0 space-y-2" data-slot="config-fix">
       <p className="text-xs font-medium">{t('sensors.setup.fix', 'Fix')}</p>
       <Tabs value={active} onValueChange={setPicked}>
-        <TabsList className="no-scrollbar max-w-full overflow-x-auto">
+        <TabsList>
           {shown.map((f) => (
             <TabsTrigger key={f.key} value={f.key}>
               {f.label}

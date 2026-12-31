@@ -36,7 +36,7 @@ type mcpConfirmer interface {
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*mcpoauthapp.ConfirmationView, error)
 	// ConfirmationStatus is GetConfirmation for the connection that asked.
 	ConfirmationStatus(ctx context.Context, p *mcpoauthapp.Principal, id string) (*mcpoauthapp.ConfirmationView, error)
-	ConfirmationPage(id string) string
+	ConfirmationPage(tenantID, id string) string
 	ReplaceConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, a mcpoauthapp.Proposal) (*mcpoauthapp.ConfirmationView, error)
 	ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor, chosen ...string) error
 	SaveConfirmationResult(ctx context.Context, tenantID, id shared.ID, result json.RawMessage) error

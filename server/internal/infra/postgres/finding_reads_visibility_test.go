@@ -232,6 +232,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingRepository.SecretPlaces":                           "lines leaked secrets were reported on, used only to hide code; no finding reaches a reader",
 	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
 	"lockAIChangeFindings":                                     "writer: the values before a change of the findings its caller names and the person may change, kept for the record; nothing is returned to anybody",
 	"recordAIChange":                                           "writer: stores the values before and after of the findings the write changed; nothing is returned to anybody",
@@ -597,6 +598,8 @@ var findingReadsReviewed = map[string]string{
 	"VEXStatementRepository.CandidateFindings":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VEXStatementRepository.FindingsByFingerprints":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VEXStatementRepository.FindingsWithStatement":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"VEXStatementRepository.UnbackedRequests":                  "system: the daily job, across tenants; returns ids only, each settled in its own tenant",
+	"governingStatements":                                      "system: the statement that stands behind a waiting VEX request, by finding id in the transaction that closes it; shows none to a person",
 	"WorkItemSubscriptionRepository.AssetOwners":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"accessReport":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"activePrimaryRowsInTx":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -608,6 +611,7 @@ var findingReadsReviewed = map[string]string{
 	"branchPresenceCTE":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"cappedFacetsSQL":                  "rule: compiled findings registry (data scope and MemberVisibility)",
 	"findingCountSQL":                  "rule: compiled findings registry (data scope and MemberVisibility)",
+	"findingWindowWhere":               "rule: only narrows: the compiled filter (data scope and MemberVisibility) is applied in full; the read without the data scope, same tenant, only picks which ids to try first",
 	"buildFindingPageQuery":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"closedFindingsInTx":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"findingIsPentestTx":               "by-id read of one column (source) of the finding an approval already names, tenant-scoped, inside the decision transaction, to pick the write statement; nothing is returned to the caller",

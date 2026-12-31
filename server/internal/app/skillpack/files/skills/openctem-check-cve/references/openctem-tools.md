@@ -4,7 +4,7 @@
 
 The tools belong to the OpenCTEM MCP server, usually named `openctem`. Your client may show them with a prefix, for example `openctem:list_findings` or `mcp__openctem__list_findings`. Use the tool whose name ends with the name written in the skill.
 
-Not every tool is in your list. Run one that is missing there through `read_with`, or through `change_with` when it changes something:
+A tool missing from your list runs through `read_with`, or `change_with` when it changes something:
 
 ```json
 {"tool": "read_with", "arguments": {"tool": "explain_finding_priority", "arguments": {"finding_id": "018f5a1e-0000-7000-8000-000000000001"}}}
@@ -12,9 +12,17 @@ Not every tool is in your list. Run one that is missing there through `read_with
 
 If that answers `permission_denied`, the tool cannot be used on this connection: leave the part out and say so. `find_tools` with a few words in `job` shows what else exists.
 
-Your OpenCTEM may be newer than this skill. When a tool in your list does a step of the skill better, for example hands you the next finding of a list together with its evidence, or changes many findings with one confirmation, use it as its description says. The rules of the skill stay.
+Your OpenCTEM may be newer than this skill. When a tool in your list does a step of the skill better, for example hands you the next finding of a list together with its evidence, or changes many findings in one call, use it as its description says. The rules of the skill stay.
 
-Several OpenCTEM servers are connected: ask which one, and never merge two organizations in one answer. `about_connection` names the organization and the person.
+## Several connections
+
+One connection is one person in one organization. `about_connection` names both, and whose data it reads: `data_scope` and `visible_assets`. Whether it may change something shows in your tools: with none that changes data, or with `sign_in` api_key, it only reads.
+
+The name your application shows for a connection can be old or mixed up, so ask each one before you use it:
+
+- Two connections give the same organization, and the person expects two: say so, and that connecting again helps. Change nothing until then.
+- The person names an organization that no connection gives: say which ones you have. Do not take the nearest name.
+- An id belongs to one organization. `not_found` there does not mean that you should try it in the other.
 
 ## Read an answer
 
@@ -25,14 +33,13 @@ Several OpenCTEM servers are connected: ask which one, and never merge two organ
 
 ## Change something
 
-A tool that changes something does one of two things:
+Make the change the person asked for without asking again. Only a fact it needs is asked for: to accept a risk, why and until when. Then read `state` and pass on `say` in their language. done: do not call again. waiting: nothing has changed yet. refused or nothing_changed: say why and try no other way. unknown: read the item first. An older server has no `state`: `confirmation_required` means waiting.
 
-- It answers with the result. It is done; do not call it again.
-- It answers `confirmation_required`. Nothing has changed yet. Give the person the `confirmation_url`, say in one sentence what they confirm, and that the link works for a few minutes (`expires_in_seconds`). When they say it is done, call the same tool with the same arguments and the `confirmation_id`. `get_status` with kind confirmation tells whether they have decided.
+**Waiting with a `confirmation_url`:** give the link, which works a few minutes (`expires_in_seconds`). An application that asks in the conversation gets the answer there. Go on with the rest. Once confirmed (`get_status`, kind confirmation), repeat the call on the same connection with the `confirmation_id`. At most ten links at a time. `not_confirmed`: refused or too late, ask before you try again.
 
-So ask for such links only when the person is there, at most ten at a time. `not_confirmed` means refused or too late: ask before you create a new link.
+**Waiting for an approver:** say "requested", never "closed", and who decides.
 
-A request for a false positive or an accepted risk is decided by another person. Say "requested", never "closed".
+Left out of a group: give both numbers and each reason. Pass on how to undo, or that it can be changed on the page of the finding.
 
 ## A right is missing
 
@@ -51,7 +58,9 @@ A request for a false positive or an accepted risk is decided by another person.
 | `not_found` | It does not exist or the person may not see it. You cannot tell which |
 | `permission_denied`, `forbidden`, `module_disabled`, `campaign_restricted`, `ai_act_off` | See above. Leave that part out |
 | `conflict` | Somebody was faster, or a request waits already. Read the item again, do not force it |
-| `rate_limited`, `too_often` | Stop changing things. An application gets about 100 changes in an hour. Say what is left and when to go on |
+| `rate_limited` | A pause, not the end. The answer says how long to wait, in `retry_after_seconds` or in minutes in the message. Meanwhile read and judge, then wait and go on, as the working rules say |
+| `too_often` | Do not call that tool again now. Go on with the rest |
+| `too_many_reads` as the reason a part is left out | A limit on reading, not a missing fact. Do not judge without that part and do not write "not enough data" for it: read it again later, as for `rate_limited` |
 | `result_too_large` | Ask with a smaller `limit` or fewer parts |
 | `unavailable`, `internal_error` | Try once more, then go on without it and say so |
 | Sign-in expired or refused | Stop. Ask the person to connect again in their application, then go on with what is left |

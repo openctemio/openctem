@@ -12,7 +12,6 @@ package ingest
 
 import (
 	"context"
-	"slices"
 	"sort"
 	"time"
 
@@ -46,7 +45,7 @@ func (c *AssetCorrelator) CorrelateNetworkDevice(ctx context.Context, tenantID s
 		return &CorrelationResult{}, nil
 	}
 	// Addresses that do not identify a machine never match.
-	ips = slices.DeleteFunc(ips, func(ip string) bool { return !asset.AddressIdentifiesMachine(ip) })
+	ips = identifyingIPs(ips)
 	if len(ips) == 0 {
 		return &CorrelationResult{}, nil
 	}

@@ -200,6 +200,17 @@ func (s *Service) resolveToken(ctx context.Context, t RelayToken, next *feedSett
 		return false, nil, ""
 	}
 	if len(next.SensorIDs) >= MaxRelays {
+		// A retired or deleted relay gives up its place.
+		next.SensorIDs = slices.DeleteFunc(next.SensorIDs, func(r string) bool {
+			rid, err := shared.IDFromString(r)
+			if err != nil {
+				return true
+			}
+			gone, err := s.gone(ctx, rid)
+			return err == nil && gone
+		})
+	}
+	if len(next.SensorIDs) >= MaxRelays {
 		if !slices.Contains(next.OverLimit, sid) {
 			next.OverLimit = append(next.OverLimit, sid)
 			if len(next.OverLimit) > maxOverLimit {

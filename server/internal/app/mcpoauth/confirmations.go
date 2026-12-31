@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // Changes that wait for a person (docs/specs/agent-press.md). A tool that
@@ -190,7 +191,7 @@ func (s *Service) RequestConfirmation(ctx context.Context, o Origin, a Proposal,
 	c.ClientName = o.ClientName
 	s.logAudit(ctx, o.TenantID.String(), o.UserID.String(), actor, decisionEvent(auditdom.ActionMCPActionRequested, c).
 		WithMessage(o.ClientName+" asked to run "+a.Tool+"; waiting for confirmation").WithMetadata("client_id", o.ClientID))
-	return &PendingConfirmation{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String()}, nil
+	return &PendingConfirmation{ID: c.ID.String(), URL: s.ConfirmationPage(o.TenantID.String(), c.ID.String())}, nil
 }
 
 // RecordChange records a change that runs at once, before it runs. Its
@@ -257,9 +258,11 @@ func (s *Service) ConfirmationStatus(ctx context.Context, p *Principal, id strin
 	return v, nil
 }
 
-// ConfirmationPage is where the person answers a confirmation.
-func (s *Service) ConfirmationPage(id string) string {
-	return s.endpoints.Issuer + ConfirmPagePath + id
+// ConfirmationPage is where the person answers a confirmation. The link names
+// the organization, so that the page opens in it whichever one the person's
+// browser is in.
+func (s *Service) ConfirmationPage(tenantID, id string) string {
+	return weblink.WithOrg(s.endpoints.Issuer+ConfirmPagePath+id, tenantID)
 }
 
 // ReplaceConfirmation stores what the change of v is now, in place of the

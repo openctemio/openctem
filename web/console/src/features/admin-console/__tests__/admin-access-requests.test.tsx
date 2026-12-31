@@ -64,6 +64,21 @@ function mockList() {
 describe('AccessRequestsPanel', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('is cards on a phone, with the decisions on each card', () => {
+    mockList()
+    const width = window.innerWidth
+    window.innerWidth = 390
+    try {
+      render(<AccessRequestsPanel canDecide />)
+      const cards = Array.from(document.querySelectorAll('[data-slot="mobile-card"]'))
+      expect(cards.some((c) => c.textContent?.includes('owner@acme.com'))).toBe(true)
+      expect(cards.some((c) => c.textContent?.includes('Evaluating'))).toBe(true)
+      expect(screen.getAllByRole('button', { name: 'Approve' }).length).toBeGreaterThan(0)
+    } finally {
+      window.innerWidth = width
+    }
+  })
+
   it('slugs a company name', () => {
     expect(slugFromCompany('Acme Corp')).toBe('acme-corp')
     expect(slugFromCompany('  Công ty ABC!! ')).toBe('cong-ty-abc')
