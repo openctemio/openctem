@@ -22,20 +22,28 @@ import (
 
 // Write tools (docs/architecture/mcp-authorization.md, "Changes"). A write
 // tool runs only for a connection a person made (an OAuth token, never an
-// oct_ key) that holds a write scope the organization allows. Whether it runs
-// at once or the person confirms the exact action first is decided in
-// mcp_acts.go. To confirm, the first call returns where; the second, with the
-// same arguments and the confirmation id, runs the action once.
+// oct_ key) that holds a write scope the organization allows. It runs at once
+// unless the person or the organization asks to be asked (mcp_acts.go). Then
+// the call returns where to confirm, and the press there runs the action once
+// (mcp_press.go).
 
-// mcpConfirmer stores and consumes write-action confirmations
+// mcpConfirmer stores proposed changes and what became of them
 // (*mcpoauthapp.Service).
 type mcpConfirmer interface {
-	RequestConfirmationWith(ctx context.Context, p *mcpoauthapp.Principal, tool, digest, summary string, msg *mcpoauthapp.SummaryMessage, actor mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error)
-	UseConfirmation(ctx context.Context, p *mcpoauthapp.Principal, id, tool, digest string) error
-	// GetConfirmation returns what the person was shown.
+	RequestConfirmation(ctx context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal, actor mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error)
+	// RecordChange stores a change that runs at once.
+	RecordChange(ctx context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal) (shared.ID, error)
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*mcpoauthapp.ConfirmationView, error)
-	// ConfirmationStopped records why a confirmed action was not done.
+	// ConfirmationStatus is GetConfirmation for the connection that asked.
+	ConfirmationStatus(ctx context.Context, p *mcpoauthapp.Principal, id string) (*mcpoauthapp.ConfirmationView, error)
+	ConfirmationPage(id string) string
+	ReplaceConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, a mcpoauthapp.Proposal) (*mcpoauthapp.ConfirmationView, error)
+	ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error
+	SaveConfirmationResult(ctx context.Context, tenantID, id shared.ID, result json.RawMessage) error
+	// ConfirmationStopped records why a press did nothing.
 	ConfirmationStopped(ctx context.Context, tenantID, userID, id shared.ID, reason string, actor mcpoauthapp.Actor)
+	// PrincipalOfConnection is what the connection may do now.
+	PrincipalOfConnection(ctx context.Context, tenantID, userID, grantID shared.ID) (*mcpoauthapp.Principal, error)
 }
 
 // mcpFindingCommenter adds a comment to a finding (*finding.VulnerabilityService).
@@ -71,7 +79,7 @@ const maxMCPCommentLen = 4000
 const statusConfirmationRequired = "confirmation_required"
 
 // mcpConfirmationArg is the argument of every tool that may have to ask.
-const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only after a confirmation_required answer: its confirmation_id, once the user confirmed"}`
+const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only to ask what became of an earlier confirmation_required answer with the same arguments: its confirmation_id"}`
 
 // summaryParamContent names the AI-written text in a confirmation summary's values.
 const summaryParamContent = "content"
@@ -86,6 +94,13 @@ const (
 // summaryParamFinding names the finding title in a confirmation summary's values.
 const summaryParamFinding = "finding"
 
+// Fields of the answer about a comment.
+const (
+	fieldCommentID         = "comment_id"
+	fieldCommentVisibility = "visibility"
+	fieldCommentFinding    = "finding_id"
+)
+
 // summaryParamSeverity names the finding severity in a confirmation summary's values.
 const summaryParamSeverity = "severity"
 
@@ -94,7 +109,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 		Name: "add_finding_comment",
 		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
 			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
-			"the campaign lead or a reviewer may set; the client then reads it, so the user confirms it first. A user who is " +
+			"the campaign lead or a reviewer may set; the client then reads it, so set it only when the user means the client to. A user who is " +
 			"the campaign's client writes for the client only, so set \"client\" for them.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
@@ -103,7 +118,6 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
-		asks:         h.commentAsks,
 		prepare:      h.prepareAddFindingComment,
 		changed:      h.commentChanged,
 		call:         h.toolAddFindingComment,
@@ -149,19 +163,9 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 func (h *MCPHandler) commentVisibility(ctx context.Context, tenantID string, a addCommentArgs) (pentestFinding bool, vis vulnerability.CommentVisibility, err error) {
 	pentestFinding, vis, err = h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
 	if err == nil && vis == vulnerability.CommentVisibilityClient && a.Visibility != string(vulnerability.CommentVisibilityClient) {
-		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client: the user then confirms it"}
+		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client"}
 	}
 	return pentestFinding, vis, err
-}
-
-// commentAsks: what a pentest campaign's client will read, the person confirms.
-func (h *MCPHandler) commentAsks(ctx context.Context, tenantID string, raw json.RawMessage) (bool, error) {
-	a, err := parseAddCommentArgs(raw)
-	if err != nil {
-		return true, err
-	}
-	_, vis, err := h.commentVisibility(ctx, tenantID, a)
-	return vis != vulnerability.CommentVisibilityTeam, err
 }
 
 // prepareAddFindingComment checks the action and describes it for the
@@ -277,32 +281,24 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "done", "comment_id": c.ID().String(), "finding_id": a.FindingID,
-		"visibility": string(c.Visibility())}, nil
+	return answered(map[string]any{argStatus: answerDone, fieldCommentID: c.ID().String(), fieldCommentFinding: a.FindingID,
+		fieldCommentVisibility: string(c.Visibility())}, answerDone, sayDone+"The comment is on the finding."), nil
 }
 
-// confirmAct is the confirmation step in front of a tool's executor. It returns the result to send, or nil when the tool should run.
+// confirmAct stores the change and answers where the person confirms it.
 //
-// It also returns the canonical arguments the tool must run with: the
-// digest, the summary the person confirms and the executed action all come
-// from these same bytes, so no spelling of the arguments (a duplicate key,
-// or a key differing only in case, which encoding/json folds onto one
-// struct field) can show the person one action and run another.
-func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage) (map[string]any, json.RawMessage, bool) {
-	ctx := r.Context()
+// What is stored, the text the person confirms and the action that runs all
+// come from the same canonical arguments, so no spelling of the arguments (a
+// duplicate key, or a key differing only in case, which encoding/json folds
+// onto one struct field) can show the person one action and run another.
+func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage) map[string]any {
 	if h.confirmer == nil || (tool.prepare == nil && tool.plan == nil) {
-		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."}), nil, true
+		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."})
 	}
-	if id, _ := args["confirmation_id"].(string); id != "" {
-		if refused := h.takeConfirmed(r, p, tool, mcpoauthapp.ArgsDigest(tool.Name, args), id); refused != nil {
-			return refused, nil, true
-		}
-		return nil, canonical, false
-	}
-	proposal, err := h.prepareAct(ctx, tenantID, tool, args, canonical)
+	proposal, err := h.prepareAct(r.Context(), tenantID, tool, args, canonical)
 	if err != nil {
 		h.logger.Warn("mcp write tool prepare failed", "tool", tool.Name, "error", logger.SanitizeError(err))
-		return toolErrorResult(classifyMCPError(err)), nil, true
+		return toolErrorResult(classifyMCPError(err))
 	}
-	return h.askOnPage(r, p, proposal), nil, true
+	return h.askOnPage(r, p, proposal)
 }

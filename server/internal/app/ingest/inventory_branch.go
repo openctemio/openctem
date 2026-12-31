@@ -3,12 +3,15 @@ package ingest
 import (
 	"context"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -38,6 +41,45 @@ type packageRules struct {
 	modes map[shared.ID]inventoryMode
 	// addOnly: no list loses a package (Options.AddPackagesOnly).
 	addOnly bool
+	// observedAt is the time the report states for its lists (zero: none);
+	// complete says that they name every package of their files.
+	observedAt time.Time
+	complete   bool
+}
+
+// completeInventoryTools list every package of the files they read; of any
+// other tool that is not known.
+var completeInventoryTools = map[string]bool{"trivy": true}
+
+// statedPackageTime is the time a report states for its package lists, zero
+// when it states none that can be true. A file a person imports gets its
+// report made here, at the import: that time says nothing about the file.
+func statedPackageTime(report *ctis.Report, b Binding, now time.Time) time.Time {
+	if report == nil || report.Metadata.Channel == ctis.ChannelManual {
+		return time.Time{}
+	}
+	at := software.ListTime(report.Metadata.GeneratedAt, now)
+	// What a job reports was seen after the job was handed out.
+	if !at.IsZero() && at.Before(b.DispatchedAt) && !b.DispatchedAt.After(now) {
+		at = b.DispatchedAt.UTC()
+	}
+	return at
+}
+
+// completePackageLists reports whether the package lists of a report are known
+// to be whole: a sensor's full scan with a tool that lists everything, nothing
+// of it held back, on the line of code the inventory describes. Everything
+// else is treated as partial. Uploads and CI runs are decided elsewhere.
+func completePackageLists(report *ctis.Report, b Binding, held bool, modes map[shared.ID]inventoryMode) bool {
+	if held || report.Tool == nil || !completeInventoryTools[strings.ToLower(report.Tool.Name)] ||
+		report.Metadata.CoverageType != ctis.CoverageFull {
+		return false
+	}
+	if b.Kind != BindingCommand && b.Kind != BindingUnsolicited {
+		return false
+	}
+	// A repository's report that names no branch may be of any branch.
+	return len(modes) == 0 || (report.Metadata.Branch != nil && report.Metadata.Branch.Name != "")
 }
 
 func (r packageRules) mode(assetID shared.ID) inventoryMode {
@@ -50,6 +92,7 @@ func (r packageRules) mode(assetID shared.ID) inventoryMode {
 const (
 	packagesOtherBranchNote    = "Packages were not recorded: the repository's package list follows its default branch, and this report is of another branch."
 	packagesUnknownDefaultNote = "No package was removed from the repository's list: its default branch is not known."
+	packagesOlderNote          = "The package list is older than the list of %s: nothing changed for %d files."
 	packagesNoBranchNote       = "The report names no branch, so its packages were recorded as the repository's."
 )
 

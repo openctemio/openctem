@@ -12,6 +12,9 @@ type AssetObservation struct {
 	AssetID    shared.ID
 	Obs        Observation
 	ObservedAt time.Time
+	// StatedAt is the time the source itself stated, zero when it stated
+	// none (ObservedAt is then the time of arrival).
+	StatedAt time.Time
 }
 
 // BuildLinks turns observations into links: identity and version parsed,
@@ -71,7 +74,7 @@ func BuildLinks(ctx context.Context, repo Repository, tenantID shared.ID, obs []
 			Source: it.Obs.Source, Evidence: it.Obs.Evidence,
 			Confidence: Confidence(it.parsed, it.Obs, ref.Global),
 			Version:    it.parsed.Version, Segments: it.parsed.Segments,
-			Class: ClassOf(it.Obs, it.parsed), ObservedAt: it.ObservedAt,
+			Class: ClassOf(it.Obs, it.parsed), ObservedAt: it.ObservedAt, StatedAt: it.StatedAt,
 		}
 		k := linkKey{asset: it.AssetID, version: vid, location: l.Location}
 		if i, seen := byKey[k]; seen {

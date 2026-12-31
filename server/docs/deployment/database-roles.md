@@ -228,6 +228,17 @@ lz4; existing values stay readable and are not rewritten. On an external
 Postgres built without lz4 the migration does nothing; set
 `default_toast_compression = lz4` in its configuration where it is available.
 
+- **A newer release's database is refused first.** The script grants by the
+  rules of its own release on every table and function, so on a database a newer
+  release migrated it would give back rights that release took away. In
+  `deploy/docker-compose.yml` the `db-check` job
+  (`openctem-migrate -path /migrations -database URL check`, with this
+  release's migrations image) runs before `db-roles` and stops the start-up when
+  an applied migration is one this release does not ship; `backup.sh restore`
+  runs it on the restored database before swapping it in. It changes nothing.
+  Running the script by hand (Helm, an external database)? Run `check` first.
+  A release older than this check has no protection: after a downgrade to one,
+  start the newer release again so its `db-roles` job restores the rights.
 - **`deploy/docker-compose.yml`** has a one-shot `db-roles` job. When `DB_MIGRATE_USER` is set, it
   runs the bootstrap script as `DB_SUPERUSER` on every `up`, before `migrate`,
   and `db-grants` runs it again after `migrate`, before the API.
@@ -286,8 +297,8 @@ The live order is:
      (`testdb.PrivateDatabase`, the sensor-rename upgrade test, the bootstrap
      test) need CREATEDB, so they use `DATABASE_ADMIN_URL` (the superuser).
 - Workflow **API PostgreSQL Compatibility** (`api-pg-compat.yml`) repeats steps 1 to 4 on
-  PostgreSQL **16 and 18** (the DB-backed packages in three shards each): nightly, on a push to
-  `develop` that changes a migration, this script or the PostgreSQL repositories, and by hand.
+  PostgreSQL **16 and 18** (the DB-backed packages in 12 shards each): nightly, on a pull request that
+  changes this script's directory (`deploy/postgres/`) or the workflow, and by hand.
   PostgreSQL 17 stays the version the whole suite runs on for every pull request.
 - `deploy/postgres/least_privilege_test.go` (runs when `DATABASE_ADMIN_URL` or `DATABASE_URL` is a superuser):
   - creates a scratch database and bootstraps it;

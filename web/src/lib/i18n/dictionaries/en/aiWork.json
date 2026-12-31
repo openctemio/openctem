@@ -276,6 +276,7 @@
   "aiWork.short.month": "Not enough for all: {count, plural, one {# token is} other {# tokens are}} missing this month.",
   "aiWork.short.nextMonth": "Otherwise the AI stops when it is used up and goes on by itself next month.",
   "aiWork.short.raise": "An administrator of the platform can raise the budget.",
+  "aiWork.short.raiseOwn": "This is your organization’s own limit. It can be changed in Settings > AI.",
   "aiWork.short.until": "Otherwise the AI stops when it is used up and goes on by itself on {date}.",
   "aiWork.stands.automatic": "Automatic",
   "aiWork.stands.byRule": "Automatic, by rule {name}",

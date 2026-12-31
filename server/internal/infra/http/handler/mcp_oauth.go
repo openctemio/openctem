@@ -307,13 +307,21 @@ type consentRequestResponse struct {
 	// AccessRequested: a request for this publisher is already waiting.
 	AccessRequested bool                   `json:"access_requested"`
 	Scopes          []consentScopeResponse `json:"scopes"`
-	// FullDataAvailable: the person's role has full organization data
-	// access, so the page offers "Allow access to all organization data".
+	// FullDataAvailable is always false: there is no separate choice, a
+	// connection reads what its person may read.
 	FullDataAvailable bool `json:"full_data_available"`
+	// Reach is how the connection will read: "follows_person", what the
+	// person may read, checked at every call.
+	Reach string `json:"reach"`
+	// ReadsAllData: the person's role reads all organization data now.
+	ReadsAllData bool `json:"reads_all_data"`
 	// FindingDetailsAvailable: the organization lets this application read
 	// descriptions, places and evidence of findings when the person allows
 	// it here.
 	FindingDetailsAvailable bool `json:"finding_details_available"`
+	// FindingDetailsUnavailable says why this application cannot get them
+	// though the organization has them on ("unverified_application").
+	FindingDetailsUnavailable string `json:"finding_details_unavailable,omitempty"`
 	// WideReadAvailable: the application asks for "Read for you" (mcp:read)
 	// beside narrower reading, so the person may take it away. WideRead is
 	// how the choice starts: the person's last answer for this application,
@@ -326,6 +334,12 @@ type consentRequestResponse struct {
 	// nobody vouches for.
 	AccessLevels []consentLevelResponse `json:"access_levels,omitempty"`
 	AccessLevel  string                 `json:"access_level,omitempty"`
+	// Changes is what the organization does with a change: at_once, ask
+	// (before every change) or read_only.
+	Changes string `json:"changes" enums:"at_once,ask,read_only"`
+	// AsksAlready: the application asks before each change whatever is chosen
+	// here, because an earlier connection of it was set to.
+	AsksAlready bool `json:"asks_already"`
 	// Work is the kinds of work the person may let the application take; null
 	// when the organization or the person's role allows none.
 	Work      *consentWorkResponse `json:"work"`
@@ -388,8 +402,7 @@ type consentLevelResponse struct {
 
 // approveConsentRequest is the body of POST .../approve (optional).
 type approveConsentRequest struct {
-	// FullData allows the connection to read all organization data. Needs a
-	// full-data role and a fresh step-up. Default false.
+	// FullData is ignored: a connection reads what its person may read.
 	FullData bool `json:"full_data"`
 	// FindingDetails lets the connection read descriptions, places and
 	// evidence of findings. 403 when finding_details_available is false.
@@ -402,6 +415,9 @@ type approveConsentRequest struct {
 	// AccessLevel is the chosen one of access_levels. Missing: every scope the
 	// page listed as granted. One that was not offered is refused.
 	AccessLevel string `json:"access_level"`
+	// AskBeforeChanges makes the application ask the person before each
+	// change. Default false: it makes changes at once.
+	AskBeforeChanges bool `json:"ask_before_changes"`
 	// Kinds of work (check, fix_steps) the person ticked. Absent: what they
 	// agreed to before stays.
 	Kinds []string `json:"kinds"`
@@ -465,8 +481,9 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 		ClientHost: view.ClientHost, RedirectHost: view.RedirectHost, RedirectURI: view.RedirectURI,
 		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, Verified: view.Verified, Blocked: view.Blocked,
 		Requestable: view.Requestable, CanAllow: view.CanAllow, AccessRequested: view.AccessRequested,
-		FullDataAvailable: view.FullDataAvailable, FindingDetailsAvailable: view.FindingDetailsAvailable,
-		WideReadAvailable: view.WideReadAvailable, WideRead: view.WideRead, Work: toConsentWork(view.Work), Flow: string(view.Flow),
+		FullDataAvailable: view.FullDataAvailable, Reach: view.Reach, ReadsAllData: view.ReadsAllData, FindingDetailsAvailable: view.FindingDetailsAvailable,
+		FindingDetailsUnavailable: string(view.FindingDetailsUnavailable),
+		WideReadAvailable:         view.WideReadAvailable, WideRead: view.WideRead, Work: toConsentWork(view.Work), Flow: string(view.Flow),
 	}
 	if out.Flow == "" {
 		out.Flow = string(mcpoauth.FlowCode)
@@ -479,6 +496,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 		out.SameAddress = out.YourIP != "" && out.YourIP == view.RequesterIP
 	}
 	out.AccessLevel = string(view.AccessLevel)
+	out.Changes, out.AsksAlready = string(view.Changes), view.AsksAlready
 	for _, l := range view.AccessLevels {
 		out.AccessLevels = append(out.AccessLevels, consentLevelResponse{Level: string(l.Level), Scopes: strings.Fields(mcpoauth.Join(l.Scopes))})
 	}
@@ -490,7 +508,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The connection reads what the person may read, checked at every call; for a person whose role reads all organization data the approval needs a fresh step-up. The body field full_data is ignored. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. When wide_read_available was true, mcp:read is granted only with the optional body field wide_read set to true. The optional body field access_level is one of the offered access_levels and gives only its scopes; read also takes no work, whatever was agreed before. The connection makes changes at once in the person's name; with the optional body field ask_before_changes set to true it asks before each one. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -523,8 +541,8 @@ func (h *MCPOAuthHandler) ApproveConsent(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	to, err := h.svc.ApproveChoice(r.Context(), requestID, userID, tenantID,
-		mcpoauthapp.Choice{FullData: body.FullData, FindingDetails: body.FindingDetails, WideRead: body.WideRead,
-			Level: mcpoauthapp.AccessLevel(body.AccessLevel), Work: kinds}, oauthActor(r))
+		mcpoauthapp.Choice{FindingDetails: body.FindingDetails, WideRead: body.WideRead,
+			Level: mcpoauthapp.AccessLevel(body.AccessLevel), Work: kinds, AskBeforeChanges: body.AskBeforeChanges}, oauthActor(r))
 	if err != nil {
 		h.consentError(w, err)
 		return
@@ -650,12 +668,8 @@ func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 		apierror.NotFound("Code").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrDeviceFlowDisabled):
 		apierror.Forbidden("Your organization does not allow signing in a terminal with a code").WriteJSON(w)
-	case errors.Is(err, mcpoauthapp.ErrDeviceFullData):
-		apierror.Forbidden("Access to all organization data cannot be given to a terminal sign-in").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrDetailsNotAvailable):
 		apierror.Forbidden("Your organization does not let this application read details of findings now. Reload the page and try again").WriteJSON(w)
-	case errors.Is(err, mcpoauthapp.ErrFullDataNotAllowed):
-		apierror.Forbidden("Your role does not have access to all organization data").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrAccessRequestLimit):
 		apierror.TooManyRequests("Too many access requests; try again later or ask an administrator directly").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrAccessRequestNotPossible):

@@ -38,6 +38,14 @@ func TestMCP_TooManyConfirmationsIsALimit(t *testing.T) {
 			if e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
 				t.Errorf("%+v", e)
 			}
+			answer := string(errorAnswer(e))
+			say := "Open their links and answer them first."
+			if len(c.err.Waiting) == 0 {
+				say = "Try again later."
+			}
+			if !strings.HasPrefix(answer, `{"state":"nothing_changed","say":"NOT DONE. Too many changes `) || !strings.Contains(answer, say) {
+				t.Errorf("the head of the answer: %.300s", answer)
+			}
 			for _, w := range c.want {
 				if !strings.Contains(e.Message, w) {
 					t.Errorf("lacks %q: %s", w, e.Message)

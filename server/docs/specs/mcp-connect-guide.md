@@ -15,8 +15,8 @@ A person who installs an AI agent in their own network cannot connect it from wh
 | Return addresses: https on any host, IP address included; http only on a loopback host. On loopback the port may differ; host spelling, path and query must be equal, so `127.0.0.1` and `localhost` are two addresses. At most 20. | `server/pkg/domain/mcpoauth/redirect.go` |
 | A registered application can be deleted, not changed. | `routes/mcp_oauth.go`, `registerMCPClientRoutes` |
 | The consent page is open for 10 minutes, a sign-in code works once, for 60 seconds. | `mcpoauth/model.go` |
-| A terminal code works with a registered client id, never with all organization data. | `app/mcpoauth/device.go` |
-| All organization data: only for a role with full data, at most 7 days, ends after 24 hours without use. Otherwise a connection and a key see the assets of the person's teams and those they own, administrators too. | `model.go`, `data_scope_repository.go` |
+| A terminal code works with a registered client id. Its connection reads what its person reads, like a browser sign-in. | `app/mcpoauth/device.go` |
+| A connection reads what its person reads, checked at every call. A key, and an older connection its person has not widened, see the assets of the person's teams and those they own, administrators too. | `app/mcpoauth/service.go`, `data_scope_repository.go` |
 | Only owners and administrators with `settings:write` register. | `registerMCPClientRoutes` |
 | The connection list holds active connections only; ended ones are not in it, and no asset count is. | `postgres/mcp_oauth_connections.go` |
 
@@ -40,10 +40,10 @@ A person who installs an AI agent in their own network cannot connect it from wh
 - R11 With 0 assets the dialog says why before the key is made. An administrator gets "Sign in with the browser" and "Join a team"; a role without full data only the team, because a browser sign-in would see 0 as well.
 
 **Consent page**
-- R12 When all organization data may be allowed and is not ticked, one sentence says how many assets the application will see of how many. Nobody else sees it.
+- R12 One sentence says that the application reads what the person can read in the console. There is no box for it.
 
 **Connections**
-- R13 Each connection shows what it reads: the number of assets, or all organization data until its end date. At 0 a line says why, with "Join a team", or for another person's connection "Add {name} to a team".
+- R13 Each connection says what it reads: what its person reads, or only their own data, with one button to change that for the person's own. At 0 a line says why, with "Join a team", or for another person's connection "Add {name} to a team".
 - R14 Ended connections of the last 30 days are listed folded, with the reason, and "Connect again" for the person's own.
 
 **Policy**
@@ -61,17 +61,17 @@ A person who installs an AI agent in their own network cannot connect it from wh
 |---|---|---|
 | S1 | `GET /api/v1/mcp-access/my-reach`: own asset count and whether the own role has full data | every member, own figures only, API keys refused |
 | S2 | `GET /mcp-access/status` also says whether keys and codes are allowed and DPoP is required, so that no step is shown that the policy refuses | every member, on or off only |
-| S3 | Consent answer: `visible_assets`, `total_assets`, only when `full_data_available` | the person who claimed the request |
+| S3 | Consent answer: `reach` and `reads_all_data`, no counts | the person who claimed the request |
 | S4 | Connection lists: `visible_assets` (one query for the whole list) and `?ended=true` with the reason | as today: own, or owners and administrators |
 
 No new table. No change to who may register, sign in or read.
 
 ## Threats
 
-- **A guide that talks people into too much.** The team comes first; all organization data is the second way, with its limits. Unverified applications are never suggested as a fix.
+- **A guide that talks people into too much.** The team comes first. Unverified applications are never suggested as a fix.
 - **Sign-in code in someone else's hands.** http on a network address stays refused, also in the form. Pasting says "into the agent" and never "send it to someone". PKCE and single use are unchanged.
 - **Key in a file or prompt.** The commands use a variable, never the key.
-- **Figures of others.** S1 and S3 count only for the caller in the session's organization; S4 keeps the gates of the lists. Tests: another organization's id answers as today, a member never gets the total.
+- **Figures of others.** S1 counts only for the caller in the session's organization; S4 keeps the gates of the lists. Tests: another organization's id answers as today, a member never gets the total.
 - **Text from outside.** Application names and addresses are shown as text; the message to copy holds only what the person typed.
 
 ## Scenarios (each becomes a test)

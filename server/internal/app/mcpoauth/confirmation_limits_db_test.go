@@ -1,6 +1,7 @@
 package mcpoauth_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -29,8 +30,14 @@ func (h *harness) asker(user shared.ID, tenant string) asker {
 }
 
 func (a asker) ask(what string) (*mcpoauth.PendingConfirmation, error) {
-	return a.svc.RequestConfirmation(a.h.t.Context(), a.p, "add_finding_comment",
-		mcpoauth.ArgsDigest("add_finding_comment", map[string]any{"content": what}), what, mcpoauth.Actor{})
+	return a.svc.RequestConfirmation(a.h.t.Context(), mcpoauth.OriginOf(a.p), proposal("add_finding_comment", what, what, nil), mcpoauth.Actor{})
+}
+
+// proposal is a change with one argument, shown as text and msg.
+func proposal(tool, what, text string, msg *mcpoauth.SummaryMessage) mcpoauth.Proposal {
+	args := map[string]any{"content": what}
+	raw, _ := json.Marshal(args)
+	return mcpoauth.Proposal{Tool: tool, Args: raw, ArgsDigest: mcpoauth.ArgsDigest(tool, args), Summary: text, Message: msg}
 }
 
 func (a asker) must(n int) (last *mcpoauth.PendingConfirmation) {
@@ -67,6 +74,12 @@ func (a asker) stored() (n int) {
 		a.h.t.Fatal(err)
 	}
 	return n
+}
+
+// oldest is the first that ends of those that wait.
+func (a asker) oldest() *mcpoauth.PendingConfirmation {
+	a.h.t.Helper()
+	return &mcpoauth.PendingConfirmation{ID: a.refused().Waiting[0].ID.String()}
 }
 
 func within(t *testing.T, at time.Time, want time.Duration) {
@@ -117,7 +130,14 @@ func TestConfirmations_WaitingLimit(t *testing.T) {
 
 func (a asker) decide(c *mcpoauth.PendingConfirmation, approve bool) {
 	a.h.t.Helper()
-	if err := a.svc.DecideConfirmation(a.h.t.Context(), shared.MustIDFromString(a.p.TenantID), shared.MustIDFromString(a.p.UserID), shared.MustIDFromString(c.ID), approve, mcpoauth.Actor{}); err != nil {
+	ctx, o, id := a.h.t.Context(), mcpoauth.OriginOf(a.p), shared.MustIDFromString(c.ID)
+	v, err := a.svc.GetConfirmation(ctx, o.TenantID, o.UserID, id)
+	if err == nil && approve {
+		err = a.svc.ClaimConfirmation(ctx, v, mcpoauth.Actor{})
+	} else if err == nil {
+		err = a.svc.DenyConfirmation(ctx, o.TenantID, o.UserID, id, mcpoauth.Actor{})
+	}
+	if err != nil {
 		a.h.t.Fatal(err)
 	}
 }
@@ -134,12 +154,8 @@ func TestConfirmations_HourLimit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			a := h.asker(h.member(h.tenant, "owner"), h.tenant)
-			for i := range mcpoauthdom.MaxConfirmationsPerHour + 5 {
-				c := a.must(1)
-				a.decide(c, true)
-				if i%2 == 0 {
-					h.exec(`UPDATE mcp_action_confirmations SET status = 'used' WHERE id = $1`, c.ID)
-				}
+			for range mcpoauthdom.MaxConfirmationsPerHour + 5 {
+				a.decide(a.must(1), true)
 			}
 			var first *mcpoauth.PendingConfirmation
 			for range mcpoauthdom.MaxConfirmationsPerHour {
@@ -185,7 +201,7 @@ func TestConfirmations_AskingAgainIsTheSameRequest(t *testing.T) {
 	mcpoauth.SetClock(a.svc, func() time.Time { return now })
 	ask := func(a asker, tool, args, text string, msg *mcpoauth.SummaryMessage) *mcpoauth.PendingConfirmation {
 		t.Helper()
-		c, err := a.svc.RequestConfirmationWith(t.Context(), a.p, tool, args, text, msg, mcpoauth.Actor{})
+		c, err := a.svc.RequestConfirmation(t.Context(), mcpoauth.OriginOf(a.p), proposal(tool, args, text, msg), mcpoauth.Actor{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -230,12 +246,46 @@ func TestConfirmations_AskingAgainIsTheSameRequest(t *testing.T) {
 	if changed.ID == first.ID || changed.EndsIn != mcpoauthdom.ConfirmationTTL {
 		t.Errorf("changed: %+v", changed)
 	}
-	if err := a.svc.DecideConfirmation(t.Context(), shared.MustIDFromString(h.tenant), alice, shared.MustIDFromString(first.ID), true, mcpoauth.Actor{}); err == nil {
+	v, err := a.svc.GetConfirmation(t.Context(), shared.MustIDFromString(h.tenant), alice, shared.MustIDFromString(first.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.svc.ClaimConfirmation(t.Context(), v, mcpoauth.Actor{}); err == nil || v.Waits() {
 		t.Error("the earlier text was confirmed")
 	}
 	if le := a.refused(); len(le.Waiting) != mcpoauthdom.MaxWaitingConfirmations {
 		t.Errorf("%d wait", len(le.Waiting))
 	}
+
+	// Records with other values are shown on the page too.
+	a.decide(changed, false)
+	records := proposal("report_fix", "one", "text", says("critical"))
+	records.Items = json.RawMessage(`[{"id":"f1","before":"open"}]`)
+	withItems, err := a.svc.RequestConfirmation(t.Context(), mcpoauth.OriginOf(a.p), records, mcpoauth.Actor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	records.Items = json.RawMessage(`[{"id":"f1","before":"in_progress"}]`)
+	if c, err := a.svc.RequestConfirmation(t.Context(), mcpoauth.OriginOf(a.p), records, mcpoauth.Actor{}); err != nil || c.ID == withItems.ID {
+		t.Errorf("other records: %+v, %v", c, err)
+	} else {
+		a.decide(c, false)
+	}
+
+	// A change that runs at once waits for nobody: it is stored at the limit,
+	// and takes no place.
+	a.must(1)
+	a.refused()
+	for range 2 {
+		if _, err := a.svc.RecordChange(t.Context(), mcpoauth.OriginOf(a.p), records); err != nil {
+			t.Errorf("a change at once: %v", err)
+		}
+	}
+	if le := a.refused(); len(le.Waiting) != mcpoauthdom.MaxWaitingConfirmations {
+		t.Errorf("%d wait after changes at once", len(le.Waiting))
+	}
+	a.decide(a.oldest(), false)
+	changed = ask(a, "report_fix", "one", "text", says("critical"))
 
 	// Answered, it is over: asking again is a new request.
 	a.decide(changed, true)

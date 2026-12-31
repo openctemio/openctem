@@ -15,6 +15,7 @@ package cirun
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -583,7 +584,7 @@ func resultOf(o *ingest.Output) *UploadResult {
 		FindingsCreated: o.FindingsCreated, FindingsUpdated: o.FindingsUpdated, FindingsSkipped: o.FindingsSkipped,
 		CVEsCreated: o.CVEsCreated, CVEsUpdated: o.CVEsUpdated, Errors: o.Errors, AssetsLimited: o.AssetsLimited,
 		ReopensWithheld: o.ReopensWithheld, AssetsSkippedExcl: o.AssetsSkippedExcluded,
-		PackagesKeptOnRun: o.KeptPackages.Total, KeptPackages: o.KeptPackages.PURLs, PackagesNote: o.KeptPackages.Note,
+		PackagesKeptOnRun: o.KeptPackages.Total, KeptPackages: o.KeptPackages.PURLs, PackagesNote: cmp.Or(o.KeptPackages.Note, o.PackagesNote),
 	}
 }
 

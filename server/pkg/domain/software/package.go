@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -81,6 +82,35 @@ type PackageSnapshot struct {
 	// but does not take them over from the channel that listed them first,
 	// so its own pruning never reaches another producer's inventory.
 	Partial bool
+	// ObservedAt is the time the list itself states (ListTime); zero when it
+	// states none. It decides which of two lists of a source is the newer.
+	ObservedAt time.Time
+	// Complete: the source says, or its importer guarantees, that the list
+	// names every package of its locations. Only such a list proves that a
+	// package it leaves out is gone. Without Complete nothing is claimed.
+	Complete bool
+}
+
+// maxListClockSkew is how far ahead of the platform's clock a list may be
+// dated. A later date is not a time the list can have been made.
+const maxListClockSkew = 5 * time.Minute
+
+// minListYear is the first year a stated time is believed: the time formats
+// of the lists are younger, an earlier one is a placeholder (epoch, zero).
+const minListYear = 2000
+
+// ListTime is the time a package list states, as far as it can be true: never
+// later than its import, and zero (none) when it is missing, a placeholder or
+// in the future.
+func ListTime(stated, imported time.Time) time.Time {
+	switch {
+	case stated.IsZero() || stated.UTC().Year() < minListYear || stated.After(imported.Add(maxListClockSkew)):
+		return time.Time{}
+	case stated.After(imported):
+		return imported.UTC()
+	default:
+		return stated.UTC()
+	}
 }
 
 // SnapshotMode is how a report arriving through channel is written. A CI
@@ -107,6 +137,18 @@ type PackageWriteResult struct {
 	Edges      int `json:"edges_written"`
 	Removed    int `json:"links_removed"`
 	Superseded int `json:"links_superseded"`
+	OlderPackageLists
+}
+
+// OlderPackageLists are the lists of a report that are left out as older.
+type OlderPackageLists struct {
+	// OlderLists counts the files whose list was older than one already
+	// known from the same source: their packages stay as they are.
+	// OlderPackages counts the entries of those lists, KnownListAt is the
+	// newest time known for them.
+	OlderLists    int        `json:"older_lists_skipped,omitempty"`
+	OlderPackages int        `json:"older_list_packages,omitempty"`
+	KnownListAt   *time.Time `json:"known_list_at,omitempty"`
 }
 
 // PackageWriter stores package observations in the catalog.

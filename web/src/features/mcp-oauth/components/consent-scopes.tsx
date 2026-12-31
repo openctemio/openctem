@@ -27,8 +27,7 @@ interface ConsentScopesProps {
 export function ConsentScopes({ request, wideRead, onWideRead, disabled }: ConsentScopesProps) {
   const { t } = useTranslation()
   const formatList = useFormatList()
-  const { scopeTitle, scopeTitleAmong, scopePart, scopeLimits } = useMcpLabels()
-  const allowed = request.scopes.filter((s) => s.granted).map((s) => s.scope)
+  const { scopeTitle, scopePart, scopeLimits } = useMcpLabels()
   const asks = request.wide_read_available === true
   const wide = request.scopes.filter((s) => s.scope === MCP_READ_SCOPE)
   const others = request.scopes.filter((s) => s.scope !== MCP_READ_SCOPE)
@@ -73,7 +72,7 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
             <span className={s.granted ? undefined : 'text-muted-foreground'}>
               {/* The space is on the title: a tag on its own line starts at the edge. */}
               <span className={cn('mr-2', !s.granted && 'line-through')}>
-                {scopeTitleAmong(s.scope, allowed, s.title)}
+                {scopeTitle(s.scope, s.title)}
               </span>
               {s.not_allowed && (
                 <span className="text-xs">

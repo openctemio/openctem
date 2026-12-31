@@ -95,7 +95,7 @@ func TestConnectionUsage_OwnOrganizationOnly(t *testing.T) {
 	both := other.member(t, memberWays{directory: true, viaSAML: true})
 	f.join(t, both, memberWays{})
 
-	want := identityprovider.ConnectionUsage{Members: 10, CanSignIn: 6, MayLoseAccess: 4, OwnersStillIn: 1}
+	want := identityprovider.ConnectionUsage{Members: 10, CanSignIn: 6, MayLoseAccess: 4, OwnersStillIn: 1, Owners: 3}
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("Google sign-in off: %+v, want %+v", got, want)
 	}
@@ -124,9 +124,15 @@ func TestConnectionUsage_WhenRequired(t *testing.T) {
 	f.member(t, memberWays{directory: true, password: true, twoFactor: true})
 	f.member(t, memberWays{role: "owner", directory: true, password: true})
 	f.member(t, memberWays{role: "owner", directory: true, password: true, twoFactor: true})
-	want := identityprovider.ConnectionUsage{Members: 5, CanSignIn: 3, MayLoseAccess: 2, OwnersStillIn: 1}
+	want := identityprovider.ConnectionUsage{Members: 5, CanSignIn: 3, MayLoseAccess: 2, OwnersStillIn: 1, Owners: 3, Required: true}
 	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID()}); got != want {
 		t.Errorf("%+v, want %+v", got, want)
+	}
+	// As if it were not required, a member's password and an owner's are a way in.
+	free := want
+	free.MayLoseAccess, free.OwnersStillIn = 0, 2
+	if got := f.usage(t, identityprovider.UsageQuery{ConnectionID: entra.ID(), AsIfNotRequired: true}); got != free {
+		t.Errorf("as if not required: %+v, want %+v", got, free)
 	}
 	// Another connection that is turned off is no other way.
 	f.addSAML(t)
@@ -181,9 +187,9 @@ func TestConnectionUsage_EveryMix(t *testing.T) {
 	ways.role = "member"
 	people = append(people, person{memberWays: ways})
 
-	for mix := range 1 << 5 {
+	for mix := range 1 << 6 {
 		on := func(bit int) bool { return mix&(1<<bit) != 0 }
-		required, google, microsoft, otherOn, askSAML := on(0), on(1), on(2), on(3), on(4)
+		required, google, microsoft, otherOn, askSAML, asIfNot := on(0), on(1), on(2), on(3), on(4), on(5)
 		f.require(t, required)
 		f.exec(t, `UPDATE tenant_identity_providers SET is_active = $2 WHERE tenant_id = $1`, f.tenant.String(), !askSAML || otherOn)
 		f.exec(t, `UPDATE saml_providers SET enabled = $2 WHERE tenant_id = $1`, f.tenant.String(), askSAML || otherOn)
@@ -191,7 +197,8 @@ func TestConnectionUsage_EveryMix(t *testing.T) {
 		if askSAML {
 			id = samlID
 		}
-		want := identityprovider.ConnectionUsage{Members: 2 + len(people)} // the fixture's two have no way in
+		// The fixture's two, one of them an owner, have no way in.
+		want := identityprovider.ConnectionUsage{Members: 2 + len(people), Owners: 1, Required: required}
 		for _, p := range people {
 			through, another := p.directory, p.viaSAML
 			if askSAML {
@@ -199,21 +206,24 @@ func TestConnectionUsage_EveryMix(t *testing.T) {
 			}
 			own := p.password || (p.google && google) || (p.directory && p.socialDirectory && microsoft)
 			owner := p.role == "owner"
-			other := (another && otherOn) || (own && (!required || (owner && p.twoFactor)))
+			other := (another && otherOn) || (own && (!required || asIfNot || (owner && p.twoFactor)))
 			if through {
 				want.CanSignIn++
 			}
 			if through && !other {
 				want.MayLoseAccess++
 			}
+			if owner {
+				want.Owners++
+			}
 			if owner && other {
 				want.OwnersStillIn++
 			}
 		}
-		got := f.usage(t, identityprovider.UsageQuery{ConnectionID: id, SocialGoogle: google, SocialMicrosoft: microsoft})
+		got := f.usage(t, identityprovider.UsageQuery{ConnectionID: id, SocialGoogle: google, SocialMicrosoft: microsoft, AsIfNotRequired: asIfNot})
 		if got != want {
-			t.Errorf("required %v, Google %v, Microsoft %v, other connection on %v, asked about SAML %v: %+v, want %+v",
-				required, google, microsoft, otherOn, askSAML, got, want)
+			t.Errorf("required %v, as if not %v, Google %v, Microsoft %v, other connection on %v, asked about SAML %v: %+v, want %+v",
+				required, asIfNot, google, microsoft, otherOn, askSAML, got, want)
 		}
 	}
 }
@@ -233,15 +243,22 @@ func TestConnectionUsage_TenThousandMembers(t *testing.T) {
 	// No ANALYZE: right after an import the planner has no statistics about these
 	// people, and that is when it chooses worst.
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	start := time.Now()
-	got, err := NewConnectionUsageRepository(&DB{DB: f.db}).ConnectionUsage(ctx, identityprovider.UsageQuery{TenantID: f.tenant, ConnectionID: entra.ID()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("10,000 members counted in %s", time.Since(start))
-	if want := (identityprovider.ConnectionUsage{Members: 10002, CanSignIn: 10000, MayLoseAccess: 5000}); got != want {
-		t.Errorf("%+v, want %+v", got, want)
+	for _, tc := range []struct {
+		required, asIfNot bool
+		mayLose           int
+	}{{false, false, 5000}, {true, false, 10000}, {true, true, 5000}} {
+		f.require(t, tc.required)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		start := time.Now()
+		got, err := NewConnectionUsageRepository(&DB{DB: f.db}).ConnectionUsage(ctx, identityprovider.UsageQuery{
+			TenantID: f.tenant, ConnectionID: entra.ID(), AsIfNotRequired: tc.asIfNot})
+		cancel()
+		if err != nil {
+			t.Fatalf("required %v, as if not %v: %v", tc.required, tc.asIfNot, err)
+		}
+		t.Logf("required %v, as if not %v: 10,000 members counted in %s", tc.required, tc.asIfNot, time.Since(start))
+		if want := (identityprovider.ConnectionUsage{Members: 10002, CanSignIn: 10000, MayLoseAccess: tc.mayLose, Owners: 1, Required: tc.required}); got != want {
+			t.Errorf("required %v, as if not %v: %+v, want %+v", tc.required, tc.asIfNot, got, want)
+		}
 	}
 }

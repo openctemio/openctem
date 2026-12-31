@@ -128,7 +128,10 @@ export function AssistantConversation({
   }
 
   if (messages.length === 0 && !running && !problem) {
-    if (budget) return card({ code: 'ASSISTANT_BUDGET_USED' })
+    if (budget)
+      return card({
+        code: status?.own_limit ? 'ASSISTANT_OWN_LIMIT_USED' : 'ASSISTANT_BUDGET_USED',
+      })
     return (
       <div className="space-y-4" data-testid="assistant-first">
         <div className="space-y-1">

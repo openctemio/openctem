@@ -97,11 +97,16 @@ of 500, without loading the result in memory.
   end with `{"truncated":true}` in that case.
 - Columns: `time` (RFC 3339 UTC), `action`, `severity`, `result`, `actor_id`,
   `actor_email`, `resource_type`, `resource_id`, `resource_name`, `ip`,
-  `request_id`, `changes`, `message`, `metadata`. In CSV `changes` and `metadata`
+  `request_id`, `changes`, `message`, `metadata`, `actor_name`. In CSV `changes` and `metadata`
   are JSON strings; in JSON lines they are JSON values. `actor_email` is the
   address stored on the row, or, for a row written with only the actor's id, the
   address of that user at read time (the list, the detail and the export all
   name who acted; only a row with no actor id reads as the system).
+- An entry of a platform administrator says `platform-admin` in `actor_email`, and
+  `actor_id` and `ip` are empty, for old entries too. `actor_name` is filled in only
+  for a support session, whose administrator an owner chose. A program that collects
+  the export or reads the API gets the same
+  ([spec](../specs/organization-log-names-no-administrator.md)).
 - CSV cells that start with `=`, `+`, `-`, `@`, tab or carriage return get a
   leading apostrophe (the one rule all CSV exports use).
 - File name: `audit-log-<organization>-<UTC time>.<csv|jsonl>`, as an attachment.

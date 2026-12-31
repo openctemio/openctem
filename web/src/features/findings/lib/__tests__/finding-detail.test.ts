@@ -467,3 +467,30 @@ describe('isTriageLocked', () => {
     expect(isTriageLocked('manual', true)).toBe(true)
   })
 })
+
+describe('toFindingDetail and who did each step', () => {
+  it('invents no step, and never turns a closer id into a name', () => {
+    const d = toFindingDetail(
+      crossSpawn({
+        resolved_at: '2026-10-02T00:00:00Z',
+        resolved_by: '11111111-2222-3333-4444-555555555555',
+      })
+    )
+    expect(d.activities.map((a) => a.type)).toEqual(['created'])
+    expect(JSON.stringify(d.activities)).not.toContain('11111111-2222')
+    expect(d.resolvedBy).toBe('11111111-2222-3333-4444-555555555555')
+  })
+
+  it('takes the reviewer and who triaged from the answer', () => {
+    const d = toFindingDetail(
+      crossSpawn({
+        reviewer: { id: 'u7', name: 'Lan Ng', able: true },
+        triaged_by: { id: 'u8', name: 'Ha Le' },
+        triaged_at: '2026-01-14T12:00:00Z',
+        triage_decision: 'confirmed',
+      })
+    )
+    expect(d.reviewer).toMatchObject({ name: 'Lan Ng' })
+    expect(d.triage).toMatchObject({ name: 'Ha Le', decision: 'confirmed' })
+  })
+})

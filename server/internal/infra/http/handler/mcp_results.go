@@ -51,6 +51,7 @@ const (
 	mcpErrResultTooLarge   = "result_too_large"
 	mcpErrConflict         = "conflict"
 	mcpErrRateLimited      = "rate_limited"
+	mcpErrOutcomeUnknown   = "outcome_unknown"
 )
 
 // mcpPolicyDecision ends every refusal that comes from a platform policy
@@ -77,7 +78,20 @@ type mcpError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// ran: the tool did its work, and only its answer cannot be given.
+	ran bool
+	// say replaces the sentence of the code, and next is the step to take;
+	// both belong to the head of the answer, not to the error.
+	say, next string
 }
+
+// The fields of an error that a tool answers with.
+const (
+	fieldCode      = "code"
+	fieldMessage   = "message"
+	fieldRetryable = "retryable"
+	fieldError     = "error"
+)
 
 // Fields that several answers have.
 const (
@@ -99,7 +113,7 @@ func classifyMCPError(err error) mcpError {
 	case errors.As(err, &le):
 		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
 	case errors.As(err, &ce):
-		return mcpError{Code: mcpErrRateLimited, Message: confirmationLimitText(ce)}
+		return mcpError{Code: mcpErrRateLimited, Message: confirmationLimitText(ce), say: confirmationLimitSay(ce)}
 	case errors.Is(err, aiagentwork.ErrDescribedTooOften):
 		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):
@@ -138,11 +152,22 @@ func domainMessage(err error, fallback string) string {
 	return guardString(msg, mcpMaxShortRunes)
 }
 
-// toolErrorResult is a failed tools/call result: isError with the typed
-// error as JSON text.
-func toolErrorResult(e mcpError) map[string]any {
-	b, _ := json.Marshal(map[string]any{"error": e})
-	return toolResult(string(b), true)
+// toolErrorResult is a failed tools/call result: isError with the head of the
+// answer and the typed error as JSON text.
+func toolErrorResult(e mcpError) map[string]any { return toolResult(string(errorAnswer(e)), true) }
+
+func errorAnswer(e mcpError) []byte {
+	state, say := errorHead(e.Code)
+	if e.say != "" {
+		say = e.say
+	}
+	b, _ := json.Marshal(struct {
+		State string   `json:"state"`
+		Say   string   `json:"say"`
+		Next  string   `json:"next,omitempty"`
+		Error mcpError `json:"error"`
+	}{state, say, e.next, e})
+	return b
 }
 
 // promptErrorText is a failed prompts/get error message: "<code>: <message>".
