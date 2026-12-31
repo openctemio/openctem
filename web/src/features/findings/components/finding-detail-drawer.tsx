@@ -44,6 +44,7 @@ import { useFindingTriage } from '../hooks/use-finding-triage'
 import { findingDescription, isTriageLocked, toFindingDetail } from '../lib/finding-detail'
 import { displayTitle } from '../lib/finding-display'
 import { closureReasonLabel } from '../lib/closure'
+import { activityReasonText } from '../lib/activity-reasons'
 import {
   APPROVAL_STATUS_CONFIG,
   FINDING_STATUS_CONFIG,
@@ -530,7 +531,10 @@ export function FindingDetailDrawer({
                           <p className="line-clamp-2 text-destructive">
                             {t('findings.drawer.reason', 'Reason:')}{' '}
                             <span dir="auto" className="[unicode-bidi:isolate]">
-                              {toDisplayText(a.rejection_reason, 500)}
+                              {/* The platform closes a request with a reason code. */}
+                              {(a.status === 'canceled' &&
+                                activityReasonText(a.rejection_reason, t)) ||
+                                toDisplayText(a.rejection_reason, 500)}
                             </span>
                           </p>
                         )}

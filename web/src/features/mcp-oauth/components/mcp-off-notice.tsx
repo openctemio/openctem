@@ -14,10 +14,13 @@ import { useTranslation } from '@/context/i18n-provider'
 export function McpOffNotice({
   canTurnOn,
   onOpenPolicy,
+  commands = true,
 }: {
   /** The reader may change the MCP policy (owner). */
   canTurnOn: boolean
   onOpenPolicy: () => void
+  /** The page shows commands below. */
+  commands?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -26,10 +29,12 @@ export function McpOffNotice({
       <AlertTitle>{t('mcp.off.title', 'MCP is turned off for this organization')}</AlertTitle>
       <AlertDescription>
         <p>
-          {t(
-            'mcp.off.body',
-            'Keys and connections made now are refused until it is turned on. The commands below will not work yet.'
-          )}
+          {commands
+            ? t(
+                'mcp.off.body',
+                'Keys and connections made now are refused until it is turned on. The commands below will not work yet.'
+              )
+            : t('mcp.off.short', 'No AI application can connect until it is turned on.')}
         </p>
         <div className="mt-3">
           {canTurnOn ? (

@@ -25,16 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { EmptyState, ErrorState, RelativeTime, PageStack } from '@/features/shared'
+import type { ColumnDef } from '@tanstack/react-table'
+import { DataTable, EmptyState, ErrorState, RelativeTime, PageStack } from '@/features/shared'
 import { SetupLinkResult } from '@/features/shared/components/one-time-setup-link'
 import type { AccessRequest, ApproveAccessRequestResult } from '@/lib/api/generated'
 import { AdminApiError } from '@console/lib/admin-api/client'
@@ -247,6 +239,88 @@ export function AccessRequestsPanel({ canDecide }: { canDecide: boolean }) {
 
   const rows = data?.data ?? []
 
+  const columns: ColumnDef<AccessRequest>[] = [
+    {
+      accessorKey: 'created_at',
+      header: t('admin.accessRequestsPanel.received', 'Received'),
+      meta: { kind: 'datetime-recent', cardFigure: true },
+      cell: ({ row }) => <RelativeTime date={row.original.created_at} />,
+    },
+    {
+      accessorKey: 'company',
+      header: t('admin.accessRequestsPanel.company', 'Company'),
+      meta: { kind: 'name', primary: true },
+      cell: ({ row }) => <span className="font-medium">{row.original.company}</span>,
+    },
+    {
+      accessorKey: 'email',
+      header: t('admin.accessRequestsPanel.requester', 'Requester'),
+      meta: { kind: 'text', cardFact: true },
+    },
+    {
+      accessorKey: 'note',
+      header: t('admin.accessRequestsPanel.note', 'Note'),
+      // Kept on the phone card: it is what the decision is made on.
+      meta: { kind: 'text', cardFact: true },
+      cell: ({ row }) => (
+        <span
+          className="block max-w-xs text-muted-foreground md:truncate"
+          title={row.original.note}
+        >
+          {row.original.note}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'status',
+      header: t('admin.accessRequestsPanel.status', 'Status'),
+      meta: { kind: 'status', cardFact: true },
+      cell: ({ row }) => {
+        const value = row.original.status ?? ''
+        return (
+          <Badge variant={value === 'pending' ? 'default' : 'outline'}>
+            {STATUS_KEY[value] ? t(STATUS_KEY[value]) : value}
+          </Badge>
+        )
+      },
+    },
+  ]
+  if (canDecide) {
+    columns.push({
+      id: 'actions',
+      meta: { kind: 'decisions' },
+      header: () => <span className="sr-only">{t('common.table.actionsColumn', 'Actions')}</span>,
+      cell: ({ row }) => {
+        const r = row.original
+        if (r.status !== 'pending' && r.status !== 'unconfirmed') return null
+        return (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              size="sm"
+              disabled={r.status !== 'pending'}
+              title={
+                r.status !== 'pending'
+                  ? t(
+                      'admin.accessRequestsPanel.theRequesterHasNotConfirmed',
+                      'The requester has not confirmed the email yet'
+                    )
+                  : undefined
+              }
+              onClick={() => setApproving(r)}
+            >
+              <Check className="me-2 size-4" aria-hidden="true" />
+              {t('admin.accessRequestsPanel.approve', 'Approve')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setRejecting(r)}>
+              <X className="me-2 size-4" aria-hidden="true" />
+              {t('admin.accessRequestsPanel.reject', 'Reject')}
+            </Button>
+          </div>
+        )
+      },
+    })
+  }
+
   return (
     <PageStack>
       <div className="flex items-center justify-between gap-3">
@@ -291,83 +365,27 @@ export function AccessRequestsPanel({ canDecide }: { canDecide: boolean }) {
           error={error}
           onRetry={() => void mutate()}
         />
-      ) : isLoading ? (
-        <Skeleton className="h-40 w-full" />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title={t('admin.accessRequestsPanel.noRequests', 'No requests')}
-          description={t(
-            'admin.accessRequestsPanel.requestsAppearHereWhenSign',
-            'Requests appear here when sign-up is closed and request access is on (Settings > Sign-up).'
-          )}
-        />
       ) : (
-        <div className="rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('admin.accessRequestsPanel.received', 'Received')}</TableHead>
-                <TableHead>{t('admin.accessRequestsPanel.company', 'Company')}</TableHead>
-                <TableHead>{t('admin.accessRequestsPanel.requester', 'Requester')}</TableHead>
-                <TableHead>{t('admin.accessRequestsPanel.note', 'Note')}</TableHead>
-                <TableHead>{t('admin.accessRequestsPanel.status', 'Status')}</TableHead>
-                {canDecide && (
-                  <TableHead className="text-end">
-                    {t('admin.accessRequestsPanel.decision', 'Decision')}
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <RelativeTime date={r.created_at} />
-                  </TableCell>
-                  <TableCell className="font-medium">{r.company}</TableCell>
-                  <TableCell>{r.email}</TableCell>
-                  <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
-                    {r.note}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={r.status === 'pending' ? 'default' : 'outline'}>
-                      {STATUS_KEY[r.status ?? ''] ? t(STATUS_KEY[r.status ?? '']) : r.status}
-                    </Badge>
-                  </TableCell>
-                  {canDecide && (
-                    <TableCell className="text-end">
-                      {(r.status === 'pending' || r.status === 'unconfirmed') && (
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            disabled={r.status !== 'pending'}
-                            title={
-                              r.status !== 'pending'
-                                ? t(
-                                    'admin.accessRequestsPanel.theRequesterHasNotConfirmed',
-                                    'The requester has not confirmed the email yet'
-                                  )
-                                : undefined
-                            }
-                            onClick={() => setApproving(r)}
-                          >
-                            <Check className="me-1 size-4" />
-                            {t('admin.accessRequestsPanel.approve', 'Approve')}
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => setRejecting(r)}>
-                            <X className="me-1 size-4" />
-                            {t('admin.accessRequestsPanel.reject', 'Reject')}
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(r) => r.id ?? ''}
+          isLoading={isLoading}
+          showToolbar={false}
+          showSearch={false}
+          showColumnToggle={false}
+          showSelectionCount={false}
+          emptyState={
+            <EmptyState
+              icon={Inbox}
+              title={t('admin.accessRequestsPanel.noRequests', 'No requests')}
+              description={t(
+                'admin.accessRequestsPanel.requestsAppearHereWhenSign',
+                'Requests appear here when sign-up is closed and request access is on (Settings > Sign-up).'
+              )}
+            />
+          }
+        />
       )}
 
       <ApproveDialog

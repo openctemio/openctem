@@ -65,7 +65,8 @@ export default function AdminUsersPage() {
     allowed && !tooShort ? q : '',
     state,
     list.page,
-    list.perPage
+    list.perPage,
+    allowed
   )
   const total = data?.total ?? 0
   // The rows of the search before stay while the next one loads or when it

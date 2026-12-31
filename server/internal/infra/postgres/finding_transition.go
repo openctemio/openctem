@@ -112,13 +112,15 @@ func clearFindingTransition(ctx context.Context, tx *sql.Tx) error {
 // that transition, so the move and its timeline entry commit together. When
 // ctx marks a person's move (vulnerability.WithPersonMove), the transaction is
 // marked openctem.person_move, so the regression trigger does not count a
-// person moving a finding back from resolved (Undo, a correction). Otherwise it
-// runs as is.
+// person moving a finding back from resolved (Undo, a correction). A change an
+// application makes at once is recorded in the same transaction
+// (vulnerability.WithAIChange). Otherwise it runs as is.
 func (db *DB) execStatusWrite(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	t, platform := vulnerability.StatusTransitionFrom(ctx)
 	person := vulnerability.IsPersonMove(ctx)
 	jobs := len(durablejob.FromContext(ctx)) > 0
-	if !platform && !person && !jobs {
+	_, byAI := vulnerability.AIChangeFrom(ctx)
+	if !platform && !person && !jobs && !byAI {
 		return db.ExecContext(ctx, query, args...)
 	}
 	var res sql.Result
@@ -133,8 +135,10 @@ func (db *DB) execStatusWrite(ctx context.Context, query string, args ...any) (s
 				return fmt.Errorf("mark person move: %w", err)
 			}
 		}
-		var err error
-		if res, err = tx.ExecContext(ctx, query, args...); err != nil {
+		if err := recordAIChange(ctx, tx, func() (err error) {
+			res, err = tx.ExecContext(ctx, query, args...)
+			return err
+		}); err != nil {
 			return err
 		}
 		// Ticket status sync queued with the status it pushes.
@@ -151,23 +155,10 @@ func (db *DB) queryStatusWriteIDs(ctx context.Context, attempted []shared.ID, qu
 		if err := markStatusWriteTx(ctx, tx); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, query, args...)
-		if err != nil {
+		if err := recordAIChange(ctx, tx, func() (err error) {
+			ids, err = scanWrittenIDs(ctx, tx, query, args...)
 			return err
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			parsed, err := shared.IDFromString(id)
-			if err != nil {
-				return err
-			}
-			ids = append(ids, parsed)
-		}
-		if err := rows.Err(); err != nil {
+		}); err != nil {
 			return err
 		}
 		// The ticket status pushes of the findings this write moved, with
@@ -175,6 +166,28 @@ func (db *DB) queryStatusWriteIDs(ctx context.Context, attempted []shared.ID, qu
 		return enqueueContextJobsForTx(ctx, tx, attempted, ids)
 	})
 	return ids, err
+}
+
+// scanWrittenIDs runs a write that ends in RETURNING id and returns the ids.
+func scanWrittenIDs(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]shared.ID, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []shared.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		parsed, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, parsed)
+	}
+	return ids, rows.Err()
 }
 
 // markStatusWriteTx marks tx like execStatusWrite marks its own transaction
