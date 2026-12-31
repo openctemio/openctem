@@ -4,6 +4,8 @@
  * language, any other keeps the server's words.
  */
 
+import { AI_SEARCH_NAMES } from './ai-permissions'
+
 type TFn = (key: string, fallback: string) => string
 
 interface PermissionText {
@@ -11,8 +13,6 @@ interface PermissionText {
   name: string
   description?: string
 }
-
-import { AI_SEARCH_NAMES } from './ai-permissions'
 
 const TRANSLATED = new Set([
   ...Object.keys(AI_SEARCH_NAMES),
