@@ -228,28 +228,44 @@ func (r *IngestReportRepository) Finish(ctx context.Context, id shared.ID, state
 // counted from its first failure. After the last one it waits for a person.
 const runAgainDelays = `ARRAY[interval '1 hour', interval '6 hours', interval '24 hours']`
 
-// markReportFailedSQL marks report $1 failed for reason $2 by version $3
-// unless it already finished, and plans the server's next attempt. The first
-// failure keeps its time: what is kept and planned counts from there.
-const markReportFailedSQL = `
-	UPDATE ingest_reports SET state = 'failed', updated_at = NOW(),
-		failed_at = COALESCE(failed_at, NOW()), fail_reason = $2,
-		redrive_at = CASE WHEN $2 = 'not_saved' AND redrive_count < 3 THEN
-			GREATEST(COALESCE(failed_at, NOW()) + (` + runAgainDelays + `)[redrive_count + 1], NOW() + interval '1 hour') END,
-		tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END
-	WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`
+// reportFailedSetSQL is what an UPDATE of report $1 (ir) sets to fail it for
+// reason $2 by version $3, with the server's next attempt while the report is
+// kept (reportKeptSQL). at is when it failed; the first failure keeps its
+// time: what is kept and planned counts from there.
+func reportFailedSetSQL(at string) string {
+	return `state = 'failed', updated_at = NOW(),
+		failed_at = COALESCE(failed_at, ` + at + `), fail_reason = $2,
+		redrive_at = CASE WHEN $2 = 'not_saved' AND redrive_count < 3 AND ` + reportKeptSQL("COALESCE(failed_at, "+at+")", "NOW()") + ` THEN
+			GREATEST(COALESCE(failed_at, ` + at + `) + (` + runAgainDelays + `)[redrive_count + 1], NOW() + interval '1 hour') END,
+		tried_versions = CASE WHEN $3 = ANY(tried_versions) THEN tried_versions ELSE array_append(tried_versions, $3::text) END`
+}
+
+// failedKeptSinceSQL is when the 30 days a failed report is kept start: its
+// first failure. A report left behind by a stopped server (FailStranded) failed
+// when it last changed, which nobody was told; it is kept from when it was
+// marked, so its data never goes with the look that finds it.
+const failedKeptSinceSQL = `COALESCE(stranded_at, failed_at, updated_at)`
+
+// reportKeptSQL says whether a report that first failed at failedAt is within
+// its 30 days at now (ingestreport.Retention): from then on the server does not
+// run it again by itself.
+func reportKeptSQL(failedAt, now string) string {
+	return fmt.Sprintf(`%s >= %s - interval '%d seconds'`, failedAt, now, int64(ingestreport.Retention/time.Second))
+}
 
 // MarkFailed marks a report failed unless it already finished, and counts it
 // on its step run. A dead job is told only once, and a step may wait for this
 // report, so an error while counting never keeps the report from being failed:
 // it is logged, and the next report of the step that fails counts this one too.
 func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID, f ingestreport.Failure) error {
+	update := `UPDATE ingest_reports ir SET ` + reportFailedSetSQL("NOW()") + `
+		WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`
 	args := []any{id.String(), string(f.Reason), f.Version}
-	_, countErr := r.changeAndCount(ctx, id, 1, nil, markReportFailedSQL, args...)
+	_, countErr := r.changeAndCount(ctx, id, 1, nil, update, args...)
 	if countErr == nil {
 		return nil
 	}
-	if _, err := r.db.ExecContext(ctx, markReportFailedSQL, args...); err != nil {
+	if _, err := r.db.ExecContext(ctx, update, args...); err != nil {
 		return fmt.Errorf("mark ingest report failed: %w", errors.Join(err, countErr))
 	}
 	slog.ErrorContext(ctx, "ingest: a failed report is not counted on its step", "report_ref", id.String(), "error", countErr)
@@ -338,7 +354,7 @@ func (r *IngestReportRepository) ExpireStale(ctx context.Context, now time.Time)
 // (RFC-026 staging): it empties the segment payloads of expired reports
 // (expired by their window or abandoned by the sensor: nothing reads them
 // again), and deletes, at most batch rows each, the reports that expired or
-// first failed before before (their jobs cascade) and the finished jobs
+// failed before before (failedKeptSinceSQL; their jobs cascade) and the finished jobs
 // without a report last changed before it. Completed reports are kept: coverage and CI
 // coverage read them.
 func (r *IngestReportRepository) PurgeStaging(ctx context.Context, before time.Time, batch int) (ingestreport.StagingPurge, error) {
@@ -360,7 +376,7 @@ func (r *IngestReportRepository) PurgeStaging(ctx context.Context, before time.T
 		DELETE FROM ingest_reports WHERE id IN (
 			SELECT id FROM ingest_reports
 			WHERE (state = 'expired' AND updated_at < $1)
-				OR (state = 'failed' AND COALESCE(failed_at, updated_at) < $1)
+				OR (state = 'failed' AND `+failedKeptSinceSQL+` < $1)
 			LIMIT $2)`, before, batch)
 	if err != nil {
 		return out, fmt.Errorf("delete stale ingest reports: %w", err)

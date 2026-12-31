@@ -388,8 +388,9 @@ describe('RunMap', () => {
     } as RunMapData)
     renderMap()
     await runFlow()
-    const one = 'Web scan: 1 report could not be saved, so results are missing.'
-    const more = 'DNS: 3 reports could not be saved, so results are missing.'
+    const kept = 'The server keeps the raw data for 30 days.'
+    const one = `Web scan: 1 report could not be saved, so results are missing. ${kept}`
+    const more = `DNS: 3 reports could not be saved, so results are missing. ${kept}`
     expect(within(stepButton('Web scan')).getByText(one)).toBeInTheDocument()
     expect(within(stepButton('DNS')).getByText(more)).toBeInTheDocument()
     const warnings = within(screen.getByRole('status'))

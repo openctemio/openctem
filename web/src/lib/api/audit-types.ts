@@ -122,6 +122,8 @@ export type AuditAction =
   | 'finding.triaged'
   | 'finding.assigned'
   | 'finding.unassigned'
+  | 'finding.reviewer_set'
+  | 'finding.reviewer_cleared'
   | 'finding.commented'
   | 'finding.bulk_updated'
   | 'finding.duplicate_marked'
@@ -458,6 +460,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'asset.owner_disputed': 'Owner said an asset is not theirs',
   'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
+  'sso.owner_setup_changed': 'Owners setting up sign-in changed',
   'integration.disconnected': 'Integration disconnected, history kept',
   'platform.setting_changed': 'Setting changed by a platform administrator',
 }

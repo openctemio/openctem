@@ -250,6 +250,7 @@ var assetMergeEdgeRefs = []string{"asset_relationships", "relationship_suggestio
 var assetMergeSpecialRefs = map[string]string{
 	"asset_state_history.asset_id":             "immutable (UPDATE is refused): copied onto the kept asset with the merged asset named in its metadata; the originals go with the merged asset",
 	"asset_aliases.asset_id":                   "aliases of a merged asset now name the kept asset; the merged asset's own id becomes a new alias",
+	"asset_package_lists.asset_id":             "each source's list times move, newest value first; a complete list whose packages do not all come along loses its proof (software_package_lists.go)",
 	"assets.parent_id":                         "children move to the kept asset",
 	"asset_repositories.asset_id":              "copied to the kept asset when it has none; branches move",
 	"asset_relationships.source_asset_id":      "edge",
@@ -327,6 +328,9 @@ func mergeAssetReferences(ctx context.Context, tx *sql.Tx, tenantID, reviewID, k
 	// Exposure events embed the asset id in their fingerprint: re-key them for
 	// the kept asset before they move, folding duplicates into one event.
 	if err := rekeyMergedExposures(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
+		return err
+	}
+	if err := mergePackageLists(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
 		return err
 	}
 	for _, ref := range assetMergeRefs {

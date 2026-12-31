@@ -27,6 +27,8 @@ exactly that.
   asked for or made; the answer of an AI accepted or refused; fix accepted or rejected; "Keep open". Starting work, reporting a
   fix, a comment, a new severity or a
   look at an AI answer is none. Nothing the platform does by itself fills it.
+  Neither does what a person's application or API key decides by a standing permission: it is the person's decision (R17), but
+  nobody looked at this finding. A press by the person for this finding counts as looking, and fills it.
 - **R6.** A reviewer who is also the assignee is allowed. The rule about checking one's own fix stays as it is
   ([fix-verified-by-another-person.md](fix-verified-by-another-person.md)).
 - **R7.** A pentest finding has its tester and reviewer in the campaign. It gets no second pair: setting a reviewer is refused
@@ -62,8 +64,11 @@ exactly that.
 - **R12.** The list, its filter language, the API and `list_findings` of the MCP server filter by reviewer (me, nobody, a person)
   and
   by turn. Every row and `get_finding` say both. No list changes its default filter, its order or its columns by itself.
-- **R13.** One act takes, gives or frees the place of up to 10,000 findings: chosen ones, or all that match a filter. Findings
-  that do
+  An answer of the MCP server names nobody: of the reviewer and of who triaged it says `me`, `somebody else` or `nobody`,
+  never a name or an id. The person sees the names on the finding's page.
+- **R13.** One act takes, gives or frees the place of up to 10,000 findings: up to 1,000 chosen ones in one request, or all that match a
+  filter, which runs in the background above 1,000. Chosen ones count like an assignment: more than 500 in one request need
+  `operator_approved: true`, and they use the organization's hourly limit of changes to many findings. Findings that do
   not allow it are left out and counted with a reason. The new reviewer gets one notice for the whole act, none for their own.
 - **R14.** Two people who take one finding at the same time: one gets it, the other reads who has it. In a bulk act it is left out.
 - **R15.** Every change is on the timeline and in the audit log: who, when, before, after, and why the platform filled it (the first
@@ -75,6 +80,7 @@ exactly that.
 - **R17.** A finding says its **last triage decision**: who, when, what, and "AI of <person>" where an AI made it for them. A
   triage decision is: confirmed; false positive, accepted risk or duplicate, asked for or made; the answer of an AI accepted or
   refused; "Keep open". It can be another person than the reviewer (R5). The list filters by who made it.
+  A finding whose status is New has none: a decision that was taken back is told by the timeline only, until somebody decides again.
 - **R18.** A finding says its **last reported fix**: who, when, their note, and two optional facts the person may add: the version
   or
   commit (the reference the action takes today, which is dropped), and the environment it is fixed in. Text, up to 200 characters
@@ -108,6 +114,8 @@ exactly that.
 10. **AI of a person** (R5, R10, R11): A holds `findings:verify` and asks the AI about 13,000 free findings: all stay free, those it
     works on show "AI of A", and B can take any of them. A accepts one answer: A is the reviewer of that finding only. An outside
     agent of A comments on a finding: still free; A confirms the finding: A is the reviewer. An automation asks: nobody.
+    A's application confirms by a standing permission: A triaged, through the application, and the place is free. A presses for the
+    change it prepared: A is the reviewer.
 11. **An agent asks what to check** (R12): through MCP, `reviewer: me, turn: check` gives the rows of the web list with the same
     filter,
     and nothing the person cannot open.
@@ -156,14 +164,14 @@ exactly that.
 
 | | |
 |---|---|
-| Finding | `reviewer` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`, `ai`) or null; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
+| Finding | `reviewer` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`) or absent, `reviewer_ai` (`id`, `name`) or absent; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
 | | `triaged_by` (`id`, `name`), `triaged_at`, `triage_decision`, `triage_via` (the AI), or none of them |
 | | `fix_reported_by`, `fix_reported_at`, `fix_note`, `fix_reference` (version or commit), `fix_environment`, or none of them; `failed_checks` |
-| Filters | `reviewer=me` or `nobody`, `reviewer_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me` or `<uuid,...>` |
+| Filters | `reviewer=me` or `nobody`, `reviewer_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me`, `triaged_by_id=<uuid,...>` |
 | MCP | `reviewer` (me, nobody, a person's id), `turn`, `triaged_by` (me, a person's id) |
 | One | `PUT /findings/{id}/reviewer` `{"user_id", "replace"}`, `DELETE /findings/{id}/reviewer` |
 | Who can be chosen | `GET /findings/{id}/possible-reviewers?q=` |
-| Many | `POST /findings/bulk/reviewer`, `POST /findings/bulk/by-filter/reviewer` |
+| Many | `POST /findings/bulk/reviewer` (at most 1,000 ids, 400 `BULK_REVIEWER_TOO_LARGE` with `details.max`; more than 500 need `operator_approved: true`), `POST /findings/bulk/by-filter/reviewer` |
 
 `replace` says that a place somebody has is taken on purpose.
 
