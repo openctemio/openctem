@@ -12,7 +12,8 @@ import type { FindingDetail } from '../../types'
  * the days its class is given, so the band says why without a look at the
  * properties. The days are named only when they alone give that date: a
  * deadline shortened by the known exploited cap, or kept from an earlier
- * higher priority, is explained by "Why this date" in the properties.
+ * higher priority, is explained by "Why this date" in the properties. A date
+ * later than the window was set again after a change (priority, policy).
  */
 export function FindingSlaLateBand({
   finding,
@@ -27,7 +28,8 @@ export function FindingSlaLateBand({
     basis?.basis === 'priority' &&
     basis.days > 0 &&
     !basis.kev_capped &&
-    !basis.earlier
+    !basis.earlier &&
+    !basis.later
   return (
     <DetailCallout
       tone="destructive"
@@ -42,28 +44,36 @@ export function FindingSlaLateBand({
     >
       {!finding.slaDeadline
         ? t('findings.detail.sla.pastDeadline', 'This finding is past its remediation deadline.')
-        : byClass
+        : basis?.later
           ? t(
-              'findings.detail.sla.dueByClass',
-              'Due {date}. {class} findings have {days, plural, one {# day} other {# days}}, so this one is past its deadline.',
+              'findings.detail.sla.dueRecounted',
+              'Due {date}. This date was set again after a change.',
               {
                 date: formatCalendarDate(finding.slaDeadline, locale),
-                class: finding.priorityClass ?? '',
-                days: basis?.days ?? 0,
               }
             )
-          : finding.priorityClass
+          : byClass
             ? t(
-                'findings.detail.sla.dueClass',
-                'Due {date}. This {class} finding is past its deadline.',
+                'findings.detail.sla.dueByClass',
+                'Due {date}. {class} findings have {days, plural, one {# day} other {# days}}, so this one is past its deadline.',
                 {
                   date: formatCalendarDate(finding.slaDeadline, locale),
-                  class: finding.priorityClass,
+                  class: finding.priorityClass ?? '',
+                  days: basis?.days ?? 0,
                 }
               )
-            : t('findings.detail.sla.due', 'Due {date}. This finding is past its deadline.', {
-                date: formatCalendarDate(finding.slaDeadline, locale),
-              })}
+            : finding.priorityClass
+              ? t(
+                  'findings.detail.sla.dueClass',
+                  'Due {date}. This {class} finding is past its deadline.',
+                  {
+                    date: formatCalendarDate(finding.slaDeadline, locale),
+                    class: finding.priorityClass,
+                  }
+                )
+              : t('findings.detail.sla.due', 'Due {date}. This finding is past its deadline.', {
+                  date: formatCalendarDate(finding.slaDeadline, locale),
+                })}
     </DetailCallout>
   )
 }
