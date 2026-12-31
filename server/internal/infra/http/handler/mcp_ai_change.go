@@ -17,7 +17,8 @@ import (
 // something is in exactly one of the two lists below.
 
 // mcpRecordedChanges are the recorded tools, each with the argument that says
-// why. They take the findings they change as finding_ids.
+// why. They take the findings they change as finding_ids, or as changes with
+// a finding_id and a reason each.
 var mcpRecordedChanges = map[string]string{
 	"update_findings": "reason",
 	"report_fix":      "note",
@@ -72,7 +73,23 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 			return ctx, toolInputError{"invalid arguments: " + field + " must be a string"}
 		}
 	}
-	c.Reason = safetext.Truncate(safetext.MaskEmails(safetext.RedactSecrets(why)), mcpAIReasonLimit)
+	c.Reason = maskedReason(why)
+	if raw, ok := a["changes"]; ok {
+		var changes []struct {
+			FindingID string `json:"finding_id"`
+			Reason    string `json:"reason"`
+		}
+		if json.Unmarshal(raw, &changes) != nil {
+			return ctx, toolInputError{"invalid arguments: changes must be a list of objects, finding_id and reason as strings"}
+		}
+		c.Reasons = make(map[shared.ID]string, len(changes))
+		for _, ch := range changes {
+			if id, err := shared.IDFromString(ch.FindingID); err == nil {
+				c.Findings = append(c.Findings, id)
+				c.Reasons[id] = maskedReason(ch.Reason)
+			}
+		}
+	}
 	var errTenant, errUser, errGrant error
 	c.TenantID, errTenant = shared.IDFromString(p.TenantID)
 	c.UserID, errUser = shared.IDFromString(p.UserID)
@@ -81,4 +98,9 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 		return ctx, err
 	}
 	return vulnerability.WithAIChange(ctx, c), nil
+}
+
+// maskedReason is the stored form of why a change was made.
+func maskedReason(why string) string {
+	return safetext.Truncate(safetext.MaskEmails(safetext.RedactSecrets(why)), mcpAIReasonLimit)
 }
