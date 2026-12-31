@@ -570,8 +570,8 @@ cases.
 |---|---|
 | Which tools | `handler/mcp_ai_change.go`: `update_findings` and `report_fix` are recorded; every other changing tool is listed there with the reason it is not |
 | When | the act runs without the person (`actWay` is `run`); the handler puts `vulnerability.AIChange` in the context of the call |
-| Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. A failure rolls the change back |
-| Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked |
+| Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. Giving a finding to a team (`access_control_repository.go`) is recorded the same way, in the transaction that gives it. A failure rolls the change back |
+| Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked; `team_added_id` is the team the change gave the finding to |
 | Run | the run of the connection's last record when it is less than 30 minutes old, else a new one; one writer at a time per connection (advisory lock) |
 
 What the platform does after the change (checks, ticket sync, automations) is
