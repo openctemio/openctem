@@ -106,7 +106,7 @@ const summaryParamSeverity = "severity"
 
 func (h *MCPHandler) buildWriteTools() []mcpTool {
 	return []mcpTool{{
-		Name: "add_finding_comment",
+		Name: toolNameAddFindingComment,
 		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
 			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
 			"the campaign lead or a reviewer may set; the client then reads it, so set it only when the user means the client to. A user who is " +

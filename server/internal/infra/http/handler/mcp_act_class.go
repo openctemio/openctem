@@ -12,18 +12,28 @@ const (
 	actWork
 )
 
+// The names of the tools that change something.
+const (
+	toolNameAddFindingComment    = "add_finding_comment"
+	toolNameUpdateFindings       = "update_findings"
+	toolNameProposeFindingStatus = "propose_finding_status"
+	toolNameWithdrawRequest      = "withdraw_request"
+	toolNameReportFix            = "report_fix"
+	toolNameDraftPentestFinding  = "draft_pentest_finding"
+)
+
 // mcpActClasses is the class of every tool that changes data, reviewed here and
 // nowhere else. A test fails for a changing tool that is not named; a name
 // missing here is counted as actOther. A tool is actWork only when no argument
 // of it reaches a target, a ticket system, the scope or a setting.
 var mcpActClasses = map[string]actClass{ //nolint:gochecknoglobals // the one reviewed table
-	"add_finding_comment":    actWork,
-	"update_findings":        actWork,
-	"propose_finding_status": actWork,
-	"withdraw_request":       actWork,
+	toolNameAddFindingComment:    actWork,
+	toolNameUpdateFindings:       actWork,
+	toolNameProposeFindingStatus: actWork,
+	toolNameWithdrawRequest:      actWork,
 	// A fix claim queues a check that reaches the target.
-	"report_fix":            actOther,
-	"draft_pentest_finding": actOther,
+	toolNameReportFix:           actOther,
+	toolNameDraftPentestFinding: actOther,
 }
 
 func classOfAct(tool string) actClass { return mcpActClasses[tool] }

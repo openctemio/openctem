@@ -20,17 +20,17 @@ import (
 // why. They take the findings they change as finding_ids, or as changes with
 // a finding_id and a reason each.
 var mcpRecordedChanges = map[string]string{
-	"update_findings": argReason,
-	"report_fix":      argNote,
+	toolNameUpdateFindings: argReason,
+	toolNameReportFix:      argNote,
 }
 
 // mcpUnrecordedChanges are the other changing tools, each with the reason
 // there is nothing to record.
 var mcpUnrecordedChanges = map[string]string{
-	"add_finding_comment":    "adds a comment and changes no field of a finding",
-	"propose_finding_status": "files a request; the finding changes only when a person decides it",
-	"withdraw_request":       "withdraws a request that waits for a person; the finding does not change",
-	"draft_pentest_finding":  "creates a new draft; there is no earlier value to put back",
+	toolNameAddFindingComment:    "adds a comment and changes no field of a finding",
+	toolNameProposeFindingStatus: "files a request; the finding changes only when a person decides it",
+	toolNameWithdrawRequest:      "withdraws a request that waits for a person; the finding does not change",
+	toolNameDraftPentestFinding:  "creates a new draft; there is no earlier value to put back",
 }
 
 // argNote is why, in report_fix.
