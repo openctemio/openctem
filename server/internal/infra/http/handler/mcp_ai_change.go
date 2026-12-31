@@ -31,6 +31,7 @@ var mcpUnrecordedChanges = map[string]string{
 	toolNameProposeFindingStatus: "files a request; the finding changes only when a person decides it",
 	toolNameWithdrawRequest:      "withdraws a request that waits for a person; the finding does not change",
 	toolNameDraftPentestFinding:  "creates a new draft; there is no earlier value to put back",
+	toolNameRequestRetest:        "asks for a check, which has its own record with the person and the application; asking changes no field of a finding",
 }
 
 // argNote is why, in report_fix.

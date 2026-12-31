@@ -223,6 +223,9 @@ type mcpTool struct {
 	// carry makes the change for exactly the planned records and answers for
 	// each. A tool with carry has plan, and no call.
 	carry func(ctx context.Context, tenantID string, args json.RawMessage, items []ChangeItem) ([]ChangeResult, error)
+	// tell puts the answer of a tool with carry in the words of its act, where
+	// "records changed" would say too little. The state stays as it is.
+	tell func(out map[string]any, res *ActResult)
 	// signIn is the organization's sign-in rule that a press must pass:
 	// stepup.TierCritical, which includes the sensitive rule, or
 	// stepup.TierSensitive; "": none for these arguments. A tool that has it
@@ -321,6 +324,8 @@ type MCPHandler struct {
 	// finding.GatherStatusNotices in tests of a list (nil = those).
 	listClock     func() time.Time
 	gatherNotices func(context.Context) (context.Context, func())
+	// retester backs request_retest (SetRetestTool).
+	retester MCPRetester
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader

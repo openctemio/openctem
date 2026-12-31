@@ -170,6 +170,7 @@
   "mcp.change.follows.ai_budget": "Uses your AI budget",
   "mcp.change.follows.automations": "Starts your automations",
   "mcp.change.follows.checks": "Checks them on their targets",
+  "mcp.change.follows.closes": "A clean check can close them as fixed",
   "mcp.change.follows.notifies": "Notifies people",
   "mcp.change.follows.scan": "Sends traffic to the targets",
   "mcp.change.follows.tickets": "Updates the linked tickets",

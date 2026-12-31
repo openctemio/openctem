@@ -868,7 +868,7 @@ func TestPress_DoneOnlyInPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for who, raw := range map[string]json.RawMessage{"by record": carriedAnswer(&records, "c1"), "without its answer": short} {
+	for who, raw := range map[string]json.RawMessage{"by record": carriedAnswer(&mcpTool{}, &records, "c1"), "without its answer": short} {
 		var got map[string]any
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatal(err)

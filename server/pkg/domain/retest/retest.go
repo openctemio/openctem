@@ -178,6 +178,9 @@ var (
 	ErrInFlight = fmt.Errorf("%w: a retest of this finding is already in progress", shared.ErrConflict)
 	// ErrRateLimited: a per-finding cooldown or an in-flight cap was hit.
 	ErrRateLimited = errors.New("retest rate limit")
+	// ErrTooSoon is the ErrRateLimited of one finding: its last retest was
+	// asked for less than the cooldown ago.
+	ErrTooSoon = fmt.Errorf("%w", ErrRateLimited)
 	// ErrNoSensor: no sensor that can re-check the finding is online (no
 	// retest handler for its tool, nor a nuclei validation sensor).
 	ErrNoSensor = fmt.Errorf("%w: no sensor that can retest this finding is online for this tenant", shared.ErrValidation)

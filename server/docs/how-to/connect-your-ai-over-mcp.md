@@ -182,6 +182,13 @@ an application may change 50,000 records a day. Keep in mind:
 - Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
 - Over a limit the answer is `rate_limited` with `retry_after_seconds`: the application waits and goes on.
 
+## Checking a fix again
+
+Ask your AI to check up to 50 findings again. The platform runs the check that found each one, on the same target, as
+"Retest now" does; you need the right to verify findings. The answer says for each finding whether a check started, and why not.
+The result comes later. A clean check can close a finding as fixed without another question, where your organization lets checks
+do that. See [AI acts](../specs/ai-acts.md), R8j.
+
 ## Without the skills installed
 
 The application asks the server for the guide of a job with the tool `get_guide`, and one answer holds what it needs:
