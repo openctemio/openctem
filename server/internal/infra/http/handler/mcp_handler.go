@@ -803,15 +803,10 @@ func auditClientIP(r *http.Request) string {
 	return getClientIP(r)
 }
 
-// textBlock is one block of text in a tool answer.
-func textBlock(text string) map[string]any {
-	return map[string]any{"type": "text", "text": text}
-}
-
 // toolResult wraps text as an MCP tools/call result content block.
 func toolResult(text string, isError bool) map[string]any {
 	return map[string]any{
-		"content": []map[string]any{textBlock(text)},
+		"content": []map[string]any{{"type": "text", "text": text}},
 		"isError": isError,
 	}
 }
