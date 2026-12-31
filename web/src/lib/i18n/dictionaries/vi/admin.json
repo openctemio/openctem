@@ -404,7 +404,6 @@
   "admin.attention.noOwner.title": "Tổ chức không có chủ sở hữu",
   "admin.attention.outboxDead.detail": "{count} thông báo đã thất bại sau mọi lần thử lại và không được gửi.",
   "admin.attention.outboxDead.title": "Thông báo gửi thất bại",
-  "admin.attention.renew": "Gia hạn",
   "admin.attention.review": "Xem lại",
   "admin.attention.runsPastDeadline.detail": "{count} lượt quét đã quá hạn hơn 10 phút: bộ điều khiển timeout có thể đã dừng.",
   "admin.attention.runsPastDeadline.title": "Lượt quét quá hạn",

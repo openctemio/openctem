@@ -404,7 +404,6 @@
   "admin.attention.noOwner.title": "Organizations without an owner",
   "admin.attention.outboxDead.detail": "{count, plural, one {# notification} other {# notifications}} failed every retry and were not delivered.",
   "admin.attention.outboxDead.title": "Notifications gave up",
-  "admin.attention.renew": "Renew",
   "admin.attention.review": "Review",
   "admin.attention.runsPastDeadline.detail": "{count, plural, one {# run is} other {# runs are}} more than 10 minutes past their deadline: the timeout controller may be stopped.",
   "admin.attention.runsPastDeadline.title": "Scan runs past their deadline",

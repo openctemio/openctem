@@ -312,7 +312,9 @@ export default function AdminOrganizationsPage() {
                 value={ai}
                 foldLabel
                 onChange={(v) => list.setFilter('ai', v)}
-                options={[{ value: 'refused', label: t('admin.org.aiRefused', 'Cannot ask the AI') }]}
+                options={[
+                  { value: 'refused', label: t('admin.org.aiRefused', 'Cannot ask the AI') },
+                ]}
               />
             </>
           }

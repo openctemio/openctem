@@ -336,7 +336,10 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
           </p>
           {diskLow && (
             <div className="mt-3 space-y-3">
-              <SnippetBlock label={t('admin.health.diskUse', 'Disk use of the server')} code="df -h" />
+              <SnippetBlock
+                label={t('admin.health.diskUse', 'Disk use of the server')}
+                code="df -h"
+              />
               <SnippetBlock
                 label={t('admin.health.dockerUse', 'Disk use of Docker')}
                 code="docker system df"
