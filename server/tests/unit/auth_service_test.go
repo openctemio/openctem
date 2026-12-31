@@ -3070,7 +3070,7 @@ func TestAuthService_VerifyConsolePassword(t *testing.T) {
 	t.Run("right password: the user, no session", func(t *testing.T) {
 		svc, deps := newTestAuthService()
 		seedAuthLocalUser(deps.userRepo, "admin@example.com", hash)
-		u, err := svc.VerifyConsolePassword(context.Background(), " Admin@Example.com ", "ValidPassword123", "10.0.0.1", "ua")
+		u, err := svc.VerifyConsolePassword(context.Background(), " Admin@Example.com ", "ValidPassword123", "10.0.0.1", "ua", "")
 		if err != nil || u == nil || u.Email() != "admin@example.com" {
 			t.Fatalf("got %v, %v", u, err)
 		}
@@ -3080,9 +3080,9 @@ func TestAuthService_VerifyConsolePassword(t *testing.T) {
 		if deps.userRepo.updateCalls != 0 {
 			t.Fatal("a right password must not clear the lockout counter before the caller accepts the account")
 		}
-		svc.RecordConsolePasswordSuccess(context.Background(), u.ID())
+		svc.RecordConsoleSignIn(context.Background(), u.ID(), "10.0.0.1", "")
 		if deps.userRepo.updateCalls != 1 {
-			t.Fatal("RecordConsolePasswordSuccess must reset the counter")
+			t.Fatal("RecordConsoleSignIn must reset the counter")
 		}
 	})
 
@@ -3090,13 +3090,13 @@ func TestAuthService_VerifyConsolePassword(t *testing.T) {
 		svc, deps := newTestAuthService()
 		seedAuthLocalUser(deps.userRepo, "admin@example.com", hash)
 		before := deps.userRepo.updateCalls
-		if _, err := svc.VerifyConsolePassword(context.Background(), "admin@example.com", "wrong", "10.0.0.1", "ua"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		if _, err := svc.VerifyConsolePassword(context.Background(), "admin@example.com", "wrong", "10.0.0.1", "ua", ""); !errors.Is(err, auth.ErrInvalidCredentials) {
 			t.Fatalf("wrong password: %v", err)
 		}
 		if deps.userRepo.updateCalls == before {
 			t.Fatal("a wrong password must count toward the lockout")
 		}
-		if _, err := svc.VerifyConsolePassword(context.Background(), "nobody@example.com", "ValidPassword123", "10.0.0.1", "ua"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		if _, err := svc.VerifyConsolePassword(context.Background(), "nobody@example.com", "ValidPassword123", "10.0.0.1", "ua", ""); !errors.Is(err, auth.ErrInvalidCredentials) {
 			t.Fatalf("unknown email: %v", err)
 		}
 	})
@@ -3104,10 +3104,10 @@ func TestAuthService_VerifyConsolePassword(t *testing.T) {
 	t.Run("locked account", func(t *testing.T) {
 		svc, deps := newTestAuthService()
 		seedAuthLockedUser(deps.userRepo, "locked@example.com", hash)
-		if _, err := svc.VerifyConsolePassword(context.Background(), "locked@example.com", "ValidPassword123", "10.0.0.1", "ua"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		if _, err := svc.VerifyConsolePassword(context.Background(), "locked@example.com", "ValidPassword123", "10.0.0.1", "ua", ""); !errors.Is(err, auth.ErrInvalidCredentials) {
 			t.Fatalf("locked, right password: %v", err)
 		}
-		if _, err := svc.VerifyConsolePassword(context.Background(), "locked@example.com", "wrong", "10.0.0.1", "ua"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		if _, err := svc.VerifyConsolePassword(context.Background(), "locked@example.com", "wrong", "10.0.0.1", "ua", ""); !errors.Is(err, auth.ErrInvalidCredentials) {
 			t.Fatalf("locked, wrong password: %v", err)
 		}
 	})

@@ -110,7 +110,7 @@ func TestRefusedSignIn_SameWorkForEveryAddress_DB(t *testing.T) {
 					return err
 				},
 				"console": func() error {
-					_, err := h.svc.VerifyConsolePassword(context.Background(), address, pw, "", "")
+					_, err := h.svc.VerifyConsolePassword(context.Background(), address, pw, "", "", "")
 					return err
 				},
 			} {

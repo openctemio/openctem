@@ -510,6 +510,9 @@ func (h *AdminConsoleHandler) PutMFAPolicy(w http.ResponseWriter, r *http.Reques
 // and Validate read them, so the console goes to the step the API will
 // require instead of pages that all answer 403.
 func (h *AdminConsoleHandler) writeSignedIn(w http.ResponseWriter, r *http.Request, token string, a *admin.AdminUser) {
+	client := clientInfo(r)
+	client.DeviceToken = setupTokenFromCookie(r, adminSignInDeviceCookie, h.cookieSecure)
+	setSignInDeviceCookie(w, adminSignInDeviceCookie, h.svc.RememberSignIn(r.Context(), a, client), h.cookieSecure)
 	csrf, err := h.issueSessionCookies(w, token)
 	if err != nil {
 		apierror.InternalError(err).WriteJSON(w)

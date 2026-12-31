@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
 )
@@ -84,6 +85,7 @@ func (c loggedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.
 const (
 	rightPassword = "Right-Horse-Battery-9"
 	wrongPassword = "Wrong-Horse-Battery-9"
+	harnessIP     = "203.0.113.7"
 )
 
 type lockoutHarness struct {
@@ -150,7 +152,7 @@ func (h *lockoutHarness) account() *userdom.User {
 }
 
 func (h *lockoutHarness) login(u *userdom.User, pw string) error {
-	_, err := h.svc.Login(context.Background(), LoginInput{Email: u.Email(), Password: pw, IPAddress: "203.0.113.7", UserAgent: "test"})
+	_, err := h.svc.Login(context.Background(), LoginInput{Email: u.Email(), Password: pw, IPAddress: harnessIP, UserAgent: "test"})
 	return err
 }
 
@@ -168,7 +170,30 @@ type lockState struct {
 	Reason     sql.NullString
 }
 
-func (h *lockoutHarness) state(u *userdom.User) (s lockState) {
+func (h *lockoutHarness) state(u *userdom.User) lockState {
+	h.t.Helper()
+	return h.door(u, userdom.DoorNetwork, h.svc.signInMAC("network", []byte(httpsec.NetworkKey(harnessIP))))
+}
+
+// own is the count of the person's own signed-in checks.
+func (h *lockoutHarness) own(u *userdom.User) lockState {
+	h.t.Helper()
+	return h.door(u, userdom.DoorSignedIn, h.svc.signInMAC("signed-in", []byte(u.ID().String())))
+}
+
+// door is one count of the account; a count never written is zero.
+func (h *lockoutHarness) door(u *userdom.User, kind string, key []byte) (s lockState) {
+	h.t.Helper()
+	err := h.db.QueryRowContext(context.Background(), `SELECT failures, locked_until, last_failed_at
+		FROM sign_in_doors WHERE user_id = $1 AND kind = $2 AND door_key = $3`, u.ID().String(), kind, key).Scan(&s.Count, &s.Until, &s.LastFailed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		h.t.Fatal(err)
+	}
+	return s
+}
+
+// shared is the count all unknown places of the account share.
+func (h *lockoutHarness) shared(u *userdom.User) (s lockState) {
 	h.t.Helper()
 	if err := h.db.QueryRowContext(context.Background(), `SELECT failed_login_attempts, locked_until, last_failed_login_at, last_failed_login_reason
 		FROM users WHERE id = $1`, u.ID().String()).Scan(&s.Count, &s.Until, &s.LastFailed, &s.Reason); err != nil {
@@ -177,12 +202,14 @@ func (h *lockoutHarness) state(u *userdom.User) (s lockState) {
 	return s
 }
 
-// elapse moves the account's lock and last failure into the past, as if d had
-// gone by without a failure.
+// elapse moves the account's pauses and last failures into the past, as if d
+// had gone by without a failure.
 func (h *lockoutHarness) elapse(u *userdom.User, d time.Duration) {
 	h.t.Helper()
 	h.exec(`UPDATE users SET locked_until = locked_until - make_interval(secs => $2),
 		last_failed_login_at = last_failed_login_at - make_interval(secs => $2) WHERE id = $1`, u.ID().String(), d.Seconds())
+	h.exec(`UPDATE sign_in_doors SET locked_until = locked_until - make_interval(secs => $2),
+		last_failed_at = last_failed_at - make_interval(secs => $2) WHERE user_id = $1`, u.ID().String(), d.Seconds())
 }
 
 func (h *lockoutHarness) locked(u *userdom.User) bool {
@@ -261,13 +288,19 @@ func TestSignInLockout_FailuresAge_DB(t *testing.T) {
 
 	t.Run("a wrong current password follows the same rule", func(t *testing.T) {
 		u := h.account()
+		change := func() {
+			err := h.svc.ChangePassword(context.Background(), u.ID().String(), ChangePasswordInput{CurrentPassword: wrongPassword, NewPassword: "Other-Horse-Battery-9"})
+			if !errors.Is(err, ErrPasswordMismatch) {
+				t.Fatalf("change password: %v, want a mismatch", err)
+			}
+		}
 		for range 4 {
-			h.refuse(u, wrongPassword)
+			change()
 		}
 		h.elapse(u, 25*time.Hour)
-		err := h.svc.ChangePassword(context.Background(), u.ID().String(), ChangePasswordInput{CurrentPassword: wrongPassword, NewPassword: "Other-Horse-Battery-9"})
-		if !errors.Is(err, ErrPasswordMismatch) || h.state(u).Count != 1 {
-			t.Fatalf("change password: %v, count %d, want a mismatch and 1", err, h.state(u).Count)
+		change()
+		if got := h.own(u).Count; got != 1 {
+			t.Fatalf("count %d, want 1", got)
 		}
 	})
 
@@ -275,7 +308,7 @@ func TestSignInLockout_FailuresAge_DB(t *testing.T) {
 		u := h.account()
 		h.exec(`UPDATE users SET failed_login_attempts = 4 WHERE id = $1`, u.ID().String())
 		h.refuse(u, wrongPassword)
-		if s := h.state(u); s.Count != 1 || h.locked(u) {
+		if s := h.shared(u); s.Count != 1 || s.Until.Valid {
 			t.Fatalf("count %d, want 1", s.Count)
 		}
 	})
@@ -289,12 +322,12 @@ func TestSignInLockout_TriesDuringALock_DB(t *testing.T) {
 	for range 5 {
 		h.refuse(u, wrongPassword)
 	}
-	before := h.state(u)
+	before, beforeShared := h.state(u), h.shared(u)
 	about(t, before.Until, 15*time.Minute)
 	for i := range 10 {
 		h.refuse(u, []string{wrongPassword, rightPassword}[i%2])
 	}
-	if after := h.state(u); !reflect.DeepEqual(after, before) {
+	if after, shared := h.state(u), h.shared(u); !reflect.DeepEqual(after, before) || !reflect.DeepEqual(shared, beforeShared) {
 		t.Fatalf("ten tries during the lock changed it: %+v, before %+v", after, before)
 	}
 	var refused, locked int
@@ -314,34 +347,33 @@ func TestSignInLockout_TriesDuringALock_DB(t *testing.T) {
 	}
 }
 
-// A wrong password, and any password of a locked account, run the same
-// statements and rewrite the account's row.
+// A wrong password, and any password from a paused place, run the same
+// statements.
 func TestSignInLockout_SameWorkForLockedAndWrong_DB(t *testing.T) {
 	h := newLockoutHarness(t)
 	u := h.account()
 	h.refuse(u, wrongPassword) // warm up: nothing is prepared or read only once below
-	rowVersion := func() (v string) {
-		if err := h.db.QueryRowContext(context.Background(), `SELECT xmin::text || '/' || ctid::text FROM users WHERE id = $1`, u.ID().String()).Scan(&v); err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-	run := func(name, pw string) []string {
-		before := rowVersion()
+	run := func(pw string) []string {
 		h.statements.take()
 		h.refuse(u, pw)
-		got := h.statements.take()
-		if rowVersion() == before {
-			t.Fatalf("%s: the account's row was not written", name)
-		}
-		return got
+		return h.statements.take()
 	}
-	open := run("wrong password", wrongPassword)
-	h.exec(`UPDATE users SET locked_until = now() + interval '10 minutes' WHERE id = $1`, u.ID().String())
-	for name, pw := range map[string]string{"locked, wrong": wrongPassword, "locked, right": rightPassword} {
-		if got := run(name, pw); !reflect.DeepEqual(got, open) {
-			t.Errorf("%s runs other statements than a wrong password:\n%s\n---\n%s", name, strings.Join(got, "\n"), strings.Join(open, "\n"))
+	open := run(wrongPassword)
+	for pause, q := range map[string]string{
+		"shared":  `UPDATE users SET locked_until = now() + interval '10 minutes' WHERE id = $1`,
+		"network": `UPDATE sign_in_doors SET locked_until = now() + interval '10 minutes' WHERE user_id = $1`,
+	} {
+		h.exec(q, u.ID().String())
+		before, beforeShared := h.state(u), h.shared(u)
+		for name, pw := range map[string]string{"wrong": wrongPassword, "right": rightPassword} {
+			if got := run(pw); !reflect.DeepEqual(got, open) {
+				t.Errorf("%s pause, %s password runs other statements than a wrong password:\n%s\n---\n%s", pause, name, strings.Join(got, "\n"), strings.Join(open, "\n"))
+			}
 		}
+		if after, shared := h.state(u), h.shared(u); !reflect.DeepEqual(after, before) || !reflect.DeepEqual(shared, beforeShared) {
+			t.Errorf("%s pause: a try changed a count", pause)
+		}
+		h.elapse(u, 11*time.Minute)
 	}
 	t.Logf("statements of a refused sign-in:\n%s", strings.Join(open, "\n"))
 }

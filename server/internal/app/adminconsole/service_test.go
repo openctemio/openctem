@@ -365,21 +365,22 @@ type fakeAccounts struct {
 	byEmail   map[string]shared.ID
 	suspended map[string]bool
 	passwords map[string]string // user id -> password
-	resets    int               // RecordPasswordSuccess calls
+	signIns   int               // RecordSignIn calls
 	failures  int               // RecordPasswordFailure calls
 	lockedFor map[string]bool   // sign-in email -> directory reports a locked tenant account
 }
 
-func (f *fakeAccounts) RecordPasswordFailure(_ context.Context, _ shared.ID) {
+func (f *fakeAccounts) RecordPasswordFailure(_ context.Context, _ shared.ID, _ ClientInfo) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failures++
 }
 
-func (f *fakeAccounts) RecordPasswordSuccess(_ context.Context, _ shared.ID) {
+func (f *fakeAccounts) RecordSignIn(_ context.Context, _ shared.ID, _ ClientInfo) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.resets++
+	f.signIns++
+	return "known-browser"
 }
 
 // VerifyPassword: sessions maps the email the test signs in with to the
@@ -570,24 +571,27 @@ func TestStartRefusals(t *testing.T) {
 		}
 	})
 
-	t.Run("non-admin, inactive and locked admins never reset the lockout counter", func(t *testing.T) {
+	t.Run("non-admin, inactive and locked admins never record a sign-in", func(t *testing.T) {
 		h := newHarness(t)
 		h.accounts.sessions["member"] = &SignedInUser{UserID: shared.NewID(), Active: true}
 		_, _ = h.svc.Start(ctx, "member", password, client)
 		h.admin.Deactivate()
 		_, _ = h.svc.Start(ctx, refresh, password, client)
-		if h.accounts.resets != 0 {
-			t.Fatalf("lockout counter reset %d times for refused accounts", h.accounts.resets)
+		if h.accounts.signIns != 0 {
+			t.Fatalf("%d sign-ins recorded for refused accounts", h.accounts.signIns)
 		}
 	})
 
-	t.Run("an accepted administrator resets the counter once", func(t *testing.T) {
+	t.Run("the password step records no sign-in, the finished one does", func(t *testing.T) {
 		h := newHarness(t)
 		if _, err := h.svc.Start(ctx, refresh, password, client); err != nil {
 			t.Fatal(err)
 		}
-		if h.accounts.resets != 1 {
-			t.Fatalf("resets = %d, want 1", h.accounts.resets)
+		if h.accounts.signIns != 0 {
+			t.Fatalf("sign-ins = %d after the password step, want 0", h.accounts.signIns)
+		}
+		if got := h.svc.RememberSignIn(ctx, h.admin, client); got != "known-browser" || h.accounts.signIns != 1 {
+			t.Fatalf("remember: %q, sign-ins %d", got, h.accounts.signIns)
 		}
 	})
 

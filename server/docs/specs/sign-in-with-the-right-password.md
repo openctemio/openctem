@@ -91,6 +91,22 @@ Limits by address
   the same time are still limited: more than the limit of correct sign-ins at one instant can still be asked to wait.
   Without the shared store each replica counts the same way by itself.
 
+Who counts where
+
+- **R24.** A try is counted where it comes from: a browser the person completed a sign-in on, else the network (R22).
+  Each of these places has its own count and pause, with the limit and the ageing of R9. A pause in one place does not
+  stop a sign-in from another. A signed-in person's own checks (password change, second factor changes, step-up) have a
+  count of their own.
+- **R25.** A place is unknown when it is neither a known browser nor a network a sign-in completed from in the last 90
+  days (the newest 10 are kept). All unknown places also share one count on the account, with four times the limit (20)
+  and four times the pause. It never stops a known place or a signed-in person.
+- **R26.** A known browser holds a signed, HttpOnly cookie given after a completed sign-in, for 180 days and at most five
+  accounts. It signs nobody in and skips no step. A new password ends it. A client without cookies is placed by its
+  network and works as before.
+- **R27.** Of tries sent at the same moment, no more than the limit are answered as checked, right or wrong. A try past
+  the limit changes nothing and is answered like a wrong password. A count that cannot be made refuses.
+- **R28.** Unlock and a new password clear every place of the account.
+
 Finding the cause
 
 - **R13.** The service log line of a refused sign-in says why, as a fixed code (`wrong_password`, `account_locked`,
@@ -187,6 +203,10 @@ address.
 
 - `users.last_failed_login_at` and `users.last_failed_login_reason` (last counted failure), empty at the upgrade. No backfill: a count of
   unknown age on an account that is not locked starts from zero.
+- `sign_in_doors`: one row per account and place, holding a keyed hash (never the address or the cookie), the count,
+  the end of the pause and, for a network, when a sign-in last completed there. Rows nobody touched for 90 days are
+  deleted, and all go with the account. The counts on `users` stay as the shared count. No backfill: after the upgrade
+  every place is unknown until a sign-in completes there.
 - Stored passwords are not touched.
 - Going back to the version before: aged counts are plain numbers there. A password chosen in between with letters
   outside ASCII then only works from a device that sends NFC, which most do.
@@ -229,6 +249,11 @@ address.
 | R17 | `TestSignUp_SameWorkForEveryAddress_DB`, `TestSignUp_ControlCharacterInName_DB`, `TestSignUpAnswers_SameForUnusualFields_DB`, `TestSubmit_Refusals` |
 | R22 | `pkg/httpsec`: `TestNetworkKey`; `internal/infra/http/middleware`: `TestSignInLimit_IPv6NetworkIsOneAddress` |
 | R23 | `TestSignInLimit_*`; `internal/infra/http/routes`: `TestConsoleSignInBudget_CorrectSignInsDoNotCount_DB` |
+| R24 | `internal/app/auth`: `TestSignInPlaces_OnePlaceDoesNotStopAnother_DB`, `TestSignInPlaces_SignedInChecksAreSeparate_DB` |
+| R25 | `TestSignInPlaces_SharedCountClosesUnknownPlacesOnly_DB`, `TestSignInPlaces_Networks_DB` |
+| R26 | `TestKnownBrowserToken`; `web`: `sign-in-device-cookie.test.ts` |
+| R27 | `TestSignInLimit_ParallelTries_DB`, `TestSignInPlaces_UncountedTryIsRefused_DB`, `TestSignInPlaces_SameCountingStatements_DB` |
+| R28 | `TestSignInPlaces_Clearing_DB` |
 | R18 | `TestSignUp_AtTheSameMoment_DB`, `TestSignUpAnswers_AtTheSameMoment_DB` |
 | R19 | `internal/server`: `TestConsoleSession_FollowsTheAccount_DB` |
 

@@ -68,6 +68,9 @@ sign-in:
   - server/internal/app/tenant/sso_enforcement.go
   - server/internal/app/audit/scim_token_actor.go
   - server/internal/infra/controller/saml_*.go
+  - server/internal/infra/postgres/user_signin_doors.go
+  - server/pkg/domain/user/signin_doors.go
+  - server/migrations/*sign_in_doors*
   - server/internal/infra/controller/sso_*.go
   - server/internal/infra/http/handler/sso_*.go
   - server/internal/infra/http/handler/org_sso_*.go

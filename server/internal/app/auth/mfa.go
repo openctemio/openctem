@@ -228,6 +228,8 @@ type VerifyMFAInput struct {
 	RecoveryCode string
 	IPAddress    string
 	UserAgent    string
+	// DeviceToken is the known-browser cookie.
+	DeviceToken string
 }
 
 // CompleteMFAEnrollmentInput confirms an enrollment started from a login
@@ -237,6 +239,8 @@ type CompleteMFAEnrollmentInput struct {
 	Code      string
 	IPAddress string
 	UserAgent string
+	// DeviceToken is the known-browser cookie.
+	DeviceToken string
 }
 
 // SetMFA enables two-factor authentication. Without it Login never asks for a
@@ -342,9 +346,6 @@ func (s *AuthService) openChallenge(ctx context.Context, token string, purposes 
 		}
 		return nil, nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	if u.IsLocked() {
-		return nil, nil, accountLocked(u)
-	}
 	if !u.IsActive() {
 		return nil, nil, ErrAccountSuspended
 	}
@@ -362,26 +363,46 @@ func (s *AuthService) openChallenge(ctx context.Context, token string, purposes 
 	return c, u, nil
 }
 
-// recordSecondFactorFailure applies the account lockout and audits the miss.
-func (s *AuthService) recordSecondFactorFailure(ctx context.Context, c *mfa.Challenge, u *userdom.User, ip, ua string) {
-	s.recordCodeFailure(ctx, u)
-	if u.IsLocked() {
-		// Locked accounts get no further tries on this challenge.
-		_, _ = s.mfaRepo.ConsumeChallenge(ctx, c.ID)
+// challengePlace places the second step of a sign-in and refuses while that
+// place is paused. The password was right, so the pause may be stated.
+func (s *AuthService) challengePlace(ctx context.Context, u *userdom.User, ip, browser string) (signInPlace, error) {
+	place, err := s.placeOf(ctx, u.ID(), ip, browser)
+	if err != nil {
+		return signInPlace{}, err
+	}
+	if until := s.signInLocked(ctx, u.ID(), place); until != nil {
+		return signInPlace{}, accountLockedUntil(until)
+	}
+	return place, nil
+}
+
+// secondFactorTry counts a checked code at sign-in before it is trusted, and
+// audits a miss. A miss that pauses the place ends the challenge and says
+// until when.
+func (s *AuthService) secondFactorTry(ctx context.Context, c *mfa.Challenge, u *userdom.User, place signInPlace, ok bool, ip, ua string) error {
+	allowed := s.trySignIn(ctx, u.ID(), place, ok, userdom.FailedLoginWrongCode)
+	if ok && allowed {
+		return nil
 	}
 	s.audit(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: ip, UserAgent: ua},
 		auditapp.NewFailureEvent(auditdom.ActionAuthMFAFailed, auditdom.ResourceTypeUser, u.ID().String(), nil).
 			WithResourceName(u.Email()).
 			WithMessage("Two-factor verification failed"))
+	if until := s.signInLocked(ctx, u.ID(), place); until != nil {
+		// Paused places get no further tries on this challenge.
+		_, _ = s.mfaRepo.ConsumeChallenge(ctx, c.ID)
+		return accountLockedUntil(until)
+	}
+	if !allowed {
+		return accountLockedUntil(nil)
+	}
+	return ErrMFACodeInvalid
 }
 
-// recordAccountCodeFailure counts a wrong authenticator or recovery code typed
+// auditAccountCodeFailure audits a wrong authenticator or recovery code typed
 // on a signed-in account route (turn 2FA off, new recovery codes, move 2FA to
-// a new authenticator) against the account lockout and audits it, as a wrong
-// code at sign-in is. Without it these routes were bounded only by the per-IP
-// limit, so a session could keep guessing codes from many addresses.
-func (s *AuthService) recordAccountCodeFailure(ctx context.Context, actx auditapp.AuditContext, u *userdom.User, purpose string) {
-	s.recordCodeFailure(ctx, u)
+// a new authenticator). ownCheck counts it.
+func (s *AuthService) auditAccountCodeFailure(ctx context.Context, actx auditapp.AuditContext, u *userdom.User, purpose string) {
 	s.audit(ctx, actx, auditapp.NewFailureEvent(auditdom.ActionAuthMFAFailed, auditdom.ResourceTypeUser, u.ID().String(), nil).
 		WithResourceName(u.Email()).
 		WithMessage("Two-factor code refused on an account security change").
@@ -400,6 +421,10 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 		// 2FA was turned off after the challenge was issued.
 		return nil, ErrMFAChallengeInvalid
 	}
+	place, err := s.challengePlace(ctx, u, input.IPAddress, input.DeviceToken)
+	if err != nil {
+		return nil, err
+	}
 
 	method := "totp"
 	remaining := -1
@@ -416,14 +441,8 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		s.recordSecondFactorFailure(ctx, c, u, input.IPAddress, input.UserAgent)
-		if u.IsLocked() {
-			// This miss locked the account (the password was right, so the
-			// lock is already known to this person): say until when.
-			return nil, accountLocked(u)
-		}
-		return nil, ErrMFACodeInvalid
+	if err := s.secondFactorTry(ctx, c, u, place, ok, input.IPAddress, input.UserAgent); err != nil {
+		return nil, err
 	}
 	consumed, err := s.mfaRepo.ConsumeChallenge(ctx, c.ID)
 	if err != nil {
@@ -450,11 +469,19 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 		}
 	}
 
-	s.recordLoginSuccess(ctx, u)
+	u.RecordSuccessfulLogin()
+	token := s.signedIn(ctx, u.ID(), place, input.DeviceToken)
+	var res *LoginResult
 	if continued != nil {
-		return s.continueWithOwnFactor(ctx, u, continued, method, input.IPAddress, input.UserAgent)
+		res, err = s.continueWithOwnFactor(ctx, u, continued, method, input.IPAddress, input.UserAgent)
+	} else {
+		res, err = s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 	}
-	return s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
+	if err != nil {
+		return nil, err
+	}
+	res.DeviceToken = token
+	return res, nil
 }
 
 // BeginMFAEnrollmentFromChallenge issues a secret to a user who was sent to
@@ -486,13 +513,14 @@ func (s *AuthService) CompleteMFAEnrollmentFromChallenge(ctx context.Context, in
 	if err != nil {
 		return nil, nil, err
 	}
+	place, err := s.challengePlace(ctx, u, input.IPAddress, input.DeviceToken)
+	if err != nil {
+		return nil, nil, err
+	}
 	codes, err := s.activatePending(ctx, u, input.Code)
 	if err != nil {
 		if errors.Is(err, ErrMFACodeInvalid) {
-			s.recordSecondFactorFailure(ctx, c, u, input.IPAddress, input.UserAgent)
-			if u.IsLocked() {
-				return nil, nil, accountLocked(u)
-			}
+			return nil, nil, s.secondFactorTry(ctx, c, u, place, false, input.IPAddress, input.UserAgent)
 		}
 		return nil, nil, err
 	}
@@ -505,11 +533,13 @@ func (s *AuthService) CompleteMFAEnrollmentFromChallenge(ctx context.Context, in
 	// did.
 	s.secondFactorTurnedOn(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}, u, shared.ID{}, "organization_policy")
 
-	s.recordLoginSuccess(ctx, u)
+	u.RecordSuccessfulLogin()
+	token := s.signedIn(ctx, u.ID(), place, input.DeviceToken)
 	res, err := s.completeLogin(ctx, u, input.IPAddress, input.UserAgent, nil)
 	if err != nil {
 		return nil, nil, err
 	}
+	res.DeviceToken = token
 	return res, codes, nil
 }
 
@@ -611,11 +641,9 @@ func (s *AuthService) EnableMFA(ctx context.Context, actx auditapp.AuditContext,
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
 	}
-	if u.IsLocked() {
-		return nil, accountLocked(u)
-	}
-	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
-		s.recordPasswordFailure(ctx, u)
+	if ok, err := s.ownPasswordCheck(ctx, u, currentPassword); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, ErrPasswordMismatch
 	}
 	codes, err := s.activatePending(ctx, u, code)
@@ -644,11 +672,9 @@ func (s *AuthService) DisableMFA(ctx context.Context, actx auditapp.AuditContext
 	if !s.mfaEnabled() {
 		return ErrMFAUnavailable
 	}
-	if u.IsLocked() {
-		return accountLocked(u)
-	}
-	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
-		s.recordPasswordFailure(ctx, u)
+	if ok, err := s.ownPasswordCheck(ctx, u, currentPassword); err != nil {
+		return err
+	} else if !ok {
 		return ErrPasswordMismatch
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
@@ -664,12 +690,14 @@ func (s *AuthService) DisableMFA(ctx context.Context, actx auditapp.AuditContext
 	if holders.Any() {
 		return s.refuseMFADisableByPolicy(ctx, actx, u.ID(), u.Email(), holders)
 	}
-	ok, err := s.checkTOTPOrRecovery(ctx, f, code)
+	ok, err := s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongCode, func() (bool, error) {
+		return s.checkTOTPOrRecovery(ctx, f, code)
+	})
 	if err != nil {
 		return err
 	}
 	if !ok {
-		s.recordAccountCodeFailure(ctx, actx, u, "disable")
+		s.auditAccountCodeFailure(ctx, actx, u, "disable")
 		return ErrMFACodeInvalid
 	}
 	if err := s.mfaRepo.Disable(ctx, u.ID()); err != nil {
@@ -702,19 +730,21 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, actx auditapp
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
 	}
-	if u.IsLocked() {
-		return nil, accountLocked(u)
+	if err := s.ownLocked(ctx, u.ID()); err != nil {
+		return nil, err
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if err != nil || !f.Enabled {
 		return nil, ErrMFANotEnabled
 	}
-	ok, err := s.checkTOTP(ctx, f, code)
+	ok, err := s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongCode, func() (bool, error) {
+		return s.checkTOTP(ctx, f, code)
+	})
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		s.recordAccountCodeFailure(ctx, actx, u, "recovery_codes")
+		s.auditAccountCodeFailure(ctx, actx, u, "recovery_codes")
 		return nil, ErrMFACodeInvalid
 	}
 	codes, hashes, err := s.newRecoveryCodes()
@@ -873,8 +903,8 @@ func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip,
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	if u.IsLocked() {
-		return nil, accountLocked(u)
+	if err := s.ownLocked(ctx, u.ID()); err != nil {
+		return nil, err
 	}
 	if !u.IsActive() {
 		return nil, ErrAccountSuspended

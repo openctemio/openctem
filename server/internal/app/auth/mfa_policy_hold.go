@@ -22,6 +22,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // ErrMFARequiredByPolicy: two-factor cannot be turned off because an
@@ -153,23 +154,23 @@ func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPa
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
 	}
-	if u.IsLocked() {
-		return nil, accountLocked(u)
-	}
-	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
-		s.recordPasswordFailure(ctx, u)
+	if ok, err := s.ownPasswordCheck(ctx, u, currentPassword); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, ErrPasswordMismatch
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if err != nil || !f.Enabled {
 		return nil, ErrMFANotEnabled
 	}
-	ok, err := s.checkTOTPOrRecovery(ctx, f, code)
+	ok, err := s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongCode, func() (bool, error) {
+		return s.checkTOTPOrRecovery(ctx, f, code)
+	})
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		s.recordAccountCodeFailure(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email()}, u, "replacement")
+		s.auditAccountCodeFailure(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email()}, u, "replacement")
 		return nil, ErrMFACodeInvalid
 	}
 	return s.beginSetup(ctx, u, f, setupToken)

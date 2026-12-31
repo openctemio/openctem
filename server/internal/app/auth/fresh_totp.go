@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // Fresh authenticator code errors.
@@ -28,8 +29,8 @@ func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, code string) 
 	if err != nil {
 		return ErrStepUpFailed
 	}
-	if u.IsLocked() {
-		return accountLocked(u)
+	if err := s.ownLocked(ctx, u.ID()); err != nil {
+		return err
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if errors.Is(err, mfa.ErrFactorNotFound) || (err == nil && !f.Enabled) {
@@ -38,12 +39,13 @@ func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, code string) 
 	if err != nil {
 		return err
 	}
-	ok, err := s.checkTOTP(ctx, f, code)
+	ok, err := s.ownCheck(ctx, u.ID(), userdom.FailedLoginWrongCode, func() (bool, error) {
+		return s.checkTOTP(ctx, f, code)
+	})
 	if err != nil {
 		return err
 	}
 	if !ok {
-		s.recordCodeFailure(ctx, u)
 		return ErrStepUpFailed
 	}
 	return nil

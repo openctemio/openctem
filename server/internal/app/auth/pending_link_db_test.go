@@ -164,7 +164,7 @@ func TestPendingLink_DB(t *testing.T) {
 			t.Fatalf("wrong password: %v", err)
 		}
 		var failed int
-		if err := sqlDB.QueryRow(`SELECT failed_login_attempts FROM users WHERE id = $1`, u.ID().String()).Scan(&failed); err != nil {
+		if err := sqlDB.QueryRow(`SELECT failures FROM sign_in_doors WHERE user_id = $1 AND kind = 'signed_in'`, u.ID().String()).Scan(&failed); err != nil {
 			t.Fatal(err)
 		}
 		if failed != 1 {

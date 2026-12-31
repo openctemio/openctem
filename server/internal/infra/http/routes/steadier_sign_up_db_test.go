@@ -28,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
 )
@@ -170,9 +171,12 @@ func TestSignUpAnswers_SameForUnusualFields_DB(t *testing.T) {
 func TestSignInAnswers_PastTheLock_DB(t *testing.T) {
 	s := newSteadyStack(t)
 	nobody, person := s.address(), s.account(steadyAccounts["password"])
-	for i := range 7 {
+	// Every try comes from an address of its own, so the account's shared count
+	// of unknown places is the limit reached: four times that of one place.
+	limit := 5 * userdom.SharedSignInFactor
+	for i := range limit + 2 {
 		typed := map[string]string{"password": steadyTypedPassword}
-		if i >= 5 {
+		if i >= limit {
 			typed["password"] = steadyKnownPassword
 		}
 		want, got := s.post("login", nobody, typed), s.post("login", person, typed)

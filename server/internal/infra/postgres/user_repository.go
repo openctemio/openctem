@@ -377,8 +377,14 @@ func (r *UserRepository) RecordSuccessfulLogin(ctx context.Context, id shared.ID
 // credentials changed, which ends the person's connected applications.
 func (r *UserRepository) UpdatePasswordHash(ctx context.Context, id shared.ID, hash string) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE users SET password_hash = $2, failed_login_attempts = 0, locked_until = NULL,
-			credentials_changed_at = clock_timestamp(), updated_at = NOW() WHERE id = $1`, id.String(), hash)
+		// The main statement reads the CTE, so the door rows are locked before
+		// the account row: the order a sign-in try takes.
+		`WITH doors AS (
+			UPDATE sign_in_doors SET failures = 0, locked_until = NULL, updated_at = NOW()
+			WHERE user_id = $1 RETURNING 1)
+		UPDATE users SET password_hash = $2, failed_login_attempts = 0, locked_until = NULL,
+			credentials_changed_at = clock_timestamp(), updated_at = NOW()
+		WHERE id = $1 AND (SELECT count(*) FROM doors) >= 0`, id.String(), hash)
 	if err != nil {
 		return fmt.Errorf("update password hash: %w", err)
 	}

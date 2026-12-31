@@ -401,8 +401,11 @@ func (d *PlatformUserDirectory) AccountState(ctx context.Context, id shared.ID) 
 // account does not exist.
 func (d *PlatformUserDirectory) ClearLockout(ctx context.Context, id shared.ID) error {
 	res, err := d.db.ExecContext(ctx, `
+		WITH doors AS (
+			UPDATE sign_in_doors SET failures = 0, locked_until = NULL, updated_at = now()
+			WHERE user_id = $1 RETURNING 1)
 		UPDATE users SET failed_login_attempts = 0, locked_until = NULL, updated_at = now()
-		WHERE id = $1`, id.String())
+		WHERE id = $1 AND (SELECT count(*) FROM doors) >= 0`, id.String())
 	if err != nil {
 		return fmt.Errorf("clear lockout: %w", err)
 	}
@@ -410,6 +413,17 @@ func (d *PlatformUserDirectory) ClearLockout(ctx context.Context, id shared.ID) 
 		return fmt.Errorf("%w: user", shared.ErrNotFound)
 	}
 	return nil
+}
+
+// HasSignInPause reports whether some place is paused for the account.
+func (d *PlatformUserDirectory) HasSignInPause(ctx context.Context, id shared.ID) (bool, error) {
+	var paused bool
+	if err := d.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sign_in_doors WHERE user_id = $1 AND locked_until > now())`,
+		id.String()).Scan(&paused); err != nil {
+		return false, fmt.Errorf("sign-in pause: %w", err)
+	}
+	return paused, nil
 }
 
 // SetBlocked blocks an account platform-wide (users.status 'suspended', with
