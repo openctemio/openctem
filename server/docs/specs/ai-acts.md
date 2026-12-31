@@ -131,8 +131,8 @@ person choose and asking inside the application are planned.
   campaign is closed to AI applications.
 - **R14.** The person gets a notice when an application said "fixed" or withdrew a request for them. What an
   application does in quick succession is one notice with the counts.
-- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
-  application cannot do it.
+- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. The
+  application that said it can take it back while the finding still holds what it left (R27).
 
 ### The record of a change
 
@@ -150,7 +150,28 @@ person choose and asking inside the application are planned.
 - **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
   no field, a request and its withdrawal leave the finding as it is, a new pentest draft has no earlier value.
 
-Only the record exists. Nothing reads it yet: no page, API or undo.
+### Undo
+
+- **R27.** A person takes back, within 30 days, changes an application made at once for them: `POST
+  /api/v1/ai-work/runs/{run}/undo` with 1 to 200 `change_ids`, from their own signed-in session (never an API key or an
+  application), also while AI is switched off; or the tool `undo_change`, for the changes of that same connection only. Somebody
+  else's changes cannot be taken back.
+- **R28.** Only the values of the record are put back, and only where the finding still holds exactly what the change left.
+  Otherwise the finding stays as it is and the answer names who changed it since, and when. Undo is the only way back to New.
+  Comments, sent tickets and started checks stay; a linked ticket is told the status again. A lifecycle label within a status
+  is not put back.
+- **R29.** Rights are read for each finding when its turn comes: the person may still work on it, and holds `findings:status`
+  for a status (`findings:fix_apply` is enough to take back the start or the claim of a fix of their own), `findings:assign`
+  for the assignee, `findings:write` for tags. The former assignee returns only if they may still be assigned, else nobody.
+- **R30.** Each change has its own result, and one that stays leaves the others: `undone`, `already_undone`, `changed`,
+  `not_found` (no such record for this caller, another run, another connection through the tool, a finding out of sight: all
+  alike), `not_allowed`, `merged` (with the finding that goes on), `deleted`, `too_old`, `not_undoable` (the finding was
+  closed before the change). Through the API, a run with none of the caller's changes among the ids answers 404.
+- **R31.** The record is marked undone, with who and when, in the transaction of the change that puts the values back. Of two
+  undos at once, one wins and the other reads `already_undone`. Undo adds to the history and removes nothing, and is not
+  itself recorded.
+- **R32.** The answer of `update_findings` and `report_fix` names, for each finding it changed and recorded, its `change_id`
+  and the `run_id`.
 
 ## Acceptance scenarios
 
@@ -227,7 +248,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
-  empty when those are deleted. Rows are kept; no purge removes them yet.
+  empty when those are deleted. Rows are kept; no purge removes them yet. Two nullable columns, `undone_at` and `undone_by`
+  (R31); existing rows are not undone.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
@@ -263,6 +285,11 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
+| R27, R28 | `TestUndo_RestoresStatusReasonAndAssignee`, `TestUndo_KeepsWhatAPersonTouched` |
+| R29 | `TestUndo_ReadsRightsFresh` |
+| R30 | `TestUndo_OtherTenantIs404`, `TestUndo_AnotherConnectionIsRefused`, `TestUndo_EachChangeHasItsOwnResult` |
+| R31 | `TestUndo_ConcurrentHasOneWinner` |
+| R32 | `TestUndo_TheToolTakesBackItsOwnChanges` |
 
 ## Planned
 
