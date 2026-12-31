@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -33,12 +34,12 @@ func TestFindingAnswers_MaskStoredCode(t *testing.T) {
 	f.SetAttachments([]vulnerability.Attachment{{Regions: []vulnerability.FindingLocation{loc}}})
 
 	for name, answer := range map[string]any{
-		"finding":   toFindingResponse(f),
-		"flow step": buildLocationResponse(vulnerability.DataFlowStep{Location: &loc}),
+		"finding":   toFindingResponse(f, noSecrets(t, f)),
+		"flow step": buildLocationResponse(codeview.For(f, noSecrets(t, f)), vulnerability.DataFlowStep{Location: &loc}),
 		"sources": toFindingSourcesResponse([]vulnerability.SourceRecord{{
-			Values: vulnerability.SourceRecordValues{Snippet: line}}}, true),
+			Values: vulnerability.SourceRecordValues{Snippet: line}}}, true, codeview.For(f, noSecrets(t, f))),
 		"evidence": toEvidenceItemResponse(&evidencedom.Record{ID: shared.NewID(), Kind: evidencedom.KindFileExcerpt,
-			Item: evidencedom.Item{Kind: evidencedom.KindFileExcerpt, File: &evidencedom.File{Path: loc.Path, Snippet: line}}}, time.Now()),
+			Item: evidencedom.Item{Kind: evidencedom.KindFileExcerpt, File: &evidencedom.File{Path: loc.Path, Snippet: line}}}, time.Now(), f, noSecrets(t, f)),
 	} {
 		b, err := json.Marshal(answer)
 		if err != nil {
@@ -65,7 +66,7 @@ func TestFindingAnswer_SecretLinesBesideAHiddenMatch(t *testing.T) {
 	f.SetContextSnippet("MODE=fast\nDB_PASSWORD=********")
 	f.SetContextStartLine(2)
 	f.SetSecretFacts(vulnerability.SecretFacts{Lines: "around"})
-	if got := toFindingResponse(f); got.ContextSnippet != "MODE=fast\nDB_PASSWORD=********" || got.ContextStartLine != 2 {
+	if got := toFindingResponse(f, noSecrets(t, f)); got.ContextSnippet != "MODE=fast\nDB_PASSWORD=********" || got.ContextStartLine != 2 {
 		t.Errorf("lines %q from %d", got.ContextSnippet, got.ContextStartLine)
 	}
 }
@@ -94,7 +95,7 @@ func TestFindingAnswer_OtherCodeOfASecret(t *testing.T) {
 			steps = append(steps, vulnerability.DataFlowStep{LocationType: typ, Location: loc(), Label: code, Message: code})
 		}
 		f.SetDataFlows([]vulnerability.DataFlow{{Message: code, Steps: steps}})
-		resp := toFindingResponse(f)
+		resp := toFindingResponse(f, noSecrets(t, f))
 		for part, v := range map[string]any{"related": resp.RelatedLocations, "stacks": resp.Stacks, "attachments": resp.Attachments, "data flow": resp.DataFlow} {
 			b, err := json.Marshal(v)
 			if err != nil {
@@ -110,57 +111,6 @@ func TestFindingAnswer_OtherCodeOfASecret(t *testing.T) {
 	}
 }
 
-// Every place that takes a finding's code out of the platform masks it. A new
-// use of one of these getters masks on the same line, or is listed here with
-// the reason it does not leave.
-func TestFindingCode_LeavesOnlyMasked(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..")
-	getter := regexp.MustCompile(`\.(?:Snippet|ContextSnippet|RelatedLocations|Stacks|Attachments)\(\)`)
-	masked := regexp.MustCompile(`codesecret\.Mask\(|readable[A-Z]`)
-	stays := map[string]string{
-		"internal/infra/postgres/finding_repository.go":     "writes it to the database",
-		"internal/app/ingest/processor_findings.go":         "checks it before it is stored",
-		"pkg/domain/vulnerability/data_flow.go":             "joins the stored steps; the handler and the ticket section mask them",
-		"pkg/domain/vulnerability/finding_source_record.go": "copies it for storage",
-		"internal/app/aitriage/check_question.go":           "asks only whether there is some",
-	}
-	seen := map[string]bool{}
-	for _, dir := range []string{"internal", "pkg", "cmd"} {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
-				return err
-			}
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			rel, err := filepath.Rel(root, p)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			for i, line := range strings.Split(string(b), "\n") {
-				if strings.HasPrefix(strings.TrimSpace(line), "//") || !getter.MatchString(line) || strings.HasPrefix(line, "func ") || masked.MatchString(line) {
-					continue
-				}
-				if stays[rel] == "" {
-					t.Errorf("%s:%d reads a finding's code without codesecret.Mask", rel, i+1)
-				}
-				seen[rel] = true
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	for rel := range stays {
-		if !seen[rel] {
-			t.Errorf("%s no longer reads a finding's code: take it off the list", rel)
-		}
-	}
-}
-
 // Code that is read straight from the database, past the getters above. A
 // file that reads or writes one of these columns is listed with where the
 // text goes; a new one is masked where it leaves and added here.
@@ -170,7 +120,7 @@ func TestFindingCode_ColumnReadersAreKnown(t *testing.T) {
 	column := regexp.MustCompile(`\b(?:snippet|context_snippet|fix_code|related_locations|stacks|evidenceColumns|SELECT content)\b|\bf\.remediation\s*(?:,|::)|` +
 		`\b(?:f|fl|findings)\.\*|\b(?:to_jsonb|row_to_json)\((?:f|fl|findings|e)\)`)
 	known := map[string]string{
-		"internal/infra/postgres/finding_repository.go":                "fills the entity; TestFindingCode_LeavesOnlyMasked holds its getters",
+		"internal/infra/postgres/finding_repository.go":                "fills the entity; codeview.TestFindingCode_LeavesOnlyThroughCodeview holds its getters",
 		"internal/infra/postgres/data_flow_repository.go":              "fills the flow; buildLocationResponse masks it",
 		"internal/infra/postgres/finding_source_records.go":            "fills the records; toFindingSourcesResponse masks them",
 		"internal/infra/postgres/finding_evidence_repository.go":       "fills the evidence; toEvidenceItemResponse masks it",
@@ -211,7 +161,7 @@ func TestFindingCode_ColumnReadersAreKnown(t *testing.T) {
 			rel = filepath.ToSlash(rel)
 			seen[rel] = true
 			if known[rel] == "" {
-				t.Errorf("%s reads %q of a finding: mask it with codesecret.Mask where it leaves, then list the file here", rel, col)
+				t.Errorf("%s reads %q of a finding: read it through codeview where it leaves, then list the file here", rel, col)
 			}
 			return nil
 		})

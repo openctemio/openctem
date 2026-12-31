@@ -27,7 +27,7 @@ func TestEscalation_HeldFindingPastDeadline(t *testing.T) {
 			ID: shared.NewID(), TenantID: shared.NewID(), Status: tc.status, Severity: vulnerability.SeverityHigh,
 			SLADeadline: &tc.deadline, SLAStatus: tc.stored,
 		})
-		if got := toFindingResponse(f).SLAStatus; got != tc.want {
+		if got := toFindingResponse(f, noSecrets(t, f)).SLAStatus; got != tc.want {
 			t.Errorf("%s: sla_status = %q, want %q", name, got, tc.want)
 		}
 	}

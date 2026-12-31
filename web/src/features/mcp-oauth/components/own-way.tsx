@@ -24,6 +24,7 @@ import { CALLBACK_PORT } from '../lib/client-snippets'
 import { computerAddresses } from '../lib/return-address'
 import { SkillsDownload } from './client-setup'
 import { ConnectionTest } from './connection-test'
+import { MachineChoice, useMachine } from './machine-choice'
 import { NoAssetsNote } from './no-assets-note'
 import { Folded, NextButton, Text } from './setup-parts'
 import { SnippetBlock, ValueRows } from './snippet-block'
@@ -41,7 +42,11 @@ interface OwnWayProps {
   /** May change teams. */
   canJoin: boolean
   onRegister: () => void
+  /** Opens the sign-in first. */
+  startAtSignIn?: boolean
   onTrouble: (id: TroubleId) => void
+  /** Shows the sign-in for an AI agent on another machine. */
+  onOtherMachine?: () => void
 }
 
 type WayBack = 'ssh' | 'paste' | 'https' | 'code'
@@ -59,14 +64,16 @@ export function OwnWay({
   canRegister,
   canJoin,
   onRegister,
+  startAtSignIn = false,
   onTrouble,
+  onOtherMachine,
 }: OwnWayProps) {
   const { t } = useTranslation()
   const clients = useOrgClients(canReadClients)
   const reach = useMyReach(true)
   const [picked, setPicked] = useState<{ id: string; of: number } | null>(null)
   const [mine, setMine] = useState<McpConnection[]>([])
-  const [browser, setBrowser] = useState<'same' | 'other'>('same')
+  const [machine, setMachine] = useMachine()
   const [back, setBack] = useState<WayBack>('ssh')
 
   // Newest first: right after registering, the steps go on with that one.
@@ -82,16 +89,12 @@ export function OwnWay({
     client ? c.client_id === client.client_id : c.client_kind === 'organization'
   )
   const registered = !!client || connected
-  const { current, stepProps, go } = useOpenStep([
-    registered,
-    connected,
-    fullData || (assets ?? 0) > 0,
-    connected,
-    connected,
-  ])
+  const { current, stepProps, go } = useOpenStep(
+    [registered, connected, fullData || (assets ?? 0) > 0, connected, connected],
+    startAtSignIn ? 4 : undefined
+  )
   const returnAddresses = client?.redirect_uris ?? computerAddresses(CALLBACK_PORT)
   const state = (done: boolean) => (done ? ('done' as const) : ('todo' as const))
-  const browserTitle = t('mcp.own.browser', 'Where is your browser?')
   const wayBackTitle = t('mcp.own.wayBack', 'How does the sign-in get back?')
   const clientIdLabel = t('mcp.own.clientId', 'Client id')
   const command = t('mcp.steps.command', 'Command')
@@ -282,20 +285,12 @@ export function OwnWay({
               'Start the AI agent. It opens or prints a link; open it, check it and choose Allow.'
             )}
           </Text>
-          <div className="space-y-2">
-            <Label>{browserTitle}</Label> {/* label-group-ok: heads the choice */}
-            <ChoiceGroup
-              label={browserTitle}
-              value={browser}
-              onValueChange={setBrowser}
-              className="sm:max-w-md"
-              options={[
-                { value: 'same', label: t('mcp.own.sameMachine', 'Same machine') },
-                { value: 'other', label: t('mcp.own.otherMachine', 'Another machine') },
-              ]}
-            />
-          </div>
-          {browser === 'same' ? (
+          <MachineChoice
+            name={t('mcp.own.itsName', 'your AI agent')}
+            value={machine}
+            onChange={setMachine}
+          />
+          {machine === 'here' ? (
             <Text>
               {t('mcp.own.sameHow', 'The browser returns by itself. Nothing more to do.')}
             </Text>
@@ -394,6 +389,8 @@ export function OwnWay({
             mcpOff={mcpOff}
             onRead={setMine}
             onTrouble={onTrouble}
+            onSignInAgain={machine === 'other' ? () => go(4) : undefined}
+            onOtherMachine={machine === 'other' ? undefined : onOtherMachine}
           />
         </GuidedStep>
       </GuidedSteps>

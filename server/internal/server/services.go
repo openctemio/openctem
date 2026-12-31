@@ -2315,6 +2315,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationSuggest.SetDataScope(s.DataScope)
 	s.RemediationSuggest.SetAuditLogger(s.Audit)
 	s.RemediationSuggest.SetTasks(s.RemediationTask)
+	s.RemediationSuggest.SetSecretPlaces(repos.Finding)
 	// Keys derived by older key rules are derived again before a run uses them.
 	s.RemediationSuggest.SetKeyRederiver(remediationKeys)
 	s.BusinessUnit = asset.NewBusinessUnitService(repos.BusinessUnit, repos.Asset, log)
@@ -2400,7 +2401,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
-		s.AIMasking.SetEvidence(aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings), repos.TenantAISettings)
+		s.AIMasking.SetSecretPlaces(repos.Finding)
+		maskingEvidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		maskingEvidence.SetSecretPlaces(repos.Finding)
+		s.AIMasking.SetEvidence(maskingEvidence, repos.TenantAISettings)
 		s.AIMasking.SetKnownExploited(repos.ThreatIntel.KEV())
 		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
@@ -2645,6 +2649,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	ticketFlows := ticketing.NewDataFlows(repos.DataFlow, cfg.SMTP.BaseURL, func(ctx context.Context, tenantID shared.ID) string {
 		return orgLanguage.LocaleForUser(ctx, "", tenantID.String())
 	}, log)
+	ticketFlows.SetSecretPlaces(repos.Finding)
 	s.JiraSync.SetDataFlows(ticketFlows)
 	s.GitHubTicket.SetDataFlows(ticketFlows)
 	if s.TicketMapping != nil {
@@ -3603,6 +3608,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		evidence.SetSecretPlaces(repos.Finding)
 		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)

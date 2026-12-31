@@ -71,6 +71,8 @@ sign-in:
   - server/internal/infra/controller/sso_*.go
   - server/internal/infra/http/handler/sso_*.go
   - server/internal/infra/http/handler/org_sso_*.go
+  - server/internal/infra/http/handler/organization_sso_*.go
+  - server/internal/infra/http/routes/organization_sso.go
   - server/internal/infra/http/handler/saml_*.go
   - server/internal/infra/http/handler/scim_*.go
   - server/internal/infra/http/handler/identity_link_*.go
@@ -94,6 +96,7 @@ sign-in:
   - server/internal/server/admin_breakglass_*.go
   - server/internal/server/login_failures.go
   - server/internal/server/saml_*.go
+  - server/internal/server/organization_sso.go
   - server/pkg/domain/admin/platform_idp.go
   - server/pkg/domain/identityprovider/**
   - server/pkg/domain/mfa/**

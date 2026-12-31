@@ -21,11 +21,11 @@ import { getE2EConfig } from '../helpers/env'
  */
 
 test(
-  'SSO settings explain that the platform administrator configures SSO',
+  'the old SSO address opens Sign-in, which says who adds a connection',
   { tag: ['@settings'] },
   async ({ page }) => {
     await page.goto('/settings/integrations/saml')
-    await expect(page.getByText(/SSO is configured by your platform administrator/)).toBeVisible({
+    await expect(page.getByText(/To add one, contact your platform administrator/)).toBeVisible({
       timeout: 30_000,
     })
     expect(new URL(page.url()).pathname).toBe('/settings/sign-in')

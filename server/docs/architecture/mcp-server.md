@@ -461,7 +461,7 @@ An application gets them in three ways, all from the same files, which are built
   the page shows that first and the download is for a computer without internet access. The
   repository may be ahead of the copy built into the server.
 - **Read when needed.** The tool `get_guide`: one answer holds the instructions and the files the job
-  reads (under 40,000 characters), for checking findings with the file of every kind, or of up to 4
+  reads (under 50,000 bytes), for checking findings with the file of every kind, or of up to 4
   named `kinds` only; the other files are asked for one at a time. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters. The same 512 characters say that
   a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
