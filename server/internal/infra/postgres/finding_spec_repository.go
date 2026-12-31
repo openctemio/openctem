@@ -334,8 +334,9 @@ func (r *FindingRepository) queryFindingBatch(ctx context.Context, tx *sql.Tx, q
 }
 
 // maxFindingFacets bounds the COUNT FILTER columns of one CountFacetsWhere.
-// The quick views use the most: 15 views plus the informational_hidden
-// count of each work view (9), 24 today (TestQuickViewsFitOneFacetCount). Every column is a filter over the
+// The quick views use the most, one statement per related_to value: the one
+// with no related_to has 18 when every view is named
+// (TestQuickViewsFitOneFacetCount). Every column is a filter over the
 // same single scan, so a column costs little next to the scan itself.
 const maxFindingFacets = 24
 
