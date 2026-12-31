@@ -2,8 +2,7 @@
  * The authenticator code is left out of a form only while the API really
  * accepts the request without one: inside the step-up window the session
  * answer names (step_up_until), on a form whose route rides that window. A
- * refusal brings the field back and keeps everything typed (study 915,
- * section 9, test 12).
+ * refusal brings the field back and keeps everything typed.
  */
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

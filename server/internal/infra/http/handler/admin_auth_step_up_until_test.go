@@ -15,7 +15,7 @@ import (
 
 // The session answer says until when this session's step-up window is open, so
 // the console leaves the code field out only while the API really accepts a
-// request without one (study 915, section 9, test 8).
+// request without one.
 func TestAdminMe_StepUpUntil(t *testing.T) {
 	me, err := admin.NewAdminUser("me@op.test", "Me", admin.AdminRoleSuperAdmin, nil)
 	if err != nil {
