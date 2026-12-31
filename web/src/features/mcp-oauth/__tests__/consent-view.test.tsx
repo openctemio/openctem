@@ -700,7 +700,7 @@ describe('ConsentView', () => {
     return screen.findByText('This application can change data')
   }
   const approvedBody = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() => expect(fetchFn.mock.calls.length).toBeGreaterThan(1))
     const post = fetchFn.mock.calls.find(([, init]) => (init as RequestInit).method === 'POST')
     const body = (post?.[1] as RequestInit | undefined)?.body
