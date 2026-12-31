@@ -94,7 +94,9 @@ describe('Turn off a sign-in connection', () => {
     expect(dialog).toHaveTextContent('API keys and AI connections keep working')
     expect(dialog).toHaveTextContent('or with none recorded, end now')
     expect(dialog).toHaveTextContent('directory provisioning is paused')
-    expect(dialog).toHaveTextContent('Keep it locked if the directory or an owner may be taken over')
+    expect(dialog).toHaveTextContent(
+      'Keep it locked if the directory or an owner may be taken over'
+    )
     expect(dialog).toHaveTextContent('Owners are told and see the reason')
     expect(screen.getByRole('radiogroup', { name: 'Afterwards' })).toBeInTheDocument()
     expect(state.preview).toHaveBeenLastCalledWith('o1', 'c1', {
