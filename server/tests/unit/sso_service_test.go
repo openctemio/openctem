@@ -2644,3 +2644,5 @@ func (m *ssoMockUserRepo) UpdateProfile(ctx context.Context, u *user.User) error
 func (m *ssoMockUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
 	return m.Update(ctx, u)
 }
+
+func (m *ssoMockUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }

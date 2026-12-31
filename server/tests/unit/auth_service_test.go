@@ -3179,3 +3179,5 @@ func (m *mockAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) erro
 func (m *mockAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
 	return m.Update(ctx, u)
 }
+
+func (m *mockAuthUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }

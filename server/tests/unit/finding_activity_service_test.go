@@ -1479,3 +1479,5 @@ func (m *findingActUserRepo) UpdateProfile(ctx context.Context, u *user.User) er
 func (m *findingActUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
 	return m.Update(ctx, u)
 }
+
+func (m *findingActUserRepo) ReleaseMailResetLink(context.Context, string) error { return nil }

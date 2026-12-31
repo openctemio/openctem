@@ -77,6 +77,9 @@ type Repository interface {
 	// unlessSentAfter is still valid. A zero unlessSentAfter always stores.
 	ClaimMailResetLink(ctx context.Context, id shared.ID, tokenHash string, expiresAt, unlessSentAfter time.Time) (bool, error)
 
+	// ReleaseMailResetLink withdraws a mailed link that could not be sent.
+	ReleaseMailResetLink(ctx context.Context, tokenHash string) error
+
 	// Credential fields are written by these targeted, atomic updates only;
 	// Update never writes them. A whole-row Update from an older snapshot
 	// could otherwise lose concurrent failed-attempt increments or put back

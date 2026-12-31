@@ -33,3 +33,17 @@ func (r *UserRepository) ClaimMailResetLink(ctx context.Context, id shared.ID, t
 	}
 	return n == 1, nil
 }
+
+// ReleaseMailResetLink forgets the mailed link with this hash, for a mail that
+// could not be sent, so the wait before the next one does not start. A link
+// stored since then has another hash and is left alone.
+func (r *UserRepository) ReleaseMailResetLink(ctx context.Context, tokenHash string) error {
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE users
+		SET mail_reset_token = NULL, mail_reset_expires_at = NULL, mail_reset_sent_at = NULL
+		WHERE mail_reset_token = $1
+	`, tokenHash); err != nil {
+		return fmt.Errorf("release mailed reset link: %w", err)
+	}
+	return nil
+}

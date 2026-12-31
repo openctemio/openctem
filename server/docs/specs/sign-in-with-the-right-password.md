@@ -93,11 +93,14 @@ Reset links
 - **R20.** A reset link sent by e-mail is kept apart from the link an administrator hands over and from a set-password
   link: asking by e-mail replaces neither. For 15 minutes after a mail, asking again sends nothing and keeps the mailed
   link. After that a new mail replaces the earlier mailed link. A link a platform administrator sends is not held back.
-  The answer to the person asking is the same every time and for every address.
-- **R21.** A completed reset ends every reset link of the account. Changing the password ends the mailed link.
+  A mail that could not be sent withdraws its link, so asking again sends at once. The answer to the person asking is
+  the same every time and for every address.
+- **R21.** A completed reset ends every reset link of the account. Changing the password, changing the e-mail address,
+  and deleting or erasing the account end the mailed link.
 
 Given an account with an administrator's link, when its owner or anyone else asks for a reset ten times in 15 minutes,
-then one mail is sent and both links work; using one ends the other. Tests: `TestResetLink_*`.
+then one mail is sent and both links work; using one ends the other. Tests: `TestResetLink_*`,
+`TestForgotPassword_AFailedSendDoesNotStartTheWait_DB`, `TestPasswordReset_AFailedSendWithdrawsTheLink`.
 
 ## Decisions
 

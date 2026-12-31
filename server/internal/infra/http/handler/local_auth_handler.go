@@ -1160,6 +1160,13 @@ func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
 				"email", logger.SanitizeValue(email),
 				"error", logger.SanitizeError(err),
 			)
+			// The send may have failed by running out of time, so the
+			// release has its own.
+			releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+			defer releaseCancel()
+			if rerr := h.authService.ReleaseResetLink(releaseCtx, result.Token); rerr != nil {
+				h.logger.Error("failed to withdraw the unsent password reset link", "error", logger.SanitizeError(rerr))
+			}
 		}
 	})
 }

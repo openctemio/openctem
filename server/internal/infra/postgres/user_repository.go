@@ -223,7 +223,11 @@ func (r *UserRepository) Update(ctx context.Context, u *user.User) error {
 		    preferences = $8, last_login_at = $9, updated_at = $10,
 		    auth_provider = $11, email_verified = $12,
 		    email_verification_token = $13, email_verification_expires_at = $14,
-		    password_reset_token = $15, password_reset_expires_at = $16
+		    password_reset_token = $15, password_reset_expires_at = $16,
+		    -- A link mailed to the old address ends when the address changes.
+		    mail_reset_token = CASE WHEN lower(email) = lower($3::varchar) THEN mail_reset_token END,
+		    mail_reset_expires_at = CASE WHEN lower(email) = lower($3::varchar) THEN mail_reset_expires_at END,
+		    mail_reset_sent_at = CASE WHEN lower(email) = lower($3::varchar) THEN mail_reset_sent_at END
 		WHERE id = $1
 	`
 	// password_hash, failed_login_attempts and locked_until are not written

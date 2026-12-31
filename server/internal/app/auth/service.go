@@ -2182,6 +2182,12 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 	return &ForgotPasswordResult{Token: token}, nil
 }
 
+// ReleaseResetLink withdraws a link ForgotPassword returned whose mail could
+// not be sent, so the person can ask again at once.
+func (s *AuthService) ReleaseResetLink(ctx context.Context, token string) error {
+	return s.userRepo.ReleaseMailResetLink(ctx, crypto.HashToken(token))
+}
+
 // ResetPasswordInput represents the input for password reset.
 type ResetPasswordInput struct {
 	// RevokeAPIKeys also revokes every API key the person owns, in every
