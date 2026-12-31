@@ -446,10 +446,10 @@ func (h *MCPHandler) toolFindingStatus(ctx context.Context, tenantID string, raw
 
 // saidAssigned says who has a finding now, without a name.
 var saidAssigned = map[string]string{ //nolint:gochecknoglobals // fixed words
-	"you":    "The finding is now assigned to the user.",
-	"nobody": "The finding is now assigned to nobody.",
-	"owner":  "The finding is now assigned to the owner of its asset.",
-	"team":   "The finding is now with the team that owns its asset.",
+	assignedYou:   "The finding is now assigned to the user.",
+	mcpNobody:     "The finding is now assigned to nobody.",
+	assignedOwner: "The finding is now assigned to the owner of its asset.",
+	assignedTeam:  "The finding is now with the team that owns its asset.",
 }
 
 // statusChanged and statusUnchanged are one finding in the answer of a list.

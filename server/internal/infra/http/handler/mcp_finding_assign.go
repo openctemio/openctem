@@ -57,6 +57,13 @@ const (
 	msgNotAssigned = "the finding was not assigned: "
 )
 
+// Who has a finding now, as the answer says it. mcpNobody is the fourth.
+const (
+	assignedYou   = "you"
+	assignedOwner = "owner"
+	assignedTeam  = "team"
+)
+
 // updateFindingsNeeds are the rights a call needs for what its entries do: a
 // status, an assignee, and more than one finding, as on the findings page.
 func updateFindingsNeeds(raw json.RawMessage) []string {
@@ -181,7 +188,7 @@ func (h *MCPHandler) whyNoOwner(ctx context.Context, tenantID string, f *vulnera
 		return leftNoOwner, toolInputError{"the asset has no owner, so nobody was chosen." + onPage}
 	case errors.Is(err, finding.ErrOwnerSeveral):
 		return leftManyOwners, toolInputError{"the asset has more than one owner, so none was chosen." + onPage}
-	case errors.Is(err, shared.ErrNotFound):
+	case errors.Is(err, shared.ErrNotFound): //errmap:ok names why one finding of a list stays; the error itself goes on
 		return mcpErrNotFound, err
 	}
 	return "", err
@@ -207,10 +214,10 @@ func (h *MCPHandler) assign(ctx context.Context, tenantID string, c findingChang
 	case assignMe, assignNone:
 		var f *vulnerability.Finding
 		var err error
-		if out.assigned = "you"; c.Assignee == assignMe {
+		if out.assigned = assignedYou; c.Assignee == assignMe {
 			f, err = h.takers.AssignFinding(ctx, c.FindingID, tenantID, me, me)
 		} else {
-			out.assigned = "nobody"
+			out.assigned = mcpNobody
 			f, err = h.takers.UnassignFinding(ctx, c.FindingID, tenantID, me)
 		}
 		if err != nil {
@@ -231,8 +238,8 @@ func (h *MCPHandler) assign(ctx context.Context, tenantID string, c findingChang
 		}
 		return left, why
 	}
-	if out.assigned = "owner"; to.GroupID != nil {
-		out.assigned = "team"
+	if out.assigned = assignedOwner; to.GroupID != nil {
+		out.assigned = assignedTeam
 	}
 	if out.started = to.StartsWork; out.started {
 		out.status = vulnerability.FindingStatusInProgress.String()

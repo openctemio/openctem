@@ -93,9 +93,9 @@ func ownerAssignmentIDs(tenantID, assignerID, findingID string) (tid, aid, fid s
 		to   *shared.ID
 		from string
 		name string
-	}{{&tid, tenantID, "tenant"}, {&aid, assignerID, "assigner"}, {&fid, findingID, "finding"}} {
+	}{{&tid, tenantID, "tenant id"}, {&aid, assignerID, "assigner id"}, {&fid, findingID, "finding id"}} {
 		if *p.to, err = shared.IDFromString(p.from); err != nil {
-			return tid, aid, fid, fmt.Errorf("%w: invalid %s id", shared.ErrValidation, p.name)
+			return tid, aid, fid, fmt.Errorf("%w: invalid %s", shared.ErrValidation, p.name)
 		}
 	}
 	return tid, aid, fid, nil
