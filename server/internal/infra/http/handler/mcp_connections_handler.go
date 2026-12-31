@@ -45,11 +45,15 @@ type MCPConnection struct {
 	Scopes     []string   `json:"scopes"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
-	LastUsedIP string     `json:"last_used_ip,omitempty"`
-	ExpiresAt  time.Time  `json:"expires_at"`
-	// FullData: the connection may read all organization data while its
-	// person keeps a full-data role.
+	// LastUsedIP is the address it was last used from: for its person, owners and
+	// administrators.
+	LastUsedIP string    `json:"last_used_ip,omitempty"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	// FullData: the connection reads all organization data now.
 	FullData bool `json:"full_data"`
+	// FollowsPerson: it reads what its person may read; false for one that
+	// reads only the data given to them directly.
+	FollowsPerson bool `json:"follows_person"`
 	// FindingDetails: the connection reads descriptions, places and evidence
 	// of findings now.
 	FindingDetails bool `json:"finding_details"`
@@ -79,7 +83,7 @@ func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConne
 			ID: c.ID, ClientName: c.ClientName, ClientID: c.ClientID, ClientKind: string(c.ClientKind),
 			ClientHost: c.ClientHost, UserID: c.UserID, Scopes: scopes, CreatedAt: c.CreatedAt,
 			LastUsedAt: c.LastUsedAt, LastUsedIP: c.LastUsedIP, ExpiresAt: c.ExpiresAt,
-			FullData: c.FullData, FindingDetails: c.FindingDetails, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
+			FullData: c.FullData, FollowsPerson: c.FollowsPerson, FindingDetails: c.FindingDetails, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
 		}
 		if withUser {
 			m.UserName, m.UserEmail = c.UserName, c.UserEmail
@@ -110,6 +114,14 @@ func (h *MCPConnectionsHandler) list(w http.ResponseWriter, r *http.Request, min
 		h.log.Error("list mcp connections", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("failed to list connections").WriteJSON(w)
 		return
+	}
+	if !middleware.IsAdmin(r.Context()) {
+		// SECURITY: ai_connections:manage opens the list, not where others work from.
+		for i := range list {
+			if list[i].UserID != userID.String() {
+				list[i].LastUsedIP = ""
+			}
+		}
 	}
 	out := toMCPConnections(list, !mine)
 	if mine {
@@ -159,7 +171,7 @@ type MCPReach struct {
 
 // MyReach serves GET /api/v1/mcp-access/my-reach.
 // @Summary      What an AI application I connect would read
-// @Description  The number of assets a connection of the caller reads, and whether the caller's role may allow all organization data. Only the caller's own figures; API keys are refused.
+// @Description  The number of assets a connection of the caller reads, and whether the caller's role reads all organization data, which a new connection then reads too. Only the caller's own figures; API keys are refused.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -261,7 +273,7 @@ func (h *MCPConnectionsHandler) StopMyDetails(w http.ResponseWriter, r *http.Req
 
 // StopAnyDetails serves POST /api/v1/mcp-access/connections/{id}/without-details.
 // @Summary      Stop an AI application in the organization from reading details of findings
-// @Description  The connection stays and no longer reads descriptions, places and evidence of findings. Owners and administrators. Audited.
+// @Description  The connection stays and no longer reads descriptions, places and evidence of findings. Needs ai_connections:manage. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"
@@ -322,9 +334,48 @@ func (h *MCPConnectionsHandler) AskNoMoreMine(w http.ResponseWriter, r *http.Req
 	h.setAskFirst(w, r, false)
 }
 
+// WidenMine serves POST /api/v1/mcp-access/my-connections/{id}/person-reach.
+// @Summary      Let one of my AI applications read everything I may read
+// @Description  Turns a connection of the caller that reads only the data given to them directly into one that reads what they may read, checked at every call. Only the person of the connection; an administrator cannot do it for another. Needs a fresh step-up. Someone else's connection is not found. Audited.
+// @Tags         MCP
+// @Security     BearerAuth
+// @Param        id   path  string  true  "Connection id"
+// @Success      204
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /mcp-access/my-connections/{id}/person-reach [post]
+func (h *MCPConnectionsHandler) WidenMine(w http.ResponseWriter, r *http.Request) {
+	tenantID, userID, ok := h.caller(r)
+	if !ok || userID.IsZero() {
+		apierror.Unauthorized("Invalid credentials").WriteJSON(w)
+		return
+	}
+	grantID, err := shared.IDFromString(chi.URLParam(r, "id"))
+	if err != nil {
+		apierror.NotFound("Connection").WriteJSON(w)
+		return
+	}
+	err = h.svc.WidenConnection(r.Context(), tenantID, grantID, userID, oauthActor(r))
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case writeStepUpError(w, err):
+	case errors.Is(err, mcpoauthapp.ErrFullDataStepUp):
+		writeStepUpError(w, middleware.ErrStepUpUnavailable)
+	case errors.Is(err, mcpoauth.ErrNotFound):
+		apierror.NotFound("Connection").WriteJSON(w)
+	case errors.Is(err, mcpoauthapp.ErrNothingToWiden):
+		apierror.Conflict("You already read only the data given to you directly").WriteJSON(w)
+	default:
+		h.log.Error("widen mcp connection", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to change the connection").WriteJSON(w)
+	}
+}
+
 // ScopeAny serves POST /api/v1/mcp-access/connections/{id}/scoped.
 // @Summary      Limit an AI application in the organization to its person's data scope
-// @Description  Turns any connection of the organization that may read all organization data back into one that reads only its person's own data scope. Owners and administrators. Audited.
+// @Description  Turns any connection of the organization that may read all organization data back into one that reads only its person's own data scope. Needs ai_connections:manage. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"
@@ -337,7 +388,7 @@ func (h *MCPConnectionsHandler) ScopeAny(w http.ResponseWriter, r *http.Request)
 
 // ListAll serves GET /api/v1/mcp-access/connections.
 // @Summary      List the organization's connected AI applications
-// @Description  Every active connection in the organization, with the person it belongs to. Owners and administrators.
+// @Description  Every active connection in the organization, with the person it belongs to, for ai_connections:manage. The address of the last use is there for owners and administrators, and for the caller's own connections.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -347,7 +398,7 @@ func (h *MCPConnectionsHandler) ListAll(w http.ResponseWriter, r *http.Request) 
 
 // RevokeAny serves DELETE /api/v1/mcp-access/connections/{id}.
 // @Summary      Disconnect an AI application in the organization
-// @Description  Ends any connection of the organization at once. Owners and administrators. Audited.
+// @Description  Ends any connection of the organization at once. Needs ai_connections:manage. Audited.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Connection id"

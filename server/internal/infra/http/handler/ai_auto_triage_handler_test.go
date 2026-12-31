@@ -11,6 +11,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -24,12 +25,14 @@ type stubAutoTriageStore struct {
 	calls   int
 }
 
+var _ AIAutoTriageStore = (*stubAutoTriageStore)(nil)
+
 func (s *stubAutoTriageStore) GetAutoTriage(_ context.Context, tid string) (tenant.AutoTriagePolicy, error) {
 	s.gotTID = tid
 	return tenant.AutoTriagePolicy{Enabled: true, Severities: []string{"critical"}, DelaySeconds: 60}, nil
 }
 
-func (s *stubAutoTriageStore) SaveAutoTriage(_ context.Context, tid string, in tenant.AutoTriagePolicy, _ auditapp.AuditContext) (tenantai.AutoTriageView, error) {
+func (s *stubAutoTriageStore) SaveAutoTriage(_ context.Context, tid string, in tenant.AutoTriagePolicy, _ auditapp.AuditContext, _ ailimit.Authority) (tenantai.AutoTriageView, error) {
 	s.calls++
 	s.gotTID, s.got = tid, in
 	if s.saveErr != nil {

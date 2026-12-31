@@ -93,6 +93,7 @@ type Service struct {
 	permissions   HolderPermissions
 	aiAccess      AIAccess
 	fullData      FullDataChecker
+	roles         TeamRoles
 	reach         ReachCounter
 	factor        SecondFactor
 	refusals      recentRefusals
@@ -132,10 +133,13 @@ type Config struct {
 	// AIAccess is the list of who can use AI; without it
 	// MayHaveWorkTaken is an error.
 	AIAccess AIAccess
-	// FullData lets a person with a full-data role allow a connection to
-	// read all organization data (RFC-062 MA25); nil keeps every connection
-	// scoped.
+	// FullData says whose role reads all organization data; a connection
+	// that follows its person then does too. nil keeps every connection on
+	// the data given to the person directly.
 	FullData FullDataChecker
+	// Roles reads the person's team role, for the reach of an owner or
+	// administrator.
+	Roles TeamRoles
 	// Reach counts the assets a connection of a person reads, shown before
 	// they connect; optional.
 	Reach ReachCounter
@@ -185,7 +189,7 @@ func NewService(c Config) (*Service, error) {
 	return &Service{
 		shipped: shipped,
 		repo:    c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, roles: c.Roles, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
@@ -388,12 +392,19 @@ type ConsentView struct {
 	// AccessRequested: a request for the publisher is already waiting.
 	AccessRequested bool
 	Scopes          []ScopeView
-	// FullDataAvailable: the person's role has full organization data
-	// access, so the page may offer "Allow access to all organization data".
+	// FullDataAvailable is always false: there is no separate choice.
 	FullDataAvailable bool
+	// Reach says how the connection will read: always ReachFollowsPerson.
+	Reach string
+	// ReadsAllData: the person's role reads all organization data now, so
+	// the connection will too.
+	ReadsAllData bool
 	// FindingDetailsAvailable: the organization lets this application read
 	// the details of findings when the person allows it here.
 	FindingDetailsAvailable bool
+	// FindingDetailsUnavailable: why they cannot be, though the organization
+	// has them on; empty otherwise.
+	FindingDetailsUnavailable DetailsAccess
 	// WideReadAvailable: "Read for you" can be left out here, and WideRead is
 	// how that choice starts.
 	WideReadAvailable bool
@@ -459,8 +470,9 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 		view.DocumentDate = *req.Client.FetchedAt
 	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
-	view.FullDataAvailable = s.holdsFullData(ctx, tenantID, userID, all)
+	view.Reach, view.ReadsAllData = ReachFollowsPerson, s.holdsFullData(ctx, tenantID, userID, all)
 	view.FindingDetailsAvailable = !s.detailsUnder(pol, req.Client, tenantID, req.Flow).IsZero()
+	view.FindingDetailsUnavailable = s.detailsUnavailable(pol, req.Client, tenantID, req.Flow)
 	if req.Flow == mcpoauth.FlowDevice {
 		s.deviceConsentView(view, req, pol)
 	}
@@ -504,12 +516,8 @@ func clientHost(c mcpoauth.Client) string {
 // works in and returns the URL the browser goes to (the client's redirect
 // URI with the code).
 func (s *Service) Approve(ctx context.Context, requestID, userID, tenantID shared.ID, actor Actor) (string, error) {
-	return s.ApproveAccess(ctx, requestID, userID, tenantID, false, actor)
+	return s.ApproveChoice(ctx, requestID, userID, tenantID, Choice{}, actor)
 }
-
-// ErrFullDataNotAllowed means the person asked to allow access to all
-// organization data without holding a full-data role in the organization.
-var ErrFullDataNotAllowed = fmt.Errorf("%w: your role does not have access to all organization data", shared.ErrForbidden)
 
 // ErrFullDataStepUp means full data access cannot be approved because no
 // step-up check is wired (fail closed).
@@ -543,13 +551,6 @@ func (s *Service) holdsFullDataNow(ctx context.Context, tenantID, userID shared.
 	return s.holdsFullData(ctx, tenantID, userID, all)
 }
 
-// ApproveAccess is Approve with the person's choice to let the connection
-// read all organization data. That choice needs a full-data role now and a
-// fresh step-up, and is audited; the grant then has shorter lifetimes.
-func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, actor Actor) (string, error) {
-	return s.ApproveChoice(ctx, requestID, userID, tenantID, Choice{FullData: fullData}, actor)
-}
-
 // grantable returns the scopes the person can give, sorted: those that stand on
 // a permission they hold, and taking work when they agreed to a kind of it.
 func grantable(asked []mcpoauth.Scope, takesWork, all bool, held []string) []mcpoauth.Scope {
@@ -569,21 +570,74 @@ func grantable(asked []mcpoauth.Scope, takesWork, all bool, held []string) []mcp
 	return granted
 }
 
-// mayAllowFullData asks what allowing access to all organization data needs: a
-// full-data role now and a fresh step-up.
-func (s *Service) mayAllowFullData(ctx context.Context, tenantID, userID shared.ID, all bool) error {
-	if !s.holdsFullData(ctx, tenantID, userID, all) {
-		return ErrFullDataNotAllowed
+// TeamRoles says whether the person is an active administrator (owners
+// included) and an active owner of the organization.
+type TeamRoles struct {
+	Admin func(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+	Owner func(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+}
+
+// teamRole reads TeamRoles; a lookup error or an unwired lookup is false.
+func (s *Service) teamRole(ctx context.Context, tenantID, userID shared.ID) (admin, owner bool) {
+	if s.roles.Admin != nil {
+		ok, err := s.roles.Admin(ctx, tenantID, userID)
+		admin = err == nil && ok
 	}
+	if s.roles.Owner != nil {
+		ok, err := s.roles.Owner(ctx, tenantID, userID)
+		owner = err == nil && ok
+	}
+	return admin, owner
+}
+
+// auditReachLoss records once that a connection which follows its person reads
+// less since their role no longer reads all organization data. Nothing of the
+// grant narrows: the reach comes back with the role.
+func (s *Service) auditReachLoss(ctx context.Context, g *mcpoauth.Grant, actor Actor) {
+	if !g.ReadsAsPerson() {
+		return
+	}
+	all, _, err := s.permissions.HeldPermissions(ctx, g.TenantID, g.UserID)
+	if err != nil {
+		return
+	}
+	wide := s.holdsFullData(ctx, g.TenantID, g.UserID, all)
+	if wide == g.ReachWideSeen {
+		return
+	}
+	if err := s.repo.SetGrantReachWideSeen(ctx, g.TenantID, g.ID, wide); err != nil {
+		s.log.Warn("mcp oauth: record grant reach", "error", err.Error())
+		return
+	}
+	g.ReachWideSeen = wide
+	if wide {
+		return
+	}
+	s.logAudit(ctx, g.TenantID.String(), g.UserID.String(), actor,
+		auditapp.NewSuccessEvent(auditdom.ActionMCPFullDataRemoved, auditdom.ResourceTypeMCPGrant, g.ID.String()).
+			WithResourceName(g.Client.Name).
+			WithMessage("MCP connection to "+g.Client.Name+" now reads only the data given to its person").
+			WithMetadata("client_id", g.Client.ClientID).
+			WithMetadata("reason", "role_lost"))
+}
+
+// ReachFollowsPerson: a connection reads what its person may read.
+const ReachFollowsPerson = "follows_person"
+
+// stepUpForReach asks for a fresh sign-in before a connection gets the reach
+// of a person who sees all data: somebody who took an open session, or who
+// sent the person their own terminal code, must not get it.
+func (s *Service) stepUpForReach(ctx context.Context, userID shared.ID) error {
 	if s.stepUp == nil {
 		return ErrFullDataStepUp
 	}
 	return s.stepUp.RequireRecentAuth(ctx, userID.String())
 }
 
-// ApproveChoice is ApproveAccess with every choice of the consent page.
+// ApproveChoice is Approve with every choice of the consent page. The
+// connection reads what the person may read, checked at every request.
 func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID shared.ID, choice Choice, actor Actor) (string, error) {
-	fullData, ticked := choice.FullData, choice.Work
+	ticked := choice.Work
 	now := s.now()
 	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
 	if err != nil || req.Client.BlockedAt != nil {
@@ -607,14 +661,11 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if deviceRefused(pol, req.Flow) {
 		return "", ErrDeviceFlowDisabled
 	}
-	if device && fullData {
-		return "", ErrDeviceFullData
-	}
 	detailsUnder, err := s.chosenDetails(choice, pol, req, tenantID)
 	if err != nil {
 		return "", err
 	}
-	allowed := mcpoauth.Allowed{FullData: fullData, FindingDetails: detailsUnder}
+	allowed := mcpoauth.Allowed{FollowsPerson: true, FindingDetails: detailsUnder}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
@@ -641,8 +692,9 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant
 	}
-	if fullData {
-		if err := s.mayAllowFullData(ctx, tenantID, userID, all); err != nil {
+	fullData := s.holdsFullData(ctx, tenantID, userID, all)
+	if fullData || (device && choice.FindingDetails) {
+		if err := s.stepUpForReach(ctx, userID); err != nil {
 			return "", err
 		}
 	}
@@ -867,22 +919,24 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 	if pol.RequireDPoP && jkt == "" {
 		return nil, s.spend(ctx, req, oauthErr("invalid_dpop_proof", "this organization requires DPoP-bound tokens"))
 	}
-	// The choice was checked at consent; the role may have changed in the
-	// 60 seconds since, so check again (a lookup failure makes it scoped).
-	fullData := req.FullData && req.Flow != mcpoauth.FlowDevice && s.holdsFullDataNow(ctx, *req.TenantID, *req.UserID)
+	// A connection follows its person: nothing of their role is fixed here,
+	// the reach is read at every request. A request approved by an older
+	// server with the full-data box ticked follows them too.
+	follows := req.FollowsPerson || req.FullData && req.Flow != mcpoauth.FlowDevice
 	grant := &mcpoauth.Grant{
-		ID:        shared.NewID(),
-		Flow:      req.Flow,
-		TenantID:  *req.TenantID,
-		UserID:    *req.UserID,
-		Client:    req.Client,
-		Resource:  req.Resource,
-		Scopes:    scopes,
-		CreatedAt: now,
-		ExpiresAt: now.Add(min(mcpoauth.MaxLifetime(fullData), grantLifetime(pol))),
-		DPoPJKT:   jkt,
-		FullData:  fullData,
-		WideRead:  req.WideRead,
+		ID:            shared.NewID(),
+		Flow:          req.Flow,
+		TenantID:      *req.TenantID,
+		UserID:        *req.UserID,
+		Client:        req.Client,
+		Resource:      req.Resource,
+		Scopes:        scopes,
+		CreatedAt:     now,
+		ExpiresAt:     now.Add(min(mcpoauth.GrantMaxTTL, grantLifetime(pol))),
+		DPoPJKT:       jkt,
+		FollowsPerson: follows,
+		ReachWideSeen: follows && s.holdsFullDataNow(ctx, *req.TenantID, *req.UserID),
+		WideRead:      req.WideRead,
 	}
 	if s.detailsAccess(pol, req.Client, *req.TenantID, req.Flow, req.FindingDetails) == DetailsAllowed {
 		grant.FindingDetails = req.FindingDetails
@@ -913,7 +967,7 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 			WithMessage("MCP access granted to "+grant.Client.Name).
 			WithMetadata("client_id", grant.Client.ClientID).
 			WithMetadata("scopes", mcpoauth.Join(grant.Scopes)).
-			WithMetadata("full_data", grant.FullData).
+			WithMetadata("full_data", grant.ReachWideSeen).
 			WithMetadata("flow", string(grant.Flow)))
 	for _, old := range replaced {
 		s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
@@ -974,13 +1028,7 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	if err != nil {
 		return nil, oauthErr("server_error", "try again")
 	}
-	// A person who lost the full-data role keeps a connection that reads
-	// only their own data scope; record it and drop the short lifetimes.
-	if grant.FullData && !s.holdsFullDataNow(ctx, grant.TenantID, grant.UserID) {
-		if err := s.downgradeGrant(ctx, grant, grant.UserID, "role_lost", actor); err == nil {
-			grant.FullData = false
-		}
-	}
+	s.auditReachLoss(ctx, grant, actor)
 	// A bound grant refreshes only with a proof of its key (RFC 9449 §5);
 	// a bearer grant is refused once the organization requires DPoP.
 	if grant.DPoPJKT != "" && jkt != grant.DPoPJKT {
@@ -1127,7 +1175,12 @@ type Principal struct {
 	// endpoint uses them to tell "ask for another scope" from "not allowed".
 	HeldAll bool
 	Held    []string
-	// FullData: the grant allows reading all organization data AND its
+	// FollowsPerson: the connection reads what its person may read.
+	FollowsPerson bool
+	// Admin and Owner: the person's team role, read for this request, only
+	// when FullData; an owner also reads the assets of private programs.
+	Admin, Owner bool
+	// FullData: the connection follows its person AND its
 	// user holds a full-data role right now. False otherwise: the request
 	// reads only what the user's scope rows allow.
 	FullData bool
@@ -1209,27 +1262,34 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	if !all {
 		effective = intersect(scopePerms, held)
 	}
-	// A full-data grant reads all organization data only while its user
-	// still holds a full-data role; losing it is scoped on this request.
-	fullData := grant.FullData && s.holdsFullData(ctx, grant.TenantID, grant.UserID, all)
+	// The person's reach is read now: a role they lost is lost here on this
+	// request, and a role they gained counts from this request.
+	fullData := grant.ReadsAsPerson() && s.holdsFullData(ctx, grant.TenantID, grant.UserID, all)
+	var admin, owner bool
+	if fullData {
+		admin, owner = s.teamRole(ctx, grant.TenantID, grant.UserID)
+	}
 	if err := s.repo.TouchGrant(ctx, grant.TenantID, grant.ID, ip, now); err != nil {
 		s.log.Debug("mcp oauth: touch grant", "error", err.Error())
 	}
 	return &Principal{
-		GrantID:     grant.ID.String(),
-		TenantID:    grant.TenantID.String(),
-		UserID:      grant.UserID.String(),
-		ClientID:    grant.Client.ClientID,
-		ClientName:  grant.Client.Name,
-		ClientRef:   grant.Client.ID,
-		Scopes:      grant.Scopes,
-		Permissions: effective,
-		HeldAll:     all,
-		Held:        held,
-		FullData:    fullData,
-		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
-		RunsAtOnce:  !grant.AsksFirst(allowed),
-		Flow:        grant.Flow,
+		GrantID:       grant.ID.String(),
+		TenantID:      grant.TenantID.String(),
+		UserID:        grant.UserID.String(),
+		ClientID:      grant.Client.ClientID,
+		ClientName:    grant.Client.Name,
+		ClientRef:     grant.Client.ID,
+		Scopes:        grant.Scopes,
+		Permissions:   effective,
+		HeldAll:       all,
+		Held:          held,
+		FullData:      fullData,
+		FollowsPerson: grant.ReadsAsPerson(),
+		Admin:         admin,
+		Owner:         owner,
+		Details:       s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
+		RunsAtOnce:    !grant.AsksFirst(allowed),
+		Flow:          grant.Flow,
 	}, nil
 }
 

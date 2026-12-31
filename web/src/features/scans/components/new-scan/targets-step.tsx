@@ -82,7 +82,10 @@ import { BulkTargetsPanel } from './bulk-targets-panel'
 import { CoreInfraWarning } from './core-infra-warning'
 import { formatNumber } from '@/lib/app-locale'
 import { AssetSelectionEditor, SelectionLine } from '@/features/assets/components/selection'
-import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
+import {
+  hasHiddenCondition,
+  type AssetSelectionDocument,
+} from '@/features/assets/lib/asset-selection'
 
 /** Typed targets shown as chips; past this they move to the list. */
 export const CHIP_LIMIT = 20
@@ -263,6 +266,8 @@ export function TargetsStep({
   const readyCount = results.length - refusedCount
   const over = sent.length > MAX_DIRECT_TARGETS
   const selection = targets.selection ?? null
+  // Shown with a value left out: only its owner, or who sees every asset, changes it.
+  const ruleLocked = hasHiddenCondition(selection)
   const empty = sent.length === 0 && targets.assetGroupIds.length === 0 && !selection
   const setSelection = (next: AssetSelectionDocument | null) =>
     onChange({ targets: { ...targets, selection: next } })
@@ -557,8 +562,11 @@ export function TargetsStep({
             <div className="min-w-0 flex-1">
               <p className="text-dense font-medium">{t('scans.targetsStep.byRule')}</p>
               <SelectionLine selection={selection} living />
+              {ruleLocked && (
+                <p className="text-xs text-muted-foreground">{t('assets.selection.hiddenHelp')}</p>
+              )}
             </div>
-            {canReadAssets && (
+            {canReadAssets && !ruleLocked && (
               <Button
                 type="button"
                 variant="ghost"
@@ -569,15 +577,17 @@ export function TargetsStep({
                 <Pencil className="h-4 w-4" aria-hidden />
               </Button>
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setSelection(null)}
-              aria-label={t('scans.targetsStep.removeRule')}
-            >
-              <X className="h-4 w-4" aria-hidden />
-            </Button>
+            {!ruleLocked && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setSelection(null)}
+                aria-label={t('scans.targetsStep.removeRule')}
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </Button>
+            )}
           </div>
         )}
         {bulkOpen && (

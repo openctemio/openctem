@@ -169,7 +169,7 @@ func newSSOLinkFixture(t *testing.T) *ssoLinkFixture {
 	f.svc = NewSSOService(linkIPRepo{cbIPRepo{ip: ip}}, tenants, f.users, f.sessions, cbRefreshRepo{}, enc, cfg, logger.NewNop())
 	f.svc.httpClient = f.idp.srv.Client()
 	f.svc.oidcVerifier = newOIDCVerifier(f.idp.srv.Client(), logger.NewNop())
-	f.svc.SetTenantMemberRepo(f.members)
+	f.svc.SetTenantMemberRepo(stepMembers{f.members, f.svc})
 	f.svc.SetIdentityRepo(f.idents)
 	f.svc.SetDomainVerifier(&fakeDomainVerifier{verified: map[string]bool{"corp.com": true}})
 	f.svc.SetLinkProofVerifier(f.proof)

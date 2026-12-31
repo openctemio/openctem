@@ -13,6 +13,9 @@ import (
 // Scoped tells which findings a data scope holds.
 type Scoped interface {
 	FilterFindings(ctx context.Context, scope *shared.DataScope, findings []shared.ID) (func(shared.ID) bool, error)
+	// FilterFindingCampaigns refuses the pentest findings of campaigns the
+	// request's caller is not in.
+	FilterFindingCampaigns(ctx context.Context, tenant shared.ID, findings []shared.ID) (func(shared.ID) bool, error)
 }
 
 // Budgets tells what is left of an organization's month; nil without a limit.
@@ -223,10 +226,14 @@ func (k *Checks) Create(ctx context.Context, c Caller, n aicheckdom.New, finding
 	if err != nil {
 		return id, 0, err
 	}
+	opens, err := k.scoped.FilterFindingCampaigns(ctx, c.Tenant, findings)
+	if err != nil {
+		return id, 0, err
+	}
 	seen := make(map[shared.ID]bool, len(findings))
 	open := make([]shared.ID, 0, len(findings))
 	for _, f := range findings {
-		if !seen[f] && may(f) {
+		if !seen[f] && may(f) && opens(f) {
 			open = append(open, f)
 		}
 		seen[f] = true

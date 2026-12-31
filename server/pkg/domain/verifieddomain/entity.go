@@ -137,8 +137,12 @@ func (d *VerifiedDomain) IsVerified() bool          { return d.status == StatusV
 func (d *VerifiedDomain) Purpose() Purpose          { return d.purpose }
 
 // AdmitsSSO reports whether the domain may admit users by email domain:
-// verified, and set up for SSO (E6). An EASM-purpose domain never does.
-func (d *VerifiedDomain) AdmitsSSO() bool { return d.IsVerified() && d.purpose == PurposeSSO }
+// verified, set up for SSO (E6), and not disputed: a domain that two
+// organizations hold proves no address for either. An EASM-purpose domain
+// never does.
+func (d *VerifiedDomain) AdmitsSSO() bool {
+	return d.IsVerified() && d.purpose == PurposeSSO && !d.claimConflict
+}
 
 // WithClaimState sets the claim bookkeeping of a reconstructed row.
 func (d *VerifiedDomain) WithClaimState(lapsedAt *time.Time, conflict bool) *VerifiedDomain {

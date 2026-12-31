@@ -63,6 +63,7 @@ func TestSignInBudgets_FederatedAndLogoutAreApartFromPasswordLogin(t *testing.T)
 		{http.MethodPost, "/api/v1/auth/backchannel-logout"},
 		{http.MethodGet, "/api/v1/auth/saml/conn-1/metadata"},
 		{http.MethodGet, "/api/v1/auth/saml/conn-1/login"},
+		{http.MethodPost, "/api/v1/auth/saml/conn-1/login"},
 		{http.MethodPost, "/api/v1/auth/saml/conn-1/acs"},
 	} {
 		for i := range 20 {

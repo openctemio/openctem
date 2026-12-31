@@ -131,7 +131,7 @@ func (s *Service) WorkAIAgents(ctx context.Context, tenantID, userID shared.ID) 
 		}
 		if i, ok := at[g.Client.ID]; ok {
 			a := &out[i]
-			a.FullData = a.FullData && g.FullData
+			a.FullData = a.FullData && g.ReadsAsPerson()
 			if g.ExpiresAt.After(a.ExpiresAt) {
 				a.ExpiresAt = g.ExpiresAt
 			}
@@ -139,7 +139,7 @@ func (s *Service) WorkAIAgents(ctx context.Context, tenantID, userID shared.ID) 
 		}
 		at[g.Client.ID] = len(out)
 		out = append(out, WorkAIAgent{Client: g.Client, Host: clientHost(g.Client), Verified: s.verifiedClient(pol, g.Client, tenantID),
-			ConnectedAt: g.CreatedAt, ExpiresAt: g.ExpiresAt, FullData: g.FullData, Off: s.workOff(pol, g.Client, tenantID)})
+			ConnectedAt: g.CreatedAt, ExpiresAt: g.ExpiresAt, FullData: g.ReadsAsPerson(), Off: s.workOff(pol, g.Client, tenantID)})
 	}
 	return out, nil
 }
