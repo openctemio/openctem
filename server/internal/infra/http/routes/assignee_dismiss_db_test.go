@@ -114,7 +114,7 @@ func TestAssigneeDismiss_GroupTakesTheAsset_DB(t *testing.T) {
 	a := assigneeOf(h, org, true, over)
 	h.exec(`INSERT INTO finding_bulk_dismissals (id, tenant_id, created_by, idempotency_key, request_hash,
 		requested_status, closure_reason, status, decided_count)
-		VALUES ($1, $2, $3, $1::text, 'h', 'false_positive', 'detection_error', 'applied', $4)`,
+		VALUES ($1::uuid, $2, $3, $1::uuid::text, 'h', 'false_positive', 'detection_error', 'applied', $4)`,
 		uuid.NewString(), org, a.id, finding.BulkDismissDailyBudget)
 	out = h.call(a, "", dismissBody([]string{over}, body), http.StatusOK)
 	if out.Counts.Decided != 0 || out.Grouped != nil || skipReasons(out)[over] != finding.BulkSkipNeedsOwnRequest {
