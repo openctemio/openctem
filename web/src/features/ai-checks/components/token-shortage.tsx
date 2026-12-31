@@ -26,7 +26,15 @@ export function TokenShortage({ estimate }: { estimate: AICheck['estimate'] }) {
             )}
           </p>
           <p className="text-muted-foreground">
-            {t('aiWork.short.raise', 'An administrator of the platform can raise the budget.')}{' '}
+            {estimate?.budget_own
+              ? t(
+                  'aiWork.short.raiseOwn',
+                  'This is your organization’s own limit. It can be changed in Settings > AI.'
+                )
+              : t(
+                  'aiWork.short.raise',
+                  'An administrator of the platform can raise the budget.'
+                )}{' '}
             {estimate?.budget_renews_at
               ? t(
                   'aiWork.short.until',

@@ -455,6 +455,9 @@ An application gets them in three ways, all from the same files, which are built
 
 - **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
+  Where an application can get the skills by name from the public repository `openctemio/skills`,
+  the page shows that first and the download is for a computer without internet access. The
+  repository may be ahead of the copy built into the server.
 - **Read when needed.** The tool `get_guide`: the instructions first, then only the files that the
   work needs, one call each. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters. The same 512 characters say that
