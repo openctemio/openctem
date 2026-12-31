@@ -12,7 +12,6 @@ import useSWR from 'swr'
 import { ChevronRight, ScrollText } from 'lucide-react'
 
 import { StaticLead } from '@/components/static-page'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -239,12 +238,9 @@ function LicenseRow({ row, part }: { row: Row; part: string }) {
           <span className="hidden w-20 shrink-0 text-dense text-muted-foreground md:inline">
             {part}
           </span>
-          <span className="flex max-w-28 shrink-0 justify-end sm:w-28">
-            <Badge variant="outline" className="max-w-full whitespace-normal text-start">
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {row.license === 'Unknown' ? t('help.licenses.unknown', 'Unknown') : row.license}
-              </span>
-            </Badge>
+          {/* Plain text, not a chip: an expression can take a second line. */}
+          <span className="max-w-28 shrink-0 text-end text-dense [overflow-wrap:anywhere] sm:w-28">
+            {row.license === 'Unknown' ? t('help.licenses.unknown', 'Unknown') : row.license}
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent className="px-3 pb-3">

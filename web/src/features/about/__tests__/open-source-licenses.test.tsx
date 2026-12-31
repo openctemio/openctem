@@ -174,6 +174,7 @@ describe('OpenSourceLicenses', () => {
     )
     const text = within(await screen.findByTestId('licenses-list')).getByText(license)
     expect(text).not.toHaveClass('truncate')
-    expect(text.closest('[data-slot="badge"]')).toHaveClass('whitespace-normal')
+    // A chip stays on one line, so an expression is plain text.
+    expect(text.closest('[data-slot="badge"]')).toBeNull()
   })
 })
