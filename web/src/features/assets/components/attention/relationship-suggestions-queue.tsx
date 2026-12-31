@@ -287,8 +287,23 @@ export function RelationshipSuggestionsQueue() {
 
   const handleApproveAll = async () => {
     try {
-      await approveAll()
-      say(true, t('assets.suggestions.toast.approvedAll', 'All relationships created'))
+      const result = await approveAll()
+      if (result && result.failed_count > 0) {
+        const names = result.failed
+          .slice(0, 3)
+          .map((f) => `${f.source_asset_name} → ${f.target_asset_name}`)
+          .join(', ')
+        say(
+          false,
+          t(
+            'assets.suggestions.toast.approvedPartly',
+            '{approved} created, {failed} not created and still pending: {names}',
+            { approved: result.count, failed: result.failed_count, names }
+          )
+        )
+      } else {
+        say(true, t('assets.suggestions.toast.approvedAll', 'All relationships created'))
+      }
       clearSelection()
     } catch (err) {
       say(

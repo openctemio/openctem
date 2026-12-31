@@ -1558,6 +1558,7 @@
   "assets.suggestions.toast.approved": "Relationship created",
   "assets.suggestions.toast.approvedAll": "All relationships created",
   "assets.suggestions.toast.approvedMany": "{count, plural, one {# relationship} other {# relationships}} created",
+  "assets.suggestions.toast.approvedPartly": "{approved} created, {failed} not created and still pending: {names}",
   "assets.suggestions.toast.dismissFailed": "Could not dismiss",
   "assets.suggestions.toast.dismissed": "Suggestion dismissed",
   "assets.suggestions.toast.generateFailed": "Could not generate",

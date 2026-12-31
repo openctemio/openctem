@@ -1558,6 +1558,7 @@
   "assets.suggestions.toast.approved": "Đã tạo quan hệ",
   "assets.suggestions.toast.approvedAll": "Đã tạo tất cả quan hệ",
   "assets.suggestions.toast.approvedMany": "Đã tạo {count} quan hệ",
+  "assets.suggestions.toast.approvedPartly": "Đã tạo {approved}, chưa tạo {failed} và vẫn đang chờ: {names}",
   "assets.suggestions.toast.dismissFailed": "Không bỏ qua được",
   "assets.suggestions.toast.dismissed": "Đã bỏ qua đề xuất",
   "assets.suggestions.toast.generateFailed": "Không tạo được đề xuất",
