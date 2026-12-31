@@ -196,7 +196,7 @@ export function useMcpLabels() {
         case MCP_PROPOSE_SCOPE:
           return t(
             'mcp.scope.propose.title',
-            'Propose false positives and accepted risks, or withdraw a proposal; another person decides each'
+            'Propose false positives and accepted risks, or withdraw a proposal'
           )
         case MCP_WORK_SCOPE:
           return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
