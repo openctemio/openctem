@@ -1940,6 +1940,23 @@ one needs `team:groups:write` on top of `assets:write`/`assets:delete`.
   page stays 404) nor the asset's other findings, never a finding on a
   private program asset hidden from them, and pentest findings keep their
   campaign-membership rule. Dashboards and their facts stay per asset scope.
+  They **may work on that finding**, by id as in bulk, through one rule
+  (`assertMayWorkOn` and `findingsMayWorkOn`): the reads about it (status
+  moves, verification plan, comments, evidence, review flags, "Kept open",
+  approval policy, duplicate candidates; the candidates come from the asset,
+  so an assignee without it gets none), changing its status (REST and MCP),
+  asking for a false positive or an accepted risk (also in bulk dismiss, and
+  decided at once where the organization allows one person and the role
+  approves), adding evidence to it, reacting to its comments, and editing or
+  deleting their own comment (only the author may). The role decides which of
+  these, and which moves: being assigned grants no permission. Moving a fix
+  applied finding to resolved is a status change, so it follows the role.
+  These still need the asset: deleting the finding, marking a duplicate,
+  assigning it, group approval (a bulk dismiss leaves out a finding that
+  needs a second person, as `needs_own_request`), `POST /verify`, the verify
+  and reject-fix actions, tags, severity, the bug bounty report, "Kept open"
+  and review decisions, deleting evidence, and uploading or removing its
+  files. A former assignee has nothing.
 - The **assignee of a remediation campaign** (`remediation_campaigns.assigned_to`)
   sees the campaign and the findings it tracks (list, counts, the campaign's
   findings page), not other findings, and not on hidden assets. The wider
@@ -1971,7 +1988,7 @@ one needs `team:groups:write` on top of `assets:write`/`assets:delete`.
   finding in the actor's own scope. Pentest findings keep their
   campaign-membership rule; an API key never gets the relation.
 
-What the assignee may do is their role's. The view is computed from the
+What the assignee may do on it is their role's. The view is computed from the
 assignment on every request, so unassigning removes it at once; assignments
 are recorded in the finding activity and the campaign audit. The
 organization comes from the caller (an assignee row of another organization
@@ -3323,7 +3340,7 @@ report all read it.
 | Privileged roles are the owner's | a role with full data access or a permission in `permission.PrivilegedPermissions` (member, team, role, API key, secret store or settings administration) is bound, unbound, its team's membership changed, or an existing bound role made privileged, by the owner only, with a recent sign-in |
 | External members | never hold a full-data role through a team (refused on add and on bind, `ErrExternalTeamFullData`); the refusal names the outside members (`details.outside_members`) only to a caller holding `groups:read`, and the team detail (`groups:read`) lists them (`outside_members`, `carries_full_data`) so the web turns full-data choices off before the request |
 | Limits | at most 10 roles per team; a bound role cannot be deleted (409 `ROLE_IN_USE`) |
-| Freshness | every bind, unbind, add, remove, end-date change, expiry and role edit invalidates the affected members' cached permissions (role edits fan out to direct and team holders) |
+| Freshness | every bind, unbind, add, remove, end-date change, expiry and role edit invalidates the affected members' cached permissions (role edits fan out to direct and team holders). The clear comes right after the stored change, before any later step that can fail; a team whose member list cannot be read is not deleted or switched; an end date clears even when the membership row could not be removed. A clear that fails (Redis away) is logged and does not undo the change: the old permissions can then be served from the cache until the entry ends, at most 5 minutes after it was written |
 | Audit | `role.assigned` / `role.unassigned` on the team (metadata `binding=team`, the role, `privileged`, member count), High, Critical when privileged |
 
 Team roles, the administrator bypass and the owner invariants are unchanged:

@@ -164,6 +164,7 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 type mcpPolicyReader struct {
 	tenants interface {
 		GetMCPSettings(ctx context.Context, tenantID string) (*tenantdom.MCPSettings, error)
+		GetTenant(ctx context.Context, tenantID string) (*tenantdom.Tenant, error)
 	}
 }
 
@@ -176,6 +177,18 @@ func (r mcpPolicyReader) MCPPolicy(ctx context.Context, tenantID shared.ID) (ten
 		return tenantdom.MCPSettings{}, err
 	}
 	return *p, nil
+}
+
+// MCPPolicyAndName is MCPPolicy with the organization's name, from one read.
+func (r mcpPolicyReader) MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenantdom.MCPSettings, string, error) {
+	if r.tenants == nil {
+		return tenantdom.MCPSettings{}, "", nil
+	}
+	t, err := r.tenants.GetTenant(ctx, tenantID.String())
+	if err != nil {
+		return tenantdom.MCPSettings{}, "", err
+	}
+	return t.TypedSettings().MCP, t.Name(), nil
 }
 
 // redisReplayCache remembers DPoP proof ids (RFC 9449 §11.1) with SETNX, so a
@@ -229,4 +242,10 @@ func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBack
 		return
 	}
 	h.SetActLimits(hour, day)
+	records, err := backend.Counter("mcp-acts-records", handler.MCPActRecordsPerDay, 24*time.Hour)
+	if c, ok := records.(handler.RecordCounter); err == nil && ok {
+		h.SetActRecordLimit(c)
+		return
+	}
+	log.Warn("MCP: changed records are counted per process")
 }

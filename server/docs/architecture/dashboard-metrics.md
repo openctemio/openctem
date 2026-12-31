@@ -33,7 +33,7 @@ what the figures mean.
 | `risk_score_change` | `risk_score_current` minus the oldest daily snapshot of the period; null when either is missing, and for a viewer with a data scope (snapshots are organization-wide) |
 | `regression_rate_pct` | findings reopened in the period per remediated finding; null when none was ever remediated |
 | `open_change` | open findings now minus open findings when the period began: the sum of the daily `net_open_delta` of the dashboard facts, so it equals the net change of `flow.new_vs_fixed` for the same period and scope (a reopened or released finding counts from the day it came back); null while the facts are not built |
-| `sla_compliance_pct` | `(tracked - breached) / tracked` over open findings that carry an SLA (`sla_status` set and not `not_applicable`); null when `tracked` is 0. "Open within SLA" |
+| `sla_compliance_pct` | `(tracked - breached) / tracked` over open findings that carry an SLA (`sla_status` set and not `not_applicable`); null when `tracked` is 0. "Open within SLA". The daily risk snapshot stores no value on a day with no open deadline, and the trend returns null for it |
 | `mttr_{critical,high}_hours` | mean hours from first detection to resolution of the findings remediated in the period; null when none |
 | `mttr_{critical,high}_median_hours`, `..._p90_hours`, `..._sample` | median, 90th percentile and count of the same findings; the mean of a right-skewed distribution is not the headline |
 | `crown_jewels_at_risk` | crown jewels (assets marked as one; a critical asset alone is not) with at least one open finding, of `crown_jewels_designated`; with none marked the pages say "Not measured", never 0 (the attack-path card counts crown jewels on a reachable path; the two are labeled apart) |

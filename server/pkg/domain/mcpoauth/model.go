@@ -419,10 +419,22 @@ type ClientFilter struct {
 	Blocked *bool
 }
 
+// Unreceived is a sign-in a person allowed while its code never came back from
+// the application: it runs on another machine than the browser, or the address
+// was pasted too late.
+type Unreceived struct {
+	ClientName string
+	AllowedAt  time.Time
+}
+
 // ConnectionRepository lists and manages connections (RFC-062 §12).
 type ConnectionRepository interface {
 	ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID, now time.Time) ([]Connection, error)
 	GetGrant(ctx context.Context, tenantID, grantID shared.ID) (*Grant, error)
+	// LastUnreceived returns the newest sign-in this person allowed in the
+	// organization after since whose code ran out unused, nil when there is
+	// none or the same application was connected later.
+	LastUnreceived(ctx context.Context, tenantID, userID shared.ID, since, now time.Time) (*Unreceived, error)
 	// ListClientsForPlatform and SetClientBlockedForPlatform serve the
 	// platform admin console only.
 	// ListClientsForPlatform returns one page (newest first) and the total

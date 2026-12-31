@@ -40,7 +40,7 @@ func TestRecordWebEvidence(t *testing.T) {
 		{ID: "a4", Type: "subdomain", Value: "plain.example.com"},
 	}}
 	existing := map[string]*asset.Asset{"app.example.com": mine, "other.example.com": locked}
-	p.recordWebEvidence(context.Background(), shared.NewID(), report, existing, func(id shared.ID) bool { return id == mine.ID() })
+	p.recordWebEvidence(context.Background(), shared.NewID(), report, existing, nil, func(id shared.ID) bool { return id == mine.ID() })
 	if len(rec.items) != 1 || rec.items[0].AssetID != mine.ID() || rec.tool != "screenshot" {
 		t.Fatalf("items: %+v tool %q", rec.items, rec.tool)
 	}

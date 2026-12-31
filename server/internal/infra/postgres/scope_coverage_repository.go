@@ -63,6 +63,7 @@ WITH inv AS (
 	SELECT a.id, lower(a.name) AS name,
 		lower(rtrim(trim(both '[]' from CASE
 			WHEN a.name ~ '://' THEN substring(a.name from '://(?:[^@/]*@)?(\[[^\]]+\]|[^/:?#]+)')
+			WHEN a.name ~ '^[A-Za-z0-9.-]+#' THEN split_part(a.name, '#', 1)
 			WHEN a.name ~ '^\[[^\]]+\]' THEN substring(a.name from '^(\[[^\]]+\])')
 			-- A service, stored as host:port:proto (also host:port/proto and the
 			-- unbracketed IPv6 v6:port:proto): the host (asset.SplitServiceName).
