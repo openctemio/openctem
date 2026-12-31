@@ -33,13 +33,13 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   budget: ['budget', 'The AI budget is used up', ''],
   ASSISTANT_OWN_LIMIT_USED: [
     'ownBudget',
-    'Your own AI limit is used up',
-    'This is the monthly limit of your organization. An administrator of your organization can change it.',
+    'Organization AI limit used up',
+    'An administrator of your organization can change it.',
   ],
   own_budget: [
     'ownBudget',
-    'Your own AI limit is used up',
-    'This is the monthly limit of your organization. An administrator of your organization can change it.',
+    'Organization AI limit used up',
+    'An administrator of your organization can change it.',
   ],
   ASSISTANT_BUSY: ['busy', 'Too many answers are being written', 'Ask again in a moment.'],
   ASSISTANT_ANSWER_RUNNING: [

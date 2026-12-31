@@ -96,7 +96,7 @@ function OwnStopField({ canEdit, onSaved }: { canEdit: boolean; onSaved?: () => 
         {valid
           ? t(
               'settings.ai.limits.ownStopHint',
-              'Optional. AI calls stop when this month reaches it. Empty: they do not stop.'
+              'AI calls stop at this number; leave empty for no stop.'
             )
           : t('settings.ai.limits.ownStopInvalid', 'Enter a whole number of tokens, or nothing.')}
       </p>
@@ -151,7 +151,7 @@ export function AIUsageCard({
           {own
             ? t(
                 'settings.ai.limits.ownDescription',
-                'Tokens used with your own AI key this month. Your AI provider bills them.'
+                'Tokens used this month with your own AI key, billed by your AI provider.'
               )
             : t(
                 'settings.ai.limits.description',

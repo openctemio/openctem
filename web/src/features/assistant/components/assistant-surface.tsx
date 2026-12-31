@@ -124,7 +124,7 @@ function OwnedSurface({ owner }: { owner: string | null }) {
     status?.reason === 'budget'
       ? (reopens(t, { resetsAt: status.resets_at }) ??
         (status.own_limit
-          ? t('assistant.card.ownBudget.title', 'Your own AI limit is used up')
+          ? t('assistant.card.ownBudget.title', 'Organization AI limit used up')
           : t('assistant.card.budget.title', 'The AI budget is used up')))
       : waits && retryAt
         ? t('assistant.again.short', 'Ask again from {time}', { time: clock(retryAt) })
