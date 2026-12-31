@@ -61,7 +61,7 @@ const maxMCPJustificationLen = 2000
 
 func (h *MCPHandler) buildProposalTools() []mcpTool {
 	return []mcpTool{{
-		Name: toolNameProposeFindingStatus,
+		Name: "propose_finding_status",
 		Description: "Propose that a finding is a false positive or an accepted risk. Nothing changes on the finding: " +
 			"this files an approval request in the user's name, marked as written by this AI application, and another " +
 			"person decides it in the approval queue (the user cannot approve it). Use list_finding_transitions first: " +
@@ -258,7 +258,7 @@ const (
 
 func (h *MCPHandler) buildPentestDraftTool() mcpTool {
 	return mcpTool{
-		Name: toolNameDraftPentestFinding,
+		Name: "draft_pentest_finding",
 		Description: "Save a pentest finding as a DRAFT in a campaign you test or review. The draft is the user's, " +
 			"marked as written by this AI application; the campaign client never sees a draft, and another campaign " +
 			"member (a reviewer or the lead) must confirm it: the user cannot confirm a draft their AI application wrote. " +

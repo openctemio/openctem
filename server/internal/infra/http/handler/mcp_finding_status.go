@@ -85,7 +85,7 @@ const (
 
 func (h *MCPHandler) updateFindingsTool() mcpTool {
 	return mcpTool{
-		Name: toolNameUpdateFindings,
+		Name: "update_findings",
 		Description: "Confirm that findings are real, or start work on them, when the user asked for it. Put all of them in one call, up to 200, " +
 			"each with its own reason. It is done at once, in the user's name, or the user picks and confirms them on one page; the answer says " +
 			"which. A finished fix goes through report_fix, a false positive or an accepted risk through propose_finding_status. " +
