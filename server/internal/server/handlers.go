@@ -522,6 +522,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 	// Vulnerability handler with user and asset services for enrichment
 	vulnHandler := handler.NewVulnerabilityHandler(svc.Vulnerability, v, log)
+	vulnHandler.SetSecretPlaces(repos.Finding)
 	vulnHandler.SetUserService(svc.User)
 	vulnHandler.SetViaLabels(repos.ViaLabel)
 	vulnHandler.SetAssetService(svc.Asset)
@@ -667,7 +668,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity), cfg.MCP.DetailsPerHour)
+		mcpHandler.SetFindingDetails(findingDetails(repos), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
@@ -882,6 +883,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
 		FindingEvidenceItems: func() *handler.FindingEvidenceItemsHandler {
 			h := handler.NewFindingEvidenceItemsHandler(svc.Evidence, log)
+			h.SetCodeSources(repos.Finding, repos.Finding)
 			if svc.Pentest != nil {
 				h.SetPentestGate(svc.Pentest) // a pentest finding's evidence follows its campaign's rules
 			}
@@ -2907,4 +2909,12 @@ func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db 
 	h := handler.NewRemediationCampaignHandler(svc, log)
 	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
+}
+
+// findingDetails is the service behind the parts of one finding an AI
+// application may ask for.
+func findingDetails(repos *Repositories) *findingdetails.Service {
+	s := findingdetails.NewService(repos.FindingEvidence, repos.FindingComment, repos.FindingActivity)
+	s.SetSecretPlaces(repos.Finding)
+	return s
 }
