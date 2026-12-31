@@ -108,6 +108,9 @@ const (
 	// CodeLastSSOConnection is a 409 for a change that would leave an
 	// organization that requires single sign-on without a working connection.
 	CodeLastSSOConnection Code = "LAST_SSO_CONNECTION"
+	// CodeSSOLocked is a 409 for a change of an organization's sign-in
+	// connections while a platform administrator keeps them locked.
+	CodeSSOLocked Code = "SSO_LOCKED"
 	// CodeAssetGroupInUse is a 409 for deleting an asset group that scans
 	// still use: deleting it would delete or empty those scans.
 	CodeAssetGroupInUse Code = "ASSET_GROUP_IN_USE"

@@ -952,8 +952,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			return h
 		}(),
 		// SCIM requests also need SCIM to be available for the organization (a loss
-		// keeps it during the read-only grace).
-		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, svc.Entitlement),
+		// keeps it during the read-only grace), and stop while its sign-in is locked.
+		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, scimLocks(deps.DB), svc.Entitlement),
 
 		// Scanning & ScanRuns
 		ScanProfile:         handler.NewScanProfileHandler(svc.ScanProfile, v, log),
@@ -1385,6 +1385,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.OrganizationGate != nil {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
+	wireSignInLock(&handlers, repos, svc, deps.DB, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
