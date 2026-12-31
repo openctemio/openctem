@@ -161,7 +161,7 @@ describe('the others ask for the same where their settings can name it', () => {
     ['vi', vi_],
   ])('Codex signs in again with it (%s)', (_, words) => {
     expect(words['mcp.setup.codex.connect']).toContain(
-      'codex mcp login openctem --scopes mcp:read,mcp:write'
+      'codex mcp login {connection} --scopes mcp:read,mcp:write'
     )
   })
 

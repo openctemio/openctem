@@ -110,9 +110,7 @@ export function ConnectPanel({
   // A job without a person signs in with a key of this organization at the
   // shared address.
   const several = organizations.length > 1 && signIn && way !== 'job'
-  const chosen = several
-    ? organizations.find((o) => o.id === (picked ?? currentOrgId))
-    : undefined
+  const chosen = several ? organizations.find((o) => o.id === (picked ?? currentOrgId)) : undefined
   const installation = chosen
     ? { ...shared, endpoint: `${shared.endpoint}/o/${chosen.id}` }
     : shared

@@ -676,7 +676,7 @@
   "mcp.setup.byNameCopy": "Chạy lệnh này trong cửa sổ dòng lệnh để lấy các kỹ năng bằng git và sao chép chúng.",
   "mcp.setup.byNameVscode": "Chạy \"Chat: Install Plugin from Source\" từ bảng lệnh và nhập địa chỉ này.",
   "mcp.setup.claudeApp.connect": "Mở Customize, Connectors, chọn Add custom connector rồi dán địa chỉ này. Sau đó chọn Connect. Claude gọi địa chỉ này từ internet, nên nó phải truy cập được từ đó.",
-  "mcp.setup.claudeApp.connectNamed": "Mở Customize, Connectors, chọn Add custom connector. Đặt tên OpenCTEM {org}, dán địa chỉ này, rồi chọn Connect. Claude gọi địa chỉ này từ internet, nên địa chỉ phải gọi được từ đó.",
+  "mcp.setup.claudeApp.connectNamed": "Mở Customize, Connectors, chọn Add custom connector. Đặt tên {product} {org}, dán địa chỉ này, rồi chọn Connect. Claude gọi địa chỉ này từ internet, nên địa chỉ phải gọi được từ đó.",
   "mcp.setup.claudeApp.name": "Ứng dụng Claude (web, máy tính)",
   "mcp.setup.claudeApp.remove": "Gỡ các kỹ năng và kết nối trong Customize.",
   "mcp.setup.claudeApp.skills": "Tải từng kỹ năng. Mở Customize, Skills, chọn Add, rồi Upload skill.",

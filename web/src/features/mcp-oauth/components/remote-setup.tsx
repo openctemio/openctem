@@ -23,10 +23,7 @@ export function RemoteSetup({
   connection?: string
 }) {
   const { t } = useTranslation()
-  const s = useMemo(
-    () => buildSnippets(endpoint, undefined, connection),
-    [endpoint, connection]
-  )
+  const s = useMemo(() => buildSnippets(endpoint, undefined, connection), [endpoint, connection])
   const commands = t('mcp.connect.commands', 'Commands')
   const step = (text: string) => <p className="text-muted-foreground text-sm">{text}</p>
 

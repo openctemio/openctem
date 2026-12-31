@@ -68,10 +68,7 @@ const admin = {
 const step = (name: RegExp) => screen.getByRole('button', { name, expanded: undefined })
 const openStep = () => screen.getByTestId('mcp-own-way').dataset.step
 
-type Orgs = Pick<
-  React.ComponentProps<typeof ConnectPanel>,
-  'organizations' | 'currentOrgId'
->
+type Orgs = Pick<React.ComponentProps<typeof ConnectPanel>, 'organizations' | 'currentOrgId'>
 
 function show(props: Partial<typeof admin> & Orgs, way = '') {
   window.history.replaceState(null, '', `/settings/mcp${way && `?way=${way}`}`)

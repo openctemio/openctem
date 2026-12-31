@@ -200,7 +200,7 @@ function ApplicationSteps({
     'claude-app': organization
       ? t(
           'mcp.setup.claudeApp.connectNamed',
-          'Open Customize, Connectors, choose Add custom connector. Name it OpenCTEM {org}, paste this address, then choose Connect. Claude calls the address from the internet, so it must be reachable from there.',
+          'Open Customize, Connectors, choose Add custom connector. Name it {product} {org}, paste this address, then choose Connect. Claude calls the address from the internet, so it must be reachable from there.',
           { org: organization }
         )
       : t(
