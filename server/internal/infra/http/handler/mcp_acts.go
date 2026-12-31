@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -32,7 +33,7 @@ const (
 	MCPActsPerDay  = 500
 	// MCPActRecordsPerDay is how many records they change together: a call
 	// can name many.
-	MCPActRecordsPerDay = 2000
+	MCPActRecordsPerDay = 50_000
 )
 
 type mcpPolicyKey struct{}
@@ -141,8 +142,10 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		}
 	}
 	if way == aiact.WayRun || id != "" {
-		if terr := h.spendAct(ctx, p); terr != nil {
-			return toolErrorResult(*terr), nil, true
+		if classOfAct(tool.Name) != actWork {
+			if terr := h.spendAct(ctx, p); terr != nil {
+				return toolErrorResult(*terr), nil, true
+			}
 		}
 		if terr := h.spendRecords(ctx, p, records); terr != nil {
 			return toolErrorResult(*terr), nil, true
@@ -182,8 +185,10 @@ func (h *MCPHandler) spendRecords(ctx context.Context, p *mcpoauthapp.Principal,
 		return &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
 	}
 	if !res.Allowed {
-		return &mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application changes at most %d records a day for the user, and this call "+
-			"names %d, more than what is left; nothing was changed. Tell the user.", MCPActRecordsPerDay, n)}
+		wait := waitSeconds(res.RetryAt)
+		return &mcpError{Code: mcpErrRateLimited, Retryable: true, RetryAfterSeconds: wait,
+			Message: fmt.Sprintf("this application changes at most %d records a day for the user, and this call names %d while %d are left; "+
+				"nothing was changed. Wait %d seconds, then go on with the rest.", MCPActRecordsPerDay, n, res.Remaining, wait)}
 	}
 	return nil
 }
@@ -203,15 +208,18 @@ func (h *MCPHandler) spendAct(ctx context.Context, p *mcpoauthapp.Principal) *mc
 			return &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
 		}
 		if !res.Allowed {
-			wait := time.Until(res.RetryAt).Round(time.Minute)
-			if wait < time.Minute {
-				wait = time.Minute
-			}
-			return &mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application made too many changes for the user (at most %d an hour and %d a day); "+
-				"nothing was changed. Tell the user, and try again in %d minutes.", MCPActsPerHour, MCPActsPerDay, int(wait.Minutes()))}
+			wait := waitSeconds(res.RetryAt)
+			return &mcpError{Code: mcpErrRateLimited, Retryable: true, RetryAfterSeconds: wait,
+				Message: fmt.Sprintf("this application made too many changes for the user (at most %d an hour and %d a day); "+
+					"nothing was changed. Wait %d seconds (%d minutes), then go on with the rest.", MCPActsPerHour, MCPActsPerDay, wait, (wait+59)/60)}
 		}
 	}
 	return nil
+}
+
+// waitSeconds is how long to wait for retryAt, at least one second.
+func waitSeconds(retryAt time.Time) int {
+	return max(1, int(math.Ceil(time.Until(retryAt).Seconds())))
 }
 
 // memoryActCounter is a sliding window in this process.

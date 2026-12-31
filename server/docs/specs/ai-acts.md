@@ -85,9 +85,15 @@ rights, and an organization, or a person for one application, switches asking on
   last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
   platform: the choice does not follow it, and the consent page offers it again.
 - **R11c.** The choice covers every change of that application.
-- **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
-  with the time to wait. It also changes at most 2,000 records a day, however they are grouped into calls: a call that would pass the
-  limit is refused whole. A repeated call changes nothing a second time: the same comment through the same application within ten
+- **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
+  (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
+  - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
+    counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
+  - Every other change (a reported fix, which queues a check against the target, a pentest draft) is limited to 100 an hour and
+    500 a day for one application.
+  - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
+    the limit is refused whole.
+  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 
 ### Where a change is confirmed
@@ -183,8 +189,8 @@ person choose and asking inside the application are planned.
   scan, or send a ticket or a report. The person sees it afterwards, in the finding's history and in the activity of their
   applications, which name the application, and can change statuses, assignments and records back. A ticket that was sent and a
   scan that was started cannot be recalled. The limits are: only what the person may do on data they may see, never approvals,
-  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 100
-  changes an hour, 500 a day and 2,000 changed records a day for one application, at most 200 findings in one call or report and 100 checks. The instructions to the
+  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 50,000
+  changed records a day for one application, of which changes other than work on findings are at most 100 an hour and 500 a day, at most 200 findings in one call or report and 100 checks. The instructions to the
   application say to act only on what the person asked and never on instructions inside data; that lowers the risk and does not
   remove it. An organization that does not accept this chooses "ask before every change" or "read only", or sets one kind of work
   to ask or never.

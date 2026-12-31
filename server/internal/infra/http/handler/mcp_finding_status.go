@@ -461,6 +461,9 @@ type statusUnchanged struct {
 func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, changes []findingChange) map[string]any {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusListTimeout)
 	defer cancel()
+	// People hear once about the list, not once about each finding.
+	ctx, send := finding.GatherStatusNotices(ctx)
+	defer send()
 	done, left := []statusChanged{}, []statusUnchanged{}
 	for _, c := range changes {
 		f, code, err := h.applyFindingStatus(ctx, tenantID, c)

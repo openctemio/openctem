@@ -202,6 +202,9 @@ func TestUpdateFindings_ManyOnlyWhereItRunsAtOnce(t *testing.T) {
 // The daily limit counts findings, not only calls, and refuses a whole call.
 func TestActLimit_CountsRecords(t *testing.T) {
 	b := newManyBench(t, 200)
+	if MCPActRecordsPerDay != 50_000 {
+		t.Fatalf("records a day: %d", MCPActRecordsPerDay)
+	}
 	for i := range MCPActRecordsPerDay / 200 {
 		if _, text, isErr := b.call(t, bulkPerms, b.args(b.ids...)); isErr {
 			t.Fatalf("call %d: %s", i, text)
@@ -209,8 +212,9 @@ func TestActLimit_CountsRecords(t *testing.T) {
 	}
 	b.moved = nil
 	_, text, isErr := b.call(t, bulkPerms, b.args(b.ids[0]))
-	if !isErr || !strings.Contains(text, mcpErrRateLimited) || !strings.Contains(text, "2000 records a day") || len(b.moved) != 0 {
-		t.Errorf("record 2001: %s, moved %v", text, b.moved)
+	if !isErr || !strings.Contains(text, mcpErrRateLimited) || !strings.Contains(text, "50000 records a day") ||
+		!strings.Contains(text, `"retry_after_seconds"`) || len(b.moved) != 0 {
+		t.Errorf("record 50001: %s, moved %v", text, b.moved)
 	}
 
 	b = newManyBench(t, 3)

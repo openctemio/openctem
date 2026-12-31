@@ -585,6 +585,10 @@ recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 
+Changes: work on findings that can be put back is not counted by the 100 an hour and 500 a day of other changes; every change
+counts its records, at most 50,000 a day for an application and person. A refusal over a limit carries `retry_after_seconds`.
+One list of `update_findings` tells each person concerned once. See [MCP authorization](mcp-authorization.md).
+
 A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).
 Each API process counts for itself: with several processes the limit, and the audit entry about it, apply to each one, so set the number
 with that in mind. The hour begins with the first finding and does not slide: 3,600 at its end and 3,600 at the start of the next can

@@ -77,7 +77,9 @@ func errorHead(code string) (state, say string) {
 		return answerUnknown, sayMaybeDone + "Read the current state before you try again."
 	case mcpErrUnavailable, mcpErrInternal:
 		return answerNothingChanged, sayNotDone + "Nothing was changed. You can try again."
-	case mcpErrRateLimited, mcpErrTooOften:
+	case mcpErrRateLimited:
+		return answerNothingChanged, sayNotDone + "A limit was reached. Wait, then go on with the rest."
+	case mcpErrTooOften:
 		return answerNothingChanged, sayNotDone + "There were too many calls. Try again later."
 	default:
 		return answerNothingChanged, sayNotDone + "The server could not complete this call."
