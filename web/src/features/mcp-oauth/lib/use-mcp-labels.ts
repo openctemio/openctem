@@ -195,7 +195,7 @@ export function useMcpLabels() {
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_WORK_TAKE_SCOPE:
-          return t('mcp.scope.workTake.title', 'Take work you give, report back')
+          return t('mcp.scope.workTake.title', 'Give work to own AI app')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',

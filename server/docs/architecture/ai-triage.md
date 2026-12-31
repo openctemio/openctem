@@ -1,5 +1,8 @@
 # AI triage
 
+The console calls this the **AI check**. Code, API paths,
+permission keys, the module id and audit event names keep `ai_triage`.
+
 AI triage asks a language model for an advisory reading of one finding:
 severity assessment, exploitability, business impact, false-positive
 likelihood and remediation steps. The result is a suggestion for a person;
@@ -71,7 +74,7 @@ or, with `token_payer: "organization"`, the organization's own (limit 0: none).
   the installation (a platform administrator sets it up in the console), or
   the monthly allowance used up. A refused request (for example
   `AI_POLICY_RESTRICTED`) and a failed triage show a translated message for
-  their code; one toast per run. After a failure it reads "Retry AI triage"
+  their code; one toast per run. After a failure it reads "Retry AI check"
   and always asks the model.
 - The Overview tab and the AI card of triage mode keep the last completed answer while a newer
   run waits, runs or has failed (`last_answer` in `GET /findings/{id}/ai-triage`).

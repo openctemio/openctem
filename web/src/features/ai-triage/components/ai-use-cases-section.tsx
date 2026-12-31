@@ -44,7 +44,7 @@ import { ceilingHint, ceilingName } from '../lib/setting-words'
 
 const USE_CASE_FALLBACK: Record<AIUseCase, { name: string; produces: string }> = {
   triage: {
-    name: 'Triage',
+    name: 'AI check',
     produces: 'A verdict (real issue, likely false positive, needs information) and a severity.',
   },
   remediation: { name: 'Remediation steps', produces: 'Steps to fix the finding.' },
