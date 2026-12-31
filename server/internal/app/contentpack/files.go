@@ -65,7 +65,7 @@ func (s *PlatformService) MissingFiles(ctx context.Context) (int64, error) {
 		}
 		gone, err := archiveGone(ctx, s.store, namespace, f.StorageKey)
 		if err != nil {
-			break // the storage does not answer now: the record stands
+			return int64(total), nil //nolint:nilerr // the storage does not answer now: the record stands
 		}
 		if gone {
 			continue
