@@ -24,7 +24,7 @@ call, also when an application ignores the skill.
 - **R2.** Each skill keeps the strictest common subset of what the known clients accept (list below).
 - **R3.** Every tool, argument, fixed value and result field a skill names exists in the MCP server of the same commit. The server exports them as a file, so that the repository of the skills checks its texts too. Calls of the Jira connector are checked there only.
 - **R3a.** The header of a skill names each tool it uses that changes data (`openctem-changes`). A skill without such a line says "Reads only".
-- **R3b.** A skill that changes data says what a person has to confirm. It never tells an application to close, accept or approve: it prepares and asks. It never sends anything to a live target without `check_scope` and the person's yes.
+- **R3b.** A skill that changes data says what a person decides, and what may ask them first. It never tells an application to close, accept or approve: it prepares and asks. It never sends anything to a live target without `check_scope` and the person's yes.
 - **R4.** `openctem-my-work-today` lists what one person should work on now. It reads only.
 - **R5.** `openctem-check-cve` says where a CVE was found. It never says "not affected" from an empty list, and it names what was not checked. It reads only.
 - **R5a.** `openctem-verify-findings` gives every finding of a list a result with evidence, records it and says what is left. A run that was interrupted goes on without a second comment. The other jobs have a skill each: fix, look into an asset, write up a finding, weekly report, first connection.
