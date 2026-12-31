@@ -147,7 +147,11 @@ export function OrganizationSSOSection() {
       )}
       {data && data.connections.length === 0 && (
         <SettingsBlock>
-          <EmptyState card={false} title={t('orgSso.none', 'No connection yet.')} />
+          <EmptyState
+            card={false}
+            title={t('orgSso.none', 'No connection yet.')}
+            description={t('orgSso.noneHow', 'To add one, contact your platform administrator.')}
+          />
         </SettingsBlock>
       )}
       {data?.connections.map((c) => {

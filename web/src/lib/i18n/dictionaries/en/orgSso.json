@@ -23,6 +23,7 @@
   "orgSso.locked.reason": "Reason: {reason}",
   "orgSso.locked.title": "Locked by your platform administrator",
   "orgSso.none": "No connection yet.",
+  "orgSso.noneHow": "To add one, contact your platform administrator.",
   "orgSso.off": "Off",
   "orgSso.remove": "Remove",
   "orgSso.removeNamed": "Remove {name}",

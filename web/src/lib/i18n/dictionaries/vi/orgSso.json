@@ -23,6 +23,7 @@
   "orgSso.locked.reason": "Lý do: {reason}",
   "orgSso.locked.title": "Quản trị viên nền tảng đã khóa",
   "orgSso.none": "Chưa có kết nối nào.",
+  "orgSso.noneHow": "Để thêm kết nối, hãy liên hệ quản trị viên nền tảng.",
   "orgSso.off": "Đang tắt",
   "orgSso.remove": "Gỡ",
   "orgSso.removeNamed": "Gỡ {name}",

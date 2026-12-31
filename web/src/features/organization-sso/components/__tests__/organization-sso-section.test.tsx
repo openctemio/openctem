@@ -118,6 +118,7 @@ describe('OrganizationSSOSection', () => {
     data.connections = []
     render(<OrganizationSSOSection />)
     expect(screen.getByText('No connection yet.')).toBeInTheDocument()
+    expect(screen.getByText('To add one, contact your platform administrator.')).toBeInTheDocument()
     expect(button()).toBeNull()
   })
 
