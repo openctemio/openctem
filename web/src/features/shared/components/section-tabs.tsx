@@ -101,27 +101,50 @@ export function iconsFit(
   return total <= available
 }
 
-/** Where each strip was left, by its tabs. Lives as long as the browser tab. */
-const stripScroll = new Map<string, number>()
+/**
+ * Where each strip was left, by its tabs: the scroll place and which edges had
+ * hidden tabs. Lives as long as the browser tab.
+ */
+const stripPlace = new Map<string, { x: number; start: boolean; end: boolean }>()
 
 /**
  * Each route draws its own copy of the strip, which would start again at its
  * first tab: the row a person swiped jumped back on every switch. The new
  * copy starts where the last one was, before anything is painted.
+ *
+ * The edge marks come back first: they show the frame's scroll buttons, which
+ * take their width from the strip. A copy without them is wider, so the
+ * browser cut the kept place short and the tabs moved once the buttons showed.
  */
 function useKeptScroll(ref: React.RefObject<HTMLElement | null>, key: string, icons: boolean) {
+  const keep = React.useCallback(() => {
+    const nav = ref.current
+    if (!nav || nav.clientWidth === 0) return
+    const x = Math.abs(nav.scrollLeft)
+    stripPlace.set(key, {
+      x: nav.scrollLeft,
+      start: x > 1,
+      end: nav.scrollWidth - nav.clientWidth - x > 1,
+    })
+  }, [ref, key])
+
   React.useLayoutEffect(() => {
     const nav = ref.current
     if (!nav) return
-    const kept = stripScroll.get(key)
-    if (kept !== undefined) nav.scrollLeft = kept
-    const keep = () => {
-      if (nav.clientWidth > 0) stripScroll.set(key, nav.scrollLeft)
+    const kept = stripPlace.get(key)
+    if (kept) {
+      nav.dataset.fadeStart = String(kept.start)
+      nav.dataset.fadeEnd = String(kept.end)
+      nav.scrollLeft = kept.x
     }
     nav.addEventListener('scroll', keep, { passive: true })
     return () => nav.removeEventListener('scroll', keep)
     // The icons change the strip's width, so the place is set again with them.
-  }, [ref, key, icons])
+  }, [ref, key, icons, keep])
+
+  // The marks also change without a scroll (a tab grows), so the place is read
+  // once more as the strip goes.
+  React.useLayoutEffect(() => () => keep(), [keep])
 }
 
 /**
