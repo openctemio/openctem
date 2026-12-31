@@ -52,7 +52,7 @@ func newMCPAddressMux(t *testing.T) http.Handler {
 }
 
 func callMCP(mux http.Handler, path, key string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if key != "" {
@@ -71,7 +71,7 @@ func TestMCPOwnAddressDiscovery(t *testing.T) {
 	seen := map[string][2]string{}
 	for _, org := range []string{orgA, orgB} {
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource/api/v1/mcp/o/"+org, nil))
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/.well-known/oauth-protected-resource/api/v1/mcp/o/"+org, nil))
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"resource":"https://openctem.example/api/v1/mcp/o/`+org+`"`) {
 			t.Fatalf("metadata of %s: %d %s", org, rec.Code, rec.Body.String())
 		}
@@ -91,7 +91,7 @@ func TestMCPOwnAddressDiscovery(t *testing.T) {
 			t.Errorf("address %q: %d", bad, rec.Code)
 		}
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource/api/v1/mcp/o/"+bad, nil))
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/.well-known/oauth-protected-resource/api/v1/mcp/o/"+bad, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("metadata %q: %d", bad, rec.Code)
 		}
@@ -123,7 +123,7 @@ func TestMCPOwnAddressScopeChallenge(t *testing.T) {
 		Held: []string{"assets:read", "findings:read"},
 	})
 	call := func(org string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp/o/"+org,
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/mcp/o/"+org,
 			strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_findings","arguments":{}}}`))
 		req.Header.Set("Authorization", "Bearer octm_at_good")
 		rec := httptest.NewRecorder()
