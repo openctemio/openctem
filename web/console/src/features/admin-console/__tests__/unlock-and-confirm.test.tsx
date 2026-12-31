@@ -1,5 +1,5 @@
 /**
- * One code unlocks and confirms (study 915, section 5): an action started
+ * One code unlocks and confirms: an action started
  * from its own button while the session is read-only asks once, in its own
  * dialog, and sends the confirmation with the unlock.
  */

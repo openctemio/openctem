@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * One code unlocks and confirms (study 915): an action started from its own
+ * One code unlocks and confirms: an action started from its own
  * button while the console session is read-only asks once, in its own dialog.
  * The server decides which actions a confirmation may carry, and on what.
  */
