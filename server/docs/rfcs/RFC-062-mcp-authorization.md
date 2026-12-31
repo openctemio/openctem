@@ -286,7 +286,7 @@ Settings, "Outside AI apps (MCP)" (owner or administrator, with step-up):
 | `enabled` | on | off: every MCP request of the organization is refused and no consent can be given |
 | `clients` | `verified` | `verified`: only pre-registered clients and metadata documents whose host is in `client_hosts`; `any`: any client, unverified ones marked |
 | `client_hosts` | platform default list | host names allowed for metadata documents |
-| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it. A listed scope also allows the narrower ones inside it (amended 2026-12-30): `mcp:read` every reading scope, `mcp:work` commenting and proposing, `mcp:write` those, `mcp:work` and pentest drafts |
+| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it. A listed scope also allows the narrower ones inside it (amended 2026-12-30): `mcp:read` every reading scope, `mcp:work` commenting and proposing, `mcp:write` those, `mcp:work`, `mcp:findings.work` and pentest drafts |
 | `api_keys` | on | off: `oct_` keys are refused on the MCP endpoint (still usable on the REST API) |
 | `refresh_days` | 90 | absolute refresh lifetime, 1–90 |
 | `require_dpop` | off | on: token requests without DPoP are refused |
