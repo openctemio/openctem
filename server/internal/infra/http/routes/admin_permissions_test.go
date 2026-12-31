@@ -95,6 +95,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/settings/captcha/verify":                             admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/email/test":                                 admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/social-login-providers/{provider}/test":     admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/settings/organization-setup/keep":                    admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/shared-sensors/enrollment-tokens":                    admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/shared-sensors/jobs/{job_id}/view":                   admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/shared-sensors/{sensor_id}/disable":                  admin.AdminRoleSuperAdmin,
@@ -150,6 +151,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/platform-users/{user_id}/mfa/reset":                  admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/platform-users/{user_id}/reset-link":                 admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/auth-mfa/":                                   admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/settings/organization-setup/":                         admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/scope-blocked-names/":                        admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/scope-blocked-names/exceptions":             admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/scope-blocked-names/exceptions/{id}/extend": admin.AdminRoleSuperAdmin,
@@ -186,6 +188,11 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/version-check/enabled":                                    admin.AdminRoleSuperAdmin,
+
+	// Turning a sign-in connection off at once.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": admin.AdminRoleSuperAdmin,
 }
 
 type fixedPlatformRoles []platformauthz.RoleKey

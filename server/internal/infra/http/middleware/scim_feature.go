@@ -74,9 +74,45 @@ func SCIMFeatureGate(gate SCIMFeatureUsage) func(http.Handler) http.Handler {
 	}
 }
 
-// SCIMAuthWithFeature authenticates the SCIM token, then applies the feature
-// check of SCIM provisioning.
-func SCIMAuthWithFeature(authn SCIMTokenAuthenticator, gate SCIMFeatureUsage) func(http.Handler) http.Handler {
-	auth, feature := SCIMAuth(authn), SCIMFeatureGate(gate)
-	return func(next http.Handler) http.Handler { return auth(feature(next)) }
+// SCIMLocks says whether the sign-in of an organization is locked.
+type SCIMLocks interface {
+	Locked(ctx context.Context, tenantID shared.ID) (bool, error)
+}
+
+// scimRetryAfter is when a directory may ask again: soon enough after unlocking,
+// and no load while it is locked.
+const scimRetryAfter = "3600"
+
+// SCIMLockGate answers every SCIM request of an organization whose sign-in is locked
+// with 503 and Retry-After (docs/specs/organization-sign-in-emergency-off.md): the
+// token is the directory's, which may be the reason for the lock, and a healthy
+// directory sends the change again later. The same when the lock cannot be read. It
+// runs after SCIMAuth. Nil locks let every request through.
+func SCIMLockGate(locks SCIMLocks) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if locks == nil {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tid, ok := SCIMTenantID(r.Context())
+			if !ok {
+				writeSCIMError(w, http.StatusUnauthorized, "invalid or revoked token")
+				return
+			}
+			locked, err := locks.Locked(r.Context(), tid)
+			if err != nil || locked {
+				w.Header().Set("Retry-After", scimRetryAfter)
+				writeSCIMError(w, http.StatusServiceUnavailable, "provisioning is paused for this organization; try again later")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// SCIMAuthWithFeature authenticates the SCIM token, then applies the sign-in lock of
+// the organization and the feature check of SCIM provisioning.
+func SCIMAuthWithFeature(authn SCIMTokenAuthenticator, locks SCIMLocks, gate SCIMFeatureUsage) func(http.Handler) http.Handler {
+	auth, lock, feature := SCIMAuth(authn), SCIMLockGate(locks), SCIMFeatureGate(gate)
+	return func(next http.Handler) http.Handler { return auth(lock(feature(next))) }
 }

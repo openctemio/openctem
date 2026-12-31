@@ -27,7 +27,7 @@ describe('scanSuccessRate', () => {
     // 4 failures and nothing else is 0%, never a high rate.
     expect(scanSuccessRate({ successful_runs: 0, failed_runs: 4 })).toBe(0)
     expect(scanSuccessRate({ successful_runs: 3, failed_runs: 1 })).toBe(75)
-    expect(scanSuccessRate({ successful_runs: 2, failed_runs: 1 })).toBe(67)
+    expect(scanSuccessRate({ successful_runs: 2, failed_runs: 1 })).toBeCloseTo(66.67, 2)
     expect(scanSuccessRate({ successful_runs: 5, failed_runs: 0 })).toBe(100)
   })
   it('counts a partial run (coverage gaps) as a success, not a failure', () => {

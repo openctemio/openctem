@@ -1,9 +1,10 @@
 package mcpoauth_test
 
-// A scope the organization's policy no longer allows does not let a
-// connection work without asking: the policy applies to the next request.
-// What a connection may still do (comment, send a request, save a draft) is
-// exactly what its remaining scopes allow.
+// The scopes an organization's policy allows decide what a connection may do,
+// not whether it asks: only its person switches asking on. A scope the policy
+// no longer allows applies to the next request: what the connection may still
+// do (comment, send a request, save a draft) is exactly what its remaining
+// scopes allow.
 //
 // DB-gated: DATABASE_URL must point at a migrated *_test database.
 
@@ -34,7 +35,7 @@ func containing(sc mcpoauthdom.Scope) []mcpoauthdom.Scope {
 	return slices.DeleteFunc(mcpoauthdom.AllScopes(), func(x mcpoauthdom.Scope) bool { return !mcpoauthdom.Contains(x, sc) })
 }
 
-func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
+func TestARemovedScopeKeepsWhatThePersonDecidedAboutAsking(t *testing.T) {
 	for name, c := range map[string]struct {
 		asked   string
 		removed mcpoauthdom.Scope
@@ -87,21 +88,26 @@ func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
 
 			check("before", true)
 			e.policies[e.tenant] = policyWithout(c.removed)
-			check("removed", false)
+			check("removed", true)
 			e.policies[e.tenant] = tenantdom.MCPSettings{}
 			check("put back", true)
 
-			// The person's own answer wins over the scopes.
+			decide(true)
+			check("the person says ask", false)
 			e.policies[e.tenant] = policyWithout(c.removed)
+			check("removed, the person says ask", false)
 			decide(false)
-			if ev := e.audit.find(auditdom.ActionMCPAskFirstChanged); ev == nil || ev.Metadata["asked_before"] != true {
-				t.Errorf("audit does not say it asked before: %+v", ev)
+			// The last such entry is the one of the line above.
+			last := -1
+			for i := range e.audit.events {
+				if e.audit.events[i].Action == auditdom.ActionMCPAskFirstChanged {
+					last = i
+				}
+			}
+			if last < 0 || e.audit.events[last].Metadata["asked_before"] != true || e.audit.events[last].Metadata["ask_first"] != false {
+				t.Errorf("audit does not say it asked before and no longer does")
 			}
 			check("removed, the person says do not ask", true)
-			decide(true)
-			check("removed, the person says ask", false)
-			e.policies[e.tenant] = tenantdom.MCPSettings{}
-			check("put back, the person says ask", false)
 
 			// With its own scope and every wider one removed too, the act is not
 			// possible at all.
@@ -118,42 +124,38 @@ func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
 }
 
 // A scope taken off the list whose acts a wider listed scope still covers: the
-// connection may act, and only after asking, unless it holds a scope for working
-// without asking that the list names itself.
-func TestARemovedScopeUnderAWiderOneActsOnlyAfterAsking(t *testing.T) {
+// connection goes on acting, and it asks when its person switched that on.
+func TestARemovedScopeUnderAWiderOneStillActs(t *testing.T) {
 	list := policyWithout(append(containing(mcpoauthdom.ScopeFindingsComment), mcpoauthdom.ScopeFindingsWork)...)
 	list.Scopes = append(list.Scopes, string(mcpoauthdom.ScopeWrite))
-	for asked, c := range map[string]struct {
-		may    string
-		atOnce bool
-	}{
-		"mcp:findings.comment": {"findings:comment", false},
-		"mcp:work":             {"findings:comment", false},
-		"mcp:findings.work":    {"findings:status", false},
-		"mcp:work mcp:write":   {"findings:comment", true},
+	for asked, may := range map[string]string{
+		"mcp:findings.comment": "findings:comment",
+		"mcp:work":             "findings:comment",
+		"mcp:findings.work":    "findings:status",
 	} {
-		atOnce := c.atOnce
 		t.Run(asked, func(t *testing.T) {
 			e := newFullDataEnv(t)
-			owner := e.member(e.tenant, "owner")
+			tenant, owner := shared.MustIDFromString(e.tenant), e.member(e.tenant, "owner")
 			tok, oerr := e.exchange(e.approve(owner, e.tenant, authorizeQuery(map[string]string{"scope": asked})), verifier, nil)
 			if oerr != nil {
 				t.Fatal(oerr)
 			}
 			e.policies[e.tenant] = list
-			p, err := e.principal(tok.AccessToken)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Contains(p.Permissions, c.may) {
-				t.Errorf("the wider listed scope does not give the connection %s", c.may)
-			}
-			if p.RunsAtOnce != atOnce {
-				t.Errorf("runs at once %v, want %v", p.RunsAtOnce, atOnce)
-			}
-			conns, err := e.svc.ListConnections(t.Context(), shared.MustIDFromString(e.tenant), &owner)
-			if err != nil || len(conns) != 1 || conns[0].AsksFirst == atOnce {
-				t.Errorf("the page says %+v %v", conns, err)
+			for _, ask := range []bool{false, true} {
+				p, err := e.principal(tok.AccessToken)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Contains(p.Permissions, may) {
+					t.Errorf("the wider listed scope does not give the connection %s", may)
+				}
+				conns, err := e.svc.ListConnections(t.Context(), tenant, &owner)
+				if err != nil || len(conns) != 1 || conns[0].AsksFirst != ask || p.RunsAtOnce == ask {
+					t.Errorf("switched on %v: runs at once %v; the page says %+v %v", ask, p.RunsAtOnce, conns, err)
+				}
+				if err := e.svc.SetAskFirst(t.Context(), tenant, shared.MustIDFromString(p.GrantID), owner, true, mcpoauth.Actor{}); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}

@@ -98,7 +98,7 @@ elevation is required, the default).
 | `platform.settings.network` | The private network destinations the platform may reach (open to every organization), and the destination test |
 | `platform.settings.read` | Read every platform setting, announcements, content packs, catalog, target mappings, feeds and AI clients |
 | `platform.settings.scope_guardrails` | The blocked target names policy and the organizations' exceptions to the government and military rule |
-| `platform.settings.signup.write` | Sign-up policy, sign-up alert thresholds and the social-login providers |
+| `platform.settings.signup.write` | Sign-up policy, sign-up alert thresholds, the social-login providers, and whether owners set up their organization's sign-in |
 | `platform.support.access` | Open support sessions inside a grant an organization gave you, and read through them |
 | `platform.tenants.audit_chain.write` | Re-sign an organization's audit chain (also needs a second owner's approval) |
 | `platform.tenants.create` | Create an organization; approve or reject an access request |
@@ -251,6 +251,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `PUT /api/v1/admin/settings/legal/` | `platform.settings.legal.write` |
 | `GET /api/v1/admin/settings/limits/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/limits/` | `platform.settings.limits.write` |
+| `GET /api/v1/admin/settings/organization-setup/` | `platform.settings.read` |
+| `PUT /api/v1/admin/settings/organization-setup/` | `platform.settings.signup.write` |
+| `POST /api/v1/admin/settings/organization-setup/keep` | `platform.settings.signup.write` |
 | `GET /api/v1/admin/settings/outbound-connections/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/outbound-connections/` | `platform.settings.network` |
 | `POST /api/v1/admin/settings/outbound-connections/test` | `platform.settings.network` |
@@ -346,6 +349,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/tenants/{tenantId}/shared-sensors` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/shared-sensors` | `platform.tenants.scan_policy.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | `platform.tenants.read` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory` | `platform.tenants.sso.write` |
@@ -356,6 +361,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/lock` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
@@ -364,6 +371,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/address` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata` | `platform.tenants.read` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/verified-domains` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/verified-domains` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/verified-domains/{id}` | `platform.tenants.sso.write` |

@@ -17,6 +17,7 @@
 
 import type { CtemState } from './ctem-colors'
 import { formatNumber } from '@/lib/app-locale'
+import { formatPercent } from '@/lib/format-metric'
 
 /** A metric with no wired data source yet (e.g. validation downgrade %). */
 export type MetricStatus = Exclude<CtemState, 'none'> | 'pending'
@@ -127,7 +128,7 @@ export function formatDurationHours(hours: number | null | undefined): string | 
 /** Format a 0–100 rate. Returns null when the value is not measurable. */
 export function formatRatePct(pct: number | null | undefined): string | null {
   if (pct === null || pct === undefined || !Number.isFinite(pct)) return null
-  return `${oneDecimal(pct)}%`
+  return formatPercent(pct)
 }
 
 /** "n of m" style caption; pluralises the noun. */

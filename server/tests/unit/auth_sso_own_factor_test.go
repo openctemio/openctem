@@ -296,6 +296,27 @@ func TestSSOOwnFactor_CodeRules(t *testing.T) {
 			t.Fatalf("want ErrMFAChallengeInvalid, got %v", err)
 		}
 	})
+	t.Run("it ended at the very moment", func(t *testing.T) {
+		f := newSSOFactorFixture(t, c)
+		token := start(t, f)
+		before := len(f.sessions.sessions)
+		f.sessions.endedMeanwhile = true
+		if err := verify(f, token, currentCode(t, f.secret)); !errors.Is(err, auth.ErrMFAChallengeInvalid) {
+			t.Fatalf("want ErrMFAChallengeInvalid, got %v", err)
+		}
+		if len(f.sessions.sessions) != before {
+			t.Fatal("no session may open")
+		}
+	})
+	t.Run("at the most sessions the account may have", func(t *testing.T) {
+		f := newSSOFactorFixture(t, c)
+		f.sessions.countActiveResult = 1000
+		f.sessions.oldestSession = f.sessions.sessions[f.sid]
+		res := f.prove(t, auth.VerifyMFAInput{Code: currentCode(t, f.secret)})
+		if _, err := f.exchange(res.RefreshToken, f.org); err != nil {
+			t.Fatalf("the session it continues must not be ended first: %v", err)
+		}
+	})
 	t.Run("a recovery code works too", func(t *testing.T) {
 		f := newSSOFactorFixture(t, c)
 		res := f.prove(t, auth.VerifyMFAInput{RecoveryCode: f.recovery[0]})

@@ -133,6 +133,8 @@ type AuthService struct {
 	sessionsRevoked SessionsRevokedHooks
 	// mfaAccess finds access that does not meet a two-factor rule.
 	mfaAccess mfa.AccessRepository
+	// mfaPeople lists the people a two-factor rule can cover.
+	mfaPeople mfa.PeopleRepository
 	// signupPolicy decides who may create an organization (the console
 	// sign-up setting). Nil: SIGNUP_MODE from the config.
 	signupPolicy signupdom.PolicySource
@@ -923,8 +925,10 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (result *Logi
 
 // completeLogin opens the session for an authenticated user (password, or
 // password plus second factor) and returns the global refresh token and the
-// user's memberships.
-func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string, prepare func(*sessiondom.Session)) (*LoginResult, error) {
+// user's memberships. from, when given, is the session of an organization's provider
+// that the new one continues with the account's own factor just proven: it ends in the
+// same step (session.ErrSessionRevoked when it ended meanwhile).
+func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddress, userAgent string, from *sessiondom.Session) (*LoginResult, error) {
 	// Backstop for the second-factor steps: no session for a break-glass account.
 	if refuseBreakGlass(ctx, s.breakGlassGate, s.logger, u, "login_completion") {
 		return nil, ErrInvalidCredentials
@@ -934,13 +938,16 @@ func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddr
 	if err != nil {
 		return nil, fmt.Errorf("failed to count active sessions: %w", err)
 	}
+	if from != nil {
+		activeCount-- // it makes room itself
+	}
 	if activeCount >= s.config.MaxActiveSessions {
 		// Auto-revoke the oldest session to make room for new one
 		oldestSession, err := s.sessionRepo.GetOldestActiveByUserID(ctx, u.ID())
 		if err != nil {
 			return nil, fmt.Errorf("failed to get oldest session: %w", err)
 		}
-		if oldestSession != nil {
+		if oldestSession != nil && (from == nil || oldestSession.ID() != from.ID()) {
 			if err := oldestSession.Revoke(); err != nil {
 				s.logger.Error("failed to revoke oldest session", "error", err)
 			} else if err := s.sessionRepo.Update(ctx, oldestSession); err != nil {
@@ -1022,8 +1029,9 @@ func (s *AuthService) completeLogin(ctx context.Context, u *userdom.User, ipAddr
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
-	if prepare != nil {
-		prepare(sess)
+	if from != nil {
+		sess.ContinueFederation(from)
+		sess.SetOwnFactorAt(time.Now().UTC())
 	}
 	if err := s.sessionRepo.Create(ctx, sess); err != nil {
 		return nil, fmt.Errorf("failed to save session: %w", err)
@@ -1551,8 +1559,8 @@ func (s *AuthService) Logout(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("failed to get session: %w", err)
 	}
 
-	// Revoke session
-	if err := sess.Revoke(); err != nil {
+	// Revoke session. One that is over already may still have tokens to end.
+	if err := sess.Revoke(); err != nil && !errors.Is(err, sessiondom.ErrSessionRevoked) {
 		return fmt.Errorf("failed to revoke session: %w", err)
 	}
 

@@ -335,6 +335,12 @@ export interface ApiFinding {
   validation?: 'reproducible' | 'not_reproducible'
   resolved_at?: string
   resolved_by?: string
+  /** Who checks the finding, and who triaged it last (server/docs/specs/reviewer-and-fixer.md). */
+  reviewer?: { id: string; name: string; able: boolean }
+  triaged_by?: { id: string; name: string }
+  triaged_at?: string
+  triage_decision?: string
+  triage_via?: ApiVia
   assigned_to?: string
   assigned_to_user?: {
     id: string

@@ -22,8 +22,9 @@ import (
 //    not reach the work (a view part authenticates on its own, system work a
 //    member's request starts must not take that member's visibility) and at
 //    the root of a worker loop. The files that have them today are listed with
-//    their count; the count may only fall. Lower an entry when you remove one,
-//    and do not add an entry for new code: pass the caller's context instead.
+//    their count. Lower an entry when you remove one. New code passes the
+//    caller's context; it gets an entry only where the caller's values must
+//    not reach the work, with the reason beside it.
 //
 // 2. A repository read a worker drains (a method named for due, expired,
 //    stale, stuck, overdue or orphan rows) is bounded with LIMIT, batched with
@@ -33,7 +34,8 @@ import (
 func workerGuardRoot() string { return filepath.Join("..", "..") }
 
 // backgroundContextDebt is the number of context.Background()/TODO() calls
-// each file had when the guard was added. Shrink only.
+// each file has. It shrinks; the only new entries are those with a reason
+// beside them (see above).
 var backgroundContextDebt = map[string]int{
 	"internal/app/asset/change_timeline.go":                      1,
 	"internal/app/asset/group.go":                                2,
@@ -73,6 +75,7 @@ var backgroundContextDebt = map[string]int{
 	"internal/infra/http/handler/scan_run_log_handler.go":        1,
 	"internal/infra/http/handler/scope_handler.go":               3,
 	"internal/infra/http/handler/view_parts.go":                  1,
+	"internal/infra/http/middleware/mcp_principal.go":            1, // WithoutCancel(session) would carry the person's rights into the application's call
 	"internal/infra/jobs/ai_triage_recovery.go":                  1,
 	"internal/infra/llm/factory.go":                              3,
 	"internal/infra/opsmetrics/collector.go":                     1,

@@ -44,6 +44,7 @@ decides:
 | tool: check not in the sensor's template set | any | `inconclusive` (`template_not_found`) | unchanged |
 | tool: check excluded by the sensor's safety policy | any | `inconclusive` (`excluded_by_policy`) | unchanged |
 | tool: ended without judging the item | any | `inconclusive` (`no_verdict`) | unchanged |
+| tool: the sensor cannot send the check (its network confinement lets only web checks out) | any | `inconclusive` (`not_sent`) | unchanged |
 
 **A sighting after the check.** A confirmed fix is applied only if no scan sighted the finding (`last_seen_at`) or reopened it after the check command completed; the settlement checks this under the finding's row lock. Otherwise the retest is recorded `inconclusive` (`seen_after_check`, "the finding was sighted again after the check ran") and the finding does not move.
 
@@ -86,13 +87,13 @@ data from the sensor: the evidence it already reports carries the response.
 
 A tool that retests gives an unverifiable item a reason code (sdk-go
 `tool.VerdictCode`: `template_not_found`, `excluded_by_policy`,
-`target_unreachable`, `egress_refused`, `no_verdict`). The platform maps it to
+`target_unreachable`, `egress_refused`, `no_verdict`, `not_sent`). The platform maps it to
 the reason codes above (`target_unreachable` to `unreachable`, `egress_refused`
 to `blocked`), and the finding card shows what it means and what to do next
 (en and vi). The code only labels an inconclusive result: it never changes a
 verdict, and an unknown or missing code (an older sensor) is a plain `error`.
 A retest whose tool could not run the check (`error`, `template_not_found`,
-`excluded_by_policy`, `no_verdict`) settles its run as blocked, not failed.
+`excluded_by_policy`, `no_verdict`, `not_sent`) settles its run as blocked, not failed.
 
 **Checks that probe several paths.** A template such as swagger tries many
 paths and the tool keeps the exchange of only a few as evidence. Newer
@@ -205,9 +206,30 @@ RetestScheduler (controller, every minute, every replica)
 
 ## Target: the origin, never the matched-at URL
 
-The re-run's input is the origin (`scheme://host[:port]`) of the finding's
-matched-at URL when its host is the asset's host, else the asset name
-(`retest.ResolveTarget`). A template appends its own path to the input
+The re-run's input is an origin (`scheme://host[:port]`), so a host that
+answers on 80 and 443 is checked where the finding was seen. It is read from
+the first of these that names the asset's own host
+(`internal/app/retest/endpoint.go`):
+
+| Source (`endpoint_source`) | Read from | A re-run that finds nothing |
+|---|---|---|
+| `recorded` | the finding's matched-at URL | can confirm the fix |
+| `evidence` | the request in its newest detection evidence, on the finding's port (nuclei only) | can confirm the fix |
+| `service` | its recorded service `http` or `https` and port (nuclei only) | `inconclusive`: the path is not known |
+| `asset` | the asset's name: no scheme or port is known | `inconclusive`, and the reason says no usable endpoint was recorded |
+
+The run's `subject.endpoint_source` and the `retest_completed` timeline entry
+say which one it was. The target then passes the scope gate like any other; a
+refused target refuses the retest and nothing is sent.
+
+These URLs hold text of the tested system, so one reader
+(`retestdom.ReadEndpoint`) reads them for aiming, comparing and showing. It
+refuses a URL whose host or port has a backslash, a percent sign, a space, a
+second `@` or a control character. The path may hold a percent sign that is no
+escape (`/%%32`, which some checks request on purpose): it is compared byte for
+byte.
+
+A template appends its own path to the input
 (`{{BaseURL}}/wp-admin/js/theme.js`); with the matched-at URL as the input the
 re-run requested `/wp-admin/js/theme.js/wp-admin/js/theme.js`, got a 404 and
 reported "did not match", which settled as `fixed`. Migration 001175 voided

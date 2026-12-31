@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
-	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -23,12 +22,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
-
-// mcpConfirmationStatus reads one confirmation of this very connection
-// (*mcpoauth.Service).
-type mcpConfirmationStatus interface {
-	ConfirmationStatus(ctx context.Context, p *mcpoauthapp.Principal, id string) (*mcpoauthapp.ConfirmationView, error)
-}
 
 const maxTaskSearchLen = 200
 
@@ -67,8 +60,8 @@ func (h *MCPHandler) buildTaskTools() []mcpTool {
 		{
 			Name: "get_status",
 			Description: "What became of something you asked for: kind=request with the approval_id of a proposed status (pending, " +
-				"approved, rejected, canceled, expired), or kind=confirmation with a confirmation_id (pending, approved, denied, " +
-				"used, expired). Wait at least poll_after_seconds before asking again.",
+				"approved, rejected, canceled, expired), or kind=confirmation with a confirmation_id (pending, denied, expired, running, " +
+				"or used: it was carried out, see result). Wait at least poll_after_seconds before asking again.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"kind":{"type":"string","enum":["request","confirmation"]},` +
 				`"id":{"type":"string","format":"uuid","description":"the approval_id or confirmation_id"}},"required":["kind","id"]}`),
@@ -246,6 +239,7 @@ const (
 	statusKindRequest      = "request"
 	statusKindConfirmation = "confirmation"
 	fieldExpiresAt         = "expires_at"
+	fieldPollAfter         = "poll_after_seconds"
 	fieldKind              = "kind"
 	fieldLeftOut           = "left_out"
 	fieldNotes             = "notes"
@@ -295,33 +289,36 @@ func (h *MCPHandler) requestStatus(ctx context.Context, tenantID, id string) (an
 		out["console_url"] = u
 	}
 	if ap.Status == vulnerability.ApprovalStatusPending {
-		out["poll_after_seconds"] = pollRequestSeconds
+		out[fieldPollAfter] = pollRequestSeconds
 	}
 	return out, nil
 }
 
 func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, error) {
-	r, ok := h.confirmer.(mcpConfirmationStatus)
 	p := middleware.GetMCPPrincipal(ctx)
-	if !ok || p == nil {
+	if h.confirmer == nil || p == nil {
 		return nil, errMCPNotFound
 	}
-	c, err := r.ConfirmationStatus(ctx, p, id)
+	c, err := h.confirmer.ConfirmationStatus(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
-	status := string(c.Status)
-	if c.Expired && c.Status != mcpoauth.ConfirmationUsed && c.Status != mcpoauth.ConfirmationDenied {
-		status = "expired"
+	status := confirmationState(c)
+	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID.String(), mcpAuditTool: c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
+	if status == string(mcpoauth.ConfirmationUsed) {
+		res, err := storedAnswer(c.Result, c.ID.String())
+		if err != nil {
+			return nil, err
+		}
+		var answer map[string]any
+		if err := json.Unmarshal(res.Answer, &answer); err != nil {
+			return nil, err
+		}
+		out["outcome"], out["result"] = res.Outcome, answer
+		out[fieldState], out[fieldSay] = answer[fieldState], answer[fieldSay]
+		return out, nil
 	}
-	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
-	switch status {
-	case string(mcpoauth.ConfirmationPending):
-		out["poll_after_seconds"] = pollConfirmationSeconds
-		out[answerNext] = "The user has not decided yet. Nothing has changed."
-	case string(mcpoauth.ConfirmationApproved):
-		out[answerNext] = "Call " + c.Tool + " again with the same arguments and confirmation_id. Nothing has changed yet."
-	}
+	confirmationAnswers[status].head(out, h.confirmer.ConfirmationPage(c.ID.String()))
 	return out, nil
 }
 

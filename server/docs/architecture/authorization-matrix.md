@@ -114,7 +114,9 @@ membership routes write; a trigger copies it into `user_roles`.
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
 - **A service account may take two of them.** It has no team role: its
-  membership label gives nothing. `POST` and `DELETE /api/v1/users/{id}/roles`
+  membership label gives nothing, and the membership route answers 400 for it
+  whichever role is asked for (an AI's account too, and a directory group
+  sync). `POST` and `DELETE /api/v1/users/{id}/roles`
   therefore accept `viewer` and `fixer` (`role.IsServiceAccountRoleID`, an
   allow-list) for a service account of the caller's own organization, read from
   the database in the transaction that writes the role. The giver holds every
@@ -365,11 +367,21 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
 | `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404; `last_used_ip` of others only for an owner or administrator |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
+| `POST /api/v1/mcp-access/my-connections/{id}/person-reach` | any member, own connections only, with step-up; no API key or application token |
 | `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
 | `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
 | `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
 | `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
 | `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
+
+**Changes made through an application.** A permission says what a connection may
+hold; `aiact.DecideAct` then says whether an act runs, asks the person or is not
+possible ([ai-acts.md](../specs/ai-acts.md)). It never adds a right. Each
+connection has a change mode, `page` today for every one of them: no route,
+page or tool sets another. Under any mode a fixed list stays on our page or is
+never possible: members, roles, sign-in, settings, integrations, automations,
+sensors, service accounts, keys, secrets, approvals, export, deletes that cannot
+be brought back and changes of what is scanned.
 
 #### Components (`/api/v1/components`)
 
@@ -1032,7 +1044,7 @@ Organization dashboards belong to the organization.
 | `POST /api/v1/me/dashboards/{id}/share` | self; recipients must be active members of the tenant; each gets a layout copy of their own (audited) |
 | `GET /api/v1/me/dashboards/widget-catalog` | self (static catalog, no data) |
 | `GET /api/v1/me/dashboards/{id}/data`, `POST …/{id}/refresh`, `POST /api/v1/me/dashboards/widget-preview` | `dashboard:read`; self (owner only); a widget whose metric counts findings needs `findings:read`, one that counts assets needs `assets:read` (otherwise it is returned as unsupported with reason `forbidden` and no figure); figures follow the caller's own data scope and pentest campaign membership; Refresh now budgeted (1/min per person and dashboard, 30/h per organization) |
-| `GET /api/v1/organization/dashboards`, `GET …/{id}`, `GET …/{id}/data`, `POST …/{id}/refresh` | `dashboards:org:view` (or `dashboards:org:manage`); a viewer outside the dashboard's audience gets it left out of the list and 404 by id; managers see every one with its audience |
+| `GET /api/v1/organization/dashboards`, `GET …/{id}`, `GET …/{id}/data`, `POST …/{id}/refresh` | `dashboards:org:view` (or `dashboards:org:manage`); a viewer outside the dashboard's audience gets it left out of the list and 404 by id; managers see every one with its audience. Data and refresh name only what the viewer can open |
 | `POST /api/v1/me/dashboards` with `from_organization_dashboard_id` ("duplicate to mine") | `dashboards:org:view` + audience; copies the layout into a new personal dashboard of the caller |
 | `POST /api/v1/organization/dashboards`, `PUT/DELETE …/{id}`, `POST …/{id}/default`, `PUT …/order`, `PUT …/{id}/audience`, `PUT …/{id}/schedule` | `dashboards:org:manage` (owner and admin by default), audited |
 | `GET /api/v1/organization/settings/dashboards` | `dashboard:read` |
@@ -1042,6 +1054,11 @@ Organization dashboards belong to the organization.
 `dashboard_ownership`) and counts as full-data grade (`permission.IsFullDataGrade`):
 a role holding it is privileged, so an outside member holding it needs a
 second factor and binding it to a team is owner-only.
+
+Totals on an organization dashboard are the same for every viewer. The names
+in its lists are limited to what the viewer can open: their data scope, their
+campaigns and the entity permission of the metric
+([dashboards](dashboards.md#scope-and-isolation)).
 
 ### URL-Tenant Routes (Tenant from URL)
 
@@ -1069,7 +1086,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/tenants/{tenant}/members` | Team viewer+; **emails, last sign-in and second-factor status only for owner/admin** (others get ids, names, avatars, roles; `search` matches names only) |
 | `GET /api/v1/tenants/{tenant}/invitations` | Team viewer+ |
 | `PATCH /api/v1/tenants/{tenant}` | Team admin+ (a new `slug`: owner only + **step-up**) |
-| `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator** |
+| `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator**; people only, 400 for a service account |
 | `POST /api/v1/tenants/{tenant}/members/{id}/suspend` · `/reactivate` | Team admin+; **owner only when the target is an administrator** |
 | `GET /api/v1/tenants/{tenant}/members/{id}/access-report` | Team admin+ (`members:read`): what the member holds and owns. `full_data` says the member sees every asset, by a role of their own or a team's (`visible_assets` counts scope rows and is then not their reach); false while disabled |
 | `POST /api/v1/tenants/{tenant}/members/{id}/offboard` | Team admin+ (`members:write`); **owner only when the target is an administrator**; reassignment targets must be active members of the same organization |
@@ -1083,11 +1100,11 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/organization/invitations/{invitation_id}/email` | Team admin+ (`members:invite`); another organization's invitation answers like an unknown one (404) |
 | `POST /api/v1/tenants/{tenant}/users` | Team admin+ (creates an account + one-time set-password link; RFC-025) |
 | `POST /api/v1/tenants/{tenant}/users/{userId}/setup-link` | Team admin+ (only an unused account that belongs to this organization only). The link takes the account over before its first sign-in, so an **owner or admin target needs an owner**, and the caller must be able to grant every role the target holds (403 otherwise). The platform console never uses this route: it issues a new organization's owner link under the first-owner rule (emailed only, see Organizations). |
-| `PATCH /api/v1/tenants/{tenant}/settings/security` | **Team owner only** + **step-up** (refuses an IP allowlist that excludes the caller's IP) |
-| `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end) |
+| `PATCH /api/v1/tenants/{tenant}/settings/security` | **Team owner only** + **step-up** (refuses an IP allowlist that excludes the caller's IP, and a stricter two-factor rule that would refuse the caller's own session: 409 `TWO_FACTOR_SET_UP_YOURS_FIRST`) |
+| `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end, and the people it touches). Who has to act is listed by `GET /api/v1/tenants/{tenant}/members?two_factor=to_do`, **owners and administrators only** (403 otherwise; `docs/specs/stricter-two-factor-rule.md`) |
 | `GET /api/v1/organization/limits` | owner or admin (`RequireAdmin`) + `settings:read`; the organization comes from the credential (the limits that apply, usage, unavailable features; no operator notes; `docs/architecture/limits.md`) |
 | `GET /api/v1/organization/join-requests` | owner or admin (`RequireAdmin`) + `team:members:read` (the organization's own requests; RFC-104) |
-| `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer or member only; another organization's request is 404 |
+| `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer, Remediator or member only; another organization's request is 404 |
 | `GET /api/v1/organization/settings/domains` | owner or admin (`RequireAdmin`) + `settings:read` (the organization's own domains only) |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | **owner only** (`RequireOwner`) + `settings:write` + **step-up**; a domain of another organization is 404 (RFC-104) |
 | `DELETE /api/v1/tenants/{tenant}` | **Team owner only** + **step-up**; schedules the deletion (202, `deletion_due_at`): the organization is refused to every credential at once and deleted after 14 days (`organization-deletion.md`) |
@@ -1481,7 +1498,7 @@ for 1 to 72 hours, read-only, with a reason and the data scopes (`findings`,
   `assets` there is no asset count and a finding row names no asset.
 - Grant-bypass paths (RFC-063 section 11.5): the console user list, first owner
   create or recovery and identity provider creation do not need a grant. They
-  write `admin_console.tenant_access` (actor `console:<email>`) to the
+  write `admin_console.tenant_access` (stored actor `console:<email>`, not shown to the organization) to the
   organization's audit log and email its owners before running; a failed audit
   write refuses the use.
 
@@ -1514,7 +1531,9 @@ organization member, and those handlers write `created_by` columns that
 reference `users(id)`). Writes are
 recorded in `admin_audit_logs`, and in the organization's own audit log with
 `actor_email = platform-admin:<email>`, `actor_id` NULL and `actor_ip` the
-resolved client IP (forwarding headers only from a trusted proxy). The
+resolved client IP (forwarding headers only from a trusted proxy). Both are
+taken out when the organization reads its log, which says "Platform
+administrator" ([spec](../specs/organization-log-names-no-administrator.md)). The
 organization's log gets: `sso.saml_config_updated` / `_deleted`,
 `sso.identity_provider_created` / `_updated` / `_deleted`,
 `sso.verified_domain_added` / `_verified` / `_deleted` (severity high; written
@@ -1534,6 +1553,8 @@ and certificates are never logged — an IdP update records
 | `GET /api/v1/admin/tenants/{tenantId}/sso/{saml,identity-providers,verified-domains,enforcement}` | any admin |
 | `PUT/POST/PATCH/DELETE` on those SSO resources, and `PUT .../sso/enforcement` | **super_admin** + **step-up** (audited). SAML `PUT` and identity-provider `POST`/`PUT` on an organization **with an owner** only store a pending change (202) that an owner must approve; see below |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | any admin (what is waiting for the owner) |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/lock`, `GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | any admin (whether sign-in is locked; what turning a connection off would mean, in numbers) |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off`, `POST /api/v1/admin/tenants/{tenantId}/sso/lock`, `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | **super_admin** + **fresh step-up**, `reason` required. Takes effect without an owner; **critical** admin audit plus an entry with the reason in the organization's own log; every owner is told. 404 for another organization's connection. See "Turning a connection off at once" in `sso-authentication.md` |
 
 Verifying an SSO domain reads other organizations' rows for the same domain
 (`ListSSOClaims`): an SSO domain is claimed by one organization platform-wide
@@ -1556,7 +1577,7 @@ forgot-password). Only when email cannot be sent at all is `setup_token`
 returned once: there is no other way to reach the new owner, and nobody in the
 organization can invite them yet. The same delivery rule applies to the owner
 created with `POST /admin/tenants`. Each is written to the organization's audit
-log (`user.created`, `bootstrap_owner: true`, actor `platform-admin:<email>`).
+log (`user.created`, `bootstrap_owner: true`, stored actor `platform-admin:<email>`).
 
 **Owner recovery** (RFC-022 revision 7). A suspended owner still owns the
 organization, so the bootstrap is refused. When every owner is suspended, a
@@ -1738,7 +1759,7 @@ Comments on a pentest finding carry a visibility (migration
 
 - **Writing as a client.** Clients (usually org viewers, without `findings:comment`) post through `POST /api/v1/pentest/findings/{id}/comments` (`pentest:findings:read`, pentest findings only), and edit or delete their own comments and react through `PUT|DELETE /api/v1/pentest/findings/{id}/comments/{comment_id}` and `POST|DELETE /api/v1/pentest/findings/{id}/comments/{comment_id}/reactions` (emoji in the body, or `?emoji=` to remove; same gate). These routes authorize by campaign role, for every member: the finding must be a pentest finding the caller reaches, the comment must belong to it, and a client reaches client-visible comments only (anything else 404); only the author edits or deletes (403). The web console uses them for every member on a pentest finding.
 - **What the client never receives.** Team-only comments, the activity derived from them, the team's activity (assignment, triage, evidence, approvals) and the team's change details (reasons, notes, source metadata). This holds for the comment list, the activity feed (filtered in SQL, trimmed in the handler), the live channel (team members only), notification previews and MCP.
-- **MCP.** `add_finding_comment` takes `visibility` (team by default). It is one of the confirmed arguments, and the confirmation page states whether the client will read the comment. Clients do not hold `findings:comment`, so they cannot write over MCP. The comment's activity records `source = mcp` and the AI client's name.
+- **MCP.** `add_finding_comment` takes `visibility` (team by default). The application has to name `client` where the client will read the comment; where the person is asked, the page states it. Clients do not hold `findings:comment`, so they cannot write over MCP. The comment's activity records `source = mcp` and the AI client's name.
 
 ### Reads that join findings
 
@@ -2400,12 +2421,12 @@ computed with the same SQL condition as every scoped list:
 |---|---|
 | Owner / admin / full-data role / unrestricted member | the organization |
 | Restricted member | only their in-scope assets and those assets' findings (0 in a fail-closed organization without a group) |
-| Restricted member with **`dashboards:org:view`** (was `dashboard:aggregate`, renamed by migration `dashboard_ownership`; owner and admin by default, custom roles when granted; full-data grade, see [dashboards](dashboards.md)) | the organization totals on these legacy endpoints; breakdown buckets under 5 are left out (k-floor), so a total does not single out an asset they cannot see. Organization dashboards themselves show organization-wide numbers and names |
+| Restricted member with **`dashboards:org:view`** (was `dashboard:aggregate`, renamed by migration `dashboard_ownership`; owner and admin by default, custom roles when granted; full-data grade, see [dashboards](dashboards.md)) | the organization totals on these legacy endpoints; an asset type or sub-type under 5 is counted in "other", with the next smallest while "other" is still under 5, so a total does not single out an asset they cannot see; counts by severity and status are shown as they are. Organization dashboards show a restricted viewer the organization totals with [names and small named groups limited](../specs/dashboard-names-by-viewer.md) |
 
 Recent activity and top risks are row data and stay limited to the viewer's
 own scope whatever the permission: an aggregate viewer's top risks are queried
 with their own row scope, not cut down from the organization's top five (the
-totals keep the organization scope and the k-floor).
+totals keep the organization scope and the folding of small groups).
 
 Pentest findings follow the findings list on every dashboard query: for
 anyone who is not an organization administrator, a pentest finding is counted

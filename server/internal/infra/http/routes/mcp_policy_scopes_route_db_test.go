@@ -159,8 +159,8 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	if p := principal(alone); slices.Contains(p.Permissions, "findings:comment") {
 		t.Errorf("the connection still comments: %v", p.Permissions)
 	}
-	if p := principal(withComment); p.RunsAtOnce {
-		t.Error("the connection still comments without asking")
+	if p := principal(withComment); !p.RunsAtOnce {
+		t.Error("removing a scope made the connection ask")
 	}
 
 	// Only "mcp:work" taken off, with "mcp:write" left on the list: the wider

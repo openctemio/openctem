@@ -336,6 +336,9 @@ func (s *scen) membership(acme, globex *tenant) {
 	s.expectRefused400("M11", "owner removes its own owner role (transfer only)")(s.do(acme.owner, "DELETE", "/api/v1/users/"+acme.owner.userID+"/roles/"+roleOwner, nil))
 	s.expectRefused("M12", "Acme admin changes a Globex member through the Globex path")(s.do(adm, "PATCH",
 		"/api/v1/tenants/"+globex.Slug+"/members/"+s.w.membershipID(s.t, globex, s.w.byName["Globex/member"].userID), map[string]any{"role": "viewer"}))
+	robot := s.w.membershipID(s.t, acme, s.serviceAccount(acme))
+	s.expectRefused400("M23", "owner changes a service account's team role")(s.do(acme.owner, "PATCH", base+robot, map[string]any{"role": "member"}))
+	s.expectRefused400("M24", "admin changes a service account's team role")(s.do(adm, "PATCH", base+robot, map[string]any{"role": "viewer"}))
 
 	// Owner promotion needs a recent step-up.
 	ownerNS := s.noStepUp(acme.owner)

@@ -365,6 +365,18 @@ func coverageCandidateError(err error) string {
 	return coverageError
 }
 
+// logCoverageFailure logs why nothing closes. An error, not a warning: while
+// it lasts every run ends like this, and no finding closes. A receipt that is
+// not complete is an ordinary state of one run.
+func (s *Service) logCoverageFailure(msg string, err error, args ...any) {
+	args = append(args, "reason", coverageCandidateError(err), "error", logger.SanitizeError(err))
+	if errors.Is(err, ingestreport.ErrReceiptIncomplete) {
+		s.logger.Warn(msg, args...)
+		return
+	}
+	s.logger.Error(msg, args...)
+}
+
 // CoverageOutcome is what one evaluation did.
 type CoverageOutcome struct {
 	Mode         CoverageAutoResolveMode
@@ -408,8 +420,8 @@ func (s *Service) keptNotRechecked(ctx context.Context, tenantID, commandID shar
 		err = repo.NoteNotRechecked(ctx, tenantID, kept)
 	}
 	if err != nil {
-		s.logger.Warn("coverage auto-resolve: findings that were not checked again could not be noted",
-			"command_id", commandID.String(), "error", logger.SanitizeError(err))
+		s.logCoverageFailure("coverage auto-resolve: findings that were not checked again could not be noted", err,
+			"command_id", commandID.String())
 	}
 	n := 0
 	for why, ids := range kept {
@@ -553,7 +565,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 
 	cov, err := repo.CommandCoverage(ctx, tenantID, commandID)
 	if err != nil {
-		s.logger.Warn("coverage auto-resolve: could not load the command's run", "command_id", commandID.String(), "error", err)
+		s.logCoverageFailure("coverage auto-resolve: could not load the command's run", err, "command_id", commandID.String())
 		out.Reason = coverageError
 		return out
 	}
@@ -624,7 +636,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 	stale, open, err := repo.CoverageStaleFindings(ctx, tenantID, d.query)
 	if err != nil {
 		out.Reason = coverageCandidateError(err)
-		s.logger.Warn("coverage auto-resolve: candidate query failed", "command_id", commandID.String(), "reason", out.Reason, "error", err)
+		s.logCoverageFailure("coverage auto-resolve: candidate query failed", err, "command_id", commandID.String())
 		return out
 	}
 	out.NotRechecked = s.keptNotRechecked(ctx, tenantID, commandID, d.query, mode == CoverageAutoResolveEnforce)
@@ -768,7 +780,7 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 	stale, open, kept, err := repo.RepoCoverageStaleFindings(ctx, tenantID, d.query)
 	if err != nil {
 		out.Reason = coverageCandidateError(err)
-		s.logger.Warn("repository auto-resolve: candidate query failed", "command_id", commandID.String(), "reason", out.Reason, "error", err)
+		s.logCoverageFailure("repository auto-resolve: candidate query failed", err, "command_id", commandID.String())
 		return out
 	}
 	out.KeptOpenOnBranch = kept

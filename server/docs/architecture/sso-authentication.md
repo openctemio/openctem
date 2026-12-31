@@ -163,11 +163,13 @@ The claim is therefore **one organization per domain, platform-wide**
   mailbox providers (a maintained list); and disposable-address services (the
   public-domain disposable-email-domains list, embedded at build time and
   refreshed with `server/scripts/update-disposable-domains.sh`).
-- **Rows that predate exclusivity.** Migration 001303 does not drop anyone's
-  access: when two or more organizations had the same domain verified for SSO,
-  every such row is flagged `claim_conflict` and keeps working. The admin
-  console shows a "Claim conflict" badge; the platform administrator removes
-  the wrong claim, and the next re-verify clears the flag on the one left.
+- **Disputed domains.** Where two or more organizations had the same domain
+  verified for SSO before claims became exclusive, migration 001303 flagged
+  every such row `claim_conflict` and deleted none. A flagged domain proves no
+  address for any of them: it admits nobody new, links no account, and does not
+  count as the organization's proved domain. The admin console shows a "Claim
+  conflict" badge; the platform administrator removes the wrong claim, and the
+  next re-verify clears the flag on the one left.
 
 Security: outbound calls use `httpsec.SafeHTTPClient` (refuses loopback/RFC1918/
 link-local), Entra/Graph hosts are fixed strings, an email is required, and the
@@ -213,11 +215,30 @@ owner approves or rejects it under Settings › SSO approvals
 (`/api/v1/tenants/{t}/settings/sso/changes/{id}/approve|reject`, owner only,
 re-checked in the database); approval writes the live config and marks the
 change approved in one transaction. Changes expire after 7 days; a newer
-submission supersedes an older one. An organization with no active owner yet
+submission supersedes an older one, and turning its connection off at once or
+removing it closes a waiting change (`closed_reason`). An organization with no active owner yet
 (first-time setup) gets the change applied directly. Deleting a SAML config or
 an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,
 `internal/infra/http/handler/sso_change_handler.go`.
+
+Every change that takes effect (a connection added, changed, turned on or off, or
+removed, directly or by an approval) tells every active owner in the app
+(`sso_connection_changed`) and by mail, whoever made it. An owner's decision on a
+proposed change is in the organization's audit log and in the platform's
+(`organization.sso_change_approved`, `organization.sso_change_rejected`).
+Code: `internal/app/auth/sso_connection_notice.go`.
+
+### Who may set up an organization's sign-in
+
+The platform setting `auth.organization_setup` says whether organization owners may
+set up sign-in themselves (`internal/app/organizationsetup`). A new installation
+starts with it on. An upgraded installation that has an organization keeps it off
+until a platform administrator allows it or keeps it as it is
+(`/api/v1/admin/settings/organization-setup`, permission
+`platform.settings.signup.write`). An unreadable value counts as no. The owners'
+own settings are planned; until they ship, the setting has no effect.
+Spec: [organization-sign-in-setup](../specs/organization-sign-in-setup.md).
 
 ## The page before an address an organization entered
 
@@ -804,6 +825,36 @@ organization's row lock (`internal/infra/postgres/sso_connection_guard.go`), so 
 people acting at once cannot get past it. An organization that already has no
 working connection can still correct or remove what it has. Spec:
 [organization-connection-removal.md](../specs/organization-connection-removal.md).
+
+**Turning a connection off at once.** A platform administrator can stop one
+connection without an owner (`internal/app/signinlock`,
+`POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off`):
+a reason and a code entered for this act. In one transaction the connection goes
+off, the sessions it started end with their refresh tokens, and the organization is
+locked (`tenant_sso_locks`) unless the request says otherwise. It works for the last
+connection too. `sessions.idp_connection_id` says which connection started a session;
+a session of the organization's sign-on without one, or whose connection was removed,
+ends as well, and with the lock those of connections that are off. A sign-in in
+progress opens no session: the connection is read again before anything is written for
+the person, and writing a session checks, under a lock shared with turning off, that its
+connection is on. Saving a connection, or approving a waiting change, turns it on only
+when that is part of the change. With no connection that is on, `POST .../sso/lock` locks
+the organization by itself. While an organization is locked, adding, changing
+or turning on a connection, approving such a change, and turning the requirement on
+answer 409 `SSO_LOCKED` for everybody, until `POST .../sso/unlock`, which names the lock it removes. Directory provisioning is
+answered 503 with `Retry-After` meanwhile (`middleware.SCIMLockGate`). A session of the
+organization's sign-on then works only when it names a connection that is on
+(`SessionRepository.GetByID`), so one that an API instance of an older version opened
+during an update ends at its next renewal. It confirms no sensitive action. A connection
+that such an instance turned on is named in `turned_on_since` of `GET .../sso/lock`, and
+the console warns. Lock when the directory or an owner may be taken over; for a fault or a
+short stop the lock is not needed, and the connection stays off until it is proposed again
+and an owner approves. Removing a
+connection and turning the requirement off still work. Removing deletes its stored settings
+(with SAML, the certificate too), so it is set up again from the beginning, and sessions that
+are already open continue; turning it off first ends them. API keys and connected AI
+applications are not affected. Every active owner is told, with the reason. Spec:
+[organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md).
 
 **Verified-domain precondition** (research/232 D11): turning enforcement on
 (off → on, today from the platform console,

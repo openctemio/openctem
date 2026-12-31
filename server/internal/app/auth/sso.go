@@ -478,7 +478,7 @@ func redirectURIMatches(parsed *url.URL, allowed string) bool {
 // DB path decrypts it; the env path carries it directly), so downstream code
 // never decrypts again.
 type resolvedProvider struct {
-	id               string
+	id               string // the connection
 	provider         identityproviderdom.Provider
 	displayName      string
 	clientID         string
@@ -724,6 +724,9 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		return nil, err
 	}
 	t, rp, userInfo, claims := got.tenant, got.rp, got.info, got.claims
+	if err := s.requireStillOn(ctx, t, rp); err != nil {
+		return nil, err
+	}
 	verified := time.Now()
 
 	// A session must be tied to a real membership in THIS tenant. Existing
@@ -746,7 +749,11 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 	// Capture the IdP session binding from the verified id_token so
 	// an OIDC Back-Channel Logout can later revoke this exact session. issuer/sid/
 	// sub come ONLY from the signature-verified id_token, never the userinfo body.
-	fed := federatedBinding{issuer: claims.Issuer, sid: claims.SID, sub: claims.Subject, mfa: oidcMFAEvidence(claims)}
+	connection, err := shared.IDFromString(rp.id)
+	if err != nil {
+		return nil, fmt.Errorf("parse sign-in connection: %w", err)
+	}
+	fed := federatedBinding{issuer: claims.Issuer, sid: claims.SID, sub: claims.Subject, mfa: oidcMFAEvidence(claims), connection: connection}
 	if claims.AuthTime != nil {
 		fed.authTime = claims.AuthTime.Time
 	}
@@ -773,6 +780,21 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 		TenantSlug:   t.Slug(),
 		Left:         s.leaving.leftAfter(oidcLeavingConnection(t, rp), input.Leaving),
 	}, nil
+}
+
+// requireStillOn reads the connection again right before anything is written for
+// the person who came through it: it may have been turned off or replaced while they
+// were at the provider.
+func (s *SSOService) requireStillOn(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider) error {
+	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, t.ID().String(), rp.provider)
+	if errors.Is(err, identityproviderdom.ErrNotFound) || (err == nil && (ip.ID() != rp.id || !ip.IsActive())) {
+		s.logger.Warn("SSO sign-in refused: the connection was turned off meanwhile", "provider_id", rp.id, "tenant_id", t.ID().String())
+		return ErrSSOProviderInactive
+	}
+	if err != nil {
+		return fmt.Errorf("read sign-in connection again: %w", err)
+	}
+	return nil
 }
 
 // redeemedIdentity is a verified identity from an OIDC callback: the
@@ -907,6 +929,12 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 			}
 			return nil, ErrSSOUserInfoFailed
 		}
+		// The profile answer describes a person only when it names the subject
+		// of the verified id_token.
+		if userInfo.Subject == "" || userInfo.Subject != claims.Subject {
+			s.logger.Error("SSO user info failed", "provider", providerName, "error", "sub does not match the id_token")
+			return nil, ErrSSOUserInfoFailed
+		}
 		// The account binding comes from the signature-verified, JWKS-pinned
 		// id_token (not the userinfo body), so it is authoritative for
 		// distinguishing IdPs.
@@ -938,9 +966,19 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 func (s *SSOService) decideMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, rp *resolvedProvider,
 	email string, p *pendingAdmission) error {
 	// Already a member? Nothing to do (existing members are unaffected).
-	// An offboarded tombstone is not a membership: only JIT may re-admit the
-	// person (from zero), under the same rules as a newcomer.
-	if m, err := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID()); err == nil && m != nil && !m.IsOffboarded() {
+	// A removed person is not admitted again by signing in: an invitation, an
+	// administrator or directory synchronization brings them back. A
+	// membership that cannot be read admits nobody.
+	m, err := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID())
+	if err != nil && !shared.IsNotFound(err) {
+		return fmt.Errorf("look up membership: %w", err)
+	}
+	if m != nil && m.IsOffboarded() {
+		s.logger.Warn("SSO login refused: the person was removed from the organization",
+			"user_id", u.ID().String(), "tenant_id", t.ID().String(), "source", rp.source)
+		return ErrSSONotAMember
+	}
+	if err == nil && m != nil {
 		if m.AwaitsApproval() {
 			return ErrSSOAwaitingApproval
 		}
@@ -1491,6 +1529,7 @@ func (s *SSOService) parseEntraIDUserInfo(body io.Reader) (*SSOUserInfo, error) 
 
 func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	var data struct {
+		Sub           string `json:"sub"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"` // OIDC standard claim
 		Name          string `json:"name"`
@@ -1506,6 +1545,7 @@ func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("okta: %w", ErrEmailUnverifiedAtIDP)
 	}
 	return &SSOUserInfo{
+		Subject:       data.Sub,
 		Email:         data.Email,
 		Name:          data.Name,
 		EmailVerified: true, // gated on the OIDC email_verified claim above
@@ -1514,6 +1554,7 @@ func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 
 func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	var data struct {
+		Sub           string `json:"sub"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"` // OIDC; Workspace also emits this
 		Name          string `json:"name"`
@@ -1528,6 +1569,7 @@ func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("google workspace: %w", ErrEmailUnverifiedAtIDP)
 	}
 	return &SSOUserInfo{
+		Subject:       data.Sub,
 		Email:         data.Email,
 		Name:          data.Name,
 		AvatarURL:     data.Picture,
@@ -1889,6 +1931,8 @@ type federatedBinding struct {
 	// mfa: the provider proved a second factor for this sign-in (OIDC amr
 	// "mfa", SAML multi-factor AuthnContext). Recorded on the session.
 	mfa bool
+	// connection is the organization's connection the person came through.
+	connection shared.ID
 }
 
 // freshAuthMaxAge is how old the provider's authentication may be when a
@@ -1935,6 +1979,7 @@ func (s *SSOService) createSession(ctx context.Context, u *userdom.User, authMet
 	}
 	newSession.SetAuthMethod(authMethod)
 	newSession.SetIDPTenant(idpTenant)
+	newSession.SetIDPConnection(fed.connection)
 	newSession.SetMFAEvidence(fed.mfa)
 
 	// Persist the IdP session binding (issuer/sid/sub) so an OIDC Back-Channel
@@ -1945,6 +1990,11 @@ func (s *SSOService) createSession(ctx context.Context, u *userdom.User, authMet
 	}
 
 	if err := s.sessionRepo.Create(ctx, newSession); err != nil {
+		// Turned off while the person was at the provider: the same answer as
+		// starting to sign in now.
+		if errors.Is(err, sessiondom.ErrConnectionOff) {
+			return nil, ErrSSOProviderInactive
+		}
 		return nil, fmt.Errorf("save session: %w", err)
 	}
 	runSignInHook(ctx, s.onSignIn, u.ID())
@@ -2267,7 +2317,7 @@ func (s *SSOService) federatedSessionResult(ctx context.Context, u *userdom.User
 	if err := s.recordOrganizationSignIn(ctx, u, t); err != nil {
 		return nil, err
 	}
-	sessionResult, err := s.createSession(ctx, u, sessiondom.AuthMethodSAML, t.ID(), federatedBinding{authTime: fed.authTime, mfa: fed.mfa})
+	sessionResult, err := s.createSession(ctx, u, sessiondom.AuthMethodSAML, t.ID(), federatedBinding{authTime: fed.authTime, mfa: fed.mfa, connection: fed.connection})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}

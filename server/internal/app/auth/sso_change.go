@@ -57,6 +57,7 @@ type SSOChangeInAppNotifier interface {
 // SSOChangeMailer emails an owner about a change that waits for them.
 type SSOChangeMailer interface {
 	NotifySSOChangePending(ctx context.Context, ownerEmail, ownerName, orgName, summary string)
+	NotifySSOConnectionChanged(ctx context.Context, ownerEmail, ownerName, orgName string, c ConnectionChange)
 }
 
 // SSOChangeRequester is the platform administrator submitting a change.
@@ -112,6 +113,9 @@ type SAMLChangePayload struct {
 	DefaultRole    string   `json:"default_role"`
 	AutoProvision  bool     `json:"auto_provision"`
 	Enabled        bool     `json:"enabled"`
+	// EnabledUnchanged: the change leaves the connection on or off as it is when
+	// it is approved. The connection may be turned off while the change waits.
+	EnabledUnchanged bool `json:"enabled_unchanged,omitempty"`
 }
 
 // IdPCreatePayload is a proposed new OIDC identity provider.
@@ -168,7 +172,8 @@ func (s *SSOChangeService) needsApproval(ctx context.Context, tenantID shared.ID
 func (s *SSOChangeService) SubmitSAML(ctx context.Context, tenantID shared.ID, in SAMLConfigInput, by SSOChangeRequester) (*SSOChangeResult, error) {
 	// Validate now, so the administrator learns about a bad certificate
 	// instead of the owner at approval time.
-	if _, err := s.saml.BuildConfig(ctx, tenantID, in); err != nil {
+	built, err := s.saml.BuildConfig(ctx, tenantID, in)
+	if err != nil {
 		return nil, err
 	}
 	pending, err := s.needsApproval(ctx, tenantID)
@@ -181,6 +186,7 @@ func (s *SSOChangeService) SubmitSAML(ctx context.Context, tenantID shared.ID, i
 		}
 		return &SSOChangeResult{Applied: true}, nil
 	}
+	in.Enabled, in.EnabledUnchanged = built.Enabled(), built.EnabledUnchanged()
 	payload := SAMLChangePayload(in)
 	return s.store(ctx, tenantID, ssochange.KindSAMLConfig, "", payload, "", by)
 }
@@ -252,6 +258,11 @@ func (s *SSOChangeService) SubmitUpdateProvider(ctx context.Context, in UpdatePr
 			return nil, fmt.Errorf("encrypt client secret: %w", err)
 		}
 	}
+	// A form sends every field. One that leaves the connection on must not turn
+	// it on again when it was turned off while the change waited.
+	if !target.ActiveChanged() {
+		in.IsActive = nil
+	}
 	payload := IdPUpdatePayload{
 		DisplayName: in.DisplayName, ClientID: in.ClientID, ClientSecretChanged: secret != "",
 		IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, DirectoryDomain: in.DirectoryDomain, ClientSecretExpiresOn: in.ClientSecretExpiresOn, Scopes: in.Scopes,
@@ -306,17 +317,12 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 		}
 	}
 	summary := DescribeSSOChange(c)
-	requester := c.RequestedByEmail
-	var requesterParam any = requester
-	if requester == "" {
-		requester = "a platform administrator"
-		requesterParam = notificationdom.Msg("sso.platform_admin")
-	}
-	msg := notificationdom.Msg("sso.change_pending", "requester", requesterParam, "org", orgName,
+	// The owners are not told which administrator; the platform's log is.
+	msg := notificationdom.Msg("sso.change_pending", "org", orgName,
 		"summary", describeSSOChangeMessage(c), "expires_at", c.ExpiresAt.UTC().Format(time.RFC3339))
-	body := fmt.Sprintf("A platform administrator (%s) proposed this SSO change for %s: %s. "+
+	body := fmt.Sprintf("A platform administrator proposed this SSO change for %s: %s. "+
 		"It does not take effect until an owner approves it, and expires on %s.",
-		requester, orgName, summary, notifymsg.Time(c.ExpiresAt))
+		orgName, summary, notifymsg.Time(c.ExpiresAt))
 	changeID := c.ID
 	for _, o := range owners {
 		uid := o.UserID
@@ -362,8 +368,15 @@ func DescribeSSOChange(c *ssochange.Change) string {
 	case ssochange.KindSAMLConfig:
 		var p SAMLChangePayload
 		_ = json.Unmarshal(c.Payload, &p)
-		return fmt.Sprintf("set the SAML configuration (IdP entity %q, sign-in URL %q, signing certificate SHA-256 %s, auto-provision %s, enabled %s)",
-			p.IDPEntityID, p.IDPSSOURL, shortFingerprint(CertificateFingerprint(p.IDPCertificate)), onOff(p.AutoProvision), onOff(p.Enabled))
+		enabled := ", enabled " + onOff(p.Enabled)
+		switch {
+		case p.EnabledUnchanged && p.Enabled:
+			enabled = "; the connection is not turned on or off"
+		case p.EnabledUnchanged:
+			enabled = "; the connection is off and stays off"
+		}
+		return fmt.Sprintf("set the SAML configuration (IdP entity %q, sign-in URL %q, signing certificate SHA-256 %s, auto-provision %s%s)",
+			p.IDPEntityID, p.IDPSSOURL, shortFingerprint(CertificateFingerprint(p.IDPCertificate)), onOff(p.AutoProvision), enabled)
 	case ssochange.KindIdPCreate:
 		var p IdPCreatePayload
 		_ = json.Unmarshal(c.Payload, &p)
@@ -414,6 +427,14 @@ func describeSSOChangeMessage(c *ssochange.Change) *notificationdom.Message {
 		var fp any = shortFingerprint(CertificateFingerprint(p.IDPCertificate))
 		if fp == "(none)" {
 			fp = notificationdom.Msg("sso.fingerprint_none")
+		}
+		if p.EnabledUnchanged {
+			code := "sso.change.saml_config_off"
+			if p.Enabled {
+				code = "sso.change.saml_config_same"
+			}
+			return notificationdom.Msg(code, "entity", p.IDPEntityID, "sign_in_url", p.IDPSSOURL,
+				"fingerprint", fp, "auto_provision", onOffMessage(p.AutoProvision))
 		}
 		return notificationdom.Msg("sso.change.saml_config", "entity", p.IDPEntityID, "sign_in_url", p.IDPSSOURL,
 			"fingerprint", fp, "auto_provision", onOffMessage(p.AutoProvision), "enabled", onOffMessage(p.Enabled))
@@ -500,7 +521,52 @@ func shortFingerprint(fp string) string {
 
 // List returns the organization's SSO changes, newest first.
 func (s *SSOChangeService) List(ctx context.Context, tenantID shared.ID, pendingOnly bool) ([]*ssochange.Change, error) {
-	return s.repo.List(ctx, tenantID, pendingOnly, 50)
+	changes, err := s.repo.List(ctx, tenantID, pendingOnly, 50)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range changes {
+		if c.EffectiveStatus(s.now()) != ssochange.StatusPending || !leavesSAMLOn(c) {
+			continue
+		}
+		on, err := s.saml.enabled(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		if !on {
+			staysOff(c)
+		}
+	}
+	return changes, nil
+}
+
+// Closed returns the changes that were closed with their connection lately.
+func (s *SSOChangeService) Closed(ctx context.Context, tenantID shared.ID) ([]*ssochange.Change, error) {
+	all, err := s.repo.List(ctx, tenantID, false, 50)
+	if err != nil {
+		return nil, err
+	}
+	return ssochange.RecentlyClosed(all, s.now()), nil
+}
+
+// leavesSAMLOn reports whether c is a SAML change that was proposed while the
+// connection was on and does not change that.
+func leavesSAMLOn(c *ssochange.Change) bool {
+	var p SAMLChangePayload
+	return c.Kind == ssochange.KindSAMLConfig && json.Unmarshal(c.Payload, &p) == nil && p.EnabledUnchanged && p.Enabled
+}
+
+// staysOff makes c say what approving it does (leavesSAMLOn) when the connection
+// was turned off or removed after it was proposed. What is stored stays.
+func staysOff(c *ssochange.Change) {
+	var p SAMLChangePayload
+	if json.Unmarshal(c.Payload, &p) != nil {
+		return
+	}
+	p.Enabled = false
+	if raw, err := json.Marshal(p); err == nil {
+		c.Payload = raw
+	}
 }
 
 // Approve applies a pending change. approverID must be an active owner of the
@@ -518,10 +584,19 @@ func (s *SSOChangeService) Approve(ctx context.Context, tenantID, changeID, appr
 	if err != nil {
 		return nil, err
 	}
+	change, tell := s.connectionChangeOf(ctx, tenantID, write)
 	if err := s.repo.Approve(ctx, tenantID, changeID, approverID, write); err != nil {
 		return nil, err
 	}
-	return s.repo.Get(ctx, tenantID, changeID)
+	if tell {
+		change.ActorID = approverID
+		s.ConnectionChanged(ctx, change)
+	}
+	done, err := s.repo.Get(ctx, tenantID, changeID)
+	if err == nil && write.SAML != nil && !write.SAML.Enabled() && leavesSAMLOn(done) {
+		staysOff(done)
+	}
+	return done, err
 }
 
 // Reject discards a pending change.

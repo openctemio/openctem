@@ -41,28 +41,45 @@ import {
 
 import { useTranslation } from '@/context/i18n-provider'
 import { getCategoryOptions, getIconOptions } from './capability-options'
+import { codeNameFrom, codeNameProblem } from '../lib/code-name'
 import { useCreateCapability } from '@/lib/api/capability-hooks'
 
-const createCapabilitySchema = z.object({
-  name: z
-    .string()
-    .min(2, 'Name must be at least 2 characters')
-    .max(50, 'Name must be at most 50 characters')
-    .regex(
-      /^[a-z][a-z0-9_]*$/,
-      'Name must start with lowercase letter and contain only lowercase letters, numbers, and underscores'
-    ),
-  display_name: z
-    .string()
-    .min(2, 'Display name must be at least 2 characters')
-    .max(100, 'Display name must be at most 100 characters'),
-  description: z.string().max(500, 'Description must be at most 500 characters').optional(),
-  icon: z.string(),
-  color: z.string(),
-  category: z.string().optional(),
-})
+type Translate = ReturnType<typeof useTranslation>['t']
 
-type CreateCapabilityFormData = z.infer<typeof createCapabilitySchema>
+/** Checked before sending, with the API's own rules, so a refused name is said at its field. */
+const createCapabilitySchema = (t: Translate) => {
+  const displayLength = t('scans.capabilities.dialog.displayNameLength', 'Use 2 to 100 characters')
+  return z.object({
+    name: z.string().superRefine((name, ctx) => {
+      const problem = codeNameProblem(name)
+      if (!problem) return
+      ctx.addIssue({
+        code: 'custom',
+        message: {
+          length: t('scans.capabilities.dialog.codeNameLength', 'Use 2 to 50 characters'),
+          form: t(
+            'scans.capabilities.dialog.codeNameForm',
+            'Use lowercase letters, digits and hyphens between them, starting with a letter'
+          ),
+          reserved: t(
+            'scans.capabilities.dialog.codeNameReserved',
+            'This name is kept for the platform, choose another'
+          ),
+        }[problem],
+      })
+    }),
+    display_name: z.string().min(2, displayLength).max(100, displayLength),
+    description: z
+      .string()
+      .max(500, t('scans.capabilities.dialog.descriptionLength', 'Use at most 500 characters'))
+      .optional(),
+    icon: z.string(),
+    color: z.string(),
+    category: z.string().optional(),
+  })
+}
+
+type CreateCapabilityFormData = z.infer<ReturnType<typeof createCapabilitySchema>>
 
 const COLOR_OPTIONS = CAPABILITY_COLOR_CHOICES.map((value) => ({
   value,
@@ -87,7 +104,7 @@ export function CreateCapabilityDialog({
   const { trigger: createCapability } = useCreateCapability()
 
   const form = useForm<CreateCapabilityFormData>({
-    resolver: zodResolver(createCapabilitySchema),
+    resolver: zodResolver(createCapabilitySchema(t)),
     defaultValues: {
       name: '',
       display_name: '',
@@ -117,28 +134,13 @@ export function CreateCapabilityDialog({
     }
   }
 
-  // Auto-generate name from display_name
+  // The code name follows the display name until somebody writes their own.
   const handleDisplayNameChange = (value: string) => {
-    form.setValue('display_name', value)
-    // Only auto-generate name if name field is empty or was auto-generated
-    const currentName = form.getValues('name')
-    const autoName = value
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .replace(/^([0-9])/, 'cap_$1') // Ensure starts with letter
-
-    if (
-      !currentName ||
-      currentName ===
-        form
-          .getValues('display_name')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '_')
-          .replace(/^_+|_+$/g, '')
-          .replace(/^([0-9])/, 'cap_$1')
-    ) {
-      form.setValue('name', autoName)
+    const { name, display_name: before } = form.getValues()
+    const shouldValidate = form.formState.isSubmitted
+    form.setValue('display_name', value, { shouldValidate })
+    if (!name || name === codeNameFrom(before)) {
+      form.setValue('name', codeNameFrom(value), { shouldValidate })
     }
   }
 
@@ -190,12 +192,18 @@ export function CreateCapabilityDialog({
                     <FormItem>
                       <FormLabel>{t('scans.capabilities.dialog.codeName', 'Code name')}</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g., web_security" {...field} />
+                        <Input
+                          placeholder={t(
+                            'scans.capabilities.dialog.codeNamePlaceholder',
+                            'e.g., web-security'
+                          )}
+                          {...field}
+                        />
                       </FormControl>
                       <FormDescription>
                         {t(
                           'scans.capabilities.dialog.codeNameHint',
-                          'Unique identifier (lowercase, underscores allowed)'
+                          'Lowercase letters, digits and hyphens'
                         )}
                       </FormDescription>
                       <FormMessage />

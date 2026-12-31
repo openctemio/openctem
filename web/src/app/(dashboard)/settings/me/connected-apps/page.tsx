@@ -9,6 +9,8 @@ import {
   stopMyDetails,
   setAskFirst,
   useMyConnections,
+  useMyReach,
+  readAsMeMyConnection,
 } from '@/features/mcp-oauth/api/connections'
 import { ConnectionsList } from '@/features/mcp-oauth/components/connections-list'
 import { Permission, useHasPermission } from '@/lib/permissions'
@@ -23,6 +25,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 export default function ConnectedAppsPage() {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useMyConnections()
+  const reach = useMyReach(true)
   // How to connect one lives on the AI assistants page (/settings/mcp).
   const canConnect = useHasPermission(Permission.ApiKeysRead)
   return (
@@ -33,9 +36,11 @@ export default function ConnectedAppsPage() {
       onRetry={() => void mutate()}
       onRevoke={revokeMyConnection}
       onScope={scopeMyConnection}
+      onReadAsMe={readAsMeMyConnection}
+      readsAll={reach.data?.full_data}
       onStopDetails={stopMyDetails}
       onAskFirst={setAskFirst}
-      organizationComments={data?.comments}
+      organizationChanges={data?.changes}
       emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
       emptyDescription={t(
         'mcp.myConnections.empty',
