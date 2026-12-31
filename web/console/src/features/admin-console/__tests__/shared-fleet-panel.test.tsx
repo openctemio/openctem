@@ -147,7 +147,7 @@ describe('a feed relay sensor', () => {
   it('is labelled, and while delivery is Direct one line leads to Feed delivery', () => {
     panel()
     expect(screen.getByText('Feed relay')).toBeInTheDocument()
-    expect(hint()).toHaveAttribute('href', '/system/threat-intel')
+    expect(hint()).toHaveAttribute('href', '/system/vulnerability-data')
   })
 
   it('keeps the name in view: a region gives way first, and no filler for none', () => {
