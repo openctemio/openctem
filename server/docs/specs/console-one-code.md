@@ -22,8 +22,9 @@ both. Solved when every prompt that is left protects something.
 - **R5.** Unlocking may name one action and its target. The console makes a
   random value of at least 128 bits for the dialog and sends it with the unlock.
   After the code is accepted and the audit record is written, the elevation and
-  a confirmation of that action are stored together; only the value's SHA-256
-  hash is kept.
+  a confirmation of that action are stored together. The session keeps only the
+  value's SHA-256 hash, and the audit log records the request with the value
+  redacted.
 - **R6.** Only these actions can be confirmed that way: `organization.suspend`,
   `organization.unsuspend`, `organization.owner_create`,
   `organization.owner_setup_link`, `platform_user.reset_link`,
@@ -129,9 +130,9 @@ same object with `nonce_hash` in place of `nonce`. The act sends the value in
 the header `X-Admin-Confirm`. All are additions: an older console is unchanged,
 and a newer console with an older server shows the code field.
 
-While several API instances run different versions, an older one neither
-compares the target nor the value. A confirmation lasts one minute. Before going
-back to an older version, end the console sessions or wait one minute.
+The confirmation of an act is stored under its own action name
+(`unlock:<action>`). An API instance of an earlier version, during a rolling
+upgrade or after going back, never finds it and asks for a code.
 
 ## Out of scope
 

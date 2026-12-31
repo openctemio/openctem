@@ -92,11 +92,13 @@ row is written, the elevation and a confirmation of that action are stored
 together. The confirmation is the same single-use, one-minute mark a per-action
 step-up leaves, and it is also bound to the target and to the dialog: `nonce` is
 a random value the console makes for each dialog and sends again with the act in
-the `X-Admin-Confirm` header. The server keeps only its hash. That action on
+the `X-Admin-Confirm` header. The session keeps only its hash, and the audit log
+records the request with the value redacted. That action on
 that organization or account, with that value, spends it, once; a request
 without the value is refused and leaves it. Locking, signing out and any newer
 confirmation drop it. It does not pay for an owner recovery, which shares the
-route of creating a first owner and asks for its own code.
+route of creating a first owner and asks for its own code. It is stored under
+`unlock:<action>`, a name an API instance of an earlier version never asks for.
 
 With a security key the request for the challenge
 (`/auth/step-up/webauthn/options`) carries the same `confirm` with the value's

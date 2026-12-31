@@ -73,14 +73,26 @@ func UnlockProofTarget(c *StepUpConfirmation) string {
 	return c.Action + " " + BoundStepUpTarget(c.Target, c.NonceHash)
 }
 
-// FreshMarkPays reports whether a stored confirmation for action pays for a
-// request on target. A confirmation that names no target pays for any, except
-// for an unlock, which must always say what it confirms.
-func FreshMarkPays(action, stored, target string) bool {
-	if stored == "" {
-		return action != ElevateAction
+// UnlockMarkAction is the stored action of the confirmation an unlock gives for
+// an act. It differs from the act's own name so that a server which compares
+// neither target nor value, as an earlier release does, never finds it.
+func UnlockMarkAction(action string) string { return "unlock:" + action }
+
+// FreshMarkPays reports whether the stored confirmation (storedAction,
+// storedTarget) pays for a request for action on target. One given with an
+// unlock, and one for an unlock itself, must name exactly this target. A
+// security-key confirmation of another action names none.
+func FreshMarkPays(action, storedAction, storedTarget, target string) bool {
+	switch storedAction {
+	case UnlockMarkAction(action):
+	case action:
+		if action != ElevateAction {
+			return storedTarget == ""
+		}
+	default:
+		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(stored), []byte(target)) == 1
+	return storedTarget != "" && subtle.ConstantTimeCompare([]byte(storedTarget), []byte(target)) == 1
 }
 
 type paidByUnlockKey struct{}

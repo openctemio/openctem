@@ -46,18 +46,20 @@ func (s *confirmStore) ConsumeSessionFreshStepUp(_ context.Context, _ shared.ID,
 		return false, false, errors.New("session store unavailable")
 	}
 	m := s.fresh
-	if m == nil || m.Action != action || m.At.Before(notBefore) {
+	if m == nil || m.At.Before(notBefore) {
 		return false, false, nil
 	}
-	stored := m.Target
+	// A key mark for an unlock is stored under the action itself; the mark an
+	// unlock gives is stored under admin.UnlockMarkAction.
+	storedAction, stored := m.Action, m.Target
 	if m.NonceHash != "" {
-		stored = admin.BoundStepUpTarget(m.Target, m.NonceHash)
+		storedAction, stored = admin.UnlockMarkAction(m.Action), admin.BoundStepUpTarget(m.Target, m.NonceHash)
 	}
-	if !admin.FreshMarkPays(action, stored, target) {
+	if !admin.FreshMarkPays(action, storedAction, stored, target) {
 		return false, false, nil
 	}
 	s.fresh = nil
-	return true, stored != "", nil
+	return true, storedAction == admin.UnlockMarkAction(action), nil
 }
 
 func (s *confirmStore) SetSessionElevation(_ context.Context, _ shared.ID, role admin.AdminRole, until *time.Time, _ string, c *admin.StepUpConfirmation) error {

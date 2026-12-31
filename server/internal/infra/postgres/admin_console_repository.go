@@ -194,30 +194,31 @@ func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id 
 }
 
 // ConsumeSessionFreshStepUp clears the session's fresh confirmation when it
-// pays for action on target and was given no earlier than notBefore. The
-// stored target is compared in constant time; the update repeats it, so two
-// concurrent requests cannot both spend the confirmation. A request it does
-// not pay for changes nothing: otherwise a caller who cannot use the
-// confirmation could still destroy it.
+// pays for action on target (admin.FreshMarkPays) and was given no earlier than
+// notBefore. The stored target is compared in constant time; the update repeats
+// what was read, so two concurrent requests cannot both spend the confirmation.
+// A request it does not pay for changes nothing: otherwise a caller who cannot
+// use the confirmation could still destroy it. bound reports a confirmation
+// given with an unlock.
 func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, bool, error) {
-	var stored sql.NullString
+	var storedAction, stored sql.NullString
 	err := r.db.QueryRowContext(ctx,
-		`SELECT fresh_step_up_target FROM admin_sessions
-		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3`,
-		id.String(), action, notBefore).Scan(&stored)
+		`SELECT fresh_step_up_action, fresh_step_up_target FROM admin_sessions
+		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action IN ($2, $3) AND fresh_step_up_at >= $4`,
+		id.String(), action, admin.UnlockMarkAction(action), notBefore).Scan(&storedAction, &stored)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
 	if err != nil {
 		return false, false, fmt.Errorf("read admin session fresh step-up: %w", err)
 	}
-	if !admin.FreshMarkPays(action, stored.String, target) {
+	if !admin.FreshMarkPays(action, storedAction.String, stored.String, target) {
 		return false, false, nil
 	}
 	res, err := r.db.ExecContext(ctx,
 		`UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL, fresh_step_up_target = NULL
 		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3
-		    AND fresh_step_up_target IS NOT DISTINCT FROM $4`, id.String(), action, notBefore, stored)
+		    AND fresh_step_up_target IS NOT DISTINCT FROM $4`, id.String(), storedAction.String, notBefore, stored)
 	if err != nil {
 		return false, false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
@@ -225,7 +226,7 @@ func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, 
 	if err != nil {
 		return false, false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
-	return n == 1, n == 1 && stored.Valid, nil
+	return n == 1, n == 1 && storedAction.String == admin.UnlockMarkAction(action), nil
 }
 
 // SetSessionElevation sets or ends (empty role) a verified session's
@@ -237,7 +238,7 @@ func (r *AdminConsoleRepository) SetSessionElevation(ctx context.Context, id sha
 	if role != "" {
 		roleV, untilV, reasonV = string(role), until, reason
 		if confirm != nil {
-			action, target, at = confirm.Action, admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), confirm.At
+			action, target, at = admin.UnlockMarkAction(confirm.Action), admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), confirm.At
 		}
 	}
 	res, err := r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = $2, elevated_until = $3, elevation_reason = $4,

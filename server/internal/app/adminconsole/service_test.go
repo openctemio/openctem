@@ -198,7 +198,7 @@ func (f *fakeConsole) SetSessionElevation(_ context.Context, id shared.ID, role 
 				if f.fresh == nil {
 					f.fresh = map[shared.ID]freshMark{}
 				}
-				f.fresh[id] = freshMark{action: confirm.Action, target: admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), at: confirm.At}
+				f.fresh[id] = freshMark{action: admin.UnlockMarkAction(confirm.Action), target: admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), at: confirm.At}
 			}
 			return nil
 		}
@@ -244,9 +244,9 @@ func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID,
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
 		m, ok := f.fresh[id]
-		if s.ID == id && s.MFAVerified && ok && m.action == action && admin.FreshMarkPays(action, m.target, target) && !m.at.Before(notBefore) {
+		if s.ID == id && s.MFAVerified && ok && admin.FreshMarkPays(action, m.action, m.target, target) && !m.at.Before(notBefore) {
 			delete(f.fresh, id)
-			return true, m.target != "", nil
+			return true, m.action == admin.UnlockMarkAction(action), nil
 		}
 	}
 	return false, false, nil

@@ -273,6 +273,19 @@ func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
 		return ok
 	}
 
+	// A server of the release before compares neither target nor value: its
+	// statement must find nothing to spend.
+	grant()
+	res, err := raw.ExecContext(ctx, `UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL
+		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3`,
+		s.ID.String(), action, now.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 0 {
+		t.Fatal("an older server spends an unlock's confirmation")
+	}
+
 	grant()
 	if spend("organization.unsuspend", bound) || spend(action, admin.BoundStepUpTarget(uuid.NewString(), nonceHash)) || spend(action, "") || spend(action, target) {
 		t.Fatal("spent for another action or target")

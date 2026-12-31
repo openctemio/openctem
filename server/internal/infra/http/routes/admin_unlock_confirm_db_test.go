@@ -51,6 +51,8 @@ func newUnlockHarness(t *testing.T) *chainHarness {
 		}
 		console.EnableWebAuthn(rp, postgres.NewAdminFactorRepository(db), postgres.NewPlatformSettingRepository(db))
 		log := logger.NewNop()
+		// The audit middleware, as the server wires it: it records request bodies.
+		h.AdminAuditMiddleware = middleware.NewAuditMiddleware(postgres.NewAuditLogRepository(db), log)
 		h.AdminOrganization.WithUserProvisioning(tenant.NewUserProvisioningService(
 			postgres.NewTenantRepository(db), postgres.NewUserRepository(db), nil, nil, nil, log))
 	})
@@ -395,6 +397,16 @@ func TestUnlockConfirm_LockAndSignOutRemoveIt_DB(t *testing.T) {
 	if st, body := c.send(http.MethodDelete, "/api/v1/admin/auth/elevate", "", nil); st >= 300 {
 		t.Fatalf("lock: %d %s", st, body)
 	}
+	// The row itself: the next unlock would replace a confirmation left behind.
+	var left int
+	if err := h.db.QueryRow(`SELECT count(*) FROM admin_sessions WHERE admin_id = $1
+		AND (fresh_step_up_at IS NOT NULL OR fresh_step_up_action IS NOT NULL OR fresh_step_up_target IS NOT NULL)`,
+		c.a.ID().String()).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Errorf("sessions still holding a confirmation after lock: %d", left)
+	}
 	st, body := c.act(ownerPath(org), `{}`, dialogNonce)
 	if st != http.StatusUnauthorized && st != http.StatusForbidden {
 		t.Errorf("after lock: %d, want refused (%s)", st, body)
@@ -424,4 +436,39 @@ func TestUnlockConfirm_DoesNotPayForOwnerRecovery_DB(t *testing.T) {
 	st, body := c.act(ownerPath(org),
 		`{"email":"owner@example.com","name":"Owner","recovery":true,"reason":"`+unlockWhy+`"}`, dialogNonce)
 	expectHTTP(t, "owner recovery", st, body, http.StatusUnauthorized)
+}
+
+// The audit log keeps the unlock request, never the dialog's value: anyone who
+// reads the log would otherwise hold what the act needs.
+func TestUnlockConfirm_AuditLogNeverHoldsTheDialogsValue_DB(t *testing.T) {
+	h := newUnlockHarness(t)
+	c := h.unlockAdmin()
+	k := c.addKey()
+	org := h.emptyOrganization()
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	nonce := hex.EncodeToString(raw)
+
+	c.unlock(unlockConfirm(ownerAction, org, nonce))
+	// The key path: the console first sends the unlock without a proof.
+	st, body := c.keyUnlock(unlockConfirm(ownerAction, org, nonce))
+	expectHTTP(t, "unlock without a proof", st, body, http.StatusUnauthorized)
+	c.touch(k, ownerAction, org, nonce)
+	if st, body = c.keyUnlock(unlockConfirm(ownerAction, org, nonce)); st != http.StatusOK {
+		t.Fatalf("unlock with the key: %d %s", st, body)
+	}
+	_, _ = c.act(ownerPath(org), `{}`, nonce)
+
+	var unlocks, leaked int
+	if err := h.db.QueryRow(`SELECT count(*) FILTER (WHERE request_body #>> '{confirm,action}' = $2),
+		count(*) FILTER (WHERE position($3 in row_to_json(l)::text) > 0)
+		FROM admin_audit_logs l WHERE admin_id = $1`, c.a.ID().String(), ownerAction, nonce).Scan(&unlocks, &leaked); err != nil {
+		t.Fatal(err)
+	}
+	if unlocks == 0 {
+		t.Fatal("no unlock request in the audit log: the test proves nothing")
+	}
+	if leaked != 0 {
+		t.Errorf("audit rows holding the dialog's value: %d", leaked)
+	}
 }
