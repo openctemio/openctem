@@ -1672,7 +1672,7 @@
   "settings.slaPolicies.dialog.create": "Create policy",
   "settings.slaPolicies.dialog.createFailed": "Could not create SLA policy",
   "settings.slaPolicies.dialog.created": "Policy \"{name}\" created",
-  "settings.slaPolicies.dialog.description": "Set the remediation windows in days. A finding with a CTEM priority class (P0–P3) gets its deadline from the priority window; a finding without a class yet uses its severity window. Saving changes deadlines computed from now on; existing deadlines stay as they are.",
+  "settings.slaPolicies.dialog.description": "Saving recalculates open findings, and their dates only move earlier.",
   "settings.slaPolicies.dialog.descriptionLabel": "Description",
   "settings.slaPolicies.dialog.descriptionPlaceholder": "Applied to production-facing assets",
   "settings.slaPolicies.dialog.kevCapHint": "A finding whose vulnerability is in CISA KEV is due at most this many days after it is first seen as known exploited, whatever its priority or severity. It only shortens a deadline. 0 turns it off.",

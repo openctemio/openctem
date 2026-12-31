@@ -1672,7 +1672,7 @@
   "settings.slaPolicies.dialog.create": "Tạo chính sách",
   "settings.slaPolicies.dialog.createFailed": "Không tạo được chính sách SLA",
   "settings.slaPolicies.dialog.created": "Đã tạo chính sách \"{name}\"",
-  "settings.slaPolicies.dialog.description": "Đặt thời hạn khắc phục theo ngày. Phát hiện đã có lớp ưu tiên CTEM (P0–P3) lấy hạn chót từ thời hạn của lớp ưu tiên; phát hiện chưa có lớp dùng thời hạn theo mức độ nghiêm trọng. Lưu thay đổi chỉ ảnh hưởng hạn chót tính từ thời điểm này; các hạn chót hiện có được giữ nguyên.",
+  "settings.slaPolicies.dialog.description": "Lưu sẽ tính lại phát hiện đang mở, và hạn chỉ sớm lên.",
   "settings.slaPolicies.dialog.descriptionLabel": "Mô tả",
   "settings.slaPolicies.dialog.descriptionPlaceholder": "Áp dụng cho tài sản hướng ra production",
   "settings.slaPolicies.dialog.kevCapHint": "Phát hiện có lỗ hổng nằm trong CISA KEV phải được xử lý trong tối đa số ngày này kể từ khi lần đầu được ghi nhận là bị khai thác, bất kể mức ưu tiên hay mức độ nghiêm trọng. Giới hạn này chỉ rút ngắn thời hạn. Đặt 0 để tắt.",

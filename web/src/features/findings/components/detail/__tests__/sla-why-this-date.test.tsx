@@ -52,6 +52,12 @@ describe('slaWhyLines', () => {
     ])
   })
 
+  it('names no number of days when the date was counted again', () => {
+    const lines = slaWhyLines({ ...base, days: 5, later: true }, { priorityClass: 'P1' }, t, fmt)
+    expect(lines[0]).toBe('Counted again when the priority went up.')
+    expect(lines.join(' ')).not.toContain('5 days')
+  })
+
   it('uses severity when no class window applies', () => {
     expect(
       slaWhyLines({ ...base, basis: 'severity', days: 30 }, { severity: 'medium' }, t, fmt)[0]

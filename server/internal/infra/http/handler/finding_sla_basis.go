@@ -54,6 +54,10 @@ type FindingSLABasisResponse struct {
 	// earlier, except on a restart).
 	ExpectedDeadline *time.Time `json:"expected_deadline,omitempty"`
 	Earlier          bool       `json:"earlier,omitempty"`
+	// Later is true when the stored deadline is later than that: the priority
+	// went up after the window was set, and the new window was counted from
+	// then, so no number of days leads from the start to the date.
+	Later bool `json:"later,omitempty"`
 }
 
 func (h *VulnerabilityHandler) enrichFindingWithSLABasis(ctx context.Context, tenantID string, f *vulnerability.Finding, resp *FindingResponse) {
@@ -110,8 +114,9 @@ func slaBasisResponse(e *slaapp.Explanation, f *vulnerability.Finding, c sladom.
 	}
 	if exp, _ := e.ExpectedDeadline(out.ClockStartedAt, f.IsInKEV()); !exp.IsZero() {
 		out.ExpectedDeadline = &exp
-		if d := f.SLADeadline(); d != nil && d.Before(exp.Add(-time.Minute)) {
-			out.Earlier = true
+		if d := f.SLADeadline(); d != nil {
+			out.Earlier = d.Before(exp.Add(-time.Minute))
+			out.Later = d.After(exp.Add(time.Minute))
 		}
 	}
 	return out

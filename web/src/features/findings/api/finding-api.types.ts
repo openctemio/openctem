@@ -926,4 +926,6 @@ export interface ApiSlaBasis {
   last_restart_trigger?: string
   expected_deadline?: string
   earlier?: boolean
+  /** The date is later than the window from the clock start: counted again. */
+  later?: boolean
 }
