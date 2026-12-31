@@ -333,7 +333,8 @@ nothing changes. The web page requires the same signed-in user in the same
 organization and shows the exact action as the server describes it. After
 the person confirms, the client calls the tool again with the same
 arguments and the `confirmation_id`; the server runs it once if the
-confirmation is approved, unexpired (5 minutes), for this connection, this
+confirmation is approved, unexpired (the request waits 15 minutes for the
+person; a confirmation then lasts 5 minutes from the press), for this connection, this
 tool and the SHA-256 of these arguments, and marks it used. A confirmation
 inside the client (form-mode elicitation) is not accepted as the control,
 because a compromised or prompt-injected agent can answer it.

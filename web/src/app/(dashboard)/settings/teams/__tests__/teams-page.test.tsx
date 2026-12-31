@@ -227,7 +227,7 @@ describe('Assignment rules tab', () => {
     show('?tab=assignment-rules')
     await user.click(screen.getByRole('button', { name: /Create rule/ }))
     const dialog = await screen.findByRole('dialog')
-    const critical = within(dialog).getByRole('button', { name: 'critical' })
+    const critical = within(dialog).getByRole('button', { name: 'Critical' })
     expect(critical).toHaveAttribute('aria-pressed', 'false')
     await user.click(critical)
     expect(critical).toHaveAttribute('aria-pressed', 'true')

@@ -42,6 +42,7 @@ const EMPTY: AskState = {
 /** Codes after which the AI status is asked for again: it closes the box. */
 const CLOSING = new Set([
   'ASSISTANT_BUDGET_USED',
+  'ASSISTANT_OWN_LIMIT_USED',
   'ASSISTANT_OFF',
   'ASSISTANT_NO_MODEL',
   'assistant_off',

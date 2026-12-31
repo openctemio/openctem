@@ -229,7 +229,8 @@ internal/infra/postgres/finding_network_path.go:FindingRepository.NoteAssumedPat
 internal/infra/postgres/finding_network_path.go:FindingRepository.hostScopes	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_old_report.go:FindingRepository.FindingsSeenLater	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
-internal/infra/postgres/finding_page_facts.go:FindingRepository.FindingPageFactsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_page_facts.go:pageFactsSQL	counts the marked duplicates the reader may see, those on out-of-scope assets too: the filter is compiled without the defaults
+internal/infra/postgres/finding_page_facts.go:pageSQL	reads the rows of a page the caller has just read, by id: the list decided whether out-of-scope assets are in it
 internal/infra/postgres/finding_path_findings.go:FindingRepository.AttackPathFindings	pending: exposures and related objects
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
@@ -286,6 +287,8 @@ internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.L
 internal/infra/postgres/finding_retest_path.go:FindingRetestRepository.NetworkPath	reads findings somebody already named by id
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.ListAutoCandidates	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.Settle	pending: work queues, scores and asset counts
+internal/infra/postgres/finding_reviewer_repository.go:FindingRepository.MoveReviewers	changes the reviewer of findings the caller has just read, by id, shows and counts none
+internal/infra/postgres/finding_reviewer_repository.go:inheritReviewer	keeps records: a merge carries the reviewer over, shows and counts none
 internal/infra/postgres/finding_rule_facts.go:FindingRepository.NewestIDs	the test of an assignment rule: a rule assigns a finding whatever the scope of its asset, so its test looks at the same ones
 internal/infra/postgres/finding_rule_facts.go:FindingRepository.RuleFacts	reads findings somebody already named by id
 internal/infra/postgres/finding_rules_changed.go:FindingRepository.reopenKeptOccurrences	keeps records: matches or changes findings by key, shows and counts none
@@ -304,6 +307,7 @@ internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	th
 internal/infra/postgres/finding_spec_repository.go:cappedFacetsSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:findingCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:slaBreakdownSelect	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:withMarked	asks whether a listed finding has a marked duplicate, on whatever asset; shows and counts none
 internal/infra/postgres/finding_taint_source.go:DataFlowRepository.changedTaintSources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.RuleProvenance	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateBaseline	keeps records: matches or changes findings by key, shows and counts none
