@@ -1269,6 +1269,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	if svc.SSOChange != nil {
 		handlers.SSOChange = handler.NewSSOChangeHandler(svc.SSOChange, svc.Audit, log)
+		if repos.AdminAuditLog != nil {
+			handlers.SSOChange.SetPlatformLog(repos.AdminAuditLog)
+		}
 	}
 
 	// Support access (RFC-063): owners grant, the named administrator reads

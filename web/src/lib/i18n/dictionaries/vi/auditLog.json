@@ -767,6 +767,7 @@
   "auditLog.action.sso.identity_provider_created": "Đã tạo nhà cung cấp danh tính SSO",
   "auditLog.action.sso.identity_provider_deleted": "Đã xóa nhà cung cấp danh tính SSO",
   "auditLog.action.sso.identity_provider_updated": "Đã cập nhật nhà cung cấp danh tính SSO",
+  "auditLog.action.sso.owner_setup_changed": "Đã đổi quyền tự thiết lập đăng nhập của chủ sở hữu",
   "auditLog.action.sso.saml_config_deleted": "Đã xóa cấu hình SAML",
   "auditLog.action.sso.saml_config_updated": "Đã cập nhật cấu hình SAML",
   "auditLog.action.sso.trust_accepted": "Đã chấp nhận tin cậy SSO",

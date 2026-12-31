@@ -7,6 +7,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -44,6 +45,22 @@ func logOrgSSOEvent(ctx context.Context, svc *audit.AuditService, log *logger.Lo
 	if err := svc.LogEvent(ctx, orgSSOAuditContext(r), event); err != nil {
 		log.Error("failed to write organization SSO audit event", "action", string(event.Action), "error", err)
 	}
+}
+
+// tellOwners tells the organization's owners about a connection change made by
+// the request, which has already taken effect.
+func tellOwners(r *http.Request, changes *auth.SSOChangeService, c auth.ConnectionChange) {
+	tenantID, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
+	if err != nil {
+		return
+	}
+	c.TenantID = tenantID
+	if middleware.GetAdminUser(r.Context()) != nil {
+		c.ByPlatform = true
+	} else {
+		c.ActorEmail = auditActorEmail(r.Context())
+	}
+	changes.ConnectionChanged(r.Context(), c)
 }
 
 // certificateFingerprint is the SHA-256 of a PEM/base64 certificate's
