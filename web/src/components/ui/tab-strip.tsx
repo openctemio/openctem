@@ -186,7 +186,7 @@ export function useTabStripScroll(
       return true
     }
     const onResize = (entries: readonly ResizeObserverEntry[] = []) => {
-      const stripOnly = entries.every((entry) => entry.target === el)
+      const stripOnly = entries.length > 0 && entries.every((entry) => entry.target === el)
       if (resizedRow() || (!leftByUser && !(stripOnly && placedByUser))) revealActive()
       update()
     }

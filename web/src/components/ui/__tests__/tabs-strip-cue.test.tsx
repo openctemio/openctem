@@ -122,11 +122,11 @@ describe('tab strip on a desktop', () => {
   })
 
   it('keeps a small swipe when the scroll button then cuts the current tab', () => {
-    let resized = () => {}
+    let resized: (entries: { target: Element }[]) => void = () => {}
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: () => void) {
+        constructor(callback: (entries: { target: Element }[]) => void) {
           resized = callback
         }
         observe() {}
@@ -145,7 +145,8 @@ describe('tab strip on a desktop', () => {
     fireEvent.scroll(list)
     // The button that appears then narrows the strip over the current tab.
     tab.getBoundingClientRect = () => new DOMRect(260, 0, 60, 40)
-    resized()
+    // The browser names what changed size: here the strip alone.
+    resized([{ target: list }])
     expect(scrollBy).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
