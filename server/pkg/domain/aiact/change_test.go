@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// The decision as it was before a connection had a change mode, kept word for
-// word: with the mode page every answer must still be this one.
+// The decision without a change mode, written out again: with the mode page
+// every answer must be this one.
 func wayOfBefore(s Settings, g Group) Way {
 	r, ok := rules[g]
 	if !ok {
@@ -23,7 +23,7 @@ func wayOfBefore(s Settings, g Group) Way {
 		case "", ModeNormal:
 		case ModeAskAll:
 			if !r.given {
-				way = stricterBefore(resolvePerson(way, false), WayAsk)
+				way = stricterBefore(way, WayAsk)
 			}
 		default:
 			return WayNever
@@ -35,7 +35,7 @@ func wayOfBefore(s Settings, g Group) Way {
 			way = WayNever
 		}
 	}
-	return stricterBefore(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
+	return stricterBefore(way, r.floor)
 }
 
 func stricterBefore(a, b Way) Way {
@@ -66,6 +66,9 @@ func decideBefore(s Settings, perm string, acts ...Group) Way {
 	way := WayRun
 	for _, g := range kinds {
 		way = stricterBefore(way, wayOfBefore(s, g))
+	}
+	if perm == "attack_surface:programs:write" || perm == "attack_surface:scope:write" {
+		way = stricterBefore(way, WayAsk)
 	}
 	return way
 }
@@ -121,31 +124,20 @@ var factCases = map[string]struct {
 }
 
 // settingsOfAll are every organization mode, every way stored for one of the
-// act's kinds (also values that may not be stored), a connection that only
-// reads and a person's own switch.
+// act's kinds (also values that may not be stored) and a connection that only
+// reads.
 func settingsOfAll(kinds []Group) []Settings {
 	out := []Settings{}
 	for _, mode := range []Mode{"", ModeNormal, ModeAskAll, ModeReadOnly, "later"} {
 		groups := []map[Group]Way{nil}
 		for _, g := range kinds {
-			for _, w := range []Way{WayRun, WayAsk, WayNever, wayPerson, WayAskApp, "later"} {
+			for _, w := range []Way{WayRun, WayAsk, WayNever, WayAskApp, "person", "later"} {
 				groups = append(groups, map[Group]Way{g: w})
 			}
 		}
 		for _, set := range groups {
-			// The person's own switch counts only for a kind that waits for it.
-			switches := []bool{false}
-			if slices.ContainsFunc(kinds, func(g Group) bool { return rules[g].way == wayPerson }) {
-				switches = []bool{false, true}
-			}
 			for _, reads := range []bool{false, true} {
-				for _, on := range switches {
-					person := map[Group]bool{}
-					for _, g := range kinds {
-						person[g] = on
-					}
-					out = append(out, Settings{Mode: mode, Groups: set, ConnectionReads: reads, PersonGroups: person})
-				}
+				out = append(out, Settings{Mode: mode, Groups: set, ConnectionReads: reads})
 			}
 		}
 	}
@@ -226,19 +218,19 @@ func TestChangeModeRows(t *testing.T) {
 		"take work":                      {"ai_work:take", one, WayRun, WayRun, WayRun},
 		"file a request":                 {"findings:request", one, WayRun, WayRun, WayRun},
 		"draft a pentest finding":        {"pentest:findings:write", one, WayRun, WayRun, WayRun},
-		"change a status":                {"findings:status", one, WayAsk, WayAskApp, WayRun},
-		"say a finding is fixed":         {"findings:fix_apply", one, WayAsk, WayAskApp, WayRun},
-		"assign":                         {"findings:assign", one, WayAsk, WayAskApp, WayRun},
-		"lower a severity":               {"findings:severity", one, WayAsk, WayAskApp, WayRun},
-		"dismiss one":                    {"findings:status", dismiss, WayAsk, WayAskApp, WayRun},
-		"dismiss a Critical one":         {"findings:status", Facts{Records: 1, Dismisses: Yes, Critical: Yes}, WayAsk, WayAsk, WayAsk},
-		"dismiss many":                   {"findings:bulk_update", Facts{Records: 50, Dismisses: Yes, Critical: No}, WayAsk, WayAsk, WayAsk},
-		"change 200 at once":             {"findings:bulk_update", Facts{Records: 200, Dismisses: No}, WayAsk, WayAskApp, WayRun},
-		"add an asset":                   {"assets:write", one, WayAsk, WayAskApp, WayRun},
+		"change a status":                {"findings:status", one, WayRun, WayRun, WayRun},
+		"say a finding is fixed":         {"findings:fix_apply", one, WayRun, WayRun, WayRun},
+		"assign":                         {"findings:assign", one, WayRun, WayRun, WayRun},
+		"lower a severity":               {"findings:severity", one, WayRun, WayRun, WayRun},
+		"dismiss one":                    {"findings:status", dismiss, WayRun, WayRun, WayRun},
+		"dismiss a Critical one":         {"findings:status", Facts{Records: 1, Dismisses: Yes, Critical: Yes}, WayRun, WayRun, WayRun},
+		"dismiss many":                   {"findings:bulk_update", Facts{Records: 50, Dismisses: Yes, Critical: No}, WayRun, WayRun, WayRun},
+		"change 200 at once":             {"findings:bulk_update", Facts{Records: 200, Dismisses: No}, WayRun, WayRun, WayRun},
+		"add an asset":                   {"assets:write", one, WayRun, WayRun, WayRun},
 		"delete an asset (recoverable)":  {"assets:delete", one, WayAsk, WayAskApp, WayRun},
 		"delete a finding":               {"findings:delete", one, WayAsk, WayAsk, WayAsk},
-		"start a scan":                   {"scans:execute", one, WayAsk, WayAskApp, WayRun},
-		"export":                         {"findings:export", one, WayAsk, WayAsk, WayAsk},
+		"start a scan":                   {"scans:execute", one, WayRun, WayRun, WayRun},
+		"export":                         {"findings:export", one, WayRun, WayRun, WayRun},
 		"widen the scope":                {"attack_surface:scope:write", one, WayNever, WayNever, WayNever},
 		"join a program":                 {"attack_surface:programs:write", one, WayAsk, WayAsk, WayAsk},
 		"approve":                        {"findings:approve", one, WayNever, WayNever, WayNever},

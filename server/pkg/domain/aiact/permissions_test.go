@@ -41,9 +41,9 @@ func TestEveryPermissionHasOneGroup(t *testing.T) {
 
 // What a connection can never carry never runs by itself here either.
 func TestNothingAConnectionNeverCarriesRuns(t *testing.T) {
-	everything := aiact.Settings{Groups: map[aiact.Group]aiact.Way{}, PersonGroups: map[aiact.Group]bool{}}
+	everything := aiact.Settings{Groups: map[aiact.Group]aiact.Way{}}
 	for g := range aiact.Rules {
-		everything.Groups[g], everything.PersonGroups[g] = aiact.WayRun, true
+		everything.Groups[g] = aiact.WayRun
 	}
 	for _, p := range permission.AllPermissions() {
 		g, _ := aiact.GroupOf(string(p))

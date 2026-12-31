@@ -1,9 +1,10 @@
 package mcpoauth_test
 
-// A scope the organization's policy no longer allows does not let a
-// connection work without asking: the policy applies to the next request.
-// What a connection may still do (comment, send a request, save a draft) is
-// exactly what its remaining scopes allow.
+// The scopes an organization's policy allows decide what a connection may do,
+// not whether it asks: only its person switches asking on. A scope the policy
+// no longer allows applies to the next request: what the connection may still
+// do (comment, send a request, save a draft) is exactly what its remaining
+// scopes allow.
 //
 // DB-gated: DATABASE_URL must point at a migrated *_test database.
 
@@ -29,7 +30,7 @@ func policyWithout(removed ...mcpoauthdom.Scope) tenantdom.MCPSettings {
 	return p
 }
 
-func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
+func TestARemovedScopeKeepsWhatThePersonDecidedAboutAsking(t *testing.T) {
 	for name, c := range map[string]struct {
 		asked   string
 		removed mcpoauthdom.Scope
@@ -82,21 +83,19 @@ func TestARemovedScopeDoesNotLetAConnectionWorkWithoutAsking(t *testing.T) {
 
 			check("before", true)
 			e.policies[e.tenant] = policyWithout(c.removed)
-			check("removed", false)
+			check("removed", true)
 			e.policies[e.tenant] = tenantdom.MCPSettings{}
 			check("put back", true)
 
-			// The person's own answer wins over the scopes.
+			decide(true)
+			check("the person says ask", false)
 			e.policies[e.tenant] = policyWithout(c.removed)
+			check("removed, the person says ask", false)
 			decide(false)
 			if ev := e.audit.find(auditdom.ActionMCPAskFirstChanged); ev == nil || ev.Metadata["asked_before"] != true {
 				t.Errorf("audit does not say it asked before: %+v", ev)
 			}
 			check("removed, the person says do not ask", true)
-			decide(true)
-			check("removed, the person says ask", false)
-			e.policies[e.tenant] = tenantdom.MCPSettings{}
-			check("put back, the person says ask", false)
 
 			// With its own scope removed too, the act is not possible at all.
 			e.policies[e.tenant] = policyWithout(c.removed, c.own)

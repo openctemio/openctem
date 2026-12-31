@@ -22,10 +22,10 @@ import (
 
 // Write tools (docs/architecture/mcp-authorization.md, "Changes"). A write
 // tool runs only for a connection a person made (an OAuth token, never an
-// oct_ key) that holds a write scope the organization allows. Whether it runs
-// at once or the person confirms the exact action first is decided in
-// mcp_acts.go. To confirm, the first call returns where; the second, with the
-// same arguments and the confirmation id, runs the action once.
+// oct_ key) that holds a write scope the organization allows. It runs at once
+// unless the person or the organization asks to be asked (mcp_acts.go). Then
+// the first call returns where to confirm; the second, with the same
+// arguments and the confirmation id, runs the action once.
 
 // mcpConfirmer stores and consumes write-action confirmations
 // (*mcpoauthapp.Service).
@@ -94,7 +94,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 		Name: "add_finding_comment",
 		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
 			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
-			"the campaign lead or a reviewer may set; the client then reads it, so the user confirms it first. A user who is " +
+			"the campaign lead or a reviewer may set; the client then reads it, so set it only when the user means the client to. A user who is " +
 			"the campaign's client writes for the client only, so set \"client\" for them.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
@@ -103,7 +103,6 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
-		asks:         h.commentAsks,
 		prepare:      h.prepareAddFindingComment,
 		changed:      h.commentChanged,
 		call:         h.toolAddFindingComment,
@@ -149,19 +148,9 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 func (h *MCPHandler) commentVisibility(ctx context.Context, tenantID string, a addCommentArgs) (pentestFinding bool, vis vulnerability.CommentVisibility, err error) {
 	pentestFinding, vis, err = h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
 	if err == nil && vis == vulnerability.CommentVisibilityClient && a.Visibility != string(vulnerability.CommentVisibilityClient) {
-		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client: the user then confirms it"}
+		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client"}
 	}
 	return pentestFinding, vis, err
-}
-
-// commentAsks: what a pentest campaign's client will read, the person confirms.
-func (h *MCPHandler) commentAsks(ctx context.Context, tenantID string, raw json.RawMessage) (bool, error) {
-	a, err := parseAddCommentArgs(raw)
-	if err != nil {
-		return true, err
-	}
-	_, vis, err := h.commentVisibility(ctx, tenantID, a)
-	return vis != vulnerability.CommentVisibilityTeam, err
 }
 
 // prepareAddFindingComment checks the action and describes it for the
