@@ -3,6 +3,7 @@ package filterspec
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +99,12 @@ type Where struct {
 	Args []any
 	// OrderBy is "expr [DESC], ..., id" (without the ORDER BY keyword).
 	OrderBy string
+	// DefaultOrder: OrderBy is the registry's own order, not a chosen one.
+	DefaultOrder bool
+	// Unscoped is SQL without the caller's data scope, "" when they have none.
+	// It selects rows the caller may not see: use it only to narrow a query
+	// that also applies SQL.
+	Unscoped string
 	// First is the first placeholder number; NextArg the next free one.
 	First   int
 	NextArg int
@@ -131,10 +138,12 @@ func compileWith(spec *Spec, reg *Registry, actor Actor, first int) (*Where, *co
 
 	c.tenantPH = c.bind(actor.tenantID.String())
 	parts := []string{reg.TenantSQL + " = " + c.tenantPH}
+	scopeAt := 0 // where parts holds the data scope, 0: nowhere
 	// An Unscoped registry (tenant configuration) has no asset to scope by;
 	// its registry records why.
 	if actor.Restricted() && reg.ScopeAssetSQL != "" {
 		cond, args := AssigneeScopeSQL(reg.ScopeAssetSQL, reg.ScopeAssigneeSQL, actor.scope, c.next)
+		scopeAt = len(parts)
 		parts = append(parts, cond)
 		c.args = append(c.args, args...)
 		c.next += len(args)
@@ -160,7 +169,11 @@ func compileWith(spec *Spec, reg *Registry, actor Actor, first int) (*Where, *co
 	if err := c.e.err(); err != nil {
 		return nil, nil, err
 	}
-	return &Where{SQL: strings.Join(parts, " AND "), Args: c.args, OrderBy: order, First: first, NextArg: c.next}, c, nil
+	w := &Where{SQL: strings.Join(parts, " AND "), Args: c.args, OrderBy: order, DefaultOrder: len(spec.Sort) == 0 || slices.Equal(spec.Sort, reg.DefaultSort), First: first, NextArg: c.next}
+	if scopeAt > 0 {
+		w.Unscoped = strings.Join(slices.Delete(parts, scopeAt, scopeAt+1), " AND ")
+	}
+	return w, c, nil
 }
 
 // search renders the registry's search template for q.
