@@ -58,7 +58,6 @@ func TestConsentErrorDeviceFlow(t *testing.T) {
 	for err, want := range map[error]int{
 		mcpoauthapp.ErrUserCodeInvalid:    http.StatusNotFound,
 		mcpoauthapp.ErrDeviceFlowDisabled: http.StatusForbidden,
-		mcpoauthapp.ErrDeviceFullData:     http.StatusForbidden,
 	} {
 		rec := httptest.NewRecorder()
 		h.consentError(rec, err)

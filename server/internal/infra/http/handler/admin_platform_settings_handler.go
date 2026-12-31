@@ -20,10 +20,12 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
+	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
 	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
+	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
 	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
@@ -90,6 +92,11 @@ type AdminPlatformSettingsHandler struct {
 	ScanIdentity *scanidentity.Service
 	SocialLogin  *platformsociallogin.Service
 	MFA          *platformmfa.Service
+	// OrganizationSetup is whether owners set up their own sign-in. A change is
+	// also written to OrganizationAudit of each organization of OrganizationIDs.
+	OrganizationSetup *organizationsetup.Service
+	OrganizationAudit *auditsvc.AuditService
+	OrganizationIDs   OrganizationIDs
 	// Signup answers the sign-up policy the social login page states the
 	// impact of a provider against (optional).
 	Signup     signupdom.PolicySource

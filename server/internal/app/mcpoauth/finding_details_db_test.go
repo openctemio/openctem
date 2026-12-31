@@ -261,3 +261,95 @@ func TestFindingDetails_AreNotTakenOverByANewConnection(t *testing.T) {
 		}
 	}
 }
+
+// Without the tick there are no details; with it, a person who reads only
+// their own data still needs a fresh step-up, and it is audited with where the
+// terminal asked from.
+func TestDeviceSignInDetailsNeedTheTickAndStepUp(t *testing.T) {
+	ctx := context.Background()
+	h := newFullDataEnv(t)
+	tenant := shared.MustIDFromString(h.tenant)
+	user := h.member(h.tenant, "member", "findings:read")
+	h.policies[h.tenant] = detailsOn(time.Now().Add(-time.Minute))
+	device := func(ip string, c mcpoauth.Choice) (string, error) {
+		resp := h.startDevice(mcpoauthdom.DeviceClientID, ip)
+		id, err := h.svc.EnterUserCode(ctx, resp.UserCode, user, tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.svc.ApproveChoice(ctx, id, user, tenant, c, mcpoauth.Actor{}); err != nil {
+			return "", err
+		}
+		tok, oerr := h.pollAfterInterval(resp.DeviceCode, mcpoauthdom.DeviceClientID)
+		if oerr != nil {
+			t.Fatal(oerr)
+		}
+		return tok.AccessToken, nil
+	}
+	plain, err := device("203.0.113.42", mcpoauth.Choice{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.wantDetails(plain, mcpoauth.DetailsNotConsented)
+
+	stale := errors.New("step-up required")
+	h.gate.err = stale
+	if _, err := device("203.0.113.43", mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, stale) {
+		t.Fatalf("details allowed on a stale session: %v", err)
+	}
+	if h.audit.find(auditdom.ActionMCPDetailsAllowed) != nil {
+		t.Fatal("a refused approval was audited as allowed")
+	}
+	h.gate.err = nil
+	tok, err := device("203.0.113.44", mcpoauth.Choice{FindingDetails: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.wantDetails(tok, mcpoauth.DetailsAllowed)
+	a := h.audit.find(auditdom.ActionMCPDetailsAllowed)
+	if a == nil || a.Metadata["flow"] != "device" || a.Metadata["requester_ip"] != "203.0.113.44" {
+		t.Fatalf("audit: %+v", a)
+	}
+
+	// Off counts from the next call here as well.
+	h.policies[h.tenant] = tenantdom.MCPSettings{}
+	h.wantDetails(tok, mcpoauth.DetailsOff)
+}
+
+// A terminal sign-in of the platform client, as the person's application does
+// it: it reads what its person reads, and the details when the organization
+// allows them, the person ticks them and the sign-in is fresh.
+func TestDeviceSignInByAnOwnerReadsEverythingAsked(t *testing.T) {
+	ctx := context.Background()
+	h := newFullDataEnv(t)
+	tenant := shared.MustIDFromString(h.tenant)
+	owner := h.member(h.tenant, "owner")
+	h.policies[h.tenant] = detailsOn(time.Now().Add(-time.Minute))
+
+	resp := h.startDevice(mcpoauthdom.DeviceClientID, "203.0.113.41")
+	id, err := h.svc.EnterUserCode(ctx, resp.UserCode, owner, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := h.svc.ConsentRequest(ctx, id, owner, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.FindingDetailsAvailable || view.Verified || view.RequesterIP != "203.0.113.41" || view.RequestedAt.IsZero() {
+		t.Fatalf("consent view %+v", view)
+	}
+	if _, err := h.svc.ApproveChoice(ctx, id, owner, tenant, mcpoauth.Choice{FindingDetails: true}, mcpoauth.Actor{}); err != nil {
+		t.Fatalf("approve a terminal with details: %v", err)
+	}
+	tok, oerr := h.pollAfterInterval(resp.DeviceCode, mcpoauthdom.DeviceClientID)
+	if oerr != nil {
+		t.Fatal(oerr)
+	}
+	p, err := h.principal(tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.FullData || p.Details != mcpoauth.DetailsAllowed {
+		t.Fatalf("full data %v, details %q", p.FullData, p.Details)
+	}
+}

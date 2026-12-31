@@ -84,7 +84,7 @@ export function OwnWay({
   const { current, stepProps, go } = useOpenStep([
     registered,
     connected,
-    (assets ?? 0) > 0,
+    fullData || (assets ?? 0) > 0,
     connected,
     connected,
   ])
@@ -235,29 +235,21 @@ export function OwnWay({
           n={3}
           id="mcp-own-3"
           title={t('mcp.own.data', 'Choose the data it sees')}
-          state={state((assets ?? 0) > 0)}
+          state={state(fullData || (assets ?? 0) > 0)}
           stateLabel={
-            assets === undefined
+            fullData || assets === undefined
               ? undefined
               : t('mcp.steps.assets', '{count, plural, one {# asset} other {# assets}}', {
                   count: assets,
                 })
           }
-          warning={assets === 0}
+          warning={!fullData && assets === 0}
           {...stepProps(3)}
         >
-          {assets === 0 ? (
-            <>
-              <NoAssetsNote of="connection" fullData={fullData} canJoin={canJoin} />
-              {fullData && (
-                <Text>
-                  {t(
-                    'mcp.own.dataFull',
-                    'Or tick "Allow access to all organization data" when you sign in. That connection lasts at most 7 days and stops after 24 hours without use, so for an AI agent that keeps running a team is better.'
-                  )}
-                </Text>
-              )}
-            </>
+          {fullData ? (
+            <Text>{t('mcp.own.dataAll', 'It reads what you can read in the console.')}</Text>
+          ) : assets === 0 ? (
+            <NoAssetsNote of="connection" fullData={false} canJoin={canJoin} />
           ) : (
             <Text>
               {t('mcp.own.dataSome', 'It sees the assets of your teams and those you own.')}
@@ -366,7 +358,7 @@ export function OwnWay({
                   <Text>
                     {t(
                       'mcp.own.codeHow',
-                      'For an AI agent that can sign in with a code: it prints 8 letters, good for 10 minutes. This way cannot allow all organization data.'
+                      'For an AI agent that can sign in with a code: it prints 8 letters, good for 10 minutes.'
                     )}
                   </Text>
                   <Button asChild size="sm" variant="outline">
