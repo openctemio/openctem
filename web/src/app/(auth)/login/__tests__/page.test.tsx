@@ -37,9 +37,15 @@ describe('sign-in page with a session that has not chosen an organization', () =
     await expect(open('/invitations')).rejects.toThrow('redirect /invitations')
   })
   it('goes to the picker for any other page', async () => {
-    await expect(open('/findings')).rejects.toThrow('redirect /select-tenant')
-    await expect(open()).rejects.toThrow('redirect /select-tenant')
-    await expect(open('//evil.example/invitations')).rejects.toThrow('redirect /select-tenant')
+    await expect(open()).rejects.toThrow(/^redirect \/select-tenant$/)
+    await expect(open('//evil.example/invitations')).rejects.toThrow(/^redirect \/select-tenant$/)
+    await expect(open('https://evil.example/')).rejects.toThrow(/^redirect \/select-tenant$/)
+  })
+  // An AI application sent the person here: the picker must give its request back.
+  it('keeps the page that was asked for through the picker', async () => {
+    await expect(open('/oauth/authorize?client_id=a&state=s')).rejects.toThrow(
+      /^redirect \/select-tenant\?next=%2Foauth%2Fauthorize%3Fclient_id%3Da%26state%3Ds$/
+    )
   })
 })
 

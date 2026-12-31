@@ -252,6 +252,7 @@ lifecycle_schemes
 lifecycle_sub_statuses
 mcp_access_requests
 mcp_action_confirmations
+mcp_ai_changes
 mcp_connection_work
 mcp_oauth_clients
 mcp_oauth_grants

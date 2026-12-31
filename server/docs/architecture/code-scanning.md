@@ -18,7 +18,9 @@ exposure: [branch-only-findings.md](branch-only-findings.md).
 - **Baseline** (`repository_branches.baseline_*`): per branch, the state (`none`, `queued`, `running`, `done` or `failed`), the commit and time of the last completed full scan, the error, and the trigger of the last full scan.
 - **Findings** stay where they always were. A full scan writes per-branch occurrences (`finding_branch_occurrences`) and reconciles them: a finding not seen by the tool on the branch is marked `auto_fixed`. Findings seen only on non-protected branches are branch-only and do not count as exposure.
 
-A full scan request never makes up a default branch. When `{default}` is protected and nobody named the default branch, the request is refused with 409 and what to do.
+**What runs today.** The settings and the baseline columns exist; nothing runs a full scan yet, neither on request nor on the schedule. Branches are scanned by their pipelines ([CI runs](../rfcs/RFC-051-ci-runner-identity-and-gate.md)). `POST /repositories/{id}/baseline` answers 409 with the code `CODE_SCAN_START_NOT_AVAILABLE` and writes nothing. A branch an earlier version marked `queued` reads as before that request: `done` when a full scan was completed, else `none`.
+
+The marking behind it (`codescan.Service.Rebaseline`) never makes up a default branch. When `{default}` is protected and nobody named the default branch, it refuses with what to do.
 
 ## Code map
 
@@ -33,7 +35,7 @@ A full scan request never makes up a default branch. When `{default}` is protect
 
 ## Authorization and isolation
 
-- Reading needs `scans:ci:read`; changing settings, resetting them and re-baselining need `scans:ci:write`. Each change is audited: `code_scan_settings.updated` and `code_scan.rebaseline_requested`.
+- Reading needs `scans:ci:read`; changing settings, resetting them and asking for a full scan need `scans:ci:write`. Each change is audited: `code_scan_settings.updated`. A refused request for a full scan writes no entry; `code_scan.rebaseline_requested` stands in the log of earlier versions.
 - Per-repository routes answer 404 for a repository outside the caller's data scope, and the list is filtered in SQL.
 - `repository_branches` has no tenant column. Every query joins the repository asset and filters on its tenant, and per-repository settings reference the asset through a `(tenant_id, asset_id)` foreign key.
 

@@ -513,7 +513,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 			ctx, limit := e.asking(ctx, run.Trigger, provider)
 			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: limit},
 				aisecond.Request{TenantID: run.TenantID, Payer: prep.payer, Finding: finding, Ceiling: prep.ceiling, Masker: again,
-					Asset: now.Asset, Ransomware: now.Ransomware, FalsePositive: falsePositive, Severity: severity})
+					Asset: now.Asset, Ransomware: now.Ransomware, FalsePositive: falsePositive, Severity: severity, Hidden: now.Hidden})
 			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
 			if r.Err != nil {
 				e.logger.Warn("AI second question", "run_id", run.ID.String(), "reason", r.Reason, "error", logger.SanitizeError(r.Err))

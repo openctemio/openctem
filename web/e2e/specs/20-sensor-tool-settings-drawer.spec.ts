@@ -129,17 +129,8 @@ for (const size of SIZES) {
         await page.getByText(name, { exact: true }).locator('visible=true').first().click()
         const sheet = page.locator('[data-slot="detail-sheet"]')
         await expect(sheet).toBeVisible()
-        // On a narrow sheet the tabs that do not fit are in the strip's More menu.
-        const label = /tool settings/i
-        const tab = sheet.getByRole('tab', { name: label })
-        const more = sheet.locator('[data-slot="tabs-more"]')
-        await expect(tab.or(more).first()).toBeVisible()
-        if (await tab.isVisible()) {
-          await tab.click()
-        } else {
-          await more.click()
-          await page.getByRole('menuitem', { name: label }).click()
-        }
+        // A narrow sheet keeps every tab in its one swipe row; a click scrolls it into view.
+        await sheet.getByRole('tab', { name: /tool settings/i }).click()
         const tool = sheet.locator('[data-tool="nuclei"]').first()
         await expect(tool).toBeVisible({ timeout: 15_000 })
         await tool.getByRole('button').first().click()

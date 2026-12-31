@@ -111,7 +111,7 @@ func labelSeverityRequest(ctx context.Context, labels vialabel.Reader, tenantID 
 // recomputed priority, SLA deadline and reason) when it applied, 202 with the
 // finding and its pending request when it waits for approval.
 func (h *VulnerabilityHandler) writeSeverityResult(w http.ResponseWriter, r *http.Request, res *finding.SeverityChangeResult) {
-	resp := toFindingResponse(res.Finding)
+	resp := toFindingResponse(res.Finding, h.codeHidden(r.Context(), res.Finding))
 	if res.Request != nil && res.Request.Status == vulnerability.ApprovalStatusPending {
 		resp.PendingSeverityRequest = toSeverityRequestResponse(res.Request)
 	} else {
