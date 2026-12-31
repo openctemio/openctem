@@ -40,7 +40,7 @@ export default function ConnectedAppsPage() {
       readsAll={reach.data?.full_data}
       onStopDetails={stopMyDetails}
       onAskFirst={setAskFirst}
-      organizationComments={data?.comments}
+      organizationChanges={data?.changes}
       emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
       emptyDescription={t(
         'mcp.myConnections.empty',

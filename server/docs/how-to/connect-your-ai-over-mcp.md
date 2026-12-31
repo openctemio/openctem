@@ -43,8 +43,13 @@ it the application gets: whatever you may do, work on findings (confirm, start, 
 commenting and proposing, or reading only. An application that nobody vouches for starts at reading only. The page never offers more
 than your role and your organization allow.
 
-Deleting, scanning, sending data out and changing many at once still wait for you. Administration, decisions on other people's
-requests and secrets stay on the pages.
+It makes changes at once, in your name: you do not open a page or press anything. The history of each finding names you and the
+application, and you can change back what it changed. A ticket that was sent and a scan that was started cannot be recalled.
+
+To be asked first, tick **Ask me before each change** on the sign-in page, or switch **Ask before each change** on for the
+application under **Settings, You, AI apps**. Your organization can do it for everybody under **Settings, AI, When AI has to
+ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned
+always ask. Administration, decisions on other people's requests and secrets stay on the pages.
 
 An application whose settings name nothing asks for reading only, and shows no tool that changes something. This is also true
 for Claude Code when it was added with an earlier command of this page. A connection never gets more by itself. To change that,
