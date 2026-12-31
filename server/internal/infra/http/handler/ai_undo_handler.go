@@ -81,7 +81,10 @@ func (h *AIUndoHandler) Undo(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
-	if len(req.ChangeIDs) == 0 || len(req.ChangeIDs) > finding.MaxUndoChanges {
+	if !requestIDs(w, argChangeIDs, &req.ChangeIDs, finding.MaxUndoChanges) {
+		return
+	}
+	if len(req.ChangeIDs) == 0 {
 		apierror.BadRequest("change_ids must name 1 to 200 changes").WriteJSON(w)
 		return
 	}

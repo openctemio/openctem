@@ -48,6 +48,7 @@ func (h *MCPHandler) undoChangeTool() mcpTool {
 		OrPerm:       string(permission.FindingsFixApply),
 		Scopes:       []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeFindingsWork},
 		Write:        true,
+		Found:        true,
 		check:        func(raw json.RawMessage) error { _, err := parseUndoArgs(raw); return err },
 		records: func(raw json.RawMessage) int {
 			ids, _ := parseUndoArgs(raw) // a call that cannot be read is refused later
@@ -56,7 +57,8 @@ func (h *MCPHandler) undoChangeTool() mcpTool {
 		list: true,
 		plan: h.planUndo,
 		call: h.toolUndo,
-		Find: []string{"undo a change", "take back", "revert", "put it back", "hoàn tác", "lấy lại như cũ", "đổi lại"},
+		Find: []string{"undo a change", "take back", "revert", "put it back", "wrong change",
+			"hoàn tác", "lấy lại như cũ", "đổi lại", "sửa nhầm"},
 	}
 }
 

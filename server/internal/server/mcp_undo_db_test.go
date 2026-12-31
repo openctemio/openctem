@@ -347,7 +347,7 @@ func TestUndo_ConcurrentHasOneWinner(t *testing.T) {
 	wg.Wait()
 	for i, f := range findings {
 		one, two := got[0][ids[i]].Result, got[1][ids[i]].Result
-		if !(one == "undone" && two == "already_undone" || one == "already_undone" && two == "undone") {
+		if (one != "undone" || two != "already_undone") && (one != "already_undone" || two != "undone") {
 			t.Errorf("results: %q, %q", one, two)
 		}
 		if r.statusOf(f) != "new" || r.moves(f) != "2" {

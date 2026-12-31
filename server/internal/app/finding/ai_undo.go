@@ -249,7 +249,7 @@ func (s *VulnerabilityService) undoCheck(ctx context.Context, in UndoInput, r vu
 		if !r.OldStatus.IsOpen() {
 			return stays(UndoNotUndoable)
 		}
-		if !rights.Status && !(rights.FixApply && vulnerability.IsFixMove(r.OldStatus, r.NewStatus) && s.fixIsOwn(ctx, in, f)) {
+		if !rights.Status && (!rights.FixApply || !vulnerability.IsFixMove(r.OldStatus, r.NewStatus) || !s.fixIsOwn(ctx, in, f)) {
 			return stays(UndoNotAllowed)
 		}
 	}

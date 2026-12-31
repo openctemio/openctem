@@ -88,6 +88,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 
 	// --- sql: declared (burn-down: add a cross-organization test) ------------------
 	"/api/v1/ai":                      {isoSQL, nil, sqlHow},
+	"/api/v1/ai-work":                 {isoTested, []string{"TestUndo_OtherTenantIs404"}, "undo of the changes of a run"},
 	"/api/v1/api-specs":               {isoSQL, nil, sqlHow},
 	"/api/v1/asset-types":             {isoSQL, nil, sqlHow + "; platform types are shared, own types are tenant rows"},
 	"/api/v1/assignment-rules":        {isoSQL, nil, sqlHow},
@@ -181,6 +182,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	"POST /api/v1/ai-work/runs/{id}/undo":                      "test: TestUndo_OtherTenantIs404",
 	"POST /api/v1/mcp-access/my-connections/{id}/person-reach": "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
 	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":    "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
 	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":  "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
