@@ -18,8 +18,8 @@ import (
 // @Produce      json
 // @Param        sensor_id  path      string  true  "Sensor ID"
 // @Success      200  {object}  SensorManifestResponse
-// @Failure      404  {object}  apierror.Error
-// @Failure      500  {object}  apierror.Error
+// @Failure      404  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
 // @Router       /admin/shared-sensors/{sensor_id}/manifest [get]
 func (h *SensorHandler) SharedManifest(w http.ResponseWriter, r *http.Request) {
 	v, err := h.service.SharedCurrentManifest(r.Context(), chi.URLParam(r, "sensor_id"))
@@ -38,8 +38,8 @@ func (h *SensorHandler) SharedManifest(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        sensor_id  path      string  true  "Sensor ID"
 // @Success      200  {object}  SensorConfigReportResponse
-// @Failure      404  {object}  apierror.Error
-// @Failure      500  {object}  apierror.Error
+// @Failure      404  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
 // @Router       /admin/shared-sensors/{sensor_id}/config-report [get]
 func (h *SensorHandler) SharedConfigReport(w http.ResponseWriter, r *http.Request) {
 	v, err := h.service.SharedConfigReport(r.Context(), chi.URLParam(r, "sensor_id"))

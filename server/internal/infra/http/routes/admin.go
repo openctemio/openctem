@@ -487,7 +487,7 @@ func registerAdminRoutes(
 	// token with a reason and a fresh console authenticator code (checked in
 	// the handler; the service writes the console audit row). One group:
 	// the prefix can be mounted only once.
-	if h.AdminSharedFleet != nil || h.AdminSharedSensor != nil {
+	if h.AdminSharedFleet != nil || h.AdminSharedSensor != nil || h.Sensor != nil {
 		router.Group("/api/v1/admin/shared-sensors", func(r Router) {
 			if f := h.AdminSharedFleet; f != nil {
 				view := []Middleware{}
