@@ -9,6 +9,7 @@ import { describeInstallation } from '../lib/installation'
 import {
   APPLICATION_IDS,
   APPLICATION_NAMES,
+  BY_NAME,
   buildSetup,
   SKILL_NAMES,
   TRIED_VERSIONS,
@@ -77,10 +78,19 @@ describe('the steps are those of the README of the skills', () => {
     if (config) expect(text.replace(/\s/g, '')).toContain(config.replace(/\s/g, ''))
   })
 
+  // Those that add the folder as a plugin have a command by name.
+  it.each(['claude-code', 'codex', 'copilot-cli'] as const)('%s by name', (id) => {
+    const { add, update } = BY_NAME[id]!
+    for (const line of `${add}\n${update}`.split('\n')) {
+      expect(section(headings[id])).toContain(line)
+    }
+  })
+
   it('shows every command block of the README', () => {
+    // The page shows both: by name, and folded under it from the file.
     const shown = new Set(
-      Object.values(buildSetup(URL_HERE)).flatMap((c) =>
-        Object.values(c).flatMap((s) => s.split('\n'))
+      [...Object.values(buildSetup(URL_HERE)), ...Object.values(BY_NAME)].flatMap((c) =>
+        Object.values(c).flatMap((s: string) => s.split('\n'))
       )
     )
     const blocks = [...readme.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) =>
