@@ -315,6 +315,12 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
       decision: api.triage_decision,
       via: api.triage_via,
     },
+    steps: {
+      fix_reported: api.fix_reported,
+      retest: api.retest,
+      approval: api.approval,
+      closed: api.closed,
+    },
     acceptanceExpiresAt: api.acceptance_expires_at,
     closureReason: api.closure_reason,
     closeNote: api.resolution || undefined,

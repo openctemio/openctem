@@ -90,7 +90,11 @@ func (r *FindingRepository) TurnSignals(ctx context.Context, tenantID shared.ID,
 // pageSQL is the page's findings, read once for all parts: planning a read of
 // findings costs more than reading a page of them.
 func pageSQL(tenant, ids string) string {
-	return `SELECT f.id, f.tenant_id, f.source, f.status, f.reviewer_id, f.reviewer_at, f.reviewer_by
+	return `SELECT f.id, f.tenant_id, f.source, f.status, f.reviewer_id, f.reviewer_at, f.reviewer_by,
+			f.verification, f.resolved_by, f.resolved_at,
+			(SELECT a.created_at FROM finding_activities a
+				WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id AND ` + vulnerability.ReopenSQL("a") + `
+				ORDER BY a.created_at DESC LIMIT 1) AS round_at
 		FROM findings f WHERE f.tenant_id = ` + tenant + ` AND f.id = ANY(` + ids + `)`
 }
 
@@ -99,7 +103,7 @@ func pageSQL(tenant, ids string) string {
 // it: FindingPeopleOf asks that for the single finding.
 type pagePerson struct {
 	Name, AvatarURL string
-	// Label is how an agent label names them: the address without a name.
+	// Label is how an agent label names them. Never an address.
 	Label string
 	// Person is false for a service account.
 	Person bool
@@ -107,10 +111,15 @@ type pagePerson struct {
 	MayVerify bool
 }
 
+// shownNameSQL is vulnerability.ShownPersonName in SQL.
+func shownNameSQL(column string) string {
+	return `regexp_replace(COALESCE(` + column + `, ''), '^([^\s@]+)@[^\s@]+\.[^\s@]+$', '\1')`
+}
+
 // pagePersonSQL answers pagePerson for the people that facts name. Who may
 // check is the rule of the single question (FindingVerifiersAmong).
 func pagePersonSQL(tenant string) string {
-	return `SELECT u.id, json_build_object('Name', u.name, 'AvatarURL', COALESCE(u.avatar_url, ''), 'Label', COALESCE(NULLIF(u.name, ''), u.email, ''),
+	return `SELECT u.id, json_build_object('Name', ` + shownNameSQL("u.name") + `, 'AvatarURL', COALESCE(u.avatar_url, ''), 'Label', ` + shownNameSQL("u.name") + `,
 			'Person', u.kind = 'person',
 			'MayVerify', COALESCE(` + vulnerability.FindingVerifierSQL + `, FALSE)), TRUE
 		FROM users u
@@ -159,6 +168,36 @@ func (p pagePeople) complete(f *vulnerability.FindingPageFacts) {
 	if t := f.Triage; t != nil {
 		p.named(&t.By)
 		p.label(t.Via)
+	}
+	if x := f.FixReported; x != nil {
+		p.actor(&x.By)
+	}
+	if x := f.Retest; x != nil {
+		p.actor(&x.RequestedBy)
+	}
+	if x := f.Approval; x != nil {
+		p.actor(&x.ApprovedBy)
+		p.actor(&x.RequestedBy)
+	}
+	if x := f.Closed; x != nil {
+		p.actor(&x.By)
+	}
+}
+
+// actor puts today's name on a person. One without an account is a former
+// member, named as the record has them.
+func (p pagePeople) actor(a *vulnerability.FindingActor) {
+	p.label(a.Via)
+	if a.Kind != vulnerability.ActorPerson || a.UserID == nil {
+		return
+	}
+	who, ok := p[*a.UserID]
+	if !ok {
+		a.Kind, a.UserID = vulnerability.ActorFormer, nil
+		return
+	}
+	if who.Name != "" {
+		a.Name = who.Name
 	}
 }
 

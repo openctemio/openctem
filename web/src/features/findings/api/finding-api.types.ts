@@ -237,6 +237,33 @@ export interface ApiFindingVulnerability {
   modified_at?: string
 }
 
+/** Who took a step; the server never sends an address or an account id. */
+export interface ApiFindingActor {
+  kind: 'person' | 'automatic' | 'tracker' | 'former_member' | 'unknown'
+  /** Of a person who still has an account. */
+  id?: string
+  name?: string
+  via?: ApiVia
+  /** The tracker of a tracker step, and the login there when it reads as one. */
+  tool?: 'jira' | 'github' | 'gitlab'
+  account?: string
+  /** Why the platform took an automatic step. */
+  reason?: 'retest' | 'covered_scan' | 'source' | 'import' | 'vex'
+}
+
+export interface ApiFindingSteps {
+  fix_reported?: { by: ApiFindingActor; at: string }
+  retest?: {
+    requested_by: ApiFindingActor
+    pending: boolean
+    outcome?: string
+    at: string
+  }
+  approval?: { approved_by: ApiFindingActor; requested_by: ApiFindingActor; at: string }
+  /** `at` is absent when the time was not recorded. */
+  closed?: { by: ApiFindingActor; at?: string }
+}
+
 /**
  * Finding entity from API
  */
@@ -341,6 +368,11 @@ export interface ApiFinding {
   triaged_at?: string
   triage_decision?: string
   triage_via?: ApiVia
+  /** The steps since the last reopen; on a single finding, never a campaign's. */
+  fix_reported?: ApiFindingSteps['fix_reported']
+  retest?: ApiFindingSteps['retest']
+  approval?: ApiFindingSteps['approval']
+  closed?: ApiFindingSteps['closed']
   assigned_to?: string
   assigned_to_user?: {
     id: string
@@ -760,7 +792,6 @@ export interface ApiFindingComment {
   finding_id: string
   author_id: string
   author_name?: string
-  author_email?: string
   content: string
   is_status_change: boolean
   old_status?: FindingStatus

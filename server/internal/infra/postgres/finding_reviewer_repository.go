@@ -72,13 +72,17 @@ func lastTriageFactSQL(tenant string) string {
 				FROM finding_activities a WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id) d
 			WHERE d.decision IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1) t ON TRUE
 		LEFT JOIN via_labels l ON l.tenant_id = ` + tenant + ` AND l.id = t.via_id
-		WHERE f.source <> 'pentest' AND f.status <> 'new'`
+		WHERE f.source <> 'pentest' AND f.status <> 'new' AND (f.round_at IS NULL OR t.created_at >= f.round_at)`
 }
 
 // FindingPeople reads whom each of ids names (peopleFactsSQL), in one
 // statement.
 func (r *FindingRepository) FindingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error) {
-	facts, err := r.readPageFacts(ctx, namedPageSQL("$1::uuid", "$2::uuid[]", peopleFactsSQL("$1::uuid")), tenantID.String(), idArray(ids))
+	return r.findingPeople(ctx, tenantID, ids, peopleFactsSQL("$1::uuid"))
+}
+
+func (r *FindingRepository) findingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID, parts []string) (map[shared.ID]vulnerability.FindingPeople, error) {
+	facts, err := r.readPageFacts(ctx, namedPageSQL("$1::uuid", "$2::uuid[]", parts), tenantID.String(), idArray(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +91,12 @@ func (r *FindingRepository) FindingPeople(ctx context.Context, tenantID shared.I
 		out[id] = f.FindingPeople
 	}
 	return out, nil
+}
+
+// FindingPeopleSteps is FindingPeople with who took each step since the last
+// reopen. It is what one finding shows; lists do not pay for it.
+func (r *FindingRepository) FindingPeopleSteps(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error) {
+	return r.findingPeople(ctx, tenantID, ids, append(peopleFactsSQL("$1::uuid"), stepFactsSQL("$1::uuid")...))
 }
 
 // MoveReviewers puts to (nil: nobody) in the reviewer's place of each finding
