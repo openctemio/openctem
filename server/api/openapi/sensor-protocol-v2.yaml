@@ -182,7 +182,10 @@ paths:
         before the first heartbeat, again when it changes and when a
         heartbeat answer carries the action send_manifest. Idempotent by
         content. Unknown members, tools and capabilities are ignored and
-        listed in the answer, never an error. At most 256 KiB.
+        listed in the answer, never an error. At most 256 KiB. A shared
+        sensor's manifest is stored for that sensor only; a body whose
+        sensor_id names another sensor is 403 scope-denied, here and on PUT
+        /config-report.
       requestBody:
         required: true
         content:

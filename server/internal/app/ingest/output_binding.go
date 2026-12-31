@@ -67,8 +67,10 @@ func (s *Service) SetToolContractSource(src ToolContractSource) {
 // declaredContract returns the tool contract the submitting sensor's current
 // manifest names for tool, or nil (no manifest, no contract, or an error:
 // then only the catalog contract applies, the behavior before contracts).
+// A shared sensor's manifest is never read: it describes the installation's
+// sensor and changes nothing for the organization whose report it is.
 func (s *Service) declaredContract(ctx context.Context, agt *sensor.Sensor, tool string) *sensor.ToolContract {
-	if s.contracts == nil || agt == nil || agt.ID.IsZero() || tool == "" {
+	if s.contracts == nil || agt == nil || agt.IsShared() || agt.ID.IsZero() || tool == "" {
 		return nil
 	}
 	v, err := s.contracts.CurrentManifest(ctx, agt.TenantID, agt.ID)
