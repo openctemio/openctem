@@ -17,9 +17,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -63,6 +63,9 @@ type Request struct {
 	// Otherwise the opinion is Severity, lower than the finding's.
 	FalsePositive bool
 	Severity      vulnerability.Severity
+	// Hidden is where the leaked secrets of the finding's files are
+	// (codeview.Load). The zero value sends no code.
+	Hidden codeview.Hidden
 }
 
 // Config bounds the call.
@@ -182,7 +185,7 @@ func Prompt(req Request) string {
 		fact("code location (unknown names replaced)", neutralPath(file))
 	}
 	secret := f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
-	if stored := codesecret.Mask(f.Snippet(), f.FilePath()); stored != "" && !secret && isCode(file) && allow(aipolicy.FieldFindingSnippet) {
+	if stored := codeview.For(f, req.Hidden).Snippet(); stored != "" && !secret && isCode(file) && allow(aipolicy.FieldFindingSnippet) {
 		if code := neutralNames(withoutWords(aiprompt.CleanStored(stored, f.FilePath()).Text)); code != "" {
 			wrapped, _ := fence.Wrap("\n" + req.Masker.MaskCode(code, file) + "\n")
 			fact("code without comments", wrapped)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -29,8 +30,10 @@ func finding(t *testing.T, source vulnerability.FindingSource, title, descriptio
 }
 
 func input(t *testing.T) Input {
+	f := finding(t, vulnerability.FindingSourceSAST, "Path traversal in open", "A path from outside is opened.", code)
 	return Input{
-		Finding: finding(t, vulnerability.FindingSourceSAST, "Path traversal in open", "A path from outside is opened.", code),
+		Finding: f,
+		Hidden:  codeviewtest.Loaded(t, nil, f),
 		Ceiling: aipolicy.ClassRestricted,
 		Enough: func(snippet bool) (bool, []aipolicy.Field) {
 			if snippet {
@@ -294,6 +297,7 @@ func TestNew_StoredCodeIsMaskedAgain(t *testing.T) {
 		in := input(t)
 		in.Finding.SetSnippet("replicas: 3\n" + line)
 		in.Finding.SetLocation("deploy/app.yaml", 3, 3, 0, 0)
+		in.Hidden = codeviewtest.Loaded(t, nil, in.Finding)
 		q, err := New(in)
 		require.NoError(t, err)
 		require.NotContains(t, q.User, "example-value-1", name)
