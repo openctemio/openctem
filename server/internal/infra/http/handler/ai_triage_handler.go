@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -590,6 +591,8 @@ func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, ailimitapp.ErrLoosening):
+		writeAILooseningRefused(w)
 	case errors.Is(err, aitriage.ErrPlatformAINotSetUp):
 		apierror.New(http.StatusServiceUnavailable, aiErrPlatformNotConfigured,
 			"AI is not set up on this installation. A platform administrator sets up the AI provider in the console.").WriteJSON(w)

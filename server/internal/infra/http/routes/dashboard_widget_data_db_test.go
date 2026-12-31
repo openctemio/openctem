@@ -37,6 +37,13 @@ type widgetEnv struct {
 type rankedLists struct {
 	dashboard.FactReader
 	down atomic.Bool
+	// campaignProgress counts the campaign reads that compute progress.
+	campaignProgress atomic.Int32
+}
+
+func (r *rankedLists) ActiveCampaigns(ctx context.Context, scope dashboard.ReadScope) ([]dashboard.CampaignProgressRow, error) {
+	r.campaignProgress.Add(1)
+	return r.FactReader.ActiveCampaigns(ctx, scope)
 }
 
 func (r *rankedLists) Rank(ctx context.Context, scope dashboard.ReadScope, kind dashboard.RankKind, f dashboard.WidgetFilter, limit int) ([]dashboard.RankItem, error) {

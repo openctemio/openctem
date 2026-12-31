@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/admission"
 	"github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -25,6 +26,7 @@ import (
 
 type ssoMockIPRepo struct {
 	providers map[string]*identityprovider.IdentityProvider // keyed by ID
+	reads     int                                           // calls of ListActiveByTenant
 
 	// Error overrides
 	createErr             error
@@ -121,6 +123,7 @@ func (m *ssoMockIPRepo) ListByTenant(_ context.Context, tenantID string) ([]*ide
 }
 
 func (m *ssoMockIPRepo) ListActiveByTenant(_ context.Context, tenantID string) ([]*identityprovider.IdentityProvider, error) {
+	m.reads++
 	if m.listActiveByTenantErr != nil {
 		return nil, m.listActiveByTenantErr
 	}
@@ -151,6 +154,7 @@ type ssoMockTenantRepo struct {
 	tenants     map[string]*tenant.Tenant // keyed by ID
 	slugIndex   map[string]*tenant.Tenant // keyed by slug
 	memberships []*tenant.Membership
+	reads       int // calls of GetByID and GetBySlug
 
 	// Error overrides
 	createErr              error
@@ -190,6 +194,7 @@ func (m *ssoMockTenantRepo) Create(_ context.Context, t *tenant.Tenant) error {
 }
 
 func (m *ssoMockTenantRepo) GetByID(_ context.Context, id shared.ID) (*tenant.Tenant, error) {
+	m.reads++
 	if m.getByIDErr != nil {
 		return nil, m.getByIDErr
 	}
@@ -201,6 +206,7 @@ func (m *ssoMockTenantRepo) GetByID(_ context.Context, id shared.ID) (*tenant.Te
 }
 
 func (m *ssoMockTenantRepo) GetBySlug(_ context.Context, slug string) (*tenant.Tenant, error) {
+	m.reads++
 	if m.getBySlugErr != nil {
 		return nil, m.getBySlugErr
 	}
@@ -701,7 +707,7 @@ func newSSOmockTenantMemberCreator() *ssoMockTenantMemberCreator {
 	return &ssoMockTenantMemberCreator{}
 }
 
-func (m *ssoMockTenantMemberCreator) CreateMembership(_ context.Context, _ *tenant.Membership) error {
+func (m *ssoMockTenantMemberCreator) Admit(context.Context, admission.Admission) error {
 	m.createCalls++
 	if m.createMembershipErr != nil {
 		return m.createMembershipErr
@@ -2467,6 +2473,8 @@ func TestSSOService_CompleteFederatedLogin_NewUser(t *testing.T) {
 	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), userRepo,
 		newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
 	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+	members := newSSOmockTenantMemberCreator()
+	svc.SetTenantMemberRepo(members)
 	tn := createTestTenant("acme")
 
 	res, err := svc.CompleteFederatedLogin(context.Background(), tn, "new@example.com", "New User", "member", true)
@@ -2476,8 +2484,27 @@ func TestSSOService_CompleteFederatedLogin_NewUser(t *testing.T) {
 	if res.AccessToken == "" || res.RefreshToken == "" {
 		t.Error("expected a session token pair")
 	}
+	if members.createCalls != 1 {
+		t.Errorf("%d admissions stored, want 1", members.createCalls)
+	}
 	if res.User == nil || res.User.Email() != "new@example.com" {
 		t.Errorf("unexpected user: %+v", res.User)
+	}
+}
+
+// A service that has nothing to store an admission with refuses a new person:
+// no account, no session, no token.
+func TestSSOService_CompleteFederatedLogin_NoMembershipStoreRefuses(t *testing.T) {
+	users, sessions, tokens := newSSOmockUserRepo(), newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo()
+	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), users, sessions, tokens, newSSOmockEncryptor())
+	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+
+	res, err := svc.CompleteFederatedLogin(context.Background(), createTestTenant("acme"), "new@example.com", "New User", "member", true)
+	if err == nil || !strings.Contains(err.Error(), "admission store not configured") || res != nil {
+		t.Fatalf("got %+v, %v, want the missing store", res, err)
+	}
+	if users.createCalls != 0 || sessions.createCalls != 0 || tokens.createCalls != 0 {
+		t.Fatalf("%d accounts, %d sessions, %d tokens stored, want none", users.createCalls, sessions.createCalls, tokens.createCalls)
 	}
 }
 

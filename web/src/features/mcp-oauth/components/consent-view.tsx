@@ -79,7 +79,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [confirmAllow, setConfirmAllow] = useState(false)
   const [allowing, setAllowing] = useState(false)
   const [reload, setReload] = useState(0)
-  const [fullData, setFullData] = useState(false)
   const [findingDetails, setDetails] = useState(false)
   const [wideRead, setWideRead] = useState(false)
   const [level, setLevel] = useState<AccessLevel | ''>('')
@@ -105,7 +104,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setLoading(true)
     setError(null)
     // The choice never carries over to another organization or request.
-    setFullData(false)
     setDetails(false)
     fetchConsentRequest(requestId)
       .then((r) => {
@@ -136,7 +134,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         const to =
           decision === 'approve'
             ? await approveConsent(requestId, {
-                fullData,
                 findingDetails,
                 ...(asksWideRead ? { wideRead } : {}),
                 ...(level ? { accessLevel: level } : {}),
@@ -157,7 +154,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, findingDetails, asksWideRead, wideRead, level, t]
+    [requestId, validId, findingDetails, asksWideRead, wideRead, level, t]
   )
 
   const ask = async () => {
@@ -347,39 +344,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <p className="text-xs text-muted-foreground">
             {t(
               'mcp.consent.seesWhatYouSee',
-              'It sees only what you can see in this organization, and loses access when you do. You can disconnect it at any time.'
+              'Reads what you can read in the console, and loses access when you do. You can disconnect it at any time.'
             )}
           </p>
         </section>
 
-        {request.full_data_available && (
-          <section aria-labelledby="consent-full-data" className="space-y-2">
-            <div className="flex items-start gap-3 rounded-md border p-3">
-              <Checkbox
-                id="consent-full-data-option"
-                checked={fullData}
-                onCheckedChange={(v) => setFullData(v === true)}
-                disabled={deciding !== null}
-                className="mt-0.5"
-                aria-describedby="consent-full-data-desc"
-              />
-              <div className="space-y-1">
-                <label
-                  id="consent-full-data"
-                  htmlFor="consent-full-data-option"
-                  className="text-sm font-medium"
-                >
-                  {t('mcp.consent.fullData', 'Allow access to all organization data')}
-                </label>
-                <p id="consent-full-data-desc" className="text-xs text-muted-foreground">
-                  {t(
-                    'mcp.consent.fullDataDesc',
-                    'Without this, it sees only the assets your own groups give you. With it, it sees every asset and finding in this organization, as an administrator does. You will be asked to confirm your identity. It stops seeing everything as soon as your role loses this access, and the connection ends sooner than usual (7 days).'
-                  )}
-                </p>
-              </div>
-            </div>
-          </section>
+        {request.finding_details_unavailable && (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'mcp.consent.detailsUnverified',
+              'This application will not get details and evidence of findings: nobody has checked who publishes it.'
+            )}
+          </p>
         )}
 
         {request.finding_details_available && (
@@ -405,6 +381,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   {t(
                     'mcp.consent.detailsDesc',
                     'Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.'
+                  )}{' '}
+                  {t(
+                    'mcp.details.leakedSecrets',
+                    'For a leaked secret, the lines around it are sent with its value hidden.'
                   )}{' '}
                   {t(
                     'mcp.details.warning',

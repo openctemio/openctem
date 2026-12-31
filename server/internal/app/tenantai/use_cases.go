@@ -21,8 +21,10 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -107,7 +109,7 @@ func (s *Service) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aid
 // SaveUseCase changes one use case. Turning auto-apply on (also after an
 // automatic downgrade) clears the downgrade and restarts the window of
 // decisions that can trigger the next one.
-func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in UseCaseInput, actx auditapp.AuditContext) (UseCaseView, error) {
+func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in UseCaseInput, actx auditapp.AuditContext, may ailimit.Authority) (UseCaseView, error) {
 	store, ok := s.useCaseStore()
 	if !ok {
 		return UseCaseView{}, ErrUseCasesUnavailable
@@ -128,15 +130,24 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 	if err != nil {
 		return UseCaseView{}, err
 	}
-	before := pol.For(uc).At(conn)
+	// What is in force decides what the person may do and what loosens; what is
+	// stored is what the change replaces.
+	stored := pol.For(uc)
+	before := stored.At(conn)
 	next := before
 	next.Mode, next.Ceiling, next.MinConfidence = aidom.UseCaseMode(in.Mode), aidom.DataClass(in.Ceiling), in.MinConfidence
 	if err := next.Validate(); err != nil {
 		return UseCaseView{}, err
 	}
 	next.RestrictedEnded = false
-	if next.RestrictedFor, err = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling); err != nil {
+	var refused error
+	next.RestrictedFor, refused = chooseTop(conn, top{before.Ceiling, before.RestrictedFor}, next.Ceiling)
+	actx.TenantID = tenantID
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingUseCases, before, next); err != nil {
 		return UseCaseView{}, err
+	}
+	if refused != nil {
+		return UseCaseView{}, refused
 	}
 	loosened := aidom.UseCaseLoosened(before, next)
 	if len(loosened) > 0 {
@@ -157,11 +168,15 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 		next.AutoApplySince = nil
 	}
 	next.UpdatedAt, next.UpdatedBy = &now, actx.ActorID
-	if err := store.SaveUseCase(ctx, tid, uc, next); err != nil {
+	// Written only over the setting this change was compared with.
+	saved, err := store.SaveUseCase(ctx, tid, uc, stored, next)
+	if err != nil {
 		return UseCaseView{}, err
 	}
+	if !saved {
+		return UseCaseView{}, ErrSettingChanged
+	}
 
-	actx.TenantID = tenantID
 	severity := audit.SeverityMedium
 	if len(loosened) > 0 {
 		severity = audit.SeverityCritical

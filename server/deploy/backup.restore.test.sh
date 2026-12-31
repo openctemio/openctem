@@ -55,6 +55,7 @@ cat >"$work/bin/docker" <<STUB
 if [ "\$1" = compose ]; then
 	shift
 	case "\$1" in
+	run) case "\$*" in *db-check) echo "\${DB_NAME:-}" >>"$work/db-check.log"; [ ! -e "$work/db-check-refuses" ] || exit 1 ;; esac ;;
 	exec) shift; [ "\$1" = -T ] && shift; shift; exec "$real_docker" exec -i "$pg" "\$@" ;;
 	config) case "\$*" in *recovery-kit) echo "${KIT_TEST_IMAGE:-kit-image}"; exit ;; esac; [ "\${2:-}" = --images ] && echo "$image" || echo '  "name": "restoretest",' ;;
 	esac
@@ -84,6 +85,18 @@ old="$(sql -c "SELECT datname FROM pg_database WHERE datname LIKE 'openctem_pre_
 [ -n "$old" ] && [ "$(DB="$old" sql -c "SELECT count(*) FROM asset_change_events")" = 1 ] && ok "the previous database is kept as ${old}" || bad "previous database not kept: [$old]"
 grep -q "DROP DATABASE \"${old}\"" "$work/out" && ok "the output says how to drop the previous database" || bad "no drop hint: $(tail -3 "$work/out")"
 [ -z "$(sql -c "SELECT 1 FROM pg_database WHERE datname = 'openctem_restoring'")" ] && ok "no staging database is left" || bad "openctem_restoring left behind"
+
+# 1b. a dump the release's check refuses (db-check: a newer release's) is not
+# swapped in: the running database is unchanged and db-roles never runs on it.
+grep -qx openctem_restoring "$work/db-check.log" && ok "the restored database is checked before it is swapped in" || bad "db-check ran against: [$(cat "$work/db-check.log" 2>/dev/null)]"
+sql -c "CREATE TABLE kept_when_refused (x int)"
+: >"$work/db-check-refuses"
+if restore; then bad "a refused dump was restored"; else ok "a refused dump is not restored"; fi
+grep -q "was not changed" "$work/out" && ok "the refusal says the running database was not changed" || bad "refusal message: $(tail -3 "$work/out")"
+[ -n "$(sql -c "SELECT 1 FROM pg_class WHERE relname = 'kept_when_refused'")" ] && ok "the running database is untouched after a refusal" || bad "the running database was replaced"
+[ -z "$(sql -c "SELECT 1 FROM pg_database WHERE datname = 'openctem_restoring'")" ] && ok "a refused restore removes its staging database" || bad "staging database left after a refusal"
+find "$work/db-check-refuses" -delete
+sql -c "DROP TABLE kept_when_refused"
 
 # 2. a broken dump changes nothing.
 sql -c "INSERT INTO assets VALUES (gen_random_uuid())"

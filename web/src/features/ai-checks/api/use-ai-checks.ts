@@ -9,6 +9,7 @@ import useSWR from 'swr'
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { get, patch, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { Permission } from '@/lib/permissions/constants'
 import { pollEvery } from '../lib/check-view'
 import type {
@@ -55,9 +56,7 @@ export function useAIChecks(page: number, perPage: number) {
 }
 
 export function useAICheck(id: string | null) {
-  return useSWR<AICheck>(useCheckKey(id && aiCheckUrl(id)), read<AICheck>, {
-    refreshInterval: pollEvery,
-  })
+  return useFollow<AICheck>(useCheckKey(id && aiCheckUrl(id)), read<AICheck>, pollEvery)
 }
 
 /** The findings of a check without an answer, for one reason or for all. */

@@ -121,8 +121,18 @@ function ResultBadge({ result }: { result: AuditResult }) {
   return <Badge variant={result === 'success' ? 'secondary' : 'destructive'}>{label}</Badge>
 }
 
-const actorText = (log: AuditLog, t: TFn) =>
-  log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+/** The actor the API gives for a platform administrator, named only in a support session. */
+const PLATFORM_ACTOR = 'platform-admin'
+
+const actorText = (log: AuditLog, t: TFn) => {
+  if (log.actor_email === PLATFORM_ACTOR)
+    return log.actor_name
+      ? t('auditLog.supportAdministrator', '{name} (platform administrator)', {
+          name: toDisplayText(log.actor_name, 200),
+        })
+      : t('auditLog.platformAdministrator', 'Platform administrator')
+  return log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+}
 // An event without a resource name shows the kind of resource, never its id.
 const resourceText = (log: AuditLog, typeLabel: (type: string) => string) =>
   toDisplayText(log.resource_name || typeLabel(log.resource_type), 200)
@@ -653,10 +663,7 @@ export default function AuditLogPage() {
                   <SeverityBadge severity={selectedLog.severity} />
                 </>
               }
-              meta={[
-                selectedLog.actor_email || t('auditLog.system', 'System'),
-                formatDateTime(new Date(selectedLog.timestamp)),
-              ]}
+              meta={[actorText(selectedLog, t), formatDateTime(new Date(selectedLog.timestamp))]}
               menu={[
                 {
                   label: t('auditLog.copyResourceId', 'Copy resource ID'),
@@ -696,9 +703,7 @@ export default function AuditLogPage() {
               <DetailFieldGrid>
                 <DetailField label={t('auditLog.col.actor', 'Actor')}>
                   <span className="break-words">
-                    <BreakText>
-                      {selectedLog.actor_email || t('auditLog.system', 'System')}
-                    </BreakText>
+                    <BreakText>{actorText(selectedLog, t)}</BreakText>
                   </span>
                 </DetailField>
                 {selectedLog.actor_ip && (

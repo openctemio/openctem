@@ -267,6 +267,35 @@ func TestWorkflowRunAuthz_DB(t *testing.T) {
 		}
 	})
 
+	// Without a step's permission too, a finding they cannot open answers as
+	// one that does not exist.
+	t.Run("a finding the caller cannot open is not found, whatever they may do", func(t *testing.T) {
+		campaign, hidden := shared.NewID().String(), shared.NewID().String()
+		exec(`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'campaign')`, campaign, tenantA)
+		exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, severity, message, fingerprint, pentest_campaign_id)
+			VALUES ($1, $2, $3, 'pentest', 'wfa', 'high', 'wfa', $4, $5)`, hidden, tenantA, assetIn, "wfa-"+hidden, campaign)
+		for who, user := range map[string]string{"without the step's permission": editor, "with it": operator} {
+			wantStatus, want := call(h.TriggerWorkflow, as(user, http.MethodPost, `{"finding_id":"`+shared.NewID().String()+`"}`, wfParam))
+			if wantStatus != http.StatusNotFound {
+				t.Errorf("%s, no finding = %d %s, want 404", who, wantStatus, want)
+			}
+			for name, id := range map[string]string{"of a campaign": hidden, "out of scope": fOut, "of another organization": fB} {
+				if s, b := call(h.TriggerWorkflow, as(user, http.MethodPost, `{"finding_id":"`+id+`"}`, wfParam)); s != wantStatus || b != want {
+					t.Errorf("%s, %s = %d %s, want the answer for no finding", who, name, s, b)
+				}
+			}
+			// An asset is a subject like a finding.
+			for name, id := range map[string]string{"no asset": shared.NewID().String(), "an asset out of scope": assetOut, "an asset of another organization": assetB} {
+				if s, b := call(h.TriggerWorkflow, as(user, http.MethodPost, `{"asset_id":"`+id+`"}`, wfParam)); s != wantStatus || b != want {
+					t.Errorf("%s, %s = %d %s, want the answer for no finding", who, name, s, b)
+				}
+			}
+		}
+		if runCount(wf) != 0 {
+			t.Fatal("a refused manual run left a run row")
+		}
+	})
+
 	t.Run("forged trigger data and other trigger types are refused", func(t *testing.T) {
 		for _, b := range []string{
 			`{"trigger_data":{"finding":{"id":"` + fOut + `"}}}`,

@@ -104,7 +104,8 @@ _Ask: does this exist already? If it is nearly right, improve it for everybody._
 
 One accent colour, used where to act. No coloured stripes on cards, no gradients, no
 ornament, no separators made of dots. A frame, a colour or an icon has to carry a
-meaning. Pleasure comes from things that work without friction and from seeing
+meaning (the frames and the light that do are listed in
+[visual style](visual-style.md)). Pleasure comes from things that work without friction and from seeing
 progress.
 
 _Ask: remove it. Does the page say less? If not, leave it out._

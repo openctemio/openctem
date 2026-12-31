@@ -14,6 +14,8 @@ looks the same as a run that found nothing.
 - **R1.** A step says how many of its reports could not be saved. The step keeps its state: the sensor did its work.
 - **R2.** Whatever ended the job, the report is marked failed: refused, out of attempts, a crash while saving, or a
   worker that disappeared on the last attempt. A step that waits for the report goes on with what there is.
+  When the server stopped after it marked the job dead and before it failed the report, or while it finished the report,
+  it fails the report later: once no job of it waits or runs and nothing changed for 10 minutes.
 - **R3.** When the report is sent again and accepted, or runs again by itself
   ([failed-report-runs-again.md](failed-report-runs-again.md)), the figure goes down again.
 - **R4.** The figure stays when the failed report itself is cleaned up after 30 days, also when another report of the
@@ -76,6 +78,6 @@ looks the same as a run that found nothing.
 | Requirement | Test |
 |---|---|
 | R1, R3, R4, scenarios 1, 3 to 5 | `postgres`: `TestStepReportsNotSaved_DB`; `handler`: `TestRunMapNode_ReportsNotSaved`; web: `run-map.test.tsx` |
-| R2, scenario 2 | `integration`: `TestIngestV2_DeadJobFailsItsReport` |
+| R2, scenario 2 | `integration`: `TestIngestV2_DeadJobFailsItsReport`, `TestIngestV2_ReportOfADeadJobIsFailedAfterARestart`, `TestStrandedReport_RunGoesOnWithoutTheWakeUp`; `postgres`: `TestStrandedReports_DB` |
 | R5 | the figure is a number; the texts are the console's own |
 | R6 | `postgres`: `TestStepReportsNotSaved_FailedWithoutTheCount_DB` |

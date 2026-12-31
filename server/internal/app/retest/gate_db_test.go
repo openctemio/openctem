@@ -170,6 +170,9 @@ func TestGateDB_ValidationAndSimulationRefused(t *testing.T) {
 			if _, err := run.DispatchSimulationCheck(context.Background(), fx.tenant, shared.NewID(), asset, "T1046"); !errors.Is(err, validation.ErrTargetRefused) {
 				t.Fatalf("simulation: err = %v, want ErrTargetRefused", err)
 			}
+			if err := run.CanCheckSimulation(context.Background(), fx.tenant, asset, "T1046"); !errors.Is(err, validation.ErrTargetRefused) {
+				t.Fatalf("before a simulation: err = %v, want ErrTargetRefused", err)
+			}
 			if n := fx.commandCount(); n != 0 {
 				t.Fatalf("%d command(s) queued for a refused target", n)
 			}

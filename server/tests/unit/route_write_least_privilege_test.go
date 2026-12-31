@@ -43,7 +43,7 @@ type inHandlerAuthzEntry struct {
 
 // maxReadGatedWrites caps the registry: lower it when an entry goes, never
 // raise it without a security review of the new entry.
-const maxReadGatedWrites = 54
+const maxReadGatedWrites = 55
 
 // inHandlerAuthz keys are "METHOD /path" as in the route permission map.
 var inHandlerAuthz = map[string]inHandlerAuthzEntry{
@@ -54,6 +54,7 @@ var inHandlerAuthz = map[string]inHandlerAuthzEntry{
 	"POST /api/v1/assets/owner-confirmation/bulk":                          {kindInHandler, "per asset: a listed owner or assets:write, in the caller's data scope; others skipped and counted"},
 	"DELETE /api/v1/findings/{id}/watchers/{user_id}":                      {kindInHandler, "the caller removes themselves; removing someone else needs findings:assign"},
 	"DELETE /api/v1/remediation/tasks/{task_id}/watchers/{user_id}":        {kindInHandler, "the caller removes themselves; removing someone else needs findings:remediation:write"},
+	"DELETE /api/v1/findings/{id}/reviewer":                                {kindInHandler, "a person lets go of their own place; freeing somebody else's needs findings:verify, and findings:assign while that person can still check (reviewerPlan.step)"},
 	"POST /api/v1/mcp-access/work-items/{id}/cancel":                       {kindInHandler, "the person who gave the work or an administrator; stopping never needs more than seeing findings"},
 	"POST /api/v1/pentest/findings/{id}/comments":                          {kindInHandler, "a member of the finding's campaign, clients included (GetFindingWithScope)"},
 	"PUT /api/v1/pentest/findings/{id}/comments/{comment_id}":              {kindInHandler, "a campaign member editing their own comment"},

@@ -238,24 +238,36 @@ func auditOrder(sortBy, sortOrder string) string {
 
 // List retrieves audit logs matching the filter with pagination.
 func (r *AuditRepository) List(ctx context.Context, filter audit.Filter, page pagination.Pagination) (pagination.Result[*audit.AuditLog], error) {
-	baseQuery := r.selectQuery()
+	pageQuery := `SELECT * FROM audit_logs`
 	countQuery := `SELECT COUNT(*) FROM audit_logs`
 
 	whereClause, args := r.buildWhereClause(filter)
 
 	if whereClause != "" {
-		baseQuery += " WHERE " + whereClause
+		pageQuery += " WHERE " + whereClause
 		countQuery += " WHERE " + whereClause
 	}
-
-	baseQuery += " ORDER BY " + auditOrder(filter.SortBy, filter.SortOrder)
-	baseQuery += fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
 
 	var total int64
 	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return pagination.Result[*audit.AuditLog]{}, fmt.Errorf("failed to count audit logs: %w", err)
 	}
+	if total == 0 {
+		return pagination.NewResult([]*audit.AuditLog(nil), 0, page), nil
+	}
+
+	order := " ORDER BY " + auditOrder(filter.SortBy, filter.SortOrder)
+	with := ""
+	if filter.SearchTerm != nil && *filter.SearchTerm != "" && total <= fewMatches {
+		// MATERIALIZED keeps the search on its index: the database expects a
+		// page full of matches soon and else reads the whole log backwards.
+		with = "WITH found AS MATERIALIZED (" + pageQuery + ") "
+		pageQuery = "SELECT * FROM found"
+	}
+	pageQuery += order + fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
+	// The names are read for the rows of the page only, not for those before it.
+	baseQuery := with + r.selectFrom("("+pageQuery+") audit_logs") + order
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
 	if err != nil {
@@ -422,7 +434,40 @@ func (r *AuditRepository) CountByAction(ctx context.Context, tenantID *shared.ID
 
 // Helper methods
 
-func (r *AuditRepository) selectQuery() string {
+// The SQL side of audit.AuditLog.ForOrganization, for filters.
+const (
+	// actorIsAdminSQL: the actor is a platform administrator stored without a
+	// prefix, by id or, for the idle policy up to v0.38, by plain address.
+	actorIsAdminSQL = `(EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)
+		OR (audit_logs.action = '` + string(audit.ActionTenantIdlePolicyChanged) + `'
+			AND COALESCE(audit_logs.actor_email, '') NOT IN ('', '` + audit.PlatformActor + `', '` + audit.ControlPlaneActor + `')))`
+
+	// supportNameSQL is the name of the administrator a support entry is about,
+	// for entries without it from the access the owner gave. The id is checked
+	// without a regular expression, which took longer than the lookup.
+	supportNameSQL = `CASE WHEN audit_logs.resource_type = '` + string(audit.ResourceTypeSupportGrant) + `' THEN
+			COALESCE(NULLIF(audit_logs.metadata->>'` + audit.SupportNameKey + `', ''),
+				(SELECT g.admin_name FROM support_grants g WHERE g.tenant_id = audit_logs.tenant_id AND g.id =
+					CASE WHEN audit_logs.resource_id LIKE '________-____-____-____-____________'
+						AND translate(audit_logs.resource_id, '0123456789abcdef', '') = '----' THEN audit_logs.resource_id::uuid END))
+		END`
+
+	// searchSQL finds the words an organization reads in an entry
+	// (audit_log_words, idx_audit_logs_words). It is the same for every term, so
+	// that neither the result nor the time says whether a term is in the address
+	// of a platform administrator. No version writes an entry with the id of one,
+	// and that function cannot tell, so a search would leave such an entry out.
+	searchSQL = `audit_log_words(message, resource_name, actor_email, action, resource_type, metadata) @@ plainto_tsquery('english', $%d)
+		AND NOT EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)`
+
+	// fewMatches is how many entries of a search are read and sorted for a page.
+	// With more, the newest of them are found faster by going back in time.
+	fewMatches = 10000
+)
+
+func (r *AuditRepository) selectQuery() string { return r.selectFrom("audit_logs") }
+
+func (r *AuditRepository) selectFrom(source string) string {
 	return `
 		SELECT id, tenant_id, actor_id,
 			COALESCE(NULLIF(actor_email, ''),
@@ -431,8 +476,9 @@ func (r *AuditRepository) selectQuery() string {
 			actor_ip, actor_agent,
 			action, resource_type, resource_id, resource_name,
 			changes, result, severity, message, metadata,
-			request_id, session_id, logged_at
-		FROM audit_logs
+			request_id, session_id, logged_at,
+			` + actorIsAdminSQL + `, ` + supportNameSQL + `
+		FROM ` + source + `
 	`
 }
 
@@ -474,13 +520,15 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		requestID      sql.NullString
 		sessionID      sql.NullString
 		logged_at      time.Time
+		actorIsAdmin   bool
+		supportName    sql.NullString
 	)
 
 	err := scan(
 		&idStr, &tenantIDStr, &actorIDStr, &actorEmail, &actorIP, &actorUserAgent,
 		&actionStr, &resourceType, &resourceID, &resourceName,
 		&changesJSON, &resultStr, &severityStr, &message, &metadataJSON,
-		&requestID, &sessionID, &logged_at,
+		&requestID, &sessionID, &logged_at, &actorIsAdmin, &supportName,
 	)
 	if err != nil {
 		return nil, err
@@ -524,7 +572,7 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		}
 	}
 
-	return audit.Reconstitute(
+	log := audit.Reconstitute(
 		id,
 		tenantID,
 		actorID,
@@ -543,7 +591,12 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		nullStringValue(requestID),
 		nullStringValue(sessionID),
 		logged_at,
-	), nil
+	)
+	if actorIsAdmin {
+		log.MarkPlatformActor()
+	}
+	log.WithSupportName(nullStringValue(supportName))
+	return log, nil
 }
 
 func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) {
@@ -561,6 +614,11 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 		conditions = append(conditions, fmt.Sprintf("actor_id = $%d", argIndex))
 		args = append(args, filter.ActorID.String())
 		argIndex++
+		// A platform administrator is not named to the organization, so their
+		// id finds nothing: an answer would confirm a guess.
+		if filter.TenantID != nil {
+			conditions = append(conditions, "NOT "+actorIsAdminSQL)
+		}
 	}
 
 	// A sensor action or resource type also matches the rows written before
@@ -636,10 +694,7 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 	}
 
 	if filter.SearchTerm != nil && *filter.SearchTerm != "" {
-		conditions = append(conditions, fmt.Sprintf(
-			"to_tsvector('english', COALESCE(message, '') || ' ' || COALESCE(resource_name, '') || ' ' || COALESCE(actor_email, '')) @@ plainto_tsquery('english', $%d)",
-			argIndex,
-		))
+		conditions = append(conditions, fmt.Sprintf(searchSQL, argIndex))
 		args = append(args, *filter.SearchTerm)
 		argIndex++
 	}

@@ -466,7 +466,7 @@ email (tenant or system SMTP) and is then never in the response
 (`email_failed: true` if the send failed — the owner uses forgot-password);
 only when email cannot be sent is `setup_token` returned, once. The creation is
 written to the organization's audit log as `user.created` by
-`platform-admin:<email>`. The owner created with `POST /api/v1/admin/tenants`
+a platform administrator, who is not named. The owner created with `POST /api/v1/admin/tenants`
 follows the same delivery rule.
 
 Nobody becomes an owner without their consent. For an owner email that

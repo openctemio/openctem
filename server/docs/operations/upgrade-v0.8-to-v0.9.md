@@ -476,7 +476,7 @@ in ways users or integrations notice. The "Check" column names the
 | 000292, 001164 | Scope wildcards: `*.example.com` now covers `example.com` too (scope targets and exclusions). Apex exclusions the upgrade would have added are removed again while their wildcard is in effect. | C13 |
 | 001198, 001244 | Existing scope targets become permanent entries at tier T1 with no approval pending, origin `manual` (or `system`). | — |
 | 001290 (fixed in this release) | `path` exclusions become host + path prefix (`/api/v1/*` → `*` + `/api/v1`); two legacy rows of one rule are merged into the one in effect. | C12 |
-| 001303 | An SSO domain verified by two organizations is flagged `claim_conflict` (sign-in keeps working). | — |
+| 001303 | An SSO domain verified by two organizations is flagged `claim_conflict` (since changed: see [disputed domains](../architecture/sso-authentication.md)). | — |
 
 ### 5.2 Assets and the web surface
 

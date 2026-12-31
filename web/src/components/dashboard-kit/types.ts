@@ -365,9 +365,11 @@ export interface KpiTile {
   unit: 'count' | 'percent' | 'hours'
   polarity: Polarity
   href: string | null
+  /** The counts the figure is made of: P0 and P1, past SLA, not scanned. */
+  parts?: Array<{ key: string; value: number; href: string | null }>
 }
 
-/** Five key figures in one divided strip. */
+/** The key figures of a dashboard. */
 export interface KpisResult {
   shape: 'kpis'
   tiles: KpiTile[]

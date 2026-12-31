@@ -39,7 +39,7 @@ describe('ErrorState tells a refusal from a failure', () => {
 
   it('a missing second step is named, with the way to set it up', () => {
     const err = new ApiClientError(
-      'Your organization requires two-factor authentication. Sign in again to set it up.',
+      'Your organization requires two-factor authentication. Set it up to continue.',
       'MFA_ENROLLMENT_REQUIRED',
       403
     )
