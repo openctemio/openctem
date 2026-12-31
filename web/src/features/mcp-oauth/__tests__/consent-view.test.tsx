@@ -489,9 +489,7 @@ describe('ConsentView', () => {
       )
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Deleting for good and widening the scan scope always ask first.'
-      )
+      screen.getByText('Deleting for good and widening the scan scope always ask first.')
     ).toBeInTheDocument()
   })
 
