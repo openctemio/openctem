@@ -70,7 +70,7 @@ const PRESETS: AIAgentPreset[] = ['suggest', 'triage']
 
 function presetName(t: Translate, p: string): string {
   return p === 'triage'
-    ? t('settings.ai.agents.preset.triage', 'Triage')
+    ? t('settings.ai.agents.preset.triage', 'Check findings')
     : t('settings.ai.agents.preset.suggest', 'Suggest')
 }
 
@@ -228,7 +228,7 @@ export function AIAgentsSection() {
           <CardDescription>
             {t(
               'settings.ai.agents.description',
-              'An AI agent takes part in triage like a person, as its own service account. People or teams are accountable for it and must attest to it on a schedule; without an active owner it pauses.'
+              'An AI agent works on findings like a person, as its own service account. People or teams are accountable for it and must attest to it on a schedule; without an active owner it pauses.'
             )}
           </CardDescription>
         </div>
@@ -254,7 +254,7 @@ export function AIAgentsSection() {
             title={t('settings.ai.agents.empty.title', 'No AI agents yet')}
             description={t(
               'settings.ai.agents.empty.description',
-              'Create one to let AI help triage findings under the accountability of your people.'
+              'Create one to let AI help with findings under the accountability of your people.'
             )}
           />
         ) : (

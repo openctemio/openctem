@@ -49,7 +49,7 @@ import { approvalRequester, canCancelApproval, isOwnApproval } from '../../lib/a
 import { FINDING_STATUS_CONFIG, type ApiApproval, type FindingStatus } from '../../types'
 
 const ACTOR_LABELS: Record<string, string> = {
-  ai_triage: 'AI triage',
+  ai_triage: 'AI check',
   vex: 'VEX statement',
   ticket: 'Linked ticket',
 }

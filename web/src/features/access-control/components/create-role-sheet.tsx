@@ -45,9 +45,12 @@ import {
   Database,
   Eraser,
 } from 'lucide-react'
+import { AI_MODULE_ID } from '@/features/access-control/lib/ai-permissions'
+import { AIPermissionGroup } from './ai-permission-group'
 import {
   permissionDisplayDescription,
   permissionDisplayName,
+  permissionMatches,
 } from '@/features/access-control/lib/permission-text'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -138,16 +141,13 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
       .map((module) => ({
         ...module,
         permissions: module.permissions.filter(
-          (p) =>
-            p.name.toLowerCase().includes(query) ||
-            p.id.toLowerCase().includes(query) ||
-            p.description?.toLowerCase().includes(query)
+          (p) => permissionMatches(t, p, query)
         ),
       }))
       .filter(
         (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)
       )
-  }, [permissionModules, searchQuery])
+  }, [permissionModules, searchQuery, t])
 
   // Toggle module expansion
   const toggleModule = (moduleId: string) => {
@@ -501,6 +501,19 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                           getModuleSelectionState(module)
                         const isExpanded = expandedModules.has(module.id) || searchQuery.length > 0
 
+                        if (module.id === AI_MODULE_ID) {
+                          return (
+                            <AIPermissionGroup
+                              key={module.id}
+                              module={module}
+                              selected={form.permissions}
+                              onToggle={togglePermission}
+                              open={isExpanded}
+                              onOpenChange={() => toggleModule(module.id)}
+                            />
+                          )
+                        }
+
                         return (
                           <Collapsible
                             key={module.id}
@@ -676,7 +689,9 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                                     'hover:opacity-80 transition-opacity'
                                   )}
                                 >
-                                  <span>{perm?.name || permId.split(':')[1]}</span>
+                                  <span>
+                                    {perm ? permissionDisplayName(t, perm) : permId.split(':')[1]}
+                                  </span>
                                   <X className="h-2.5 w-2.5" />
                                 </button>
                               )

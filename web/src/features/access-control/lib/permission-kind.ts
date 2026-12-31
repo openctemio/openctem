@@ -6,7 +6,9 @@
  * A permission without the classification counts as a change (fail closed).
  */
 
+import { PRIVILEGED_PERMISSIONS } from '@/lib/permissions/constants'
 import type { Permission, PermissionModule } from '../types'
+import { AI_MANAGEMENT_PERMISSIONS } from './ai-permissions'
 
 export type PermissionKind = 'read' | 'write' | 'delete'
 
@@ -34,16 +36,24 @@ export function permissionKind(p: Pick<Permission, 'id' | 'view_only'>): Permiss
   return DELETE_ACTIONS.has(actionOf(p.id)) ? 'delete' : 'write'
 }
 
+/** What no bulk button ticks: it is chosen one by one. */
+const oneByOne = (id: string) =>
+  AI_MANAGEMENT_PERMISSIONS.includes(id) || PRIVILEGED_PERMISSIONS.includes(id)
+
 /** The permissions "All read" selects: those the API marks view-only. */
 export function viewOnlyPermissionIds(modules: PermissionModule[]): string[] {
-  return modules.flatMap((m) => m.permissions.filter((p) => p.view_only === true).map((p) => p.id))
+  return modules.flatMap((m) =>
+    m.permissions.filter((p) => p.view_only === true && !oneByOne(p.id)).map((p) => p.id)
+  )
 }
 
 /** The permissions "All write" selects: the plain change actions. */
 export function writeActionPermissionIds(modules: PermissionModule[]): string[] {
   return modules.flatMap((m) =>
     m.permissions
-      .filter((p) => p.view_only !== true && WRITE_ACTIONS.has(actionOf(p.id)))
+      .filter(
+        (p) => p.view_only !== true && WRITE_ACTIONS.has(actionOf(p.id)) && !oneByOne(p.id)
+      )
       .map((p) => p.id)
   )
 }

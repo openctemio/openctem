@@ -511,7 +511,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
     case 'ai_triage_requested':
       return {
         icon: Bot,
-        summary: t('findings.activity.event.aiTriageRequested', 'requested AI triage'),
+        summary: t('findings.activity.event.aiTriageRequested', 'asked for an AI check'),
       }
     case 'ai_triage': {
       const sev = severityLabel(m.severity, t)
@@ -521,10 +521,10 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         summary: sev
           ? t(
               'findings.activity.event.aiTriageSuggests',
-              'finished AI triage, suggests {severity}',
+              'finished an AI check, suggests {severity}',
               { severity: sev }
             )
-          : t('findings.activity.event.aiTriage', 'finished AI triage'),
+          : t('findings.activity.event.aiTriage', 'finished an AI check'),
         detail:
           [unsureText(str(m.false_positive_unsure), t), str(m.ai_recommendation)]
             .filter(Boolean)
@@ -535,7 +535,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       return {
         icon: AlertTriangle,
         tone: 'destructive',
-        summary: t('findings.activity.event.aiTriageFailed', 'could not finish AI triage'),
+        summary: t('findings.activity.event.aiTriageFailed', 'could not finish the AI check'),
         detail: str(m.error_message),
       }
     case 'tracker_status_changed': {

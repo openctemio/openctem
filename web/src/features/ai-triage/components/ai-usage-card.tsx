@@ -155,7 +155,7 @@ export function AIUsageCard({
               )
             : t(
                 'settings.ai.limits.description',
-                'Tokens used by AI triage this month. The monthly limit is set by your platform administrator.'
+                'Tokens used by AI check this month. The monthly limit is set by your platform administrator.'
               )}
         </CardDescription>
       </CardHeader>
@@ -230,7 +230,7 @@ export function AIUsageCard({
             <p className="text-sm text-muted-foreground">
               {t(
                 'settings.ai.limits.tlpBody',
-                'Pentest campaigns above this level are never sent to an AI. It is one policy for AI triage and AI assistants.'
+                'Pentest campaigns above this level are never sent to an AI. It is one policy for AI check and AI assistants.'
               )}
             </p>
           </div>
