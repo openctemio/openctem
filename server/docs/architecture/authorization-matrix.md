@@ -1938,6 +1938,11 @@ one needs `team:groups:write` on top of `assets:write`/`assets:delete`.
   page stays 404) nor the asset's other findings, never a finding on a
   private program asset hidden from them, and pentest findings keep their
   campaign-membership rule. Dashboards and their facts stay per asset scope.
+  The reads about that one finding answer them too (`assertFindingViewable`):
+  its status moves, verification plan, comments, evidence notes, review flags,
+  "Kept open", approval policy and duplicate candidates (the candidates come
+  from the asset, so an assignee without it gets none). Opening these reads
+  adds no change the assignee may make.
 - The **assignee of a remediation campaign** (`remediation_campaigns.assigned_to`)
   sees the campaign and the findings it tracks (list, counts, the campaign's
   findings page), not other findings, and not on hidden assets. The wider

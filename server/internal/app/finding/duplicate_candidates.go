@@ -59,7 +59,7 @@ func (s *VulnerabilityService) DuplicateCandidates(ctx context.Context, tenantID
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if err := s.assertFindingViewable(ctx, tid, f); err != nil {
 		return nil, err
 	}
 	// Fail closed: an unwired enforcer is an error, never an unscoped read.

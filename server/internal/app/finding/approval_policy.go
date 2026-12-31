@@ -444,7 +444,7 @@ func (s *VulnerabilityService) FindingApprovalPolicy(ctx context.Context, tenant
 		if err := s.pentestAcceptanceActor(ctx, f, caller, s.callerIsAdmin(ctx, caller)); err != nil {
 			return nil, err
 		}
-	} else if err := s.assertFindingScope(ctx, f); err != nil {
+	} else if err := s.assertFindingViewable(ctx, tid, f); err != nil {
 		return nil, err
 	}
 	ev, err := s.evaluateFindingRequest(ctx, f, kind, caller, false, callerCanApprove, caller)

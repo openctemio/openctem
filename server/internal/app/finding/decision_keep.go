@@ -21,7 +21,7 @@ func (s *VulnerabilityService) SetDecisionKeepStore(store vulnerability.Decision
 // OpenDecisionReviews lists the open review flags ("Needs a second look") of
 // a finding the caller may see (out of data scope: not found).
 func (s *VulnerabilityService) OpenDecisionReviews(ctx context.Context, tenantID, findingID string) ([]vulnerability.DecisionReview, error) {
-	f, err := s.scopedFinding(ctx, tenantID, findingID)
+	f, err := s.viewableFinding(ctx, tenantID, findingID)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +77,30 @@ func (s *VulnerabilityService) KeepDecision(ctx context.Context, cmd KeepDecisio
 
 // scopedFinding loads a finding of the tenant in the caller's data scope.
 func (s *VulnerabilityService) scopedFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.Finding, error) {
+	f, err := s.loadFinding(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.assertFindingScope(ctx, f); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// viewableFinding is scopedFinding for a read about the finding: it also
+// answers the person the finding is assigned to (assertFindingViewable).
+func (s *VulnerabilityService) viewableFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.Finding, error) {
+	f, err := s.loadFinding(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.assertFindingViewable(ctx, f.TenantID(), f); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+func (s *VulnerabilityService) loadFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.Finding, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
@@ -85,12 +109,5 @@ func (s *VulnerabilityService) scopedFinding(ctx context.Context, tenantID, find
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid finding id", shared.ErrValidation)
 	}
-	f, err := s.findingRepo.GetByID(ctx, tid, fid)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
-		return nil, err
-	}
-	return f, nil
+	return s.findingRepo.GetByID(ctx, tid, fid)
 }
