@@ -517,6 +517,8 @@ func Register(
 	permCache *accesscontrol.PermissionCacheService,
 	permVersion *accesscontrol.PermissionVersionService,
 ) {
+	setReadSlots(cfg.Database.MaxOpenConns)
+
 	// Pick the membership reader: cache when available, repo otherwise.
 	if membershipReader == nil {
 		membershipReader = tenantRepo
