@@ -310,7 +310,7 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: confirmationState(c), fieldExpiresAt: c.ExpiresAt}
+	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: reportedStatus(c), fieldExpiresAt: c.ExpiresAt}
 	if out[argStatus] == string(mcpoauth.ConfirmationPending) {
 		out["poll_after_seconds"] = pollConfirmationSeconds
 	}

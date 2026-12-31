@@ -67,6 +67,15 @@ func confirmationState(c *mcpoauthapp.ConfirmationView) string {
 	return string(c.Status)
 }
 
+// reportedStatus is the status get_status gives: a confirmation that ran out
+// is "expired" whether or not the user had confirmed it; say tells them apart.
+func reportedStatus(c *mcpoauthapp.ConfirmationView) string {
+	if s := confirmationState(c); s != confirmationLapsed {
+		return s
+	}
+	return confirmationExpired
+}
+
 // unusableConfirmation is the failed result of a call whose confirmation could
 // not be used: nothing was carried out by this call.
 func (h *MCPHandler) unusableConfirmation(ctx context.Context, p *mcpoauthapp.Principal, id string) map[string]any {
