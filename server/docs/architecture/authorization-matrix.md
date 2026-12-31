@@ -2194,6 +2194,9 @@ results an out-of-scope id is reported exactly like an unknown id.
 - **Indirect lists:** the resolved scope is pushed into SQL as
   `asset_id IN (SELECT asset_id FROM user_accessible_assets WHERE user_id = $u AND tenant_id = $t)`
   (index `(user_id, asset_id)`), built once in `postgres.dataScopeCond`.
+  A read of all links of a component looks each asset up instead
+  (`filterspec.ScopeProbeSQL`), the same rule in a form that stays fast on a
+  database without statistics; a test compares the two.
 - **Only an active principal has scope** (member lifecycle, RFC-050,
   migration 001044). `user_accessible_assets` holds rows only for an ACTIVE
   membership of an ACTIVE account: every refresh function is gated by

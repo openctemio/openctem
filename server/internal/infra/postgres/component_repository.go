@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -77,6 +78,17 @@ func (a *sqlArgs) scope(assetExpr string, s *shared.DataScope) string {
 	return " AND " + cond
 }
 
+// scopeOfLinks is scope for a read of many package links, or of the findings of
+// a package: the same assets, looked up row by row (filterspec.ScopeProbeSQL).
+func (a *sqlArgs) scopeOfLinks(assetExpr string, s *shared.DataScope) string {
+	if s == nil {
+		return ""
+	}
+	cond, vals := filterspec.ScopeProbeSQL(assetExpr, s, len(a.vals)+1)
+	a.vals = append(a.vals, vals...)
+	return " AND " + cond
+}
+
 const (
 	pkgSevCritical = "critical"
 	pkgSevHigh     = "high"
@@ -99,7 +111,7 @@ func packagesCTE(ctx context.Context, f component.Filter, args *sqlArgs) string 
 	tenant := args.add(f.TenantID.String())
 	var link strings.Builder
 	var vfAsset string // reads the findings of the one asset only
-	link.WriteString(args.scope("s.asset_id", f.Scope))
+	link.WriteString(args.scopeOfLinks("s.asset_id", f.Scope))
 	if f.AssetID != nil {
 		asset := args.add(f.AssetID.String())
 		link.WriteString(" AND s.asset_id = " + asset)
@@ -513,7 +525,7 @@ func countNotInUse(ctx context.Context, q groupQuerier, tenantID, productID shar
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
-	scoped := args.scope("f.asset_id", scope)
+	scoped := args.scopeOfLinks("f.asset_id", scope)
 	var n int
 	err := q.QueryRowContext(ctx, `
 		SELECT count(*) FROM findings f
@@ -535,7 +547,7 @@ func listVersions(ctx context.Context, q groupQuerier, tenantID, productID share
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
-	scoped := args.scope("s.asset_id", scope)
+	scoped := args.scopeOfLinks("s.asset_id", scope)
 	rows, err := q.QueryContext(ctx, `
 		WITH links AS (
 			SELECT s.asset_id, s.software_version_id AS version_id, s.licenses, s.first_seen_at, s.last_seen_at
@@ -683,7 +695,7 @@ func (r *ComponentRepository) ListUsages(ctx context.Context, tenantID, productI
 	scope *shared.DataScope, page pagination.Pagination) (pagination.Result[component.Usage], error) {
 	args := &sqlArgs{}
 	where := "WHERE s.tenant_id = " + args.add(tenantID.String()) + " AND s.product_id = " + args.add(productID.String()) +
-		" AND s.source = 'package' AND s.superseded_at IS NULL" + args.scope("s.asset_id", scope)
+		" AND s.source = 'package' AND s.superseded_at IS NULL" + args.scopeOfLinks("s.asset_id", scope)
 	if f.VersionID != nil {
 		where += " AND s.software_version_id = " + args.add(f.VersionID.String())
 	}
@@ -722,7 +734,7 @@ func listPackageVulnerabilities(ctx context.Context, q groupQuerier, tenantID, p
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
-	scoped := args.scope("f.asset_id", scope)
+	scoped := args.scopeOfLinks("f.asset_id", scope)
 	open := packageVulnCond(ctx, "f", tenant, scope)
 	shown := open
 	if includeResolved {
@@ -1007,7 +1019,7 @@ func listSBOMEntries(ctx context.Context, q groupQuerier, tenantID shared.ID, as
 	scope *shared.DataScope, limit int) ([]component.SBOMEntry, error) {
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
-	where := "WHERE s.tenant_id = " + tenant + " AND s.source = 'package' AND s.superseded_at IS NULL" + args.scope("s.asset_id", scope)
+	where := "WHERE s.tenant_id = " + tenant + " AND s.source = 'package' AND s.superseded_at IS NULL" + args.scopeOfLinks("s.asset_id", scope)
 	var ofAsset string // the findings of the one asset only
 	if assetID != nil {
 		asset := args.add(assetID.String())

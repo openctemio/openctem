@@ -117,7 +117,7 @@ func openFixesByVersion(ctx context.Context, q groupQuerier, tenantID, productID
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
-	scoped := args.scope("s.asset_id", scope)
+	scoped := args.scopeOfLinks("s.asset_id", scope)
 	rows, err := q.QueryContext(ctx, `
 		WITH links AS (
 			SELECT s.asset_id, s.software_version_id AS version_id
