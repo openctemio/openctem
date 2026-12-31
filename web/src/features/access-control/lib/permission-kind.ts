@@ -51,9 +51,7 @@ export function viewOnlyPermissionIds(modules: PermissionModule[]): string[] {
 export function writeActionPermissionIds(modules: PermissionModule[]): string[] {
   return modules.flatMap((m) =>
     m.permissions
-      .filter(
-        (p) => p.view_only !== true && WRITE_ACTIONS.has(actionOf(p.id)) && !oneByOne(p.id)
-      )
+      .filter((p) => p.view_only !== true && WRITE_ACTIONS.has(actionOf(p.id)) && !oneByOne(p.id))
       .map((p) => p.id)
   )
 }

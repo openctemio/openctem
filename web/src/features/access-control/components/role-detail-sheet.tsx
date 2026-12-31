@@ -321,9 +321,7 @@ export function RoleDetailSheet({
     return groupedPermissions
       .map((module) => ({
         ...module,
-        permissions: module.permissions.filter(
-          (p) => permissionMatches(t, p, query)
-        ),
+        permissions: module.permissions.filter((p) => permissionMatches(t, p, query)),
       }))
       .filter(
         (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)

@@ -133,9 +133,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
     return permissionModules
       .map((module) => ({
         ...module,
-        permissions: module.permissions.filter(
-          (p) => permissionMatches(t, p, query)
-        ),
+        permissions: module.permissions.filter((p) => permissionMatches(t, p, query)),
       }))
       .filter(
         (module) => module.permissions.length > 0 || module.name.toLowerCase().includes(query)
@@ -726,11 +724,11 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
       >
         {addedPermissions.length > 0 && (
           <ConfirmSample
-              names={addedPermissions.map((id) =>
-                id in AI_SEARCH_NAMES ? permissionName(id, t) : id
-              )}
-              total={addedPermissions.length}
-            />
+            names={addedPermissions.map((id) =>
+              id in AI_SEARCH_NAMES ? permissionName(id, t) : id
+            )}
+            total={addedPermissions.length}
+          />
         )}
       </ConfirmDialog>
     </Sheet>

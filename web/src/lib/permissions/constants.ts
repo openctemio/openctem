@@ -466,11 +466,11 @@ export const PRIVILEGED_PERMISSIONS: readonly string[] = [
   Permission.RolesWrite,
   Permission.RolesDelete,
   Permission.RolesAssign,
-  Permission.APIKeysWrite,
+  Permission.ApiKeysWrite,
   Permission.SecretStoreRead,
   Permission.SecretStoreWrite,
   Permission.IntegrationsManage,
-  Permission.SCMConnectionsWrite,
+  Permission.ScmConnectionsWrite,
   Permission.SettingsWrite,
   Permission.AIAccessManage,
 ]

@@ -23,7 +23,7 @@ vi.mock('../../api/use-roles', async (orig) => {
     is_active: true,
     view_only: viewOnly,
   })
-  const module = (id: string, permissions: ReturnType<typeof perm>[]) => ({
+  const aiModule = (id: string, permissions: ReturnType<typeof perm>[]) => ({
     id,
     name: id,
     description: '',
@@ -33,7 +33,7 @@ vi.mock('../../api/use-roles', async (orig) => {
     permissions,
   })
   const modules = [
-    module('ai_triage', [
+    aiModule('ai_triage', [
       perm('ai_triage:read', true),
       perm('ai_triage:trigger'),
       perm('ai_work:take'),
@@ -44,7 +44,7 @@ vi.mock('../../api/use-roles', async (orig) => {
       perm('ai_access:manage'),
       perm('ai_connections:manage'),
     ]),
-    module('findings', [perm('findings:write')]),
+    aiModule('findings', [perm('findings:write')]),
   ]
   return {
     ...(await orig<typeof import('../../api/use-roles')>()),

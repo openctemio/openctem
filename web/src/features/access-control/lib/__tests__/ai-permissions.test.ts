@@ -103,7 +103,7 @@ describe('AI permissions', () => {
   })
 
   it('bulk buttons leave the AI management and the privileged permissions alone', () => {
-    const module: PermissionModule = {
+    const aiModule: PermissionModule = {
       id: 'ai_triage',
       name: 'AI',
       description: '',
@@ -120,10 +120,13 @@ describe('AI permissions', () => {
       })),
     }
     const blocked = [...AI_MANAGEMENT_PERMISSIONS, ...PRIVILEGED_PERMISSIONS]
-    for (const picked of [writeActionPermissionIds([module]), viewOnlyPermissionIds([module])]) {
+    for (const picked of [
+      writeActionPermissionIds([aiModule]),
+      viewOnlyPermissionIds([aiModule]),
+    ]) {
       expect(picked.filter((id) => blocked.includes(id))).toEqual([])
     }
-    expect(writeActionPermissionIds([module])).toEqual(
+    expect(writeActionPermissionIds([aiModule])).toEqual(
       expect.arrayContaining(['ai_triage:trigger', 'ai_knowledge:manage'])
     )
   })
