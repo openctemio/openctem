@@ -1104,7 +1104,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end, and the people it touches). Who has to act is listed by `GET /api/v1/tenants/{tenant}/members?two_factor=to_do`, **owners and administrators only** (403 otherwise; `docs/specs/stricter-two-factor-rule.md`) |
 | `GET /api/v1/organization/limits` | owner or admin (`RequireAdmin`) + `settings:read`; the organization comes from the credential (the limits that apply, usage, unavailable features; no operator notes; `docs/architecture/limits.md`) |
 | `GET /api/v1/organization/join-requests` | owner or admin (`RequireAdmin`) + `team:members:read` (the organization's own requests; RFC-104) |
-| `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer or member only; another organization's request is 404 |
+| `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer, Remediator or member only; another organization's request is 404 |
 | `GET /api/v1/organization/settings/domains` | owner or admin (`RequireAdmin`) + `settings:read` (the organization's own domains only) |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | **owner only** (`RequireOwner`) + `settings:write` + **step-up**; a domain of another organization is 404 (RFC-104) |
 | `DELETE /api/v1/tenants/{tenant}` | **Team owner only** + **step-up**; schedules the deletion (202, `deletion_due_at`): the organization is refused to every credential at once and deleted after 14 days (`organization-deletion.md`) |
@@ -1553,6 +1553,8 @@ and certificates are never logged — an IdP update records
 | `GET /api/v1/admin/tenants/{tenantId}/sso/{saml,identity-providers,verified-domains,enforcement}` | any admin |
 | `PUT/POST/PATCH/DELETE` on those SSO resources, and `PUT .../sso/enforcement` | **super_admin** + **step-up** (audited). SAML `PUT` and identity-provider `POST`/`PUT` on an organization **with an owner** only store a pending change (202) that an owner must approve; see below |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | any admin (what is waiting for the owner) |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/lock`, `GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off` | any admin (whether sign-in is locked; what turning a connection off would mean, in numbers) |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off`, `POST /api/v1/admin/tenants/{tenantId}/sso/lock`, `POST /api/v1/admin/tenants/{tenantId}/sso/unlock` | **super_admin** + **fresh step-up**, `reason` required. Takes effect without an owner; **critical** admin audit plus an entry with the reason in the organization's own log; every owner is told. 404 for another organization's connection. See "Turning a connection off at once" in `sso-authentication.md` |
 
 Verifying an SSO domain reads other organizations' rows for the same domain
 (`ListSSOClaims`): an SSO domain is claimed by one organization platform-wide
