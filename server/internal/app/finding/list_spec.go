@@ -639,6 +639,33 @@ func (s *VulnerabilityService) CountSpecs(ctx context.Context, c FilterCaller, s
 	return repo.CountFacetsWhere(ctx, where, preds)
 }
 
+// CountSpecCapped counts the findings one filter selects, as the caller, and
+// stops at vulnerability.FindingCountCap. The filter is the condition of the
+// read itself, so its indexes serve it.
+func (s *VulnerabilityService) CountSpecCapped(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (int64, error) {
+	repo, ok := s.findingRepo.(findingFacetRepo)
+	if !ok {
+		return 0, errNoFindingWhereRepo
+	}
+	actor, err := s.FilterActor(ctx, c)
+	if err != nil {
+		return 0, err
+	}
+	fields := vulnerability.FindingFields
+	if c.Fields != nil {
+		fields = c.Fields
+	}
+	where, preds, err := filterspec.CompileFacets(vulnerability.WithFindingDefaults(spec), []*filterspec.Spec{{}}, fields, actor)
+	if err != nil {
+		return 0, err
+	}
+	counts, err := repo.CountFacetsWhereCapped(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
+	if err != nil {
+		return 0, err
+	}
+	return counts[0], nil
+}
+
 // PracticeCounts is the caller's findings per practice
 // (docs/architecture/finding-practices.md) under one filter.
 type PracticeCounts struct {

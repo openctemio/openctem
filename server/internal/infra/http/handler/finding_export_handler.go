@@ -384,6 +384,8 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  triaged_by_id  query  []string  false  "triaged by id: any of (comma list)"  collectionFormat(csv)
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
 // @Param  ai_checked  query  boolean  false  "ai checked equals"
+// @Param  takes_ai_result  query  boolean  false  "takes ai result equals"
+// @Param  ai_result  query  string  false  "ai result in (comma list)" Enums(real,false_positive,duplicate,needs_person,not_enough_data,fix_holds,fix_fails)
 // @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  acceptance_expires_at_lte  query  string  false  "acceptance expires at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"

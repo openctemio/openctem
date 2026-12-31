@@ -80,6 +80,9 @@ type mcpFindingReader interface {
 	// filter, as the caller, with a total that stops at 10,000: list_findings
 	// reads it.
 	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
+	// CountSpecCapped counts the findings of a filter as the caller, at most
+	// 10,000.
+	CountSpecCapped(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (int64, error)
 	// FindingTurns says whose turn each finding is; the findings come from a
 	// read as the caller.
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
@@ -345,6 +348,8 @@ type MCPHandler struct {
 	detailsReads *hourWindow
 	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
 	aiAgentWork mcpAIAgentWork
+	// left keeps the numbers of left of my_work.
+	left leftCounts
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact

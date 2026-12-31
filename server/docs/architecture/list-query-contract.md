@@ -135,9 +135,13 @@ Field added for what an AI checked: `ai_checked` (boolean; an AI application con
 since, [ai-acts.md](../specs/ai-acts.md#what-an-ai-concluded)). `false` also holds findings whose result ended, and those
 with a reported fix that no AI looked at. Findings that stay with
 people (pentest, bug bounty, red team, incident, threat intelligence) are never checked. The findings list offers it in Add filter as
-"Checked by AI".
-At 300,000 findings with 100,000 checked, page 1 takes 1 ms for `true` and 55 ms for `false`, the count 54 and 65 ms; with every
-finding checked the count for `false` takes 1.9 seconds. The condition stays `EXISTS`: as `IN` that count did not end within a minute.
+"Checked by AI". `ai_result` (list of `real`, `false_positive`, `duplicate`, `needs_person`, `not_enough_data`, `fix_holds`, `fix_fails`)
+narrows it to what was concluded; the page offers it as "What AI concluded".
+`takes_ai_result` (boolean) is that same rule by itself: `true` leaves out the findings that stay with people. No page offers it; `left`
+of `my_work` uses it.
+At 300,000 findings with 100,000 checked, page 1 takes 1 ms for `ai_checked=true` and 55 ms for `false`, the count 54 and 65 ms; with
+every finding checked the count for `false` takes 1.9 seconds. The condition stays `EXISTS`: as `IN` that count did not end within a
+minute.
 
 Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
 [finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).
