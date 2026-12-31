@@ -31,8 +31,10 @@ both. Solved when every prompt that is left protects something.
   that target only.
 - **R8.** The role being unlocked must hold the permission of the action.
 - **R9.** Locking, signing out and any newer confirmation drop it.
-- **R10.** A security key confirms with one touch, bound to the same action and
-  target.
+- **R10.** A security key confirms with one touch. The confirmation it leaves is
+  bound to the same action and target, as with a code. As with a code, the touch
+  itself confirms the unlock request that names them; the key's challenge does
+  not carry the target.
 
 ## Acceptance scenarios
 
@@ -101,3 +103,8 @@ shows the code field.
 | R1 | `handler`: `TestAdminMe_StepUpUntil` |
 | R2 | `step-up-code-hint.test.tsx`, `ride-window-routes.test.ts` |
 | R3, R4 | `step-up-code-hint.test.tsx`, `unlock-reason.test.tsx` |
+| R5 | `routes`: `TestElevate_ConfirmGrantsOnlyThatActionAndTarget`; `adminconsole`: `TestElevate_ConfirmAuditUnavailableGrantsNothing`, `TestElevate_ConfirmIsAudited`; `unlock-and-confirm.test.tsx` |
+| R6 | `routes`: `TestElevate_ConfirmRefusesExcludedActions`, `TestConfirmableActions_InventoryMatchesRouteTable` |
+| R7, R9 | `routes`: `TestElevate_ConfirmGrantsOnlyThatActionAndTarget`; `postgres`: `TestConsumeFreshStepUpTarget_DB` |
+| R8 | `routes`: `TestElevate_ConfirmNeedsPermissionOfTargetRole` |
+| R10 | rehearsal with a virtual security key on a scratch stack |

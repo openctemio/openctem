@@ -120,6 +120,12 @@ export function OrganizationSuspensionAction({
           open
           onOpenChange={setOpen}
           title={label}
+          organizationSees
+          unlockFor={{
+            action: suspended ? 'organization.unsuspend' : 'organization.suspend',
+            target: org.id,
+            permission: 'platform.tenants.lifecycle',
+          }}
           destructive={!suspended}
           confirmLabel={label}
           description={

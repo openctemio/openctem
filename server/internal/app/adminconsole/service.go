@@ -575,7 +575,7 @@ func (s *Service) ConfirmProtected(ctx context.Context, a *admin.AdminUser, sess
 		if fresh {
 			// A security-key confirmation given just now for this action,
 			// spent by it.
-			ok, err := s.console.ConsumeSessionFreshStepUp(ctx, sess.ID, purpose, now.Add(-admin.FreshStepUpWindow))
+			ok, err := s.console.ConsumeSessionFreshStepUp(ctx, sess.ID, purpose, admin.StepUpTarget(ctx), now.Add(-admin.FreshStepUpWindow))
 			if err != nil {
 				return err
 			}

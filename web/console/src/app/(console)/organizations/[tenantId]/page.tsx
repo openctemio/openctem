@@ -31,7 +31,7 @@ import { OrganizationLimitsPanel } from '@console/features/admin-console/compone
 import { OrganizationModulesPanel } from '@console/features/admin-console/components/organization-modules-panel'
 import { OrganizationScanPolicyPanel } from '@console/features/admin-console/components/organization-scan-policy-panel'
 import { OrganizationUsersSection } from '@console/features/admin-console/components/organization-users-section'
-import { adminHas } from '@console/features/admin-console/types'
+import { adminHas, adminMayUnlock } from '@console/features/admin-console/types'
 import { SSOGuidedSetup } from '@console/features/sso-setup/components/sso-guided-setup'
 
 /** Every administrator action on this organization (admin audit by resource). */
@@ -77,7 +77,10 @@ export default function AdminOrganizationPage({
   // role holds without any other write.
   const canChangeLimits = adminHas(admin, 'platform.tenants.limits.write')
   // Suspending an organization (abuse response): operations admins and up.
-  const canSuspend = adminHas(admin, 'platform.tenants.lifecycle')
+  // A read-only session sees the button too and unlocks from its dialog.
+  const canSuspend =
+    adminHas(admin, 'platform.tenants.lifecycle') ||
+    adminMayUnlock(admin, 'platform.tenants.lifecycle')
   // Deleting an organization now is irreversible: super admins only.
   const canPurge = adminHas(admin, 'platform.tenants.purge')
   // Re-signing the organization's audit chain is irreversible: super admins only.

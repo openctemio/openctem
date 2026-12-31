@@ -163,7 +163,12 @@ func (r *AdminConsoleRepository) GetSessionByTokenHash(ctx context.Context, toke
 // pending (not yet verified) session is never marked.
 func (r *AdminConsoleRepository) MarkSessionStepUp(ctx context.Context, id shared.ID, at time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET step_up_at = $2 WHERE id = $1 AND mfa_verified`, id.String(), at)
+		// A confirmation bound to a target gives way to any later one.
+		`UPDATE admin_sessions SET step_up_at = $2,
+		        fresh_step_up_at = CASE WHEN fresh_step_up_target IS NULL THEN fresh_step_up_at END,
+		        fresh_step_up_action = CASE WHEN fresh_step_up_target IS NULL THEN fresh_step_up_action END,
+		        fresh_step_up_target = NULL
+		  WHERE id = $1 AND mfa_verified`, id.String(), at)
 	if err != nil {
 		return fmt.Errorf("mark admin session step-up: %w", err)
 	}
@@ -177,7 +182,7 @@ func (r *AdminConsoleRepository) MarkSessionStepUp(ctx context.Context, id share
 // action on a verified session, in place of an earlier one.
 func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET fresh_step_up_at = $2, fresh_step_up_action = $3
+		`UPDATE admin_sessions SET fresh_step_up_at = $2, fresh_step_up_action = $3, fresh_step_up_target = NULL
 		  WHERE id = $1 AND mfa_verified`, id.String(), at, action)
 	if err != nil {
 		return fmt.Errorf("mark admin session fresh step-up: %w", err)
@@ -189,12 +194,14 @@ func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id 
 }
 
 // ConsumeSessionFreshStepUp clears the session's fresh confirmation and
-// reports whether it was given for action no earlier than notBefore. One
-// statement, so two concurrent requests cannot both spend it.
-func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action string, notBefore time.Time) (bool, error) {
+// reports whether it was given for action no earlier than notBefore and, when
+// it names a target, for target. One statement, so two concurrent requests
+// cannot both spend it.
+func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL
-		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3`, id.String(), action, notBefore)
+		`UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL, fresh_step_up_target = NULL
+		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3
+		    AND (fresh_step_up_target IS NULL OR fresh_step_up_target = $4)`, id.String(), action, notBefore, target)
 	if err != nil {
 		return false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
@@ -206,17 +213,20 @@ func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, 
 }
 
 // SetSessionElevation sets or ends (empty role) a verified session's
-// time-boxed elevation.
-func (r *AdminConsoleRepository) SetSessionElevation(ctx context.Context, id shared.ID, role admin.AdminRole, until *time.Time, reason string) error {
-	var res sql.Result
-	var err error
-	if role == "" {
-		res, err = r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = NULL, elevated_until = NULL, elevation_reason = NULL
-			WHERE id = $1 AND mfa_verified`, id.String())
-	} else {
-		res, err = r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = $2, elevated_until = $3, elevation_reason = $4
-			WHERE id = $1 AND mfa_verified`, id.String(), string(role), until, reason)
+// time-boxed elevation. The same statement stores confirm, or removes an
+// earlier fresh confirmation when there is none.
+func (r *AdminConsoleRepository) SetSessionElevation(ctx context.Context, id shared.ID, role admin.AdminRole, until *time.Time, reason string, confirm *admin.StepUpConfirmation) error {
+	var roleV, reasonV, action, target, at any
+	var untilV *time.Time
+	if role != "" {
+		roleV, untilV, reasonV = string(role), until, reason
+		if confirm != nil {
+			action, target, at = confirm.Action, confirm.Target, confirm.At
+		}
 	}
+	res, err := r.db.ExecContext(ctx, `UPDATE admin_sessions SET elevated_role = $2, elevated_until = $3, elevation_reason = $4,
+		       fresh_step_up_action = $5, fresh_step_up_target = $6, fresh_step_up_at = $7
+		WHERE id = $1 AND mfa_verified`, id.String(), roleV, untilV, reasonV, action, target, at)
 	if err != nil {
 		return fmt.Errorf("set admin session elevation: %w", err)
 	}

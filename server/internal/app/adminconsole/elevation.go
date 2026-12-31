@@ -29,13 +29,17 @@ var (
 	ErrElevationDuration = fmt.Errorf("%w: elevate for 15 to 60 minutes", shared.ErrValidation)
 	ErrAuditUnavailable  = errors.New("the administrators' audit log cannot be written")
 	ErrElevationReason   = fmt.Errorf("%w: give a reason of 10 to 500 characters", shared.ErrValidation)
+	ErrElevationConfirm  = fmt.Errorf("%w: name the action and target to confirm", shared.ErrValidation)
 )
 
 // Elevate makes the session act as one platform role (RFC-134) until
 // now+duration and returns the end time. name is a role key, or the tier
 // names super_admin / ops_admin (the owner and admin roles). The role's
 // permissions must all be held by the administrator: never above their own.
-func (s *Service) Elevate(ctx context.Context, a *admin.AdminUser, sess *admin.Session, name string, duration time.Duration, reason string, client ClientInfo) (time.Time, error) {
+// A non-nil confirm (checked against the allowlist by the route) is stored
+// with the elevation and confirms that action on that target once, within
+// admin.FreshStepUpWindow.
+func (s *Service) Elevate(ctx context.Context, a *admin.AdminUser, sess *admin.Session, name string, duration time.Duration, reason string, confirm *admin.StepUpConfirmation, client ClientInfo) (time.Time, error) {
 	if a == nil || sess == nil || !sess.MFAVerified || sess.AdminID != a.ID() {
 		return time.Time{}, admin.ErrSessionNotFound
 	}
@@ -60,6 +64,14 @@ func (s *Service) Elevate(ctx context.Context, a *admin.AdminUser, sess *admin.S
 	if until.After(sess.ExpiresAt) {
 		until = sess.ExpiresAt
 	}
+	meta := map[string]any{"role": string(role), "until": until.UTC().Format(time.RFC3339), "reason": reason}
+	if confirm != nil {
+		if !admin.ValidStepUpAction(confirm.Action) || confirm.Target == "" {
+			return time.Time{}, ErrElevationConfirm
+		}
+		confirm = &admin.StepUpConfirmation{Action: confirm.Action, Target: confirm.Target, At: s.now()}
+		meta["confirm_action"], meta["confirm_target"] = confirm.Action, confirm.Target
+	}
 	// The audit row comes first and the elevation only follows a stored row:
 	// with the audit log unavailable a session never becomes more powerful
 	// without a record.
@@ -67,7 +79,7 @@ func (s *Service) Elevate(ctx context.Context, a *admin.AdminUser, sess *admin.S
 		entry := admin.NewAuditLogBuilder(a, ActionElevated).
 			Resource("admin_session", ptr(sess.ID), a.Email()).
 			Context(client.IP, client.UserAgent).
-			Request("", "", map[string]any{"role": string(role), "until": until.UTC().Format(time.RFC3339), "reason": reason}).
+			Request("", "", meta).
 			High().
 			Build()
 		if err := s.audit.Create(ctx, entry); err != nil {
@@ -75,7 +87,7 @@ func (s *Service) Elevate(ctx context.Context, a *admin.AdminUser, sess *admin.S
 			return time.Time{}, ErrAuditUnavailable
 		}
 	}
-	if err := s.console.SetSessionElevation(ctx, sess.ID, role, &until, reason); err != nil {
+	if err := s.console.SetSessionElevation(ctx, sess.ID, role, &until, reason, confirm); err != nil {
 		return time.Time{}, err
 	}
 	return until, nil
@@ -86,7 +98,7 @@ func (s *Service) EndElevation(ctx context.Context, a *admin.AdminUser, sess *ad
 	if a == nil || sess == nil || sess.AdminID != a.ID() {
 		return admin.ErrSessionNotFound
 	}
-	if err := s.console.SetSessionElevation(ctx, sess.ID, "", nil, ""); err != nil {
+	if err := s.console.SetSessionElevation(ctx, sess.ID, "", nil, "", nil); err != nil {
 		return err
 	}
 	s.recordNote(ctx, a, ActionElevationEnds, client, "")

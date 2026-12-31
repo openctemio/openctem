@@ -187,12 +187,19 @@ func (f *fakeConsole) GetSessionByTokenHash(_ context.Context, h string) (*admin
 	return &cp, nil
 }
 
-func (f *fakeConsole) SetSessionElevation(_ context.Context, id shared.ID, role admin.AdminRole, until *time.Time, _ string) error {
+func (f *fakeConsole) SetSessionElevation(_ context.Context, id shared.ID, role admin.AdminRole, until *time.Time, _ string, confirm *admin.StepUpConfirmation) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
 		if s.ID == id && s.MFAVerified {
 			s.ElevatedRole, s.ElevatedUntil = role, until
+			delete(f.fresh, id)
+			if confirm != nil {
+				if f.fresh == nil {
+					f.fresh = map[shared.ID]freshMark{}
+				}
+				f.fresh[id] = freshMark{action: confirm.Action, target: confirm.Target, at: confirm.At}
+			}
 			return nil
 		}
 	}
@@ -219,7 +226,7 @@ func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, ac
 			if f.fresh == nil {
 				f.fresh = map[shared.ID]freshMark{}
 			}
-			f.fresh[id] = freshMark{action, at}
+			f.fresh[id] = freshMark{action: action, at: at}
 			return nil
 		}
 	}
@@ -228,15 +235,16 @@ func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, ac
 
 type freshMark struct {
 	action string
+	target string
 	at     time.Time
 }
 
-func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action string, notBefore time.Time) (bool, error) {
+func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
 		m, ok := f.fresh[id]
-		if s.ID == id && s.MFAVerified && ok && m.action == action && !m.at.Before(notBefore) {
+		if s.ID == id && s.MFAVerified && ok && m.action == action && (m.target == "" || m.target == target) && !m.at.Before(notBefore) {
 			delete(f.fresh, id)
 			return true, nil
 		}

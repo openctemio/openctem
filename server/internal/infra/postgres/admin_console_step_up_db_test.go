@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,7 +118,7 @@ func TestAdminConsoleConsumeSessionFreshStepUp_DB(t *testing.T) {
 	cut := now.Add(-time.Minute)
 	spend := func(a string) bool {
 		t.Helper()
-		ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, cut)
+		ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, "", cut)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,14 +198,14 @@ func TestAdminConsoleSessionElevation_DB(t *testing.T) {
 	}
 	s := mk(true)
 	until := now.Add(30 * time.Minute)
-	if err := repo.SetSessionElevation(ctx, s.ID, admin.AdminRoleOpsAdmin, &until, "Support case 4411"); err != nil {
+	if err := repo.SetSessionElevation(ctx, s.ID, admin.AdminRoleOpsAdmin, &until, "Support case 4411", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := repo.GetSessionByTokenHash(ctx, s.TokenHash)
 	if got.ElevatedRole != admin.AdminRoleOpsAdmin || got.ElevatedUntil == nil || !got.ElevatedUntil.Equal(until) || got.ActingRole(now) != admin.AdminRoleOpsAdmin {
 		t.Fatalf("elevated: %+v", got)
 	}
-	if err := repo.SetSessionElevation(ctx, s.ID, "", nil, ""); err != nil {
+	if err := repo.SetSessionElevation(ctx, s.ID, "", nil, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = repo.GetSessionByTokenHash(ctx, s.TokenHash)
@@ -211,7 +213,112 @@ func TestAdminConsoleSessionElevation_DB(t *testing.T) {
 		t.Fatalf("ended: %+v", got)
 	}
 	p := mk(false)
-	if err := repo.SetSessionElevation(ctx, p.ID, admin.AdminRoleSuperAdmin, &until, "x"); !errors.Is(err, admin.ErrSessionNotFound) {
+	if err := repo.SetSessionElevation(ctx, p.ID, admin.AdminRoleSuperAdmin, &until, "x", nil); !errors.Is(err, admin.ErrSessionNotFound) {
 		t.Fatalf("pending session elevated: %v", err)
+	}
+}
+
+// A confirmation stored with an elevation pays for its action on its target
+// only, once, also when spends arrive together; a later confirmation or a
+// change of the elevation removes it.
+func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
+	dbURL := testdb.URL()
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	raw, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	if err := raw.PingContext(context.Background()); err != nil {
+		testdb.Skipf(t, "cannot reach DATABASE_URL: %v", err)
+	}
+	ctx := context.Background()
+	repo := NewAdminConsoleRepository(&DB{DB: raw})
+	adminID := uuid.NewString()
+	if _, err := raw.ExecContext(ctx, `INSERT INTO admin_users (id, email, name, role) VALUES ($1, $2, 'Confirm IT', 'super_admin')`,
+		adminID, "confirm-"+adminID[:8]+"@example.com"); err != nil {
+		t.Fatalf("seed admin: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = raw.ExecContext(ctx, `DELETE FROM admin_sessions WHERE admin_id = $1`, adminID)
+		_, _ = raw.ExecContext(ctx, `DELETE FROM admin_users WHERE id = $1`, adminID)
+	})
+	aid, _ := shared.IDFromString(adminID)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	s := &admin.Session{ID: shared.NewID(), AdminID: aid, TokenHash: uuid.NewString(), MFAVerified: true,
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastSeenAt: now, AuthMethod: admin.AuthMethodPassword}
+	if err := repo.CreateSession(ctx, s); err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	const action = "organization.suspend"
+	target := uuid.NewString()
+	until := now.Add(30 * time.Minute)
+	grant := func() {
+		t.Helper()
+		if err := repo.SetSessionElevation(ctx, s.ID, admin.AdminRoleSuperAdmin, &until, "Support case 4411",
+			&admin.StepUpConfirmation{Action: action, Target: target, At: now}); err != nil {
+			t.Fatalf("elevate: %v", err)
+		}
+	}
+	spend := func(a, tgt string) bool {
+		t.Helper()
+		ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, tgt, now.Add(-time.Minute))
+		if err != nil {
+			t.Fatalf("consume: %v", err)
+		}
+		return ok
+	}
+
+	grant()
+	if spend("organization.unsuspend", target) || spend(action, uuid.NewString()) || spend(action, "") {
+		t.Fatal("spent for another action or target")
+	}
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, action, target, now.Add(-time.Minute))
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				wins.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := wins.Load(); got != 1 {
+		t.Fatalf("parallel spends: %d won, want 1", got)
+	}
+
+	grant()
+	if err := repo.MarkSessionStepUp(ctx, s.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if spend(action, target) {
+		t.Fatal("a later confirmation must remove the one bound to a target")
+	}
+	grant()
+	if err := repo.SetSessionElevation(ctx, s.ID, "", nil, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if spend(action, target) {
+		t.Fatal("ending the elevation must remove the confirmation")
+	}
+	// A security-key confirmation names no target; it replaces a bound one
+	// and survives the window opening, as before.
+	grant()
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.MarkSessionStepUp(ctx, s.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if !spend(action, uuid.NewString()) {
+		t.Fatal("a security-key confirmation was lost")
 	}
 }

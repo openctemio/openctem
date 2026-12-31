@@ -44,6 +44,45 @@ var stepUpAction = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,79}$`)
 // action's name. An unknown name confirms nothing: it matches no action.
 func ValidStepUpAction(action string) bool { return stepUpAction.MatchString(action) }
 
+// StepUpConfirmation is the one action and target an unlock also confirms:
+// stored with the elevation, spent once within FreshStepUpWindow of At.
+type StepUpConfirmation struct {
+	Action string
+	Target string
+	At     time.Time
+}
+
+type stepUpTargetKey struct{}
+
+// WithStepUpTarget names what the protected action of this request acts on,
+// so a confirmation bound to a target pays only for that one.
+func WithStepUpTarget(ctx context.Context, target string) context.Context {
+	return context.WithValue(ctx, stepUpTargetKey{}, target)
+}
+
+// StepUpTarget is the target of ctx, empty when the route names none.
+func StepUpTarget(ctx context.Context) string {
+	v, _ := ctx.Value(stepUpTargetKey{}).(string)
+	return v
+}
+
+type stepUpConfirmationKey struct{}
+
+// WithStepUpConfirmation carries the confirmation an elevation asked for,
+// after it was checked against the allowlist.
+func WithStepUpConfirmation(ctx context.Context, c StepUpConfirmation) context.Context {
+	return context.WithValue(ctx, stepUpConfirmationKey{}, c)
+}
+
+// StepUpConfirmationFrom returns the checked confirmation of ctx, or nil.
+func StepUpConfirmationFrom(ctx context.Context) *StepUpConfirmation {
+	c, ok := ctx.Value(stepUpConfirmationKey{}).(StepUpConfirmation)
+	if !ok {
+		return nil
+	}
+	return &c
+}
+
 type freshStepUpKey struct{}
 
 // WithFreshStepUp marks ctx so that the protected-action check accepts only a
@@ -209,11 +248,13 @@ type ConsoleRepository interface {
 	MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error
 	// ConsumeSessionFreshStepUp atomically clears the session's fresh
 	// confirmation and reports whether it was given for this action no
-	// earlier than notBefore: it can pay for that one action only.
-	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action string, notBefore time.Time) (bool, error)
+	// earlier than notBefore: it can pay for that one action only. A
+	// confirmation bound to a target pays only when target equals it.
+	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, error)
 	// SetSessionElevation sets (role non-empty) or ends (role empty) the
-	// time-boxed elevation of a verified session.
-	SetSessionElevation(ctx context.Context, id shared.ID, role AdminRole, until *time.Time, reason string) error
+	// time-boxed elevation of a verified session. In the same write it stores
+	// confirm, or clears an earlier fresh confirmation when confirm is nil.
+	SetSessionElevation(ctx context.Context, id shared.ID, role AdminRole, until *time.Time, reason string, confirm *StepUpConfirmation) error
 	DeleteSession(ctx context.Context, id shared.ID) error
 	// DeleteSessionsForAdmin ends every session of one admin.
 	DeleteSessionsForAdmin(ctx context.Context, adminID shared.ID) error
