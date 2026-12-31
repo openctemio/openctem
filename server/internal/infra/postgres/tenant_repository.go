@@ -675,6 +675,20 @@ func (r *TenantRepository) GetMembershipByID(ctx context.Context, tenantID, id s
 	return r.scanMembership(r.db.QueryRowContext(ctx, query, id.String(), tenantID.String()))
 }
 
+// IsServiceAccountMembership reports whether the membership belongs to a
+// service account, an AI's account included.
+func (r *TenantRepository) IsServiceAccountMembership(ctx context.Context, tenantID, id shared.ID) (bool, error) {
+	var ok bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id
+			WHERE m.id = $1 AND m.tenant_id = $2 AND u.kind = 'service')`,
+		id.String(), tenantID.String()).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check service account membership: %w", err)
+	}
+	return ok, nil
+}
+
 // UpdateMembership updates a membership's role.
 // Role is updated in user_roles table (tenant_members no longer has role column).
 func (r *TenantRepository) UpdateMembership(ctx context.Context, m *tenant.Membership) error {
@@ -703,15 +717,22 @@ func (r *TenantRepository) UpdateMembership(ctx context.Context, m *tenant.Membe
 // transaction, so a role change and what must go with it commit together.
 func updateMembershipTx(ctx context.Context, tx *sql.Tx, m *tenant.Membership) error {
 	var userID, tenantID string
-	err := tx.QueryRowContext(ctx,
-		"SELECT user_id, tenant_id FROM tenant_members WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
+	var serviceAccount bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT m.user_id, m.tenant_id, u.kind = 'service'
+		FROM tenant_members m JOIN users u ON u.id = m.user_id
+		WHERE m.id = $1 AND m.tenant_id = $2
+		FOR UPDATE OF m`,
 		m.ID().String(), m.TenantID().String(),
-	).Scan(&userID, &tenantID)
+	).Scan(&userID, &tenantID, &serviceAccount)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return shared.ErrNotFound
 		}
 		return fmt.Errorf("failed to get membership: %w", err)
+	}
+	if serviceAccount {
+		return tenant.ErrServiceAccountMemberRole
 	}
 
 	// Get current role from user_roles via view

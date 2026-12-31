@@ -93,10 +93,10 @@ type AuditContext struct {
 }
 
 // PlatformActor is the actor of an organization's audit entry about something a
-// platform administrator did, when the organization is not told who. LogEvent
+// platform administrator did, when the entry itself does not say who. LogEvent
 // then leaves out the address, browser and re-verification of the request, which
 // are that person's. The platform's own log names them.
-const PlatformActor = "platform-admin"
+const PlatformActor = auditdom.PlatformActor
 
 // LogEvent creates and persists an audit log entry.
 func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event AuditEvent) error {
@@ -935,6 +935,15 @@ func (input ListAuditLogsInput) filter() (auditdom.Filter, error) {
 	return filter, nil
 }
 
+// forOrganization is a page of the log as the organization may read it: no entry
+// says which platform administrator acted.
+func forOrganization(p pagination.Result[*auditdom.AuditLog], err error) (pagination.Result[*auditdom.AuditLog], error) {
+	for i, l := range p.Data {
+		p.Data[i] = l.ForOrganization()
+	}
+	return p, err
+}
+
 // ListAuditLogs retrieves audit logs with filtering and pagination.
 func (s *AuditService) ListAuditLogs(ctx context.Context, input ListAuditLogsInput) (pagination.Result[*auditdom.AuditLog], error) {
 	filter, err := input.filter()
@@ -942,7 +951,7 @@ func (s *AuditService) ListAuditLogs(ctx context.Context, input ListAuditLogsInp
 		return pagination.Result[*auditdom.AuditLog]{}, err
 	}
 	page := pagination.New(input.Page, input.PerPage)
-	return s.auditRepo.List(ctx, filter, page)
+	return forOrganization(s.auditRepo.List(ctx, filter, page))
 }
 
 // GetAuditLog retrieves an audit log of the tenant. A system row (tenant_id
@@ -953,14 +962,18 @@ func (s *AuditService) GetAuditLog(ctx context.Context, tenantID shared.ID, audi
 		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
 	}
 
-	return s.auditRepo.GetByTenantAndID(ctx, tenantID, parsedID)
+	log, err := s.auditRepo.GetByTenantAndID(ctx, tenantID, parsedID)
+	if err != nil {
+		return nil, err
+	}
+	return log.ForOrganization(), nil
 }
 
 // GetResourceHistory retrieves audit history for a specific resource within a tenant.
 // tenantID MUST be provided to prevent cross-tenant reads (F-2).
 func (s *AuditService) GetResourceHistory(ctx context.Context, tenantID shared.ID, resourceType, resourceID string, page, perPage int) (pagination.Result[*auditdom.AuditLog], error) {
 	p := pagination.New(page, perPage)
-	return s.auditRepo.ListByResource(ctx, tenantID, auditdom.ResourceType(resourceType), resourceID, p)
+	return forOrganization(s.auditRepo.ListByResource(ctx, tenantID, auditdom.ResourceType(resourceType), resourceID, p))
 }
 
 // GetUserActivity retrieves audit logs for a specific user within a tenant.
@@ -973,7 +986,7 @@ func (s *AuditService) GetUserActivity(ctx context.Context, tenantID shared.ID, 
 	}
 
 	p := pagination.New(page, perPage)
-	return s.auditRepo.ListByActor(ctx, tenantID, actorID, p)
+	return forOrganization(s.auditRepo.ListByActor(ctx, tenantID, actorID, p))
 }
 
 // ============================================

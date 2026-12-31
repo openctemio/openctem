@@ -114,7 +114,9 @@ membership routes write; a trigger copies it into `user_roles`.
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
 - **A service account may take two of them.** It has no team role: its
-  membership label gives nothing. `POST` and `DELETE /api/v1/users/{id}/roles`
+  membership label gives nothing, and the membership route answers 400 for it
+  whichever role is asked for (an AI's account too, and a directory group
+  sync). `POST` and `DELETE /api/v1/users/{id}/roles`
   therefore accept `viewer` and `fixer` (`role.IsServiceAccountRoleID`, an
   allow-list) for a service account of the caller's own organization, read from
   the database in the transaction that writes the role. The giver holds every
@@ -365,11 +367,21 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `ai_settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
 | `GET`/`DELETE /api/v1/mcp-access/connections`, `POST …/{id}/scoped`, `POST …/{id}/without-details` | `ai_connections:manage`: see, end, narrow; allows nothing new; another organization's is 404; `last_used_ip` of others only for an owner or administrator |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
+| `POST /api/v1/mcp-access/my-connections/{id}/person-reach` | any member, own connections only, with step-up; no API key or application token |
 | `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
 | `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
 | `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
 | `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
 | `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
+
+**Changes made through an application.** A permission says what a connection may
+hold; `aiact.DecideAct` then says whether an act runs, asks the person or is not
+possible ([ai-acts.md](../specs/ai-acts.md)). It never adds a right. Each
+connection has a change mode, `page` today for every one of them: no route,
+page or tool sets another. Under any mode a fixed list stays on our page or is
+never possible: members, roles, sign-in, settings, integrations, automations,
+sensors, service accounts, keys, secrets, approvals, export, deletes that cannot
+be brought back and changes of what is scanned.
 
 #### Components (`/api/v1/components`)
 
@@ -1032,7 +1044,7 @@ Organization dashboards belong to the organization.
 | `POST /api/v1/me/dashboards/{id}/share` | self; recipients must be active members of the tenant; each gets a layout copy of their own (audited) |
 | `GET /api/v1/me/dashboards/widget-catalog` | self (static catalog, no data) |
 | `GET /api/v1/me/dashboards/{id}/data`, `POST …/{id}/refresh`, `POST /api/v1/me/dashboards/widget-preview` | `dashboard:read`; self (owner only); a widget whose metric counts findings needs `findings:read`, one that counts assets needs `assets:read` (otherwise it is returned as unsupported with reason `forbidden` and no figure); figures follow the caller's own data scope and pentest campaign membership; Refresh now budgeted (1/min per person and dashboard, 30/h per organization) |
-| `GET /api/v1/organization/dashboards`, `GET …/{id}`, `GET …/{id}/data`, `POST …/{id}/refresh` | `dashboards:org:view` (or `dashboards:org:manage`); a viewer outside the dashboard's audience gets it left out of the list and 404 by id; managers see every one with its audience |
+| `GET /api/v1/organization/dashboards`, `GET …/{id}`, `GET …/{id}/data`, `POST …/{id}/refresh` | `dashboards:org:view` (or `dashboards:org:manage`); a viewer outside the dashboard's audience gets it left out of the list and 404 by id; managers see every one with its audience. Data and refresh name only what the viewer can open |
 | `POST /api/v1/me/dashboards` with `from_organization_dashboard_id` ("duplicate to mine") | `dashboards:org:view` + audience; copies the layout into a new personal dashboard of the caller |
 | `POST /api/v1/organization/dashboards`, `PUT/DELETE …/{id}`, `POST …/{id}/default`, `PUT …/order`, `PUT …/{id}/audience`, `PUT …/{id}/schedule` | `dashboards:org:manage` (owner and admin by default), audited |
 | `GET /api/v1/organization/settings/dashboards` | `dashboard:read` |
@@ -1042,6 +1054,11 @@ Organization dashboards belong to the organization.
 `dashboard_ownership`) and counts as full-data grade (`permission.IsFullDataGrade`):
 a role holding it is privileged, so an outside member holding it needs a
 second factor and binding it to a team is owner-only.
+
+Totals on an organization dashboard are the same for every viewer. The names
+in its lists are limited to what the viewer can open: their data scope, their
+campaigns and the entity permission of the metric
+([dashboards](dashboards.md#scope-and-isolation)).
 
 ### URL-Tenant Routes (Tenant from URL)
 
@@ -1069,7 +1086,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/tenants/{tenant}/members` | Team viewer+; **emails, last sign-in and second-factor status only for owner/admin** (others get ids, names, avatars, roles; `search` matches names only) |
 | `GET /api/v1/tenants/{tenant}/invitations` | Team viewer+ |
 | `PATCH /api/v1/tenants/{tenant}` | Team admin+ (a new `slug`: owner only + **step-up**) |
-| `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator** |
+| `PATCH /api/v1/tenants/{tenant}/members/{id}` | Team admin+; **owner only when the target is an administrator**; people only, 400 for a service account |
 | `POST /api/v1/tenants/{tenant}/members/{id}/suspend` · `/reactivate` | Team admin+; **owner only when the target is an administrator** |
 | `GET /api/v1/tenants/{tenant}/members/{id}/access-report` | Team admin+ (`members:read`): what the member holds and owns. `full_data` says the member sees every asset, by a role of their own or a team's (`visible_assets` counts scope rows and is then not their reach); false while disabled |
 | `POST /api/v1/tenants/{tenant}/members/{id}/offboard` | Team admin+ (`members:write`); **owner only when the target is an administrator**; reassignment targets must be active members of the same organization |
@@ -1481,7 +1498,7 @@ for 1 to 72 hours, read-only, with a reason and the data scopes (`findings`,
   `assets` there is no asset count and a finding row names no asset.
 - Grant-bypass paths (RFC-063 section 11.5): the console user list, first owner
   create or recovery and identity provider creation do not need a grant. They
-  write `admin_console.tenant_access` (actor `console:<email>`) to the
+  write `admin_console.tenant_access` (stored actor `console:<email>`, not shown to the organization) to the
   organization's audit log and email its owners before running; a failed audit
   write refuses the use.
 
@@ -1514,7 +1531,9 @@ organization member, and those handlers write `created_by` columns that
 reference `users(id)`). Writes are
 recorded in `admin_audit_logs`, and in the organization's own audit log with
 `actor_email = platform-admin:<email>`, `actor_id` NULL and `actor_ip` the
-resolved client IP (forwarding headers only from a trusted proxy). The
+resolved client IP (forwarding headers only from a trusted proxy). Both are
+taken out when the organization reads its log, which says "Platform
+administrator" ([spec](../specs/organization-log-names-no-administrator.md)). The
 organization's log gets: `sso.saml_config_updated` / `_deleted`,
 `sso.identity_provider_created` / `_updated` / `_deleted`,
 `sso.verified_domain_added` / `_verified` / `_deleted` (severity high; written
@@ -1558,7 +1577,7 @@ forgot-password). Only when email cannot be sent at all is `setup_token`
 returned once: there is no other way to reach the new owner, and nobody in the
 organization can invite them yet. The same delivery rule applies to the owner
 created with `POST /admin/tenants`. Each is written to the organization's audit
-log (`user.created`, `bootstrap_owner: true`, actor `platform-admin:<email>`).
+log (`user.created`, `bootstrap_owner: true`, stored actor `platform-admin:<email>`).
 
 **Owner recovery** (RFC-022 revision 7). A suspended owner still owns the
 organization, so the bootstrap is refused. When every owner is suspended, a

@@ -228,6 +228,17 @@ lz4; existing values stay readable and are not rewritten. On an external
 Postgres built without lz4 the migration does nothing; set
 `default_toast_compression = lz4` in its configuration where it is available.
 
+- **A newer release's database is refused first.** The script grants by the
+  rules of its own release on every table and function, so on a database a newer
+  release migrated it would give back rights that release took away. In
+  `deploy/docker-compose.yml` the `db-check` job
+  (`openctem-migrate -path /migrations -database URL check`, with this
+  release's migrations image) runs before `db-roles` and stops the start-up when
+  an applied migration is one this release does not ship; `backup.sh restore`
+  runs it on the restored database before swapping it in. It changes nothing.
+  Running the script by hand (Helm, an external database)? Run `check` first.
+  A release older than this check has no protection: after a downgrade to one,
+  start the newer release again so its `db-roles` job restores the rights.
 - **`deploy/docker-compose.yml`** has a one-shot `db-roles` job. When `DB_MIGRATE_USER` is set, it
   runs the bootstrap script as `DB_SUPERUSER` on every `up`, before `migrate`,
   and `db-grants` runs it again after `migrate`, before the API.

@@ -159,6 +159,9 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	if isErr || !strings.Contains(text, `"status":"confirmation_required"`) || !strings.Contains(text, "/mcp/confirm/"+wtConfirmation) || len(comments.added) != 0 {
 		t.Fatalf("first call: %v %s (written %d)", isErr, text, len(comments.added))
 	}
+	if !strings.Contains(text, `"expires_in_seconds":900`) {
+		t.Errorf("the answer does not say the request waits 15 minutes: %s", text)
+	}
 	// Second call before approval: refused.
 	withID := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`
 	if text, isErr := call(true, withID); !isErr || !strings.Contains(text, `"code":"not_confirmed"`) || len(comments.added) != 0 {
