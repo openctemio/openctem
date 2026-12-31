@@ -59,7 +59,8 @@ type FindingQuickViewsResponse struct {
 // @Description  exploited list), waiting_check, waiting_fix, being_retested (the open findings that wait for a
 // @Description  check, wait to be fixed or have a retest running; with turn=approver they add up to active). Each view
 // @Description  carries the GET /findings query string (params) that lists it; its count is that list's total for
-// @Description  the same caller (tenant, data scope and pentest membership applied). One statement, 5 s limit:
+// @Description  the same caller (tenant, data scope and pentest membership applied). At most three count statements and two size probes,
+// @Description  5 s limit each:
 // @Description  when it runs out the answer is still 200 with every view and its params, without count and
 // @Description  informational_hidden (absent, never 0), and Cache-Control: no-store; the lists the params open
 // @Description  can still be read. Responses with counts may be cached privately for 60 s. The work views (active, my_queue,

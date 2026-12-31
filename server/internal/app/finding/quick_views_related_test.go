@@ -2,6 +2,7 @@ package finding
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,6 +23,14 @@ type facetCall struct {
 type facetRecorder struct {
 	vulnerability.FindingRepository
 	calls []facetCall
+	// large names the relations whose findings are more than a few.
+	large  map[string]bool
+	probes []string
+}
+
+func (r *facetRecorder) RelatedFindingsExceed(_ context.Context, relation, _, _ string, n int) (bool, error) {
+	r.probes = append(r.probes, relation+" "+strconv.Itoa(n))
+	return r.large[relation], nil
 }
 
 func (r *facetRecorder) CountFacetsWhere(_ context.Context, w *filterspec.Where, preds []string) ([]int64, error) {
@@ -112,5 +121,30 @@ func TestQuickViewsAboutMeReadByID(t *testing.T) {
 	}
 	if len(repo.calls) != 1 || strings.Contains(repo.calls[0].sql, byID) {
 		t.Fatalf("waiting_fix alone: %d statements", len(repo.calls))
+	}
+}
+
+// Reading by id pays for every id in every count. A person with more findings
+// than a count shows is counted like everyone else, where each count stops
+// after the first matches.
+func TestQuickViewsALargeSetIsNotReadByID(t *testing.T) {
+	repo := &facetRecorder{large: map[string]bool{"me": true}}
+	svc := &VulnerabilityService{findingRepo: repo}
+	caller := FilterCaller{TenantID: shared.NewID().String(), UserID: shared.NewID().String(), IsAdmin: true}
+	if _, err := svc.CountQuickViewsIn(context.Background(), caller, false, "", nil, true); err != nil {
+		t.Fatal(err)
+	}
+	var narrowed int
+	for _, c := range repo.calls {
+		if strings.Contains(c.sql, "AND findings.id = ANY(ARRAY(") {
+			narrowed++
+		}
+	}
+	if narrowed != 1 {
+		t.Fatalf("%d statements read by id, want 1 (my team only)", narrowed)
+	}
+	want := []string{"me " + strconv.Itoa(vulnerability.FindingCountCap), "my_team " + strconv.Itoa(vulnerability.FindingCountCap)}
+	if !slices.Equal(repo.probes, want) {
+		t.Fatalf("probes %v, want %v", repo.probes, want)
 	}
 }

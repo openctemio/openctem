@@ -415,6 +415,33 @@ func (r *FindingRepository) countFacets(ctx context.Context, w *filterspec.Where
 	return out, tx.Commit()
 }
 
+// RelatedFindingsExceed reports whether more than n findings are related to
+// the user as relation says (vulnerability.RelatedFindingIDsSQL; a finding
+// related twice counts twice). It reads at most n+1 of them, with the list's
+// statement timeout. An unknown relation has none.
+func (r *FindingRepository) RelatedFindingsExceed(ctx context.Context, relation, tenantID, userID string, n int) (bool, error) {
+	ids := vulnerability.RelatedFindingIDsSQL(relation, "$1", "$2")
+	if ids == "" {
+		return false, nil
+	}
+	tx, err := beginRead(ctx, r.db.DB, findingListTimeout)
+	if err != nil {
+		return false, fmt.Errorf("begin related findings probe: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var got int
+	// ids is registry SQL; the values are bound.
+	query := "SELECT COUNT(*) FROM (SELECT 1 FROM (" + ids + ") related LIMIT $3) first" //nolint:gosec // G202: see above
+	if err := tx.QueryRowContext(ctx, query, tenantID, userID, n+1).Scan(&got); err != nil {
+		var pqErr *pq.Error
+		if (errors.As(err, &pqErr) && pqErr.Code == "57014") || errors.Is(err, context.DeadlineExceeded) {
+			return false, vulnerability.ErrFindingCountTimeout
+		}
+		return false, fmt.Errorf("failed to probe related findings: %w", err)
+	}
+	return got > n, tx.Commit()
+}
+
 // IDsWhere returns up to limit ids of the findings matching a compiled
 // filter, in id order, in one read-only statement with the list timeout.
 // Bulk changes by filter select their rows with it.

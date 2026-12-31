@@ -5,10 +5,12 @@ package routes
 // related is one of those reads, so each has a finding here.
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -98,5 +100,24 @@ func TestFindingQuickViews_MineEqualTheirListsForEveryRelation(t *testing.T) {
 				}
 			}
 		}
+	}
+
+	// The probe that decides whether to read by id.
+	repo := postgres.NewFindingRepository(&postgres.DB{DB: h.db})
+	exceeds := func(relation string, user shared.ID, n int) bool {
+		t.Helper()
+		got, err := repo.RelatedFindingsExceed(context.Background(), relation, tid, user.String(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, rel := range []string{"me", "my_team"} {
+		if !exceeds(rel, h.memberA, 1) || exceeds(rel, h.memberA, 1000) {
+			t.Errorf("%s: the member has more than 1 and fewer than 1000 related findings", rel)
+		}
+	}
+	if exceeds("my_team", nothing.user, 0) {
+		t.Errorf("a person with no running team membership has no team findings")
 	}
 }

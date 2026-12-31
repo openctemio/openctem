@@ -474,6 +474,7 @@ func (s *FindingActionsService) GetRelatedCVEsBySpec(
 type findingFacetRepo interface {
 	CountFacetsWhere(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
 	CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
+	RelatedFindingsExceed(ctx context.Context, relation, tenantID, userID string, n int) (bool, error)
 }
 
 // countFacets counts each predicate, exactly or capped. A capped count is at
@@ -543,7 +544,8 @@ func (s *VulnerabilityService) IncludeInformational(ctx context.Context, tenantI
 
 // CountQuickViews counts every built-in quick view (vulnerability
 // FindingQuickViews) for the caller: one statement, plus one for the views
-// about the caller and one for their team (narrowToRelated). Each view's params
+// about the caller and one for their team, each read by id when those
+// findings are few (narrowToRelated). Each view's params
 // are parsed with the strict findings registry and compiled as facets over
 // the caller's scoped WHERE (the list's own default branch rule), so a
 // count equals the total GET /findings?<params> returns to the same caller.
@@ -600,7 +602,7 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 		return nil, err
 	}
 	// The views about the caller's own or team's findings are each counted in
-	// a statement narrowed to the ids of those findings.
+	// a statement of their own.
 	groups := map[string][]int{}
 	for i, v := range views {
 		q, perr := url.ParseQuery(v.Params)
@@ -641,7 +643,11 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 		if cerr != nil {
 			return nil, cerr
 		}
-		counts, over, cerr := countFacets(ctx, repo, narrowToRelated(where, rel, actor.TenantID().String(), c.UserID), preds, capped)
+		byID, cerr := readByID(ctx, repo, rel, actor.TenantID().String(), c.UserID)
+		if cerr != nil {
+			return nil, cerr
+		}
+		counts, over, cerr := countFacets(ctx, repo, narrowToRelated(where, byID, actor.TenantID().String(), c.UserID), preds, capped)
 		if cerr != nil {
 			return nil, cerr
 		}
@@ -654,6 +660,21 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 		}
 	}
 	return out, nil
+}
+
+// readByID is rel when the findings related to the caller that way are few
+// enough to read by their ids, else "". Every count would pay for every id, so
+// with more than a count ever shows, reading all findings and stopping at the
+// first matches is the cheaper way.
+func readByID(ctx context.Context, repo findingFacetRepo, rel, tenantID, userID string) (string, error) {
+	if rel == "" || userID == "" {
+		return "", nil
+	}
+	many, err := repo.RelatedFindingsExceed(ctx, rel, tenantID, userID, vulnerability.FindingCountCap)
+	if err != nil || many {
+		return "", err
+	}
+	return rel, nil
 }
 
 // narrowToRelated narrows a count about the caller's own or team's findings

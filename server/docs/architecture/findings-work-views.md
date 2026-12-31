@@ -93,9 +93,65 @@ no `capped`. `informational_hidden` stops at the same limit and says so with
 Any other value is 400 `INVALID_FILTER`.
 
 `views=` names the views to count: ask only for those the screen shows, because
-each one adds to the cost of the statement. All views together are at most 24
-count columns of one statement (`maxFindingFacets`); a new view raises both or
-neither.
+each one adds to the cost of the request. A statement has at most 24 count
+columns (`maxFindingFacets`); a new view raises both or neither.
+
+## How the counts are read
+
+A request counts its views in up to three statements, each with the list's
+timeout:
+
+| Statement | Views | Starts from |
+|---|---|---|
+| about the caller | `my_queue`, `my_due_soon`, `my_accepted_expiring` | the ids of the caller's findings, when they are few |
+| about their team | `my_team` | the ids of the team's findings, when they are few |
+| the rest | every other view | the organization's findings the caller sees |
+
+Before each of the first two, one short read counts the findings related to the
+caller through the indexes on the assignee, the asset's owners and the
+finding's groups (`vulnerability.RelatedFindingIDsSQL`), stopping after 10,001.
+With up to 10,000 the statement reads those findings by id, then applies the
+same `related_to` condition and visibility rules as the list; a person with
+nothing assigned costs a few empty index reads, however many findings the
+organization has. With more, reading by id would pay for every id in every
+count, so the statement is run as the rest is, where each count stops after the
+first matches. No index was added for this.
+
+The `turn` filter leaves PostgreSQL an index to choose, on the list as in the
+counts: each turn is one condition that names its statuses, and the findings
+being retested, which are few, are read by the ids of the running retests.
+
+Ask for the views a screen shows apart from the list, and the figures of its
+title row apart from the other views: a slow or timed-out count then never
+delays the list. A count that runs out of time answers the views without
+`count`, never with 0, and a request the caller abandons gives its database
+connection back at once.
+
+### Why the prepared dashboard figures are not used
+
+The [dashboard facts](dashboards.md#fact-layer) are not read by any quick
+view. None of them holds a view's number under the view's definition:
+
+| Views | Why the facts do not hold it |
+|---|---|
+| `active`, `sla_breached`, `actionable`, `known_exploited` | the facts have no practice, so they cannot leave compliance checks out as the list's default view does |
+| `my_queue`, `my_team`, `my_due_soon`, `my_accepted_expiring` | not kept per assignee, owner or group |
+| `waiting_check`, `waiting_fix`, `being_retested` | not kept by waiting status request or running retest |
+| `needs_triage`, `pending_approval`, `accepted_expiring`, `closed` | the facts keep no status, request or acceptance date, and their lenses group statuses differently |
+
+The facts are also brought up to date after a change, so even a matching
+dimension could differ from the list for a short while.
+
+## Speed
+
+The conditions, at 1 and at 5 million findings in one organization:
+
+| Request | 1 million | 5 million |
+|---|---|---|
+| `sla_breached`, `waiting_check`, `waiting_fix`, `being_retested` | 1 s | 3 s |
+| the other nine views | 3 s | 3 s |
+
+MEASURED
 
 ## Console
 
