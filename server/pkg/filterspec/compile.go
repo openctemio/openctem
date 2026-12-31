@@ -101,7 +101,8 @@ type Where struct {
 	OrderBy string
 	// DefaultOrder: OrderBy is the registry's own order, not a chosen one.
 	DefaultOrder bool
-	// Unscoped is SQL without the caller's data scope, "" when they have none.
+	// Unscoped is SQL without the caller's data scope, "" when they may see
+	// every asset (but hidden ones).
 	// It selects rows the caller may not see: use it only to narrow a query
 	// that also applies SQL.
 	Unscoped string
@@ -138,12 +139,14 @@ func compileWith(spec *Spec, reg *Registry, actor Actor, first int) (*Where, *co
 
 	c.tenantPH = c.bind(actor.tenantID.String())
 	parts := []string{reg.TenantSQL + " = " + c.tenantPH}
-	scopeAt := 0 // where parts holds the data scope, 0: nowhere
+	scopeAt := 0 // where parts holds the scope of a restricted caller, 0: nowhere
 	// An Unscoped registry (tenant configuration) has no asset to scope by;
 	// its registry records why.
 	if actor.Restricted() && reg.ScopeAssetSQL != "" {
 		cond, args := AssigneeScopeSQL(reg.ScopeAssetSQL, reg.ScopeAssigneeSQL, actor.scope, c.next)
-		scopeAt = len(parts)
+		if !actor.scope.Unrestricted {
+			scopeAt = len(parts)
+		}
 		parts = append(parts, cond)
 		c.args = append(c.args, args...)
 		c.next += len(args)

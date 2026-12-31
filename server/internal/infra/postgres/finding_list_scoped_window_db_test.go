@@ -33,6 +33,7 @@ func TestFindingList_ScopedWindow_DB(t *testing.T) {
 		"few assets":    "c3333333-3333-4333-8333-333333333333",
 		"no asset":      "c4444444-4444-4444-8444-444444444444",
 		"assigned only": "c5555555-5555-4555-8555-555555555555",
+		"no limit":      "c6666666-6666-4666-8666-666666666666",
 	}
 	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'w', 'finding-window'), ($2, 'o', 'finding-window-other')`, tenant, other)
 	for name, id := range members {
@@ -73,6 +74,8 @@ func TestFindingList_ScopedWindow_DB(t *testing.T) {
 		{"few assets", 800, false, "none"},
 		{"no asset", 0, false, "none"},
 		{"assigned only", 3, false, "none"},
+		// Every asset but hidden ones: the list's index serves that already.
+		{"no limit", 16000, true, "none"},
 	} {
 		t.Run(tc.member, func(t *testing.T) {
 			spec, err := filterspec.ParseValues(nil, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
@@ -80,7 +83,7 @@ func TestFindingList_ScopedWindow_DB(t *testing.T) {
 				t.Fatal(err)
 			}
 			in := filterspec.UserActorInput{TenantID: mustID(t, tenant), UserID: mustID(t, members[tc.member])}
-			in.Scope = &shared.DataScope{TenantID: in.TenantID, UserID: in.UserID}
+			in.Scope = &shared.DataScope{TenantID: in.TenantID, UserID: in.UserID, Unrestricted: tc.member == "no limit"}
 			actor, err := filterspec.UserActor(in)
 			if err != nil {
 				t.Fatal(err)
@@ -121,7 +124,7 @@ func TestFindingList_ScopedWindow_DB(t *testing.T) {
 			first := findingWindowWhere(w, pagination.New(1, 25), tc.more)
 			if tc.window == "none" {
 				if first != "" {
-					t.Error("a short list reads the window for nothing")
+					t.Error("the window is read for nothing")
 				}
 				return
 			}
