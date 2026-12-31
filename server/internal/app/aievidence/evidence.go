@@ -24,6 +24,7 @@ import (
 	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -113,7 +114,12 @@ type Service struct {
 	policies Policies
 	// personal: see composer.
 	personal bool
+	// places says where the leaked secrets are. nil: no code goes.
+	places codeview.Places
 }
+
+// SetSecretPlaces wires the look-up of where the leaked secrets are.
+func (s *Service) SetSecretPlaces(p codeview.Places) { s.places = p }
 
 // NewService builds the service.
 func NewService(store Store, policies Policies) *Service {
@@ -201,12 +207,12 @@ func (s *Service) Stored(ctx context.Context, findings []*vulnerability.Finding,
 // text is cut. The caller has checked, for this call,
 // that the organization and the person allow it and that the person may read
 // every finding.
-func ForOutside(ctx context.Context, store Store, findings []*vulnerability.Finding) (map[shared.ID]Evidence, error) {
+func ForOutside(ctx context.Context, store Store, places codeview.Places, findings []*vulnerability.Finding) (map[shared.ID]Evidence, error) {
 	tenantID, err := oneTenant(findings)
 	if err != nil || len(findings) == 0 {
 		return map[shared.ID]Evidence{}, err
 	}
-	return (&Service{store: store, personal: true}).build(ctx, tenantID, findings, aipolicy.ClassRestricted, nil)
+	return (&Service{store: store, places: places, personal: true}).build(ctx, tenantID, findings, aipolicy.ClassRestricted, nil)
 }
 
 func oneTenant(findings []*vulnerability.Finding) (shared.ID, error) {
@@ -241,6 +247,12 @@ func (s *Service) build(ctx context.Context, tenantID shared.ID, findings []*vul
 	if err != nil {
 		return nil, fmt.Errorf("evidence: read the records: %w", err)
 	}
+	var leaks codeview.Hidden
+	if s.places != nil {
+		if leaks, err = codeview.Load(ctx, s.places, findings, quotedFiles(findings, stored)...); err != nil {
+			return nil, fmt.Errorf("evidence: check the code for leaked secrets: %w", err)
+		}
+	}
 	for _, f := range findings {
 		if isSecret(f) {
 			continue
@@ -253,9 +265,22 @@ func (s *Service) build(ctx context.Context, tenantID shared.ID, findings []*vul
 		if hosts != nil {
 			names = hosts(f)
 		}
-		out[f.ID()] = compose(f, rec, ceiling, names, s.personal)
+		out[f.ID()] = compose(f, rec, ceiling, names, s.personal, leaks)
 	}
 	return out, nil
+}
+
+// quotedFiles are the files the records quote code of.
+func quotedFiles(findings []*vulnerability.Finding, stored map[shared.ID]evidencedom.ForAI) []codeview.File {
+	var out []codeview.File
+	for _, f := range findings {
+		for _, r := range stored[f.ID()].Items {
+			if r != nil && r.Item.File != nil {
+				out = append(out, codeview.File{AssetID: f.AssetID(), Path: r.Item.File.Path})
+			}
+		}
+	}
+	return out
 }
 
 func nothing(reason Reason) Evidence {

@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -57,6 +58,8 @@ const (
 	ReasonNone      Reason = "none"
 	// ReasonOtherPage: the recorded request is for another page.
 	ReasonOtherPage Reason = "other_page"
+	// ReasonNotChecked: the code could not be checked for leaked secrets.
+	ReasonNotChecked Reason = "code_not_checked"
 )
 
 // LeftOut names a part, or a text of the evidence, that is not there or not whole.
@@ -138,7 +141,12 @@ type Service struct {
 	store    aievidence.Store
 	comments Comments
 	steps    Steps
+	// places says where the leaked secrets are. nil: no code goes.
+	places codeview.Places
 }
+
+// SetSecretPlaces wires the look-up of where the leaked secrets are.
+func (s *Service) SetSecretPlaces(p codeview.Places) { s.places = p }
 
 // NewService builds the service.
 func NewService(store aievidence.Store, comments Comments, steps Steps) *Service {
@@ -152,15 +160,22 @@ func NewService(store aievidence.Store, comments Comments, steps Steps) *Service
 // details may leave.
 func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part, connection shared.ID) (map[shared.ID]Details, error) {
 	recorded := map[shared.ID]aievidence.Evidence{}
+	var leaks codeview.Hidden
 	if slices.Contains(parts, PartEvidence) {
+		// The code is checked against the leaked secrets of its files. When that
+		// fails, no code goes out and left_out says so.
+		places := s.places
+		var err error
+		if leaks, err = codeview.Load(ctx, places, findings); err != nil {
+			places = nil
+		}
 		var open []*vulnerability.Finding
 		for _, f := range findings {
 			if Shared(f) && !leakedSecret(f) {
 				open = append(open, f)
 			}
 		}
-		var err error
-		if recorded, err = aievidence.ForOutside(ctx, s.store, open); err != nil {
+		if recorded, err = aievidence.ForOutside(ctx, s.store, places, open); err != nil {
 			return nil, fmt.Errorf("finding details: %w", err)
 		}
 	}
@@ -170,13 +185,14 @@ func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, p
 	}
 	out := make(map[shared.ID]Details, len(findings))
 	for _, f := range findings {
-		out[f.ID()] = build(f, parts, recorded[f.ID()], said)
+		out[f.ID()] = build(f, parts, recorded[f.ID()], said, leaks)
 	}
 	return out, nil
 }
 
-func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk) Details {
+func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk, leaks codeview.Hidden) Details {
 	b := newBuilder(f)
+	b.read = codeview.For(f, leaks)
 	for _, p := range parts {
 		switch {
 		case !Shared(f):
@@ -286,6 +302,8 @@ type builder struct {
 	// about is the finding when it is a leaked secret: words that could be its
 	// value go from every text (secretWords).
 	about *vulnerability.Finding
+	// read is the code of the finding as a reader may see it.
+	read codeview.Reader
 }
 
 func newBuilder(f *vulnerability.Finding) *builder {
@@ -459,7 +477,11 @@ func reasonOf(r aievidence.Reason) Reason {
 }
 
 func (b *builder) code(f *vulnerability.Finding) string {
-	masked := codesecret.Mask(f.Snippet(), f.FilePath())
+	if f.Snippet() != "" && !b.read.Checked() {
+		b.leave("code", ReasonNotChecked)
+		return ""
+	}
+	masked := b.read.Snippet()
 	if strings.TrimSpace(masked) == "" {
 		return ""
 	}
