@@ -788,10 +788,11 @@ func TestMCP_AnAnsweredRequestIsNotCompared(t *testing.T) {
 	ask := func() string { return confirmationID(r.act(p, "report_fix", args)) }
 	refused := ask()
 	r.decide(p, refused, "deny")
-	confirmed := ask()
-	r.decide(p, confirmed, "approve")
 	expired := ask()
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
+	// Last: once it is reported there is nothing left to ask for.
+	confirmed := ask()
+	r.decide(p, confirmed, "approve")
 	r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, id)
 	for name, c := range map[string]string{"refused": refused, "confirmed": confirmed, "expired": expired} {
 		if code, body := r.decide(p, c, "approve"); code != http.StatusNotFound {
