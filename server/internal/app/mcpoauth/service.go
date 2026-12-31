@@ -1206,9 +1206,11 @@ var ErrInvalidToken = errors.New("invalid access token")
 // It says nothing about the connection.
 var ErrRightsUnread = errors.New("the rights are temporarily unavailable")
 
-// rightsUnread keeps only the text of err, so that a record missing underneath
-// is not taken for a missing connection or confirmation.
-func rightsUnread(err error) error { return fmt.Errorf("%w: %s", ErrRightsUnread, err.Error()) }
+// rightsUnread logs why and returns ErrRightsUnread.
+func (s *Service) rightsUnread(what string, grantID shared.ID, err error) error {
+	s.log.Warn("mcp oauth: rights not read", "what", what, "grant_id", grantID.String(), "error", logger.SanitizeError(err))
+	return ErrRightsUnread
+}
 
 // boundTokenProof checks the proof of the key a token is bound to.
 func (s *Service) boundTokenProof(ctx context.Context, grant *mcpoauth.Grant, raw string, dp DPoPRequest, now time.Time) error {
@@ -1256,7 +1258,6 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	}
 	p, err := s.principalOf(ctx, grant, now, s.permissions)
 	if errors.Is(err, ErrRightsUnread) {
-		s.log.Debug("mcp oauth: token not checked", "grant_id", grant.ID.String(), "error", err.Error())
 		return nil, ErrInvalidToken
 	}
 	if err != nil {
@@ -1285,7 +1286,7 @@ func (s *Service) PrincipalOfConnection(ctx context.Context, tenantID, userID, g
 		return nil, ErrInvalidToken
 	}
 	if err != nil {
-		return nil, rightsUnread(err)
+		return nil, s.rightsUnread("connection", grantID, err)
 	}
 	now := s.now()
 	if grant.UserID != userID || !grant.Active(now) || grant.Resource != s.endpoints.Resource {
@@ -1300,7 +1301,7 @@ func (s *Service) PrincipalOfConnection(ctx context.Context, tenantID, userID, g
 func (s *Service) principalOf(ctx context.Context, grant *mcpoauth.Grant, now time.Time, permissions HolderPermissions) (*Principal, error) {
 	ok, err := s.members.IsActiveMember(ctx, grant.TenantID, grant.UserID)
 	if err != nil && !shared.IsNotFound(err) {
-		return nil, rightsUnread(err)
+		return nil, s.rightsUnread("membership", grant.ID, err)
 	}
 	if err != nil || !ok {
 		s.log.Debug("mcp oauth: token of an inactive membership", "grant_id", grant.ID.String())
@@ -1308,11 +1309,11 @@ func (s *Service) principalOf(ctx context.Context, grant *mcpoauth.Grant, now ti
 	}
 	all, held, err := permissions.HeldPermissions(ctx, grant.TenantID, grant.UserID)
 	if err != nil {
-		return nil, rightsUnread(err)
+		return nil, s.rightsUnread("permissions", grant.ID, err)
 	}
 	pol, err := s.policy(ctx, grant.TenantID)
 	if err != nil {
-		return nil, rightsUnread(err)
+		return nil, s.rightsUnread("policy", grant.ID, err)
 	}
 	if s.blockedReason(pol, grant.Client, grant.TenantID) != "" || (pol.RequireDPoP && grant.DPoPJKT == "") ||
 		deviceRefused(pol, grant.Flow) || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) {

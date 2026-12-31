@@ -262,7 +262,6 @@ func (h *MCPHandler) pressStopped(r *http.Request, v *mcpoauthapp.ConfirmationVi
 	case errors.Is(err, mcpoauth.ErrNotFound):
 		return err // answered meanwhile
 	case errors.Is(err, mcpoauthapp.ErrRightsUnread):
-		h.logger.Warn("mcp press: the rights could not be read", "tool", v.Tool, "error", logger.SanitizeError(err))
 		return err // nothing is known about the change: it can be pressed again
 	case errors.Is(err, errPressEnded):
 		reason = mcpoauthapp.StoppedEnded
