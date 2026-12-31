@@ -502,6 +502,10 @@ func registerAdminRoutes(
 				r.POST("/{sensor_id}/enable", f.Resume, stepUp("shared_sensor.resume"))
 				r.POST("/{sensor_id}/revoke", f.Retire, stepUp("shared_sensor.retire"))
 			}
+			if s := h.Sensor; s != nil {
+				r.GET("/{sensor_id}/manifest", s.SharedManifest)
+				r.GET("/{sensor_id}/config-report", s.SharedConfigReport)
+			}
 			if h.AdminSharedSensor != nil {
 				r.POST("/enrollment-tokens", h.AdminSharedSensor.CreateInstanceEnrollmentToken,
 					stepUp("shared_sensors.enrollment_token"))
