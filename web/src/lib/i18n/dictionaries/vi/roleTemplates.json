@@ -6,7 +6,7 @@
   "roleTemplates.bounty-triager.name": "Người phân loại báo cáo săn lỗi",
   "roleTemplates.ci-integrator.name": "Người tích hợp CI",
   "roleTemplates.detection-engineer.name": "Kỹ sư phát hiện tấn công",
-  "roleTemplates.executive.description": "Xem bảng điều khiển và báo cáo về tài sản mà nhóm của họ thấy, nhưng không thay đổi gì.",
+  "roleTemplates.executive.description": "Xem dashboard và báo cáo về tài sản mà nhóm của họ thấy, nhưng không thay đổi gì.",
   "roleTemplates.executive.name": "Lãnh đạo",
   "roleTemplates.external-tester.description": "Người của công ty khác: chỉ các chiến dịch kiểm thử mà họ là thành viên.",
   "roleTemplates.external-tester.name": "Người kiểm thử bên ngoài",

@@ -75,7 +75,7 @@ func TestAIAccess_ServiceAccountKey_DB(t *testing.T) {
 	if got := tool("search_assets", map[string]any{"query": "a"}); !strings.Contains(got, "permission_denied") {
 		t.Errorf("a scope the key does not have: %.400s", got)
 	}
-	if got := tool("add_finding_comment", map[string]any{"finding_id": seen, "comment": "x"}); !strings.Contains(got, "unknown tool") {
+	if got := tool("add_finding_comment", map[string]any{"finding_id": seen, "comment": "x"}); !strings.Contains(got, "unknown_tool") || !strings.Contains(got, "NOT DONE") {
 		t.Errorf("a key wrote: %.400s", got)
 	}
 	h.useAI(h.tenantA, h.userA, aiaccessdom.None, h.userA)

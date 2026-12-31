@@ -142,7 +142,7 @@ func (r *MCPOAuthRepository) CreateRequest(ctx context.Context, req *mcpoauth.Au
 }
 
 const mcpRequestSelect = `SELECT r.id, r.redirect_uri, r.state, r.code_challenge, r.resource, r.scopes, r.status,
-	r.user_id, r.tenant_id, r.granted_scopes, r.code_expires_at, r.grant_id, r.full_data, r.reach_follows_person, r.finding_details, r.wide_read, r.second_factor, r.created_at, r.expires_at, r.pending_client,
+	r.user_id, r.tenant_id, r.granted_scopes, r.code_expires_at, r.grant_id, r.full_data, r.reach_follows_person, r.finding_details, r.wide_read, r.ask_first, r.second_factor, r.created_at, r.expires_at, r.pending_client,
 	r.flow, r.poll_interval_seconds, r.requester_ip, r.requester_ua,
 	c.id, c.client_id, c.kind, c.tenant_id, c.name, c.redirect_uris,
 	c.metadata_fetched_at, c.metadata_expires_at, c.blocked_at, c.created_at
@@ -167,7 +167,7 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 		details                      sql.NullTime
 	)
 	err := row.Scan(&id, &req.RedirectURI, &req.State, &req.CodeChallenge, &req.Resource, pq.Array(&scopes), &status,
-		&userID, &tenantID, pq.Array(&granted), &codeExpires, &grantID, &req.FullData, &req.FollowsPerson, &details, &req.WideRead, &req.SecondFactor, &req.CreatedAt, &req.ExpiresAt, &pending,
+		&userID, &tenantID, pq.Array(&granted), &codeExpires, &grantID, &req.FullData, &req.FollowsPerson, &details, &req.WideRead, &req.AskFirst, &req.SecondFactor, &req.CreatedAt, &req.ExpiresAt, &pending,
 		&flow, &interval, &req.RequesterIP, &req.RequesterUserAgent,
 		&cid, &cclient, &ckind, &ctenant, &cname, pq.Array(&curis),
 		&cfetched, &cexpires, &cblocked, &ccreated)
@@ -258,10 +258,10 @@ func (r *MCPOAuthRepository) ApproveRequest(ctx context.Context, id, userID, ten
 		   SET status = 'approved', tenant_id = $3, granted_scopes = $4, code_hash = NULLIF($5, ''),
 		       code_expires_at = CASE WHEN $5 = '' THEN NULL ELSE $6::timestamptz END,
 		       client_ref = $8, pending_client = NULL, reach_follows_person = $9, approved_at = clock_timestamp(),
-		       second_factor = $10, finding_details = $11, wide_read = $12
+		       second_factor = $10, finding_details = $11, wide_read = $12, ask_first = $13
 		 WHERE id = $1 AND user_id = $2 AND status = 'pending' AND expires_at > $7`
 	res, err := r.db.ExecContext(ctx, q, id.String(), userID.String(), tenantID.String(),
-		pq.Array(scopeStrings(granted)), codeHash, codeExpiresAt, now, clientRef.String(), allowed.FollowsPerson, secondFactor, detailsTime(allowed.FindingDetails), allowed.WideRead)
+		pq.Array(scopeStrings(granted)), codeHash, codeExpiresAt, now, clientRef.String(), allowed.FollowsPerson, secondFactor, detailsTime(allowed.FindingDetails), allowed.WideRead, allowed.AskFirst)
 	if err != nil {
 		return fmt.Errorf("approve mcp authorization request: %w", err)
 	}
@@ -287,6 +287,24 @@ func (r *MCPOAuthRepository) LastWideRead(ctx context.Context, tenantID, userID 
 		return nil, fmt.Errorf("read the last choice of an mcp consent: %w", err)
 	}
 	return last, nil
+}
+
+// AsksFirstAlready implements mcpoauth.Repository. It is the rule that
+// RedeemRequest applies.
+func (r *MCPOAuthRepository) AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string, now time.Time) (bool, error) {
+	var asks bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM (
+		         SELECT g.ask_first, g.revoked_at IS NULL AND g.expires_at > $4::timestamptz AS live,
+		                row_number() OVER (ORDER BY g.created_at DESC, g.id DESC) AS nth
+		           FROM mcp_oauth_grants g JOIN mcp_oauth_clients c ON c.id = g.client_ref
+		          WHERE g.tenant_id = $1 AND g.user_id = $2 AND c.client_id = $3) before
+		        WHERE before.ask_first AND (before.live OR before.nth = 1))`,
+		tenantID.String(), userID.String(), clientID, now).Scan(&asks)
+	if err != nil {
+		return false, fmt.Errorf("read whether an mcp connection asks first: %w", err)
+	}
+	return asks, nil
 }
 
 // DenyRequest implements mcpoauth.Repository.
@@ -328,14 +346,14 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 		const qg = `
 			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, reach_follows_person, reach_wide_seen, finding_details, wide_read, flow, approved_at, second_factor, ask_first)
 			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::boolean, $14::timestamptz, $15::boolean, $12::text, COALESCE(r.approved_at, r.created_at), r.second_factor,
-			       -- An application connected again goes on asking; the permission not to ask is not kept.
-			       -- Its last connection counts, ended or not, and every live one.
-			       (SELECT true FROM (
+			       -- It asks when the person ticked that at consent, and an application connected
+			       -- again goes on asking: its last connection counts, ended or not, and every live one.
+			       CASE WHEN r.ask_first THEN true ELSE (SELECT true FROM (
 			          SELECT p.ask_first, p.revoked_at IS NULL AND p.expires_at > $7::timestamptz AS live,
 			                 row_number() OVER (ORDER BY p.created_at DESC, p.id DESC) AS nth
 			            FROM mcp_oauth_grants p
 			           WHERE p.tenant_id = $2::uuid AND p.user_id = $3::uuid AND p.client_ref = $4::uuid) before
-			         WHERE before.ask_first AND (before.live OR before.nth = 1) LIMIT 1)
+			         WHERE before.ask_first AND (before.live OR before.nth = 1) LIMIT 1) END
 			  FROM mcp_oauth_requests r WHERE r.id = $13`
 		if _, err := tx.ExecContext(ctx, qg, g.ID.String(), g.TenantID.String(), g.UserID.String(), g.Client.ID.String(),
 			g.Resource, pq.Array(scopeStrings(g.Scopes)), g.CreatedAt, g.ExpiresAt, g.DPoPJKT, g.FollowsPerson, g.ReachWideSeen, flowOrCode(g.Flow), requestID.String(), detailsTime(g.FindingDetails), g.WideRead); err != nil {

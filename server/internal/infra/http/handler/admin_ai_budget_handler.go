@@ -48,6 +48,9 @@ type AdminAIBudget struct {
 	// Enforced is false when the installation has the budget switched off.
 	Enforced bool      `json:"enforced"`
 	ResetsAt time.Time `json:"resets_at"`
+	// OwnProvider: the organization calls AI with its own key, so this number
+	// does not apply to it.
+	OwnProvider bool `json:"own_provider"`
 }
 
 // SetAIBudgetRequest is the new number of tokens, 0 = no limit.
@@ -183,7 +186,7 @@ func (h *AdminAIBudgetHandler) write(w http.ResponseWriter, r *http.Request, id 
 		h.fail(w, err)
 		return
 	}
-	writeJSONOK(w, AdminAIBudget{MonthlyTokens: s.Limit, Used: s.Used, Left: s.Remaining, SetByAdministrator: s.SetByAdmin, Enforced: h.budget.Enabled(), ResetsAt: s.PeriodEnd})
+	writeJSONOK(w, AdminAIBudget{MonthlyTokens: s.Limit, Used: s.Used, Left: s.Remaining, SetByAdministrator: s.SetByAdmin, Enforced: h.budget.Enabled(), ResetsAt: s.PeriodEnd, OwnProvider: s.OwnKey})
 }
 
 func (h *AdminAIBudgetHandler) fail(w http.ResponseWriter, err error) {

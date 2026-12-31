@@ -172,7 +172,11 @@ func TestAITriage_TurnedOffWhileTheModelAnswers(t *testing.T) {
 				require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
 				require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
 				require.Equal(t, "s", row.AnalysisSummary(), "the result is not lost")
-				require.Equal(t, paid, budget.used[h.tenantID], "every answer is paid for")
+				counted := budget.used
+				if tc.own {
+					counted = budget.own // its own key: counted apart from the platform's tokens
+				}
+				require.Equal(t, paid, counted[h.tenantID], "every answer is paid for")
 				require.Equal(t, tc.filed, proposer.n)
 				require.Equal(t, tc.notFiled, row.NotFiled())
 				require.Len(t, events.completed, tc.events)

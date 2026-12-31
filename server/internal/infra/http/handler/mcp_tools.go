@@ -369,7 +369,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
 	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
-	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; default priority, severity, newest"},` +
+	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
@@ -406,6 +406,43 @@ type findingListArgs struct {
 	Sort          string   `json:"sort"`
 	Page          int      `json:"page"`
 	Limit         int      `json:"limit"`
+}
+
+// findingSortNames are names an AI application tries for a sort because the
+// filter, or the row it reads, is called so; each with the list's own name.
+const findingSortNames = "cvss=cvss_score epss=epss_score kev=is_in_kev priority=priority_class " +
+	"first_seen=first_detected_at last_seen=last_seen_at created=created_at updated=updated_at"
+
+// findingSortColumn is the list's own name for one of findingSortNames, ""
+// for any other.
+func findingSortColumn(name string) string {
+	for _, pair := range strings.Fields(findingSortNames) {
+		if tried, own, _ := strings.Cut(pair, "="); tried == name {
+			return own
+		}
+	}
+	return ""
+}
+
+// findingSortWords puts the list's own names in a sort. The SLA status has no
+// order of its own: asked for either way, the most overdue open finding is
+// first. Any other name goes on as sent, and the list answers with its choices.
+func findingSortWords(sort string) string {
+	keys := strings.Split(sort, ",")
+	for i, k := range keys {
+		k = strings.TrimSpace(k)
+		name := strings.ToLower(strings.TrimPrefix(k, "-"))
+		switch own := findingSortColumn(name); {
+		case name == "sla_status" || name == "sla":
+			k = "open_sla_deadline"
+		case own != "" && strings.HasPrefix(k, "-"):
+			k = "-" + own
+		case own != "":
+			k = own
+		}
+		keys[i] = k
+	}
+	return strings.Join(keys, ",")
 }
 
 // values renders the arguments as the findings list's query params, so the
@@ -447,7 +484,7 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("updated_at_gte", a.UpdatedAfter)
 	set("updated_at_lte", a.UpdatedBefore)
 	set(scope.OutOfScopeFilter, strings.ToLower(a.OutOfScope))
-	set("sort", a.Sort)
+	set("sort", findingSortWords(a.Sort))
 	if a.KEV != nil {
 		q.Set("is_in_kev", fmt.Sprint(*a.KEV))
 	}
@@ -651,7 +688,9 @@ const mcpFindingStatsNote = "open and open_by_severity count open findings only,
 	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
 	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
 	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
-	"In both severity splits info means informational, severity none included. "
+	"In both severity splits info means informational, severity none included. " +
+	"With no filter list_findings lists the open ones: left_out, where present, counts the open findings both " +
+	"leave out, which no other figure includes. "
 
 // severityCounts is a split by severity under the names the answers use.
 func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
@@ -662,8 +701,24 @@ func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
 	return out
 }
 
-func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
-	return h.findingStats(ctx, tenantID, findingListArgs{})
+// toolFindingStats counts what list_findings lists: a connected person gets
+// the Findings page's defaults and what they leave out, a key every finding,
+// as each gets from the list.
+func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	if middleware.GetMCPPrincipal(ctx) == nil {
+		return h.findingStats(ctx, tenantID, findingListArgs{})
+	}
+	res, err := h.sessionFindingStats(ctx, tenantID, raw)
+	if err != nil {
+		return nil, err
+	}
+	out, ok := res.(map[string]any)
+	if !ok {
+		return res, nil
+	}
+	delete(out, consoleListField)
+	out[fieldSay] = statsSay(out)
+	return out, nil
 }
 
 func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {

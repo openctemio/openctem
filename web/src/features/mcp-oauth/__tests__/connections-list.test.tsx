@@ -204,16 +204,16 @@ describe('ConnectionsList', () => {
       />
     )
 
-  it('switches "Ask before each comment" on and off for one application', async () => {
+  it('switches "Ask before each change" on and off for one application', async () => {
     const onAskFirst = vi.fn(async () => {})
     const { unmount } = mine(comments, { onAskFirst })
-    const off = screen.getByRole('switch', { name: 'Ask before each comment, Desk Assistant' })
+    const off = screen.getByRole('switch', { name: 'Ask before each change, Desk Assistant' })
     expect(off).not.toBeChecked()
     await userEvent.click(off)
     expect(onAskFirst).toHaveBeenCalledWith('g1', true)
     unmount()
     mine({ ...comments, asks_first: true }, { onAskFirst })
-    const on = screen.getByRole('switch', { name: /Ask before each comment/ })
+    const on = screen.getByRole('switch', { name: /Ask before each change/ })
     expect(on).toBeChecked()
     await userEvent.click(on)
     expect(onAskFirst).toHaveBeenLastCalledWith('g1', false)
@@ -228,11 +228,19 @@ describe('ConnectionsList', () => {
     expect(screen.queryByText(/confirmed by you/)).toBeNull()
   })
 
+  it('offers the switch for any application that may change something', () => {
+    mine(
+      { ...conn, scopes: ['mcp:findings.read', 'mcp:findings.work'], asks_first: false },
+      { onAskFirst: vi.fn() }
+    )
+    expect(screen.getByRole('switch')).not.toBeChecked()
+  })
+
   it('has nothing to switch where the organization asks or the application only reads', () => {
     const onAskFirst = vi.fn()
-    const { unmount } = mine(comments, { onAskFirst, organizationComments: 'ask' })
+    const { unmount } = mine(comments, { onAskFirst, organizationChanges: 'ask' })
     expect(screen.queryByRole('switch')).toBeNull()
-    expect(screen.getByText('Your organization asks before each comment')).toBeInTheDocument()
+    expect(screen.getByText('Your organization asks before each change')).toBeInTheDocument()
     unmount()
     mine({ ...conn, asks_first: true }, { onAskFirst })
     expect(screen.queryByRole('switch')).toBeNull()
@@ -241,7 +249,7 @@ describe('ConnectionsList', () => {
   it('only tells the organization which applications ask', () => {
     mine({ ...comments, asks_first: true }, { showUser: true })
     expect(screen.queryByRole('switch')).toBeNull()
-    expect(screen.getByText('Asks before each comment')).toBeInTheDocument()
+    expect(screen.getByText('Asks before each change')).toBeInTheDocument()
   })
 
   it('shows 20 rows, then more on request', async () => {

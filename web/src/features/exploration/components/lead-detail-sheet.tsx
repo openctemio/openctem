@@ -27,6 +27,7 @@ import {
   type KeyValueItem,
 } from '@/features/shared'
 import { Can, Permission } from '@/lib/permissions'
+import { formatRate } from '@/lib/format-metric'
 import { useLead } from '../hooks/use-leads'
 import {
   blockedReasonLabel,
@@ -116,7 +117,7 @@ export function LeadDetailSheet({
               {
                 key: 'p',
                 label: t('exploration.score.pUseful', 'Chance it is useful'),
-                value: `${Math.round(inputs.p_useful * 100)}%`,
+                value: formatRate(inputs.p_useful),
               },
             ]
           : []),

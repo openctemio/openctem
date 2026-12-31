@@ -24,6 +24,7 @@ import {
   type StatusGlyph,
 } from '@/components/ui/status-glyphs'
 import type { StatusTone } from '@/lib/status-colors'
+import { formatRate } from '@/lib/format-metric'
 import type {
   AlertLevel,
   AlertState,
@@ -193,7 +194,7 @@ function etsSentence(t: ReturnType<typeof useTranslation>['t'], b: EtsBreakdown)
   const sum = etsPoints(b)
   if (b.confidence < 1) {
     return t('emergingThreats.breakdown.scaled', undefined, {
-      percent: Math.round(b.confidence * 100),
+      percent: formatRate(b.confidence),
       sum,
       confidence: Number(b.confidence.toFixed(2)),
       total: b.total,

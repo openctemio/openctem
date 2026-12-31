@@ -121,7 +121,7 @@ func TestProposeAsksForTheScopeOfWhoeverMayRequest(t *testing.T) {
 		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 		ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
 		ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, Permissions: perms, Held: held})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, Permissions: perms, Held: held, RunsAtOnce: true})
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp",
 			strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"propose_finding_status","arguments":`+proposeFPArgs+`}}`)))

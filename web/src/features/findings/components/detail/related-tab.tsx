@@ -12,6 +12,7 @@ import type { FindingDetail, RelatedFinding } from '../../types'
 import { EmptyState, SeverityBadge, DataTable, DataTableColumnHeader } from '@/features/shared'
 import { FindingStatusBadge } from '../finding-status-badge'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatPercent } from '@/lib/format-metric'
 
 interface RelatedTabProps {
   finding: FindingDetail
@@ -107,7 +108,7 @@ function RelatedFindingsTable({
                           : 'text-muted-foreground'
                     )}
                   >
-                    {similarity}%
+                    {formatPercent(similarity)}
                   </span>
                 )
               },
