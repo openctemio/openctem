@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -50,7 +51,9 @@ func codeHandler(t *testing.T, path string) (*MCPHandler, *fakeFindingReader, *v
 	fr := &fakeFindingReader{finding: f}
 	h := newTestMCP(fr)
 	h.assets = &oneAsset{asset: repo}
-	h.SetFindingDetails(findingdetails.NewService(noEvidence{}, nil, nil), 0)
+	details := findingdetails.NewService(noEvidence{}, nil, nil)
+	details.SetSecretPlaces(codeviewtest.Places{})
+	h.SetFindingDetails(details, 0)
 	return h, fr, f
 }
 

@@ -99,7 +99,7 @@ func waysOut(t *testing.T, places codeview.Places) map[string]string {
 
 	details := findingdetails.NewService(noRecorded{}, nil, nil)
 	details.SetSecretPlaces(places)
-	all, err := details.Read(context.Background(), []*vulnerability.Finding{f}, []findingdetails.Part{findingdetails.PartEvidence}, shared.NewID())
+	all, err := details.Read(context.Background(), []*vulnerability.Finding{f}, []findingdetails.Part{findingdetails.PartEvidence}, shared.NewID(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
