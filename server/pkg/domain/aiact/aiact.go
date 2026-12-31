@@ -63,11 +63,11 @@ func Strictest(ways ...Way) Way {
 func Loosest(ways ...Way) Way {
 	out := WayNever
 	for _, w := range ways {
-		if stricter(out, w) == out {
+		if w = Strictest(w); stricter(out, w) == out { // an unknown way is never
 			out = w
 		}
 	}
-	return Strictest(out)
+	return out
 }
 
 // Mode is the one choice an organization makes.
