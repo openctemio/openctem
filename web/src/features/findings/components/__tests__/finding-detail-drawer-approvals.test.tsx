@@ -61,6 +61,17 @@ vi.mock('../../api/use-findings-api', () => ({
         status: 'rejected',
         created_at: new Date(Date.now() - 3 * 3600_000).toISOString(),
       },
+      {
+        id: 'ap2',
+        tenant_id: 't1',
+        finding_id: 'f1',
+        requested_status: 'false_positive',
+        requested_by_actor: 'vex',
+        justification: 'component_not_present',
+        rejection_reason: 'vex_statement_withdrawn',
+        status: 'canceled',
+        created_at: new Date(Date.now() - 5 * 3600_000).toISOString(),
+      },
     ],
   }),
 }))
@@ -124,5 +135,11 @@ describe('FindingDetailDrawer approval history', () => {
     expect(just.textContent).not.toContain('\u202E')
     const reason = screen.getByText(/not/, { selector: 'span' })
     expect(reason).toHaveAttribute('dir', 'auto')
+  })
+
+  it('says in words why the platform closed a request', () => {
+    render(<FindingDetailDrawer finding={finding} open onOpenChange={() => {}} />)
+    expect(screen.getByText('The VEX statement was withdrawn')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('vex_statement_withdrawn')
   })
 })

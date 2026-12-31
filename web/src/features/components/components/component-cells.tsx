@@ -76,7 +76,9 @@ export function VulnChips({ item }: { item: { vulnerabilities: SeverityCounts; k
   const words = componentVulnWords(item, t)
   if (words.length === 0) {
     return (
-      <span className="text-xs text-muted-foreground">{t('components.vulns.none', 'None')}</span>
+      <span className="text-xs text-muted-foreground">
+        {t('components.vulns.none', 'No open findings')}
+      </span>
     )
   }
   const items: ChipListItem[] = []
@@ -116,7 +118,7 @@ export function SeverityCountsCell({
   if (total === 0) {
     return (
       <span className={cn('text-xs text-muted-foreground', className)}>
-        {t('components.vulns.none', 'None')}
+        {t('components.vulns.none', 'No open findings')}
       </span>
     )
   }
@@ -260,15 +262,17 @@ export function useRelationshipLabel() {
 
 export function useScopeLabel() {
   const { t } = useTranslation()
+  // Not every report says when a package is used; a missing scope is not "runtime".
   return (s: DependencyScope | string | undefined) =>
     ({
+      unknown: t('components.scope.unknown', 'Unknown'),
       runtime: t('components.scope.runtime', 'Runtime'),
       development: t('components.scope.development', 'Development'),
       test: t('components.scope.test', 'Test'),
       optional: t('components.scope.optional', 'Optional'),
       build: t('components.scope.build', 'Build'),
       provided: t('components.scope.provided', 'Provided'),
-    })[s ?? 'runtime'] ?? s
+    })[s || 'unknown'] ?? s
 }
 
 export function RelationshipPill({ relationship }: { relationship: Relationship }) {

@@ -47,7 +47,7 @@ type DomainSignupPolicyResponse struct {
 	Effective bool `json:"effective"`
 	// JoinPolicy: off, approval or auto.
 	JoinPolicy string `json:"join_policy"`
-	// JoinRole: viewer or member.
+	// JoinRole: viewer, fixer (Remediator) or member.
 	JoinRole           string `json:"join_role"`
 	Discoverable       bool   `json:"discoverable"`
 	SSORequired        bool   `json:"sso_required"`
@@ -156,7 +156,7 @@ func (h *TenantHandler) UpdateDomainSignupPolicy(w http.ResponseWriter, r *http.
 		apierror.BadRequest("Only a verified single sign-on domain of this organization has a sign-up policy").WriteJSON(w)
 		return
 	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("join_policy must be off, approval or auto and join_role viewer or member").WriteJSON(w)
+		apierror.BadRequest("join_policy must be off, approval or auto and join_role viewer, fixer or member").WriteJSON(w)
 		return
 	default:
 		h.logger.Error("change domain sign-up policy", "error", err)

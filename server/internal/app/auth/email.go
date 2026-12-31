@@ -660,10 +660,16 @@ func (s *EmailService) NotifySSOConnectionChanged(ctx context.Context, ownerEmai
 	} else if who == "" {
 		who = emaildom.Text(loc, "notice.ssoConnection.member")
 	}
+	text := emaildom.Text(loc, "notice.ssoConnection."+c.textKey(), target)
+	if c.Reason != "" {
+		text += " " + emaildom.Text(loc, "notice.ssoConnection.reason", c.Reason)
+	}
+	if c.Action == ConnectionStopped && c.CanUsePassword {
+		text += " " + emaildom.Text(loc, "notice.ssoConnection.password")
+	}
 	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
 		emaildom.Text(loc, "notice.ssoConnection.subject", orgName),
-		emaildom.Text(loc, "notice.ssoConnection."+string(c.Action), target)+" "+
-			emaildom.Text(loc, "notice.ssoConnection.suffix", who))
+		text+" "+emaildom.Text(loc, "notice.ssoConnection.suffix", who))
 }
 
 // NotifySAMLCertificateExpiry tells an organization owner that the SAML

@@ -25,7 +25,6 @@ type CICodeScanService interface {
 	ListRepositories(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, limit, offset int) ([]codescanapp.RepositoryStatus, int, error)
 	UpdateRepository(ctx context.Context, tenantID, assetID shared.ID, in codescanapp.SettingsInput, a codescanapp.Actor) (*codescanapp.RepositoryStatus, error)
 	ResetRepository(ctx context.Context, tenantID, assetID shared.ID, a codescanapp.Actor) (*codescanapp.RepositoryStatus, error)
-	Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a codescanapp.Actor) (int, *codescanapp.RepositoryStatus, error)
 }
 
 // SetCodeScanService wires code scanning; without it the routes answer 404.
@@ -38,7 +37,8 @@ type CodeScanSettingsRequest struct {
 	ProtectedBranches []string `json:"protected_branches"`
 	// Capabilities: sast, secrets, sca, iac.
 	Capabilities []string `json:"capabilities"`
-	// Schedule of the full rescan: off, daily, weekly or monthly.
+	// Schedule of the full rescan: off, daily, weekly or monthly. It is
+	// stored; no full scan runs on it yet.
 	Schedule string `json:"schedule"`
 	// Routing: auto (public repositories on the platform's sensors, the
 	// rest on the organization's), platform or tenant.
@@ -82,12 +82,6 @@ type CodeScanRepositoryResponse struct {
 	Branches          []CodeScanBranchResponse `json:"branches"`
 	// Baseline counts the protected branches by baseline state.
 	Baseline map[string]int `json:"baseline"`
-}
-
-// CodeScanRebaselineResponse says how many branches were queued.
-type CodeScanRebaselineResponse struct {
-	Queued     int                        `json:"queued"`
-	Repository CodeScanRepositoryResponse `json:"repository"`
 }
 
 func toCodeScanSettings(s codescan.Settings, source string) CodeScanSettingsResponse {
@@ -137,7 +131,7 @@ func decodeCodeScanSettings(w http.ResponseWriter, r *http.Request) (codescanapp
 
 // GetCodeScanTemplate handles GET /api/v1/ci/code-scanning/settings
 // @Summary      Get the code scanning template
-// @Description  The settings a repository without its own inherits: protected branches, capabilities, schedule, routing. The built-in defaults (source "default") when the organization has not set any.
+// @Description  The settings a repository without its own inherits: protected branches, capabilities, schedule, routing. They are stored; no full scan runs on them yet. The built-in defaults (source "default") when the organization has not set any.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -162,7 +156,7 @@ func (h *CIAdminHandler) GetCodeScanTemplate(w http.ResponseWriter, r *http.Requ
 
 // UpdateCodeScanTemplate handles PUT /api/v1/ci/code-scanning/settings
 // @Summary      Set the code scanning template
-// @Description  Audited. Repositories without their own settings use it from their next full scan.
+// @Description  Audited. Repositories without their own settings inherit it. The schedule is stored; no full scan runs on it yet.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
@@ -278,7 +272,7 @@ func (h *CIAdminHandler) GetCodeScanRepository(w http.ResponseWriter, r *http.Re
 
 // UpdateCodeScanRepository handles PUT /api/v1/ci/code-scanning/repositories/{id}/settings
 // @Summary      Set a repository's code scanning settings
-// @Description  Audited. The repository stops inheriting the template. 404 when it is outside the caller's data scope.
+// @Description  Audited. The repository stops inheriting the template. The schedule is stored; no full scan runs on it yet. 404 when it is outside the caller's data scope.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
@@ -330,14 +324,12 @@ func (h *CIAdminHandler) ResetCodeScanRepository(w http.ResponseWriter, r *http.
 }
 
 // RebaselineCodeScanRepository handles POST /api/v1/ci/code-scanning/repositories/{id}/baseline
-// @Summary      Re-baseline a repository now
-// @Description  Audited. Queues a full scan of every known protected branch of the repository (its default branch is recorded first when no branch is known); branches already queued or running stay as they are. 409 when no known branch is protected, or when only the default branch is and it is not known yet. 400 when code scanning is off for the repository, 404 outside the caller's data scope.
+// @Summary      Start a full scan of a repository
+// @Description  Not available yet: answers 409 with the code CODE_SCAN_START_NOT_AVAILABLE and changes nothing. Run a pipeline on the default branch instead. 404 outside the caller's data scope.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id path string true "Repository asset ID"
-// @Success      202  {object}  CodeScanRebaselineResponse
-// @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Router       /ci/code-scanning/repositories/{id}/baseline [post]
@@ -346,10 +338,10 @@ func (h *CIAdminHandler) RebaselineCodeScanRepository(w http.ResponseWriter, r *
 	if !ok {
 		return
 	}
-	n, st, err := h.codeScan.Rebaseline(r.Context(), tenantID, id, h.codeScanActor(r))
-	if err != nil {
-		h.writeErr(w, err, "re-baseline repository", "Repository")
+	if _, err := h.codeScan.Repository(r.Context(), tenantID, id); err != nil {
+		h.writeErr(w, err, "start a full scan", "Repository")
 		return
 	}
-	ciWriteJSON(w, http.StatusAccepted, CodeScanRebaselineResponse{Queued: n, Repository: toCodeScanRepository(st)})
+	apierror.New(http.StatusConflict, "CODE_SCAN_START_NOT_AVAILABLE",
+		"Starting a full scan from here is not available yet. Run a pipeline on the default branch instead.").WriteJSON(w)
 }

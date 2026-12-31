@@ -90,6 +90,8 @@ export function InstanceScanZonesCard({ zones, canEdit, onChanged }: InstanceSca
         {zones.length === 0 ? (
           <EmptyState
             card={false}
+            // Under the card's own title and description: a short block.
+            className="py-2"
             title={t('admin.instanceZones.emptyTitle')}
             description={t('admin.instanceZones.empty')}
           />

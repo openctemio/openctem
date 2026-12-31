@@ -196,6 +196,11 @@ func TestShouldAdoptName(t *testing.T) {
 		{"hostname to IP", mk("web-01"), "10.0.0.1", true, false},
 		{"IP to another IP", mk("10.0.0.1"), "10.0.0.2", true, false},
 		{"same name", mk("web-01"), "web-01", true, false},
+		{"address to a generic name", mk("10.0.0.1"), "localhost", true, false},
+		{"name to a generic name", mk("web-01"), "ubuntu", true, false},
+		{"generic to another generic name", mk("localhost"), "ubuntu", true, false},
+		{"generic to hostname", mk("localhost#10.0.0.6"), "web-01", true, true},
+		{"generic to IP", mk("localhost"), "10.0.0.6", true, false},
 		{"empty", mk("web-01"), "", true, false},
 	}
 	for _, tt := range tests {

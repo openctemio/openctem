@@ -23,8 +23,8 @@ import (
 type MCPConnectionsHandler struct {
 	svc *mcpoauthapp.Service
 	log *logger.Logger
-	// changed is SetConfirmationCheck.
-	changed ConfirmationCheck
+	// presser is SetPresser.
+	presser ConfirmationPresser
 }
 
 // NewMCPConnectionsHandler builds the handler.
@@ -74,6 +74,15 @@ type MCPConnectionList struct {
 	// (before every change, so asks_first does not decide) or read_only.
 	// Only in a person's own list.
 	Changes string `json:"changes,omitempty" enums:"at_once,ask,read_only"`
+	// NotReceived is the newest sign-in the caller allowed in the last hour that
+	// the application never collected. Only in a person's own list.
+	NotReceived *MCPNotReceived `json:"not_received,omitempty"`
+}
+
+// MCPNotReceived is a sign-in that was allowed and never arrived.
+type MCPNotReceived struct {
+	ClientName string    `json:"client_name"`
+	AllowedAt  time.Time `json:"allowed_at"`
 }
 
 func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConnectionList {
@@ -143,6 +152,12 @@ func (h *MCPConnectionsHandler) list(w http.ResponseWriter, r *http.Request, min
 			return
 		}
 		out.Changes = string(rule)
+		// A help text only: the list stands without it.
+		if u, err := h.svc.LastUnreceived(r.Context(), tenantID, userID); err != nil {
+			h.log.Warn("read the last unreceived mcp sign-in", "error", logger.SanitizeError(err))
+		} else if u != nil {
+			out.NotReceived = &MCPNotReceived{ClientName: u.ClientName, AllowedAt: u.AllowedAt}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

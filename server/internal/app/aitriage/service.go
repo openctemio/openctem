@@ -19,12 +19,12 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/aimask"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -983,7 +983,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		return llmResp, nil
 	}
 	if ofCheck(ctx) {
-		return s.answerCheck(ctx, result, finding, ceiling, aiSettings.Connection(), masker, provider, send, fail)
+		return s.answerCheck(ctx, result, finding, ceiling, aiSettings.Connection(), masker, in.Hidden, provider, send, fail)
 	}
 
 	// What scanners recorded, by the same reader as for the question of a check.
@@ -1102,7 +1102,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		}
 	}
 
-	said := opinion{likelihood: analysis.FalsePositiveLikelihood, content: llmResp.Content, orders: injectionSuspected, recorded: rec.Texts}
+	said := opinion{likelihood: analysis.FalsePositiveLikelihood, content: llmResp.Content, orders: injectionSuspected, recorded: rec.Texts, leaks: in.Hidden}
 	followUps, notFiled, held, stopped := false, "", "", false
 	// readAgain reads what may have changed while the model was answering: the
 	// switches, the use case and the rights of the person who asked.
@@ -1135,7 +1135,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		}
 		r := aisecond.Ask(ctx, provider, budget, aisecond.Config{MaxTokens: s.platformCfg.MaxTokens, Temperature: temperature},
 			aisecond.Request{TenantID: tenantID, Payer: aiSettings.Payer(), Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true,
-				Asset: now.Asset, Ransomware: now.Ransomware})
+				Asset: now.Asset, Ransomware: now.Ransomware, Hidden: now.Hidden})
 		analysis.PromptTokens += r.TokensIn
 		analysis.CompletionTokens += r.TokensOut
 		if r.Err != nil {
@@ -1983,14 +1983,14 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	// line only, whatever the ceiling: masking is the producer's work and
 	// must not be the only thing between a live credential and an outside
 	// service.
-	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
+	if code := codeview.For(f, k.hidden).Snippet(); code != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
 		cleaned := aiprompt.CleanStored(code, f.FilePath())
 		// Restricted data: every class masked, whatever the policy.
 		snippet, hit := fence.Wrap("\n```\n" + m.MaskCode(cleaned.Text, f.FilePath()) + "\n```\n")
 		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
-	flowNotes, flowOrders := writeDataFlow(&b, fence, f, m, allow)
+	flowNotes, flowOrders := writeDataFlow(&b, fence, f, k.hidden, m, allow)
 
 	notes, orders := writeEvidence(&b, fence, f, ceiling, m, k.recorded, allow)
 	notes = append(notes, flowNotes...)

@@ -4,7 +4,7 @@ All names and numbers here are made up. Translate headings and sentences into th
 
 ---
 
-**Security, 23 to 30 January: a little better. More was fixed than came in, but 6 findings are past their deadline, two of them known to be exploited.**
+**Security of Example Shop, 23 to 30 January: a little better. More was fixed than came in, but 6 findings are past their deadline, two of them known to be exploited.**
 
 | | Now | Change in the week |
 |---|---|---|
@@ -24,4 +24,4 @@ All names and numbers here are made up. Translate headings and sentences into th
 
 **What the numbers do not show:** 9 of the 12 fewer were fixed, 3 were closed as false alarms. 18 systems had no scan that worked this week. The numbers cover the whole organization.
 
-From OpenCTEM, 30 January, 09:10.
+From OpenCTEM of Example Shop, 30 January, 09:10.

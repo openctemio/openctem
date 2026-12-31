@@ -7,6 +7,7 @@ import { AuthProvidersFallback } from '@/features/auth/components/auth-providers
 import { EntryCard, EntryLine, EntryNote } from '@/components/entry'
 import { env } from '@/lib/env'
 import { validateRedirectUrl } from '@/lib/redirect'
+import { selectTenantHref } from '@/lib/select-tenant-href'
 import { hasSessionCookie } from '@/lib/middleware/auth'
 
 // Use refactored LoginForm from features directory
@@ -69,7 +70,7 @@ export default async function SignIn({ searchParams }: LoginPageProps) {
       redirect(redirectTo)
     } else if (hasPendingTenants) {
       // User has multiple teams but hasn't selected one - redirect to select-tenant
-      redirect('/select-tenant')
+      redirect(selectTenantHref(redirectTo))
     }
 
     // WARNING: Dangling auth state: refresh_token exists but no tenant cookie and

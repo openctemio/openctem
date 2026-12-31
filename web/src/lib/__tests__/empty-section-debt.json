@@ -51,7 +51,6 @@
   "features/ci-runners/components/ci-connections.tsx": 1,
   "features/ci-runners/components/ci-pr-feedback.tsx": 2,
   "features/components/components/asset-chooser.tsx": 1,
-  "features/components/components/component-detail-view.tsx": 1,
   "features/content-catalog/components/package-sheet.tsx": 1,
   "features/content-rules/components/content-rule-dialog.tsx": 1,
   "features/credentials/components/leaked-secret-field.tsx": 1,

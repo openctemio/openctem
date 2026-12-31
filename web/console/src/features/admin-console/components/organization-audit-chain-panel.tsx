@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { safeText } from '@/lib/api/error-message'
@@ -10,16 +11,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import {
   DangerZone,
   DangerZoneItem,
+  DataTable,
   DetailCallout,
   DetailCopyId,
   DetailStat,
@@ -196,7 +190,7 @@ export function OrganizationAuditChainPanel({
   if (!canRebaseline)
     disabledReason = t(
       'admin.auditChain.rebaselineSuperOnly',
-      'Rebaselining requires a super admin.'
+      'Rebaselining requires a platform owner.'
     )
   else if (data && blocking > 0)
     disabledReason = t(
@@ -208,6 +202,49 @@ export function OrganizationAuditChainPanel({
       'admin.auditChain.rebaselineNothing',
       'Every entry verifies: there is nothing to rebaseline.'
     )
+
+  type Sample = (typeof samples)[number]
+  const sampleColumns: ColumnDef<Sample>[] = [
+    {
+      accessorKey: 'position',
+      header: t('admin.organizationAuditChainPanel.position', 'Position'),
+      meta: { kind: 'number', cardFigure: true },
+      cell: ({ row }) => <span className="tabular-nums">{row.original.position}</span>,
+    },
+    {
+      accessorKey: 'class',
+      header: t('admin.organizationAuditChainPanel.why', 'Why'),
+      meta: { kind: 'status', cardFact: true },
+      cell: ({ row }) => <ClassBadge value={row.original.class} />,
+    },
+    {
+      accessorKey: 'action',
+      header: t('admin.organizationAuditChainPanel.action', 'Action'),
+      meta: { kind: 'name', primary: true },
+      cell: ({ row }) =>
+        row.original.action || (
+          <EmptyCell title={t('admin.org.auditChain.noAction', 'No action recorded')} />
+        ),
+    },
+    {
+      accessorKey: 'logged_at',
+      header: t('admin.organizationAuditChainPanel.logged', 'Logged'),
+      meta: { kind: 'datetime-recent' },
+      cell: ({ row }) => <RelativeTime date={row.original.logged_at} />,
+    },
+    {
+      accessorKey: 'audit_log_id',
+      header: t('admin.organizationAuditChainPanel.auditLog', 'Audit log'),
+      meta: { kind: 'id', cardLine: true },
+      cell: ({ row }) =>
+        row.original.audit_log_id ? (
+          <DetailCopyId
+            id={row.original.audit_log_id}
+            label={t('admin.organizationAuditChainPanel.auditLogId', 'Audit log ID')}
+          />
+        ) : null,
+    },
+  ]
 
   return (
     <PageStack>
@@ -329,58 +366,15 @@ export function OrganizationAuditChainPanel({
                       'Entries that do not verify'
                     )}
                   </h3>
-                  <div className="rounded-lg border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-24">
-                            {t('admin.organizationAuditChainPanel.position', 'Position')}
-                          </TableHead>
-                          <TableHead>{t('admin.organizationAuditChainPanel.why', 'Why')}</TableHead>
-                          <TableHead>
-                            {t('admin.organizationAuditChainPanel.action', 'Action')}
-                          </TableHead>
-                          <TableHead>
-                            {t('admin.organizationAuditChainPanel.logged', 'Logged')}
-                          </TableHead>
-                          <TableHead>
-                            {t('admin.organizationAuditChainPanel.auditLog', 'Audit log')}
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {samples.map((s) => (
-                          <TableRow key={`${s.position}-${s.audit_log_id}`}>
-                            <TableCell className="tabular-nums">{s.position}</TableCell>
-                            <TableCell>
-                              <ClassBadge value={s.class} />
-                            </TableCell>
-                            <TableCell className="text-body">
-                              {s.action || (
-                                <EmptyCell
-                                  title={t('admin.org.auditChain.noAction', 'No action recorded')}
-                                />
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <RelativeTime date={s.logged_at} />
-                            </TableCell>
-                            <TableCell>
-                              {s.audit_log_id && (
-                                <DetailCopyId
-                                  id={s.audit_log_id}
-                                  label={t(
-                                    'admin.organizationAuditChainPanel.auditLogId',
-                                    'Audit log ID'
-                                  )}
-                                />
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                  <DataTable
+                    columns={sampleColumns}
+                    data={samples}
+                    getRowId={(s) => `${s.position}-${s.audit_log_id}`}
+                    showToolbar={false}
+                    showSearch={false}
+                    showColumnToggle={false}
+                    showSelectionCount={false}
+                  />
                   {samples.length < breaks && (
                     <p className="text-xs text-muted-foreground">
                       {t(
