@@ -141,6 +141,8 @@ type View struct {
 	// SignIn, PerMinute and AnswerSeconds: see tenant.AISettings.
 	SignIn                   string
 	PerMinute, AnswerSeconds int
+	// OwnMonthlyTokens is the organization's stop for its own key, 0 = none.
+	OwnMonthlyTokens int64
 	// HeaderNames are the names of the extra headers, never their values.
 	HeaderNames []string
 	// CAPEM are the connection's own certificate authorities, Authorities how they
@@ -175,6 +177,8 @@ type Update struct {
 	SignIn        *string
 	PerMinute     *int
 	AnswerSeconds *int
+	// OwnMonthlyTokens: see tenant.AISettings.
+	OwnMonthlyTokens *int64
 	// Headers are the extra headers of an own address: nil keeps the stored
 	// ones, any other value replaces them all (an empty one removes them).
 	Headers *map[string]string
@@ -268,6 +272,12 @@ func (in Update) connection(a *tenant.AISettings) error {
 		}
 		a.PerMinute = *in.PerMinute
 	}
+	if n := in.OwnMonthlyTokens; n != nil {
+		if *n < 0 || *n > aitriage.MostMonthlyTokens {
+			return fmt.Errorf("%w: the monthly stopping point must be from 0 to %d tokens", ErrInvalid, int64(aitriage.MostMonthlyTokens))
+		}
+		a.OwnMonthlyTokens = *n
+	}
 	if n := in.AnswerSeconds; n != nil {
 		if *n != 0 && (*n < minAnswerSeconds || *n > maxAnswerSeconds) {
 			return fmt.Errorf("%w: the time for an answer must be from %d to %d seconds", ErrInvalid, minAnswerSeconds, maxAnswerSeconds)
@@ -307,7 +317,7 @@ func (s *Service) view(ctx context.Context, a tenant.AISettings) View {
 		KeySet: a.APIKey != "", KeyLast4: a.KeyLast4, KeyUpdatedAt: a.KeyUpdatedAt, KeyUpdatedBy: a.KeyUpdatedBy,
 		UpdatedAt: a.UpdatedAt, UpdatedBy: a.UpdatedBy, OwnProviderAllowed: s.ownAllowed(ctx),
 		MaxParallel: a.MaxParallel, Parallel: llm.PlacesFor(a.MaxParallel, string(a.Provider)),
-		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds, HeaderNames: a.HeaderNames,
+		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds, OwnMonthlyTokens: a.OwnMonthlyTokens, HeaderNames: a.HeaderNames,
 		CAPEM: a.CAPEM, Authorities: llm.Authorities(a.CAPEM),
 	}
 }
@@ -486,17 +496,18 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	if changed := cur.OptedIn() != next.OptedIn() || cur.Mode != next.Mode || cur.Provider != next.Provider ||
 		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel ||
 		cur.SignIn != next.SignIn || cur.PerMinute != next.PerMinute || cur.AnswerSeconds != next.AnswerSeconds ||
+		cur.OwnMonthlyTokens != next.OwnMonthlyTokens ||
 		cur.HeadersEnc != next.HeadersEnc || cur.CAPEM != next.CAPEM || keyChanged; changed {
 		actx.TenantID = tenantID
 		event := auditapp.NewSuccessEvent(audit.ActionAISettingsUpdated, audit.ResourceTypeTenant, tenantID).
 			WithChanges(auditapp.DiffChanges(
 				map[string]any{"enabled": cur.OptedIn(), "source": source(cur.Mode), "provider": string(cur.Provider),
 					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel,
-					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds,
+					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds, "own_monthly_tokens": cur.OwnMonthlyTokens,
 					"header_names": strings.Join(cur.HeaderNames, ", "), "ca_sha256": caFP(cur.CAPEM)},
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
 					"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel,
-					"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds,
+					"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds, "own_monthly_tokens": next.OwnMonthlyTokens,
 													"header_names": strings.Join(next.HeaderNames, ", "), "ca_sha256": caFP(next.CAPEM)})).
 			WithMetadata("headers_changed", cur.HeadersEnc != next.HeadersEnc). // names above, never a value
 			WithMetadata("key_changed", keyChanged).                            // never the key
@@ -537,6 +548,8 @@ func auditMessage(cur, next tenant.AISettings, keyChanged bool) string {
 		return "AI triage turned off: finding content is no longer sent to the AI provider"
 	case keyChanged:
 		return "The organization's own AI provider key changed"
+	case cur.OwnMonthlyTokens != next.OwnMonthlyTokens && cur.Mode == next.Mode:
+		return "The organization's monthly stopping point for its own AI key changed"
 	default:
 		return "The organization's AI source or provider changed"
 	}

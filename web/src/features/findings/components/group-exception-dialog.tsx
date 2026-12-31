@@ -222,7 +222,8 @@ export function GroupExceptionDialog({
   const noteTooShort = noteLength > 0 && noteLength < minNote
   const included = preview?.included ?? 0
   // Pressing the button checks these in order and says what is missing; the
-  // button itself is only off while the request runs.
+  // button itself is only off while the preview is read (it says so) and
+  // while the request runs.
   const [tried, setTried] = useState(false)
   const problem = !reason
     ? ('reason' as const)
@@ -327,7 +328,9 @@ export function GroupExceptionDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-4">
+          {/* One column no wider than the dialog: an automatic one takes the
+              width of the longest finding title and pushes the rest out. */}
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
             <div className="grid gap-2">
               <Label>{t('findingApprovals.group.statusLabel', 'Exception')}</Label>
               <RadioGroup
@@ -463,7 +466,7 @@ export function GroupExceptionDialog({
             <section
               aria-label={t('findingApprovals.group.previewLabel', 'Who decides')}
               aria-busy={previewing}
-              className="grid gap-3"
+              className="grid grid-cols-[minmax(0,1fr)] gap-3"
             >
               {!reason ? (
                 <p className="text-sm text-muted-foreground">
@@ -529,13 +532,15 @@ export function GroupExceptionDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             {t('findings.approvalDialog.cancel', 'Cancel')}
           </Button>
-          <Button onClick={() => void submit()} disabled={submitting}>
-            {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {needsConfirm
-              ? t('findingApprovals.group.submitConfirmed', 'Confirm and request')
-              : decidedAlone
-                ? t('findingApprovals.group.submitAlone')
-                : t('findingApprovals.group.submit', 'Request exception')}
+          <Button onClick={() => void submit()} disabled={submitting || previewing}>
+            {(submitting || previewing) && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+            {previewing
+              ? t('findingApprovals.group.checking', 'Checking who decides…')
+              : needsConfirm
+                ? t('findingApprovals.group.submitConfirmed', 'Confirm and request')
+                : decidedAlone
+                  ? t('findingApprovals.group.submitAlone')
+                  : t('findingApprovals.group.submit', 'Request exception')}
           </Button>
         </DialogFooter>
       </DialogContent>

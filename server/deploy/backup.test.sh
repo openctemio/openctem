@@ -57,9 +57,9 @@ compose)
 	case "$2" in
 	ps) [ -n "${WITH_SIGNER:-}" ] && printf 'api\nsigner\n' || printf 'api\n' ;;
 	config) if [ "${3:-}" = "--images" ]; then echo postgres:17; else echo '  "name": "stubproj",'; fi ;;
-	exec) case "$*" in *psql*) echo "t 1" ;; *pg_restore*) cat >/dev/null ;; *) echo "PLAINTEXT-DUMP" ;; esac ;;
+	exec) case "$*" in *"FROM pg_database"*) echo 1 ;; *to_regclass*) echo "${TENANTS_IN_STAGE:-yes}" ;; *psql*) echo "tenants 1" ;; *pg_restore*) cat >/dev/null ;; *) echo "PLAINTEXT-DUMP" ;; esac ;;
 	esac ;;
-exec) case "$*" in *pg_restore*) cat >/dev/null ;; *psql*) echo "t 1" ;; esac ;;
+exec) case "$*" in *pg_dump*) echo "EXTERNAL-DUMP" ;; *"FROM pg_database"*) echo 1 ;; *to_regclass*) echo "${TENANTS_IN_STAGE:-yes}" ;; *pg_restore*) cat >/dev/null ;; *psql*) echo "tenants 1" ;; esac ;;
 rm) ;;
 volume) [ "$3" = "stubproj_signer-state" ] && [ -n "${WITH_SIGNER:-}" ] || { [ "$3" = "stubproj_signer-keys" ] && [ -n "${WITH_SIGNER:-}" ]; } ;;
 run)
@@ -68,6 +68,7 @@ run)
 	*pg_restore*)
 		# --list stops after the table of contents: read one byte only.
 		head -c 1 >/dev/null
+		[ -n "${NO_TABLES:-}" ] || echo "4321; 0 16385 TABLE DATA public tenants openctem"
 		[ -z "${FAIL_DUMPCHECK:-}" ] ;;
 	*xzf*) cat >/dev/null ;;
 	*tar*)
@@ -276,6 +277,36 @@ failed_run "recorded: the backup directory cannot be made" 'FAILED' BACKUP_DIR=@
 failed_run "recorded: an old backup cannot be removed" 'rmdir failed' KEEP=1 FAIL_RMDIR=1
 failed_run "recorded: the run is stopped from outside" 'FAILED' KILL_RUN=@/pid
 failed_run "recorded: a step fails" 'boom' FAIL_VOLUME=1
+
+# 10. A database outside the compose file (DB_HOST): dumped, restored and
+#     verified there, with the connection the compose jobs use, never through
+#     the bundled postgres service.
+d="$(fixture)"
+printf 'DB_HOST=db.example.test\n' >>"$d/deploy/.env"
+rc="$(run_backup "$d" DOCKER_LOG="$d/dlog")"
+b="$(find "$d/backups" -mindepth 1 -maxdepth 1 -type d | head -1)"
+[ "$rc" = 0 ] && grep -q '^compose run -d --rm --no-deps .*--entrypoint sleep db-roles' "$d/dlog" && grep -q '^exec -i stubproj-db-tools-[0-9]* pg_dump ' "$d/dlog" && grep -q '^rm -f stubproj-db-tools-' "$d/dlog" && [ "$(cat "$b/openctem.dump")" = EXTERNAL-DUMP ] &&
+	! grep -q 'compose exec' "$d/dlog" && ok "external database: the dump is taken from it" || bad "external dump: rc=$rc $(grep -E 'pg_dump' "$d/dlog" | head -2)"
+: >"$d/dlog"
+rc=0; (cd "$d/deploy" && env PATH="$d/bin:$PATH" BACKUP_DIR="$d/backups" DOCKER_LOG="$d/dlog" bash ./backup.sh restore "$b" --yes >"$d/rout" 2>&1) || rc=$?
+[ "$rc" = 0 ] && grep -q '^exec -i stubproj-db-tools-[0-9]* pg_restore ' "$d/dlog" && ! grep -q 'compose exec' "$d/dlog" && ok "external database: restored into it" || bad "external restore: rc=$rc $(tail -3 "$d/rout")"
+grep -q "docker compose run --rm --no-deps --entrypoint psql db-roles .*DROP DATABASE" "$d/rout" && ok "external database: the drop hint names it" || bad "drop hint: $(tail -2 "$d/rout")"
+: >"$d/dlog"
+rc=0; (cd "$d/deploy" && env PATH="$d/bin:$PATH" BACKUP_DIR="$d/backups" DOCKER_LOG="$d/dlog" bash ./backup.sh verify "$b" >"$d/vout" 2>&1) || rc=$?
+[ "$rc" = 0 ] && grep -q '^exec -i stubproj-db-tools-[0-9]* psql ' "$d/dlog" && ! grep -q 'compose exec' "$d/dlog" && ok "external database: verify compares with it" || bad "external verify: rc=$rc $(tail -3 "$d/vout")"
+
+# 11. a dump without our tables is never a backup.
+d="$(fixture)"
+rc="$(run_backup "$d" NO_TABLES=1)"
+[ "$rc" != 0 ] && grep -q 'holds no OpenCTEM data' "$d/out" && ! grep -q 'backup: OK' "$d/out" &&
+	grep -q '^openctem_backup_last_exit_code 1$' "$d/status/openctem_backup.prom" && ok "a dump with none of our tables fails the run" || bad "empty dump: rc=$rc $(tail -2 "$d/out")"
+
+# 12. and one already on disk is not restored over the database.
+d="$(fixture)"
+run_backup "$d" >/dev/null
+b="$(find "$d/backups" -mindepth 1 -maxdepth 1 -type d | head -1)"
+rc=0; (cd "$d/deploy" && env PATH="$d/bin:$PATH" BACKUP_DIR="$d/backups" TENANTS_IN_STAGE=no DOCKER_LOG="$d/dlog" bash ./backup.sh restore "$b" --yes >"$d/rout" 2>&1) || rc=$?
+[ "$rc" != 0 ] && grep -q 'holds no OpenCTEM data' "$d/rout" && ! grep -q 'RENAME' "$d/dlog" && ok "restore refuses a dump without our tables" || bad "empty restore: rc=$rc $(tail -3 "$d/rout")"
 
 echo "passed: $pass failed: $failed"
 [ "$failed" = 0 ]

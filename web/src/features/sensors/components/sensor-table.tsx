@@ -42,6 +42,7 @@ import { sensorPolicyOf, type ReleaseChannel } from '../lib/fleet'
 import { sensorFacts, sensorReason, VERSION_FACT_KEYS } from '../lib/sensor-facts'
 import { SensorLocalPolicyBadge } from './sensor-local-policy-section'
 import { TABLE_PAGE_SIZES } from '@/lib/page-size-options'
+import { formatPercent } from '@/lib/format-metric'
 
 interface SensorTableProps extends SensorRowHandlers {
   sensors: Sensor[]
@@ -85,7 +86,7 @@ function UsageCell({ percent, title }: { percent: number; title: string }) {
   if (!percent) return <EmptyCell className="text-sm" title={title} />
   return (
     <div className="flex w-24 items-center gap-2">
-      <span className="w-8 text-xs tabular-nums">{percent.toFixed(0)}%</span>
+      <span className="w-8 text-xs tabular-nums">{formatPercent(percent)}</span>
       <Progress value={percent} className="h-1.5 flex-1" />
     </div>
   )

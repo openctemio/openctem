@@ -163,7 +163,7 @@ export function stepProgress(node: RunMapNode): number | null {
   const total = node.chunks?.total ?? 0
   if (total <= 0) return null
   const done = (node.chunks?.completed ?? 0) + (node.chunks?.failed ?? 0)
-  return Math.min(100, Math.round((done / total) * 100))
+  return Math.min(100, (done / total) * 100)
 }
 
 /** What flowed along an edge ("66 outputs"), or null when nothing did. */

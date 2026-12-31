@@ -310,18 +310,11 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	if err != nil {
 		return nil, err
 	}
-	status := string(c.Status)
-	if c.Expired && c.Status != mcpoauth.ConfirmationUsed && c.Status != mcpoauth.ConfirmationDenied {
-		status = "expired"
-	}
-	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
-	switch status {
-	case string(mcpoauth.ConfirmationPending):
+	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: reportedStatus(c), fieldExpiresAt: c.ExpiresAt}
+	if out[argStatus] == string(mcpoauth.ConfirmationPending) {
 		out["poll_after_seconds"] = pollConfirmationSeconds
-		out[answerNext] = "The user has not decided yet. Nothing has changed."
-	case string(mcpoauth.ConfirmationApproved):
-		out[answerNext] = "Call " + c.Tool + " again with the same arguments and confirmation_id. Nothing has changed yet."
 	}
+	confirmationStatusHead(out, c)
 	return out, nil
 }
 

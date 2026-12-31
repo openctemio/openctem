@@ -51,6 +51,8 @@ export interface AISettings {
   calls_per_minute?: number
   /** How long an answer may take; 0: the default. */
   answer_seconds?: number
+  /** Monthly tokens at which calls with the own key stop; 0: none. */
+  own_monthly_tokens?: number
   /** Certificate authorities (PEM) trusted for this connection only, and how to show them. */
   ca_pem?: string
   authorities?: AIAuthority[]
@@ -76,6 +78,8 @@ export interface AISettingsPatch {
   sign_in?: string
   calls_per_minute?: number
   answer_seconds?: number
+  /** 0: no stopping point. */
+  own_monthly_tokens?: number
   ca_pem?: string
   /** Replaces every extra header; {} removes them, left out they stay. */
   headers?: Record<string, string>

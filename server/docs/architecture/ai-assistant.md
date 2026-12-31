@@ -185,7 +185,7 @@ and an unchecked link or citation must never appear, not even for a moment.
 | Questions of one person | the organization's hourly and daily limits; a question the provider failed is given back |
 | Answers of one conversation | one at a time (409 `ASSISTANT_ANSWER_RUNNING`) |
 | Answers open on one API instance | 3 a person, 100 in all |
-| Tokens of the organization | the monthly AI budget, checked before each call |
+| Tokens of the organization | the monthly tokens of whoever pays (the platform's budget, or the organization's own stop for its own key), checked before each call |
 
 The question counter and the running answers live in Redis (memory without
 Redis). If the counter cannot be read the question is refused (503).

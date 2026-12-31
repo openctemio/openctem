@@ -11,6 +11,7 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import { formatPercent } from '@/lib/format-metric'
 
 // Severity display order + accent (most-critical first).
 const SEVERITY_ORDER: readonly string[] = SEVERITY_LEVELS
@@ -78,7 +79,7 @@ export function ValidationCoverageCard({ className }: { className?: string }) {
                   {t('validation.coverageCard.overall', 'Overall')}
                 </span>
                 <span className={cn('text-2xl font-semibold', pctColor(data.overall_pct))}>
-                  {Math.round(data.overall_pct)}%
+                  {formatPercent(data.overall_pct)}
                 </span>
               </div>
               <Progress value={data.overall_pct} />
@@ -104,7 +105,9 @@ export function ValidationCoverageCard({ className }: { className?: string }) {
                     {t(`severity.${b.severity}`, SEVERITY_LABEL[b.severity] ?? b.severity)}
                   </span>
                   <span className="text-muted-foreground text-xs">
-                    <span className={cn('font-medium', pctColor(b.pct))}>{Math.round(b.pct)}%</span>{' '}
+                    <span className={cn('font-medium', pctColor(b.pct))}>
+                      {formatPercent(b.pct)}
+                    </span>{' '}
                     ({b.validated}/{b.total})
                   </span>
                 </div>

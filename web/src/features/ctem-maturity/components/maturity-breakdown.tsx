@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatRate } from '@/lib/format-metric'
 import type { MaturityBreakdown, MaturityComponent } from '../api/use-ctem-maturity'
 
 /** English names for the component names returned by ctemcycle.ComputeMaturity. */
@@ -88,7 +89,7 @@ function ComponentRow({ c, measured }: { c: MaturityComponent; measured: boolean
       <div className="text-muted-foreground mt-2 flex items-center justify-between text-xs tabular-nums">
         <span>
           {t('insights.maturity.weight', 'weight')}{' '}
-          <span className="text-foreground font-medium">{Math.round(c.weight * 100)}%</span>
+          <span className="text-foreground font-medium">{formatRate(c.weight)}</span>
         </span>
         <span>
           {t('insights.maturity.raw', 'raw')}{' '}

@@ -54,6 +54,24 @@ sequenceDiagram
     B->>B: compose up -d (migrate runs for an older dump)
 ```
 
+### A database outside the compose file
+
+`backup.sh` uses the database the installation uses. When `DB_HOST` names one
+outside the compose file (a managed PostgreSQL), dump, verify and restore go to
+it, with `DB_PORT`, `DB_SSLMODE` and the superuser (`DB_SUPERUSER`, else
+`DB_USER`) from `.env`, from a container of the `db-roles` job. Restore creates
+and renames databases, so that user needs `CREATEDB` and ownership of the
+database. The client tools are those of `POSTGRES_VERSION`: set it to the
+server's major version or newer, or the dump fails.
+
+A dump that holds no OpenCTEM tables fails the run, and `restore` refuses such a
+backup. Releases before this one dumped the bundled (empty) database when
+`DB_HOST` named another one: a backup of theirs from such an installation holds
+no data. Take a new one.
+
+The `docker-compose.backup.yml` overlay covers the bundled PostgreSQL only; for
+an external database use the provider's point-in-time recovery.
+
 A backup run counts as failed until it is complete. However it ends before that
 (a failed step, a refusal, a stop from outside), the status file gets exit code 1
 and keeps the time of the last good backup. Only a run that is killed outright

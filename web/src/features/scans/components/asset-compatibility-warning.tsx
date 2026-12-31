@@ -20,6 +20,7 @@ import { useState } from 'react'
 import type { AssetCompatibilityPreview } from '../types/scan.types'
 import { getCompatibilityStatus } from '../types/scan.types'
 import { ASSET_TYPE_LABELS } from '@/features/assets/types/asset.types'
+import { formatPercent } from '@/lib/format-metric'
 
 interface AssetCompatibilityWarningProps {
   preview: AssetCompatibilityPreview
@@ -78,7 +79,7 @@ export function AssetCompatibilityWarning({
         <div className="space-y-1">
           <div className="flex justify-between text-xs">
             <span>{t('scans.compat.compatibility')}</span>
-            <span>{Math.round(preview.compatibilityPercent)}%</span>
+            <span>{formatPercent(preview.compatibilityPercent)}</span>
           </div>
           <Progress
             value={preview.compatibilityPercent}

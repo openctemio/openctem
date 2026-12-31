@@ -58,7 +58,7 @@
   "emergingThreats.breakdown.freshness": "Freshness",
   "emergingThreats.breakdown.meter": "{part}: {n} out of {max}",
   "emergingThreats.breakdown.multiplier": "× {value}",
-  "emergingThreats.breakdown.scaled": "The version match is not certain, so {percent}% of the points count: {sum} × {confidence} = {total}.",
+  "emergingThreats.breakdown.scaled": "The version match is not certain, so {percent} of the points count: {sum} × {confidence} = {total}.",
   "emergingThreats.breakdown.severity": "Severity",
   "emergingThreats.breakdown.total": "Total",
   "emergingThreats.breakdown.unrecorded": "The parts of this score were not recorded, so they are not shown. They appear the next time the threat is scored, when new information about it arrives.",

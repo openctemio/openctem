@@ -94,15 +94,15 @@ describe('AssignmentRulesSection suggestions', () => {
     expect(within(dialog).getByLabelText('Name')).toHaveValue(
       'Critical and high findings (7 open now) go to the team you pick'
     )
-    expect(within(dialog).getByRole('button', { name: 'critical' })).toHaveAttribute(
+    expect(within(dialog).getByRole('button', { name: 'Critical' })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
-    expect(within(dialog).getByRole('button', { name: 'high' })).toHaveAttribute(
+    expect(within(dialog).getByRole('button', { name: 'High' })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
-    expect(within(dialog).getByRole('button', { name: 'medium' })).toHaveAttribute(
+    expect(within(dialog).getByRole('button', { name: 'Medium' })).toHaveAttribute(
       'aria-pressed',
       'false'
     )

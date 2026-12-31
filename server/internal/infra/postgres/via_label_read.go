@@ -35,6 +35,18 @@ var _ vialabel.Reader = (*ViaLabelRepository)(nil)
 const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.automatic, l.person_id,
 	COALESCE(NULLIF(u.name, ''), u.email, ''), l.kind = 'connected' AND l.person_id IS NULL`
 
+// labelJSONSQL is the vialabel.View of via_labels l on a record written at (an
+// SQL expression), null without a label. Its person is named only when they had
+// another name then (formerNames.at); whoever reads it adds today's
+// (pagePeople). It says nothing about who may read the label: where a pentest
+// campaign's client may read the record, add clientRowSQL.
+func labelJSONSQL(at string) string {
+	return `CASE WHEN l.id IS NOT NULL THEN json_build_object('ID', l.id, 'Kind', l.kind, 'Name', l.name, 'Publisher', l.publisher,
+	'Verified', l.verified, 'Suggested', l.suggested, 'Automatic', l.automatic, 'FormerMember', l.kind = 'connected' AND l.person_id IS NULL,
+	'Person', CASE WHEN l.person_id IS NOT NULL THEN json_build_object('ID', l.person_id, 'Name', COALESCE((SELECT n.name FROM user_former_names n
+		WHERE n.user_id = l.person_id AND n.valid_until > ` + at + ` ORDER BY n.valid_until LIMIT 1), '')) END) END`
+}
+
 type labelScan struct {
 	id     string
 	person sql.NullString

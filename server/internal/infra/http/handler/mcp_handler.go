@@ -82,6 +82,8 @@ type mcpFindingReader interface {
 	// FindingTurns says whose turn each finding is; the findings come from a
 	// read as the caller.
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
+	// FindingPeople says who checks each finding and who decided last.
+	FindingPeople(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)
@@ -533,7 +535,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		if name, ok := h.auditUnknownName(ctx, tenantID, "tool", p.Name); ok {
 			h.auditToolCall(r, tenantID, &mcpTool{Name: mcpUnknownName}, nil, auditdom.ResultDenied, true, 0, auditRequestedName, name)
 		}
-		h.writeError(w, req.ID, rpcInvalidParams, "unknown tool")
+		h.writeResult(w, req.ID, toolErrorResult(h.unknownTool(ctx, tenantID, p.Name)))
 		return
 	}
 
@@ -704,6 +706,10 @@ func (h *MCPHandler) execTool(ctx context.Context, tenantID string, tool *mcpToo
 	if mErr != nil {
 		return nil, &mcpError{Code: mcpErrInternal, Message: mcpInternalText, Retryable: true}
 	}
+	if !tool.changes() {
+		text = sayWhereCut(args, text)
+	}
+	text = headFirst(text)
 	if len(text) > mcpMaxResultBytes {
 		h.logger.Warn("mcp result over cap", "tool", tool.Name, "size", len(text))
 		return text, &mcpError{Code: mcpErrResultTooLarge, Message: mcpResultTooLargeMessage}

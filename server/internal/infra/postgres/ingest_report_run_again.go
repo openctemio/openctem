@@ -24,11 +24,13 @@ func reportJobSQL(cond string) string {
 }
 
 // runAgainDueSQL: failed report ir is due for the server's own attempt at time
-// $2 with version $3: its planned time came, or this version never tried it. A
-// report the worker refused is never due. One that failed before reasons were
-// kept is judged by its jobs.
+// $2 with version $3: its planned time came, or this version never tried it, and
+// the time it is kept is not over (the cleanup may not have run yet). A report
+// the worker refused is never due. One that failed before reasons were kept is
+// judged by its jobs.
 var runAgainDueSQL = `(ir.fail_reason = 'not_saved' OR (ir.fail_reason IS NULL AND NOT ` + reportJobSQL(`j.public_error = 'report_dropped'`) + `))
-	AND (ir.redrive_at <= $2 OR NOT ($3 = ANY(ir.tried_versions)))`
+	AND (ir.redrive_at <= $2 OR NOT ($3 = ANY(ir.tried_versions)))
+	AND ` + reportKeptSQL("COALESCE(ir.failed_at, ir.updated_at)", "$2::timestamptz")
 
 // DueToRunAgain lists the failed reports the server runs again now, of every
 // organization that is not skipped (platform housekeeping), at most limit.
@@ -46,14 +48,21 @@ func (r *IngestReportRepository) DueToRunAgain(ctx context.Context, now time.Tim
 	if err != nil {
 		return nil, fmt.Errorf("list reports to run again: %w", err)
 	}
+	return scanFailedReports(rows)
+}
+
+func scanFailedReports(rows *sql.Rows) ([]ingestreport.FailedReport, error) {
 	defer func() { _ = rows.Close() }()
 	var out []ingestreport.FailedReport
 	for rows.Next() {
 		var id, tenant string
 		if err := rows.Scan(&id, &tenant); err != nil {
-			return nil, fmt.Errorf("scan a report to run again: %w", err)
+			return nil, fmt.Errorf("scan a failed ingest report: %w", err)
 		}
-		var f ingestreport.FailedReport
+		var (
+			f   ingestreport.FailedReport
+			err error
+		)
 		if f.ID, err = shared.IDFromString(id); err != nil {
 			return nil, err
 		}
