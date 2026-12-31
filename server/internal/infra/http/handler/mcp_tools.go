@@ -369,7 +369,7 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
 	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
-	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; default priority, severity, newest"},` +
+	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
@@ -406,6 +406,34 @@ type findingListArgs struct {
 	Sort          string   `json:"sort"`
 	Page          int      `json:"page"`
 	Limit         int      `json:"limit"`
+}
+
+// findingSortAliases are the names an AI application tries for a sort because
+// the filter, or the row it reads, is called so.
+var findingSortAliases = map[string]string{
+	"cvss": "cvss_score", "epss": "epss_score", "kev": "is_in_kev", "priority": "priority_class",
+	"first_seen": "first_detected_at", "last_seen": "last_seen_at", "created": "created_at", "updated": "updated_at",
+}
+
+// findingSortWords puts the list's own names in a sort. The SLA status has no
+// order of its own: asked for either way, the most overdue open finding is
+// first. Any other name goes on as sent, and the list answers with its choices.
+func findingSortWords(sort string) string {
+	keys := strings.Split(sort, ",")
+	for i, k := range keys {
+		k = strings.TrimSpace(k)
+		name := strings.ToLower(strings.TrimPrefix(k, "-"))
+		switch own := findingSortAliases[name]; {
+		case name == "sla_status" || name == "sla":
+			k = "open_sla_deadline"
+		case own != "" && strings.HasPrefix(k, "-"):
+			k = "-" + own
+		case own != "":
+			k = own
+		}
+		keys[i] = k
+	}
+	return strings.Join(keys, ",")
 }
 
 // values renders the arguments as the findings list's query params, so the
@@ -447,7 +475,7 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("updated_at_gte", a.UpdatedAfter)
 	set("updated_at_lte", a.UpdatedBefore)
 	set(scope.OutOfScopeFilter, strings.ToLower(a.OutOfScope))
-	set("sort", a.Sort)
+	set("sort", findingSortWords(a.Sort))
 	if a.KEV != nil {
 		q.Set("is_in_kev", fmt.Sprint(*a.KEV))
 	}
