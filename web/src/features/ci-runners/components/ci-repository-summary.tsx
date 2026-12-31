@@ -19,6 +19,7 @@ import { Permission, usePermissions } from '@/lib/permissions'
 import { safeHref } from '@/lib/safe-href'
 
 import { useCIRuns, useRepositoryGateSettings } from '../api/use-ci'
+import { CICloseRefusal } from './ci-close-refusal'
 import { VerdictBadge } from './ci-runs-view'
 
 /** Where a repository's runs are listed. */
@@ -68,7 +69,8 @@ function SummaryCard({ repositoryAssetId }: { repositoryAssetId: string }) {
             <Skeleton className="h-5 w-1/3" />
           </div>
         ) : (
-          <DetailFieldGrid>
+          <div className="space-y-3">
+            <DetailFieldGrid>
             <DetailField label={t('assets.repository.ci.lastRun', 'Last run')}>
               {run ? (
                 <span className="flex flex-wrap items-center gap-2">
@@ -104,6 +106,11 @@ function SummaryCard({ repositoryAssetId }: { repositoryAssetId: string }) {
               </span>
             </DetailField>
           </DetailFieldGrid>
+            {/* A pull request run never closes: saying so on every card is noise. */}
+            {run && run.close_refusal !== 'not_a_push' && (
+              <CICloseRefusal reason={run.close_refusal} />
+            )}
+          </div>
         )}
       </CardContent>
     </Card>
