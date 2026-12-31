@@ -595,6 +595,7 @@ ci_pipelines.schedule_interval_seconds
 ci_pipelines.trust_config_id
 ci_reopen_pauses.resumed_at
 ci_reopen_pauses.resumed_by
+ci_runs.close_refusal
 ci_runs.decoration_updated_at
 ci_runs.evaluated_at
 ci_runs.pipeline_id
