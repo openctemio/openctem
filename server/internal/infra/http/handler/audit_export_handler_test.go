@@ -129,6 +129,63 @@ func TestAuditExport_CSVColumnsAndFormulaNeutralised(t *testing.T) {
 	}
 }
 
+// Files made from the CSV are read by column position: a new column goes last.
+// A platform administrator is hidden in both formats as in the list, and only
+// the entry of a support session has their name.
+func TestAuditExport_ColumnOrderAndTheSameMaskAsTheList(t *testing.T) {
+	const email, name, columns = "ann.lee@example.com", "Ann Lee",
+		"time,action,severity,result,actor_id,actor_email,resource_type,resource_id,resource_name,ip,request_id,changes,message,metadata,actor_name"
+	row := func(action auditdom.Action, rt auditdom.ResourceType, actor string) *auditdom.AuditLog {
+		l, err := auditdom.NewAuditLog(action, rt, "res-1", auditdom.ResultSuccess)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.WithActor(shared.ID{}, actor).WithActorIP("192.0.2.7").WithResourceName(email).WithMessage("Done by "+email).
+			WithMetadata("support_admin", email).WithSupportName(name)
+	}
+	rows := []*auditdom.AuditLog{
+		row(auditdom.ActionSettingsUpdated, auditdom.ResourceTypeSettings, "platform-admin:"+email),
+		row(auditdom.ActionSupportSessionStarted, auditdom.ResourceTypeSupportGrant, "support:"+email),
+		row(auditdom.ActionTenantIdlePolicyChanged, auditdom.ResourceTypeTenant, email),
+	}
+	export := func(format string) string {
+		t.Helper()
+		rec := exportRequest(newExportHandler(&exportAuditRepo{rows: rows}), "/api/v1/audit-logs/export?format="+format, true, shared.NewID().String())
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), email) || strings.Contains(rec.Body.String(), "192.0.2.7") {
+			t.Fatalf("%s: status %d, or it holds the address: %s", format, rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	lines, records := strings.Split(export("jsonl"), "\n"), strings.NewReader(export("csv"))
+	recs, err := csv.NewReader(records).ReadAll()
+	if err != nil || len(recs) != len(rows)+1 {
+		t.Fatalf("%d records: %v", len(recs), err)
+	}
+	if got := strings.Join(recs[0], ","); got != columns {
+		t.Errorf("columns %s\nwant    %s", got, columns)
+	}
+	for i, r := range rows {
+		raw, _ := json.Marshal(toAuditLogResponse(r.ForOrganization()))
+		var list, line map[string]any
+		if json.Unmarshal(raw, &list) != nil || json.Unmarshal([]byte(lines[i]), &line) != nil {
+			t.Fatalf("row %d: %s", i, lines[i])
+		}
+		text := func(v any) string { s, _ := v.(string); return s }
+		for column, key := range map[int]string{1: "action", 4: "actor_id", 5: "actor_email", 8: "resource_name", 9: "actor_ip", 12: "message", 14: "actor_name"} {
+			want := text(list[key])
+			if got := recs[i+1][column]; got != want {
+				t.Errorf("row %d, column %s: %q, the list has %q", i, recs[0][column], got, want)
+			}
+			if got := text(line[recs[0][column]]); got != want {
+				t.Errorf("row %d, JSON lines %s: %q, the list has %q", i, recs[0][column], got, want)
+			}
+		}
+		if got, want := recs[i+1][14], []string{"", name, ""}[i]; got != want || recs[i+1][5] != auditdom.PlatformActor {
+			t.Errorf("row %d: actor %q, name %q, want the name %q", i, recs[i+1][5], got, want)
+		}
+	}
+}
+
 func TestAuditExport_JSONLAndTruncationMarker(t *testing.T) {
 	repo := &exportAuditRepo{rows: []*auditdom.AuditLog{exportTestRow("one", "x"), exportTestRow("two", "")}, more: true}
 	rec := exportRequest(newExportHandler(repo), "/api/v1/audit-logs/export?format=jsonl", true, shared.NewID().String())

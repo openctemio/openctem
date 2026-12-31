@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -91,10 +92,18 @@ type mcpFindingDTO struct {
 	Severity     string `json:"severity"`
 	Status       string `json:"status"`
 	// Turn is who the finding waits for (check, fix, approver, platform, none).
-	Turn    string `json:"turn,omitempty"`
-	CVE     string `json:"cve,omitempty"`
-	AssetID string `json:"asset_id,omitempty"`
-	Source  string `json:"source,omitempty"`
+	Turn string `json:"turn,omitempty"`
+	// Reviewer checks it, ReviewerAI is the person whose AI works on it now,
+	// TriagedBy made the last triage decision. An application is told no
+	// names of people: see mcpWho.
+	Reviewer       string     `json:"reviewer,omitempty"`
+	ReviewerAI     string     `json:"reviewer_ai,omitempty"`
+	TriagedBy      string     `json:"triaged_by,omitempty"`
+	TriagedAt      *time.Time `json:"triaged_at,omitempty"`
+	TriageDecision string     `json:"triage_decision,omitempty"`
+	CVE            string     `json:"cve,omitempty"`
+	AssetID        string     `json:"asset_id,omitempty"`
+	Source         string     `json:"source,omitempty"`
 	// Priority, KEV, EPSS and SLA as the findings list shows them.
 	PriorityClass   string     `json:"priority_class,omitempty"`
 	KEV             bool       `json:"kev"`
@@ -109,11 +118,42 @@ type mcpFindingDTO struct {
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
 }
 
+// What an application is told of a person a finding names: never an id and
+// never a name. The person sees the names on the finding's page.
+const (
+	mcpMe           = "me"
+	mcpSomebodyElse = "somebody else"
+	mcpNobody       = "nobody"
+)
+
+// mcpWho says whether id is me, the person the application acts for.
+func mcpWho(id, me string) string {
+	if me != "" && id == me {
+		return mcpMe
+	}
+	return mcpSomebodyElse
+}
+
+func (d *mcpFindingDTO) setPeople(p vulnerability.FindingPeople, me string) {
+	r := toFindingPeople(p)
+	d.Reviewer, d.TriagedBy = mcpNobody, mcpNobody
+	if r.Reviewer != nil {
+		d.Reviewer = mcpWho(r.Reviewer.ID, me)
+	}
+	if r.ReviewerAI != nil {
+		d.ReviewerAI = mcpWho(r.ReviewerAI.ID, me)
+	}
+	if r.TriagedBy != nil {
+		d.TriagedBy = mcpWho(r.TriagedBy.ID, me)
+	}
+	d.TriagedAt, d.TriageDecision = r.TriagedAt, r.TriageDecision
+}
+
 // toFindingDTO is one finding of a list. whole: see wholeAddresses.
 func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFindingDTO {
 	return mcpFindingDTO{
 		ID:           f.ID().String(),
-		Title:        findingdetails.InText(f.Title(), whole),
+		Title:        findingdetails.Title(f, f.Title(), whole),
 		DisplayTitle: shownDisplayTitle(f, assetName, whole),
 		Severity:     string(f.Severity()),
 		Status:       string(f.Status()),
@@ -305,6 +345,8 @@ var mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
 	`"turn":{"type":"string","description":"who the finding waits for: comma list of check (decide whether it is real or whether the fix holds), fix, approver (a status request waits), platform (a retest runs)"},` +
+	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
+	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
 	`"source":{"type":"string","description":"comma list, e.g. sca,sast,dast,secret,iac,container,pentest"},` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
@@ -338,6 +380,8 @@ type findingListArgs struct {
 	Status        string   `json:"status"`
 	State         string   `json:"state"`
 	Turn          string   `json:"turn"`
+	Reviewer      string   `json:"reviewer"`
+	TriagedBy     string   `json:"triaged_by"`
 	Source        string   `json:"source"`
 	Practice      string   `json:"practice"`
 	ExclPractice  string   `json:"exclude_practice"`
@@ -378,6 +422,14 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("status", strings.ToLower(a.Status))
 	set("state", strings.ToLower(a.State))
 	set("turn", strings.ToLower(a.Turn))
+	person := func(field, v string) {
+		if v = strings.ToLower(strings.TrimSpace(v)); v != "me" && v != "nobody" {
+			field += "_id"
+		}
+		set(field, v)
+	}
+	person("reviewer", a.Reviewer)
+	person("triaged_by", a.TriagedBy)
 	set("source", strings.ToLower(a.Source))
 	set("practice", strings.ToLower(a.Practice))
 	set("practice_not", strings.ToLower(a.ExclPractice))
@@ -522,11 +574,16 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
+	people, err := h.findings.FindingPeople(ctx, tenantID, res.Data)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
 		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names), h.wholeAddresses(ctx, f))
 		dto.Turn = string(turns[f.ID()])
+		dto.setPeople(people[f.ID()], actingUser(ctx))
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		out = append(out, dto)
 	}
@@ -594,7 +651,9 @@ const mcpFindingStatsNote = "open and open_by_severity count open findings only,
 	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
 	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
 	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
-	"In both severity splits info means informational, severity none included. "
+	"In both severity splits info means informational, severity none included. " +
+	"With no filter list_findings lists the open ones: left_out, where present, counts the open findings both " +
+	"leave out, which no other figure includes. "
 
 // severityCounts is a split by severity under the names the answers use.
 func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
@@ -605,8 +664,24 @@ func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
 	return out
 }
 
-func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
-	return h.findingStats(ctx, tenantID, findingListArgs{})
+// toolFindingStats counts what list_findings lists: a connected person gets
+// the Findings page's defaults and what they leave out, a key every finding,
+// as each gets from the list.
+func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	if middleware.GetMCPPrincipal(ctx) == nil {
+		return h.findingStats(ctx, tenantID, findingListArgs{})
+	}
+	res, err := h.sessionFindingStats(ctx, tenantID, raw)
+	if err != nil {
+		return nil, err
+	}
+	out, ok := res.(map[string]any)
+	if !ok {
+		return res, nil
+	}
+	delete(out, consoleListField)
+	out[fieldSay] = statsSay(out)
+	return out, nil
 }
 
 func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
@@ -893,7 +968,20 @@ func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID str
 	page, limit := pageOf(a.Page, a.Limit)
 	lo := min((page-1)*limit, len(groups))
 	hi := min(lo+limit, len(groups))
-	return untrustedResult(map[string]any{"groups": groups[lo:hi]}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+	return untrustedResult(map[string]any{"groups": shownGroups(groups[lo:hi])}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+}
+
+// shownGroups are groups without the keyed hash of a secret, which its group is
+// named by. The slice of the service stays as it is.
+func shownGroups(groups []remediationdom.Group) []remediationdom.Group {
+	const rotate = remediationdom.KindRotate + ":secret"
+	out := slices.Clone(groups)
+	for i, g := range out {
+		if strings.HasPrefix(g.Key, rotate) {
+			out[i].Key, out[i].Title = rotate, findingdetails.SecretTitle(g.Title)
+		}
+	}
+	return out
 }
 
 type assetListArgs struct {

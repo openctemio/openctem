@@ -26,6 +26,8 @@ import type {
 } from '../types'
 
 const API_BASE = '/api/v1/groups'
+/** The most teams one page of the list holds. */
+export const GROUPS_PAGE_MAX = 100
 /**
  * The caller's own groups: GET /api/v1/me/groups. Not `${API_BASE}/me`, which
  * the API reads as group id "me" and answers 400 (invalid group id format).
@@ -63,6 +65,7 @@ export function useGroups(filters?: GroupFilters, enabled = true) {
   const params = new URLSearchParams()
   if (filters?.type) params.set('type', filters.type)
   if (filters?.search) params.set('search', filters.search)
+  if (filters?.limit) params.set('per_page', String(filters.limit))
 
   const queryString = params.toString()
   const url = queryString ? `${API_BASE}?${queryString}` : API_BASE
@@ -82,6 +85,8 @@ export function useGroups(filters?: GroupFilters, enabled = true) {
 
   return {
     groups,
+    /** How many match in all; more than `groups` when the list is one page of them. */
+    total: Array.isArray(data) ? data.length : (data?.total_count ?? groups.length),
     uniqueMemberCount,
     isLoading,
     isError: !!error,

@@ -383,6 +383,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                     'Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.'
                   )}{' '}
                   {t(
+                    'mcp.details.leakedSecrets',
+                    'For a leaked secret, the lines around it are sent with its value hidden.'
+                  )}{' '}
+                  {t(
                     'mcp.details.warning',
                     'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
                   )}

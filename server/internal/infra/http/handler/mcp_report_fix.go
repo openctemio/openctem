@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -176,7 +177,7 @@ func (h *MCPHandler) prepareReportFix(ctx context.Context, tenantID string, raw 
 			if len(examples) == fixExamples {
 				break
 			}
-			examples = append(examples, map[string]any{"id": id, recordTitleField: safetext.SingleLine(byID[id].Title(), maxFixTitleRunes), summaryParamSeverity: s.String()})
+			examples = append(examples, map[string]any{"id": id, recordTitleField: safetext.SingleLine(findingdetails.Title(byID[id], byID[id].Title(), true), maxFixTitleRunes), summaryParamSeverity: s.String()})
 		}
 	}
 	return fmt.Sprintf("Say that %d finding(s) are fixed:\n\n%s", len(a.FindingIDs), a.text()),
@@ -210,6 +211,7 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		out[answerNext] = fmt.Sprintf("The findings stay open until a check or a person confirms the fix. %d of %d are checked now; "+
 			"tell the user to look after the others in %s.", res.ValidationsQueued, res.Updated, brand.Name())
 	}
+	say := sayDone + fmt.Sprintf("The fix is reported for %d of %d named findings.", res.Updated, len(a.FindingIDs))
 	if left := len(a.FindingIDs) - res.Updated; left > 0 {
 		out["not_reported"] = left
 		out[answerNext] = fmt.Sprint(out[answerNext], " Some findings changed while this ran and were not reported; read them again.")
@@ -217,7 +219,7 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 	if len(a.FindingIDs) == 1 {
 		out[fieldURL] = h.consoleURL("/findings/"+a.FindingIDs[0], tenantID)
 	}
-	return out, nil
+	return answered(out, answerDone, say), nil
 }
 
 // Why a finding is no longer as the page showed it.

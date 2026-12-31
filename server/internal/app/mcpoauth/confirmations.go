@@ -25,7 +25,8 @@ import (
 // application: a compromised or prompt-injected agent can answer an
 // in-client prompt, but it cannot sign in as the person. The confirmation
 // is bound to the connection, the tool and a digest of the arguments, lives
-// five minutes and is used once.
+// the time in ConfirmationTTL for the answer and, once confirmed,
+// ConfirmationUseTTL for its one use.
 
 // ConfirmPagePath is the web page that shows a confirmation.
 const ConfirmPagePath = "/mcp/confirm/"
@@ -92,14 +93,14 @@ func (m *SummaryMessage) check() error {
 		return fmt.Errorf("%w: the change cannot be described to the person who confirms it", shared.ErrValidation)
 	}
 	if b.Len() > maxSummaryParamsBytes {
-		return errSummaryTooLong
+		return ErrSummaryTooLong
 	}
 	return nil
 }
 
-// errSummaryTooLong refuses an action the confirmation page could not show
+// ErrSummaryTooLong refuses an action the confirmation page could not show
 // whole. Nothing is ever cut: the person would approve what they cannot read.
-var errSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
+var ErrSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
 
 // RequestConfirmationWith is RequestConfirmation with the summary also as a
 // message code and values, which the page needs to offer Confirm. An action
@@ -115,7 +116,7 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 	// tag characters can make the page read differently from the text.
 	summary = safetext.Clean(summary)
 	if utf8.RuneCountInString(summary) > maxSummaryChars {
-		return nil, errSummaryTooLong
+		return nil, ErrSummaryTooLong
 	}
 	if msg != nil {
 		if err := msg.check(); err != nil {
@@ -166,7 +167,9 @@ func (s *Service) UseConfirmation(ctx context.Context, p *Principal, id, tool, d
 
 // ConfirmationView is a confirmation as the web page shows it.
 type ConfirmationView struct {
-	ID         string
+	ID string
+	// URL is the page of the confirmation; ConfirmationStatus sets it.
+	URL        string
 	Tool       string
 	Summary    string
 	ClientName string
@@ -217,7 +220,7 @@ func (s *Service) ConfirmationStatus(ctx context.Context, p *Principal, id strin
 	if c.GrantID.String() != p.GrantID {
 		return nil, shared.ErrNotFound
 	}
-	return &ConfirmationView{ID: c.ID.String(), Tool: c.Tool, Status: c.Status, Expired: !s.now().Before(c.ExpiresAt), ExpiresAt: c.ExpiresAt}, nil
+	return &ConfirmationView{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String(), Tool: c.Tool, Status: c.Status, Expired: !s.now().Before(c.ExpiresAt), ExpiresAt: c.ExpiresAt}, nil
 }
 
 // DecideConfirmation records the person's approval or refusal.

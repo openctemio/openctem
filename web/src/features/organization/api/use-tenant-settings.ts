@@ -13,7 +13,7 @@ import { usePermissions, Permission } from '@/lib/permissions'
 import type {
   SettingsSectionKey,
   TenantSettings,
-  TwoFactorImpactCounts,
+  TwoFactorImpact,
   UpdateGeneralSettingsInput,
   UpdateSecuritySettingsInput,
   UpdateBrandingSettingsInput,
@@ -195,7 +195,7 @@ export function useUpdateSecuritySettings(tenantIdOrSlug: string | undefined) {
   }
 }
 
-/** What the two-factor rule in `rule` would end if it were saved now. */
+/** Whom the two-factor rule in `rule` touches and what it ends if it is saved now. */
 export function useTwoFactorImpact(
   tenantIdOrSlug: string | undefined,
   rule: {
@@ -209,11 +209,11 @@ export function useTwoFactorImpact(
     mfa_required_for_admins: String(rule.mfa_required_for_admins),
     sso_require_mfa_evidence: String(rule.sso_require_mfa_evidence),
   }).toString()
-  const { data, error } = useSWR<TwoFactorImpactCounts>(
+  const { data, error, mutate } = useSWR<TwoFactorImpact>(
     tenantIdOrSlug ? tenantEndpoints.twoFactorImpact(query) : null,
     fetcher
   )
-  return { impact: data, isError: !!error }
+  return { impact: data, isError: !!error, mutate }
 }
 
 // ============================================

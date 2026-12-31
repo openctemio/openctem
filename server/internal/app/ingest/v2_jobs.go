@@ -41,6 +41,8 @@ type V2JobProcessor struct {
 	runAgainAdmit RunAgainAdmit
 	version       string
 	lastRunAgain  time.Time
+	// lastStranded is when Housekeep last looked for stranded reports.
+	lastStranded time.Time
 }
 
 // SetPayloadSealer sets the sealer of queued segments (the CI upload
@@ -336,11 +338,13 @@ func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report,
 	return nil
 }
 
-// Housekeep expires uncommitted reports past their window, runs the failed
-// reports that are due again (runFailedAgain) and, every stagingPurgeEvery,
-// purges the staging data of reports that will never be applied
-// (PurgeStaging). The worker calls it on every drain cycle.
+// Housekeep fails the reports nothing works on any more (failStranded, before
+// one of them expires and loses its data), expires uncommitted reports past
+// their window, runs the failed reports that are due again (runFailedAgain)
+// and, every stagingPurgeEvery, purges the staging data of reports that will
+// never be applied (PurgeStaging). The worker calls it on every drain cycle.
 func (p *V2JobProcessor) Housekeep(ctx context.Context) {
+	p.failStranded(ctx)
 	n, err := p.reports.ExpireStale(ctx, p.now())
 	if err != nil {
 		p.logger.Warn("v2: expiry sweep failed", "error", err)

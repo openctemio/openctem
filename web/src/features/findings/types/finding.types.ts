@@ -432,6 +432,8 @@ export type ActivityType =
   | 'severity_changed'
   | 'assigned'
   | 'unassigned'
+  | 'reviewer_set'
+  | 'reviewer_cleared'
   | 'comment'
   | 'internal_note'
   | 'evidence_added'
@@ -525,6 +527,16 @@ export const ACTIVITY_TYPE_CONFIG: Record<
     label: 'Unassigned',
     icon: 'user-minus',
     color: 'text-gray-400',
+  },
+  reviewer_set: {
+    label: 'Reviewer set',
+    icon: 'user-plus',
+    color: 'text-success',
+  },
+  reviewer_cleared: {
+    label: 'Reviewer cleared',
+    icon: 'user-minus',
+    color: 'text-muted-foreground',
   },
   comment: {
     label: 'Comment',

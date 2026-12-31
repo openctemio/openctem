@@ -461,7 +461,7 @@ Sender-constrained tokens (RFC 9449), `pkg/dpop` and `mcpoauth/dpop.go`:
 
 ## When an application has to ask
 
-`aiact.Decide` (`pkg/domain/aiact`) stands in front of every tool that changes
+`aiact.DecideAct` (`pkg/domain/aiact`) stands in front of every tool that changes
 something: the act runs, asks the person first, or is not possible. The
 requirements are in [ai-acts.md](../specs/ai-acts.md). It narrows what the
 connection may do and never adds a right.
@@ -473,6 +473,9 @@ connection may do and never adds a right.
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
 | Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` still allowed by the organization policy does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Change mode of a connection | `mcp_oauth_grants.change_mode` (`page`, `app`, `none`) and `change_mode_version`. The decision knows the three (`ask_app` is its answer for `app`), but every connection has `page` and nothing reads or writes the columns yet: choosing a mode is planned |
+| Fixed list | one table in `aiact` (`table.go`), looked at before the change mode: what stays on our page or is never possible whatever is chosen (ai-acts.md R18) |
+| Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
@@ -483,7 +486,7 @@ connection may do and never adds a right.
 |---|---|
 | Scope | `mcp:findings.comment` → `findings:comment` (not `findings:write` or `findings:severity`); not in `scopes_supported`; grantable only when the organization policy lists it |
 | First tool | `add_finding_comment` (`finding_id`, `content` ≤ 4000, optional `visibility` `team`/`client`, optional `confirmation_id`): an internal comment by the user, never sent to integrations. On a pentest finding it is team-only unless `visibility: "client"`, which only the campaign lead or a reviewer may set; the confirmation summary says whether the client reads it, and the visibility is part of the confirmed arguments. The activity records `source = mcp` and the AI client's name |
-| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, 5-minute expiry |
+| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, expiry: 15 minutes to answer, then 5 minutes from the confirmation to use it |
 | Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text) |
 | API | `GET /api/v1/mcp-access/confirmations/{id}`, `POST …/approve`, `POST …/deny` (API keys refused) |
 
@@ -555,10 +558,13 @@ two it is ("Mark as false positive now" or "Send a request"), decided by the
 server when the page is made and checked again when the call runs. If the
 level or the person's right changed in between, nothing is applied on the old
 promise: the page refuses the press with the reason `decision_request`, or the
-call files a request. An applied decision always needs the press, for every
-severity (a critical finding included), whatever the connection or the AI
-settings allow to run at once. A call that no page was shown for only files a
-request.
+call files a request. A call that no page was shown for only files a request.
+
+Changes through an AI connection are meant to run at once by default. A decision
+about a finding is confirmed on the page today, for every severity: every
+connection has the change mode `page`, and no setting changes that yet.
+Dismissing a critical finding is on the fixed list and stays on the page
+whatever the change mode.
 
 An applied decision is written like a console decision (`single_person`, the
 note rules, the end of an accepted risk), keeps `requested_via`, and is audited
@@ -570,6 +576,30 @@ for a person.
 
 The bundled skill files still say that another person decides every request;
 they are written in their own repository and change there.
+
+## How an answer says what happened (shipped)
+
+Every answer of a tool that changes something begins with `state` and `say`:
+
+- `state` is `done`, `waiting`, `refused`, `nothing_changed` or `unknown`.
+- `say` is a short sentence in the platform's own words that the assistant can
+  repeat. It never carries text from a finding, an asset or a comment, nor a
+  permission name. When nothing was carried out it starts with "NOT DONE"
+  ("NOT DONE YET" while a person still has to act).
+- `link` is the page of this installation where the person acts, and `asks`
+  (`act`, `count`, `to`) sums up what they are asked to confirm.
+
+A tool added to the registry is covered by the tests that walk it.
+
+A call whose confirmation cannot be used says why: not answered, refused, too
+late, already used, given for other arguments, or not one of this connection
+(the same answer as for one that does not exist). `get_status` with kind
+`confirmation` carries the same `state`, `say` and `link`.
+
+A tool that changes data and is cut off (time out, cancelled request, server
+fault) does not know how far it got: it answers `unknown` with the error code
+`outcome_unknown`, `retryable: false`, and tells the assistant to read the
+current state first. A read that is cut off says that nothing was changed.
 
 ## Planned
 
@@ -593,7 +623,7 @@ What the approving session had proved is kept with the approval and the connecti
 | When | What happens |
 |---|---|
 | An organization turns on or tightens its two-factor rule | Live connections of the members it covers without a second factor end at once (`revoked_reason = no_second_factor`). Other organizations' connections stay. The answer carries `access_ended` with the numbers, or `failed`. |
-| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. The page says what will end before the number is there. |
+| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. It also counts the people the rule touches (`docs/specs/stricter-two-factor-rule.md`). The question before the save shows both; when they cannot be counted it says so and the rule can still be saved. |
 | API keys | Kept, unless the change carries `revoke_api_keys_without_factor`. |
 | Redeeming a code, refreshing | The rule in force now is applied, the platform's floor and its grace period included. Refused with `invalid_grant`; a refresh also ends the connection. This reaches connections older than the rule's own clean-up, for example after an upgrade. |
 

@@ -300,6 +300,15 @@ func (o *ownFixture) requests(finding string) []storedRequest {
 	return out
 }
 
+// wantState is the machine state of an answer and the words that open it.
+func (o *ownFixture) wantState(a ownAnswer, state, say string) {
+	o.t.Helper()
+	got, _ := a.data["say"].(string)
+	if a.data["state"] != state || !strings.HasPrefix(got, say) {
+		o.t.Errorf("state %v say %q, want %s %q", a.data["state"], got, state, say)
+	}
+}
+
 func (o *ownFixture) wantApplied(finding, by, status string, a ownAnswer, code string) {
 	o.t.Helper()
 	if code != "mcp.decide_finding_status."+status {
@@ -308,6 +317,7 @@ func (o *ownFixture) wantApplied(finding, by, status string, a ownAnswer, code s
 	if a.isErr || a.status() != "applied" {
 		o.t.Errorf("answer: error=%v %s", a.isErr, a.text)
 	}
+	o.wantState(a, answerDone, sayDone)
 	if got := o.statusOf(finding); got != status {
 		o.t.Errorf("finding is %s, want %s", got, status)
 	}
@@ -324,6 +334,10 @@ func (o *ownFixture) wantPending(finding string, a ownAnswer, code string) {
 	}
 	if a.isErr || a.status() != "proposed" {
 		o.t.Errorf("answer: error=%v %s", a.isErr, a.text)
+	}
+	o.wantState(a, answerWaiting, sayNotDoneYet)
+	if a.data["link"] == nil || a.data["link"] != a.data["review_url"] {
+		o.t.Errorf("no link to the queue: %s", a.text)
 	}
 	if got := o.statusOf(finding); got == "false_positive" || got == "accepted" {
 		o.t.Errorf("finding is %s, want unchanged", got)

@@ -207,30 +207,36 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	}
 	approval, err := h.approvals.RequestApproval(ctx, in)
 	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
-		return map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, fieldFindingStatus: a.Status,
-			answerNext: "The finding already is a false positive. No request was made."}, nil
+		return answered(map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, fieldFindingStatus: a.Status,
+			answerNext: "The finding already is a false positive. No request was made."},
+			answerNothingChanged, sayNotDone+"The finding already is a false positive. No request was made."), nil
 	}
 	if err != nil {
 		// Typed by classifyMCPError: a pending request is a conflict, a
 		// refused move an invalid argument with the reason.
 		return nil, err
 	}
-	answer := map[string]any{
+	queue := weblink.Console(h.webBase, ApprovalsPagePath, tenantID)
+	out := map[string]any{
 		"status":           "proposed",
 		"approval_id":      approval.ID.String(),
 		"finding_id":       a.FindingID,
 		"requested_status": approval.RequestedStatus,
-		"review_url":       weblink.Console(h.webBase, ApprovalsPagePath, tenantID),
-		answerNext: "Nothing has changed on the finding. You cannot decide this request. The user's organization " +
-			"may ask for a second person; where one person may decide, the user can decide it on review_url " +
-			"themselves if they may approve findings.",
+		"review_url":       queue,
 	}
 	if approval.Status == vulnerability.ApprovalStatusApproved {
 		h.auditOwnDecision(ctx, tenantID, approval)
-		answer["status"] = "applied"
-		answer[answerNext] = "Done: the finding has this status now, decided by the user who confirmed it."
+		out["status"] = "applied"
+		out[answerNext] = "Done: the finding has this status now, decided by the user who confirmed it."
+		return answered(out, answerDone, sayDone+"The finding has this status now."), nil
 	}
-	return answer, nil
+	out[answerNext] = "Nothing has changed on the finding. You cannot decide this request. The user's organization " +
+		"may ask for a second person; where one person may decide, the user can decide it on review_url " +
+		"themselves if they may approve findings."
+	if queue != "" {
+		out[fieldLink] = queue
+	}
+	return answered(out, answerWaiting, sayNotDoneYet+"The request waits for one approver."), nil
 }
 
 // proposalClientName is the AI application stored on a proposal: its name,
@@ -484,10 +490,10 @@ func (h *MCPHandler) toolDraftPentestFinding(ctx context.Context, tenantID strin
 		}
 		return nil, err
 	}
-	return map[string]any{
+	return answered(map[string]any{
 		"status":     "drafted",
 		"finding_id": f.ID().String(),
 		"review_url": weblink.Console(h.webBase, "/findings/"+f.ID().String(), tenantID),
 		"next":       "Saved as a draft. Another campaign member (a reviewer or the lead) confirms it; the user cannot confirm a draft written by their AI application.",
-	}, nil
+	}, answerDone, sayDone+"Saved as a draft. Nothing is published."), nil
 }

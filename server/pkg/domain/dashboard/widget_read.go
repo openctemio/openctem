@@ -183,6 +183,9 @@ type FactReader interface {
 	// the scope may see, each with its task summary over the reader's view
 	// (the campaign list's visibility and summary rules).
 	ActiveCampaigns(ctx context.Context, scope ReadScope) ([]CampaignProgressRow, error)
+	// ActiveCampaignIDs are the campaigns ActiveCampaigns returns, without
+	// their summaries: all that hiding names needs.
+	ActiveCampaignIDs(ctx context.Context, scope ReadScope) ([]shared.ID, error)
 	// ClosedByTool counts, per tool, the findings in scope closed since from
 	// and those of them closed as false positive.
 	ClosedByTool(ctx context.Context, scope ReadScope, from time.Time) ([]ToolClosedRow, error)

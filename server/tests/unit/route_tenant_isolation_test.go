@@ -210,6 +210,10 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// Who checks a finding: another organization's finding answers 404.
+	"PUT /api/v1/findings/{id}/reviewer":           "test: TestReviewer_WhoMayHaveIt_DB",
+	"DELETE /api/v1/findings/{id}/reviewer":        "test: TestReviewer_WhoMayHaveIt_DB",
+	"GET /api/v1/findings/{id}/possible-reviewers": "test: TestReviewer_WhoMayHaveIt_DB",
 	// What became of an invitation's e-mail: another organization's invitation
 	// answers like an unknown one.
 	"GET /api/v1/organization/invitations/{invitation_id}/email": "test: TestGetInvitationEmail_OtherOrganizationLikeUnknown",
@@ -243,6 +247,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/integrations/{id}/disconnect":                          "test: TestDisconnectKeepHistory_KeepsLinksDropsCredentials_DB",
 	"PUT /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}": "test: TestEdgeSyncUpload_OnlyTheAssignedSensorOfTheTenant",
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
+	"POST /api/v1/auth/saml/{connection}/login":                          "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
 	"GET /api/v1/auth/saml/{connection}/metadata":                        "scope: public SP metadata built from the path key and APP_URL only; it reads no row of any organization",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":             "scope: platform console write under the console's tenant scope middleware; it reserves an id for that organization only and reads nothing of another",
 	"POST /api/v1/admin/platform-users/{user_id}/owner-email":            "scope: platform console write behind support role, fresh step-up and audit; the organization comes from the body and the service changes only a pending owner of exactly that organization (any other user answers not pending or not found)",

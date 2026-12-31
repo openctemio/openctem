@@ -388,6 +388,7 @@ const RESULT_CODES = new Set([
   'template_not_found',
   'excluded_by_policy',
   'no_verdict',
+  'not_sent',
   'check_uncalibrated',
 ])
 

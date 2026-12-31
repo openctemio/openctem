@@ -134,6 +134,7 @@ import (
 	lifecycleapp "github.com/openctemio/openctem/server/internal/app/lifecycle"
 	lookupjobapp "github.com/openctemio/openctem/server/internal/app/lookupjob"
 	onboardingapp "github.com/openctemio/openctem/server/internal/app/onboarding"
+	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	orgtrustapp "github.com/openctemio/openctem/server/internal/app/orgtrust"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
@@ -1229,6 +1230,8 @@ type Services struct {
 	// console setting over the environment); nil without the settings store.
 	VulnFeedSources *vulnfeedsources.Service
 	PlatformMFA     *platformmfa.Service
+	// OrganizationSetup is whether owners set up their own sign-in.
+	OrganizationSetup *organizationsetup.Service
 	// TenantAI is the organizations' AI settings (consent, source, own provider).
 	TenantAI *tenantai.Service
 	// AIMasking is the organization's AI masking policy and its preview.
@@ -2253,6 +2256,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
+	s.Retest.SetDetectionURLs(repos.FindingEvidence)
 	if s.Pentest != nil {
 		s.Pentest.SetEvidenceState(s.Evidence)       // a write-up records the evidence version it was written against
 		s.Pentest.SetManualEvidenceStore(s.Evidence) // recorded request/responses: masked, secrets encrypted
@@ -3573,6 +3577,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.DataScope,
 		workflowPrincipalContext,
 	)
+	workflowAuthorizer.SetLogger(log)
 
 	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, access: s.AIAccess, findings: repos.Finding}
 	s.AIRequesterRights = requesterRights
@@ -4230,6 +4235,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.Session.SetMFAChallengeCleanup(repos.UserMFA)
 	// What ends when an organization starts to require two-factor sign-in.
 	s.Auth.SetMFAAccess(repos.MFAAccess)
+	s.Auth.SetMFAPeople(repos.MFAAccess)
 	// The platform two-factor floor (setting auth.mfa) and the lookup that
 	// tells an administrator by effective grants. Without the settings store
 	// only the organizations' own requirements apply.
@@ -4474,6 +4480,11 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The page before an address an organization entered. No setting lets an
+	// organization enter one, so there is no origin and the page never shows.
+	leaving := auth.NewLeavingGate(auth.LeavingKey(cfg.Auth.JWTSecret), nil)
+	s.SSO.SetLeavingGate(leaving)
+	s.SAML.SetLeavingGate(leaving)
 	// The sign-in page lists the organization's SAML connection, and
 	// Require SSO counts it as a usable path.
 	s.SSO.SetSAMLLookup(s.SAML)

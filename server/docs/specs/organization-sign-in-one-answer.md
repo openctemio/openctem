@@ -106,7 +106,8 @@ organization. "Refused" is the one answer of R1.
 - **Suspended membership.** The person signs in, and the organization does not
   open. This differs from an unknown address, and tells the organization only about
   its own member. An account with a password that was never linked is refused.
-- **Removed membership.** Treated like a person who was never a member.
+- **Removed membership.** Refused with the same answer, also where automatic
+  admission is on ([organization-sign-in-proof.md](organization-sign-in-proof.md)).
 - **Waiting for approval** also answers a person who already waits, in every row.
   The organization has that request in its own list.
 - **Time.** R3 covers the refused answer only. The other answers already say by

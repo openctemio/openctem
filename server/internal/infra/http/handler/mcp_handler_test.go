@@ -73,6 +73,10 @@ func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.F
 	return findingapp.FindingListPage{TotalCapped: f.listCapped,
 		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
 }
+func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
+	return nil, nil
+}
+
 func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {
 	out := map[shared.ID]vulnerability.FindingTurn{}
 	for _, x := range findings {
@@ -319,8 +323,12 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"drop_tables","arguments":{}}}`
 	_, resp := doRPC(t, h, "tenant-a", body)
-	if resp.Error == nil {
-		t.Fatal("expected an error for an unknown tool")
+	var res struct {
+		IsError bool `json:"isError"`
+	}
+	_ = json.Unmarshal(resp.Result, &res)
+	if resp.Error != nil || !res.IsError {
+		t.Fatalf("expected an error result for an unknown tool: %+v %s", resp.Error, resp.Result)
 	}
 }
 

@@ -111,8 +111,8 @@ func (h *MCPHandler) decidesNow(ctx context.Context, tenantID string, a proposeS
 	return now, err
 }
 
-// askDecideFindingStatus: a decision that is applied always waits for the
-// person, whatever the severity or the organization's settings.
+// askDecideFindingStatus: a decision that is applied waits for the person on
+// our page, whatever its severity.
 func (h *MCPHandler) askDecideFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (bool, error) {
 	a, err := parseProposeStatusArgs(raw)
 	if err != nil {

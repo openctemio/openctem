@@ -234,6 +234,7 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 			"expiring":       "/api/v1/findings?per_page=1&" + params["my_accepted_expiring"],
 			"review":         "/api/v1/approvals/?queue=review&per_page=1",
 			"requested":      "/api/v1/approvals/?queue=requested&status=pending&per_page=1",
+			"to_review":      "/api/v1/findings?per_page=1&reviewer=me&turn=check",
 			"tasks":          inboxTaskList,
 			"ready_to_close": "/api/v1/findings/closure/proposals?per_page=1",
 		}
@@ -251,10 +252,19 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 			}
 		}
 		q := sum.Queues
-		if want := q["assigned"] + q["review"] + q["requested"] + q["expiring"] + q["tasks"] + q["ready_to_close"]; sum.Total != want {
+		// Nobody in this seed both fixes and checks one finding.
+		if want := q["assigned"] + q["review"] + q["requested"] + q["expiring"] + q["tasks"] + q["ready_to_close"] + q["to_review"]; sum.Total != want {
 			t.Errorf("%s total = %d, want %d (%v)", c.name, sum.Total, want, q)
 		}
 	}
+
+	// What waits for the person's check, not the finding they check whose fix
+	// is somebody else's turn.
+	h.exec(`UPDATE findings SET reviewer_id = $2, status = 'fix_applied' WHERE id = $1`, h.findingA.String(), h.memberA.String())
+	if s := h.summary(t, memberA); s.Queues["to_review"] != 1 {
+		t.Errorf("memberA to_review = %d, want 1", s.Queues["to_review"])
+	}
+	h.exec(`UPDATE findings SET reviewer_id = NULL, status = 'confirmed' WHERE id = $1`, h.findingA.String())
 
 	// Data scope and tenant: memberA counts only A1's requests and proposals
 	// here, their two open tasks, and nothing of the other organization.
@@ -271,6 +281,44 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 	}
 }
 
+// A finding the person both fixes and checks is a row in both queues and one
+// finding in the total.
+func TestInboxSummary_OneFindingCountsOnce(t *testing.T) {
+	h := newInboxHarness(t)
+	me := inboxCaller{"memberA", h.memberA, false, dsMemberPerms} // sees the asset: checking gives no access
+	const queue, check = "/api/v1/findings?per_page=1&state=open&related_to=me&informational=false", "/api/v1/findings?per_page=1&reviewer=me&turn=check"
+	g := &gsHarness{dsHarness: h.dsHarness}
+	both, fix, other, low := g.addFindingOnA("fix_applied", "both"), g.addFindingOnA("confirmed", "fix"), g.addFindingOnA("new", "check"), g.addFindingOnA("new", "low")
+	before := h.summary(t, me)
+	step := func(name string, assigned, toReview, total int64) {
+		t.Helper()
+		s := h.summary(t, me)
+		a, c := s.Queues["assigned"]-before.Queues["assigned"], s.Queues["to_review"]-before.Queues["to_review"]
+		if a != assigned || c != toReview || s.Total-before.Total != total {
+			t.Errorf("%s: assigned %d, to_review %d, total %d; want %d, %d, %d", name, a, c, s.Total-before.Total, assigned, toReview, total)
+		}
+		if s.Queues["assigned"] != h.total(t, me, queue) || s.Queues["to_review"] != h.total(t, me, check) {
+			t.Errorf("%s: a count is not the total of its list: %v", name, s.Queues)
+		}
+	}
+	set := func(f shared.ID, column string) {
+		h.exec(`UPDATE findings SET `+column+` = $2 WHERE id = $1`, f.String(), h.memberA.String())
+	}
+	set(both, "assigned_to")
+	set(both, "reviewer_id")
+	step("one finding, the same person in both places", 1, 1, 1)
+	set(fix, "assigned_to")
+	set(fix, "reviewer_id")
+	step("mine to fix, not yet to check", 2, 1, 2)
+	set(other, "reviewer_id")
+	step("only to check", 2, 2, 3)
+	// My queue leaves informational findings out; the check does not.
+	h.exec(`UPDATE findings SET severity = 'info' WHERE id = $1`, low.String())
+	set(low, "assigned_to")
+	set(low, "reviewer_id")
+	step("informational, mine in both places", 2, 3, 4)
+}
+
 // A queue the caller cannot use is absent, never 0, and the call still
 // answers.
 func TestInboxSummary_QueuesFollowPermissions(t *testing.T) {
@@ -285,7 +333,7 @@ func TestInboxSummary_QueuesFollowPermissions(t *testing.T) {
 	}{
 		// The harness member: findings:read and verify, no approve, no
 		// remediation read.
-		{"member", dsMemberPerms, []string{"assigned", "team", "due_soon", "requested", "expiring", "ready_to_close"}},
+		{"member", dsMemberPerms, []string{"assigned", "team", "due_soon", "requested", "expiring", "ready_to_close", "to_review"}},
 		{"reader", []string{read}, []string{"assigned", "team", "due_soon", "requested", "expiring"}},
 		{"approver", []string{read, permission.FindingsApprove.String()}, []string{"assigned", "team", "due_soon", "review", "requested", "expiring"}},
 		{"tasks only", []string{permission.RemediationRead.String()}, []string{"tasks"}},

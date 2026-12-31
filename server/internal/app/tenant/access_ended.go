@@ -23,8 +23,13 @@ type AccessEnded struct {
 }
 
 // FactorAccess finds and ends the access of members without a second factor
-// (auth.AuthService).
+// (auth.AuthService), and says whom a rule touches.
 type FactorAccess interface {
+	// PeopleUnderRule counts the people sec covers (nil: this server has no
+	// two-factor sign-in) and names those who have to act.
+	PeopleUnderRule(ctx context.Context, tenantID shared.ID, sec tenantdom.SecuritySettings) (*tenantdom.TwoFactorPeople, []string, error)
+	// RuleRefusesSession: sec would refuse the session at its next request.
+	RuleRefusesSession(ctx context.Context, sessionID string, tenantID shared.ID, sec tenantdom.SecuritySettings) (bool, error)
 	CountWithoutFactor(ctx context.Context, tenantID shared.ID, sec tenantdom.SecuritySettings) (connections, keys int, err error)
 	EndWithoutFactor(ctx context.Context, tenantID, actorID shared.ID, sec tenantdom.SecuritySettings, keysToo bool) (connections, keys int, err error)
 }
@@ -40,16 +45,109 @@ func (s *TenantService) TwoFactorImpact(ctx context.Context, tenantID shared.ID,
 	if s.factorAccess == nil {
 		return 0, 0, nil
 	}
-	t, err := s.repo.GetByID(ctx, tenantID)
+	sec, err := s.twoFactorRule(ctx, tenantID, input)
 	if err != nil {
 		return 0, 0, err
 	}
+	return s.factorAccess.CountWithoutFactor(ctx, tenantID, sec)
+}
+
+// TwoFactorPeople counts whom the two-factor rule in input would touch, and
+// says whether the caller (RequesterSessionID) has to act first. nil when the
+// server has no two-factor sign-in.
+func (s *TenantService) TwoFactorPeople(ctx context.Context, tenantID shared.ID, input UpdateSecuritySettingsInput) (*tenantdom.TwoFactorPeople, error) {
+	if s.factorAccess == nil {
+		return nil, nil //nolint:nilnil // nothing to say without two-factor sign-in
+	}
+	sec, err := s.twoFactorRule(ctx, tenantID, input)
+	if err != nil {
+		return nil, err
+	}
+	people, _, err := s.factorAccess.PeopleUnderRule(ctx, tenantID, sec)
+	if err != nil || people == nil {
+		return nil, err
+	}
+	if people.YouToDo, err = s.factorAccess.RuleRefusesSession(ctx, input.RequesterSessionID, tenantID, sec); err != nil {
+		return nil, err
+	}
+	return people, nil
+}
+
+// twoFactorRule is the stored sign-in rule with the caller's change on it.
+func (s *TenantService) twoFactorRule(ctx context.Context, tenantID shared.ID, input UpdateSecuritySettingsInput) (tenantdom.SecuritySettings, error) {
+	t, err := s.repo.GetByID(ctx, tenantID)
+	if err != nil {
+		return tenantdom.SecuritySettings{}, err
+	}
 	sec, err := t.SecuritySettingsStrict()
 	if err != nil {
-		return 0, 0, fmt.Errorf("read security settings: %w", err)
+		return tenantdom.SecuritySettings{}, fmt.Errorf("read security settings: %w", err)
 	}
 	input.overlayTwoFactor(&sec)
-	return s.factorAccess.CountWithoutFactor(ctx, tenantID, sec)
+	return sec, nil
+}
+
+// resolveTwoFactorFilter turns the filter "has to set up two-factor" into the
+// people it means. Without the means to decide it lists nobody, never
+// everybody.
+func (s *TenantService) resolveTwoFactorFilter(ctx context.Context, tenantID shared.ID, filters *tenantdom.MemberSearchFilters) error {
+	filters.Among = nil
+	if filters.TwoFactor == "" {
+		return nil
+	}
+	if filters.TwoFactor != tenantdom.MemberTwoFactorToDo {
+		return fmt.Errorf("%w: unknown two-factor filter", shared.ErrValidation)
+	}
+	everyone, admins := false, false
+	switch filters.TwoFactorRule {
+	case "", tenantdom.TwoFactorRuleEveryone:
+		everyone = true
+	case tenantdom.TwoFactorRuleAdmins:
+		admins = true
+	default:
+		return fmt.Errorf("%w: unknown two-factor rule", shared.ErrValidation)
+	}
+	filters.Among = []string{}
+	if s.factorAccess == nil {
+		return nil
+	}
+	sec, err := s.twoFactorRule(ctx, tenantID, UpdateSecuritySettingsInput{
+		MFARequired: &everyone, MFARequiredForAdmins: &admins, SSORequireMFAEvidence: filters.TwoFactorProviderProof,
+	})
+	if err != nil {
+		return err
+	}
+	_, toDo, err := s.factorAccess.PeopleUnderRule(ctx, tenantID, sec)
+	if err != nil {
+		return err
+	}
+	filters.Among = append(filters.Among, toDo...)
+	return nil
+}
+
+// ErrSetUpYourTwoFactorFirst is returned when saving a stricter two-factor
+// rule would refuse the person who saves it at their next request.
+var ErrSetUpYourTwoFactorFirst = fmt.Errorf("%w: you have no second factor yet, set yours up first", shared.ErrConflict)
+
+// guardOwnSecondFactor refuses a stricter two-factor rule that would shut out
+// the person who saves it. Only a change that newly refuses their session is
+// refused, so a later unrelated save still works.
+func (s *TenantService) guardOwnSecondFactor(ctx context.Context, tenantID shared.ID, sessionID string, before, after tenantdom.SecuritySettings) error {
+	if s.factorAccess == nil || sessionID == "" || !tightensTwoFactor(before, after) {
+		return nil
+	}
+	refused, err := s.factorAccess.RuleRefusesSession(ctx, sessionID, tenantID, after)
+	if err != nil {
+		// Fail closed: nobody knows whether the owner keeps access.
+		return fmt.Errorf("failed to check your own second factor: %w", err)
+	}
+	if !refused {
+		return nil
+	}
+	if already, err := s.factorAccess.RuleRefusesSession(ctx, sessionID, tenantID, before); err == nil && already {
+		return nil
+	}
+	return ErrSetUpYourTwoFactorFirst
 }
 
 // overlayTwoFactor applies the two-factor fields the caller sent.
