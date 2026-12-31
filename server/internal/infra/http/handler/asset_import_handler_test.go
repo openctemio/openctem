@@ -34,7 +34,7 @@ func TestAssetImportHandler_NotFinished(t *testing.T) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		w := httptest.NewRecorder()
-		h.ImportCSV(w, httptest.NewRequest(http.MethodPost, "/api/v1/assets/import/csv", body).WithContext(ctx))
+		h.ImportCSV(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/assets/import/csv", body))
 		return w
 	}
 
