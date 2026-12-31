@@ -77,6 +77,13 @@ A backup run counts as failed until it is complete. However it ends before that
 and keeps the time of the last good backup. Only a run that is killed outright
 (`kill -9`, a power cut) cannot write it; the age of the last good backup shows that.
 
+The status file is in `server/deploy/backup-status`, which `setup.sh` and
+`install.sh` create before the first start. An installation made earlier may
+have it owned by root (Docker created it). A backup is then still complete: it
+ends OK, warns that only its status could not be written, and prints the
+`sudo chown` command that fixes it once. Until then the Health page does not see
+new backups.
+
 The restore never runs `pg_restore --clean` over the running database: that
 fails on partitioned tables (a partition's inherited primary key cannot be
 dropped on its own) and would keep tables the backup does not have. It restores
@@ -164,6 +171,10 @@ It wins over the option above.
 - A repository that is only on this host (`local` on the same disk) is not a backup against host loss.
 
 ## Turn it on
+
+The overlay covers the bundled PostgreSQL only. With `DB_HOST` naming a
+database outside the compose file the `backup` service does not start and says
+so (`docker compose logs backup`): use your database provider's backups.
 
 1. Choose a target and create its credentials (per-provider sections below).
 2. Create the secrets directory next to the compose files (it is ignored by git):
