@@ -80,6 +80,45 @@ describe('tab strip on a desktop', () => {
     expect(scrollBy).not.toHaveBeenCalled()
   })
 
+  it('leaves a swiped row alone when its own scroll button narrows it', () => {
+    let resized = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    let frameWidth = 300
+    let buttons = 0
+    Object.defineProperty(proto, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.slot === 'tabs-list' ? frameWidth - buttons : frameWidth
+      },
+    })
+    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => 500 })
+    const { container } = strip()
+    const list = container.querySelector<HTMLElement>('[data-slot="tabs-list"]')!
+    const tab = list.querySelector<HTMLElement>('[data-state="active"]')!
+    tab.getBoundingClientRect = () => new DOMRect(-200, 0, 60, 40)
+    const scrollBy = vi.spyOn(list, 'scrollBy').mockImplementation(() => {})
+    list.dispatchEvent(new Event('touchstart'))
+    fireEvent.scroll(list)
+    // The swipe cut the start edge: its button shows and takes 32px.
+    buttons = 32
+    resized()
+    expect(scrollBy).not.toHaveBeenCalled()
+    // The row itself changing size (a turned phone) still brings the tab back.
+    frameWidth = 260
+    resized()
+    expect(scrollBy).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
   it('drops the icons while the tabs do not fit with them', () => {
     layout(300, 500)
     const { container } = strip()

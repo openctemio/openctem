@@ -153,12 +153,16 @@ export function useTabStripScroll(
     // A tab that grows pushes the tabs after it: a page opened on its last tab
     // had that tab cut off once the counts of the others arrived. It is kept in
     // view, unless the user scrolled away from it.
-    let width = el.clientWidth
+    // The width is the frame's: the strip also narrows when its own scroll
+    // button shows, mid-swipe, and that pulled the row back from the person.
+    let width = userTarget.clientWidth
+    const resizedRow = () => {
+      if (userTarget.clientWidth === width) return false
+      width = userTarget.clientWidth
+      return true
+    }
     const onResize = () => {
-      if (el.clientWidth !== width || !leftByUser) {
-        width = el.clientWidth
-        revealActive()
-      }
+      if (resizedRow() || !leftByUser) revealActive()
       update()
     }
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : undefined
@@ -179,10 +183,7 @@ export function useTabStripScroll(
     const shown =
       typeof MutationObserver === 'function'
         ? new MutationObserver(() => {
-            if (el.clientWidth !== width) {
-              width = el.clientWidth
-              revealActive()
-            }
+            if (resizedRow()) revealActive()
             update()
           })
         : undefined
