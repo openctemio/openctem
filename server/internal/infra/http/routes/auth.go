@@ -14,7 +14,6 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 	// Create auth-specific rate limiter for brute-force protection
 	// SECURITY: These endpoints are critical attack vectors and need stricter limits
 	authRateLimiter := newAuthRateLimiter("auth")
-	loginRL := authRateLimiter.LoginMiddleware()
 	registerRL := authRateLimiter.RegisterMiddleware()
 	passwordRL := authRateLimiter.PasswordMiddleware()
 	tokenExchangeRL := authRateLimiter.TokenExchangeMiddleware()
