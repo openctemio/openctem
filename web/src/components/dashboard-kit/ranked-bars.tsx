@@ -109,6 +109,7 @@ export function RankedBars({
   rowProps,
   className,
   listClassName,
+  toggleClassName,
   testId = 'ranked-bars',
 }: {
   rows: RankedBarRow[]
@@ -127,6 +128,8 @@ export function RankedBars({
   className?: string
   /** Classes of the list itself (columns at a width). */
   listClassName?: string
+  /** Classes of the row of toggles under the list. */
+  toggleClassName?: string
   testId?: string
 }) {
   const { t } = useTranslation()
@@ -238,7 +241,7 @@ export function RankedBars({
             <span className="truncate text-sm font-medium">{r.label}</span>
             {r.chip && ' '}
             {r.chip && (
-              <span className="shrink-0 rounded border px-1 text-xs leading-4 text-muted-foreground">
+              <span className="shrink-0 rounded-sm bg-muted px-1 text-xs leading-4 text-muted-foreground">
                 {r.chip}
               </span>
             )}
@@ -305,7 +308,7 @@ export function RankedBars({
         {visible.map(row)}
       </ol>
       {(rest.length > 0 || zeros.length > 0) && (
-        <div className="flex flex-wrap gap-x-3">
+        <div className={cn('flex flex-wrap gap-x-3', toggleClassName)}>
           {rest.length > 0 && (
             <button
               type="button"

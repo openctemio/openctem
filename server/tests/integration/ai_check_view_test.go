@@ -1,15 +1,11 @@
 package integration
 
 import (
-	"database/sql"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 
-	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -229,34 +225,19 @@ func (g *groupRig) bigCheck(many, high, trial int) (check shared.ID, f []shared.
 	return check, f
 }
 
-// rowsRead gives the checks over a session of their own, and a function that tells
-// how many rows of a table a read took from it.
-func (g *groupRig) rowsRead() (*postgres.AIChecks, func(table string, read func()) int) {
-	g.t.Helper()
-	db, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
-	require.NoError(g.t, err)
-	g.t.Cleanup(func() { _ = db.Close() })
-	db.SetMaxOpenConns(1)
-	return postgres.NewAIChecks(&postgres.DB{DB: db}), func(table string, read func()) int {
+// rowsRead tells how many rows of a table a read took from it. The statistics
+// count every session of a database, so the rig has a database of its own with
+// one session.
+func (g *groupRig) rowsRead() func(table string, read func()) int {
+	return func(table string, read func()) int {
 		g.t.Helper()
 		now := func() (n int) {
-			_, err := db.ExecContext(g.ctx, `SELECT pg_stat_force_next_flush()`)
+			_, err := g.db.ExecContext(g.ctx, `SELECT pg_stat_force_next_flush()`)
 			require.NoError(g.t, err)
-			require.NoError(g.t, db.QueryRowContext(g.ctx, `SELECT COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_user_tables WHERE relname = $1`, table).Scan(&n))
+			require.NoError(g.t, g.db.QueryRowContext(g.ctx, `SELECT COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_user_tables WHERE relname = $1`, table).Scan(&n))
 			return n
 		}
-		// The sessions of the test tell what they have read when they end.
-		g.db.SetMaxIdleConns(0)
-		before, same := now(), 0
-		for range 100 {
-			time.Sleep(50 * time.Millisecond)
-			if n := now(); n != before {
-				before, same = n, 0
-			} else if same++; same == 6 {
-				break
-			}
-		}
-		require.Equal(g.t, 6, same, "somebody else reads all the time")
+		before := now()
 		read()
 		return now() - before
 	}
@@ -265,14 +246,15 @@ func (g *groupRig) rowsRead() (*postgres.AIChecks, func(table string, read func(
 // The first check of a new organization: the statistics of the database do not
 // know its findings, and yet each answer reads its own finding and no other.
 func TestAICheck_NewOrganizationReadsEachFindingOnce(t *testing.T) {
-	newGroupRig(t).bigCheck(500, 50, 5)
-	g := newGroupRig(t)
-	// Only the owner of the tables may.
-	_, err := testdb.OpenMigrator(t).ExecContext(g.ctx, `ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
+	db := testdb.PrivateDatabase(t, "aiview", "../../migrations")
+	db.SetMaxOpenConns(1)
+	newGroupRig(t, db).bigCheck(500, 50, 5)
+	g := newGroupRig(t, db)
+	_, err := g.db.ExecContext(g.ctx, `ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
 	require.NoError(t, err)
 	const many, high = 2000, 200
 	check, _ := g.bigCheck(many, high, 0)
-	store, rows := g.rowsRead()
+	store, rows := g.checks, g.rowsRead()
 	for name, read := range map[string]func() error{
 		"the page of the check": func() error {
 			_, n, err := store.OneByOne(g.ctx, g.tenant, check, g.who, nil, 0, 0)

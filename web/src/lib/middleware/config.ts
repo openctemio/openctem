@@ -22,6 +22,8 @@ export const PUBLIC_ROUTES = [
   '/verify-email',
   // Where a refused sign-up lands (no session): the same page for everyone.
   '/not-set-up',
+  // Before a sign-in page an organization entered: the person has no session yet.
+  '/leave',
   // Request access when sign-up is closed, and its emailed confirmation link.
   '/request-access',
   // OAuth / SSO provider callbacks: the session cookie is set by these pages.

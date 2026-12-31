@@ -303,27 +303,57 @@ describe('ConsentView', () => {
     expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('tok123')
   })
 
-  it('offers access to all organization data only to a full-data role, off by default', async () => {
+  it('offers no separate choice for all organization data and says what it reads', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, reach: 'follows_person', reads_all_data: true }),
+          {
+            status: 200,
+          }
+        )
+    )
     render(<ConsentView requestId={REQUEST_ID} />)
-    await screen.findByRole('button', { name: 'Allow' })
-    expect(screen.queryByLabelText('Allow access to all organization data')).not.toBeInTheDocument()
+    expect(await screen.findByText(/^Reads what you can read in the console/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Allow access to all organization data')).toBeNull()
   })
 
-  it('sends full_data only when the option is checked', async () => {
-    const withOption = () =>
-      new Response(JSON.stringify({ ...consent, full_data_available: true }), { status: 200 })
-    fetchFn.mockImplementationOnce(async () => withOption())
+  it('offers details of findings to a terminal sign-in and sends the tick', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ...consent,
+            client_id: 'octc_terminal',
+            flow: 'device',
+            verified: false,
+            finding_details_available: true,
+          }),
+          { status: 200 }
+        )
+    )
     render(<ConsentView requestId={REQUEST_ID} />)
-    const box = await screen.findByRole('checkbox', {
-      name: 'Allow access to all organization data',
-    })
-    expect(box).not.toBeChecked()
-    fireEvent.click(box)
-    expect(box).toBeChecked()
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Allow details and evidence of findings' })
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
-    await waitFor(() => expect(assign).toHaveBeenCalled())
+    await waitFor(() => expect(fetchFn.mock.calls.length).toBeGreaterThan(1))
     const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
-    expect(JSON.parse(String(init.body))).toEqual({ full_data: true })
+    expect(JSON.parse(String(init.body))).toEqual({ finding_details: true })
+  })
+
+  it('says why details of findings are not offered', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ ...consent, finding_details_unavailable: 'unverified_application' }),
+          { status: 200 }
+        )
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(
+      await screen.findByText(/will not get details and evidence of findings/)
+    ).toBeInTheDocument()
   })
 
   it('sends details of findings only when offered and checked', async () => {
@@ -465,14 +495,9 @@ describe('ConsentView', () => {
     ).toBeInTheDocument()
   })
 
-  it('sends no body when the option is left off', async () => {
-    fetchFn.mockImplementationOnce(
-      async () =>
-        new Response(JSON.stringify({ ...consent, full_data_available: true }), { status: 200 })
-    )
+  it('sends no body when nothing is ticked', async () => {
     render(<ConsentView requestId={REQUEST_ID} />)
-    await screen.findByRole('checkbox', { name: 'Allow access to all organization data' })
-    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
     const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
     expect(init.body).toBeUndefined()

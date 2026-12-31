@@ -75,9 +75,9 @@ func TestSkillZip_HoldsOneSkillFolder(t *testing.T) {
 	}
 }
 
-// The guide is complete without the folder: no header, and every file the
-// instructions point to is below them.
-func TestGuide_IsCompleteWithoutTheFolder(t *testing.T) {
+// The guide works without the folder: no header, and it names every file and
+// the way to get it.
+func TestGuide_WorksWithoutTheFolder(t *testing.T) {
 	var names []string
 	for _, s := range Default.Skills {
 		names = append(names, s.Name)
@@ -85,8 +85,15 @@ func TestGuide_IsCompleteWithoutTheFolder(t *testing.T) {
 		if strings.HasPrefix(text, "---") || strings.Contains(text, "openctem-min-version") {
 			t.Errorf("%s: the guide holds the header", s.Name)
 		}
-		if !strings.Contains(text, "The file references/answer-example.md:") {
-			t.Errorf("%s: the guide misses its example", s.Name)
+		if len(s.Files) == 0 || !strings.Contains(text, `{"name": "`+s.Name+`", "file": "`+s.Files[0]+`"}`) {
+			t.Errorf("%s: the guide does not say how to get its files %v", s.Name, s.Files)
+		}
+		_, list, _ := strings.Cut(text, "The files: ")
+		for _, f := range s.Files {
+			got, ok := Default.File(s.Name, f)
+			if !strings.Contains(list, f) || !ok || got.String() != string(Default.files["skills/"+s.Name+"/"+f]) {
+				t.Errorf("%s: %s is not in the guide or cannot be read", s.Name, f)
+			}
 		}
 		if s.Summary == "" || s.Version == "" {
 			t.Errorf("%s: summary %q, version %q", s.Name, s.Summary, s.Version)
@@ -94,6 +101,19 @@ func TestGuide_IsCompleteWithoutTheFolder(t *testing.T) {
 	}
 	if !slices.IsSorted(names) {
 		t.Errorf("order %v", names)
+	}
+}
+
+// Only a file of that skill, by its exact name.
+func TestFile_IsNoWayToOtherFiles(t *testing.T) {
+	one, other := Default.Skills[0], Default.Skills[1]
+	for _, c := range [][2]string{
+		{one.Name, ""}, {one.Name, "SKILL.md"}, {one.Name, "../" + other.Name + "/SKILL.md"}, {one.Name, "../../LICENSE"},
+		{one.Name, "references/../SKILL.md"}, {one.Name, "references"}, {"", "LICENSE"}, {"..", "LICENSE"}, {"x", one.Files[0]},
+	} {
+		if text, ok := Default.File(c[0], c[1]); ok || text.String() != "" {
+			t.Errorf("%q gave %d characters", c, len(text.String()))
+		}
 	}
 }
 

@@ -22,7 +22,17 @@ var privilegedPermissions = []Permission{
 	SecretStoreRead, SecretStoreWrite,
 	IntegrationsManage, SCMConnectionsWrite,
 	SettingsWrite,
+	// Decides who can use AI: what is on the list sends findings to a model.
+	AIAccessManage,
 }
+
+// personOnly are permissions only a person in their own session uses: managing AI
+// is never done by an AI application, an AI agent, an API key or a service account.
+var personOnly = []Permission{AISettingsRead, AISettingsLimit, AIAccessManage, AIConnectionsManage}
+
+// PersonOnly reports whether only a person may hold p, whatever a role or a stored
+// scope says.
+func PersonOnly(p string) bool { return slices.Contains(personOnly, Permission(p)) }
 
 // fullDataGrade are permissions treated like full data access: whoever holds
 // one sees organization-wide data outside their own scope. Organization

@@ -52,4 +52,11 @@ describe('ATT&CK coverage', () => {
     expect(metric(/detected/i)).toContain('2')
     expect(screen.queryByText('5')).toBeNull()
   })
+
+  it('counts nothing for a run that sent nothing', () => {
+    sims.data = [sim({ last_result: 'expected', count: 7 })]
+    render(<MitreCoveragePage />)
+    expect(metric(/simulations detected/i)).toContain('0')
+    expect(screen.queryByText('7')).toBeNull()
+  })
 })

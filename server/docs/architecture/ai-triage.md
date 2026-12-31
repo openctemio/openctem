@@ -291,8 +291,10 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
   is left alone: 5 seconds at first, twice as long each time, 5 minutes at most.
   Then one call tries; its answer opens the connection again for all.
 
-A number somebody entered is the most the connection gets. After an answer that came
-too late, or a refusal for overload, half of it is used, at least one. After 20
+A number somebody entered is the most the connection gets. After a refusal for overload,
+or when the model is late for several questions, half of it is used, at least one. Late for
+several means two different questions within twice the time limit, and fewer than two others
+answered for each of them. One question the model never answers changes nothing for the others. After 20
 answers in a row without either it is one more, up to the number. The one call that
 tries a held connection halves nothing when it fails: it was alone.
 
@@ -300,7 +302,7 @@ tries a held connection halves nothing when it fails: it was alone.
 starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
 16 while calls wait. It times 20 answers before and after: when the extra places bring
 less than half of what they could, it goes back and tries again after 10 minutes. After a
-late answer or a refusal for overload it goes back up by one after each 20 answers, to the number it had
+cut it goes back up by one after each 20 answers, to the number it had
 (not when it was cut twice within 20 minutes). It tries more than that after 10 minutes, and twice as
 late each time that try ends the same way, up to 2 hours. What it found is in Redis
 (`ai:pace:<connection>`), for all API processes, for a day after the last call
@@ -365,7 +367,8 @@ claims a run, so nothing is claimed that cannot be sent.
   `DELETE /findings/ai-triage/requests` (all of one's own),
   `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
   A run that started is not canceled. A run others joined goes on for them.
-- **Administrators**: `GET` and `PUT /organization/settings/ai/queue` show what
+- **Who looks after AI** (`ai_settings:read` or `ai_settings:limit`, to pause
+  `ai_settings:limit`, to continue an owner or administrator): `GET` and `PUT /organization/settings/ai/queue` show what
   waits and runs by lane, the longest wait, the places and the marked findings (including hidden ones),
   and pause or continue the organization's AI work. A pause also tells people who
   ask the assistant.
@@ -742,8 +745,7 @@ it).
 `GET/PUT /api/v1/organization/settings/ai` and `POST .../test`:
 
 - GET returns the settings and the key as `{set, last4, updated_at,
-  updated_by}`; the key is never returned. Needs owner or administrator and
-  `settings:read`.
+  updated_by}`; the key is never returned. Needs `ai_settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
   omit to keep, `""` to remove; `sign_in`; `headers`, see Extra headers; `max_parallel`,
   `calls_per_minute` and `answer_seconds`, 0 for the default). Needs owner or administrator,
@@ -759,8 +761,9 @@ it).
   without a person asking, while AI triage is on. Until an administrator
   saves it, the platform defaults apply (`AI_AUTO_TRIAGE_DEFAULT_ENABLED`,
   `AI_AUTO_TRIAGE_DEFAULT_SEVERITIES`, `AI_AUTO_TRIAGE_DELAY`); a save writes
-  every key, so an explicit "off" wins over a default that is on. Owner or
-  administrator with `settings:read` / `settings:write`. A loosening (turning
+  every key, so an explicit "off" wins over a default that is on. Read with
+  `ai_settings:read` or `ai_settings:limit`; changed with `ai_settings:limit`, by whoever is no
+  owner or administrator only to tighten (`403 AI_LOOSENING_ADMIN`). A loosening (turning
   it on, or adding a severity while on) needs re-verification when the organization requires it (`403
   STEP_UP_REQUIRED`, asked by the service), is audited high
   (`ai_settings.auto_triage_updated`, metadata `loosened`) and every owner and

@@ -136,7 +136,8 @@ type ChangeInput struct {
 }
 
 // Change applies the input, all or none, and returns how many changed. The
-// caller has checked that the person may write the organization's settings.
+// caller has checked the permission; what somebody who is no owner or administrator
+// may change with it, the repository checks where it writes.
 func (s *Service) Change(ctx context.Context, actx auditapp.AuditContext, in ChangeInput) (int, error) {
 	tenant, err := shared.IDFromString(actx.TenantID)
 	if err != nil {

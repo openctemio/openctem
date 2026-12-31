@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/securityoverview"
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -86,7 +87,7 @@ func (r *SecurityOverviewRepository) Counts(ctx context.Context, tenantID shared
 // of the tenant (who, when). Tenant-scoped; one row per action.
 func (r *SecurityOverviewRepository) LastChanges(ctx context.Context, tenantID shared.ID, actions []string) (map[string]securityoverview.LastChange, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (action) action, COALESCE(actor_email, ''), logged_at
+		SELECT DISTINCT ON (action) action, CASE WHEN `+actorIsAdminSQL+` THEN 'platform-admin' ELSE COALESCE(actor_email, '') END, logged_at
 		FROM audit_logs
 		WHERE tenant_id = $1 AND action = ANY($2) AND result = 'success'
 		ORDER BY action, logged_at DESC`, tenantID.String(), pq.Array(actions))
@@ -101,6 +102,7 @@ func (r *SecurityOverviewRepository) LastChanges(ctx context.Context, tenantID s
 		if err := rows.Scan(&action, &c.Actor, &c.At); err != nil {
 			return nil, fmt.Errorf("scan setting change: %w", err)
 		}
+		c.Actor = audit.ReadableActor(c.Actor)
 		out[action] = c
 	}
 	return out, rows.Err()

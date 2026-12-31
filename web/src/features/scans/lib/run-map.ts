@@ -199,7 +199,7 @@ export function guardRefusedText(
     : t('scans.map.guardRefused', undefined, { name, count: compactCount(count) })
 }
 
-/** "Web scan: 1 report could not be saved, so results are missing.", or null. */
+/** "Web scan: 1 report could not be saved, so results are missing. …", or null. */
 export function reportsNotSavedText(n: RunMapNode, t: Translate = enTranslate): string | null {
   const lost = n.reports_not_saved ?? 0
   if (lost <= 0) return null

@@ -103,5 +103,7 @@ func AutoTriageLoosened(before, after AutoTriagePolicy) bool {
 // policy (the policy column of tenant_ai_settings); every key is written, so
 // the platform defaults no longer apply once an administrator saved it.
 type AutoTriagePolicyRepository interface {
-	SaveAutoTriagePolicy(ctx context.Context, tenantID shared.ID, p AutoTriagePolicy) error
+	// SaveAutoTriagePolicy writes p only while the stored form is still stored
+	// (AISettings.StoredPolicy); false: it changed meanwhile.
+	SaveAutoTriagePolicy(ctx context.Context, tenantID shared.ID, stored string, p AutoTriagePolicy) (bool, error)
 }

@@ -463,7 +463,7 @@ func TestMCP_TheInternalAIsWordsAreCleaned(t *testing.T) {
 		}
 	}
 	text, got = ask(leaked)
-	if got["words_available"] != false || got["words_reason"] != "secret_finding" || strings.Contains(text, "words of the") {
+	if got["words_available"] != false || got["words_reason"] != "secret_not_located" || strings.Contains(text, "words of the") {
 		t.Errorf("a leaked secret: %.1200s", text)
 	}
 

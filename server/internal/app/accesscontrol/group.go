@@ -46,6 +46,8 @@ type GroupService struct {
 	// bindings and roles enable team role bindings (group_role.go).
 	bindings groupdom.RoleBindingRepository
 	roles    *RoleService
+	// aiGivers names who may give AI. Nil: a refusal names nobody.
+	aiGivers func(ctx context.Context, tenant shared.ID) ([]string, error)
 	// poolLookup and poolStepUp guard edits of the security pool group
 	// (group_security_pool.go).
 	poolLookup SecurityPoolLookup

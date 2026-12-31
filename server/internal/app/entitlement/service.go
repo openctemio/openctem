@@ -17,10 +17,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/platformchange"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -60,6 +62,9 @@ type Service struct {
 	cachedAt time.Time
 
 	modulesChanged ModulesChangeNotifier
+
+	// changes writes an administrator's change to the organization's own log.
+	changes *platformchange.Recorder
 
 	// envStart are the starting limits of self-service organizations from
 	// the environment (SELF_SERVICE_START_LIMITS); nil when not set.
@@ -117,6 +122,10 @@ func NewService(repo limits.Repository, audit AuditWriter, log *logger.Logger) *
 	}
 	return &Service{repo: repo, audit: audit, log: log.With("service", "entitlement"), now: time.Now}
 }
+
+// SetPlatformChanges writes what an administrator changes to the organization's
+// own audit log, before the change is made.
+func (s *Service) SetPlatformChanges(r *platformchange.Recorder) { s.changes = r }
 
 // SetSources replaces the configured sources (limits.NoneSource when none).
 func (s *Service) SetSources(src ...limits.Source) { s.sources = src }
@@ -483,7 +492,13 @@ func (s *Service) PutLimit(ctx context.Context, actor *admin.AdminUser, tenantID
 	if in.After != nil {
 		l.Previous = &limits.Previous{Value: *in.After, Reason: reason, SetBy: &id, SetAt: now}
 	}
-	if err := s.repo.SetLimit(ctx, l); err != nil {
+	rows, err := s.rows(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "limit." + string(in.Key), Name: limitName(in.Key),
+		Before: rows.logged(in.Key, now), After: rows.with(l).logged(in.Key, now), Reason: reason},
+		func() error { return s.repo.SetLimit(ctx, l) }); err != nil {
 		return err
 	}
 	body := map[string]any{"key": string(in.Key), "value": in.Value, "reason": reason}
@@ -528,7 +543,18 @@ func (s *Service) DeleteLimit(ctx context.Context, actor *admin.AdminUser, tenan
 	if actor == nil || !key.PerOrganization() {
 		return limits.ErrInvalid
 	}
-	if err := s.repo.DeleteLimit(ctx, tenantID, key, limits.OriginOperator, s.now().UTC()); err != nil {
+	rows, err := s.rows(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	now := s.now().UTC()
+	left, found := rows.without(key, now)
+	if !found {
+		return shared.ErrNotFound
+	}
+	if err := s.changes.Apply(ctx, platformchange.Change{TenantID: tenantID, Item: "limit." + string(key), Name: limitName(key),
+		Before: rows.logged(key, now), After: left.logged(key, now)},
+		func() error { return s.repo.DeleteLimit(ctx, tenantID, key, limits.OriginOperator, now) }); err != nil {
 		return err
 	}
 	body := map[string]any{"key": string(key)}
@@ -537,6 +563,84 @@ func (s *Service) DeleteLimit(ctx context.Context, actor *admin.AdminUser, tenan
 	}
 	s.writeAudit(ctx, actor, ActionLimitRemoved, &tenantID, "tenant", body, ip, ua)
 	return nil
+}
+
+func limitName(key limits.Key) string { return "Limit: " + strings.ReplaceAll(string(key), "_", " ") }
+
+func isOperators(l limits.Limit, key limits.Key) bool {
+	return l.Origin == limits.OriginOperator && l.Key == key
+}
+
+// with returns the rows after an administrator sets l. A temporary limit keeps
+// the one it replaces, as the table does (migration temporary_limits_keep_base).
+func (rows limitRows) with(l limits.Limit) limitRows {
+	out := limitRows{}
+	for _, r := range rows {
+		if !isOperators(r, l.Key) {
+			out = append(out, r)
+			continue
+		}
+		if l.ExpiresAt == nil || l.Previous != nil {
+			continue
+		}
+		l.Previous, l.PreviousUnknown = r.Previous, r.PreviousUnknown
+		if r.ExpiresAt == nil {
+			l.Previous = &limits.Previous{Value: r.Value, Reason: r.Reason, SetBy: r.SetBy, SetAt: r.SetAt}
+		}
+	}
+	return append(out, l)
+}
+
+// without returns the rows after an administrator removes their limit of key at
+// t, and whether there is one. A temporary limit gives way to the one it replaced.
+func (rows limitRows) without(key limits.Key, t time.Time) (limitRows, bool) {
+	out, found := limitRows{}, false
+	for _, r := range rows {
+		if !isOperators(r, key) {
+			out = append(out, r)
+			continue
+		}
+		found = true
+		if r.ExpiresAt != nil && r.Active(t) && r.Previous != nil {
+			back, _ := r.At(*r.ExpiresAt)
+			out = append(out, back)
+		}
+	}
+	return out, found
+}
+
+// logged is the limit of key that applies at t as the organization's log shows
+// it: with an end date also the limit after it, when that is known. Never the
+// reason, which may be from before the organization could read it.
+func (rows limitRows) logged(key limits.Key, t time.Time) platformchange.Values {
+	shown := func(v int) any {
+		if v == limits.Unlimited {
+			return "unlimited"
+		}
+		return v
+	}
+	l, ok := rows.at(t)[key]
+	if !ok {
+		return platformchange.Values{"limit": shown(limits.Unlimited)}
+	}
+	v := platformchange.Values{"limit": shown(l.Value)}
+	if l.ExpiresAt != nil {
+		v["until"] = l.ExpiresAt.UTC().Format(time.RFC3339)
+		if !rows.previousUnknown(key) {
+			after := limits.Unlimited
+			if next, ok := rows.at(*l.ExpiresAt)[key]; ok {
+				after = next.Value
+			}
+			v["limit_after"] = shown(after)
+		}
+	}
+	return v
+}
+
+// previousUnknown reports a temporary limit of key stored before the one it
+// replaced was kept.
+func (rows limitRows) previousUnknown(key limits.Key) bool {
+	return slices.ContainsFunc(rows, func(l limits.Limit) bool { return l.Key == key && l.PreviousUnknown })
 }
 
 func (s *Service) writeAudit(ctx context.Context, actor *admin.AdminUser, action string, id *shared.ID, resource string, body map[string]any, ip, ua string) {

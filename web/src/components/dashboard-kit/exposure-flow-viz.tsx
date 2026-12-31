@@ -37,8 +37,6 @@ import { SEVERITY_CHART_COLORS } from '@/lib/severity-colors'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import {
-  FLOW_FRAME,
-  FRAME_INSET,
   FlowLink,
   FlowTip,
   tCount,
@@ -52,6 +50,7 @@ import {
   wirePath,
   type FlowTipContent,
 } from './flow-parts'
+import { FRAMED_FIGURE, framedOverdue } from './framed-figure'
 import { FlowRings, RingKey, type Ring } from './flow-rings'
 import { RankedBars } from './ranked-bars'
 import {
@@ -122,10 +121,10 @@ export function ExposureFlowViz({
       summary={summary}
       lead={
         <span className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-          <span className="rounded border px-1.5 py-0.5 tabular-nums">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 tabular-nums">
             {t('dashboardKit.flow.period', '{days} days', { days: result.days })}
           </span>
-          <span className="rounded border px-1.5 py-0.5">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5">
             {scope === 'organization'
               ? t('dashboardKit.flow.scopeOrgChip', 'Organization')
               : t('dashboardKit.flow.scopeMineChip', 'Your scope')}
@@ -426,10 +425,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
   const sourcesBlock = (
     <section
       aria-labelledby={`${tipId}-src`}
-      className={cn(
-        'relative min-w-0 @min-[660px]:col-span-2 @min-[900px]:col-span-1 @min-[900px]:self-start',
-        FLOW_FRAME
-      )}
+      className="relative min-w-0 @min-[660px]:col-span-2 @min-[900px]:col-span-1 @min-[900px]:self-start"
       data-testid="flow-sources"
     >
       <h3 id={`${tipId}-src`} className="mb-1 text-xs font-medium text-muted-foreground">
@@ -494,7 +490,10 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           // Every source is listed by default, a silent one included: a
           // tool that reported nothing is itself worth seeing.
           zerosOpen
-          listClassName="@min-[660px]:grid-cols-2 @min-[660px]:gap-x-4 @min-[900px]:grid-cols-1"
+          // The toggle text starts on the cards' left edge; its touch area keeps
+          // the padding.
+          toggleClassName="-ms-2"
+          listClassName="gap-2.5 @min-[660px]:grid-cols-2 @min-[660px]:gap-x-4 @min-[900px]:grid-cols-1"
           zeroLabel={(count) =>
             tCount(
               t,
@@ -506,7 +505,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
             )
           }
           rowProps={(r) => ({
-            className: dimClass(active, lit(r.key)),
+            className: cn('px-4 py-2.5', FRAMED_FIGURE, dimClass(active, lit(r.key))),
             'data-wire-out': r.key,
             ...bind(r.key),
           })}
@@ -519,7 +518,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         </p>
       )}
       {intake && (
-        <p className="flex flex-wrap gap-x-4 px-2 text-xs text-muted-foreground">
+        <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
           <FlowLink to={intake.drill} className={narrow ? INTAKE_LINK_PHONE : INTAKE_LINK}>
             {t('dashboardKit.flow.stillDetectedLine', '{count} still detected on import', {
               count: n(intake.totals.still_detected),
@@ -714,7 +713,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           >
             {n(centreValue)}
           </span>{' '}
-          <span className="text-xs text-muted-foreground">
+          <span className="mt-1.5 text-xs text-muted-foreground">
             {t('dashboardKit.flow.byClass', 'by priority class')}
           </span>
         </FlowLink>
@@ -777,8 +776,8 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         key={o.key}
         to={o.fig.drill}
         className={cn(
-          'grid min-h-11 content-center gap-0.5 px-2.5 py-1.5',
-          FLOW_TILE,
+          'grid min-h-11 content-center gap-0.5 px-3 py-2.5 hover:bg-muted/60 focus-visible:bg-muted/60',
+          o.key === 'past_sla' ? framedOverdue(o.fig.value > 0) : FRAMED_FIGURE,
           dimClass(active, lit(k)),
           className
         )}
@@ -813,15 +812,20 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
   const outcomesBlock = (
     <section
       aria-labelledby={`${tipId}-out`}
-      className={cn('relative min-w-0 @min-[660px]:self-start', FLOW_FRAME)}
+      className="relative min-w-0 @min-[660px]:self-start"
       data-testid="flow-outcomes"
     >
-      <h3 id={`${tipId}-out`} className="mb-2 text-xs font-medium text-muted-foreground">
+      <h3
+        id={`${tipId}-out`}
+        // Beside the sources, the same space under both headings puts the
+        // first card of the two columns at one height.
+        className={cn('text-xs font-medium text-muted-foreground', narrow ? 'mb-2' : 'mb-1')}
+      >
         {t('dashboardKit.flow.outcomes', 'Outcomes')}
       </h3>
       {narrow ? (
         <div className="grid gap-1">
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-2">
             {tile(outcome('past_sla'))}
             {tile(outcome('in_progress'))}
             {tile(outcome('open'), 'col-span-2')}
@@ -829,7 +833,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           <p className="mt-1 text-xs text-muted-foreground">
             {t('dashboardKit.flow.closedIn', 'Closed in {period}', { period: periodLabel })}
           </p>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-3 gap-2">
             {tile(outcome('fixed'))}
             {tile(outcome('accepted'))}
             {tile(outcome('false_positive'))}
@@ -837,11 +841,11 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         </div>
       ) : (
         // A box per outcome, its label above its figure (the phone tile).
-        <ul className="grid gap-1">
+        <ul className="grid gap-2.5">
           {outcomes.map((o, i) => (
             <li key={o.key}>
               {i === 3 && (
-                <p className="mb-0.5 mt-2 px-2.5 text-xs text-muted-foreground">
+                <p className="mb-0.5 mt-2 text-xs text-muted-foreground">
                   {t('dashboardKit.flow.closedIn', 'Closed in {period}', { period: periodLabel })}
                 </p>
               )}
@@ -888,7 +892,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
                 <FlowWire
                   key={k}
                   wireKey={k}
-                  d={wirePath(from.x + FRAME_INSET, from.y, to.x + 2, to.y)}
+                  d={wirePath(from.x, from.y, to.x + 2, to.y)}
                   value={s.received}
                   max={maxSource}
                   health={s.health}
@@ -909,7 +913,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
                   <FlowWire
                     key={k}
                     wireKey={k}
-                    d={wirePath(from.x - 2, from.y, to.x - FRAME_INSET, to.y)}
+                    d={wirePath(from.x - 2, from.y, to.x, to.y)}
                     value={o.fig.value}
                     max={maxOutcome}
                     health={o.tone === 'bad' && o.fig.value > 0 ? 'bad' : 'neutral'}
@@ -968,20 +972,25 @@ function FunnelFigure({
 }
 
 /**
- * Where the floating flag sits on its stage so it stays inside the card: a
- * stage in the first column of a row aligns it to the left, one in the last
- * column to the right, the others centre it. The columns are three below 420 px
- * (two rows) and five from there.
+ * Where the flag hangs over its stage. In the wide layout (container 900px,
+ * FLOW_WIDE) the strip has a column on each side, so the flag is centred on
+ * its stage; the last one from 990px, below that it would run into the
+ * outcomes column. Narrower, the first and last stage flags line up with the
+ * edge of the tinted surface.
  */
 function flagSide(i: number): string {
-  const three = i % 3 === 0 ? 'left-0' : i % 3 === 2 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+  const three = i % 3 === 0 ? 'left-1' : i % 3 === 2 ? 'right-1' : 'left-1/2 -translate-x-1/2'
   const five =
     i === 0
-      ? '@min-[420px]:left-0 @min-[420px]:right-auto @min-[420px]:translate-x-0'
+      ? '@min-[420px]:left-1 @min-[420px]:right-auto @min-[420px]:translate-x-0'
       : i === 4
-        ? '@min-[420px]:left-auto @min-[420px]:right-0 @min-[420px]:translate-x-0'
+        ? '@min-[420px]:left-auto @min-[420px]:right-1 @min-[420px]:translate-x-0'
         : '@min-[420px]:left-1/2 @min-[420px]:right-auto @min-[420px]:-translate-x-1/2'
-  return `${three} ${five}`
+  const wide =
+    i === 4
+      ? '@min-[990px]:left-1/2 @min-[990px]:right-auto @min-[990px]:-translate-x-1/2'
+      : '@min-[900px]:left-1/2 @min-[900px]:right-auto @min-[900px]:-translate-x-1/2'
+  return `${three} ${five} ${wide}`
 }
 
 /**
@@ -1094,7 +1103,7 @@ function StageRow({
             <span
               aria-hidden
               data-testid="stage-surface"
-              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg border bg-muted"
+              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg bg-muted"
             />
           )}
           <span
