@@ -179,7 +179,7 @@
   "findings.activity.reason.version_changed": "Phiên bản đã cài đã thay đổi",
   "findings.activity.reason.vex_not_affected": "Nhà cung cấp cho biết không bị ảnh hưởng",
   "findings.activity.reason.vex_statement": "Tuyên bố của nhà cung cấp quyết định trạng thái này",
-  "findings.activity.reason.vex_statement_withdrawn": "Nhà cung cấp đã rút lại tuyên bố",
+  "findings.activity.reason.vex_statement_withdrawn": "Tuyên bố VEX đã được rút lại",
   "findings.activity.startDiscussion": "Bắt đầu thảo luận bên dưới.",
   "findings.aiProposal.appBadge": "Đề xuất bởi ứng dụng AI: {client}",
   "findings.aiProposal.appHint": "Do một ứng dụng AI viết thay người yêu cầu, người này không thể tự phê duyệt. Hãy kiểm tra phát hiện trước khi phê duyệt.",

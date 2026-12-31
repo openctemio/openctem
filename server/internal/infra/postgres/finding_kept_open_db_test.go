@@ -121,7 +121,7 @@ func TestKeepOpen_NoRuleCloses_DB(t *testing.T) {
 				effects = append(effects, vex.Effect{FindingID: id, OldStatus: "new", NewStatus: "resolved",
 					ClosureReason: "fixed", Verification: "vex_statement", Resolution: "fixed"})
 			}
-			_, _, err := NewVEXStatementRepository(r.db).WriteEffects(ctx, r.tenant, effects)
+			_, err := NewVEXStatementRepository(r.db).WriteEffects(ctx, r.tenant, effects, vex.InForce{Now: time.Now()})
 			return err
 		}},
 	}
