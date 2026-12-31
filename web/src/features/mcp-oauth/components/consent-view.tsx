@@ -624,7 +624,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   )
 }
 
-/** What the chooser says about an organization that refused with this code. */
 /**
  * Where a terminal sign-in came from: the address and program that asked,
  * when, and whether this browser is on the same address. A request made
