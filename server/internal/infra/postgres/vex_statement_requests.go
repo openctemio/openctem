@@ -42,15 +42,6 @@ const (
 			AND p.rejection_reason IS DISTINCT FROM '` + vulnerability.ApprovalVEXWithdrawn + `'))))`
 )
 
-// statementOfApprovalSQL is the statement (vs), of the same organization, that
-// made the request alias: a FROM item with its WHERE; no row for any other
-// request.
-func statementOfApprovalSQL(alias string) string {
-	return `vex_statements vs WHERE vs.tenant_id = ` + alias + `.tenant_id
-			 AND ` + alias + `.requested_by_actor = '` + vulnerability.ApprovalActorVEX + `'
-			 AND vs.id = (substring(` + alias + `.justification` + statementIDSQL + `)::uuid`
-}
-
 // waitingRequest is a waiting statement request, locked by the transaction.
 type waitingRequest struct{ id, finding shared.ID }
 
