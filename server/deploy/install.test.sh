@@ -679,7 +679,7 @@ chmod +x "$d/bin/openctem-migrate"
 db_check() { # db_check <runner exit> <runner message>
 	rc=0
 	PATH="$d/bin:$PATH" STUB_ARGS="$d/args" STUB_RC="$1" STUB_SAY="$2" \
-		sh -c "$(cat "$d/db-check.sh")" db-check -path=/migrations -database postgres://u@h/db check >"$d/out" 2>&1 || rc=$?
+		sh -c "$(cat "$d/db-check.sh")" db-check -path=/migrations -database postgres://h/db check >"$d/out" 2>&1 || rc=$?
 }
 check "db-check: the compose file has the wrapper" test -s "$d/db-check.sh"
 db_check 1 'error: unknown command "check"'
@@ -688,7 +688,7 @@ check "db-check, older image: says what to do" bash -c "grep -q 'older than this
 db_check 1 'error: this database has migration 2 applied, newer than any migration this release ships'
 check "db-check, newer database: the refusal alone" bash -c "[ '$rc' = 1 ] && grep -q 'newer than' '$d/out' && ! grep -q 'older than this compose file' '$d/out'"
 db_check 0 ''
-check "db-check: passes, with the arguments of the compose command" bash -c "[ '$rc' = 0 ] && [ \"\$(cat '$d/args')\" = '-path=/migrations -database postgres://u@h/db check' ]"
+check "db-check: passes, with the arguments of the compose command" bash -c "[ '$rc' = 0 ] && [ \"\$(cat '$d/args')\" = '-path=/migrations -database postgres://h/db check' ]"
 
 echo "${pass} passed, ${failed} failed"
 [ "$failed" -eq 0 ]
