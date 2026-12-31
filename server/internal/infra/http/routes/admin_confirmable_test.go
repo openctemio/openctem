@@ -189,6 +189,7 @@ var neverConfirmable = []string{
 	"settings.private_destinations", "settings.second_approval", "settings.outbound_connections",
 	"settings.vulnfeed_sources", "settings.feed_freshness", "settings.alerts",
 	"settings.ai", "settings.ai_internal", "settings.ai_org_policy", "settings.social_login",
+	"organization.sso_lock", "organization.sso_unlock", "organization.sso_turn_off",
 }
 
 func confirmTarget(action, id string) (target string) {

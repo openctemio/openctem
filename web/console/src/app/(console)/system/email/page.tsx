@@ -40,6 +40,11 @@ export default function EmailSettingsPage() {
       {data && (
         <EmailSettingsForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />
       )}
+      {/* The SMTP form unlocks when it saves; the test e-mail and the setting
+          below still need the unlock first. */}
+      {!canEdit && adminMayUnlock(me, 'platform.settings.email.write') && (
+        <RoleRequiredNotice permission="platform.settings.email.write" />
+      )}
       {relay.error ? (
         <ErrorState
           title={t('admin.emailRelay.errorSubject', 'the organization mail setting')}
