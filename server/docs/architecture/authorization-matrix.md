@@ -1943,13 +1943,18 @@ one needs `team:groups:write` on top of `assets:write`/`assets:delete`.
   moves, verification plan, comments, evidence, review flags, "Kept open",
   approval policy, duplicate candidates; the candidates come from the asset,
   so an assignee without it gets none), changing its status (REST and MCP),
-  asking for a false positive or an accepted risk, adding evidence to it and
-  reacting to its comments. The role decides which of these, and which moves:
-  being assigned grants no permission. These still need the asset: deleting
-  the finding, marking a duplicate, assigning it, group approval, verification,
-  tags, severity, the bug bounty report, "Kept open" and review decisions,
-  deleting evidence, editing or deleting a comment, and uploading or removing
-  its files. A former assignee has nothing.
+  asking for a false positive or an accepted risk (also in bulk dismiss, and
+  decided at once where the organization allows one person and the role
+  approves), adding evidence to it, reacting to its comments, and editing or
+  deleting their own comment (only the author may). The role decides which of
+  these, and which moves: being assigned grants no permission. Moving a fix
+  applied finding to resolved is a status change, so it follows the role.
+  These still need the asset: deleting the finding, marking a duplicate,
+  assigning it, group approval (a bulk dismiss leaves out a finding that
+  needs a second person, as `needs_own_request`), `POST /verify`, the verify
+  and reject-fix actions, tags, severity, the bug bounty report, "Kept open"
+  and review decisions, deleting evidence, and uploading or removing its
+  files. A former assignee has nothing.
 - The **assignee of a remediation campaign** (`remediation_campaigns.assigned_to`)
   sees the campaign and the findings it tracks (list, counts, the campaign's
   findings page), not other findings, and not on hidden assets. The wider

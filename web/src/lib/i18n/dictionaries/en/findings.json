@@ -653,6 +653,7 @@
   "findings.bulkDismiss.skip.cannot_move": "their status cannot change to this",
   "findings.bulkDismiss.skip.changed": "changed since the dismissal",
   "findings.bulkDismiss.skip.failed": "could not be saved",
+  "findings.bulkDismiss.skip.needs_own_request": "need an approver: ask on the finding itself",
   "findings.bulkDismiss.skip.not_allowed": "could not be reopened",
   "findings.bulkDismiss.skip.not_found": "not found, or outside what you can see",
   "findings.bulkDismiss.skip.note_required": "they now need a note for the approver",
