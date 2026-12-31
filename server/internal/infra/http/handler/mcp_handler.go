@@ -562,8 +562,7 @@ func (h *MCPHandler) toolsCall(w http.ResponseWriter, r *http.Request, req jsonr
 		now, terr := h.withRightsOfNow(r)
 		if terr != nil {
 			h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-			h.writeResult(w, req.ID, toolErrorResult(*terr))
-			return
+			return toolErrorResult(*terr)
 		}
 		r, ctx = now, now.Context()
 	}
