@@ -166,10 +166,11 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 	ch := func(entries ...string) string { return `{"changes":[` + strings.Join(entries, ",") + `]}` }
 	one2 := `{"finding_id":"` + id + `","status":"confirmed"}`
 	for name, raw := range map[string]string{
-		"none": ch(), "twice": ch(one2, one2), "no id": ch(`{"finding_id":"x","status":"confirmed"}`),
-		"hidden text":   ch(`{"finding_id":"` + id + `","status":"confirmed","reason":"a\u202eb"}`),
-		"unknown field": ch(`{"finding_id":"` + id + `","status":"confirmed","severity":"low"}`),
-		"long reason":   ch(`{"finding_id":"` + id + `","status":"confirmed","reason":"` + strings.Repeat("a", maxStatusReason+1) + `"}`),
+		"none": `{"changes":[]}`, "no id": `{"changes":[{"finding_id":"x","status":"confirmed"}]}`,
+		"unknown field": `{"changes":[{"finding_id":"` + id + `","status":"confirmed","severity":"low"}]}`,
+		"long reason":   `{"changes":[{"finding_id":"` + id + `","status":"confirmed","reason":"` + strings.Repeat("a", maxStatusReason+1) + `"}]}`,
+		"hidden text":   `{"changes":[{"finding_id":"` + id + `","status":"confirmed","reason":"a\u202eb"}]}`,
+		"twice":         `{"changes":[{"finding_id":"` + id + `","status":"confirmed"},{"finding_id":"` + id + `","status":"in_progress"}]}`,
 	} {
 		if _, err := h.planFindingStatus(ctx, wtTenant, json.RawMessage(raw), nil); err == nil {
 			t.Errorf("%s is accepted", name)
@@ -177,8 +178,8 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 	}
 	tool := h.toolNamed("update_findings")
 	for name, raw := range map[string]string{
-		"two of the old shape": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`,
-		"both shapes":          `{"status":"confirmed","finding_ids":["` + id + `"],"changes":[` + one2 + `]}`,
+		"two in the earlier shape": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`,
+		"both shapes":              `{"status":"confirmed","finding_ids":["` + id + `"],"changes":[]}`,
 	} {
 		if _, _, err := strictArgs(tool, json.RawMessage(raw)); err == nil {
 			t.Errorf("%s is accepted", name)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -240,6 +241,9 @@ func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err err
 	var limited pressLimitedError
 	if errors.As(err, &limited) {
 		if limited.Code == mcpErrRateLimited {
+			if limited.RetryAfterSeconds > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(limited.RetryAfterSeconds))
+			}
 			apierror.New(http.StatusTooManyRequests, apierror.CodeRateLimitExceeded, "This application made too many changes, so nothing was done. Try again later.").WriteJSON(w)
 			return
 		}

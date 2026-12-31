@@ -156,6 +156,29 @@ These steps follow what the server does. They have not been tried with a particu
 
 An organization can turn off API keys for MCP under **Policy**. The page then says so instead of showing steps.
 
+## Changing many findings
+
+Ask your AI to confirm findings or start work on them and it can do up to 200 in one call, each with its own reason. This
+needs your right to change many findings at once. Where you chose to be asked, or your organization asks for many at once,
+nothing changes until you tick and confirm them on one page. Where your organization forbids many at once, it sends one
+finding in each call. The answer names every finding that was left as it was, with why. See [AI acts](../specs/ai-acts.md), R8e.
+
+**A very long list.** Status changes, comments and asking for an approval are not limited per hour or per day of calls;
+an application may change 50,000 records a day. Keep in mind:
+
+- Ask it to send findings in calls of 200. A connection has 3,600 requests an hour.
+- A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),
+  it reads page 1 again until the list is empty; do not go to page 2.
+- Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
+- Over a limit the answer is `rate_limited` with `retry_after_seconds`: the application waits and goes on.
+
+## Without the skills installed
+
+The application asks the server for the guide of a job with the tool `get_guide`, and one answer holds what it needs:
+the instructions and the files the job reads. For checking findings that includes the advice for every kind of
+finding; an application that already knows the kinds can name up to 4 of them (for example web or package) and get
+only theirs. A file that is needed only now and then is asked for by its name.
+
 ## It does not connect
 
 | You see | What to do |

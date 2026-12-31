@@ -152,7 +152,7 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if ctx, err = middleware.SignedInAgain(session, ctx, h.signIns, h.signInRules, tier); err != nil {
 		return nil, err
 	}
-	if terr := h.spendAct(ctx, tenantID.String(), userID.String()); terr != nil {
+	if terr := h.spendChange(ctx, tenantID.String(), userID.String(), tool, pick.records(tool, v.Args)); terr != nil {
 		return nil, pressLimitedError{*terr}
 	}
 	if err := h.claim(session, v, oauthActor(r), pick.chosen...); err != nil {
@@ -546,7 +546,7 @@ func outcomeOnly(res ActResult, id string) (json.RawMessage, error) {
 
 // runChange runs a change that nobody has to confirm.
 func (h *MCPHandler) runChange(ctx context.Context, tenantID string, tool *mcpTool, canonical json.RawMessage) ([]byte, *mcpError) {
-	if p := middleware.GetMCPPrincipal(ctx); tool.carry != nil && p != nil {
+	if p := middleware.GetMCPPrincipal(ctx); tool.carry != nil && tool.call == nil && p != nil {
 		return h.runAtOnce(ctx, p, tenantID, tool, canonical)
 	}
 	text, terr := h.callTool(ctx, tenantID, tool, canonical)
@@ -558,7 +558,8 @@ func (h *MCPHandler) runChange(ctx context.Context, tenantID string, tool *mcpTo
 	return text, terr
 }
 
-// runAtOnce is a change of a tool with carry that nobody has to confirm. It
+// runAtOnce is a change of a tool with carry and no call that nobody has to
+// confirm. It
 // is stored before it runs, with the values it replaces.
 func (h *MCPHandler) runAtOnce(ctx context.Context, p *mcpoauthapp.Principal, tenantID string, tool *mcpTool, args json.RawMessage) ([]byte, *mcpError) {
 	fail := func(err error) *mcpError {

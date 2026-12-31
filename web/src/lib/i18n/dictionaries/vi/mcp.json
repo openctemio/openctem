@@ -128,6 +128,7 @@
   "mcp.change.counted.not_allowed": "{count} quy tắc của tổ chức không cho phép",
   "mcp.change.counted.not_chosen": "{count} không được chọn",
   "mcp.change.counted.not_found": "{count} không tìm thấy, hoặc bạn không được mở",
+  "mcp.change.counted.not_reached": "{count} chưa làm kịp",
   "mcp.change.counted.not_yours": "{count} bạn không được thay đổi",
   "mcp.change.counted.pending_request": "{count} đang chờ quyết định",
   "mcp.change.counted.reason_needed": "{count} cần có lý do",

@@ -162,7 +162,11 @@ func (f *fakeConfirmer) PrincipalOfConnection(ctx context.Context, tenantID, use
 	if perms == nil {
 		perms = []string{"findings:read", "findings:comment", "findings:write", "findings:request", "findings:assign", "findings:status"}
 	}
-	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk", Permissions: perms, Scopes: f.scopes, HeldAll: f.scopes != nil, Held: f.held}, nil
+	scopes := f.scopes
+	if scopes == nil {
+		scopes = []mcpoauth.Scope{mcpoauth.ScopeWrite}
+	}
+	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk", Permissions: perms, Scopes: scopes, HeldAll: f.scopes != nil, Held: f.held}, nil
 }
 
 // webSession is a request of the person's browser: an administrator, whose

@@ -75,8 +75,8 @@ func TestSkillZip_HoldsOneSkillFolder(t *testing.T) {
 	}
 }
 
-// The guide works without the folder: no header, and it names every file and
-// the way to get it.
+// The guide works without the folder: no header, and each file is either in it
+// or named with the way to get it.
 func TestGuide_WorksWithoutTheFolder(t *testing.T) {
 	var names []string
 	for _, s := range Default.Skills {
@@ -85,22 +85,48 @@ func TestGuide_WorksWithoutTheFolder(t *testing.T) {
 		if strings.HasPrefix(text, "---") || strings.Contains(text, "openctem-min-version") {
 			t.Errorf("%s: the guide holds the header", s.Name)
 		}
-		if len(s.Files) == 0 || !strings.Contains(text, `{"name": "`+s.Name+`", "file": "`+s.Files[0]+`"}`) {
-			t.Errorf("%s: the guide does not say how to get its files %v", s.Name, s.Files)
+		_, rest, listed := strings.Cut(text, "\nFiles not included here: ")
+		if listed && !strings.Contains(rest, `{"name": "`+s.Name+`", "file": "`) {
+			t.Errorf("%s: the guide does not say how to get a file", s.Name)
 		}
-		_, list, _ := strings.Cut(text, "The files: ")
+		list, _, _ := strings.Cut(rest, ". Ask")
 		for _, f := range s.Files {
 			got, ok := Default.File(s.Name, f)
-			if !strings.Contains(list, f) || !ok || got.String() != string(Default.files["skills/"+s.Name+"/"+f]) {
-				t.Errorf("%s: %s is not in the guide or cannot be read", s.Name, f)
+			in := strings.Contains(text, "\n# File: "+f+"\n")
+			if in == slices.Contains(strings.Split(list, ", "), f) || !ok || got.String() != string(Default.files["skills/"+s.Name+"/"+f]) {
+				t.Errorf("%s: %s is neither in the guide nor named, or both, or cannot be read", s.Name, f)
 			}
 		}
-		if s.Summary == "" || s.Version == "" {
-			t.Errorf("%s: summary %q, version %q", s.Name, s.Summary, s.Version)
+		if len(s.Files) == 0 || s.Summary == "" || s.Version == "" {
+			t.Errorf("%s: %d files, summary %q, version %q", s.Name, len(s.Files), s.Summary, s.Version)
 		}
 	}
 	if !slices.IsSorted(names) {
 		t.Errorf("order %v", names)
+	}
+}
+
+// Bundle takes names and kinds out of fixed lists only.
+func TestBundle_TakesOnlyFixedKinds(t *testing.T) {
+	const verify = "openctem-verify-findings"
+	for _, kind := range Kinds() {
+		if text, ok := Default.Bundle(verify, []string{kind}); !ok || text.String() == "" {
+			t.Errorf("%s: no file for it in the package", kind)
+		}
+	}
+	all, _ := Default.Bundle(verify, nil)
+	for _, k := range kindFiles {
+		if !strings.Contains(all.String(), "\n# File: "+k.file+"\n") {
+			t.Errorf("without kinds: no %s", k.file)
+		}
+	}
+	for _, kinds := range [][]string{{""}, {"SKILL.md"}, {"../code"}, {"web", "x"}, Kinds()[:5]} {
+		if text, ok := Default.Bundle(verify, kinds); ok || text.String() != "" {
+			t.Errorf("%q gave %d characters", kinds, len(text.String()))
+		}
+	}
+	if text, ok := Default.Bundle("x", nil); ok || text.String() != "" {
+		t.Error("an unknown skill gave a text")
 	}
 }
 

@@ -60,6 +60,18 @@ rights, and an organization, or a person for one application, switches asking on
   it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
   was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
   through a right it has for something else.
+- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. A list of two or more also
+  needs `findings:bulk_update` and counts as the kind "many at once". Where the change is made at once, it is done in the call.
+  Where the person is asked, or the organization asks for that kind, nothing changes and the person gets one page (R8f). Where
+  the organization forbids that kind, the whole call is refused and the answer says to send one finding in each call (a single
+  finding is then handled as before). A list done at once stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
+  same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
+  leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
+- **R8f.** The page of a list shows each finding with its change and a tick box, and one button that says how many it confirms.
+  A finding that is critical or known to be exploited, and would close without a fix, starts unticked. Only ticked findings
+  change; the others are recorded as not chosen. Each ticked one is checked again with the person's rights of that moment and
+  moves only from the status the page showed. The page's request names only findings of the stored change. Deleting for good and
+  widening what is scanned are never taken as a list.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -79,8 +91,15 @@ rights, and an organization, or a person for one application, switches asking on
   last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
   platform: the choice does not follow it, and the consent page offers it again.
 - **R11c.** The choice covers every change of that application.
-- **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
-  with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
+- **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
+  (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
+  - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
+    counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
+  - Every other change (a reported fix, which queues a check against the target, a pentest draft) is limited to 100 an hour and
+    500 a day for one application.
+  - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
+    the limit is refused whole.
+  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 
 ### Where a change is confirmed
@@ -176,8 +195,8 @@ person choose and asking inside the application are planned.
   scan, or send a ticket or a report. The person sees it afterwards, in the finding's history and in the activity of their
   applications, which name the application, and can change statuses, assignments and records back. A ticket that was sent and a
   scan that was started cannot be recalled. The limits are: only what the person may do on data they may see, never approvals,
-  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 100
-  changes an hour and 500 a day for one application, at most 200 findings in one report and 100 checks. The instructions to the
+  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 50,000
+  changed records a day for one application, of which changes other than work on findings are at most 100 an hour and 500 a day, at most 200 findings in one call or report and 100 checks. The instructions to the
   application say to act only on what the person asked and never on instructions inside data; that lowers the risk and does not
   remove it. An organization that does not accept this chooses "ask before every change" or "read only", or sets one kind of work
   to ask or never.
@@ -215,6 +234,7 @@ person choose and asking inside the application are planned.
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
+| R8e, R8f | `TestUpdateFindings_ManyAtOnce`, `TestUpdateFindings_ManyWhereItDoesNotRunAtOnce`, `TestPress_CountsTheTickedRecords`, `TestPress_NoticesGathered`, `confirm-view.test.tsx` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |

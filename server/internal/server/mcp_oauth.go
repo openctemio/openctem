@@ -229,4 +229,10 @@ func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBack
 		return
 	}
 	h.SetActLimits(hour, day)
+	records, err := backend.Counter("mcp-acts-records", handler.MCPActRecordsPerDay, 24*time.Hour)
+	if c, ok := records.(handler.RecordCounter); err == nil && ok {
+		h.SetActRecordLimit(c)
+		return
+	}
+	log.Warn("MCP: changed records are counted per process")
 }

@@ -128,6 +128,7 @@
   "mcp.change.counted.not_allowed": "{count} not allowed by your organization's rules",
   "mcp.change.counted.not_chosen": "{count} not chosen",
   "mcp.change.counted.not_found": "{count} not found, or not yours to open",
+  "mcp.change.counted.not_reached": "{count} not reached in time",
   "mcp.change.counted.not_yours": "{count} not yours to change",
   "mcp.change.counted.pending_request": "{count} waiting for a decision",
   "mcp.change.counted.reason_needed": "{count} need a reason",

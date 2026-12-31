@@ -31,6 +31,14 @@ type pressPick struct {
 	skipped []ChangeResult
 }
 
+// records is what the press counts: those the person ticked.
+func (p pressPick) records(tool *mcpTool, args json.RawMessage) int {
+	if p.chosen != nil {
+		return len(p.chosen)
+	}
+	return tool.count(args)
+}
+
 // chosenItems reads which records the press is for. records nil is all.
 func chosenItems(v *mcpoauthapp.ConfirmationView, tool *mcpTool, records []string) (pressPick, error) {
 	var pick pressPick
