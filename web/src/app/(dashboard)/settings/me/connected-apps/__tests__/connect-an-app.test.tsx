@@ -31,6 +31,8 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
     if (on) asked.push('status')
     return { data: on ? status : undefined, isLoading: on && !status }
   },
+  useMyReach: () => ({ data: undefined }),
+  readAsMeMyConnection: vi.fn(),
   revokeMyConnection: vi.fn(),
   scopeMyConnection: vi.fn(),
   stopMyDetails: vi.fn(),
