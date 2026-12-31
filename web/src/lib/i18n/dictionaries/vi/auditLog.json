@@ -1112,6 +1112,7 @@
   "auditLog.search.label": "Tìm trong nhật ký kiểm toán",
   "auditLog.search.placeholder": "Tìm theo người thực hiện, hành động, tài nguyên…",
   "auditLog.severity.unknown": "Không xác định",
+  "auditLog.supportAdministrator": "{name} (quản trị nền tảng)",
   "auditLog.system": "Hệ thống",
   "auditLog.time.daysAgo": "{n} ngày trước",
   "auditLog.time.hoursAgo": "{n} giờ trước",

@@ -71,7 +71,7 @@ func (t *mcpTool) actPerm() string {
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
 func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (aiact.Way, error) {
-	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), tool.Acts...)
+	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, tool.Acts...)
 	if way != aiact.WayRun || args == nil {
 		return way, nil
 	}

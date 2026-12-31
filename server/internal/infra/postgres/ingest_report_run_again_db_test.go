@@ -240,7 +240,7 @@ func TestFailedReportRunsAgain_InOneStep_DB(t *testing.T) {
 func TestFailedReportRunsAgain_Kept_DB(t *testing.T) {
 	r := newRunAgainRig(t)
 	ctx := context.Background()
-	young, old := r.report("queued", "dead", "dead"), r.report("queued", "dead", "dead")
+	young := r.report("queued", "dead", "dead")
 	jobs := NewIngestJobRepository(&DB{DB: r.db})
 	// Far in the past, so nothing else in the database is old enough.
 	cutoff := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -255,9 +255,8 @@ func TestFailedReportRunsAgain_Kept_DB(t *testing.T) {
 		"staging": func() error { _, err := r.reports.PurgeStaging(ctx, cutoff, 100); return err },
 		"queue":   func() error { _, err := jobs.PurgeFinishedReportsForPlatform(ctx, cutoff, 100); return err },
 	} {
-		if name == "queue" {
-			old = r.report("queued", "dead", "dead")
-		}
+		// Its own report for each: the cleanup before deleted the last one.
+		old := r.report("queued", "dead", "dead")
 		r.fail(young, ingestreport.FailNotSaved, "v1")
 		r.fail(old, ingestreport.FailNotSaved, "v1")
 		hopExec(t, r.db, `UPDATE ingest_reports SET failed_at = $2 WHERE id = $1`, old, cutoff.Add(-time.Minute))

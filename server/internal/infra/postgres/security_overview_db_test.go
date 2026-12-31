@@ -203,13 +203,18 @@ func TestSecurityOverviewLastChanges_LatestAndTenantScoped(t *testing.T) {
 	insert(b, "other@example.com", "tenant.settings_updated", "success", base.Add(3*time.Minute))
 	insert(b, "other@example.com", "sensor.opt_in_changed", "success", base)
 
-	got, err := repo.LastChanges(ctx, a, []string{"tenant.settings_updated", "sensor.opt_in_changed"})
+	insert(a, "platform-admin:ann@example.com", "sso.saml_config_updated", "success", base)
+
+	got, err := repo.LastChanges(ctx, a, []string{"tenant.settings_updated", "sensor.opt_in_changed", "sso.saml_config_updated"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, ok := got["tenant.settings_updated"]
 	if !ok || c.Actor != "new@example.com" || !c.At.Equal(base.Add(time.Minute)) {
 		t.Fatalf("last change = %+v (%v), want new@example.com at %v", c, ok, base.Add(time.Minute))
+	}
+	if c := got["sso.saml_config_updated"]; c.Actor != "platform-admin" {
+		t.Fatalf("the platform administrator is named: %+v", c)
 	}
 	if _, ok := got["sensor.opt_in_changed"]; ok {
 		t.Fatalf("another tenant's change showed: %+v", got)

@@ -359,8 +359,10 @@ Owner decision, implemented here:
   The owner created with `POST /admin/tenants` follows the same rule.
 - **Audit.** Besides `admin_audit_logs`, the creation is written to the
   organization's own audit log (`user.created`, `bootstrap_owner: true`,
-  actor `platform-admin:<email>`, severity high), so the owner sees how their
-  account came to exist.
+  stored actor `platform-admin:<email>`, severity high), so the owner sees how
+  their account came to exist. The organization reads "Platform administrator"
+  and not who, here and in every entry below
+  ([spec](../specs/organization-log-names-no-administrator.md)).
 - **Console.** The organization's Users section offers "Create first owner"
   only while the organization has no owner; otherwise it explains that the
   owner and administrators invite users themselves.
@@ -436,7 +438,7 @@ which is the takeover revision 5 set out to prevent. Owner decision
   - **Audited twice.** The admin audit row is written as
     `organization.owner_recovery` at high severity, including refused
     attempts. The organization's audit log gets `user.created` at **critical**
-    severity with `owner_recovery: true`, by actor `platform-admin:<email>`.
+    severity with `owner_recovery: true`, by stored actor `platform-admin:<email>`.
 - The suspended owners are left as they are. The new owner (or an
   administrator they appoint) decides whether to reactivate or remove them.
 - **Reason and step-up** (revision 14). The request also needs a `reason`
@@ -483,7 +485,7 @@ organization. So the console only **proposes** such a change:
   approving at once apply it once, and a failed write leaves it pending.
   Rejection discards it. Both are written to the organization's audit log
   (`sso.change_approved` / `sso.change_rejected`, severity high); the
-  submission is `sso.change_requested`, actor `platform-admin:<email>`.
+  submission is `sso.change_requested`, stored actor `platform-admin:<email>`.
 - **Lifetime.** A change expires after **7 days** (410 on approve). A newer
   submission for the same SAML config / provider supersedes the older one
   (409 on approve), so an owner never applies a stale proposal.
