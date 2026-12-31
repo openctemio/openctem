@@ -17,6 +17,8 @@ var findQuestions = []findQuestion{
 	{"CVE nào đang bị khai thác", "list_active_cves"},
 	{"why is this finding a priority", "explain_finding_priority"},
 	{"vì sao phát hiện này được ưu tiên", "explain_finding_priority"},
+	{"take back the changes you made to my findings", "undo_change"},
+	{"hoàn tác những thay đổi bạn vừa làm", "undo_change"},
 	{"take back the request I sent", "withdraw_request"},
 	{"rút yêu cầu tôi đã gửi", "withdraw_request"},
 	{"show the findings of this task", "get_task"},
