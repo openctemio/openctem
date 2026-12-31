@@ -3,6 +3,7 @@
 import json
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,42 +14,84 @@ import skills_manifest as sm  # noqa: E402
 SKILL = "skills/openctem-my-work-today/SKILL.md"
 
 
-class ManifestTest(unittest.TestCase):
+class CopyTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = pathlib.Path(tmp.name) / "skills"
-        shutil.copytree(sm.ROOT, self.root)
+        self.pack = pathlib.Path(tmp.name) / "pack"
+        shutil.copytree(sm.PACK, self.pack)
+        self.files = self.pack / "files"
+        # A clone of the skills, as far as an import reads it.
+        self.source = pathlib.Path(tmp.name) / "source"
+        shutil.copytree(self.files, self.source)
+        self.git("init", "-q")
+        self.commit()
 
-    def test_committed_files_are_current(self):
-        self.assertEqual(sm.stale(self.root), [], "run python3 scripts/skills_manifest.py")
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.source), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "-c", "core.hooksPath=/dev/null", *args], check=True, capture_output=True)
 
-    def test_a_changed_skill_makes_the_manifest_stale(self):
-        with (self.root / SKILL).open("a") as f:
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "x")
+
+    def write_manifest(self, folder, change):
+        path = folder / sm.MANIFEST
+        manifest = json.loads(path.read_text())
+        change(manifest)
+        path.write_text(json.dumps(manifest))
+
+    def test_the_committed_copy_is_whole(self):
+        self.assertEqual(sm.problems(sm.PACK), [])
+
+    def test_a_skill_changed_here_is_found(self):
+        with (self.files / SKILL).open("a") as f:
             f.write("more\n")
-        self.assertEqual(sm.stale(self.root), [sm.MANIFEST])
+        self.assertEqual(sm.problems(self.pack), [f"{SKILL} was changed"])
 
-    def test_a_file_that_was_added_or_removed_makes_it_stale(self):
-        (self.root / "extra.md").write_text("x")
-        self.assertEqual(sm.stale(self.root), [sm.MANIFEST])
-        (self.root / "extra.md").unlink()
-        self.assertEqual(sm.stale(self.root), [])
-        (self.root / "LICENSE").unlink()
-        self.assertEqual(sm.stale(self.root), [sm.MANIFEST])
+    def test_a_skill_changed_here_with_its_hash_is_found(self):
+        with (self.files / SKILL).open("a") as f:
+            f.write("more\n")
+        self.write_manifest(self.files, lambda m: m["files"].update({SKILL: sm.sha(self.files / SKILL)}))
+        self.assertEqual(sm.problems(self.pack), [f"{sm.MANIFEST} is not the one of {sm.LOCK}"])
 
-    def test_a_plugin_file_edited_by_hand_is_stale(self):
-        (self.root / "plugin.json").write_text("{}\n")
-        self.assertEqual(sm.stale(self.root), ["plugin.json"])
+    def test_a_file_that_was_added_or_removed_is_found(self):
+        (self.files / "extra.md").write_text("x")
+        (self.files / "LICENSE").unlink()
+        self.assertEqual(sm.problems(self.pack), ["LICENSE is missing", "extra.md is not part of the package"])
 
-    def test_every_plugin_file_says_the_same_version(self):
-        for name in ("plugin.json", ".claude-plugin/plugin.json", "gemini-extension.json", sm.MANIFEST):
-            self.assertEqual(json.loads((self.root / name).read_text())["version"], sm.VERSION, name)
+    def test_an_import_takes_the_listed_files_only(self):
+        (self.source / SKILL).write_text("new\n")
+        self.write_manifest(self.source, lambda m: m["files"].update({SKILL: sm.sha(self.source / SKILL)}))
+        (self.source / "AGENTS.md").write_text("for people who write skills\n")
+        self.commit()
+        sm.take(self.source, self.pack)
+        self.assertEqual(sm.problems(self.pack), [])
+        self.assertEqual((self.files / SKILL).read_text(), "new\n")
+        self.assertFalse((self.files / "AGENTS.md").exists())
+        head = subprocess.run(["git", "-C", str(self.source), "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
+        self.assertEqual(json.loads((self.pack / sm.LOCK).read_text())["commit"], head.stdout.strip())
 
-    def test_a_header_line_nobody_can_read_fails(self):
-        path = self.root / SKILL
-        path.write_text(path.read_text().replace("license: Apache-2.0", "license Apache-2.0"))
+    def test_an_import_refuses_what_is_not_committed(self):
+        (self.source / "notes.md").write_text("x")
         with self.assertRaises(SystemExit):
-            sm.render(self.root)
+            sm.take(self.source, self.pack)
+        self.assertEqual(sm.problems(self.pack), [])
+
+    def test_an_import_refuses_a_file_that_does_not_fit_the_manifest(self):
+        (self.source / SKILL).write_text("new\n")
+        self.commit()
+        with self.assertRaises(SystemExit):
+            sm.take(self.source, self.pack)
+        self.assertEqual(sm.problems(self.pack), [])
+
+    def test_an_import_refuses_a_path_outside_of_the_folder(self):
+        for name in ("../x", "/etc/hostname", sm.MANIFEST):
+            self.write_manifest(self.source, lambda m, n=name: m.update({"files": {n: "0"}}))
+            self.commit()
+            with self.assertRaises(SystemExit):
+                sm.take(self.source, self.pack)
+            self.assertEqual(sm.problems(self.pack), [])
 
 
 if __name__ == "__main__":

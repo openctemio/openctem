@@ -7,6 +7,8 @@ import {
   stopMyDetails,
   setAskFirst,
   useMyConnections,
+  useMyReach,
+  readAsMeMyConnection,
 } from '@/features/mcp-oauth/api/connections'
 import { useConnectApp } from '@/features/mcp-oauth/components/connect-app-action'
 import { ConnectionsList } from '@/features/mcp-oauth/components/connections-list'
@@ -22,6 +24,7 @@ export default function ConnectedAppsPage() {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useMyConnections()
   const { action, reason } = useConnectApp()
+  const reach = useMyReach(true)
   return (
     <div className="space-y-4">
       {reason}
@@ -33,9 +36,11 @@ export default function ConnectedAppsPage() {
         onRetry={() => void mutate()}
         onRevoke={revokeMyConnection}
         onScope={scopeMyConnection}
+        onReadAsMe={readAsMeMyConnection}
+        readsAll={reach.data?.full_data}
         onStopDetails={stopMyDetails}
         onAskFirst={setAskFirst}
-        organizationComments={data?.comments}
+        organizationChanges={data?.changes}
         emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
         emptyDescription={t(
           'mcp.myConnections.empty',

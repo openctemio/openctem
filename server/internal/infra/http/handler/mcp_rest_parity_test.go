@@ -131,8 +131,14 @@ var mcpPromptTwins = map[string]mcpTwin{
 	"finding_writeup":      {routes: []string{rPentestOne, rTemplates}, partial: []string{pTemplates}},
 	"remediation_guidance": {routes: []string{rPentestOne}},
 
-	"openctem-check-cve":     {everyone: "a guide, as get_guide returns it"},
-	"openctem-my-work-today": {everyone: "a guide, as get_guide returns it"},
+	"openctem-check-assets":    {everyone: "a guide, as get_guide returns it"},
+	"openctem-check-cve":       {everyone: "a guide, as get_guide returns it"},
+	"openctem-fix-findings":    {everyone: "a guide, as get_guide returns it"},
+	"openctem-my-work-today":   {everyone: "a guide, as get_guide returns it"},
+	"openctem-setup":           {everyone: "a guide, as get_guide returns it"},
+	"openctem-verify-findings": {everyone: "a guide, as get_guide returns it"},
+	"openctem-weekly-report":   {everyone: "a guide, as get_guide returns it"},
+	"openctem-write-findings":  {everyone: "a guide, as get_guide returns it"},
 }
 
 func assetSectionRoutes() []string {
@@ -148,12 +154,12 @@ func newFullMCP() *MCPHandler {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
 	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
-	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
+	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
 	}
@@ -185,9 +191,6 @@ func (fakeActs) AutomationsFollow(context.Context, shared.ID, []*vulnerability.F
 
 func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*vulnerability.Approval, error) {
 	return nil, shared.ErrNotFound
-}
-func (fakeActs) RequestFiledBy(context.Context, shared.ID, shared.ID, shared.ID, string) (bool, error) {
-	return false, nil
 }
 func (fakeActs) Notify(context.Context, notificationdom.NotificationParams) error { return nil }
 

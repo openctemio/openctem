@@ -111,10 +111,16 @@ export default function SIEMIntegrationPage() {
         const res = await csrfFetch(`/api/v1/integrations/${integration.id}/test-notification`, {
           method: 'POST',
         })
-        if (res.ok) {
+        // The API answers 200 also when Splunk was not reached; only its
+        // "success" says that the event arrived.
+        const body = await res.json().catch(() => ({}))
+        if (res.ok && body?.success === true) {
           toast.success(t('siemIntegration.toast.testDelivered', 'Test event delivered to Splunk'))
+        } else if (res.ok) {
+          toast.error(
+            body?.error || t('notificationChannels.toast.testFailed', 'Test notification failed')
+          )
         } else {
-          const body = await res.json().catch(() => ({}))
           toast.error(
             body?.error ||
               t('siemIntegration.toast.testFailed', 'Test failed (HTTP {status})', {

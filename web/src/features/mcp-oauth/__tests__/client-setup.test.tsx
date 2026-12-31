@@ -276,6 +276,7 @@ describe('ClientSetup', () => {
     await pick('Another application')
     expect(screen.getByText(URL_HERE)).toBeInTheDocument()
     openSkills()
+    fireEvent.click(screen.getByRole('button', { name: 'Without internet access' }))
     expect(screen.getByText(/cp -R skills/)).toBeInTheDocument()
     expect(screen.getByText(/get_guide/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download the skills' })).toBeInTheDocument()

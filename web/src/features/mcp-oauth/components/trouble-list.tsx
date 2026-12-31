@@ -160,7 +160,7 @@ export function TroubleList({
       title: t('mcp.trouble.empty', 'It connects but sees 0 assets'),
       fix: t(
         'mcp.trouble.emptyFix',
-        'The person who signed in is in no team that has assets and did not allow all organization data.'
+        'The person who signed in is in no team that has assets, or the connection reads only their own data: check Connected apps.'
       ),
     },
     {

@@ -401,6 +401,10 @@ still present.
   default rollback. The prior binary passes its schema check (its migrations are
   a subset of what's applied — the check only fails when the DB is *behind*, not
   *ahead*).
+- **Do not run the previous release's compose start-up on the upgraded
+  database.** Its `db-check` job refuses it (and `migrate` would), so the stack
+  does not start and nothing changes: going back there is a restore. See
+  [database-roles.md](database-roles.md).
 - **Never auto-roll a destructive (contract) migration `down`.** A `down` that
   re-drops/re-adds columns is itself a breaking change and can lose data. If you
   must revert schema, do it as a new, forward, expand-contract migration.

@@ -101,7 +101,7 @@ that last saw the finding with the job of this run
 
 Unknown on either side counts as different. The finding keeps its status and
 its "last seen" state, nothing is proposed, and its timeline says why, at most once
-in 30 days for each reason: `checks_changed`, `checks_unknown`, `place_not_covered`,
+in 30 days for each reason: `checks_changed`, `checks_unknown`, `check_unanswered`, `check_not_sent`, `place_not_covered`,
 `rules_changed` or `rules_unknown`. A retest of the finding, or a scan with the
 settings that found it, settles it; an automatic retest on another network path
 does not ([continuous-retest.md](continuous-retest.md)). Finished reports are deleted after 30 days,
@@ -109,6 +109,33 @@ so a finding last seen longer ago than that has no job to compare
 (`checks_unknown`): a scan that runs less than once a month does not close it.
 Its timeline says so only when the run reported the asset; without that, nothing links the
 run to the finding and it stays open silently.
+
+**A check that got no answer.** A sensor that can tell lists, by check and host, the checks
+of which not every request to the host was answered (`metadata.run_log.checks_not_run` of the
+job's result). Answered means an HTTP response from the target, never an error page of the
+sensor's own relay. The finding of such a check on that host stays open (`check_unanswered`);
+the run's other findings are judged as usual. The cost: a check with many requests keeps its
+findings open when one of them fails, and a check that always fails one request (a fixed port
+that is filtered) closes nothing on that host. A host with more such checks than the list
+holds becomes a coverage gap (`checks_unanswered`), which closes nothing on that host only.
+When the list is still short (`checks_not_run_total` is above what it holds) or cannot be
+read, the run closes nothing by absence. nuclei joins templates that send the same request
+and names only the group (`cluster-<hash>`): when a group got no answer from a host, every
+finding on that host whose check is not named as run stays open.
+
+**A check that could not be sent.** An entry of the same list without hosts is a check that
+could not leave the sensor, for example one of another port than a web port on a sensor that
+confines its tools. Its findings stay open on every host (`check_not_sent`).
+
+**A check without a result keeps its finding open.** A sensor that reports `net.confined@1`
+sends only web checks with nuclei. A finding of its run closes only when its template is a web
+one (`http/`, `headless/` or `dast/` in `findings.template_path`), or when the sensor sends the
+list above and names the check among those that ran (`metadata.run_log.checks`) and not on the
+list. Else another directory keeps it open as `check_not_sent`, and an unknown one, or no path
+(an organization's own template), as `checks_unknown`. The names of the checks that ran count
+only together with the list, which marks a sensor that tells the two apart; its version is not
+looked at. A job whose sensor is not known any more counts as confined.
+A sensor that is not confined and sends no list is judged as before.
 
 Repository runs and branch sweeps compare the checks the same way. Two paths
 cannot: a report uploaded from CI does not carry the scanner's settings (only

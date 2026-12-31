@@ -68,7 +68,7 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 		// requests: a tool needing it files one, or withdraws one.
 		if slices.ContainsFunc(tool.perms(), func(p string) bool {
 			return p == "findings:write" || p == "findings:request" || p == "pentest:findings:write"
-		}) && !tool.Propose && tool.Name != "withdraw_request" && aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...) == aiact.WayRun {
+		}) && !tool.Propose && tool.Name != "withdraw_request" && aiact.DecideAct(aiact.Settings{}, tool.actPerm(), aiact.Facts{}, tool.Acts...) == aiact.WayRun {
 			t.Errorf("tool %q needs a wide write permission, files no request and never asks: name its kind of work (Acts)", tool.Name)
 		}
 	}
@@ -106,9 +106,9 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 	// What these words say always waits for the person on a page.
 	asks := map[string]aiact.Group{"delete": aiact.GroupDelete, "remove": aiact.GroupDelete, "launch": aiact.GroupScans,
 		"scan_start": aiact.GroupScans, "run_scan": aiact.GroupScans, "retest": aiact.GroupScans, "export": aiact.GroupExport}
-	everything := aiact.Settings{Groups: map[aiact.Group]aiact.Way{}, PersonGroups: map[aiact.Group]bool{}}
+	everything := aiact.Settings{Groups: map[aiact.Group]aiact.Way{}}
 	for _, c := range aiact.Choices(h.ActGroups()) {
-		everything.Groups[c.Group], everything.PersonGroups[c.Group] = aiact.WayRun, true
+		everything.Groups[c.Group] = aiact.WayRun
 	}
 	for _, tool := range h.tools {
 		name := strings.ToLower(tool.Name)
@@ -130,8 +130,12 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 				t.Errorf("tool %q uses %s, which no connection carries", tool.Name, p)
 			}
 		}
-		if g, _ := aiact.GroupOf(tool.RequiredPerm); g != aiact.GroupComment && g != aiact.GroupRequest && g != aiact.GroupPentestDraft && g != aiact.GroupAssign &&
-			aiact.DecideAct(everything, tool.actPerm(), tool.Acts...) == aiact.WayRun {
+		// Changes run at once; what cannot be undone, or is never an AI's,
+		// does not, whatever an organization set.
+		kept := slices.ContainsFunc(aiact.KindsOf(tool.actPerm(), tool.Acts...), func(g aiact.Group) bool {
+			return g == aiact.GroupDelete || g == aiact.GroupDecide || g == aiact.GroupSecrets || g == aiact.GroupAdmin
+		})
+		if kept && aiact.DecideAct(everything, tool.actPerm(), aiact.Facts{}, tool.Acts...) == aiact.WayRun {
 			t.Errorf("tool %q can run without its person", tool.Name)
 		}
 	}
@@ -149,7 +153,7 @@ func TestMCPToolsListStatic(t *testing.T) {
 	list := func(tenant string, fr *fakeFindingReader) string {
 		h := newTestMCPWithPentest(fr, &fakePentestReader{})
 		h.ListEveryTool()
-		h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+		h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 		out := wtRequest(t, h, true, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		b, _ := json.Marshal(out["result"])
 		_ = tenant

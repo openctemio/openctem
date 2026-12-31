@@ -52,12 +52,13 @@ import {
 } from '@/features/access-control'
 import type { SectionProps } from './teams-section'
 import { AssignmentRuleDetailSheet } from '@/features/access-control/components/assignment-rule-detail-sheet'
+import { useRuleTest } from '@/features/access-control/lib/use-rule-test'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { fetcherWithOptions } from '@/lib/api/client'
 import { Can, useCanMutate } from '@/lib/permissions'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { useRuleConditionValue } from '@/features/access-control/lib/rule-condition-words'
 import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 type FilterType = 'all' | 'active' | 'inactive'
@@ -109,6 +110,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
   const { t } = useTranslation()
   const conditionLabel = (key: string) =>
     CONDITION_LABELS[key] ? t(`org.assignmentRules.cond.${key}`, CONDITION_LABELS[key]) : key
+  const conditionValue = useRuleConditionValue()
   const { assignmentRules, isLoading, isError, error, mutate: mutateRules } = useAssignmentRules()
   const { createAssignmentRule, isCreating } = useCreateAssignmentRule()
   const { groups } = useGroups()
@@ -119,6 +121,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
 
   const [ruleParam, setRuleParam] = useUrlFilter('rule', '')
   const selectedRuleId = ruleParam || null
+  const { testRule, isTesting } = useRuleTest()
   const setSelectedRuleId = useCallback(
     (id: string | null) => setRuleParam(id ?? ''),
     [setRuleParam]
@@ -170,7 +173,9 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
       .filter(([, v]) => v !== undefined && v !== '' && (!Array.isArray(v) || v.length > 0))
       .map(
         ([key, value]) =>
-          `${conditionLabel(key)}: ${Array.isArray(value) ? value.join(', ') : String(value)}`
+          `${conditionLabel(key)}: ${(Array.isArray(value) ? value : [value])
+            .map((v) => conditionValue(key, String(v)))
+            .join(', ')}`
       )
       .join('; ')
 
@@ -301,29 +306,8 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
             label: t('org.assignmentRules.testRule', 'Test rule'),
             icon: Play,
             route: 'POST /api/v1/assignment-rules/{id}/test',
-            onClick: async () => {
-              try {
-                const result = await fetcherWithOptions<{ matching_findings: number }>(
-                  `/api/v1/assignment-rules/${rule.id}/test`,
-                  { method: 'POST' }
-                )
-                if (result) {
-                  toast.success(
-                    t(
-                      'org.assignmentRules.testMatched',
-                      'Rule matched {count, plural, one {# finding} other {# findings}}',
-                      {
-                        count: result.matching_findings,
-                      }
-                    )
-                  )
-                }
-              } catch (error) {
-                toast.error(
-                  getErrorMessage(error, t('org.assignmentRules.testFailed', 'Could not test rule'))
-                )
-              }
-            },
+            disabled: isTesting,
+            onClick: () => void testRule(rule.id),
           },
           {
             label: t('org.assignmentRules.delete', 'Delete'),
@@ -713,7 +697,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
                                 })
                               }}
                             >
-                              {opt.replace(/_/g, ' ')}
+                              {conditionValue(condKey, opt)}
                             </Toggle>
                           )
                         })}

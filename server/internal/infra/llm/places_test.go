@@ -3,6 +3,8 @@ package llm_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -280,6 +282,11 @@ func TestFound_ComesBackAfterARefusal(t *testing.T) {
 	placestest.ComesBack(t, llm.MemoryPlacesAt(c.now), c.pass, func(_ string, d time.Duration) { c.pass(d) })
 }
 
+func TestPlaces_LateQuestions(t *testing.T) {
+	c := newClock()
+	placestest.Lates(t, llm.MemoryPlacesAt(c.now), c.pass, func(_ string, d time.Duration) { c.pass(d) })
+}
+
 // The start counts for what is planned; a chosen number is no start.
 func TestPlaceRange(t *testing.T) {
 	for places, want := range map[int][2]int{llm.Found(2): {2, 16}, llm.Found(5): {5, 16}, 3: {3, 3}, 100: {100, 100}} {
@@ -318,8 +325,13 @@ func TestPlaced_OneMinuteOfRefusals(t *testing.T) {
 	}
 }
 
-// oneSlow answers in 6 seconds, and one question of 50 never within the time limit
-// of a minute; or, when all is set, none.
+// oneSlow answers in 5 to 7 seconds, and one question of 50 never within the time
+// limit of a minute; or, when all is set, none.
+//
+// The answers do not all take the same time. With one time for all they come in
+// waves, and 20 of them measure where in a wave the round began more than how many
+// places there are: a try for more can then look useless and is made again only
+// after RestAfterNoGain, in some runs and not in others.
 type oneSlow struct {
 	llm.Provider
 	calls atomic.Int64
@@ -327,11 +339,12 @@ type oneSlow struct {
 }
 
 func (p *oneSlow) Complete(context.Context, llm.CompletionRequest) (*llm.CompletionResponse, error) {
-	if p.calls.Add(1)%50 == 0 || p.all.Load() {
+	n := p.calls.Add(1)
+	if n%50 == 0 || p.all.Load() {
 		time.Sleep(time.Minute)
 		return nil, llm.ErrTimeout
 	}
-	time.Sleep(6 * time.Second)
+	time.Sleep(5*time.Second + time.Duration(n*137%2000)*time.Millisecond)
 	return &llm.CompletionResponse{}, nil
 }
 
@@ -370,5 +383,95 @@ func TestPlaced_OneLateQuestionIsNotOverload(t *testing.T) {
 		}
 		stop()
 		wg.Wait()
+	})
+}
+
+// asked is a model that is silent on some questions and slow on others.
+type asked struct {
+	llm.Provider
+	silent func(finding string) bool
+	takes  time.Duration
+}
+
+func (p asked) Complete(ctx context.Context, r llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	if p.silent(r.UserPrompt) {
+		time.Sleep(time.Minute)
+		return nil, llm.ErrTimeout
+	}
+	time.Sleep(p.takes)
+	return &llm.CompletionResponse{Content: "about " + r.UserPrompt}, nil
+}
+
+func ask(ctx context.Context, p llm.Provider, finding string) (*llm.CompletionResponse, error) {
+	return p.Complete(llm.Background(llm.WithFinding(ctx, finding), 0), llm.CompletionRequest{UserPrompt: finding})
+}
+
+// Two organizations use one connection. The late questions of one count for the
+// connection; the other one sees its number and nothing about them.
+func TestPlaced_ALateQuestionOfAnotherOrganizationIsNotNamed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := llm.NewMemoryPlaces()
+		model := asked{silent: func(f string) bool { return strings.HasSuffix(f, "silent") }, takes: 100 * time.Millisecond}
+		a, b := llm.WithPlaces(model, store, "shared", 6), llm.WithPlaces(model, store, "shared", 6)
+		seen := func(when string, places int) {
+			t.Helper()
+			res, err := ask(t.Context(), b, "b-1")
+			usage, ok := llm.UsageOf(t.Context(), b)
+			if told := fmt.Sprintf("%+v %v %+v", res, err, usage); err != nil || !ok || strings.Contains(told, "a-") || strings.Contains(told, "late") {
+				t.Errorf("%s: %s", when, told)
+			}
+			if usage.Now != places {
+				t.Errorf("%s: %d places, want %d", when, usage.Now, places)
+			}
+		}
+		if _, err := ask(t.Context(), a, "a-silent"); !errors.Is(err, llm.ErrTimeout) {
+			t.Fatal(err)
+		}
+		seen("one question of A", 6)
+		if _, err := ask(t.Context(), b, "b-silent"); !errors.Is(err, llm.ErrTimeout) || strings.Contains(err.Error(), "a-") {
+			t.Fatal(err)
+		}
+		seen("one of A and one of B", 3)
+	})
+}
+
+// An answer that comes after the time limit is thrown away by who asked: it is a
+// late one and none of the answers that show a model that keeps up.
+func TestPlaced_AnAnswerAfterTheLimitIsLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := llm.NewMemoryPlaces()
+		p := llm.WithPlaces(asked{silent: func(string) bool { return false }, takes: 61 * time.Second}, store, "c", 6)
+		var wg sync.WaitGroup
+		for i := range 5 {
+			wg.Go(func() {
+				ctx, done := context.WithTimeout(t.Context(), time.Minute)
+				defer done()
+				_, _ = ask(ctx, p, fmt.Sprint("f-", i))
+			})
+		}
+		wg.Wait()
+		if _, n, err := store.Used(t.Context(), "c", 6); err != nil || n != 3 {
+			t.Errorf("%d places, want 3 (%v)", n, err)
+		}
+	})
+}
+
+// noLate is a store that cannot say which calls were late.
+type noLate struct{ llm.PlaceStore }
+
+func (noLate) Late(context.Context, string, string, int, time.Duration) error {
+	return errors.New("away")
+}
+
+func TestPlaced_WithoutTheStoreALateQuestionHalves(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := llm.NewMemoryPlaces()
+		p := llm.WithPlaces(asked{silent: func(string) bool { return true }}, noLate{store}, "c", 6)
+		if _, err := ask(t.Context(), p, "f"); !errors.Is(err, llm.ErrTimeout) {
+			t.Errorf("the call returns %v", err)
+		}
+		if _, n, err := store.Used(t.Context(), "c", 6); err != nil || n != 3 {
+			t.Errorf("%d places, want 3 (%v)", n, err)
+		}
 	})
 }

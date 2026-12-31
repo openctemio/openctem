@@ -15,6 +15,10 @@ same limits to cap each organization, in neutral words.
 
 Limits are capacity caps, not a security boundary.
 
+The monthly AI tokens are not one of these limits. The platform's figure applies
+only to calls on the platform's AI; an organization on its own AI key has only
+the stop it sets itself, if any ([ai-triage.md, Cost controls](ai-triage.md#cost-controls)).
+
 ## The one service
 
 `internal/app/entitlement.Service` answers every question about limits and
@@ -249,7 +253,10 @@ Every refusal increments `openctem_limit_refusals_total{key}`.
 
 The check reads usage before the insert, outside its transaction, so two
 concurrent additions at limit-1 can both pass. The limit is a capacity cap,
-not a security boundary; that overshoot is accepted.
+not a security boundary; that overshoot is accepted. One path is exact: people
+who enter through an organization's sign-in for the first time take a seat one
+after the other (`TenantRepository.Admit` counts again under a lock), so two of
+them never share the last seat.
 
 ## Who changes what
 
@@ -259,9 +266,9 @@ not a security boundary; that overshoot is accepted.
 | `PUT /api/v1/admin/settings/limits` | **super_admin** + a fresh authenticator code; version read (409 when stale); audited **critical** |
 | `GET /api/v1/admin/tenants/{id}/limits` | any administrator (limits with origin, reason, end date and the limit after it, usage, denies) |
 | `GET /api/v1/admin/limits/without-previous` | any administrator (temporary limits, of every organization, whose earlier limit is not known) |
-| `PUT/DELETE /api/v1/admin/tenants/{id}/limits/{key}` | **ops_admin+**, audited high (value, reason, optional end date and `limit_after`) |
+| `PUT/DELETE /api/v1/admin/tenants/{id}/limits/{key}` | **ops_admin+**, audited high (value, reason, optional end date and `limit_after`), and in the [organization's own log](platform-console.md#what-the-organization-sees) |
 | `GET /api/v1/admin/tenants/{id}/modules` | any administrator |
-| `PUT/DELETE /api/v1/admin/tenants/{id}/modules/{module}/deny` | **ops_admin+** + reason + a fresh authenticator code, audited high |
+| `PUT/DELETE /api/v1/admin/tenants/{id}/modules/{module}/deny` | **ops_admin+** + reason + a fresh authenticator code, audited high, and in the organization's own log |
 | `GET /api/v1/organization/limits` | the organization's owners and admins: only the limits that apply, with their end date and the limit after it, and the unavailable features, without operator notes; `applies: false` when nothing applies |
 
 A hosted service can set `ACCOUNT_PORTAL_URL` (an absolute https URL): when a limit or deny applies, `GET /api/v1/organization/limits` returns it as `account_portal_url` and Usage and limits links to it. Unset (the default) there is no link anywhere.

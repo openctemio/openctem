@@ -42,6 +42,15 @@
   "notice.ownership.subject": "You are invited to own an organization",
   "notice.recovery.message": "One of your two-factor recovery codes was just used to sign in to your account. You have {0} unused recovery codes left; generate new ones from your account settings if you are running low.",
   "notice.recovery.subject": "A recovery code was used to sign in",
+  "notice.ssoConnection.added": "The sign-in connection {0} was added.",
+  "notice.ssoConnection.changed": "The sign-in connection {0} was changed.",
+  "notice.ssoConnection.member": "a member of the organization",
+  "notice.ssoConnection.platformAdmin": "a platform administrator",
+  "notice.ssoConnection.removed": "The sign-in connection {0} was removed.",
+  "notice.ssoConnection.subject": "The sign-in of {0} changed",
+  "notice.ssoConnection.suffix": "Made by: {0}. If you did not expect this, check Settings > Sign-in and the audit log.",
+  "notice.ssoConnection.turned_off": "The sign-in connection {0} was turned off.",
+  "notice.ssoConnection.turned_on": "The sign-in connection {0} was turned on.",
   "notice.ssoPending.subject": "An SSO change for {0} is waiting for your approval",
   "notice.ssoPending.suffix": "Review it under Settings > SSO approvals. If you did not expect this change, reject it.",
   "notice.transfer.action": "Open the Members page",
@@ -151,5 +160,11 @@
   "aiCheck.stands_still.first_500": "The first 500 findings are done. Look at them, then continue.",
   "aiCheck.stands_still.not_opened": "Nobody has opened this check for 3 days. It goes on when a person continues it.",
   "aiCheck.counts": "Findings with an answer: {0} of {1}",
-  "aiCheck.button": "Open the check"
+  "aiCheck.button": "Open the check",
+  "notice.ssoConnection.stopped": "The sign-in connection {0} was turned off.",
+  "notice.ssoConnection.stopped_locked": "The sign-in connection {0} was turned off. Nobody in the organization can add or turn on a connection until the platform administrator unlocks it.",
+  "notice.ssoConnection.locked": "The sign-in connections were locked. Nobody in the organization can add or turn on a connection until the platform administrator unlocks them.",
+  "notice.ssoConnection.unlocked": "The sign-in connections can be changed again. Every connection that was turned off stays off until it is proposed again and an owner approves.",
+  "notice.ssoConnection.reason": "Reason: {0}.",
+  "notice.ssoConnection.password": "You can still sign in with your email and password."
 }

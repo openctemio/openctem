@@ -9,6 +9,7 @@ import type { AIMaskingPolicy } from '../api/use-ai-masking'
 import type { AIConfig } from '../types/ai-triage.types'
 import { formatNumber } from '@/lib/app-locale'
 import { subjectText } from '@/lib/subject-text'
+import { formatPercent } from '@/lib/format-metric'
 
 export type AISettingsTab =
   'provider' | 'use-cases' | 'assistant' | 'features' | 'limits' | 'activity'
@@ -93,7 +94,7 @@ export function AIStatusStrip({
       value: !config
         ? notRead
         : limit > 0
-          ? `${Math.min(100, Math.round((used / limit) * 100))}%`
+          ? formatPercent(Math.min(100, (used / limit) * 100))
           : formatNumber(used),
       hint: !config
         ? undefined

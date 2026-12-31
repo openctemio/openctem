@@ -36,7 +36,7 @@ var registry = map[Code]Spec{
 	CodeValidationFailed:        {http.StatusUnprocessableEntity, "Some values are not valid."},
 	CodeRateLimitExceeded:       {http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."},
 	CodeUpstreamError:           {http.StatusBadGateway, "A service this depends on did not answer correctly. Try again later."},
-	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Sign in again to set it up."},
+	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Set it up to continue."},
 	CodeReauthRequired:          {http.StatusForbidden, "For your security, sign in again to set up two-factor authentication."},
 	CodeTenantRequired:          {http.StatusUnauthorized, "This needs an organization. Accept an invitation or create one first."},
 	CodeMFARequiredByPolicy:     {http.StatusConflict, "Two-factor authentication is required for your account, so it cannot be turned off. Replace your authenticator to move to a new device."},
@@ -53,6 +53,7 @@ var registry = map[Code]Spec{
 	CodeFullDataAccessRequired:  {http.StatusForbidden, "This changes findings of the whole organization, so it needs a role with access to all data."},
 	CodeSourceNotRestorable:     {http.StatusConflict, "This source is not retired any more. Reload to see its current state."},
 	CodeLastSSOConnection:       {http.StatusConflict, "This is the last connection. Without it, members could not get in. Turn off \"Require single sign-on\" first. Nothing changed."},
+	CodeSSOLocked:               {http.StatusConflict, "The platform administrator locked the sign-in connections of this organization. Nothing changed."},
 	CodeAssetGroupInUse:         {http.StatusConflict, "Scans use this asset group. Remove the group from those scans, or delete them, then delete the group."},
 	CodeScanProfileInUse:        {http.StatusConflict, "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile."},
 	CodeScanWorkflowInUse:       {http.StatusConflict, "Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow."},
@@ -61,8 +62,12 @@ var registry = map[Code]Spec{
 	CodeBulkNotAllowed:          {http.StatusBadRequest, "This change cannot be made in bulk. Change each item on its own."},
 	CodeOperationRunning:        {http.StatusConflict, "You already have an operation running. Wait for it to finish."},
 	CodeIdempotencyKeyReused:    {http.StatusUnprocessableEntity, "This idempotency key was already used for a different request."},
+	// The saver of a stricter two-factor rule has no second factor.
+	CodeTwoFactorSetUpYoursFirst: {http.StatusConflict, "You have no second factor yet. Set yours up first, then save this rule."},
+
 	// Bulk dismiss of findings (details.count, details.max).
-	CodeBulkDismissTooLarge: {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
+	CodeBulkReviewerTooLarge: {http.StatusBadRequest, "Changing the reviewer takes at most 1,000 chosen findings at a time. Select all that match a filter to change more."},
+	CodeBulkDismissTooLarge:  {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
 
 	// Integrations (test connection and calls to a connected service).
 	CodeIntegrationNoCredentials:         {http.StatusUnprocessableEntity, "This connection has no credentials. Add them to use it."},
@@ -132,6 +137,9 @@ const (
 	// CodeBulkDismissTooLarge: a bulk dismiss selects more than 500 findings
 	// (details.count, details.max).
 	CodeBulkDismissTooLarge Code = "BULK_DISMISS_TOO_LARGE"
+	// CodeBulkReviewerTooLarge: a change of the reviewer names more findings
+	// than one request takes (details.max).
+	CodeBulkReviewerTooLarge Code = "BULK_REVIEWER_TOO_LARGE"
 )
 
 // SAML metadata import codes, registered above.

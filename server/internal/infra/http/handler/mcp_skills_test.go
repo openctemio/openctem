@@ -25,8 +25,10 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
 // skillsRoot is the package folder, from this directory.
@@ -199,26 +201,19 @@ func checkSkillFormat(s skillSource) []string {
 
 // --- the tools ---------------------------------------------------------------
 
-// skillToolServer is a server with every tool of the registry.
-func skillToolServer() *MCPHandler {
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
-	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
-	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
-	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
-	h.tools = append(h.tools, h.buildScopeTool())
-	return h
-}
-
 // skillResultSources are the files that name the fields of the tools' results.
 var skillResultSources = []string{
 	"mcp_*.go",
 	"../../../app/finding/priority_explanation.go",
 	"../../../../pkg/domain/coverage/policy.go",
+	"../../../../pkg/domain/vulnerability/closure.go",
+	"../../../../pkg/domain/vulnerability/cve_exposure.go",
 	"../../../../pkg/domain/vulnerability/cve_exposure_list.go",
 }
 
-var skillFieldRE = regexp.MustCompile(`json:"([a-z_]+)[,"]|(?:meta|out)\["([a-z_]+)"\]|"(untrusted_data|findings|assets|cves|campaigns)"|(?:mcpErr|Reason)[A-Za-z]+ += "([a-z_]+)"`)
+// skillFieldRE finds a word where Go writes a result: a json tag, the key of a
+// map, a constant, an error code, the name of a prompt.
+var skillFieldRE = regexp.MustCompile(`json:"([a-z_]+)[,"]|"([a-z_]+)":|\["([a-z_]+)"\]|(?:=|Code:|Name:)\s+"([a-z_]+)"`)
 
 // skillResultWords are the result fields and error codes the server knows.
 func skillResultWords(t *testing.T) map[string]bool {
@@ -252,7 +247,46 @@ var (
 	skillStateRE = regexp.MustCompile(`^(openctem:|mcp__openctem__)([a-z_]+)$`)
 )
 
+// skillShared are the files that many skills carry in the same words. They
+// name more tools than one skill uses.
+var skillShared = []string{"references/working-rules.md", "references/openctem-tools.md", "references/jira-tools.md", "references/accepted-risk.md"}
+
+// skillSettingsFile holds the one example of the settings file for Jira. Its
+// keys are words a skill may name.
+const skillSettingsFile = "references/jira-setup.md"
+
+var skillJiraToolRE = regexp.MustCompile(`^[a-z]+([A-Z][a-z]*)+$`)
+
+func skillResultKeys(v any, out map[string]bool) {
+	if m, ok := v.(map[string]any); ok {
+		for k, sub := range m {
+			out[k] = true
+			skillResultKeys(sub, out)
+		}
+	}
+}
+
+// skillSettings are the keys of that example, out of all skills.
+func skillSettings(t *testing.T) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	for _, s := range loadSkills(t) {
+		for _, m := range skillJSONRE.FindAllStringSubmatch(s.files[skillSettingsFile], -1) {
+			var v any
+			if err := json.Unmarshal([]byte(m[1]), &v); err != nil {
+				t.Fatalf("%s: %v", skillSettingsFile, err)
+			}
+			skillResultKeys(v, out)
+		}
+	}
+	if !out["jira"] {
+		t.Fatalf("no example in %s", skillSettingsFile)
+	}
+	return out
+}
+
 // checkSkillTools reports what the skill names and the server does not have.
+// The calls of the Jira connector are checked in the repository of the skills.
 func checkSkillTools(h *MCPHandler, results map[string]bool, s skillSource) []string {
 	var problems []string
 	bad := func(format string, args ...any) {
@@ -263,112 +297,173 @@ func checkSkillTools(h *MCPHandler, results map[string]bool, s skillSource) []st
 		bad("header: %v", err)
 		return problems
 	}
-	tools := map[string]*mcpTool{}
+	tools, words := map[string]*mcpTool{}, map[string]bool{}
 	for i := range h.tools {
 		tools[h.tools[i].Name] = &h.tools[i]
+		args, _ := toolArguments(h.tools[i].InputSchema)
+		for _, a := range args {
+			words[a] = true
+		}
 	}
 	_, body, _ := s.split()
+	texts, own := map[string]string{skillFile: body}, body
+	for name, text := range s.files {
+		if name != skillFile {
+			texts[name] = text
+		}
+		if name != skillFile && !slices.Contains(skillShared, name) {
+			own += text
+		}
+	}
 	named := strings.Fields(head.Metadata["openctem-tools"])
+	changes := strings.Fields(head.Metadata["openctem-changes"])
 	if len(named) == 0 {
 		bad("metadata openctem-tools names no tool")
 	}
-	words := map[string]bool{}
 	for _, name := range named {
 		tool := tools[name]
 		if tool == nil {
 			bad("metadata names the tool %s, which does not exist", name)
 			continue
 		}
-		if tool.Write || tool.Propose {
-			bad("tool %s changes data; this skill says that it reads only", name)
+		if tool.changesData() != slices.Contains(changes, name) {
+			bad("tool %s changes data: %v; openctem-changes says otherwise", name, tool.changesData())
 		}
-		if !strings.Contains(body, "`"+name+"`") && !strings.Contains(body, `{"tool": "`+name+`"`) {
+		if !strings.Contains(own, "`"+name+"`") && !strings.Contains(own, `{"tool": "`+name+`"`) {
 			bad("metadata names the tool %s, the text does not", name)
 		}
-		args, _ := toolArguments(tool.InputSchema)
-		for _, a := range args {
-			words[a] = true
-		}
 	}
-	if !strings.Contains(head.Compatibility, "Reads only") {
+	if len(changes) == 0 && !strings.Contains(head.Compatibility, "Reads only") {
 		bad("compatibility does not say \"Reads only\"")
 	}
-	for _, name := range strings.Fields(head.Metadata["openctem-optional-tools"]) {
+	for _, name := range append(strings.Fields(head.Metadata["openctem-optional-tools"]), changes...) {
 		if !slices.Contains(named, name) {
-			bad("optional tool %s is not in openctem-tools", name)
+			bad("optional tool or change %s is not in openctem-tools", name)
 		}
 	}
-
-	// Every call, and every "add this argument" beside it, runs through the
-	// tool's own argument checks.
-	call := func(name string, args map[string]any) {
-		tool := tools[name]
-		if tool == nil || !slices.Contains(named, name) {
-			bad("a call of %s, which openctem-tools does not name", name)
-			return
-		}
-		raw, _ := json.Marshal(args)
-		if _, terr := h.callTool(skillCallContext(), wtTenant, tool, raw); terr != nil && terr.Code == mcpErrInvalidArgument {
-			bad("call %s %s: %s", name, raw, terr.Message)
-		}
+	for _, name := range slices.Sorted(maps.Keys(texts)) {
+		c := skillTextCheck{h: h, tools: tools, bad: func(format string, args ...any) { bad(name+": "+format, args...) }}
+		c.known = func(w string) bool { return words[w] || results[w] }
+		c.named = func(tool string) bool { return slices.Contains(named, tool) || slices.Contains(skillShared, name) }
+		c.settings = name == skillSettingsFile
+		c.run(texts[name])
 	}
-	type block struct {
-		Tool      string         `json:"tool"`
-		Arguments map[string]any `json:"arguments"`
-	}
-	var last block
-	pos := 0
-	inline := func(text string) {
-		for _, m := range skillSpanRE.FindAllStringSubmatch(text, -1) {
-			span := m[1]
-			if strings.HasPrefix(span, `"`) && strings.Contains(span, `":`) {
-				add := map[string]any{}
-				if err := json.Unmarshal([]byte("{"+span+"}"), &add); err != nil {
-					bad("`%s` is not an argument", span)
-					continue
-				}
-				args := maps.Clone(last.Arguments)
-				maps.Copy(args, add)
-				call(last.Tool, args)
-				continue
-			}
-			if p := skillStateRE.FindStringSubmatch(span); p != nil {
-				span = p[2]
-				if tools[span] == nil {
-					bad("`%s` names no tool", m[1])
-				}
-				continue
-			}
-			if !skillWordRE.MatchString(span) || words[span] || results[span] {
-				continue
-			}
-			if tools[span] == nil {
-				bad("`%s` is no tool, argument, result field or error code", span)
-			} else if !slices.Contains(named, span) {
-				bad("the text names the tool %s, openctem-tools does not", span)
-			}
-		}
-	}
-	for _, m := range skillJSONRE.FindAllStringSubmatchIndex(body, -1) {
-		inline(body[pos:m[0]])
-		pos = m[1]
-		last = block{}
-		dec := json.NewDecoder(strings.NewReader(body[m[2]:m[3]]))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&last); err != nil || last.Arguments == nil {
-			bad("a json block is not {\"tool\", \"arguments\"}: %s", body[m[2]:m[3]])
-			continue
-		}
-		call(last.Tool, last.Arguments)
-	}
-	inline(body[pos:])
 	return problems
 }
 
+type skillBlock struct {
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments"`
+}
+
+// skillTextCheck runs every call of one text, and every "add this argument"
+// beside it, through the tool's own argument checks.
+type skillTextCheck struct {
+	h            *MCPHandler
+	tools        map[string]*mcpTool
+	bad          func(format string, args ...any)
+	known, named func(string) bool
+	settings     bool
+	last         skillBlock
+}
+
+func (c *skillTextCheck) call(name string, args map[string]any) {
+	if skillJiraToolRE.MatchString(name) {
+		return
+	}
+	tool := c.tools[name]
+	if tool == nil || !c.named(name) {
+		c.bad("a call of %s, which openctem-tools does not name", name)
+		return
+	}
+	raw, _ := json.Marshal(args)
+	if name == toolReadWith || name == toolChangeWith {
+		if _, _, err := c.h.unwrapRunner(skillCallContext(), wtTenant, name, raw); err != nil {
+			c.bad("call %s %s: %s", name, raw, err.Message)
+		}
+		inner, _ := args["tool"].(string)
+		sub, _ := args["arguments"].(map[string]any)
+		c.call(inner, sub)
+		return
+	}
+	if _, terr := c.h.callTool(skillCallContext(), wtTenant, tool, raw); terr != nil && terr.Code == mcpErrInvalidArgument {
+		c.bad("call %s %s: %s", name, raw, terr.Message)
+	}
+}
+
+func (c *skillTextCheck) argument(span string) {
+	add := map[string]any{}
+	if err := json.Unmarshal([]byte("{"+span+"}"), &add); err != nil {
+		c.bad("`%s` is not an argument", span)
+		return
+	}
+	if c.last.Tool == "" { // a line of the settings file
+		for k := range add {
+			if !c.known(k) {
+				c.bad("`%s` belongs to no call and no setting", span)
+			}
+		}
+		return
+	}
+	args := maps.Clone(c.last.Arguments)
+	maps.Copy(args, add)
+	c.call(c.last.Tool, args)
+}
+
+func (c *skillTextCheck) spans(text string) {
+	for _, m := range skillSpanRE.FindAllStringSubmatch(text, -1) {
+		span := m[1]
+		if strings.HasPrefix(span, `"`) && strings.Contains(span, `":`) {
+			c.argument(span)
+			continue
+		}
+		if p := skillStateRE.FindStringSubmatch(span); p != nil {
+			if c.tools[p[2]] == nil {
+				c.bad("`%s` names no tool", span)
+			}
+			continue
+		}
+		if !skillWordRE.MatchString(span) || c.tools[span] == nil && c.known(span) {
+			continue
+		}
+		if c.tools[span] == nil {
+			c.bad("`%s` is no tool, argument, result field or error code", span)
+		} else if !c.named(span) && (!c.settings || !c.known(span)) { // a move of the settings file can have the name of a tool
+			c.bad("the text names the tool %s, openctem-tools does not", span)
+		}
+	}
+}
+
+func (c *skillTextCheck) run(text string) {
+	pos := 0
+	for _, m := range skillJSONRE.FindAllStringSubmatchIndex(text, -1) {
+		c.spans(text[pos:m[0]])
+		pos = m[1]
+		c.last = skillBlock{}
+		if c.settings {
+			continue
+		}
+		dec := json.NewDecoder(strings.NewReader(text[m[2]:m[3]]))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&c.last); err != nil || c.last.Arguments == nil {
+			c.bad("a json block is not {\"tool\", \"arguments\"}: %s", text[m[2]:m[3]])
+			continue
+		}
+		c.call(c.last.Tool, c.last.Arguments)
+	}
+	c.spans(text[pos:])
+}
+
+// skillCallContext is a connected application that may use every tool.
 func skillCallContext() context.Context {
+	perms := allToolPerms(newFullMCP())
 	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
-	return context.WithValue(ctx, middleware.PermissionsKey, allToolPerms(skillToolServer()))
+	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
+	ctx = context.WithValue(ctx, middleware.AuthProviderKey, middleware.AuthProviderMCPOAuth)
+	return context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{
+		GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser,
+		Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}})
 }
 
 func TestSkillsKeepTheCommonSubset(t *testing.T) {
@@ -380,7 +475,8 @@ func TestSkillsKeepTheCommonSubset(t *testing.T) {
 }
 
 func TestSkillsMatchTools(t *testing.T) {
-	h, results := skillToolServer(), skillResultWords(t)
+	h, results := newFullMCP(), skillResultWords(t)
+	maps.Copy(results, skillSettings(t))
 	for _, s := range loadSkills(t) {
 		for _, p := range checkSkillTools(h, results, s) {
 			t.Error(p)
@@ -399,7 +495,7 @@ var skillRows = []struct {
 }{
 	{toolNameListFindings, mcpFindingDTO{}, []string{"id", "display_title", "status", "kev", "priority_class", "sla_status", "asset_out_of_scope"}},
 	{"explain_finding_priority", finding.PriorityExplanation{}, []string{"reason", "factors", "stale"}},
-	{"list_active_cves", mcpCVERow{}, []string{"cve_id", "has_fix", "fixed_versions", "remediations", "exploit_maturity", "internet_facing_assets", "past_sla"}},
+	{"get_vulnerability", mcpVulnerabilityFacts{}, []string{"cisa_kev", "exploit_available", "exploit_maturity", "epss_score", "fixed_versions"}},
 	{toolNameGetAsset, covdom.Entry{}, []string{"last_success_at", "gap", "reason"}},
 	{"my_work", mcpCampaignSummaryDTO{}, []string{"next_action"}},
 }
@@ -418,7 +514,9 @@ func rowFieldNames(t reflect.Type, out map[string]bool) {
 func TestSkillsReadFieldsThatExist(t *testing.T) {
 	var text strings.Builder
 	for _, s := range loadSkills(t) {
-		text.WriteString(s.files[skillFile])
+		for _, file := range s.files {
+			text.WriteString(file)
+		}
 	}
 	for _, r := range skillRows {
 		names := map[string]bool{}
@@ -473,7 +571,7 @@ func TestSkillFormatCheck_FindsEachMistake(t *testing.T) {
 		"long first sentence": {"description: Lists", "description: " + strings.Repeat("Lists ", 40), "first sentence"},
 		"long description":    {"description: Lists", "description: " + strings.Repeat("Lists. ", 160), "allowed are 1 to 1024"},
 		"another license":     {"license: Apache-2.0", "license: MIT", "license is"},
-		"no version":          {`version: "1.0.0"`, `version: "one"`, "is not x.y.z"},
+		"no version":          {`version: "2.0.0"`, `version: "one"`, "is not x.y.z"},
 		"not ASCII":           {"# What needs me today", "# What needs me today \u2026", "plain ASCII"},
 		"placeholder":         {"# What needs me today", "# What needs $1 today", "placeholder"},
 		"a command":           {"```json", "```bash", "nothing to run"},
@@ -489,19 +587,21 @@ func TestSkillFormatCheck_FindsEachMistake(t *testing.T) {
 }
 
 func TestSkillToolCheck_FindsEachMistake(t *testing.T) {
-	h, results := skillToolServer(), skillResultWords(t)
+	h, results := newFullMCP(), skillResultWords(t)
+	maps.Copy(results, skillSettings(t))
 	for label, c := range map[string]struct{ old, repl, want string }{
 		"unknown tool called":     {`{"tool": "my_work"`, `{"tool": "my_tasks"`, "a call of my_tasks"},
 		"unknown argument":        {`"assignee": "me"`, `"owner": "me"`, `unknown argument \"owner\"`},
 		"refused value":           {`"state": "open"`, `"state": "opened"`, "invalid filter"},
 		"refused value in a row":  {`"overdue,exceeded"`, `"overdue,late"`, "invalid filter"},
-		"tool that is none":       {"`my_work` is missing", "`my_tasks` is missing", "`my_tasks` is no tool"},
+		"tool that is none":       {"`list_tasks`", "`my_tasks`", "`my_tasks` is no tool"},
 		"field that is none":      {"`next_action`", "`next_step`", "`next_step` is no tool"},
-		"prefixed tool":           {"mcp__openctem__list_findings", "mcp__openctem__findings", "names no tool"},
+		"prefixed tool":           {"`list_tasks`", "`mcp__openctem__tasks`", "names no tool"},
 		"metadata, unknown tool":  {`openctem-tools: "list_findings`, `openctem-tools: "all_findings`, "all_findings, which does not exist"},
 		"metadata, tool left out": {`openctem-tools: "list_findings `, `openctem-tools: "`, "openctem-tools does not"},
-		"optional, not listed":    {`openctem-optional-tools: "my_work"`, `openctem-optional-tools: "get_asset"`, "is not in openctem-tools"},
-		"a tool that writes":      {`openctem-tools: "list_findings`, `openctem-tools: "add_finding_comment list_findings`, "changes data"},
+		"optional, not listed":    {`openctem-optional-tools: "my_work`, `openctem-optional-tools: "get_asset`, "is not in openctem-tools"},
+		"a tool that writes":      {`openctem-tools: "list_findings`, `openctem-tools: "add_finding_comment list_findings`, "openctem-changes says otherwise"},
+		"a change that is none":   {`openctem-optional-tools: `, "openctem-changes: \"my_work\"\n  openctem-optional-tools: ", "openctem-changes says otherwise"},
 	} {
 		got := checkSkillTools(h, results, mutateSkill(t, c.old, c.repl))
 		wantProblem(t, label, got, strings.ReplaceAll(c.want, `\"`, `"`))
@@ -580,7 +680,7 @@ func checkSkillsReadme(t *testing.T, readme string) {
 // The folder stands alone: complete checksums, plugin files that agree with
 // the manifest, no link that leaves it, its own license.
 func TestSkillsPackage(t *testing.T) {
-	const again = "run python3 scripts/skills_manifest.py"
+	const again = "run python3 scripts/skills_manifest.py --check"
 	files := readTree(t, skillsRoot)
 	var m skillsManifest
 	if err := json.Unmarshal([]byte(files["manifest.json"]), &m); err != nil {

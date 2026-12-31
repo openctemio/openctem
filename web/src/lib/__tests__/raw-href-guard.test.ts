@@ -51,6 +51,9 @@ const SAFE_CALLS = new Set([
   'hrefWith',
   'newScanHref',
   'contextHref',
+  // features/organization/components/two-factor-impact.tsx: `/settings/members?` with two
+  // fixed words and a boolean as URLSearchParams values.
+  'peopleToDoHref',
   // app/(dashboard)/settings/roles/page.tsx: `/settings/roles?role=` with the id URI-encoded in the query.
   'roleHref',
   // app/(dashboard)/settings/sla-policies/page.tsx: `/settings/sla-policies?policy=` with the id URI-encoded in the query.

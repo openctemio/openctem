@@ -31,7 +31,7 @@ var findingExportExcluded = map[string]string{
 	// Embedded objects and single-finding extras (ids are exported).
 	"asset": "embedded (asset_name, asset_type exported)", "locations": "embedded (per-service state; scope-filtered, detail only)", "component": "embedded", "provenance": "embedded",
 	"package_fix": "embedded", "intel": "embedded", "vulnerability": "embedded", "assigned_to_user": "embedded",
-	"severity_override": "embedded", "pending_severity_request": "embedded",
+	"severity_override": "embedded", "reviewer_ai": "changes by the minute", "triage_via": "via names the agents", "pending_severity_request": "embedded",
 	// A bug-bounty report carries the researcher's text and handle: it leaves
 	// the platform only through the UI, like other free text.
 	"bounty_report":    "embedded free text (researcher report)",
@@ -69,11 +69,15 @@ var findingExportExcluded = map[string]string{
 
 // Exported under another name (FindingResponse -> FindingExportRow).
 var findingExportRenamed = map[string]string{"asset_name": "asset", "asset_type": "asset",
-	"via": "the timeline's labels, read per batch"}
+	"via": "the timeline's labels, read per batch", "reviewer_id": "reviewer"}
 
 func jsonNames(t reflect.Type) []string {
 	out := make([]string, 0, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
+		if t.Field(i).Anonymous {
+			out = append(out, jsonNames(t.Field(i).Type)...)
+			continue
+		}
 		name := strings.Split(t.Field(i).Tag.Get("json"), ",")[0]
 		if name != "" && name != "-" {
 			out = append(out, name)

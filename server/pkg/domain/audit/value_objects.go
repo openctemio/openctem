@@ -256,8 +256,11 @@ const (
 	ActionFindingVerified      Action = "finding.verified"
 	ActionFindingAssigned      Action = "finding.assigned"
 	ActionFindingUnassigned    Action = "finding.unassigned"
-	ActionFindingCommented     Action = "finding.commented"
-	ActionFindingBulkUpdated   Action = "finding.bulk_updated"
+	// Who checks the finding (docs/specs/reviewer-and-fixer.md).
+	ActionFindingReviewerSet     Action = "finding.reviewer_set"
+	ActionFindingReviewerCleared Action = "finding.reviewer_cleared"
+	ActionFindingCommented       Action = "finding.commented"
+	ActionFindingBulkUpdated     Action = "finding.bulk_updated"
 	// Ready to close: a person confirmed or dismissed proposed closes, or
 	// reopened a finding the platform closed by itself ("not fixed").
 	ActionFindingClosureConfirmed  Action = "finding.closure_confirmed"
@@ -642,6 +645,14 @@ const (
 	ActionSSOChangeRequested Action = "sso.change_requested"
 	ActionSSOChangeApproved  Action = "sso.change_approved"
 	ActionSSOChangeRejected  Action = "sso.change_rejected"
+	// ActionSSOOwnerSetupChanged: the platform administrator changed whether
+	// owners may set up their organization's sign-in.
+	ActionSSOOwnerSetupChanged Action = "sso.owner_setup_changed"
+	// A platform administrator turned a sign-in connection off at once, locked
+	// the sign-in setup, or let connections be changed again.
+	ActionSSOConnectionTurnedOff Action = "sso.connection_turned_off"
+	ActionSSOLocked              Action = "sso.locked"
+	ActionSSOUnlocked            Action = "sso.unlocked"
 	// Trusted organizations (RFC-058): recorded in both organizations' logs.
 	ActionSSOTrustRequested Action = "sso.trust_requested"
 	ActionSSOTrustAccepted  Action = "sso.trust_accepted"
@@ -1043,7 +1054,7 @@ func (a Action) IsValid() bool {
 		ActionComponentCreated, ActionComponentUpdated, ActionComponentDeleted,
 		ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted,
 		ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
-		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
+		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingReviewerSet, ActionFindingReviewerCleared, ActionFindingCommented, ActionFindingBulkUpdated,
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
@@ -1094,7 +1105,8 @@ func (a Action) IsValid() bool {
 		ActionSSOBreakGlassUsed,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOVerifiedDomainSignupPolicyChanged,
 		ActionMemberJoinedByDomain, ActionJoinRequestCreated, ActionJoinRequestApproved, ActionJoinRequestRejected,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
 		ActionSCIMGroupMappingsUpdated,
 		ActionCapabilityCreated, ActionCapabilityUpdated, ActionCapabilityDeleted,
@@ -1197,7 +1209,7 @@ func (a Action) Category() string {
 	case ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted:
 		return "vulnerability"
 	case ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
-		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
+		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingReviewerSet, ActionFindingReviewerCleared, ActionFindingCommented, ActionFindingBulkUpdated,
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
@@ -1313,7 +1325,8 @@ func (a Action) Category() string {
 		ActionSSOIdentityProviderCreated, ActionSSOIdentityProviderUpdated, ActionSSOIdentityProviderDeleted,
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged, ActionSSOBreakGlassUsed,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSSOTrustRequested, ActionSSOTrustAccepted, ActionSSOTrustUpdated, ActionSSOTrustRevoked,
 		ActionSCIMGroupMappingsUpdated:
 		return "sso"
@@ -1507,7 +1520,8 @@ func SeverityForAction(a Action) Severity {
 		ActionSSOIdentityProviderCreated, ActionSSOIdentityProviderUpdated, ActionSSOIdentityProviderDeleted,
 		ActionSSOVerifiedDomainAdded, ActionSSOVerifiedDomainVerified, ActionSSOVerifiedDomainDeleted,
 		ActionSSOVerifiedDomainJITChanged,
-		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected,
+		ActionSSOChangeRequested, ActionSSOChangeApproved, ActionSSOChangeRejected, ActionSSOOwnerSetupChanged,
+		ActionSSOConnectionTurnedOff, ActionSSOLocked, ActionSSOUnlocked,
 		ActionSCIMGroupMappingsUpdated,
 		ActionUserSuspended, ActionUserDeactivated,
 		ActionAuthMFADisabled, ActionAuthMFAReset, ActionAuthMFAFailed, ActionAuthMFARecoveryCodeUsed,

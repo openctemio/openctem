@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/assistant"
 )
 
@@ -23,7 +24,7 @@ import (
 type AIAssistantStore interface {
 	Assistant(ctx context.Context, tenantID string) (assistant.Settings, error)
 	RestrictedOffered(ctx context.Context, tenantID string) (bool, error)
-	SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext) (tenantai.AssistantView, error)
+	SaveAssistant(ctx context.Context, tenantID string, in assistant.Settings, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AssistantView, error)
 }
 
 // AIAssistantSettingsResponse is the organization's assistant settings.
@@ -90,7 +91,7 @@ func (h *AISettingsHandler) assistantStore(w http.ResponseWriter, r *http.Reques
 
 // GetAssistant handles GET /api/v1/organization/settings/ai/assistant
 // @Summary      Read the assistant settings
-// @Description  Whether members can ask the in-product assistant, the most sensitive data class sent to the AI provider, whether the text sent is kept with each answer, how long conversations are kept, and the questions one person may ask an hour and a day (0 = unlimited). Anyone with settings:read.
+// @Description  Whether members can ask the in-product assistant, the most sensitive data class sent to the AI provider, whether the text sent is kept with each answer, how long conversations are kept, and the questions one person may ask an hour and a day (0 = unlimited). Needs settings:read, ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -111,7 +112,7 @@ func (h *AISettingsHandler) GetAssistant(w http.ResponseWriter, r *http.Request)
 
 // UpdateAssistant handles PUT /api/v1/organization/settings/ai/assistant
 // @Summary      Change the assistant settings
-// @Description  Replaces the assistant settings. Turning the assistant on, raising the data class, keeping the text sent, a longer retention or higher limits needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told; the opposite changes apply at once. Data class restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Owners and administrators with settings:write.
+// @Description  Replaces the assistant settings. Turning the assistant on, raising the data class, keeping the text sent, a longer retention or higher limits needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told; the opposite changes apply at once. Data class restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -138,7 +139,7 @@ func (h *AISettingsHandler) UpdateAssistant(w http.ResponseWriter, r *http.Reque
 	v, err := store.SaveAssistant(r.Context(), tenantID, assistant.Settings{
 		Enabled: req.Enabled, Ceiling: aidom.DataClass(req.Ceiling), KeepPrompts: req.KeepPrompts,
 		RetentionDays: req.RetentionDays, HourlyLimit: req.HourlyLimit, DailyLimit: req.DailyLimit,
-	}, h.actx(r))
+	}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

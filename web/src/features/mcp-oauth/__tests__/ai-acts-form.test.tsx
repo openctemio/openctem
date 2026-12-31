@@ -44,7 +44,7 @@ describe('When AI has to ask', () => {
   it('is one choice; the kinds of work stay closed', () => {
     show()
     expect(screen.getByRole('radiogroup', { name: 'When AI has to ask' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /hard to take back/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Make changes at once/ })).toBeChecked()
     expect(screen.queryByText('Comment')).toBeNull()
     expect(screen.getByText('As chosen above')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
@@ -169,6 +169,6 @@ describe('When AI has to ask', () => {
 
   it('speaks Vietnamese', () => {
     show(acts, true, 'vi')
-    expect(screen.getByRole('radio', { name: /Hỏi khi việc khó lấy lại/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Thay đổi được làm ngay/ })).toBeChecked()
   })
 })

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -326,6 +327,9 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*CreateResult,
 			if _, ok := permission.ParsePermission(scope); !ok {
 				return nil, fmt.Errorf("%w: unknown scope %q", shared.ErrValidation, scope)
 			}
+			if permission.PersonOnly(scope) {
+				return nil, fmt.Errorf("%w: scope %q is for people only", shared.ErrValidation, scope)
+			}
 			// Keys are read-only: refuse a scope that suggests otherwise,
 			// whoever asks (remove with the read-only rule on keys).
 			if !permission.IsReadScope(scope) {
@@ -535,6 +539,7 @@ func (s *Service) AuthenticateWithPermissions(ctx context.Context, rawKey, ip st
 		// its stored scopes say.
 		scopes = importEffective(scopes)
 	}
+	scopes = slices.DeleteFunc(slices.Clone(scopes), permission.PersonOnly)
 	uid := key.UserID()
 	if uid == nil || s.holder == nil {
 		return key, append([]string(nil), scopes...), nil

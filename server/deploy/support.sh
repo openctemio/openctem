@@ -35,7 +35,7 @@ usage() {
 
 # The services whose logs go into a bundle. The database's log is left out on
 # purpose: it can print statements with their values.
-log_services=(api web console gateway migrate)
+log_services=(api web console gateway db-check migrate)
 
 # server_cmd <args...>: run the server binary with these arguments, in the
 # running api container, or in a one-off one when api is not running.

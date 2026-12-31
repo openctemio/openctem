@@ -101,8 +101,9 @@ import (
 // newCompensatingControlHandlerWithWiring constructs the handler and
 // attaches the B2 reclassify publisher when the services graph has
 // one wired. Kept as a helper so handlers.go stays declarative.
-func newCompensatingControlHandlerWithWiring(db *sql.DB, log *logger.Logger, svc *Services) *handler.CompensatingControlHandler {
+func newCompensatingControlHandlerWithWiring(db *sql.DB, log *logger.Logger, svc *Services, findings handler.FindingLookup) *handler.CompensatingControlHandler {
 	h := handler.NewCompensatingControlHandler(db, log)
+	h.SetFindings(findings)
 	if svc != nil {
 		h.WithDataScope(svc.DataScope)
 	}
@@ -762,12 +763,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
-			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Notifier: svc.Notification})
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 		}
-		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
+		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
@@ -951,8 +952,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			return h
 		}(),
 		// SCIM requests also need SCIM to be available for the organization (a loss
-		// keeps it during the read-only grace).
-		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, svc.Entitlement),
+		// keeps it during the read-only grace), and stop while its sign-in is locked.
+		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, scimLocks(deps.DB), svc.Entitlement),
 
 		// Scanning & ScanRuns
 		ScanProfile:         handler.NewScanProfileHandler(svc.ScanProfile, v, log),
@@ -1139,7 +1140,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminDedup: handler.NewAdminDedupHandler(repos.AssetDedup, log).SetDataScope(svc.DataScope),
 
 		// CTEM RFC-005: Compensating Controls, Attacker Profiles, CTEM Cycles
-		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc),
+		CompensatingControl:   newCompensatingControlHandlerWithWiring(deps.DB.DB, log, svc, repos.RemediationTask),
 		AttackerProfile:       handler.NewAttackerProfileHandler(postgres.NewAttackerProfileRepository(deps.DB), log),
 		CTEMCycle:             handler.NewCTEMCycleHandler(postgres.NewCTEMCycleRepository(deps.DB), postgres.NewCTEMCycleMetricsRepository(deps.DB), log).WithDataScope(svc.DataScope).WithCyclePolicy(svc.Tenant).WithAudit(svc.Audit),
 		VerificationChecklist: newVerificationChecklistHandler(deps.DB.DB, log, svc),
@@ -1268,6 +1269,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	if svc.SSOChange != nil {
 		handlers.SSOChange = handler.NewSSOChangeHandler(svc.SSOChange, svc.Audit, log)
+		if repos.AdminAuditLog != nil {
+			handlers.SSOChange.SetPlatformLog(repos.AdminAuditLog)
+		}
 	}
 
 	// Support access (RFC-063): owners grant, the named administrator reads
@@ -1338,7 +1342,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Limits.SetAccountPortalURL(cfg.AccountPortalURL)
 	}
 	if svc.AIBudget != nil {
-		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, log)
+		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, svc.PlatformChanges, log)
 	}
 	// Security overview: posture checks for owners and administrators. A nil
 	// source omits the checks that need it.
@@ -1381,6 +1385,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.OrganizationGate != nil {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
+	wireSignInLock(&handlers, repos, svc, deps.DB, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
@@ -1647,6 +1652,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	}
 	if svc.Scope != nil {
 		svc.Scope.SetStepUpGate(gate)
+	}
+	if handlers.MCP != nil {
+		// Changes of an AI application that need a new sign-in to confirm.
+		handlers.MCP.SetSignInCheck(checker, policies)
 	}
 	if svc.Vulnerability != nil {
 		// Approvals whose policy tier needs a recent re-authentication.

@@ -111,10 +111,10 @@ const STATUS_ICON: Record<TargetStatus, ReactNode> = {
 }
 
 const STATUS_CLASS: Record<TargetStatus, string> = {
-  met: 'text-success border-success/30',
-  near: 'text-warning border-warning/40',
-  missed: 'text-destructive border-destructive/30',
-  unmeasured: 'text-muted-foreground border-border',
+  met: 'text-success',
+  near: 'text-warning',
+  missed: 'text-destructive',
+  unmeasured: 'text-muted-foreground',
 }
 
 /** "target ≤ 0 ✓" — icon, words and colour together, never colour alone. */
@@ -139,7 +139,7 @@ export function TargetChip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs',
+        'inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 text-xs',
         STATUS_CLASS[status]
       )}
       data-status={status}

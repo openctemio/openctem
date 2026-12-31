@@ -115,7 +115,13 @@ func (s *Service) ticketsPerTeamWeek(ctx context.Context, v *WidgetValue, win Wi
 		}
 		return rows[i].Name < rows[j].Name
 	})
+	// The teams past the limit stay as one "other" row, so the rows add up to
+	// the total.
+	var cut int64
 	if len(rows) > maxTeamRows {
+		for _, r := range rows[maxTeamRows:] {
+			cut += r.Tickets
+		}
 		rows = rows[:maxTeamRows]
 	}
 	weeks := perWeek(win)
@@ -127,6 +133,9 @@ func (s *Service) ticketsPerTeamWeek(ctx context.Context, v *WidgetValue, win Wi
 			row.Key, row.Label = r.GroupID.String(), r.Name
 		}
 		out.Rows = append(out.Rows, row)
+	}
+	if cut > 0 {
+		out.Rows = append(out.Rows, CategoryRow{Key: dashboard.OtherGroup, Value: weekly(cut, weeks), N: &cut})
 	}
 	v.Category = out
 	return nil

@@ -11,8 +11,9 @@
 
 'use client'
 
-import useSWR, { type SWRConfiguration } from 'swr'
+import type { SWRConfiguration } from 'swr'
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { useTenant } from '@/context/tenant-provider'
 import type { IntakeNoise } from '@/components/dashboard-kit/types'
 import type { DashboardKind } from './dashboards.types'
@@ -155,6 +156,8 @@ export interface KpiTileValue {
   n?: number
   series?: WidgetPoint[]
   drill?: string
+  /** The counts the figure is made of (P0 and P1, breached, uncovered). */
+  parts?: Array<{ key: string; value: number; drill?: string }>
 }
 
 export interface WidgetValue {
@@ -224,6 +227,10 @@ export interface WidgetValue {
       drill?: string
     }>
     total: number
+    /** Restricted viewer: too little to split, only the total is sent. */
+    unsplit?: boolean
+    /** Rows built on too few items were not sent. */
+    rows_left_out?: boolean
   }
   series?: {
     bucket: string
@@ -231,7 +238,18 @@ export interface WidgetValue {
     totals?: Record<string, number>
     previous_totals?: Record<string, number>
   }
-  matrix?: { rows: string[]; cols: string[]; cells: number[][] }
+  matrix?: {
+    rows: string[]
+    cols: string[]
+    /** null: a cell of a line sent without its split. */
+    cells: (number | null)[][]
+    /** Restricted viewer: too little to split, only `total` is sent. */
+    unsplit?: boolean
+    total?: number
+    /** The total of a row or column sent without its split; null for the others. */
+    row_totals?: (number | null)[]
+    col_totals?: (number | null)[]
+  }
   items?: {
     /** The full list's count under the same filter, when the server sends it. */
     total?: number
@@ -350,10 +368,11 @@ export function useDashboardData(
   config?: SWRConfiguration
 ) {
   const { currentTenant } = useTenant()
-  return useSWR<DashboardData>(
+  return useFollow<DashboardData>(
     currentTenant && id ? dashboardDataKey(kind, id) : null,
     (url: string) => get<DashboardData>(url),
-    { revalidateOnFocus: false, refreshInterval: dashboardRefreshInterval, ...config }
+    dashboardRefreshInterval,
+    { revalidateOnFocus: false, ...config }
   )
 }
 
@@ -367,11 +386,7 @@ export const MIN_POLL_MS = 30_000
  * next scheduled refresh plus 5s (at least 30s); 15s while the first build
  * runs; never for a manual dashboard (no next refresh).
  */
-export function dashboardRefreshInterval(
-  data: DashboardData | undefined,
-  now = Date.now()
-): number {
-  if (!data) return 0
+export function dashboardRefreshInterval(data: DashboardData, now = Date.now()): number {
   if (!data.facts_built_at) return BUILDING_POLL_MS
   if (!data.next_refresh_at) return 0
   const due = Date.parse(data.next_refresh_at)

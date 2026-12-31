@@ -4,7 +4,8 @@ Open **Settings, Outside AI apps (MCP)**, tab **Connect**, and answer one questi
 only the steps of that answer, with the address of your installation filled in. This page holds the same steps.
 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects
-it and never sees more than that person's teams allow, unless the person allows all organization data.
+it and reads what that person may read in the console, never more. This is checked at every call: when the person's role
+changes, so does the connection.
 
 That person must also be on the list **Settings, Who can use AI**. Until an owner or administrator adds them, the
 sign-in page offers no **Allow** and names whom to ask. An application connected before gets no answers
@@ -14,6 +15,26 @@ sign-in page offers no **Allow** and names whom to ask. An application connected
 
 Claude, Codex, Cursor, VS Code and others: choose the application, run the command shown, sign in, choose **Allow**. Then add
 the skills. The page says which applications we have tried.
+
+The skills come by name from [github.com/openctemio/skills](https://github.com/openctemio/skills), with no account:
+
+```sh
+# Claude Code
+claude plugin marketplace add openctemio/skills
+claude plugin install openctem@openctem
+
+# Codex
+codex plugin marketplace add openctemio/skills
+codex plugin add openctem@openctem
+
+# Copilot CLI
+copilot plugin marketplace add openctemio/skills
+copilot plugin install openctem@openctem
+```
+
+The page shows the commands for Gemini CLI, VS Code, Cursor, OpenCode, Kiro and others, and the commands to update and
+remove. For a computer without internet access, download the file on the page, unpack it and follow the steps under
+**Without internet access**.
 
 The page asks where the application runs. On **this computer**, the browser returns to the application by itself. On **another
 machine**, see the next section.
@@ -85,8 +106,13 @@ it the application gets: whatever you may do, work on findings (confirm, start, 
 commenting and proposing, or reading only. An application that nobody vouches for starts at reading only. The page never offers more
 than your role and your organization allow.
 
-Deleting, scanning, sending data out and changing many at once still wait for you. Administration, decisions on other people's
-requests and secrets stay on the pages.
+It makes changes at once, in your name: you do not open a page or press anything. The history of each finding names you and the
+application, and you can change back what it changed. A ticket that was sent and a scan that was started cannot be recalled.
+
+To be asked first, tick **Ask me before each change** on the sign-in page, or switch **Ask before each change** on for the
+application under **Settings, You, AI apps**. Your organization can do it for everybody under **Settings, AI, When AI has to
+ask**: ask before every change, read only, or one kind of work set differently. Deleting for good and widening what is scanned
+always ask. Administration, decisions on other people's requests and secrets stay on the pages.
 
 An application whose settings name nothing asks for what OpenCTEM offers, which includes `mcp:write`, so you get the same choice.
 A connection never gets more by itself: one that was allowed for reading only, for example with an earlier command of this page,
@@ -148,10 +174,12 @@ These steps follow what the server does. They have not been tried with a particu
    `http` on any other host is refused: others on the network could read the sign-in code. Registered addresses cannot be
    changed; register again instead. The dialog then shows the client id (`octc_...`). It is not a secret.
 2. **Fill in its settings:** the address, the client id, a return address, transport "streamable HTTP".
-3. **Choose the data it sees.** The step shows the number of assets of your teams and those you own. At 0, join a team that has
-   assets. This is also true for owners and administrators.
-   A person whose role has access to all organization data can instead tick **Allow access to all organization data** when
-   signing in. Such a connection lasts at most 7 days and ends after 24 hours without use.
+3. **Know what it reads.** The connection reads what you may read in the console. There is nothing to choose. If that is
+   everything in the organization, **Allow** asks you to confirm it is you first. At 0 assets, join a team that has assets.
+   A connection made before this rule keeps reading only the data given to you directly. To change that, open
+   **Settings, You, AI apps** and press **Read everything I may read** (it asks you to confirm it is you). Only you can do
+   this for your connections. An owner or administrator who wants to stop an application ends its connection or changes
+   the organization's AI policy.
 4. **Sign in.** Start the AI agent and open the link it prints. If it runs on another machine than your browser, bring the sign-in back:
 
    | Way | How |
@@ -159,8 +187,15 @@ These steps follow what the server does. They have not been tried with a particu
    | Over SSH | On the machine with the browser: `ssh -N -L 33418:127.0.0.1:33418 you@your-server`, with the port of the return address, then open the link |
    | Paste the address | After **Allow** the page does not load. Copy its whole address into the AI agent within 1 minute. Never send it to anyone |
    | An https address | Register the AI agent with its https address |
-   | Enter a code | The AI agent prints 8 letters, good for 10 minutes. Your organization may have turned this off, and it cannot allow all organization data |
+   | Enter a code | The AI agent prints 8 letters, good for 10 minutes. Your organization may have turned this off |
 5. **Check** with **Test connection**.
+6. **Add the skills.** Get them with git and give your framework the folder `openctem-skills/skills`:
+
+   ```sh
+   git clone https://github.com/openctemio/skills openctem-skills
+   ```
+
+   Without internet access, download the file under **Add the skills** instead.
 
 ## A job without a person
 
@@ -192,7 +227,7 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 | `invalid_grant` | The sign-in code works for 1 minute, once. Sign in again |
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
 | 401, "Invalid credentials" | The connection ended, or the key is wrong or expired |
-| It connects but sees 0 assets | The person is in no team that has assets and did not allow all organization data |
+| It connects but sees 0 assets | The person may read no asset in the console, or the connection is older and reads only their own data: see step 3 |
 | Tools are missing | A tool shows only when you may use it, you allowed it and your organization has it on. Was the connection allowed for reading only? See [How much it may do](#how-much-it-may-do) |
 
 See also [MCP authorization](../architecture/mcp-authorization.md).

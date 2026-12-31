@@ -6,6 +6,10 @@ works as you: it sees what you see, and it closes nothing.
 This is the detailed form of the first of three ways to [work with your own AI agent](https://docs.openctem.io/user-guide/work-with-your-ai-agent/):
 OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira, and Jira without OpenCTEM.
 
+For a whole list, say "check every finding assigned to me until none is left". The skill `openctem-verify-findings` tells
+the agent how: which evidence each kind of finding needs, how to go on after an interruption, and what to leave to you.
+Install it from **Settings › Outside AI apps (MCP)**, or let the agent read it with `get_guide`.
+
 ```mermaid
 sequenceDiagram
     actor P as Person
@@ -33,20 +37,14 @@ sequenceDiagram
     Note over P,A: 5 Send the result
     alt Real, or not enough evidence
         A->>O: Comment
-        O-->>A: Held, link for the person (5 minutes)
+        O-->>A: Comment added, status stays
     else Not real
         A->>O: Proposal
         O-->>A: Request filed, finding unchanged
     end
 
-    Note over P,A: 6 A person decides
-    alt Comment
-        P->>O: Confirm the exact text
-        A->>O: Send the same comment again
-        Note over O: Comment added, status stays
-    else Proposal
-        Note over P,O: Another person approves or rejects
-    end
+    Note over P,A: 6 A person decides on a proposal
+    Note over P,O: Another person approves or rejects
 ```
 
 The agent must speak MCP over HTTP and sign in with OAuth (authorization code with PKCE S256).
@@ -106,14 +104,14 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 
 | Result | Tool | What happens |
 |---|---|---|
-| Real, or not enough evidence | `add_finding_comment` | OpenCTEM holds the text and answers with a link for you. Nothing is written yet. |
+| Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
 | Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
 
 A proposal is refused while another one is pending, and for a pentest finding, which is reviewed in its campaign. A comment still works.
 
 ## 6. A person decides
 
-- **Comment:** open the link, read the exact text and confirm within 5 minutes. The agent then sends the same comment again, it is added once, and the status stays.
+- **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. OpenCTEM then adds the comment, once.
 - **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
   organization, reject the proposal and change the status yourself.
 

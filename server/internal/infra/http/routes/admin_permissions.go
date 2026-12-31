@@ -79,6 +79,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/settings/alerts/":                                     platformauthz.SettingsRead,
 	"GET /api/v1/admin/alert-destinations/":                                  platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/auth-mfa/":                                   platformauthz.SettingsRead,
+	"GET /api/v1/admin/settings/organization-setup/":                         platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/captcha/":                                    platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/console-mfa/":                                platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/email/":                                      platformauthz.SettingsRead,
@@ -205,6 +206,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"POST /api/v1/admin/alert-destinations/{id}/seen":                        platformauthz.SettingsGeneralWrite,
 	"POST /api/v1/admin/settings/captcha/verify":                             platformauthz.SettingsGeneralWrite,
 	"POST /api/v1/admin/settings/social-login-providers/{provider}/test":     platformauthz.SettingsSignupWrite,
+	"POST /api/v1/admin/settings/organization-setup/keep":                    platformauthz.SettingsSignupWrite,
 	"POST /api/v1/admin/settings/email/test":                                 platformauthz.SettingsEmailWrite,
 	"POST /api/v1/admin/shared-sensors/enrollment-tokens":                    platformauthz.SensorsManage,
 	"POST /api/v1/admin/shared-sensors/jobs/{job_id}/view":                   platformauthz.SensorsJobsRead,
@@ -242,6 +244,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/settings/alerts/":                                     platformauthz.SettingsGeneralWrite,
 	"PUT /api/v1/admin/settings/captcha/":                                    platformauthz.SettingsGeneralWrite,
 	"PUT /api/v1/admin/settings/auth-mfa/":                                   platformauthz.SettingsMFAWrite,
+	"PUT /api/v1/admin/settings/organization-setup/":                         platformauthz.SettingsSignupWrite,
 	"PUT /api/v1/admin/settings/console-mfa/":                                platformauthz.IdentityManage,
 	"PUT /api/v1/admin/settings/email/":                                      platformauthz.SettingsEmailWrite,
 	"PUT /api/v1/admin/settings/email-relay/":                                platformauthz.SettingsEmailWrite,
@@ -289,6 +292,13 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/version-check/enabled":                                platformauthz.SettingsGeneralWrite,
 	"GET /api/v1/admin/openapi.yaml":                                         platformauthz.ConsoleRead,
 	"GET /api/v1/admin/docs":                                                 platformauthz.ConsoleRead,
+
+	// Turning a sign-in connection off at once.
+	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 platformauthz.TenantsSSOWrite,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               platformauthz.TenantsSSOWrite,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  platformauthz.TenantsRead,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": platformauthz.TenantsSSOWrite,
 
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,

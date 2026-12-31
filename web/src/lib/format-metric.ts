@@ -6,7 +6,8 @@ import { toKnownDate } from '@/lib/known-date'
  * Vietnamese, and units are written by the platform's own catalogs.
  *
  * - counts: grouped; compact notation from 10 000 up ("12K");
- * - percentages: whole numbers, one decimal below 10 % ("7.5%", "86%");
+ * - percentages: whole numbers, one decimal below 10 % ("7.5%", "86%"), and
+ *   "<1%" or ">99%" next to an end;
  * - durations: the largest sensible unit ("45 min", "17 h", "5.5 d", "73 yrs"),
  *   or two narrow units for cells ("3m 12s");
  * - sizes: bytes in steps of 1024 up to PB ("8 GB");
@@ -37,12 +38,19 @@ export function formatCount(
   return nf(locale, { maximumFractionDigits: fraction }).format(value)
 }
 
-/** A percentage given as 0-100. One decimal below 10 %, whole numbers above. */
+/**
+ * A percentage given as 0-100: the one function for every share on a page. One
+ * decimal below 10 %, whole numbers above. A share next to an end never reads
+ * as the end: under 1 is "<1%", and from 99.5 up to 100 is ">99%", so 21 late
+ * findings of 50,000 never stand beside "100%".
+ */
 export function formatPercent(
   pct: number | null | undefined,
   locale: string = appLocale()
 ): string {
   if (pct == null || !Number.isFinite(pct)) return '—'
+  if (pct > 0 && pct < 1) return `<${formatPercent(1, locale)}`
+  if (pct >= 99.5 && pct < 100) return `>${formatPercent(99, locale)}`
   const digits = Math.abs(pct) < 10 && pct !== 0 ? 1 : 0
   return nf(locale, {
     style: 'percent',

@@ -5,7 +5,6 @@ import "testing"
 func TestDecide(t *testing.T) {
 	const comment, assign, scan, approve, read = "findings:comment", "findings:assign", "scans:execute", "findings:approve", "findings:read"
 	set := func(g Group, w Way) map[Group]Way { return map[Group]Way{g: w} }
-	on := map[Group]bool{GroupAssign: true, GroupTasks: true, GroupScans: true}
 	for name, c := range map[string]struct {
 		s    Settings
 		perm string
@@ -13,23 +12,21 @@ func TestDecide(t *testing.T) {
 		want Way
 	}{
 		"nothing chosen, comment":            {Settings{}, comment, nil, WayRun},
-		"nothing chosen, assign":             {Settings{}, assign, nil, WayAsk},
-		"person switched assign on":          {Settings{PersonGroups: on}, assign, nil, WayRun},
-		"person cannot switch tasks on":      {Settings{PersonGroups: on}, "findings:remediation:write", nil, WayAsk},
-		"person cannot pass the mode":        {Settings{Mode: ModeAskAll, PersonGroups: on}, assign, nil, WayAsk},
-		"person cannot pass the group":       {Settings{Groups: set(GroupAssign, WayAsk), PersonGroups: on}, assign, nil, WayAsk},
-		"organization lets assign run":       {Settings{Groups: set(GroupAssign, WayRun)}, assign, nil, WayRun},
-		"fix asks whatever is set":           {Settings{Groups: set(GroupFix, WayRun)}, "findings:fix_apply", nil, WayAsk},
-		"status asks whatever is set":        {Settings{Groups: set(GroupStatus, WayRun), PersonGroups: map[Group]bool{GroupStatus: true}}, "findings:status", nil, WayAsk},
-		"severity asks whatever is set":      {Settings{Groups: set(GroupStatus, WayRun)}, "findings:severity", nil, WayAsk},
-		"tasks ask whatever is set":          {Settings{Groups: set(GroupTasks, WayRun)}, "findings:remediation:write", nil, WayAsk},
-		"assets ask whatever is set":         {Settings{Groups: set(GroupAssets, WayRun)}, "assets:write", nil, WayAsk},
-		"pentest result asks":                {Settings{Groups: set(GroupPentestResult, WayRun)}, "pentest:retests:write", nil, WayAsk},
-		"scan asks whatever is set":          {Settings{Groups: set(GroupScans, WayRun)}, scan, nil, WayAsk},
+		"nothing chosen, assign":             {Settings{}, assign, nil, WayRun},
+		"the organization asks for assign":   {Settings{Groups: set(GroupAssign, WayAsk)}, assign, nil, WayAsk},
+		"fix runs by default":                {Settings{}, "findings:fix_apply", nil, WayRun},
+		"the organization asks for fixes":    {Settings{Groups: set(GroupFix, WayAsk)}, "findings:fix_apply", nil, WayAsk},
+		"status runs by default":             {Settings{}, "findings:status", nil, WayRun},
+		"severity, status asked":             {Settings{Groups: set(GroupStatus, WayAsk)}, "findings:severity", nil, WayAsk},
+		"tasks run by default":               {Settings{}, "findings:remediation:write", nil, WayRun},
+		"assets run by default":              {Settings{}, "assets:write", nil, WayRun},
+		"pentest result runs by default":     {Settings{}, "pentest:retests:write", nil, WayRun},
+		"scan runs by default":               {Settings{}, scan, nil, WayRun},
+		"deleting asks whatever is set":      {Settings{Groups: set(GroupDelete, WayRun)}, "findings:delete", nil, WayAsk},
 		"scan switched off":                  {Settings{Groups: set(GroupScans, WayNever)}, scan, nil, WayNever},
 		"approving is never":                 {Settings{Groups: set(GroupDecide, WayRun)}, approve, nil, WayNever},
-		"many comments":                      {Settings{}, comment, []Group{GroupBulk}, WayAsk},
-		"many comments, bulk set to run":     {Settings{Groups: set(GroupBulk, WayRun)}, comment, []Group{GroupBulk}, WayAsk},
+		"many comments":                      {Settings{}, comment, []Group{GroupBulk}, WayRun},
+		"many comments, bulk set to ask":     {Settings{Groups: set(GroupBulk, WayAsk)}, comment, []Group{GroupBulk}, WayAsk},
 		"ask before all, comment":            {Settings{Mode: ModeAskAll}, comment, nil, WayAsk},
 		"ask before all, reading":            {Settings{Mode: ModeAskAll}, read, nil, WayRun},
 		"read only, comment":                 {Settings{Mode: ModeReadOnly}, comment, nil, WayNever},
@@ -71,12 +68,12 @@ func TestValidateChoice(t *testing.T) {
 		"nothing":            {"", nil, true},
 		"read only":          {"read_only", nil, true},
 		"comments may run":   {"normal", map[string]string{"comment": "run"}, true},
-		"fixes may not run":  {"normal", map[string]string{"fix": "run"}, false},
-		"tasks may not run":  {"normal", map[string]string{"tasks": "run"}, false},
+		"fixes may run":      {"normal", map[string]string{"fix": "run"}, true},
+		"tasks may run":      {"normal", map[string]string{"tasks": "run"}, true},
 		"fixes off":          {"normal", map[string]string{"fix": "never"}, true},
 		"scans off":          {"normal", map[string]string{"scans": "never"}, true},
 		"unknown mode":       {"wild", nil, false},
-		"scans may not run":  {"normal", map[string]string{"scans": "run"}, false},
+		"scans may run":      {"normal", map[string]string{"scans": "run"}, true},
 		"delete may not run": {"", map[string]string{"delete": "run"}, false},
 		"approving":          {"", map[string]string{"decide": "ask"}, false},
 		"reading asks":       {"", map[string]string{"read_findings": "ask"}, false},
@@ -110,8 +107,11 @@ func TestChoices(t *testing.T) {
 	if c := got[GroupComment]; c.ByMode[ModeNormal] != WayRun || c.ByMode[ModeAskAll] != WayAsk || c.ByMode[ModeReadOnly] != WayNever || len(c.Allowed) != 3 {
 		t.Errorf("comments: %+v", c)
 	}
-	if c := got[GroupScans]; len(c.Allowed) != 2 || c.Allowed[0] != WayAsk {
-		t.Errorf("scans may run without asking: %+v", c)
+	if c := got[GroupScans]; c.ByMode[ModeNormal] != WayRun || len(c.Allowed) != 3 {
+		t.Errorf("scans: %+v", c)
+	}
+	if c := got[GroupDelete]; c.ByMode[ModeNormal] != WayAsk || len(c.Allowed) != 2 || c.Allowed[0] != WayAsk {
+		t.Errorf("permanent deletion may run without asking: %+v", c)
 	}
 	if c := got[GroupReadAssets]; !c.Reads || len(c.Allowed) != 2 || c.Allowed[1] != WayNever {
 		t.Errorf("reading assets: %+v", c)

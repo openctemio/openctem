@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
@@ -162,7 +163,8 @@ func (r *TenantRepository) UpdateProfile(ctx context.Context, t *tenant.Tenant) 
 //
 // Turning on the single sign-on requirement needs a working connection in the
 // same transaction, so nobody removes the last one meanwhile
-// (keepLastConnection).
+// (keepLastConnection). It is refused with ssolock.ErrLocked while the
+// organization's sign-in is locked.
 func (r *TenantRepository) UpdateSettingsSection(
 	ctx context.Context, id shared.ID, section string, expected any, expectedPresent bool, next any,
 ) error {
@@ -202,6 +204,15 @@ func (r *TenantRepository) UpdateSettingsSection(
 		}
 		if rows != 1 || !turnsOnSSO {
 			return nil
+		}
+		// The update above holds the organization's row, as turning a connection
+		// off does.
+		locked, err := signInLocked(ctx, tx, id.String())
+		if err != nil {
+			return err
+		}
+		if locked {
+			return ssolock.ErrLocked
 		}
 		working, err := workingConnections(ctx, tx, id.String())
 		if err != nil {
@@ -363,14 +374,13 @@ func (r *TenantRepository) CreateMembership(ctx context.Context, m *tenant.Membe
 	return insertMembership(ctx, r.db, m)
 }
 
-// membershipExecer runs the membership inserts on the pool or in a
-// transaction.
-type membershipExecer interface {
+// rowExecer runs an insert on the pool or in a transaction.
+type rowExecer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // insertMembership inserts the membership row and its system role.
-func insertMembership(ctx context.Context, db membershipExecer, m *tenant.Membership) error {
+func insertMembership(ctx context.Context, db rowExecer, m *tenant.Membership) error {
 	// Insert into tenant_members with role. The offboarded tombstone of a
 	// person who left is reused for a re-join (member lifecycle): it is
 	// re-activated with the new id, role and inviter, and starts from zero
@@ -665,6 +675,20 @@ func (r *TenantRepository) GetMembershipByID(ctx context.Context, tenantID, id s
 	return r.scanMembership(r.db.QueryRowContext(ctx, query, id.String(), tenantID.String()))
 }
 
+// IsServiceAccountMembership reports whether the membership belongs to a
+// service account, an AI's account included.
+func (r *TenantRepository) IsServiceAccountMembership(ctx context.Context, tenantID, id shared.ID) (bool, error) {
+	var ok bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id
+			WHERE m.id = $1 AND m.tenant_id = $2 AND u.kind = 'service')`,
+		id.String(), tenantID.String()).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check service account membership: %w", err)
+	}
+	return ok, nil
+}
+
 // UpdateMembership updates a membership's role.
 // Role is updated in user_roles table (tenant_members no longer has role column).
 func (r *TenantRepository) UpdateMembership(ctx context.Context, m *tenant.Membership) error {
@@ -693,15 +717,22 @@ func (r *TenantRepository) UpdateMembership(ctx context.Context, m *tenant.Membe
 // transaction, so a role change and what must go with it commit together.
 func updateMembershipTx(ctx context.Context, tx *sql.Tx, m *tenant.Membership) error {
 	var userID, tenantID string
-	err := tx.QueryRowContext(ctx,
-		"SELECT user_id, tenant_id FROM tenant_members WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
+	var serviceAccount bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT m.user_id, m.tenant_id, u.kind = 'service'
+		FROM tenant_members m JOIN users u ON u.id = m.user_id
+		WHERE m.id = $1 AND m.tenant_id = $2
+		FOR UPDATE OF m`,
 		m.ID().String(), m.TenantID().String(),
-	).Scan(&userID, &tenantID)
+	).Scan(&userID, &tenantID, &serviceAccount)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return shared.ErrNotFound
 		}
 		return fmt.Errorf("failed to get membership: %w", err)
+	}
+	if serviceAccount {
+		return tenant.ErrServiceAccountMemberRole
 	}
 
 	// Get current role from user_roles via view
@@ -1106,6 +1137,11 @@ func (r *TenantRepository) SearchMembersWithUserInfo(ctx context.Context, tenant
 	if len(filters.UserIDs) > 0 {
 		whereClause += fmt.Sprintf(" AND m.user_id = ANY($%d::uuid[])", argIndex)
 		args = append(args, pq.Array(filters.UserIDs))
+		argIndex++
+	}
+	if filters.Among != nil {
+		whereClause += fmt.Sprintf(" AND m.user_id = ANY($%d::uuid[])", argIndex)
+		args = append(args, pq.Array(filters.Among))
 		argIndex++
 	}
 

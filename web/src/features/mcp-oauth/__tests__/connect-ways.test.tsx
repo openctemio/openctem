@@ -206,22 +206,19 @@ describe("an AI agent of one's own", () => {
     expect(states).toEqual(['done', 'todo', 'todo', 'todo', 'todo'])
   })
 
-  it('offers all organization data only to a role that has it', async () => {
+  it('warns of 0 assets only for a person who does not read everything', async () => {
     const user = userEvent.setup()
     const { unmount } = show(member, 'own')
     await user.click(step(/Choose the data it sees/))
     expect(screen.getByText(/Ask an administrator to add you to a team/)).toBeInTheDocument()
-    expect(screen.queryByText(/Allow access to all organization data/)).toBeNull()
     expect(screen.queryByRole('link', { name: 'Join a team' })).toBeNull()
     unmount()
     reach = { visible_assets: 0, full_data: true }
     show(admin, 'own')
     await user.click(step(/Choose the data it sees/))
-    expect(screen.getByText(/Allow access to all organization data/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Join a team' })).toHaveAttribute(
-      'href',
-      '/settings/teams'
-    )
+    expect(screen.queryByTestId('mcp-no-assets')).toBeNull()
+    expect(screen.queryByText('0 assets')).toBeNull()
+    expect(screen.getByText('It reads what you can read in the console.')).toBeInTheDocument()
   })
 
   it('ticks a sign-in only for this application', async () => {

@@ -71,6 +71,7 @@
   "findingApprovals.group.cancelTitle": "Hủy ngoại lệ nhóm này?",
   "findingApprovals.group.canceled": "Đã hủy ngoại lệ nhóm",
   "findingApprovals.group.canceledDesc": "{count} bị loại ra vì đã thay đổi trong thời gian chờ.",
+  "findingApprovals.group.checking": "Đang kiểm tra ai quyết định…",
   "findingApprovals.group.col.actions": "Mở",
   "findingApprovals.group.col.members": "Phát hiện",
   "findingApprovals.group.col.source": "Yêu cầu",

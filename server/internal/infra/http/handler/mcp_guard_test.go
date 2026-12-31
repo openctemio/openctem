@@ -144,7 +144,7 @@ func guardedStub(i int) func(context.Context, string, json.RawMessage) (any, err
 // character, secret or marker-adjacent injected text leaves unguarded.
 func TestMCP_EveryToolResultIsGuarded(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetWriteTools(&fakeConfirmer{}, &fakeCommenter{})
 	var perms []string
 	read := 0
 	for i := range h.tools {

@@ -12,7 +12,8 @@
 #                               <DB_NAME>_pre_restore_<UTC time> until you drop it.
 #
 # What one backup holds, under $BACKUP_DIR/<UTC time>/ (directory 0700, files 0600):
-#   openctem.dump        pg_dump -Fc of the database, checked with pg_restore --list
+#   openctem.dump        pg_dump -Fc of the database (the bundled one, or the one
+#                        DB_HOST names), checked with pg_restore --list
 #   api-data.tar.gz      the api-data volume: uploaded attachments and evidence
 #   gateway-data.tar.gz  the gateway's certificates and internal CA (TLS mode
 #                        internal: every sensor trusts that CA; losing it means
@@ -78,9 +79,32 @@ KEEP="${KEEP:-14}"
 HELPER_IMAGE="${HELPER_IMAGE:-$(dc config --images postgres 2>/dev/null | sed -n 1p)}"
 HELPER_IMAGE="${HELPER_IMAGE:-postgres:17}"
 
-admin_sql() { dc exec -T postgres psql -U "$db_super" -d postgres -v ON_ERROR_STOP=1 -qX "$@"; }
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
+
+# The database the installation uses: the bundled postgres service, or the one
+# DB_HOST names. The host is read from the resolved compose file (the db-roles
+# job's connection), so the shell, .env and override files all count.
+db_host="$(dc config --format json 2>/dev/null | sed -n 's/^ *"PGHOST": *"\([^"]*\)".*/\1/p' | sed -n 1p)"
+[ -n "$db_host" ] || db_host="${DB_HOST-$(env_get DB_HOST)}"
+db_host="${db_host:-postgres}"
+
+# An external database is reached from a container of the db-roles job, which
+# has its host, port, TLS mode and superuser. The tools run in it with docker
+# exec, whose output no container log keeps (a dump must not reach the disk
+# unencrypted).
+db_tools=""
+db_tools_start() {
+	[ "$db_host" != postgres ] || return 0
+	db_tools="${project}-db-tools-$$"
+	log "the database is on ${db_host} (DB_HOST)"
+	dc run -d --rm --no-deps --name "$db_tools" --entrypoint sleep db-roles 86400 </dev/null >/dev/null
+}
+db_tools_stop() { [ -z "$db_tools" ] || docker rm -f "$db_tools" >/dev/null 2>&1 || true; }
+db_exec() { # db_exec <pg_dump|pg_restore|psql> args...: on that database (stdin passed through)
+	if [ -n "$db_tools" ]; then docker exec -i "$db_tools" "$@"; else dc exec -T postgres "$@"; fi
+}
+admin_sql() { db_exec psql -U "$db_super" -d postgres -v ON_ERROR_STOP=1 -qX "$@" </dev/null; }
 
 be_dir="$(env_get BACKUP_SECRETS_DIR)"
 be_dir="${be_dir:-./backup-secrets}"
@@ -159,7 +183,9 @@ metrics() { # metrics <exit code>: the series deploy/observability alerts on
 	# the status directory the API container mounts read-only: its Health page
 	# reads the last success time from there (SYSTEM_BACKUP_STATUS_FILE).
 	local dir f last=""
-	mkdir -p "$STATUS_DIR" && chmod 0755 "$STATUS_DIR" || true
+	unwritten=""
+	mkdir -p "$STATUS_DIR" || true
+	[ ! -O "$STATUS_DIR" ] || chmod 0755 "$STATUS_DIR" || true
 	for dir in "${METRICS_TEXTFILE_DIR:-}" "$STATUS_DIR"; do
 		[ -n "$dir" ] || continue
 		f="${dir}/openctem_backup.prom"
@@ -174,8 +200,9 @@ metrics() { # metrics <exit code>: the series deploy/observability alerts on
 				echo "# TYPE openctem_backup_last_success_timestamp_seconds gauge"
 				echo "openctem_backup_last_success_timestamp_seconds ${last}"
 			fi
-		} >"${f}.tmp" && chmod 0644 "${f}.tmp" && mv "${f}.tmp" "$f"
+		} >"${f}.tmp" && chmod 0644 "${f}.tmp" && mv "${f}.tmp" "$f" || unwritten="${unwritten} ${dir}"
 	done
+	[ -z "$unwritten" ]
 }
 
 volume_tar() { # volume_tar <volume> <out.tar.gz>
@@ -186,6 +213,7 @@ volume_tar() { # volume_tar <volume> <out.tar.gz>
 # out is recorded: a failed step, a refusal (die), a signal.
 partial="" # the backup directory while files are being written to it
 backup_ended() {
+	db_tools_stop
 	# No plaintext may stay behind when encryption is on. First, and whatever
 	# happens to the status file.
 	[ -z "$partial" ] || [ -z "$seal_mode" ] || find "$partial" -type f ! -name "*.age" ! -name VERSION ! -name KEY -delete || true
@@ -207,14 +235,19 @@ do_backup() {
 
 	log "database ${db_name} -> ${dir}/openctem.dump"
 	# The archive is checked with pg_restore --list on the way through (tee -p:
-	# pg_restore stops reading after the table of contents).
-	local check="${dir}/.dump-check"
-	dc exec -T postgres pg_dump -U "$db_super" -d "$db_name" -Fc --no-owner |
-		tee -p >({ docker run --rm -i --network none "$HELPER_IMAGE" pg_restore --list >/dev/null 2>&1 && echo ok || echo bad; } >"$check") |
+	# pg_restore stops reading after the table of contents). Its table of
+	# contents must also list our tables: an empty or foreign database dumps
+	# without error.
+	local check="${dir}/.dump-check" toc="${dir}/.dump-toc"
+	db_tools_start
+	db_exec pg_dump -U "$db_super" -d "$db_name" -Fc --no-owner </dev/null |
+		tee -p >({ docker run --rm -i --network none "$HELPER_IMAGE" pg_restore --list >"$toc" 2>/dev/null && echo ok || echo bad; } >"$check") |
 		sink "${dir}/openctem.dump"
+	db_tools_stop
 	for _ in $(seq 1 60); do [ -s "$check" ] && break; sleep 1; done
 	[ "$(cat "$check" 2>/dev/null)" = ok ] || die "the database dump is not a readable pg_dump archive"
-	find "$check" -delete
+	grep -q ' TABLE DATA public tenants ' "$toc" || die "the dump of database ${db_name} on ${db_host} holds no OpenCTEM data (no tenants table): check DB_HOST and DB_NAME in .env"
+	find "$check" "$toc" -delete
 	log "volume api-data"
 	volume_tar api-data "${dir}/api-data.tar.gz"
 	log "volume gateway-data"
@@ -238,7 +271,13 @@ do_backup() {
 		log "retention: removing ${old}"
 		find "$old" -mindepth 1 -delete && rmdir "$old"
 	done
-	metrics 0
+	local d
+	if ! metrics 0; then
+		log "WARNING: the backup is good, only its status could not be written, so the Health page and the backup alerts do not see this run. Fix once:"
+		for d in $unwritten; do
+			log "    sudo chown -R $(id -u):$(id -g) '${d}'"
+		done
+	fi
 	trap - EXIT
 	log "OK ${dir} ($(du -sh "$dir" | cut -f1), ${how})"
 }
@@ -256,15 +295,16 @@ do_verify() {
 	name="openctem-restore-check-$$"
 	log "restoring ${dir}/openctem.dump into a throwaway Postgres (${name})"
 	docker run -d --name "$name" --network none -e POSTGRES_PASSWORD=check -e POSTGRES_DB=check "$HELPER_IMAGE" >/dev/null
-	trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+	trap 'docker rm -f "$name" >/dev/null 2>&1 || true; db_tools_stop' EXIT
 	for _ in $(seq 1 60); do docker exec "$name" pg_isready -U postgres -q 2>/dev/null && break; sleep 1; done
 	sleep 2
 	unseal "${dir}/openctem.dump" | docker exec -i "$name" pg_restore -U postgres -d check --no-owner --no-privileges --exit-on-error
 	docker exec "$name" psql -U postgres -d check -qtAX -c "$count_sql" >"${BACKUP_DIR}/.verify-restored"
-	dc exec -T postgres psql -U "$db_super" -d "$db_name" -qtAX -c "$count_sql" >"${BACKUP_DIR}/.verify-live"
+	db_tools_start
+	db_exec psql -U "$db_super" -d "$db_name" -qtAX -c "$count_sql" </dev/null >"${BACKUP_DIR}/.verify-live"
 	local tables
 	tables="$(wc -l <"${BACKUP_DIR}/.verify-restored")"
-	[ "$tables" -gt 0 ] || die "the restored database has no tables"
+	grep -q '^tenants ' "${BACKUP_DIR}/.verify-restored" || die "this backup holds no OpenCTEM data (no tenants table among its ${tables})"
 	# Rows written since the backup make live counts differ; report, do not fail.
 	if diff -q "${BACKUP_DIR}/.verify-live" "${BACKUP_DIR}/.verify-restored" >/dev/null; then
 		log "verify OK: ${tables} tables restored, every row count equals the running database"
@@ -308,13 +348,29 @@ do_restore() {
 	# restore leaves the running database as it was.
 	local stage="${db_name}_restoring" old
 	old="${db_name}_pre_restore_$(date -u +%Y%m%dT%H%M%SZ)"
+	trap db_tools_stop EXIT
+	db_tools_start
 	log "restoring the database into ${stage}"
 	admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" -c "CREATE DATABASE \"${stage}\" OWNER \"${db_super}\""
-	if ! unseal "${dir}/openctem.dump" | dc exec -T postgres pg_restore -U "$db_super" -d "$stage" --no-owner --exit-on-error; then
+	if ! unseal "${dir}/openctem.dump" | db_exec pg_restore -U "$db_super" -d "$stage" --no-owner --exit-on-error; then
 		admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" || true
 		log "starting the stack again on the unchanged database"
 		dc up -d || true
 		die "pg_restore failed; the running database ${db_name} was not changed"
+	fi
+	if [ "$(db_exec psql -U "$db_super" -d "$stage" -qtAX -c "SELECT CASE WHEN to_regclass('public.tenants') IS NULL THEN 'no' ELSE 'yes' END" </dev/null)" != yes ]; then
+		admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" || true
+		log "starting the stack again on the unchanged database"
+		dc up -d || true
+		die "this backup holds no OpenCTEM data (no tenants table); the running database ${db_name} was not changed"
+	fi
+	# A backup of a newer release is refused before it replaces anything: the
+	# db-roles job below must not re-grant rights on it.
+	if ! DB_NAME="$stage" dc run --rm --no-deps -T db-check </dev/null; then
+		admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" || true
+		log "starting the stack again on the unchanged database"
+		dc up -d || true
+		die "the restored database was refused (see above); the running database ${db_name} was not changed"
 	fi
 	if [ "$(admin_sql -tA -c "SELECT 1 FROM pg_database WHERE datname = '${db_name}'")" = 1 ]; then
 		log "keeping the current database as ${old}"
@@ -337,7 +393,9 @@ do_restore() {
 	log "restore done; check: docker compose ps, and log in"
 	if [ "$(admin_sql -tA -c "SELECT 1 FROM pg_database WHERE datname = '${old}'")" = 1 ]; then
 		log "the database from before the restore is kept as ${old}; once the restored stack works, free its space with:"
-		log "  docker compose exec postgres psql -U ${db_super} -d postgres -c 'DROP DATABASE \"${old}\"'"
+		local drop="exec postgres psql -U ${db_super}"
+		[ "$db_host" = postgres ] || drop="run --rm --no-deps --entrypoint psql db-roles"
+		log "  docker compose ${drop} -d postgres -c 'DROP DATABASE \"${old}\"'"
 	fi
 }
 
