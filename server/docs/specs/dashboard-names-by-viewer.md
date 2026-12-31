@@ -51,7 +51,7 @@ registry whether it names a group (`dimensionNamesGroup` in
 | Count by a fixed scale | Kept as it is |
 | Count matrix | Applied per axis. Along a named axis, small groups (by their total) go together into one `other` row or column, as above; the other axis stays. A line of the named axis that still has a cell of 1 to 4 keeps its total and loses its split (its cells are `null`; `row_totals`, or `col_totals` when only the columns are named). A total of 1 to 4 has no split (`unsplit`, `total`). With two fixed scales nothing is folded |
 | Weekly count split by team | As a count by group, on the number of items behind each row |
-| Rate, duration or median row | Left out when built on fewer than 5 items. `rows_left_out: true`, shown as "rows with too few items are not shown", with no number |
+| Rate, duration or median row | Left out when built on fewer than 5 items (a campaign's progress row: fewer than 5 fix tasks, also for a campaign the reader may open). `rows_left_out: true`, shown as "rows with too few items are not shown", with no number |
 | Fixed bands, parts of a figure, overlapping causes, asset types on a new dashboard | Kept: the band is fixed and names no person, team or asset. Split by a named group, the group rule applies |
 
 On `/dashboard/stats` the counts by severity, finding status and asset status

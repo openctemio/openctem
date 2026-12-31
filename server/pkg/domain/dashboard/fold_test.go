@@ -138,7 +138,7 @@ func TestFoldMatrix(t *testing.T) {
 		},
 		{
 			"teams folded together keep their split when no cell of it is small", true, false,
-			[]string{"a", "b", "c"}, severities, [][]int64{{30, 30}, {3, 3}, {3, 3}},
+			[]string{"a", "b", "c", "d"}, severities, [][]int64{{30, 30}, {3, 1}, {3, 1}, {0, 4}},
 			"critical high; a: 30 30; other: 6 6",
 		},
 		{

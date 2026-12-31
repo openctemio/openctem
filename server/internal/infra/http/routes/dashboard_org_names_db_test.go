@@ -74,6 +74,15 @@ func newNamesEnv(t *testing.T) *namesEnv {
 			VALUES ($1, $2, $1, $3, 'names task', 1, 1)`, task, ten, campaign)
 		h.exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
 			VALUES ($1, $2, $3, 'primary', 'manual')`, ten, task, finding.String())
+		// A progress row built on fewer than five tasks is left out for a
+		// restricted viewer.
+		for range 4 {
+			more := shared.NewID().String()
+			h.exec(`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin)
+				VALUES ($1::uuid, $2, 'manual:'||$1::text, 'manual', 'names task', 'manual')`, more, ten)
+			h.exec(`INSERT INTO remediation_tasks (id, tenant_id, action_id, campaign_id, title, member_count, open_count)
+				VALUES ($1, $2, $1, $3, 'names task', 1, 1)`, more, ten, campaign)
+		}
 	}
 	if _, err := postgres.NewDashboardFactsRepository(&postgres.DB{DB: h.db}).RebuildTenant(context.Background(), h.tenant, 100); err != nil {
 		t.Fatalf("build facts: %v", err)

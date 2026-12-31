@@ -114,7 +114,10 @@ describe('small groups', () => {
     const result = m.result
     if (result?.shape !== 'matrix') throw new Error('not a matrix')
     expect(result.row_totals).toEqual([22, null])
-    for (const view of [<MatrixTable key="t" result={result} />, <HeatmapViz key="h" result={result} />]) {
+    for (const view of [
+      <MatrixTable key="t" result={result} />,
+      <HeatmapViz key="h" result={result} />,
+    ]) {
       const { unmount } = render(view)
       expect(screen.getAllByText('Total').length).toBeGreaterThan(0)
       expect(screen.getByText('22')).toBeInTheDocument()
