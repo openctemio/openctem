@@ -148,3 +148,29 @@ describe('FindingProperties: seen again since the decision', () => {
     expect(screen.queryByTestId('decision-seen-again')).not.toBeInTheDocument()
   })
 })
+
+describe('FindingProperties automatic closure reason', () => {
+  const AUTO_RETEST = 'Automatic, because the retest passed'
+  const AUTO_SCAN = 'Automatic, because a scan no longer found it'
+
+  it('says the retest closed it', () => {
+    renderState('resolved', { verification: 'retest', resolvedBy: 'u-1' })
+    expect(screen.getByText(AUTO_RETEST)).toBeInTheDocument()
+  })
+
+  it('says a covering scan closed it when no person did', () => {
+    renderState('resolved', { verification: 'covered_scan' })
+    expect(screen.getByText(AUTO_SCAN)).toBeInTheDocument()
+  })
+
+  it('does not call a proposal a person approved automatic', () => {
+    renderState('resolved', { verification: 'covered_scan', resolvedBy: 'u-1' })
+    expect(screen.queryByText(AUTO_SCAN)).toBeNull()
+  })
+
+  it('an empty closer alone says nothing', () => {
+    renderState('resolved', {})
+    expect(screen.queryByText(/Automatic/)).toBeNull()
+    expect(screen.queryByText('u-1')).toBeNull()
+  })
+})

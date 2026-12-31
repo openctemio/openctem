@@ -182,7 +182,12 @@ function stagesResult(st: NonNullable<WidgetValue['stages']>): StagesResult {
   }
 }
 
+/** The group the server folds small ones into. */
+const OTHER_KEY = 'other'
+const OTHER_LABEL_KEY = 'dashboardKit.other'
+
 function seriesLabel(dim: Dimension | undefined, key: string) {
+  if (key === OTHER_KEY) return { key, label_key: OTHER_LABEL_KEY, label: 'Other' }
   return { key, label_key: dimensionValueKey(dim, key), label: key }
 }
 
@@ -230,6 +235,7 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
       // A duration grouped by one dimension also arrives as category rows.
       const c = v.category
       if (!c) return undefined
+      if (c.unsplit) return { shape: 'scalar', value: c.total }
       const dim = groupBy[0]
       // A breakdown (no group-by) names its keys with its own prefix.
       const meta = dim ? undefined : metricMeta(v.metric)
@@ -240,9 +246,11 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
           // A server-given label (a campaign name) is shown as is.
           label_key: r.label
             ? undefined
-            : meta?.keyPrefix
-              ? `${meta.keyPrefix}.${r.key.replace(/[^a-zA-Z0-9_]/g, '_')}${meta.keySuffix ?? ''}`
-              : dimensionValueKey(dim, r.key),
+            : r.key === OTHER_KEY
+              ? OTHER_LABEL_KEY
+              : meta?.keyPrefix
+                ? `${meta.keyPrefix}.${r.key.replace(/[^a-zA-Z0-9_]/g, '_')}${meta.keySuffix ?? ''}`
+                : dimensionValueKey(dim, r.key),
           label: r.label || r.key,
           value: r.value,
           previous: r.previous ?? null,
@@ -277,12 +285,15 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
     case 'matrix': {
       const m = v.matrix
       if (!m) return undefined
+      if (m.unsplit) return { shape: 'scalar', value: m.total ?? 0 }
       const [rowDim, colDim] = groupBy
       const out: MatrixResult = {
         shape: 'matrix',
         rows: m.rows.map((k) => seriesLabel(rowDim, k)),
         cols: m.cols.map((k) => seriesLabel(colDim, k)),
         cells: m.cells,
+        row_totals: m.row_totals,
+        col_totals: m.col_totals,
       }
       return out
     }
@@ -509,7 +520,8 @@ export function widgetModel(
     case 'ready': {
       const result = toResult(v, spec)
       if (!result) return { state: 'error', reasonKey: reasonKeyOf('failed') }
-      if (isEmpty(result))
+      // Rows left out are not "nothing to show": the widget says so.
+      if (isEmpty(result) && !v.category?.rows_left_out)
         return { state: 'no_data_yet', reasonKey: 'dashboards.reason.empty', viz, drill }
       return { state: stale || v.figures_at ? 'stale' : 'ready', result, viz, drill }
     }

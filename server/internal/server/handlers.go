@@ -763,12 +763,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
-			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Notifier: svc.Notification})
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
 		}
-		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
+		mcpConnections.SetPresser(mcpHandler)
 		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
@@ -952,8 +952,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			return h
 		}(),
 		// SCIM requests also need SCIM to be available for the organization (a loss
-		// keeps it during the read-only grace).
-		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, svc.Entitlement),
+		// keeps it during the read-only grace), and stop while its sign-in is locked.
+		SCIMAuth: middleware.SCIMAuthWithFeature(svc.SCIMToken, scimLocks(deps.DB), svc.Entitlement),
 
 		// Scanning & ScanRuns
 		ScanProfile:         handler.NewScanProfileHandler(svc.ScanProfile, v, log),
@@ -1385,6 +1385,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.OrganizationGate != nil {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
+	wireSignInLock(&handlers, repos, svc, deps.DB, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
@@ -1651,6 +1652,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	}
 	if svc.Scope != nil {
 		svc.Scope.SetStepUpGate(gate)
+	}
+	if handlers.MCP != nil {
+		// Changes of an AI application that need a new sign-in to confirm.
+		handlers.MCP.SetSignInCheck(checker, policies)
 	}
 	if svc.Vulnerability != nil {
 		// Approvals whose policy tier needs a recent re-authentication.

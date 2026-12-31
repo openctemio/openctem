@@ -142,7 +142,12 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
         <OutOfScopeBadge hidden={f.assetOutOfScope} kind={f.assetOutOfScopeKind} />
         <DuplicatesChip count={f.duplicatesMarked} interactive={false} />
       </div>
-      <FindingTurnPerson turn={f.turn} fixer={f.assignee} className="text-xs" />
+      <FindingTurnPerson
+        turn={f.turn}
+        fixer={f.assignee}
+        reviewer={f.reviewer}
+        className="text-xs"
+      />
     </div>
   )
 }

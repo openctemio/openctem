@@ -11,3 +11,5 @@ e67b6f4f0a6ac8ca782a20aa102689d63558be44:deploy/allinone/child-env.test.sh:gener
 8b239543a7f3ed18625e982da5a016a9459d4ee5:server/cmd/seed/consts.go:generic-password:16
 # The public RFC 6238 test key (base32 of "12345678901234567890") in the first-day test; the next commit builds it at run time.
 712dc9c9013bd0eb0d1f7fb7ef41d51fd8654e81:server/deploy/e2e/firstday_test.py:generic-api-key:106
+# Test fixture: "postgres://u@h/db" has no password; the rule matched across two quoted copies. A later commit drops the user name.
+3c58276c59b32eeece80503041d3eab4c12d04b7:server/deploy/install.test.sh:postgresql-connection-string:681

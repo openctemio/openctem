@@ -77,10 +77,20 @@ type mcpError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// ran: the tool did its work, and only its answer cannot be given.
+	ran bool
 	// say replaces the sentence of the code, and next is the step to take;
 	// both belong to the head of the answer, not to the error.
 	say, next string
 }
+
+// The fields of an error that a tool answers with.
+const (
+	fieldCode      = "code"
+	fieldMessage   = "message"
+	fieldRetryable = "retryable"
+	fieldError     = "error"
+)
 
 // Fields that several answers have.
 const (
@@ -140,7 +150,9 @@ func domainMessage(err error, fallback string) string {
 
 // toolErrorResult is a failed tools/call result: isError with the head of the
 // answer and the typed error as JSON text.
-func toolErrorResult(e mcpError) map[string]any {
+func toolErrorResult(e mcpError) map[string]any { return toolResult(string(errorAnswer(e)), true) }
+
+func errorAnswer(e mcpError) []byte {
 	state, say := errorHead(e.Code)
 	if e.say != "" {
 		say = e.say
@@ -151,7 +163,7 @@ func toolErrorResult(e mcpError) map[string]any {
 		Next  string   `json:"next,omitempty"`
 		Error mcpError `json:"error"`
 	}{state, say, e.next, e})
-	return toolResult(string(b), true)
+	return b
 }
 
 // promptErrorText is a failed prompts/get error message: "<code>: <message>".

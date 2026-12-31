@@ -14,82 +14,72 @@ import (
 // A confirmation that cannot be used says which of the reasons it is, and what
 // to do next.
 
-// statusConfirmer is fakeConfirmer with the state of one confirmation; with no
-// view it is a confirmation this connection does not have.
-type statusConfirmer struct {
-	*fakeConfirmer
-	view *mcpoauthapp.ConfirmationView
-}
-
-func (s statusConfirmer) ConfirmationStatus(context.Context, *mcpoauthapp.Principal, string) (*mcpoauthapp.ConfirmationView, error) {
-	if s.view == nil {
-		return nil, shared.ErrNotFound
-	}
-	v := *s.view
-	return &v, nil
-}
-
-const testConfirmURL = "https://openctem.example/mcp/confirm/" + wtConfirmation
-
-func TestAnUnusableConfirmationSaysWhy(t *testing.T) {
-	view := func(status mcpoauth.ConfirmationStatus, expired bool) *mcpoauthapp.ConfirmationView {
-		return &mcpoauthapp.ConfirmationView{ID: wtConfirmation, Tool: "add_finding_comment", Status: status, Expired: expired,
-			ExpiresAt: time.Now().Add(time.Minute), URL: testConfirmURL}
-	}
-	cases := []struct {
-		name              string
-		view              *mcpoauthapp.ConfirmationView
-		code, state, say  string
-		link              bool
-		getStatus, getSay string
+func TestAConfirmationWithoutAResultSaysWhy(t *testing.T) {
+	long := time.Now().Add(-time.Hour)
+	for _, tc := range []struct {
+		name             string
+		set              func(*mcpoauthapp.ConfirmationView)
+		args             string
+		code, state, say string
+		// ofStatus is the state get_status gives, where it is another one.
+		ofStatus string
 	}{
-		{"not answered", view(mcpoauth.ConfirmationPending, false), "waiting", "waiting",
-			"NOT DONE YET. The user has not answered. Ask them to open the page in link.", true, "waiting", "NOT DONE YET."},
-		{"refused", view(mcpoauth.ConfirmationDenied, false), "refused", "refused",
-			"NOT DONE. The user refused. Do not ask again unless they bring it up.", true, "refused", "NOT DONE. The user refused."},
-		{"too late", view(mcpoauth.ConfirmationPending, true), "expired", "nothing_changed",
-			"NOT DONE. The user did not answer in time. Nothing was changed.", true, "nothing_changed", "NOT DONE."},
-		{"confirmed, not used in time", view(mcpoauth.ConfirmationApproved, true), "expired", "nothing_changed",
-			"NOT DONE. The user confirmed, but it was not used in time. Nothing was changed.", true, "nothing_changed", "NOT DONE."},
-		{"used", view(mcpoauth.ConfirmationUsed, false), "used", "unknown",
-			"This confirmation was already used. Read the current state before you do anything else.", true, "unknown", "This confirmation was already used."},
-		{"other arguments", view(mcpoauth.ConfirmationApproved, false), "different_arguments", "nothing_changed",
-			"NOT DONE. These arguments differ from what the user confirmed.", true, "waiting", "NOT DONE YET. The user confirmed."},
-		{"another connection", nil, "not_confirmed", "nothing_changed",
-			"NOT DONE. This confirmation does not belong to this connection. Ask for a new one.", false, "", ""},
-	}
-	for _, tc := range cases {
+		{"not answered", func(*mcpoauthapp.ConfirmationView) {}, "", "waiting", "waiting",
+			"NOT DONE YET. The user has not answered. Ask them to open the page in link.", ""},
+		{"being made", func(v *mcpoauthapp.ConfirmationView) { v.Status, v.DecidedAt = mcpoauth.ConfirmationUsed, time.Now() }, "", "waiting", "waiting",
+			"NOT DONE YET. The user confirmed and the change is being made.", ""},
+		{"refused", func(v *mcpoauthapp.ConfirmationView) { v.Status = mcpoauth.ConfirmationDenied }, "", "refused", "refused",
+			"NOT DONE. The user refused. Do not ask again unless they bring it up.", ""},
+		{"too late", func(v *mcpoauthapp.ConfirmationView) { v.Expired = true }, "", "expired", "nothing_changed",
+			"NOT DONE. The user did not answer in time. Nothing was changed.", ""},
+		{"stopped in between", func(v *mcpoauthapp.ConfirmationView) { v.Status, v.DecidedAt = mcpoauth.ConfirmationUsed, long }, "", "outcome_unknown", "unknown",
+			"This may be done already. Read the current state before you try again.", ""},
+		{"other arguments", func(*mcpoauthapp.ConfirmationView) {}, "another text", "different_arguments", "nothing_changed",
+			"NOT DONE. These arguments differ from what the user was asked.", "waiting"},
+		{"another connection", func(v *mcpoauthapp.ConfirmationView) { v.GrantID = shared.MustIDFromString(wtOtherGrant) }, "", "not_confirmed", "nothing_changed",
+			"NOT DONE. This confirmation does not belong to this connection. Ask for a new one.", ""},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTestMCPWithPentest(&fakeFindingReader{finding: makePentestFinding(t)}, &fakePentestReader{})
-			comments := &fakeCommenter{}
-			h.SetWriteTools(statusConfirmer{&fakeConfirmer{approved: map[string]string{}}, tc.view}, comments)
-			perms := everyPerm(h)
+			comments, conf := &fakeCommenter{}, &fakeConfirmer{}
+			h.SetWriteTools(conf, comments)
+			call := func(tool, args string) (map[string]any, string, bool) {
+				res, _ := wtAsking(t, h, everyPerm(h), callBody(tool, args))["result"].(map[string]any)
+				return answerOf(t, res)
+			}
+			if _, text, isErr := call("add_finding_comment", `{"finding_id":"`+wtFinding+`","content":"triage note"}`); isErr || conf.last == "" {
+				t.Fatal(text)
+			}
+			tc.set(conf.rows[conf.last])
+			content := "triage note"
+			if tc.args != "" {
+				content = tc.args
+			}
+			page := conf.ConfirmationPage(conf.last)
 
-			res, _ := wtRequest(t, h, true, perms, callBody("add_finding_comment",
-				`{"finding_id":"`+wtFinding+`","content":"triage note","confirmation_id":"`+wtConfirmation+`"}`))["result"].(map[string]any)
-			out, text, isErr := answerOf(t, res)
+			out, text, isErr := call("add_finding_comment", `{"finding_id":"`+wtFinding+`","content":"`+content+`","confirmation_id":"`+conf.last+`"}`)
 			fault, _ := out["error"].(map[string]any)
-			if !isErr || out["state"] != tc.state || out["say"] != tc.say || fault["code"] != tc.code || fault["retryable"] != false || len(comments.added) != 0 {
+			if !isErr || out["state"] != tc.state || out["say"] != tc.say || fault["code"] != tc.code || fault["retryable"] != (tc.code == "waiting") ||
+				out["next"] == nil || !strings.HasPrefix(text, `{"state":`) || len(comments.added) != 0 {
 				t.Fatalf("call: %s", text)
 			}
-			if out["next"] == nil && tc.state != "unknown" && tc.state != "nothing_changed" {
-				t.Errorf("no next step: %s", text)
-			}
-			if tc.link && out["link"] != testConfirmURL || !tc.link && out["link"] != nil {
+			known := tc.code != "not_confirmed"
+			if known != (out["link"] == page) || strings.Contains(text, "mcp/confirm") != known {
 				t.Errorf("link: %s", text)
 			}
 
-			res, _ = wtRequest(t, h, true, perms, callBody("get_status",
-				`{"kind":"confirmation","id":"`+wtConfirmation+`"}`))["result"].(map[string]any)
-			out, text, isErr = answerOf(t, res)
-			if tc.view == nil {
+			out, text, isErr = call("get_status", `{"kind":"confirmation","id":"`+conf.last+`"}`)
+			if !known {
 				if !isErr || strings.Contains(text, "mcp/confirm") {
 					t.Errorf("get_status of another connection: %s", text)
 				}
 				return
 			}
-			say, _ := out["say"].(string)
-			if out["state"] != tc.getStatus || !strings.HasPrefix(say, tc.getSay) || out["link"] != testConfirmURL || len([]rune(say)) > 200 {
+			want := tc.state
+			if tc.ofStatus != "" {
+				want = tc.ofStatus
+			}
+			if say, _ := out["say"].(string); out["state"] != want || (tc.ofStatus == "" && say != tc.say) || out["link"] != page {
 				t.Errorf("get_status: %s", text)
 			}
 		})
@@ -99,16 +89,16 @@ func TestAnUnusableConfirmationSaysWhy(t *testing.T) {
 // tooLongConfirmer refuses every action as too long for the confirmation page.
 type tooLongConfirmer struct{ *fakeConfirmer }
 
-func (tooLongConfirmer) RequestConfirmationWith(context.Context, *mcpoauthapp.Principal, string, string, string, *mcpoauthapp.SummaryMessage, mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
+func (tooLongConfirmer) RequestConfirmation(context.Context, mcpoauthapp.Origin, mcpoauthapp.Proposal, mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	return nil, mcpoauthapp.ErrSummaryTooLong
 }
 
 func TestATextTooLongToShowSaysSo(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{finding: makePentestFinding(t)}, &fakePentestReader{})
 	comments := &fakeCommenter{}
-	h.SetWriteTools(tooLongConfirmer{&fakeConfirmer{approved: map[string]string{}}}, comments)
+	h.SetWriteTools(tooLongConfirmer{&fakeConfirmer{}}, comments)
 
-	res, _ := wtRequest(t, h, true, everyPerm(h), callBody("add_finding_comment",
+	res, _ := wtAsking(t, h, everyPerm(h), callBody("add_finding_comment",
 		`{"finding_id":"`+wtFinding+`","content":"triage note"}`))["result"].(map[string]any)
 	out, text, isErr := answerOf(t, res)
 	if !isErr || out["state"] != "nothing_changed" || len(comments.added) != 0 ||
