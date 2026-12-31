@@ -55,12 +55,7 @@ export interface FindingTurnPersonProps {
 }
 
 /** One line for a list row and a phone card: "Sam Rivera, fix". */
-export function FindingTurnPerson({
-  turn,
-  fixer,
-  reviewer,
-  className,
-}: FindingTurnPersonProps) {
+export function FindingTurnPerson({ turn, fixer, reviewer, className }: FindingTurnPersonProps) {
   const { t } = useTranslation()
   const text = useTurnText()
   if (!isFindingTurn(turn)) return null

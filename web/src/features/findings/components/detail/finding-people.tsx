@@ -27,12 +27,7 @@ export interface FindingPeopleProps {
   reviewer?: FindingDetail['reviewer']
 }
 
-export function FindingPeople({
-  findingId,
-  assignee,
-  showReviewer,
-  reviewer,
-}: FindingPeopleProps) {
+export function FindingPeople({ findingId, assignee, showReviewer, reviewer }: FindingPeopleProps) {
   const { t } = useTranslation()
   // Adding and removing others is the assignment permission; the API refuses
   // anyone else, this only decides what to show.

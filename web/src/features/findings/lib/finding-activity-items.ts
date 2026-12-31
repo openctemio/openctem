@@ -147,9 +147,7 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     const known = a.actor.id !== 'unknown'
     return labeledActor(
       a.via,
-      known
-        ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) }
-        : {},
+      known ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) } : {},
       tr
     )
   }

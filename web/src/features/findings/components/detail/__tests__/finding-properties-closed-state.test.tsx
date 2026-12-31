@@ -174,4 +174,3 @@ describe('FindingProperties automatic closure reason', () => {
     expect(screen.queryByText('u-1')).toBeNull()
   })
 })
-
