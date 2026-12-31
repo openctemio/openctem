@@ -212,7 +212,7 @@ func (s *VulnerabilityService) ListFindingTransitions(ctx context.Context, tenan
 	if err != nil {
 		return nil, "", err
 	}
-	if err := s.assertFindingViewable(ctx, tid, f); err != nil {
+	if err := s.assertMayWorkOn(ctx, tid, f); err != nil {
 		return nil, "", err
 	}
 	a := transitionActor(ctx, actorID, perms)
@@ -229,19 +229,21 @@ func (s *VulnerabilityService) ListFindingTransitions(ctx context.Context, tenan
 	return lc.AvailableMoves(scheme, lf, lifecycleActor(ctx, a)), f.Status(), nil
 }
 
-// assertFindingViewable is assertFindingScope for a read of a finding the
-// caller may see on their page: it also admits its assignee, as the finding
-// itself and the dry run below do. A pentest finding is its campaign's.
-func (s *VulnerabilityService) assertFindingViewable(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) error {
+// assertMayWorkOn is "may this caller work on this finding" for one finding by
+// id: assertFindingScope (the asset in the data scope, or a fix move by the
+// owner of a task on it) or the finding in findingsMayWorkOn, which adds its
+// assignee. It grants no permission: the role still decides what is done. A
+// pentest finding is its campaign's, and nothing about the asset changes.
+func (s *VulnerabilityService) assertMayWorkOn(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) error {
 	refused := s.assertFindingScope(ctx, f)
 	if refused == nil || isPentest(f) {
 		return refused
 	}
-	visible, err := s.visibleFindings(ctx, tenantID, []*vulnerability.Finding{f})
+	mine, err := s.findingsMayWorkOn(ctx, tenantID, []*vulnerability.Finding{f})
 	if err != nil {
 		return err
 	}
-	if _, ok := visible[f.ID()]; !ok {
+	if _, ok := mine[f.ID()]; !ok {
 		return refused
 	}
 	return nil
@@ -322,8 +324,11 @@ func (s *VulnerabilityService) EvaluateFindingTransitions(ctx context.Context, t
 	return out, nil
 }
 
-// visibleFindings keeps the findings in the caller's data scope, by id.
-func (s *VulnerabilityService) visibleFindings(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding,
+// findingsMayWorkOn keeps, by id, the findings the caller may work on: those
+// on an asset in their data scope and those assigned to them, never one on a
+// private program's asset hidden from them, and a pentest finding only through
+// its campaign. It is the one rule for bulk and for a finding by id.
+func (s *VulnerabilityService) findingsMayWorkOn(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding,
 ) (map[shared.ID]*vulnerability.Finding, error) {
 	out := make(map[shared.ID]*vulnerability.Finding, len(findings))
 	if s.dataScope == nil {
