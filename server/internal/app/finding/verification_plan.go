@@ -371,7 +371,7 @@ func (s *VulnerabilityService) GetVerificationPlan(ctx context.Context, tenantID
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertFindingViewable(ctx, tid, f); err != nil {
+	if err := s.assertMayWorkOn(ctx, tid, f); err != nil {
 		return nil, err
 	}
 	in := verificationPlanInput{

@@ -21,7 +21,7 @@ func (s *VulnerabilityService) SetDecisionKeepStore(store vulnerability.Decision
 // OpenDecisionReviews lists the open review flags ("Needs a second look") of
 // a finding the caller may see (out of data scope: not found).
 func (s *VulnerabilityService) OpenDecisionReviews(ctx context.Context, tenantID, findingID string) ([]vulnerability.DecisionReview, error) {
-	f, err := s.viewableFinding(ctx, tenantID, findingID)
+	f, err := s.workableFinding(ctx, tenantID, findingID)
 	if err != nil {
 		return nil, err
 	}
@@ -87,14 +87,14 @@ func (s *VulnerabilityService) scopedFinding(ctx context.Context, tenantID, find
 	return f, nil
 }
 
-// viewableFinding is scopedFinding for a read about the finding: it also
-// answers the person the finding is assigned to (assertFindingViewable).
-func (s *VulnerabilityService) viewableFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.Finding, error) {
+// workableFinding is scopedFinding that also answers the person the finding is
+// assigned to (assertMayWorkOn).
+func (s *VulnerabilityService) workableFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.Finding, error) {
 	f, err := s.loadFinding(ctx, tenantID, findingID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertFindingViewable(ctx, f.TenantID(), f); err != nil {
+	if err := s.assertMayWorkOn(ctx, f.TenantID(), f); err != nil {
 		return nil, err
 	}
 	return f, nil

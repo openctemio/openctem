@@ -269,7 +269,7 @@ func (s *VulnerabilityService) ReopenAutoClosedNotFixed(ctx context.Context, ten
 // KeptOpen returns the choice that keeps a finding open, or nil. The finding
 // must be in the caller's data scope (else not found).
 func (s *VulnerabilityService) KeptOpen(ctx context.Context, tenantID, findingID string) (*vulnerability.KeptOpen, error) {
-	f, err := s.viewableFinding(ctx, tenantID, findingID)
+	f, err := s.workableFinding(ctx, tenantID, findingID)
 	if err != nil {
 		return nil, err
 	}

@@ -4,7 +4,7 @@ package routes
 // authorization-matrix.md, "Being assigned grants view of the assigned item"):
 // the reads about it answer them, over REST and over MCP, without the asset,
 // the asset's other findings, a hidden private-program asset or a pentest
-// campaign they are not on. Changing it is not opened by these reads.
+// campaign they are not on. They may also work on it (assignee_work_db_test.go).
 // Requires DATABASE_URL.
 
 import (
@@ -179,22 +179,6 @@ func TestAssigneeView_ReadsOfTheAssignedFinding(t *testing.T) {
 	}
 	h.refused(sam, h.findingB2, "the asset's other finding")
 	h.refused(sam, h.findingA, "assigned to somebody else")
-
-	// A change still takes the asset: opening the reads opens no write.
-	p := "/api/v1/findings/" + fb.String()
-	for _, w := range []struct {
-		method, path string
-		body         any
-	}{
-		{http.MethodPatch, "/status", map[string]any{"status": "in_progress"}},
-		{http.MethodPut, "/tags", map[string]any{"tags": []string{"x"}}},
-		{http.MethodDelete, "/kept-open", nil},
-		{http.MethodPost, "/decision-reviews/keep", map[string]any{"note": "keep the decision"}},
-	} {
-		if code, body := h.doPerms(sam, h.perms, w.method, p+w.path, w.body); code != http.StatusNotFound {
-			t.Errorf("assignee %s %s = %d %.200s, want 404", w.method, w.path, code, body)
-		}
-	}
 
 	// A pentest finding keeps its campaign rule.
 	h.assign(h.findingP, sam)
