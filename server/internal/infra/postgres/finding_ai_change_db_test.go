@@ -32,6 +32,20 @@ func TestAIChangeRecord_AssigneeAndTags(t *testing.T) {
 		t.Errorf("record %s, want %s", got, want)
 	}
 
+	// The same call writing the finding again keeps the first values and
+	// follows the second: a tag added and then removed is in neither list.
+	f.SetTags([]string{"keep", "third"})
+	if err := r.repo.Update(vulnerability.WithAIChange(r.ctx, change), f); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.db.QueryRowContext(r.ctx, `SELECT concat_ws('|', tags_added::text, tags_removed::text) FROM mcp_ai_changes
+		WHERE tenant_id = $1 AND finding_id = $2`, r.tenant.String(), f.ID().String()).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "{third}|{old}"; got != want {
+		t.Errorf("tags after the second write %s, want %s", got, want)
+	}
+
 	// Another organization's change names the finding: nothing is recorded.
 	other := newAssignmentRig(t)
 	theirs := other.finding()

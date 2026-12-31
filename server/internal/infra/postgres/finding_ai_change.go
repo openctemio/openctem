@@ -41,7 +41,7 @@ func recordAIChange(ctx context.Context, tx *sql.Tx, write func() error) error {
 		return fmt.Errorf("record AI change: lock the run: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO mcp_ai_changes (tenant_id, user_id, grant_id, client_name, call_id, run_id, reason, finding_id,
+		INSERT INTO mcp_ai_changes AS c (tenant_id, user_id, grant_id, client_name, call_id, run_id, reason, finding_id,
 			old_status, new_status, old_closure_reason, new_closure_reason,
 			old_acceptance_expires_at, new_acceptance_expires_at, old_assignee_id, new_assignee_id,
 			tags_added, tags_removed)
@@ -62,7 +62,12 @@ func recordAIChange(ctx context.Context, tx *sql.Tx, write func() error) error {
 			OR NOT (COALESCE(f.tags, '{}') @> b.tags AND b.tags @> COALESCE(f.tags, '{}'))
 		ON CONFLICT (tenant_id, call_id, finding_id) DO UPDATE SET
 			new_status = EXCLUDED.new_status, new_closure_reason = EXCLUDED.new_closure_reason,
-			new_acceptance_expires_at = EXCLUDED.new_acceptance_expires_at, new_assignee_id = EXCLUDED.new_assignee_id`,
+			new_acceptance_expires_at = EXCLUDED.new_acceptance_expires_at, new_assignee_id = EXCLUDED.new_assignee_id,
+			-- A tag added by one write and removed by the next is in neither list.
+			tags_added = ARRAY(SELECT unnest(c.tags_added || EXCLUDED.tags_added)
+				EXCEPT SELECT unnest(c.tags_removed || EXCLUDED.tags_removed)),
+			tags_removed = ARRAY(SELECT unnest(c.tags_removed || EXCLUDED.tags_removed)
+				EXCEPT SELECT unnest(c.tags_added || EXCLUDED.tags_added))`,
 		c.TenantID.String(), c.UserID.String(), c.GrantID.String(), c.ClientName, c.CallID.String(), c.Reason,
 		aiRunGap, shared.NewID().String(), before); err != nil {
 		return fmt.Errorf("record AI change: %w", err)

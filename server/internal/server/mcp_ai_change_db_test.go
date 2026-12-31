@@ -110,6 +110,32 @@ func TestAIChange_OnlyChangesMadeAtOnceAreRecorded(t *testing.T) {
 	}
 }
 
+// Arguments that cannot be read are the caller's to correct: the answer names
+// the argument, so the application does not send the same call again and again.
+func TestAIChange_UnreadableArgumentIsInvalid(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
+	id := r.newFinding(p)
+	fix := r.inProgress(r.assetIn, p.id.String())
+	for _, c := range []struct {
+		tool, field string
+		args        map[string]any
+	}{
+		{"update_findings", "finding_ids", map[string]any{"finding_ids": id, "status": "confirmed"}},
+		{"update_findings", "finding_ids", map[string]any{"finding_ids": []any{id, 7}, "status": "confirmed"}},
+		{"update_findings", "reason", map[string]any{"finding_ids": []string{id}, "status": "confirmed", "reason": 7}},
+		{"report_fix", "note", map[string]any{"finding_ids": []string{fix}, "note": []string{"patched"}}},
+	} {
+		out := r.act(p, c.tool, c.args)
+		if !strings.Contains(out, "invalid_argument") || !strings.Contains(out, c.field+" must be") {
+			t.Errorf("%s with a wrong %s: %.400s", c.tool, c.field, out)
+		}
+	}
+	if r.statusOf(id) != "new" || r.statusOf(fix) != "in_progress" || r.aiChanges(p) != "0" {
+		t.Errorf("%s, %s, %s records", r.statusOf(id), r.statusOf(fix), r.aiChanges(p))
+	}
+}
+
 // The record stays when the finding or the person is deleted.
 func TestAIChange_SurvivesPersonAndFindingDeleted(t *testing.T) {
 	r := newMCPRequestRig(t)

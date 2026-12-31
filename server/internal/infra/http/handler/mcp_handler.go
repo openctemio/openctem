@@ -593,10 +593,16 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 
 	ctx, err := recordAtOnce(ctx, tool, callArgs)
 	if err != nil {
-		h.logger.Warn("mcp AI change not recorded", "tool", tool.Name, "error", err)
+		failure := mcpError{Code: mcpErrUnavailable, Message: "the change could not be recorded, so nothing was changed"}
+		var bad toolInputError
+		if errors.As(err, &bad) {
+			//errmap:ok a sentence of recordAtOnce that names the argument to correct
+			failure = mcpError{Code: mcpErrInvalidArgument, Message: bad.Error()}
+		} else {
+			h.logger.Warn("mcp AI change not recorded", "tool", tool.Name, "error", err)
+		}
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultFailure, true, 0)
-		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrUnavailable,
-			Message: "the change could not be recorded, so nothing was changed"}))
+		h.writeResult(w, req.ID, toolErrorResult(failure))
 		return
 	}
 	ctx, details := withDetailsNote(ctx)

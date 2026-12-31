@@ -36,8 +36,9 @@ var mcpUnrecordedChanges = map[string]string{
 const mcpAIReasonLimit = 1000
 
 // recordAtOnce returns the context a recorded tool runs with when its change
-// runs without a person confirming it. An error means the change cannot be
-// recorded, so the tool must not run.
+// runs without a person confirming it. An error means the tool must not run:
+// a toolInputError names an argument the caller has to correct, any other
+// error means the change cannot be recorded.
 func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (context.Context, error) {
 	field, ok := mcpRecordedChanges[tool.Name]
 	if !ok || actWay(ctx, tool, args) != aiact.WayRun {
@@ -50,13 +51,13 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 	c := vulnerability.AIChange{ClientName: safetext.Truncate(p.ClientName, 255), CallID: shared.NewID()}
 	var a map[string]json.RawMessage
 	if err := json.Unmarshal(args, &a); err != nil {
-		return ctx, err
+		return ctx, toolInputError{"invalid arguments: expected a JSON object"}
 	}
 	var findings []string
 	// A call that names no finding changes none: the tool refuses it.
 	if raw, ok := a["finding_ids"]; ok {
-		if err := json.Unmarshal(raw, &findings); err != nil {
-			return ctx, err
+		if json.Unmarshal(raw, &findings) != nil {
+			return ctx, toolInputError{"invalid arguments: finding_ids must be a list of strings"}
 		}
 	}
 	for _, s := range findings {
@@ -67,8 +68,8 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 	}
 	var why string
 	if raw, ok := a[field]; ok {
-		if err := json.Unmarshal(raw, &why); err != nil {
-			return ctx, err
+		if json.Unmarshal(raw, &why) != nil {
+			return ctx, toolInputError{"invalid arguments: " + field + " must be a string"}
 		}
 	}
 	c.Reason = safetext.Truncate(safetext.MaskEmails(safetext.RedactSecrets(why)), mcpAIReasonLimit)
