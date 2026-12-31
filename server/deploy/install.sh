@@ -734,7 +734,9 @@ ensure_status_dir() {
 	dir="${dir:-./backup-status}"
 	[[ "$dir" == /* ]] || dir="$here/${dir#./}"
 	if [[ ! -d "$dir" ]]; then
-		mkdir -p "$dir" && chmod 0755 "$dir" || die "cannot create $dir (BACKUP_STATUS_DIR)"
+		if ! mkdir -p "$dir" || ! chmod 0755 "$dir"; then
+			die "cannot create $dir (BACKUP_STATUS_DIR)"
+		fi
 		# Installed with sudo: it belongs to whoever owns this directory.
 		[[ "$(id -u)" -ne 0 ]] || chown --reference="$here" "$dir"
 	elif [[ ! -w "$dir" ]]; then

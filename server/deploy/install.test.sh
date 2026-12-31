@@ -673,6 +673,7 @@ check "upgrade: --upgrade and --upgrade-from are exclusive" [ "$rc" != 0 ]
 d="$(fixture)"
 awk '/^  db-check:/{s=1;next} s&&/^  [a-z]/{exit} s&&/^      - \|$/{b=1;next} b&&/^      - /{exit} b&&/^    [a-z_]+:/{exit} b' \
 	"$src/docker-compose.yml" | sed -e 's/^        //' -e 's/\$\$/$/g' >"$d/db-check.sh"
+# shellcheck disable=SC2016 # expanded by the stub, not here
 printf '%s\n' '#!/bin/sh' 'echo "$*" >"$STUB_ARGS"' '[ -z "$STUB_SAY" ] || echo "$STUB_SAY" >&2' 'exit "$STUB_RC"' >"$d/bin/openctem-migrate"
 chmod +x "$d/bin/openctem-migrate"
 db_check() { # db_check <runner exit> <runner message>
