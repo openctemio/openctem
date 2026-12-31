@@ -4,6 +4,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('../api/connections', () => ({
+  useOrgClients: () => ({ data: undefined, isLoading: false }),
+  fetchMyConnections: vi.fn(async () => ({ data: [] })),
+}))
+
 import { ClientSetup } from '../components/client-setup'
 import { describeInstallation } from '../lib/installation'
 import {
@@ -11,6 +16,7 @@ import {
   APPLICATION_NAMES,
   BY_NAME,
   buildSetup,
+  OPENCODE_RETURN_ADDRESS,
   SKILL_NAMES,
   TRIED_VERSIONS,
   type ApplicationId,
@@ -18,6 +24,7 @@ import {
 import en from '@/lib/i18n/dictionaries/en/mcp.json'
 import vi_ from '@/lib/i18n/dictionaries/vi/mcp.json'
 import { buildSnippets } from '../lib/client-snippets'
+import { forwardedSignIn } from '../lib/other-machine'
 
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -46,6 +53,11 @@ const section = (title: string) => {
   if (!found) throw new Error(`the README of the skills has no section ${title}`)
   return found
 }
+// The README comes from the repository of the skills, and still has the OpenCode
+// command that no server accepts. Compared again as soon as a copy with the
+// registered client id is taken over.
+const OLD_OPENCODE_LINE = `opencode mcp add openctem --url ${URL_HERE}`
+const oldOpenCode = section('OpenCode').includes(OLD_OPENCODE_LINE)
 
 function show(toReconnect?: string[]) {
   return render(
@@ -69,7 +81,8 @@ async function pick(name: string) {
 const openSkills = () => fireEvent.click(screen.getByRole('button', { name: /^Add the skills/ }))
 
 describe('the steps are those of the README of the skills', () => {
-  it.each(APPLICATION_IDS)('%s', (id) => {
+  const compared = APPLICATION_IDS.filter((id) => id !== 'opencode' || !oldOpenCode)
+  it.each(compared)('%s', (id) => {
     const text = section(headings[id]) + section('Copy the skills')
     const { config, ...commands } = buildSetup(URL_HERE)[id]
     for (const line of Object.values(commands).flatMap((c) => c.split('\n'))) {
@@ -97,7 +110,7 @@ describe('the steps are those of the README of the skills', () => {
       m[1].trim().split('\n')
     )
     expect(blocks.length).toBeGreaterThan(10)
-    expect(blocks.filter((l) => !shown.has(l))).toEqual([])
+    expect(blocks.filter((l) => !shown.has(l))).toEqual(oldOpenCode ? [OLD_OPENCODE_LINE] : [])
   })
 
   it('calls the same versions tried', () => {
@@ -129,7 +142,7 @@ describe('Claude Code asks for whatever its person may do', () => {
   })
 
   it('does so too through an SSH connection, with the fixed port', () => {
-    expect(oauthOf(buildSnippets(URL_HERE).sshForward)).toEqual({
+    expect(oauthOf(forwardedSignIn(URL_HERE))).toEqual({
       type: 'http',
       url: URL_HERE,
       oauth: { callbackPort: 33418, scopes: 'mcp:read mcp:write' },
@@ -141,6 +154,35 @@ describe('Claude Code asks for whatever its person may do', () => {
     expect(
       screen.getByText(/it shows what the application may do, and you allow it or not/)
     ).toBeInTheDocument()
+  })
+})
+
+describe('OpenCode signs in with an id that an administrator registered', () => {
+  it('puts the id into its settings before it signs in', () => {
+    const { config, connect } = buildSetup(URL_HERE).opencode
+    expect(JSON.parse(config!)).toEqual({
+      mcp: { openctem: { type: 'remote', url: URL_HERE, oauth: { clientId: 'CLIENT_ID' } } },
+    })
+    // "mcp add" writes an entry without the id, and its sign-in is refused.
+    expect(connect).toBe('opencode mcp auth openctem')
+  })
+
+  it('says who registers it, and with which address', async () => {
+    show()
+    await pick('OpenCode')
+    expect(screen.getByText(/Ask an administrator to register OpenCode/)).toBeInTheDocument()
+    expect(screen.getByText(OPENCODE_RETURN_ADDRESS)).toBeInTheDocument()
+    expect(screen.getByText(/with version 1\.19\.6, with the sign-in/)).toBeInTheDocument()
+    const [settings, command] = ['"clientId"', 'opencode mcp auth'].map((s) =>
+      screen.getByText((_, el) => el?.tagName === 'PRE' && !!el.textContent?.includes(s))
+    )
+    expect(
+      settings.compareDocumentPosition(command) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it.skipIf(oldOpenCode)('gives the same address in the README', () => {
+    expect(section('OpenCode')).toContain(OPENCODE_RETURN_ADDRESS)
   })
 })
 
@@ -171,14 +213,22 @@ describe('the others ask for the same where their settings can name it', () => {
     ['vi', vi_],
   ])('Codex signs in again with it (%s)', (_, words) => {
     expect(words['mcp.setup.codex.connect']).toContain(
-      'codex mcp login openctem --scopes mcp:read,mcp:write'
+      'codex mcp login {server} --scopes mcp:read,mcp:write'
     )
   })
 
-  it('Copilot CLI cannot name it, and its steps say so', async () => {
-    show()
-    await pick('Copilot CLI')
-    expect(screen.getByText(/It asks for reading only/)).toBeInTheDocument()
+  it.each([
+    ['en', en],
+    ['vi', vi_],
+  ])('no step says that an application only reads: the sign-in page asks (%s)', (_, words) => {
+    const steps = Object.entries(words).filter(([key]) =>
+      /^mcp\.(setup\.\w+\.connect|machine\.(openCodeConfig|bridgeNeeds)|signIn\.codeWhen)$/.test(
+        key
+      )
+    )
+    expect(steps.length).toBeGreaterThan(8)
+    for (const [key, text] of steps)
+      expect(text, key).not.toMatch(/only reads?|reading only|chỉ (để )?đọc|chỉ xin quyền đọc/i)
   })
 })
 

@@ -210,6 +210,7 @@ const REVIEWED = new Set([
   'features/scans/components/scan-runs-tab.tsx|Link|href={COVERAGE_SETTINGS_HREF}',
   // PLATFORM_CA_DOWNLOAD_PATH is the string constant '/api/v1/sensors/platform-ca' exported by platform-ca-panel.tsx.
   'features/mcp-oauth/components/trust-certificate.tsx|a|href={PLATFORM_CA_DOWNLOAD_PATH}',
+  'features/mcp-oauth/components/other-machine.tsx|a|href={PLATFORM_CA_DOWNLOAD_PATH}',
   // Prop passthroughs: every caller passes a literal or route builder.
   'features/shared/components/link-card.tsx|Link|href={href}',
   'features/dashboard/components/activity-item.tsx|Link|href={href}',

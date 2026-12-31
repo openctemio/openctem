@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+
 import { Main } from '@/components/layout'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,6 +27,7 @@ import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
 import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card'
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
+import { serverNameFor } from '@/features/mcp-oauth/lib/server-name'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
@@ -80,6 +82,7 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
+      serverName={serverNameFor(currentTenant, tenants)}
       severalOrganizations={tenants.length > 1}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
