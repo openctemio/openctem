@@ -120,6 +120,13 @@ These steps follow what the server does. They have not been tried with a particu
 
 An organization can turn off API keys for MCP under **Policy**. The page then says so instead of showing steps.
 
+## Without the skills installed
+
+The application asks the server for the guide of a job with the tool `get_guide`, and one answer holds what it needs:
+the instructions and the files every run reads. For checking findings it can name up to 4 kinds of finding (for
+example web or package) and get their files in the same answer. A file that is needed only now and then is asked for
+by its name.
+
 ## It does not connect
 
 | You see | What to do |
