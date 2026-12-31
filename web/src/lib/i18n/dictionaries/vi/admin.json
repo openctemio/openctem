@@ -1357,6 +1357,7 @@
   "admin.feedRelay.title": "Nhận nguồn dữ liệu",
   "admin.feedRelay.unclaimed": "Đang chờ sensor chuyển tiếp",
   "admin.feedRelay.unknownSensor": "Một sensor không còn trong danh sách",
+  "admin.feedRelay.untickGone": "Bỏ chọn để gỡ.",
   "admin.feedRelay.why.inactive": "không hoạt động. Bật lại trên trang Sensor.",
   "admin.feedRelay.why.no_capability": "sensor không báo rằng có thể chuyển tiếp. Nhật ký của nó cho biết lý do (Feed relay off: ...).",
   "admin.feedRelay.why.no_signing_key": "chưa ghim khóa ký công việc. Ghép nối lại, hoặc đặt SENSOR_JOB_SIGNING_ROOT trên máy chủ của nó.",

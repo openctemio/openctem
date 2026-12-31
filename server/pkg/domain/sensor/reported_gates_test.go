@@ -28,10 +28,9 @@ func reportable(c string) bool {
 
 var versionedName = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+@[0-9]+$`)
 
-// notAcceptedYet are gated names that are still dropped from every report, on
-// purpose: each would let a sensor's own word admit it to jobs that need
-// isolation, which is a decision of its own. Nothing can claim those jobs
-// until then. An entry that becomes reportable fails the test.
+// notAcceptedYet are gated names known to be dropped from every report, on
+// purpose: accepting them needs a security design of its own. An entry that
+// becomes reportable fails the test.
 var notAcceptedYet = map[string]bool{
 	"shared.isolation@1":      true,
 	CapabilityIsolationStrong: true,
