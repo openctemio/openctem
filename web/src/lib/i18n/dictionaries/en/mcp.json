@@ -268,7 +268,7 @@
   "mcp.connect.pageMustSay": "The page that opens must say {org}.",
   "mcp.connect.remote.deviceConfig": "As an MCP server entry",
   "mcp.connect.remote.enterCode": "Enter a code now",
-  "mcp.connect.several.text": "The AI sees every connection that is on and can carry text from one organization to another. Turn off the ones you do not need. In Claude Code, use --scope local instead of --scope user to give each folder its own organization.",
+  "mcp.connect.several.text": "The AI sees every connection that is on and can carry text from one organization to another. Turn off those you do not need. In Claude Code, --scope local instead of --scope user gives each folder its own organization.",
   "mcp.connect.several.title": "Using several organizations at once",
   "mcp.connect.yourConnections": "See and disconnect your connected applications",
   "mcp.connections.actionsFor": "Actions for {name}",

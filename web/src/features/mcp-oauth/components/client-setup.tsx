@@ -644,7 +644,7 @@ function ApplicationSteps({
           <Text>
             {t(
               'mcp.connect.several.text',
-              'The AI sees every connection that is on and can carry text from one organization to another. Turn off the ones you do not need. In Claude Code, use --scope local instead of --scope user to give each folder its own organization.'
+              'The AI sees every connection that is on and can carry text from one organization to another. Turn off those you do not need. In Claude Code, --scope local instead of --scope user gives each folder its own organization.'
             )}
           </Text>
         </Folded>
