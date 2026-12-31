@@ -70,7 +70,9 @@ func (c *pageConfirmer) ConfirmationStatus(ctx context.Context, p *mcpoauthapp.P
 	return c.f.ConfirmationStatus(ctx, p, id)
 }
 
-func (c *pageConfirmer) ConfirmationPage(id string) string { return c.f.ConfirmationPage(id) }
+func (c *pageConfirmer) ConfirmationPage(tenantID, id string) string {
+	return c.f.ConfirmationPage(tenantID, id)
+}
 
 func (c *pageConfirmer) ReplaceConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, a mcpoauthapp.Proposal) (*mcpoauthapp.ConfirmationView, error) {
 	c.mu.Lock()
