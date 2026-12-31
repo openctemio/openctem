@@ -136,7 +136,7 @@ describe('ConsentView', () => {
       render(<ConsentView requestId={REQUEST_ID} />)
       const all = await screen.findByRole('radio', { name: 'Do whatever you may do' })
       expect(all).toBeChecked()
-      expect(screen.getByText(/Deleting, scanning, sending data out/)).toBeInTheDocument()
+      expect(screen.getByText(/Deleting for good and widening the scan scope/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
       await waitFor(() => expect(assign).toHaveBeenCalled())
       expect(sent().access_level).toBe('all')
@@ -146,7 +146,7 @@ describe('ConsentView', () => {
       serve({ access_levels: levels, access_level: 'all' })
       render(<ConsentView requestId={REQUEST_ID} />)
       fireEvent.click(await screen.findByRole('radio', { name: 'Read only' }))
-      expect(screen.queryByText(/Deleting, scanning, sending data out/)).toBeNull()
+      expect(screen.queryByText(/Deleting for good and widening the scan scope/)).toBeNull()
       expect(screen.queryByText('Changes data')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
       await waitFor(() => expect(assign).toHaveBeenCalled())
@@ -489,9 +489,7 @@ describe('ConsentView', () => {
       )
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Deleting, scanning, sending data out and changing many at once always ask first.'
-      )
+      screen.getByText('Deleting for good and widening the scan scope always ask first.')
     ).toBeInTheDocument()
   })
 
@@ -648,13 +646,13 @@ describe('ConsentView', () => {
       'en',
       'mcp:findings.work',
       'Work on findings for you',
-      'Confirm, assign, change severity, create fix tasks, ask for a re-check. It asks you each time unless you allow otherwise.',
+      'Confirm, assign, change severity, create fix tasks, ask for a re-check.',
     ],
     [
       'vi',
       'mcp:findings.work',
       'Xử lý phát hiện thay bạn',
-      'Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại. Ứng dụng hỏi bạn mỗi lần, trừ khi bạn cho phép khác.',
+      'Xác nhận, giao, đổi mức độ, tạo tác vụ, xin kiểm tra lại.',
     ],
     [
       'vi',
@@ -690,88 +688,102 @@ describe('ConsentView', () => {
     }
   )
 
-  it.each([
-    ['mcp:findings.read', true, /^Each change still asks you/],
-    // A request and a draft are sent without asking: somebody else decides them.
-    ['mcp:findings.propose', true, /^You confirm each change in OpenCTEM, except/],
-    ['mcp:pentest.draft', true, /^You confirm each change in OpenCTEM, except/],
-    ['mcp:findings.propose', false, /^Each change still asks you/],
-    ['mcp:work', true, /^You confirm each change in OpenCTEM, except/],
-    ['mcp:write', true, /^You confirm each change in OpenCTEM, except/],
-    ['mcp:work', false, /^Each change still asks you/],
-    ['mcp:findings.work', true, /^Each change still asks you/],
-  ])('says whether changes ask first: %s, granted %s', async (scope, granted, says) => {
-    const scopes = ['mcp:findings.comment', scope].map((s, i) => ({
-      scope: s,
-      title: 'x',
-      write: true,
-      granted: i === 0 || granted,
-      not_allowed: false,
-    }))
+  const showWith = (more: object) => {
+    const write = { scope: 'mcp:write', title: 'x', write: true, granted: true, not_allowed: false }
     fetchFn.mockImplementationOnce(
-      async () => new Response(JSON.stringify({ ...consent, scopes }), { status: 200 })
+      async () =>
+        new Response(JSON.stringify({ ...consent, scopes: [write], ...more }), { status: 200 })
     )
     render(<ConsentView requestId={REQUEST_ID} />)
-    await screen.findByText('This application can change data')
-    expect(
-      screen.getAllByText(/^Each change still asks you|^You confirm each change/)
-    ).toHaveLength(1)
-    expect(screen.getByText(says)).toBeInTheDocument()
+    return screen.findByText('This application can change data')
+  }
+  const approvedBody = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
+    await waitFor(() => expect(fetchFn.mock.calls.length).toBeGreaterThan(1))
+    const post = fetchFn.mock.calls.find(([, init]) => (init as RequestInit).method === 'POST')
+    const body = (post?.[1] as RequestInit | undefined)?.body
+    return body ? JSON.parse(body as string) : undefined
+  }
+
+  it('says changes run at once, and offers to be asked, unticked', async () => {
+    await showWith({ changes: 'at_once' })
+    expect(screen.getByText('It makes changes at once, in your name.')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Ask me before each change' })).not.toBeChecked()
+    expect((await approvedBody())?.ask_before_changes).toBeUndefined()
   })
 
-  describe.each([
-    [
-      'en',
-      'Add comments to findings',
-      ', each one confirmed by you in OpenCTEM',
-      'Propose false positives and accepted risks',
-      'Save pentest findings as drafts, each confirmed by another campaign member',
-    ],
-    [
-      'vi',
-      'Thêm bình luận vào phát hiện',
-      ', mỗi bình luận do bạn xác nhận trong OpenCTEM',
-      'Đề xuất dương tính giả và chấp nhận rủi ro',
-      'Lưu phát hiện pentest dưới dạng bản nháp, mỗi bản do một thành viên khác của chiến dịch xác nhận',
-    ],
-  ] as const)('promises only what holds (%s)', (locale, comment, promise, propose, draft) => {
-    it.each([
-      ['nothing else', [], [], true],
-      ['requests and drafts', ['mcp:findings.propose', 'mcp:pentest.draft'], [], true],
-      ['everyday work', ['mcp:work'], [], false],
-      ['work for you', ['mcp:write'], [], false],
-      ['both', ['mcp:work', 'mcp:write'], [], false],
-      ['both asked for, neither allowed', [], ['mcp:work', 'mcp:write'], true],
-      ['one of the two allowed', ['mcp:work'], ['mcp:write'], false],
-    ] as const)('comments with %s', async (_, allowed, refused, asks) => {
-      const line = (scope: string, granted: boolean) => ({
-        scope,
+  it('sends the choice to be asked before each change', async () => {
+    await showWith({ changes: 'at_once' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ask me before each change' }))
+    expect((await approvedBody())?.ask_before_changes).toBe(true)
+  })
+
+  it('keeps a choice made before, which only Connected applications ends', async () => {
+    await showWith({ changes: 'at_once', asks_already: true })
+    const box = screen.getByRole('checkbox', { name: 'Ask me before each change' })
+    expect(box).toBeChecked()
+    expect(box).toBeDisabled()
+    expect(screen.getByText(/You switched this on before/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['ask', 'Your organization requires your approval in OpenCTEM for each change.'],
+    ['read_only', 'Your organization lets AI applications only read for now.'],
+    // Not said by the server: nothing is promised.
+    [undefined, 'Your organization lets AI applications only read for now.'],
+  ])('has nothing to choose when the organization says %s', async (changes, says) => {
+    await showWith({ changes })
+    expect(screen.getByText(says)).toBeInTheDocument()
+    expect(screen.queryByText('It makes changes at once, in your name.')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Ask me before each change' })).toBeNull()
+  })
+
+  it.each([
+    ['en', 'Add comments to findings'],
+    ['vi', 'Thêm bình luận vào phát hiện'],
+  ] as const)('names the comment scope without promising a question (%s)', async (locale, name) => {
+    const comment = {
+      scope: 'mcp:findings.comment',
+      title: 'x',
+      write: true,
+      granted: true,
+      not_allowed: false,
+    }
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...consent, scopes: [comment] }), { status: 200 })
+    )
+    render(
+      <I18nProvider locale={locale}>
+        <ConsentView requestId={REQUEST_ID} />
+      </I18nProvider>
+    )
+    expect(await screen.findByText(name)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['en', 'Propose false positives and accepted risks'],
+    ['vi', 'Đề xuất dương tính giả và chấp nhận rủi ro'],
+  ] as const)(
+    'names the propose scope without promising who decides (%s)',
+    async (locale, name) => {
+      const propose = {
+        scope: 'mcp:findings.propose',
         title: 'x',
         write: true,
-        granted,
-        not_allowed: !granted,
-      })
-      const scopes = [
-        line('mcp:findings.comment', true),
-        ...allowed.map((s) => line(s, true)),
-        ...refused.map((s) => line(s, false)),
-      ]
+        granted: true,
+        not_allowed: false,
+      }
       fetchFn.mockImplementationOnce(
-        async () => new Response(JSON.stringify({ ...consent, scopes }), { status: 200 })
+        async () => new Response(JSON.stringify({ ...consent, scopes: [propose] }), { status: 200 })
       )
       render(
         <I18nProvider locale={locale}>
           <ConsentView requestId={REQUEST_ID} />
         </I18nProvider>
       )
-      expect(await screen.findByText(asks ? comment + promise : comment)).toBeInTheDocument()
-      expect(screen.queryByText(asks ? comment : comment + promise)).toBeNull()
-      // Whoever is asked first, another person decides these.
-      const others = (allowed as readonly string[]).includes('mcp:findings.propose') ? 1 : 0
-      expect(screen.queryAllByText(propose)).toHaveLength(others)
-      expect(screen.queryAllByText(draft)).toHaveLength(others)
-    })
-  })
+      expect(await screen.findByText(name)).toBeInTheDocument()
+    }
+  )
 
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({

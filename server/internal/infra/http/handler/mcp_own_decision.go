@@ -1,10 +1,11 @@
 package handler
 
 // A signed-in person's own decision through their own connection: when the
-// organization lets one person decide, propose_finding_status shows the person
-// a page that says so, and applies the decision once they confirm it. In every
-// other case it files a request. See docs/architecture/mcp-authorization.md,
-// "Deciding through a connection".
+// organization lets one person decide, propose_finding_status applies it, at
+// once or, where the person or the organization asked to be asked, once the
+// person confirms it on a page that says so. In every other case it files a
+// request. See docs/architecture/mcp-authorization.md, "Deciding through a
+// connection".
 
 import (
 	"context"
@@ -38,10 +39,13 @@ const (
 	changeDecisionRequest = "decision_request"
 )
 
-// decisionNote follows one tool call: confirmedNow is set only when the person
-// confirmed a page that said the decision is applied, and that is still so.
+// decisionNote follows one tool call. The call may apply a decision only with
+// one of the two set: atOnce when it was judged as a status change that runs
+// without asking, confirmedNow when the person confirmed a page that said the
+// decision is applied, and that is still so.
 type decisionNote struct {
 	request      *http.Request
+	atOnce       bool
 	confirmedNow bool
 }
 
@@ -97,7 +101,7 @@ func (h *MCPHandler) personDecidesAlone(ctx context.Context, tenantID string, a 
 	return h.approvals.DecidesAlone(ctx, in)
 }
 
-// decidesNow: this call, confirmed by the person, would apply the decision.
+// decidesNow: this call would apply the decision.
 // Never without a connection a person made.
 func (h *MCPHandler) decidesNow(ctx context.Context, tenantID string, a proposeStatusArgs) (bool, error) {
 	p := middleware.GetMCPPrincipal(ctx)
@@ -111,17 +115,22 @@ func (h *MCPHandler) decidesNow(ctx context.Context, tenantID string, a proposeS
 	return now, err
 }
 
-// askDecideFindingStatus: a decision that is applied waits for the person on
-// our page, whatever its severity.
-func (h *MCPHandler) askDecideFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (bool, error) {
+// decisionActs: a call that would apply the decision is a status change, so
+// asking before status changes, or keeping them from AI, covers it too. One
+// that only files a request is not.
+func (h *MCPHandler) decisionActs(ctx context.Context, tenantID string, raw json.RawMessage) ([]aiact.Group, error) {
 	a, err := parseProposeStatusArgs(raw)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if _, err := h.proposalFinding(ctx, tenantID, a.FindingID); err != nil {
-		return false, err
+		return nil, err
 	}
-	return h.decidesNow(ctx, tenantID, a)
+	now, err := h.decidesNow(ctx, tenantID, a)
+	if err != nil || !now {
+		return nil, err
+	}
+	return []aiact.Group{aiact.GroupStatus}, nil
 }
 
 // decideFindingStatusChanged checks a page that promised to apply the decision,

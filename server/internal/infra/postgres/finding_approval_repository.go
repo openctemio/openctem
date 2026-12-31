@@ -536,6 +536,9 @@ func (r *FindingApprovalRepository) CreateApplied(ctx context.Context, a *vulner
 		if err := recheckSinglePerson(ctx, tx, a.TenantID, a.FindingID, vulnerability.FindingStatus(a.RequestedStatus)); err != nil {
 			return err
 		}
+		if err := refuseDecidedFalsePositive(ctx, tx, a); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO finding_status_approvals (
 				id, tenant_id, finding_id, requested_status, requested_by, justification, status,
@@ -551,6 +554,24 @@ func (r *FindingApprovalRepository) CreateApplied(ctx context.Context, a *vulner
 		}
 		return applyApprovedInTx(ctx, tx, a, entry)
 	})
+}
+
+// refuseDecidedFalsePositive reads the status again, with the finding locked
+// by recheckSinglePerson: of decisions sent at the same moment one is kept. An
+// accepted risk may be taken again, for a new end or reason.
+func refuseDecidedFalsePositive(ctx context.Context, tx *sql.Tx, a *vulnerability.Approval) error {
+	if vulnerability.FindingStatus(a.RequestedStatus) != vulnerability.FindingStatusFalsePositive {
+		return nil
+	}
+	var current string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM findings WHERE tenant_id = $1 AND id = $2`,
+		a.TenantID.String(), a.FindingID.String()).Scan(&current); err != nil {
+		return fmt.Errorf("read the finding's status: %w", err)
+	}
+	if vulnerability.FindingStatus(current) == vulnerability.FindingStatusFalsePositive {
+		return vulnerability.ErrAlreadyFalsePositive
+	}
+	return nil
 }
 
 // applyApprovedInTx writes an approved request's effect inside tx: the

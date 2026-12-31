@@ -114,6 +114,11 @@ type ownPerson struct {
 	admin        bool
 	held         []string
 	scopes       []mcpoauth.Scope
+	// asks is "Ask me before each change", switched on for this connection.
+	asks bool
+	// orgMode and orgActs are the organization's choice for AI changes.
+	orgMode string
+	orgActs map[string]string
 }
 
 type ownFixture struct {
@@ -173,10 +178,11 @@ func (o *ownFixture) context(p ownPerson) context.Context {
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, ownConnPerms)
 	ctx = context.WithValue(ctx, middleware.IsAdminKey, p.admin)
 	ctx = context.WithValue(ctx, middleware.AuthProviderKey, middleware.AuthProviderMCPOAuth)
+	ctx = context.WithValue(ctx, mcpPolicyKey{}, tenantdom.MCPSettings{ActsMode: p.orgMode, Acts: p.orgActs})
 	return context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{
 		GrantID: ownGrant, TenantID: p.tenant, UserID: p.user, ClientID: "claude", ClientName: ownClient,
 		Permissions: ownConnPerms, Held: append(append([]string{}, ownConnPerms...), p.held...),
-		Scopes: p.scopes, RunsAtOnce: true,
+		Scopes: p.scopes, RunsAtOnce: !p.asks,
 	})
 }
 
@@ -311,7 +317,7 @@ func (o *ownFixture) wantState(a ownAnswer, state, say string) {
 
 func (o *ownFixture) wantApplied(finding, by, status string, a ownAnswer, code string) {
 	o.t.Helper()
-	if code != "mcp.decide_finding_status."+status {
+	if code != "" && code != "mcp.decide_finding_status."+status {
 		o.t.Errorf("the page said %q, want that the press marks the finding now", code)
 	}
 	if a.isErr || a.status() != "applied" {
@@ -358,37 +364,103 @@ func (o *ownFixture) approveOnWeb(ctx context.Context, approvalID string) *httpt
 func TestMCPOwnDecision_DB(t *testing.T) {
 	o := newOwnFixture(t)
 
+	audited := func(t *testing.T, fid string) {
+		t.Helper()
+		var n int
+		if err := o.raw.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'finding_approval.single_person_decided'
+			AND actor_id = $2 AND metadata->>'finding_id' = $3 AND metadata->>'grant_id' = $4 AND metadata->>'client_name' = $5
+			AND metadata->>'decided_alone' = 'true'`, o.tenantA, o.admin, fid, ownGrant, ownClient).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Errorf("%d audit entries of the decision naming the person and the connection, want 1", n)
+		}
+	}
+
 	for _, severity := range []string{"high", "critical"} {
-		t.Run("level off, "+severity+": one press, then applied", func(t *testing.T) {
+		t.Run("asking off, "+severity+": done in one call", func(t *testing.T) {
 			o.t = t
 			fid := o.finding(o.tenantA, o.assetIn, severity, false)
-			first := o.propose(o.owner(), fpArgs(fid))
+			pages := len(o.conf.codes)
+			a := o.propose(o.owner(), fpArgs(fid))
+			o.wantApplied(fid, o.admin, "false_positive", a, "")
+			if len(o.conf.codes) != pages {
+				t.Error("the person was asked although nobody switched asking on")
+			}
+			audited(t, fid)
+		})
+	}
+
+	personAsks := o.owner()
+	personAsks.asks = true
+	orgAsksAll := o.owner()
+	orgAsksAll.orgMode = "ask_all"
+	orgAsksStatus := o.owner()
+	orgAsksStatus.orgActs = map[string]string{"status": "ask"}
+	for name, who := range map[string]ownPerson{
+		"the person asks": personAsks, "the organization asks": orgAsksAll, "the organization asks for status changes": orgAsksStatus,
+	} {
+		t.Run(name+": one press, then applied", func(t *testing.T) {
+			o.t = t
+			fid := o.finding(o.tenantA, o.assetIn, "critical", false)
+			first := o.propose(who, fpArgs(fid))
 			if first.status() != statusConfirmationRequired || o.statusOf(fid) == "false_positive" || len(o.requests(fid)) != 0 {
-				t.Fatalf("first call must only ask the person: %s (finding %s)", first.text, o.statusOf(fid))
+				t.Fatalf("the first call must only ask the person: %s (finding %s)", first.text, o.statusOf(fid))
 			}
 			id := o.conf.last
 			// Without the press nothing happens.
-			if a := o.propose(o.owner(), withConfirmation(fpArgs(fid), id)); !a.isErr || o.statusOf(fid) == "false_positive" {
+			if a := o.propose(who, withConfirmation(fpArgs(fid), id)); !a.isErr || o.statusOf(fid) == "false_positive" {
 				t.Fatalf("ran without the press: %s", a.text)
 			}
-			if c, err := o.mcp.ConfirmationChanged(o.session(o.owner()), o.tenantA, "propose_finding_status", o.conf.shown[id]); err != nil || c != nil {
+			if c, err := o.mcp.ConfirmationChanged(o.session(who), o.tenantA, "propose_finding_status", o.conf.shown[id]); err != nil || c != nil {
 				t.Fatalf("the press is refused although nothing changed: %+v %v", c, err)
 			}
 			o.conf.press(id)
-			a := o.propose(o.owner(), withConfirmation(fpArgs(fid), id))
+			a := o.propose(who, withConfirmation(fpArgs(fid), id))
+			if o.conf.codes[id] == "" {
+				t.Fatal("no page")
+			}
 			o.wantApplied(fid, o.admin, "false_positive", a, o.conf.codes[id])
-
-			var n int
-			if err := o.raw.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'finding_approval.single_person_decided'
-				AND actor_id = $2 AND metadata->>'finding_id' = $3 AND metadata->>'grant_id' = $4 AND metadata->>'client_name' = $5
-				AND metadata->>'decided_alone' = 'true'`, o.tenantA, o.admin, fid, ownGrant, ownClient).Scan(&n); err != nil {
-				t.Fatal(err)
-			}
-			if n != 1 {
-				t.Errorf("%d audit entries of the decision naming the person and the connection, want 1", n)
-			}
+			audited(t, fid)
 		})
 	}
+
+	t.Run("asking on for someone who may not approve: a request is filed", func(t *testing.T) {
+		o.t = t
+		member := ownPerson{tenant: o.tenantA, user: o.editor, scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, asks: true}
+		fid := o.finding(o.tenantA, o.assetIn, "high", false)
+		a, code := o.decide(member, fpArgs(fid))
+		if code == "" {
+			t.Fatalf("not asked: %s", a.text)
+		}
+		o.wantPending(fid, a, code)
+	})
+
+	t.Run("status changes kept from AI: a request, not a decision", func(t *testing.T) {
+		o.t = t
+		who := o.owner()
+		who.orgActs = map[string]string{"status": "never"}
+		fid := o.finding(o.tenantA, o.assetIn, "high", false)
+		a, code := o.decide(who, fpArgs(fid))
+		o.wantPending(fid, a, code)
+	})
+
+	t.Run("calls sent at once make one decision", func(t *testing.T) {
+		o.t = t
+		fid := o.finding(o.tenantA, o.assetIn, "high", false)
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				o.propose(o.owner(), fpArgs(fid))
+			}()
+		}
+		wg.Wait()
+		if r := o.requests(fid); len(r) != 1 || r[0].status != "approved" {
+			t.Errorf("decisions: %+v", r)
+		}
+	})
 
 	t.Run("who decides and who only asks", func(t *testing.T) {
 		member := ownPerson{tenant: o.tenantA, user: o.editor, scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}}
@@ -444,7 +516,7 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 		}
 	})
 
-	t.Run("KEV under high_and_above waits, under off it is confirmed and applied", func(t *testing.T) {
+	t.Run("KEV under high_and_above waits, under off it is applied", func(t *testing.T) {
 		o.t = t
 		defer o.levels(o.tenantA, "off", "off")
 		o.levels(o.tenantA, "high_and_above", "off")
@@ -491,7 +563,7 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 	t.Run("two calls with one confirmation make one decision", func(t *testing.T) {
 		o.t = t
 		fid := o.finding(o.tenantA, o.assetIn, "critical", false)
-		if a := o.propose(o.owner(), fpArgs(fid)); a.status() != statusConfirmationRequired {
+		if a := o.propose(personAsks, fpArgs(fid)); a.status() != statusConfirmationRequired {
 			t.Fatalf("no confirmation asked: %s", a.text)
 		}
 		id := o.conf.last
@@ -501,7 +573,7 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				o.propose(o.owner(), withConfirmation(fpArgs(fid), id))
+				o.propose(personAsks, withConfirmation(fpArgs(fid), id))
 			}()
 		}
 		wg.Wait()
@@ -514,16 +586,16 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 		o.t = t
 		defer o.levels(o.tenantA, "off", "off")
 		fid := o.finding(o.tenantA, o.assetIn, "high", false)
-		if a := o.propose(o.owner(), fpArgs(fid)); a.status() != statusConfirmationRequired {
+		if a := o.propose(personAsks, fpArgs(fid)); a.status() != statusConfirmationRequired {
 			t.Fatalf("no confirmation asked: %s", a.text)
 		}
 		id := o.conf.last
 		o.levels(o.tenantA, "all", "all")
-		if c, err := o.mcp.ConfirmationChanged(o.session(o.owner()), o.tenantA, "propose_finding_status", o.conf.shown[id]); err != nil || c == nil {
+		if c, err := o.mcp.ConfirmationChanged(o.session(personAsks), o.tenantA, "propose_finding_status", o.conf.shown[id]); err != nil || c == nil {
 			t.Errorf("the press of a page that promised a decision is accepted: %+v %v", c, err)
 		}
 		o.conf.press(id)
-		a := o.propose(o.owner(), withConfirmation(fpArgs(fid), id))
+		a := o.propose(personAsks, withConfirmation(fpArgs(fid), id))
 		if a.status() == "applied" || o.statusOf(fid) == "false_positive" {
 			t.Errorf("applied although the organization now asks for a second person: %s", a.text)
 		}

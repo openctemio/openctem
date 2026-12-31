@@ -37,20 +37,14 @@ sequenceDiagram
     Note over P,A: 5 Send the result
     alt Real, or not enough evidence
         A->>O: Comment
-        O-->>A: Held, link for the person (15 minutes)
+        O-->>A: Comment added, status stays
     else Not real
         A->>O: Proposal
         O-->>A: Request filed, finding unchanged
     end
 
-    Note over P,A: 6 A person decides
-    alt Comment
-        P->>O: Confirm the exact text
-        A->>O: Send the same comment again
-        Note over O: Comment added, status stays
-    else Proposal
-        Note over P,O: Another person approves or rejects
-    end
+    Note over P,A: 6 A person decides on a proposal
+    Note over P,O: Another person approves or rejects
 ```
 
 The agent must speak MCP over HTTP and sign in with OAuth (authorization code with PKCE S256).
@@ -110,18 +104,18 @@ Text in a finding can come from the tested system. The agent gets it marked as d
 
 | Result | Tool | What happens |
 |---|---|---|
-| Real, or not enough evidence | `add_finding_comment` | OpenCTEM holds the text and answers with a link for you. Nothing is written yet. |
+| Real, or not enough evidence | `add_finding_comment` | The comment is added in your name, marked with the agent's name. The status stays. |
 | Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
 
 A proposal is refused while another one is pending, and for a pentest finding, which is reviewed in its campaign. A comment still works.
 
 ## 6. A person decides
 
-- **Comment:** open the link within 15 minutes, read the exact text and confirm. Within 5 minutes of that, the agent sends the same comment again, it is added once, and the status stays.
+- **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. Within 5 minutes of that, the agent sends the same comment again and it is added once.
 - **Proposal:** where your organization asks for a second person, another person approves or rejects it. Where one person may
-  decide and you may approve findings: an agent connected with "Work on findings for you" or "Work for you" shows you a page that
-  applies the decision when you confirm it; for a request it only filed, you approve it yourself on **Findings › Approvals**. The
-  agent never decides a request.
+  decide and you may approve findings, an agent connected with "Work on findings for you" or "Work for you" applies the decision
+  in your name (where you or your organization asked to be asked first, once you confirm it on the page it links); a request it
+  only filed, you approve yourself on **Findings › Approvals**. The agent never decides a request.
 
 ## Disconnect it
 

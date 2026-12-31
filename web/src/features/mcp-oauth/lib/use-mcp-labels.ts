@@ -29,7 +29,7 @@ export function normalizePublisherHost(input: string): string | null {
   return h
 }
 
-/** The comment-adding scope: each comment asks its person first, unless runsCommentsAtOnce. */
+/** The comment-adding scope. */
 export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
@@ -76,16 +76,6 @@ export function coveringScope(
     return scope !== MCP_READ_SCOPE && ticked.has(MCP_READ_SCOPE) ? MCP_READ_SCOPE : undefined
   return WIDE_WRITES.find(([wide, narrow]) => ticked.has(wide) && narrow.includes(scope))?.[0]
 }
-
-/** Comments ask first until the person allows one of the two scopes that work without asking. */
-export const runsCommentsAtOnce = (allowed: string[]) =>
-  allowed.includes(MCP_WORK_SCOPE) || allowed.includes(MCP_WRITE_SCOPE)
-
-/** Requests and drafts never ask their person: somebody else decides them. */
-export const runsChangesAtOnce = (allowed: string[]) =>
-  runsCommentsAtOnce(allowed) ||
-  allowed.includes(MCP_PROPOSE_SCOPE) ||
-  allowed.includes(MCP_PENTEST_DRAFT_SCOPE)
 
 /**
  * Words for MCP scopes, application identities and policy refusals, in the
@@ -229,10 +219,6 @@ export function useMcpLabels() {
               'mcp.scope.findingsWork.actsDesc',
               'Confirm, assign, change severity, create fix tasks, ask for a re-check.'
             ),
-            t(
-              'mcp.scope.findingsWork.asksDesc',
-              'It asks you each time unless you allow otherwise.'
-            ),
           ]
         case MCP_WRITE_SCOPE:
           return [
@@ -242,7 +228,7 @@ export function useMcpLabels() {
             ),
             t(
               'mcp.scope.write.waitDesc',
-              'Deleting, scanning, sending data out and changing many at once always ask first.'
+              'Deleting for good and widening the scan scope always ask first.'
             ),
           ]
         default:
@@ -296,23 +282,10 @@ export function useMcpLabels() {
     [t]
   )
 
-  /** What a scope allows on a connection that is allowed these scopes. */
-  const scopeTitleAmong = useCallback(
-    (scope: string, allowed: string[], fallback?: string): string =>
-      scope === MCP_COMMENT_SCOPE && !runsCommentsAtOnce(allowed)
-        ? t(
-            'mcp.scope.comment.eachConfirmed',
-            'Add comments to findings, each one confirmed by you in {product}'
-          )
-        : scopeTitle(scope, fallback),
-    [t, scopeTitle]
-  )
-
   return {
     scopeShort,
     scopePart,
     scopeTitle,
-    scopeTitleAmong,
     scopeLimits,
     clientKind,
     blockedMessage,

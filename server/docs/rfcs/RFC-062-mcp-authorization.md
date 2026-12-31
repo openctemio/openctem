@@ -372,8 +372,9 @@ person's name**, with `requested_via` set to the AI application's name:
 - where the organization asks for a second person, the four-eyes rule refuses
   the requester as approver; where one person may decide, the person may settle
   their own pending request in the console;
-- a person's own decision, confirmed on a page that says what the press does,
-  is applied at once where the console would apply it
+- a person's own decision is applied where the console would apply it at
+  once, as a status change: without a question unless the person or the
+  organization asked for one
   ([mcp-authorization.md](../architecture/mcp-authorization.md#deciding-through-a-connection));
 - the approval policy (tier, approvers, acceptance cap) applies unchanged;
   one pending request per finding;
@@ -398,9 +399,12 @@ any text field are refused; request/response pairs are capped (10 pairs,
 bodies 32,000 characters).
 
 Threats this answers: content the agent reads (finding text, scanner output,
-target responses) steering it to hide a real risk. The agent can at most
-file a request marked as written by an AI, or show the person a page with the
-exact decision; today nothing is hidden without a person reading and pressing.
+target responses) steering it to hide a real risk. A connection that may only
+propose can at most file a request marked as written by an AI. One that the
+person allowed to work on findings can apply what that person may decide alone:
+the finding's history and the audit log name the person and the application, the
+decision can be undone, and asking first can be switched on by the person or the
+organization.
 
 ## 10b. Scope check tool
 
@@ -467,7 +471,7 @@ exact decision; today nothing is hidden without a person reading and pressing.
 | MA23 | Connected applications for users, organization administrators and platform administrators. |
 | MA24 | Tables for clients, authorization requests, grants and tokens; cascades and purge. |
 | MA25 | A connection reads what its person may read now, at every call (amended 2026-12-30; replaces the narrow default and the opt-in of 2026-10). Approval by a person who reads all data needs a fresh step-up; older connections widen only by their person; `oct_` keys read their person's own scope (§7a). |
-| MA26 | Proposal tools (§10a): requests filed in the person's name, never decided by the agent; no per-call confirmation for filing. Changed for a person's own decision: where one person may decide, `propose_finding_status` applies it after the person's press (`specs/ai-acts.md` R11d). |
+| MA26 | Proposal tools (§10a): requests filed in the person's name, never decided by the agent; no per-call confirmation for filing. Changed for a person's own decision: where one person may decide, `propose_finding_status` applies it, at once unless asking is on (`specs/ai-acts.md` R11d). |
 | MA27 | Device authorization grant for terminals (§6a): registered clients only (platform `octc_terminal`, organization clients); typed user code, no `verification_uri_complete`; 10-minute codes; attempts limited per address and per person; same consent page with the requesting address and user agent and a warning; step-up; never full data access; `flow` on the grant; organization switch `device_flow_disabled` that also stops existing terminal connections. |
 
 ## 14. Implementation

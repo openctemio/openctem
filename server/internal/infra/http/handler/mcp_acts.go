@@ -70,26 +70,16 @@ func (t *mcpTool) actPerm() string {
 // actWay is what happens when the caller's application runs a tool that
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
-func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (aiact.Way, error) {
+func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way {
 	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, tool.Acts...)
 	if way != aiact.WayRun || args == nil {
-		return way, nil
+		return way
 	}
-	// The person decides for each connection whether it asks, and one they
-	// allowed before acts could run at once asks until they do.
-	if p := middleware.GetMCPPrincipal(ctx); tool.Write && (p == nil || !p.RunsAtOnce) {
-		return aiact.WayAsk, nil
+	// The person may have switched asking on for this application.
+	if p := middleware.GetMCPPrincipal(ctx); p == nil || !p.RunsAtOnce {
+		return aiact.WayAsk
 	}
-	if tool.asks != nil {
-		ask, err := tool.asks(ctx, tenantID, args)
-		if err != nil {
-			return aiact.WayNever, err
-		}
-		if ask {
-			return aiact.WayAsk, nil
-		}
-	}
-	return way, nil
+	return way
 }
 
 // beforeAct decides about a call that changes something: refuse it, answer
@@ -114,8 +104,9 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 			}
 		}
 	}
-	way, err := h.actWay(ctx, tenantID, tool, canonical)
+	more, way, err := h.callWay(ctx, tool, tenantID, canonical)
 	if err != nil {
+		h.logger.Warn("mcp acts: judge the call", "tool", tool.Name, "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err)), nil, true
 	}
 	if way != aiact.WayRun && way != aiact.WayAsk {
@@ -129,7 +120,25 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if way == aiact.WayAsk {
 		return h.confirmAct(r, p, tool, tenantID, args, canonical)
 	}
+	if n := decisionNoteOf(ctx); n != nil {
+		n.atOnce = more
+	}
 	return nil, canonical, false
+}
+
+// callWay is actWay for one call, with the kinds of work these arguments add
+// (tool.alsoActs). more reports whether the call adds any.
+func (h *MCPHandler) callWay(ctx context.Context, tool *mcpTool, tenantID string, args json.RawMessage) (more bool, way aiact.Way, err error) {
+	if tool.alsoActs == nil {
+		return false, actWay(ctx, tool, args), nil
+	}
+	groups, err := tool.alsoActs(ctx, tenantID, args)
+	if err != nil || len(groups) == 0 {
+		return false, actWay(ctx, tool, args), err
+	}
+	t := *tool
+	t.Acts = slices.Concat(tool.Acts, groups)
+	return true, actWay(ctx, &t, args), nil
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.

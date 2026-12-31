@@ -24,8 +24,8 @@ import (
 // Proposal tools (docs/rfcs/RFC-062-mcp-authorization.md, "Proposal tools").
 // A proposal tool runs at once and decides nothing by itself: what it writes is
 // a pending request of the person who connected the AI application. The one
-// exception is propose_finding_status where one person may decide and that
-// person confirms the decision on a page (mcp_own_decision.go). Like a write
+// exception is propose_finding_status where the person may decide alone: it is
+// their decision (mcp_own_decision.go). Like a write
 // tool it needs a connection a person made (an OAuth token,
 // never an oct_ key) and a scope the organization allows that is only ever
 // granted through an insufficient_scope challenge.
@@ -64,8 +64,9 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 	return []mcpTool{{
 		Name: "propose_finding_status",
 		Description: "Mark a finding as a false positive or an accepted risk. When the organization lets one person " +
-			"decide, the user may approve findings and they allowed this connection to change them, the user confirms " +
-			"the exact decision on a page and it is applied (status applied). Otherwise it files an approval request in " +
+			"decide, the user may approve findings and they allowed this connection to change them, it is applied in " +
+			"the user's name (status applied): at once, or, where they or the organization asked to be asked, once " +
+			"the user allows it on an OpenCTEM page. Otherwise it files an approval request in " +
 			"the user's name (status proposed) that you cannot decide; nothing changes until a person decides it. " +
 			"Either way it is marked as made through this AI application. Use list_finding_transitions first: only " +
 			"findings that offer this move as an approval request accept it. One pending request per finding; pentest " +
@@ -83,7 +84,7 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 		ActPerm:      string(permission.FindingsRequest),
 		Propose:      true,
 		prepare:      h.prepareProposeFindingStatus,
-		asks:         h.askDecideFindingStatus,
+		alsoActs:     h.decisionActs,
 		changed:      h.decideFindingStatusChanged,
 		call:         h.toolProposeFindingStatus,
 	}}
@@ -198,12 +199,17 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		return nil, err
 	}
 	in := ownDecisionInput(ctx, tenantID, a, proposalClientName(p.ClientName, p.ClientID))
-	if n := decisionNoteOf(ctx); n != nil && n.confirmedNow {
+	if n := decisionNoteOf(ctx); n != nil && (n.atOnce || n.confirmedNow) {
 		now, err := h.decidesNow(ctx, tenantID, a)
 		if err != nil {
 			return nil, err
 		}
 		in.OwnDecision, in.CanApprove = now, now
+		if now && n.atOnce {
+			// Applied by the person's standing permission: nobody looked, so
+			// it takes no reviewer's place.
+			ctx = finding.WithoutAsking(ctx)
+		}
 	}
 	approval, err := h.approvals.RequestApproval(ctx, in)
 	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
@@ -227,7 +233,7 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	if approval.Status == vulnerability.ApprovalStatusApproved {
 		h.auditOwnDecision(ctx, tenantID, approval)
 		out["status"] = "applied"
-		out[answerNext] = "Done: the finding has this status now, decided by the user who confirmed it."
+		out[answerNext] = "Done: the finding has this status now, decided in the user's name through this application."
 		return answered(out, answerDone, sayDone+"The finding has this status now."), nil
 	}
 	out[answerNext] = "Nothing has changed on the finding. You cannot decide this request. The user's organization " +
