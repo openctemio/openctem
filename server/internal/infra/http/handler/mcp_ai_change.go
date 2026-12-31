@@ -1,0 +1,83 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
+)
+
+// A change that runs at once is recorded with what puts it back
+// (docs/specs/ai-acts.md, "The record of a change"). Every tool that changes
+// something is in exactly one of the two lists below.
+
+// mcpRecordedChanges are the recorded tools, each with the argument that says
+// why. They take the findings they change as finding_ids.
+var mcpRecordedChanges = map[string]string{
+	"update_findings": "reason",
+	"report_fix":      "note",
+}
+
+// mcpUnrecordedChanges are the other changing tools, each with the reason
+// there is nothing to record.
+var mcpUnrecordedChanges = map[string]string{
+	"add_finding_comment":    "adds a comment and changes no field of a finding",
+	"propose_finding_status": "files a request; the finding changes only when a person decides it",
+	"withdraw_request":       "withdraws a request that waits for a person; the finding does not change",
+	"draft_pentest_finding":  "creates a new draft; there is no earlier value to put back",
+}
+
+// mcpAIReasonLimit is the length of the stored reason.
+const mcpAIReasonLimit = 1000
+
+// recordAtOnce returns the context a recorded tool runs with when its change
+// runs without a person confirming it. An error means the change cannot be
+// recorded, so the tool must not run.
+func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (context.Context, error) {
+	field, ok := mcpRecordedChanges[tool.Name]
+	if !ok || actWay(ctx, tool, args) != aiact.WayRun {
+		return ctx, nil
+	}
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil {
+		return ctx, errors.New("record AI change: no connection")
+	}
+	c := vulnerability.AIChange{ClientName: safetext.Truncate(p.ClientName, 255), CallID: shared.NewID()}
+	var a map[string]json.RawMessage
+	if err := json.Unmarshal(args, &a); err != nil {
+		return ctx, err
+	}
+	var findings []string
+	// A call that names no finding changes none: the tool refuses it.
+	if raw, ok := a["finding_ids"]; ok {
+		if err := json.Unmarshal(raw, &findings); err != nil {
+			return ctx, err
+		}
+	}
+	for _, s := range findings {
+		// One that is no id names no finding; the tool refuses it.
+		if id, err := shared.IDFromString(s); err == nil {
+			c.Findings = append(c.Findings, id)
+		}
+	}
+	var why string
+	if raw, ok := a[field]; ok {
+		if err := json.Unmarshal(raw, &why); err != nil {
+			return ctx, err
+		}
+	}
+	c.Reason = safetext.Truncate(safetext.MaskEmails(safetext.RedactSecrets(why)), mcpAIReasonLimit)
+	var errTenant, errUser, errGrant error
+	c.TenantID, errTenant = shared.IDFromString(p.TenantID)
+	c.UserID, errUser = shared.IDFromString(p.UserID)
+	c.GrantID, errGrant = shared.IDFromString(p.GrantID)
+	if err := errors.Join(errTenant, errUser, errGrant); err != nil {
+		return ctx, err
+	}
+	return vulnerability.WithAIChange(ctx, c), nil
+}

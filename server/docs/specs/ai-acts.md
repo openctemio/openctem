@@ -121,6 +121,22 @@ person choose and asking inside the application are planned.
 - **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
   application cannot do it.
 
+### The record of a change
+
+- **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
+  it back: the status, the reason for closing, the end of an acceptance, the assignee and the tags, each before and after; the
+  person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
+  on the page is their own and is not recorded.
+- **R22.** The record and the change are one transaction: when the record cannot be written, nothing changes. One call writes at
+  most one record for a finding, however often it is sent.
+- **R23.** The changes of one connection less than 30 minutes apart are one run. Two connections never share a run. The server
+  names the run; the application cannot.
+- **R24.** A record stays when its finding or its person is deleted; the reference becomes empty. It goes with its organization.
+- **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
+  no field, a request and its withdrawal leave the finding as it is, a new pentest draft has no earlier value.
+
+Only the record exists. Nothing reads it yet: no page, API or undo.
+
 ## Acceptance scenarios
 
 1. **Same as the console** (R1, R8): given a finding in progress of a Remediator, a Member and a Viewer, then each gets through the
@@ -195,6 +211,8 @@ person choose and asking inside the application are planned.
 - Two columns on the connection, `mcp_oauth_grants.change_mode` (`page`, `app` or `none`; default `page`) and
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
+- `mcp_ai_changes`: one row for each finding a call changed at once (R21). References to the finding and to persons become
+  empty when those are deleted. Rows are kept; no purge removes them yet.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
@@ -226,6 +244,10 @@ person choose and asking inside the application are planned.
 | 12a | `TestAStoredChoiceKeepsItsMeaning`, `TestAnOrganizationCanSwitchAskingBackOn`, `TestMCPChangeModeMigration` |
 | R4 | `TestNoToolWidensTheScanScope`, `TestMCP_NoTokenReachesTheScope` |
 | 12b | `TestChangeModeRows` |
+| R21, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
+| R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
+| R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
+| R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
 
 ## Planned
 

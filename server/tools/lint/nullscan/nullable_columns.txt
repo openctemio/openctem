@@ -1480,6 +1480,14 @@ mcp_access_requests.requested_by
 mcp_action_confirmations.decided_at
 mcp_action_confirmations.summary_code
 mcp_action_confirmations.summary_params
+mcp_ai_changes.finding_id
+mcp_ai_changes.new_acceptance_expires_at
+mcp_ai_changes.new_assignee_id
+mcp_ai_changes.new_closure_reason
+mcp_ai_changes.old_acceptance_expires_at
+mcp_ai_changes.old_assignee_id
+mcp_ai_changes.old_closure_reason
+mcp_ai_changes.user_id
 mcp_connection_work.agreed_at
 mcp_connection_work.declared
 mcp_connection_work.declared_at
