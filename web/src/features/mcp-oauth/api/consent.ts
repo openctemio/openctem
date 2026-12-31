@@ -62,6 +62,10 @@ export interface ConsentRequest {
   access_levels?: ConsentAccessLevel[]
   /** Where that choice starts. */
   access_level?: AccessLevel
+  /** What the organization does with a change; unknown values allow none. */
+  changes?: ChangeRule
+  /** The person already set this application to ask before each change. */
+  asks_already?: boolean
   /** Work the person can give it; `agreed` when they agreed to some before. */
   work?: { agreed?: boolean } | null
   expires_at: string
@@ -77,6 +81,8 @@ export interface ConsentRequest {
   your_ip?: string
   same_address?: boolean
 }
+
+export type ChangeRule = 'at_once' | 'ask' | 'read_only'
 
 export type AccessLevel = 'all' | 'findings' | 'propose' | 'read'
 
@@ -129,6 +135,8 @@ export interface ConsentChoice {
   /** The answer to "Read for you"; without it the server gives the narrower reading. */
   wideRead?: boolean
   accessLevel?: AccessLevel
+  /** Ask the person before each change; unset leaves changes at once. */
+  askBeforeChanges?: boolean
 }
 
 async function decide(
@@ -142,6 +150,7 @@ async function decide(
     ...(choice.findingDetails && { finding_details: true }),
     ...(choice.wideRead !== undefined && { wide_read: choice.wideRead }),
     ...(choice.accessLevel && { access_level: choice.accessLevel }),
+    ...(choice.askBeforeChanges && { ask_before_changes: true }),
   }
   if (Object.keys(body).length > 0) {
     init.headers = { 'Content-Type': 'application/json' }

@@ -191,34 +191,34 @@ func TestUpdateFindings_NeedsAConnectionThatWasAllowedIt(t *testing.T) {
 	}
 }
 
-// SECURITY: a status can move tickets and start automations, so it waits for
-// one press also on a connection whose comments run at once, and whatever the
-// organization chose for this kind of work.
-func TestUpdateFindings_WaitsWhereCommentsRunAtOnce(t *testing.T) {
+// A status, which can move tickets and start automations, is changed at once
+// by default, as a comment is. The person for one application, or the
+// organization, switches asking on; then nothing moves before the press.
+func TestUpdateFindings_AsksOnlyWhereSwitchedOn(t *testing.T) {
 	scopes := []mcpoauth.Scope{mcpoauth.ScopeWork, mcpoauth.ScopeFindingsWork}
-	never := false
-	for name, g := range map[string]mcpoauth.Grant{"nothing chosen": {}, "the person chose no questions": {AskFirst: &never}} {
-		if g.AsksFirst(scopes) {
-			t.Fatalf("%s: comments ask first, so this test shows nothing", name)
-		}
-		for setting, pol := range map[string]tenant.MCPSettings{
-			"the default": {}, "a run stored for status": {Acts: map[string]string{string(aiact.GroupStatus): string(aiact.WayRun)}},
-		} {
-			h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
-			p := &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, HeldAll: true, Scopes: scopes, RunsAtOnce: !g.AsksFirst(scopes)}
-			ctx := connectionWith(t, p, nil, "findings:status", "findings:comment")
-			ctx = context.WithValue(ctx, mcpPolicyKey{}, pol)
-			tool := h.toolNamed("update_findings")
-			if way, err := h.actWay(ctx, wtTenant, tool, statusArgs(id, "confirmed", "why")); err != nil || way != aiact.WayAsk {
-				t.Errorf("%s, %s: %v %v", name, setting, way, err)
-			}
-			if way, err := h.actWay(ctx, wtTenant, h.toolNamed("add_finding_comment"), json.RawMessage(`{"finding_id":"`+id+`","content":"x"}`)); err != nil || way != aiact.WayRun {
-				t.Errorf("%s, %s: a comment: %v %v", name, setting, way, err)
-			}
-			res, _ := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, statusArgs(id, "confirmed", "why"))
-			if res == nil || m.calls != 0 {
-				t.Errorf("%s, %s: %d moves, %v", name, setting, m.calls, res)
-			}
+	yes, never := true, false
+	for _, c := range []struct {
+		name string
+		g    mcpoauth.Grant
+		pol  tenant.MCPSettings
+		want aiact.Way
+	}{
+		{"nothing chosen", mcpoauth.Grant{}, tenant.MCPSettings{}, aiact.WayRun},
+		{"the person chose no questions", mcpoauth.Grant{AskFirst: &never}, tenant.MCPSettings{}, aiact.WayRun},
+		{"the person asks", mcpoauth.Grant{AskFirst: &yes}, tenant.MCPSettings{}, aiact.WayAsk},
+		{"the organization asks for all", mcpoauth.Grant{}, tenant.MCPSettings{ActsMode: string(aiact.ModeAskAll)}, aiact.WayAsk},
+		{"the organization asks for status", mcpoauth.Grant{}, tenant.MCPSettings{Acts: map[string]string{string(aiact.GroupStatus): string(aiact.WayAsk)}}, aiact.WayAsk},
+	} {
+		h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
+		p := &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, HeldAll: true, Scopes: scopes, RunsAtOnce: !c.g.AsksFirst()}
+		ctx := connectionWith(t, p, nil, "findings:status", "findings:comment")
+		ctx = context.WithValue(ctx, mcpPolicyKey{}, c.pol)
+		tool := h.toolNamed("update_findings")
+		args := statusArgs(id, "confirmed", "why")
+		way := actWay(ctx, tool, args)
+		res, run := h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args)
+		if asks := c.want == aiact.WayAsk; way != c.want || (run == nil) != asks || (asks && res == nil) || m.calls != 0 {
+			t.Errorf("%s: way %v, runs %t, %d moves, %v", c.name, way, run != nil, m.calls, res)
 		}
 	}
 }

@@ -11,16 +11,18 @@ name: API PostgreSQL Compatibility
 #     (server/deploy/postgres), to prove the change works before it lands
 #   - workflow_dispatch: any time
 #
-# No push trigger: every migration is already applied on PostgreSQL 18 by API
-# CI (`Migrations (PostgreSQL 18)`) in the merge queue, and the nightly run
-# covers the rest within a day (a push run cost 6 shards of about 15 minutes).
+# No push or merge_group trigger: every migration is already applied on
+# PostgreSQL 18 by API CI (`Migrations (PostgreSQL 18)`) in the merge queue, and
+# the nightly run covers the rest within a day. Not a required check: it does not
+# run on ordinary pull requests, so a skipped run leaves nothing pending.
 #
 # Same method as the least-privilege job in API CI: roles are bootstrapped by a
 # superuser, every migration is applied as the migrator (the schema owner, not a
-# superuser), and the suite runs as the app role, which has DML only. The three
-# `pkgs` shards hold every DB-backed package (tests/unit has no database tests of
-# its own that 17 does not already cover). Not a required check: it does not run
-# on ordinary pull requests, so a skipped run leaves nothing pending.
+# superuser), and the suite runs as the app role, which has DML only. The shards
+# hold every DB-backed package (tests/unit has no database tests of its own that
+# 17 does not already cover). SHARDS is set so that a shard needs about 25
+# minutes at most; the 45-minute job limit is only the stop. The `split` job
+# proves that every top-level test runs in exactly one shard.
 
 on:
   schedule:
@@ -44,22 +46,54 @@ permissions:
 
 env:
   GOWORK: "off"
+  # Shards per PostgreSQL version. The only place the number is set here; API CI
+  # (`Test shards cover every test`) checks the same number on pull requests.
+  SHARDS: "12"
 
 defaults:
   run:
     working-directory: server
 
 jobs:
+  split:
+    name: Every test in exactly one shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.list.outputs.shards }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: true
+          cache-dependency-path: server/go.sum
+      - name: Generate the OpenAPI spec
+        run: make swagger
+      - name: Check the split
+        run: bash ../.github/scripts/go-shard.sh check "$SHARDS"
+      - name: Shard list
+        id: list
+        run: echo "shards=$(jq -nc --argjson n "$SHARDS" '[range($n)]')" >> "$GITHUB_OUTPUT"
+
   suite:
-    name: PostgreSQL ${{ matrix.pg }}, DB shard ${{ matrix.shard }}/3
+    name: PostgreSQL ${{ matrix.pg }}, DB shard ${{ matrix.shard }}
+    needs: split
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # Leaves hosted runners free for pull requests while the nightly runs.
+      max-parallel: 12
       matrix:
         # The digests are the ones in .github/ci-images.txt (bump both together).
         pg: [16, 18]
-        shard: [0, 1, 2]
+        shard: ${{ fromJSON(needs.split.outputs.shards) }}
         include:
           - pg: 16
             digest: sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
@@ -161,7 +195,7 @@ jobs:
       # OPENCTEM_TEST_DB_REQUIRED + the skip check: a DB test that skipped for a
       # missing database fails the job instead of passing silently. The two
       # tests that need CREATEDB skip here by design and run in API CI on 17.
-      - name: Run the DB-backed suite as the app role (shard ${{ matrix.shard }}/3)
+      - name: Run the DB-backed suite as the app role (shard ${{ matrix.shard }} of ${{ env.SHARDS }})
         id: suite
         shell: bash # -o pipefail: the pipe into tee/jq must not hide a failure
         env:
@@ -178,7 +212,7 @@ jobs:
           REDIS_HOST: localhost
           REDIS_PORT: 6379
         run: |
-          bash ../.github/scripts/go-shard-run.sh "$SHARD" 3 pg-test.json -timeout 40m
+          bash ../.github/scripts/go-shard-run.sh "$SHARD" "$SHARDS" pg-test.json -timeout 40m
 
       - name: No test was skipped
         if: ${{ !cancelled() && steps.suite.outcome != 'skipped' }}

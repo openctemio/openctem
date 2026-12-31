@@ -7,7 +7,9 @@ package asset
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
@@ -42,6 +44,35 @@ type ParsedSBOM struct {
 	Issues      []SBOMIssue
 	Skipped     int
 	Edges       int
+	// StatedAt is the time the document says it was made; zero without one.
+	StatedAt time.Time
+	// Complete: the document says that it names everything the product is
+	// made of, and every entry could be read.
+	Complete bool
+}
+
+// sbomTime reads a time the document states. One without a time zone is not a
+// point in time.
+func sbomTime(v any) time.Time {
+	s, _ := v.(string)
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(s))
+	if err != nil {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
+// cdxComplete reports whether the document claims to be whole: a composition
+// names the root component, and every composition is complete.
+func cdxComplete(root string, cs []cdxComposition) bool {
+	named := false
+	for _, c := range cs {
+		if c.Aggregate != "complete" {
+			return false
+		}
+		named = named || slices.Contains(c.Assemblies, any(root))
+	}
+	return root != "" && named
 }
 
 func (p *ParsedSBOM) issue(ref, name, reason string) {
@@ -109,12 +140,20 @@ type cdxComponent struct {
 	} `json:"evidence"`
 }
 
+// cdxComposition says how completely a part of the document is described.
+type cdxComposition struct {
+	Aggregate  any   `json:"aggregate"`
+	Assemblies []any `json:"assemblies"`
+}
+
 type cdxDocument struct {
 	SpecVersion string `json:"specVersion"`
 	Metadata    *struct {
 		Component *cdxComponent `json:"component"`
+		Timestamp any           `json:"timestamp"`
 	} `json:"metadata"`
-	Components   []cdxComponent `json:"components"`
+	Compositions []cdxComposition `json:"compositions"`
+	Components   []cdxComponent   `json:"components"`
 	Dependencies []struct {
 		Ref       string   `json:"ref"`
 		DependsOn []string `json:"dependsOn"`
@@ -159,8 +198,11 @@ func parseCycloneDX(data []byte) (*ParsedSBOM, error) {
 	}
 	out := &ParsedSBOM{Format: SBOMFormatCycloneDX, SpecVersion: clipText(doc.SpecVersion, 16)}
 	rootRef := ""
-	if doc.Metadata != nil && doc.Metadata.Component != nil {
-		rootRef = doc.Metadata.Component.BOMRef
+	if doc.Metadata != nil {
+		out.StatedAt = sbomTime(doc.Metadata.Timestamp)
+		if doc.Metadata.Component != nil {
+			rootRef = doc.Metadata.Component.BOMRef
+		}
 	}
 	deps := map[string][]string{}
 	edges := 0
@@ -235,6 +277,7 @@ func parseCycloneDX(data []byte) (*ParsedSBOM, error) {
 	if err := walk(doc.Components, 0); err != nil {
 		return nil, err
 	}
+	out.Complete = out.Skipped == 0 && cdxComplete(rootRef, doc.Compositions)
 	planned, _ := software.PlanGraph(out.Nodes)
 	out.Edges = len(planned)
 	return out, nil
@@ -251,7 +294,10 @@ func clipVersion(v string) string {
 type spdxDocumentJSON struct {
 	SPDXVersion       string   `json:"spdxVersion"`
 	DocumentDescribes []string `json:"documentDescribes"`
-	Packages          []struct {
+	CreationInfo      struct {
+		Created any `json:"created"`
+	} `json:"creationInfo"`
+	Packages []struct {
 		SPDXID           string `json:"SPDXID"`
 		Name             string `json:"name"`
 		VersionInfo      string `json:"versionInfo"`
@@ -293,7 +339,8 @@ func parseSPDX(data []byte) (*ParsedSBOM, error) {
 	if len(doc.Relationships) > software.MaxSnapshotEdges {
 		return nil, fmt.Errorf("%w: at most %d relationships per SBOM", shared.ErrValidation, software.MaxSnapshotEdges)
 	}
-	out := &ParsedSBOM{Format: SBOMFormatSPDX, SpecVersion: clipText(strings.TrimPrefix(doc.SPDXVersion, "SPDX-"), 16)}
+	out := &ParsedSBOM{Format: SBOMFormatSPDX, SpecVersion: clipText(strings.TrimPrefix(doc.SPDXVersion, "SPDX-"), 16),
+		StatedAt: sbomTime(doc.CreationInfo.Created)}
 	roots := map[string]bool{}
 	for _, r := range doc.DocumentDescribes {
 		roots[r] = true

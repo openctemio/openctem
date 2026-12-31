@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import type { ExposureStats, ExposureSeverity, ExposureState } from '@/lib/api/exposure-types'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { formatNumber } from '@/lib/app-locale'
+import { formatPercent } from '@/lib/format-metric'
 
 const SEVERITIES: ExposureSeverity[] = [...SEVERITY_LEVELS]
 
@@ -78,7 +79,7 @@ export function ExposureStateBreakdown({ byState, className }: ExposureStateBrea
         <div className="grid grid-cols-2 divide-x divide-y sm:grid-cols-5 sm:divide-y-0">
           {STATES.map((key) => {
             const count = safeByState[key] || 0
-            const percentage = total > 0 ? ((count / total) * 100).toFixed(0) : '0'
+            const percentage = total > 0 ? (count / total) * 100 : 0
             return (
               <div key={key} className="px-3 py-2 text-center">
                 <p
@@ -87,7 +88,9 @@ export function ExposureStateBreakdown({ byState, className }: ExposureStateBrea
                   {formatNumber(count)}
                 </p>
                 <p className="text-xs text-muted-foreground">{t(`exposures.state.${key}`)}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">{percentage}%</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {formatPercent(percentage)}
+                </p>
               </div>
             )
           })}

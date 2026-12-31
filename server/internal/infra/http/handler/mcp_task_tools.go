@@ -305,26 +305,20 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	}
 	status := confirmationState(c)
 	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID.String(), mcpAuditTool: c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
-	switch status {
-	case string(mcpoauth.ConfirmationPending):
-		out[fieldPollAfter] = pollConfirmationSeconds
-		out[answerNext] = "The user has not decided yet. Nothing has changed."
-	case statusRunning:
-		out[fieldPollAfter] = pollConfirmationSeconds
-		out[answerNext] = "The user confirmed; the change is being made."
-	case statusUnknown:
-		out[answerNext] = unknownOutcomeText
-	case string(mcpoauth.ConfirmationUsed):
-		res, err := answerOf(c.Result, c.ID.String())
+	if status == string(mcpoauth.ConfirmationUsed) {
+		res, err := storedAnswer(c.Result, c.ID.String())
 		if err != nil {
 			return nil, err
 		}
-		var answer any
+		var answer map[string]any
 		if err := json.Unmarshal(res.Answer, &answer); err != nil {
 			return nil, err
 		}
 		out["outcome"], out["result"] = res.Outcome, answer
+		out[fieldState], out[fieldSay] = answer[fieldState], answer[fieldSay]
+		return out, nil
 	}
+	confirmationAnswers[status].head(out, h.confirmer.ConfirmationPage(c.ID.String()))
 	return out, nil
 }
 

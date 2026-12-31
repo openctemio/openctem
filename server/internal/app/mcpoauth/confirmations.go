@@ -83,14 +83,14 @@ func (m *SummaryMessage) check() error {
 		return fmt.Errorf("%w: the change cannot be described to the person who confirms it", shared.ErrValidation)
 	}
 	if b.Len() > maxSummaryParamsBytes {
-		return errSummaryTooLong
+		return ErrSummaryTooLong
 	}
 	return nil
 }
 
-// errSummaryTooLong refuses an action the confirmation page could not show
+// ErrSummaryTooLong refuses an action the confirmation page could not show
 // whole. Nothing is ever cut: the person would approve what they cannot read.
-var errSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
+var ErrSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
 
 // Proposal is a change that was worked out and not made.
 type Proposal struct {
@@ -146,7 +146,7 @@ func (s *Service) confirmation(o Origin, a Proposal, status mcpoauth.Confirmatio
 		return nil, mcpoauth.ErrConfirmationRequired
 	}
 	if len(a.Args) > maxProposalArgs || len(a.Items) > maxProposalItems {
-		return nil, errSummaryTooLong
+		return nil, ErrSummaryTooLong
 	}
 	now := s.now()
 	c := &mcpoauth.Confirmation{
@@ -162,7 +162,7 @@ func setShown(c *mcpoauth.Confirmation, a Proposal) error {
 	// tag characters can make the page read differently from the text.
 	a.Summary = safetext.Clean(a.Summary)
 	if utf8.RuneCountInString(a.Summary) > maxSummaryChars {
-		return errSummaryTooLong
+		return ErrSummaryTooLong
 	}
 	c.Summary, c.Items, c.ViewDigest, c.SummaryCode, c.SummaryParams = a.Summary, a.Items, a.Digest(), "", nil
 	if a.Message != nil {

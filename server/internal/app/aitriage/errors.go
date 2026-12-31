@@ -55,8 +55,10 @@ const (
 	FailAnswerIncomplete = "answer_incomplete"
 	// FailModelUnfit: like the two above, and so were most of the model's last
 	// answers. Trying again does not help, another model does.
-	FailModelUnfit          = "model_unfit"
-	FailBudgetExhausted     = "budget_exhausted"
+	FailModelUnfit      = "model_unfit"
+	FailBudgetExhausted = "budget_exhausted"
+	// FailOwnLimit: the organization's own monthly stop for its own key.
+	FailOwnLimit            = "own_limit_reached"
 	FailBudgetUnavailable   = "budget_unavailable"
 	FailTokenLimit          = "token_limit_exceeded"
 	FailEnqueue             = "enqueue_failed"
@@ -98,7 +100,7 @@ const (
 var failureCodes = map[string]bool{
 	FailInternal: true, FailPolicyRestricted: true, FailAIDisabled: true, FailNotConfigured: true, FailRateLimited: true,
 	FailAuth: true, FailQuota: true, FailTimeout: true, FailUnavailable: true, FailContentBlocked: true,
-	FailInputTooLarge: true, FailInvalidResponse: true, FailEmptyResponse: true, FailBudgetExhausted: true,
+	FailInputTooLarge: true, FailInvalidResponse: true, FailEmptyResponse: true, FailBudgetExhausted: true, FailOwnLimit: true,
 	FailBudgetUnavailable: true, FailTokenLimit: true, FailEnqueue: true, FailStuck: true,
 	FailFindingNotAvailable: true, FailUseCaseOff: true, FailNothingToSend: true,
 	FailAnswerCut: true, FailAnswerIncomplete: true, FailModelUnfit: true, FailModelNotAvailable: true, FailPlatformModelNotAvailable: true,

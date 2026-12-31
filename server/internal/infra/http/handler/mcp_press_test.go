@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
@@ -448,15 +450,14 @@ func TestAToolWithASignInAlwaysAsks(t *testing.T) {
 		if !tool.changes() || tool.Runner {
 			continue
 		}
-		tool.asks = nil
-		if way, _ := h.actWay(ctx, wtTenant, &tool, json.RawMessage(`{}`)); way == aiact.WayRun {
+		if way := actWay(ctx, &tool, json.RawMessage(`{}`)); way == aiact.WayRun {
 			atOnce++
 		}
 		for _, tier := range []stepup.Tier{"", stepup.TierSensitive, stepup.TierCritical} {
 			tool.signIn = func(json.RawMessage) stepup.Tier { return tier }
 			for _, args := range []json.RawMessage{nil, json.RawMessage(`{}`)} {
-				if way, err := h.actWay(ctx, wtTenant, &tool, args); err != nil || way == aiact.WayRun {
-					t.Errorf("%s with sign-in %q runs at once (%v)", tool.Name, tier, err)
+				if way := actWay(ctx, &tool, args); way == aiact.WayRun {
+					t.Errorf("%s with sign-in %q runs at once", tool.Name, tier)
 				}
 			}
 		}
@@ -509,7 +510,8 @@ func TestPress_ResultForEachRecord(t *testing.T) {
 		b.ask(t)
 		b.answer = answer
 		v, err := b.conf.press(b.h)
-		if r := resultOf(t, v); err != nil || r.Outcome != outcomeFailed || r.Counts[outcomeFailed] != 2 || r.Code == "" {
+		want := map[string]string{"error": outcomeFailed, "panic": outcomeUnknown}[name] // a panic says nothing about what it did
+		if r := resultOf(t, v); err != nil || r.Outcome != want || r.Counts[outcomeFailed] != 2 || r.Code == "" {
 			t.Errorf("%s: %v %+v", name, err, r)
 		}
 	}
@@ -517,10 +519,11 @@ func TestPress_ResultForEachRecord(t *testing.T) {
 
 func TestAtOnce_IsStored(t *testing.T) {
 	b := newAssignBench(t, "1", "2")
+	b.h.policies = fakeAIPolicy{acts: map[string]string{string(aiact.GroupAssign): string(aiact.WayAsk)}}
 	if out, isErr := b.call(t, true, `{"to":"An"}`); isErr || out["status"] != statusConfirmationRequired || len(b.done) != 0 {
-		t.Fatalf("an organization that chose nothing: %v, changed %v", out, b.done)
+		t.Fatalf("an organization that asks: %v, changed %v", out, b.done)
 	}
-	b.h.policies = fakeAIPolicy{acts: map[string]string{string(aiact.GroupAssign): string(aiact.WayRun)}}
+	b.h.policies = nil // one that chose nothing
 	out, isErr := b.call(t, true, `{"to":"An"}`)
 	row := b.conf.shown()
 	if isErr || out["status"] != outcomeDone || row == nil || out["change_id"] != b.conf.last || !slices.Equal(b.done, []string{"1", "2"}) {
@@ -603,42 +606,43 @@ func TestAskingAgainWithAnID(t *testing.T) {
 	b.ask(t)
 	again := func(args string) map[string]any {
 		t.Helper()
-		out, isErr := b.call(t, false, args)
-		if e, ok := out["error"].(map[string]any); ok && isErr {
-			return e
-		}
+		out, _ := b.call(t, false, args)
 		return out
 	}
+	code := func(out map[string]any) any {
+		e, _ := out["error"].(map[string]any)
+		return e["code"]
+	}
 	for _, id := range []string{`5`, `true`, `{}`, `["x"]`} {
-		if e := again(`{"to":"An","confirmation_id":` + id + `}`); e["code"] != mcpErrInvalidArgument {
+		if e := again(`{"to":"An","confirmation_id":` + id + `}`); code(e) != mcpErrInvalidArgument {
 			t.Errorf("confirmation_id %s: %v", id, e)
 		}
 	}
 	args := `{"to":"An","confirmation_id":"` + b.conf.last + `"}`
-	if e := again(args); e["code"] != mcpErrConfirmationPending || e["poll_after_seconds"] != float64(pollConfirmationSeconds) || !strings.HasSuffix(e["confirmation_url"].(string), b.conf.last) {
+	if e := again(args); code(e) != mcpErrWaiting || e[fieldState] != answerWaiting || e["poll_after_seconds"] != float64(pollConfirmationSeconds) || !strings.HasSuffix(e[fieldLink].(string), b.conf.last) {
 		t.Errorf("not answered yet: %v", e)
 	}
-	if e := again(`{"to":"Binh","confirmation_id":"` + b.conf.last + `"}`); e["reason"] != reasonOtherArguments {
+	if e := again(`{"to":"Binh","confirmation_id":"` + b.conf.last + `"}`); code(e) != otherArguments.code || e[fieldState] != answerNothingChanged {
 		t.Errorf("other arguments: %v", e)
 	}
 	unknown := again(`{"to":"An","confirmation_id":"` + shared.NewID().String() + `"}`)
 	b.conf.shown().GrantID = shared.MustIDFromString(wtOtherGrant)
 	other := again(args)
-	if unknown["code"] != mcpErrNotConfirmed || unknown["reason"] != nil || other["reason"] != nil || other["code"] != unknown["code"] || other["message"] != unknown["message"] {
+	if code(unknown) != mcpErrNotConfirmed || unknown[fieldLink] != nil || !reflect.DeepEqual(other, unknown) {
 		t.Errorf("unknown %v, of another connection %v", unknown, other)
 	}
 	b.conf.shown().GrantID = shared.MustIDFromString(wtGrant)
 	if _, err := b.conf.press(b.h); err != nil {
 		t.Fatal(err)
 	}
-	if out := again(args); out["status"] != outcomeDone || len(b.done) != 1 {
+	if out := again(args); out["status"] != outcomeDone || out[fieldState] != answerDone || len(b.done) != 1 {
 		t.Errorf("after the press: %v, changed %v", out, b.done)
 	}
-	for status, reason := range map[mcpoauth.ConfirmationStatus]string{mcpoauth.ConfirmationDenied: reasonRefused, mcpoauth.ConfirmationPending: reasonExpired} {
+	for status, want := range map[mcpoauth.ConfirmationStatus]string{mcpoauth.ConfirmationDenied: "refused", mcpoauth.ConfirmationPending: "expired"} {
 		b.ask2(t)
 		b.conf.shown().Status, b.conf.shown().Expired = status, status == mcpoauth.ConfirmationPending
-		if e := again(`{"to":"An","confirmation_id":"` + b.conf.last + `"}`); e["code"] != mcpErrNotConfirmed || e["reason"] != reason {
-			t.Errorf("%s: %v", reason, e)
+		if e := again(`{"to":"An","confirmation_id":"` + b.conf.last + `"}`); code(e) != want {
+			t.Errorf("%s: %v", want, e)
 		}
 	}
 	if len(b.done) != 0 {
@@ -799,5 +803,82 @@ func TestAtOnce_AnswerThatCannotBeGiven(t *testing.T) {
 				t.Errorf("audited as %s", repo.logs[0].Result())
 			}
 		})
+	}
+}
+
+// The head of a result says "done" only of what was changed.
+func TestActResult_Head(t *testing.T) {
+	counts := func(done, asked, left, failed int) map[string]int {
+		return map[string]int{outcomeDone: done, outcomeAsked: asked, outcomeLeftOut: left, outcomeFailed: failed}
+	}
+	for _, tc := range []struct {
+		r          ActResult
+		state, say string
+	}{
+		{ActResult{Outcome: outcomeDone}, answerDone, "Done. The change was made."},
+		{ActResult{Outcome: outcomeDone, Counts: counts(2, 0, 0, 0)}, answerDone, "Done. Records changed: 2."},
+		{ActResult{Outcome: outcomeDone, Counts: counts(2, 1, 0, 0)}, answerPartlyDone, "DONE ONLY IN PART. Records changed: 2. Of the others: 1 wait for another person to decide."},
+		{ActResult{Outcome: outcomePartly, Counts: counts(3, 0, 1, 2)}, answerPartlyDone, "DONE ONLY IN PART. Records changed: 3. Of the others: 1 left as they are, 2 failed."},
+		{ActResult{Outcome: outcomeDone, Counts: counts(0, 2, 0, 0)}, answerWaiting, "NOT DONE YET. Of the records, 2 wait for another person to decide."},
+		{ActResult{Outcome: outcomeNothing, Counts: counts(0, 0, 2, 0)}, answerNothingChanged, "NOT DONE. Nothing was changed: 2 left as they are."},
+		{ActResult{Outcome: outcomeFailed, Counts: counts(0, 0, 0, 2)}, answerNothingChanged, "NOT DONE. Nothing was changed: 2 failed."},
+		{ActResult{Outcome: outcomeUnknown, Counts: counts(0, 0, 0, 2)}, answerUnknown, "This may be done already. Read the current state before you try again."},
+	} {
+		if state, say := tc.r.head(); state != tc.state || say != tc.say {
+			t.Errorf("%+v: %s, %q", tc.r, state, say)
+		}
+	}
+}
+
+// Some findings changed while the fix was reported: neither the application
+// nor the page is told that everything is done.
+func TestPress_DoneOnlyInPart(t *testing.T) {
+	b := newAssignBench(t, "1", "2", "3")
+	tool := b.h.toolNamed("assign_bench")
+	tool.carry = nil
+	res := &finding.BulkFixAppliedResult{Updated: 3, Failed: 1, ValidationsQueued: 3}
+	tool.call = func(context.Context, string, json.RawMessage) (any, error) {
+		return b.h.fixReported(wtTenant, []string{"1", "2", "3", "4", "5"}, res), nil
+	}
+	b.ask(t)
+	v, err := b.conf.press(b.h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := resultOf(t, v); r.Outcome != outcomePartly || !maps.Equal(r.Counts, map[string]int{outcomeDone: 3, outcomeLeftOut: 1, outcomeFailed: 1}) {
+		t.Errorf("the page: %+v", r)
+	}
+	check := func(who string, out map[string]any) {
+		t.Helper()
+		next, _ := out[answerNext].(string)
+		if out[fieldState] != answerPartlyDone || out[fieldSay] != "DONE ONLY IN PART. Records changed: 3. Of the others: 1 left as they are, 1 failed." ||
+			out[argStatus] == outcomeDone || !strings.HasPrefix(next, "Read the records that were left before you call anything again") {
+			t.Errorf("%s: %v", who, out)
+		}
+	}
+	out, isErr := b.call(t, false, `{"to":"An","confirmation_id":"`+b.conf.last+`"}`)
+	if isErr {
+		t.Error("a change made in part is an error")
+	}
+	check("asking again", out)
+
+	// The same for a tool that names its records, and without its full answer.
+	records := ActResult{Outcome: outcomePartly, Counts: map[string]int{outcomeDone: 3, outcomeLeftOut: 1, outcomeFailed: 1}}
+	short, err := outcomeOnly(records, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for who, raw := range map[string]json.RawMessage{"by record": carriedAnswer(&records, "c1"), "without its answer": short} {
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		check(who, got)
+	}
+
+	// Everything reported is done.
+	res.Updated, res.Failed = 5, 0
+	if got := b.h.fixReported(wtTenant, []string{"1", "2", "3", "4", "5"}, res); got[fieldState] != answerDone || got[argStatus] != "done" || got["not_reported"] != nil {
+		t.Errorf("all of them: %v", got)
 	}
 }

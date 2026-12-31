@@ -305,7 +305,7 @@ function Outcome({ item }: { item: McpConfirmation }) {
       />
     )
   const outcome = item.status === 'used' ? item.result?.outcome : undefined
-  if (!outcome)
+  if (!outcome || outcome === 'unknown')
     return (
       <Message
         title={t('mcp.confirm.unknown', 'Result not known')}

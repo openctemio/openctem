@@ -159,7 +159,7 @@ func newFullMCP() *MCPHandler {
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)
 	h.SetFindingStatusTool(fakeActs{}, fakeActs{})
-	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
+	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
 	}
@@ -191,9 +191,6 @@ func (fakeActs) AutomationsFollow(context.Context, shared.ID, []*vulnerability.F
 
 func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*vulnerability.Approval, error) {
 	return nil, shared.ErrNotFound
-}
-func (fakeActs) RequestFiledBy(context.Context, shared.ID, shared.ID, shared.ID, string) (bool, error) {
-	return false, nil
 }
 func (fakeActs) Notify(context.Context, notificationdom.NotificationParams) error { return nil }
 

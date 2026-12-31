@@ -25,6 +25,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -422,6 +423,11 @@ type ConsentView struct {
 	// ticked; nil when they cannot give it any.
 	Work      *aiagentwork.Connection
 	ExpiresAt time.Time
+	// Changes is what the organization does with a change: aiact.ChangeRule.
+	Changes aiact.ChangeRule
+	// AsksAlready: the application will ask before each change whatever is
+	// chosen here, because an earlier connection of it was set to.
+	AsksAlready bool
 	// Device flow: a terminal asked with a user code. The page shows where
 	// the request came from and when, and never calls the client verified.
 	Flow               mcpoauth.Flow
@@ -474,6 +480,10 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 		view.DocumentDate = *req.Client.FetchedAt
 	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
+	view.Changes = pol.AIActs().ChangeRule()
+	if view.AsksAlready, err = s.repo.AsksFirstAlready(ctx, tenantID, userID, req.Client.ClientID, s.now()); err != nil {
+		return nil, err
+	}
 	view.Reach, view.ReadsAllData = ReachFollowsPerson, s.holdsFullData(ctx, tenantID, userID, all)
 	view.FindingDetailsAvailable = !s.detailsUnder(pol, req.Client, tenantID, req.Flow).IsZero()
 	view.FindingDetailsUnavailable = s.detailsUnavailable(pol, req.Client, tenantID, req.Flow)
@@ -669,7 +679,7 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", err
 	}
-	allowed := mcpoauth.Allowed{FollowsPerson: true, FindingDetails: detailsUnder}
+	allowed := mcpoauth.Allowed{FollowsPerson: true, FindingDetails: detailsUnder, AskFirst: choice.AskBeforeChanges}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
@@ -750,7 +760,8 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 			WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 			WithMetadata("scopes", mcpoauth.Join(granted)).
 			WithMetadata("full_data", fullData).
-			WithMetadata("finding_details", choice.FindingDetails), req))
+			WithMetadata("finding_details", choice.FindingDetails).
+			WithMetadata("ask_first", choice.AskBeforeChanges), req))
 	if fullData {
 		s.logAudit(ctx, tenantID.String(), userID.String(), actor,
 			auditapp.NewSuccessEvent(auditdom.ActionMCPFullDataAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
@@ -1191,8 +1202,8 @@ type Principal struct {
 	// Details says whether the request may read the details of findings:
 	// DetailsAllowed, or why not.
 	Details DetailsAccess
-	// RunsAtOnce: a write the organization lets run at once does not ask the
-	// user first. False: it asks.
+	// RunsAtOnce: the person did not switch asking on for this application.
+	// The organization's own choice is separate (aiact).
 	RunsAtOnce bool
 	// Flow is how the person signed in when they allowed the connection.
 	Flow mcpoauth.Flow
@@ -1348,7 +1359,7 @@ func (s *Service) principalOf(ctx context.Context, grant *mcpoauth.Grant, now ti
 		Admin:         admin,
 		Owner:         owner,
 		Details:       s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
-		RunsAtOnce:    !grant.AsksFirst(allowed),
+		RunsAtOnce:    !grant.AsksFirst(),
 		Flow:          grant.Flow,
 	}, nil
 }

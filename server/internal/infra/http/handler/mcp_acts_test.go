@@ -26,7 +26,7 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 			continue
 		}
 		n++
-		if way := aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...); way == aiact.WayNever {
+		if way := aiact.DecideAct(aiact.Settings{}, tool.actPerm(), aiact.Facts{}, tool.Acts...); way == aiact.WayNever {
 			t.Errorf("%s: no kind of work allows %s", tool.Name, tool.actPerm())
 		}
 		if (tool.prepare == nil) == (tool.plan == nil) || !slices.Contains(schemaProperties(tool.InputSchema), "confirmation_id") {

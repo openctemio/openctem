@@ -98,12 +98,12 @@ before the CSRF check of pages, which stays as it is for every other request.
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
 | `mcp:tasks.read` | `findings:remediation:read` (the tasks tools); a grant made before this scope existed does not include it |
-| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` or `mcp:write`; the person's own choice for the connection wins (below) |
+| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes. A call runs at once unless the organization or the person switched asking on (below) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
-| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
+| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work, within the limits below |
 | `mcp:findings.work` (write) | `findings:status`, `findings:assign`, `findings:triage`, `findings:bulk_update`, `findings:severity`, `findings:remediation:write`, `findings:verify`; obtained like the comment scope. Deleting, approving and scanning are not on it. `mcp:work` did not grow by it: a connection made before this scope existed works on findings only after its person connects it again |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
-| `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting, scanning, sending data out and changing many at once always ask ([agent-tools.md](../specs/agent-tools.md)). An existing connection has it only after its person allows it |
+| `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; offered up front (see Discovery), so the person chooses it at consent. Deleting for good and widening the scan scope always ask ([ai-acts.md](../specs/ai-acts.md)). An existing connection has it only after its person allows it |
 | `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
@@ -465,7 +465,7 @@ Sender-constrained tokens (RFC 9449), `pkg/dpop` and `mcpoauth/dpop.go`:
 
 ## When an application has to ask
 
-`aiact.Decide` (`pkg/domain/aiact`) stands in front of every tool that changes
+`aiact.DecideAct` (`pkg/domain/aiact`) stands in front of every tool that changes
 something: the act runs, asks the person first, or is not possible. The
 requirements are in [ai-acts.md](../specs/ai-acts.md). It narrows what the
 connection may do and never adds a right.
@@ -476,8 +476,12 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` or `mcp:write` still allowed by the organization policy does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
-| Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
+| Connections | a connection asks before a change only when its person switched that on: "Ask me before each change" on the consent page (carried by `mcp_oauth_requests.ask_first`) or "Ask before each change" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Empty means it does not ask. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Change mode of a connection | `mcp_oauth_grants.change_mode` (`page`, `app`, `none`) and `change_mode_version`. The decision knows the three (`ask_app` is its answer for `app`), but every connection has `page` and nothing reads or writes the columns yet: choosing a mode is planned |
+| Fixed list | one table in `aiact` (`table.go`), looked at before the change mode: what stays on our page or is never possible whatever is chosen (ai-acts.md R18) |
+| Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
+| Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
+| Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
 
@@ -507,7 +511,7 @@ code that does not match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` are refused
 fits in every script (migration `mcp_confirmation_summary_size`).
 
 Flow: `tools/list` shows a write tool only to an OAuth connection holding
-its permission. When the act has to ask (above), the first call: arguments validated, data scope checked, a
+its permission. When the act has to ask (above; by default it does not, and the first call runs it), the first call: arguments validated, data scope checked, a
 pending confirmation created (`mcp_action.requested`), result
 `status: confirmation_required` with `confirmation_url` and
 `confirmation_id`; nothing changes. The person confirms or refuses on the
@@ -559,6 +563,34 @@ inbox). A pending request for the finding answers `conflict`; a refused
 move answers `invalid_argument` with the reason; an out-of-scope or
 unknown finding answers `not_found`. Nothing is filed in any of those
 cases.
+
+## How an answer says what happened (shipped)
+
+Every answer of a tool that changes something begins with `state` and `say`:
+
+- `state` is `done`, `partly_done`, `waiting`, `refused`, `nothing_changed` or
+  `unknown`. `partly_done` means that some records were changed and some were
+  not; it is never reported as `done`.
+- `say` is a short sentence in the platform's own words that the assistant can
+  repeat. It never carries text from a finding, an asset or a comment, nor a
+  permission name. When nothing was carried out it starts with "NOT DONE"
+  ("NOT DONE YET" while a person still has to act), and after a change made in
+  part with "DONE ONLY IN PART", the counts, and a `next` that says to read
+  the records that were left before anything is called again.
+- `link` is the page of this installation where the person acts, and `asks`
+  (`act`, `count`, `to`) sums up what they are asked to confirm.
+
+A tool added to the registry is covered by the tests that walk it.
+
+A call whose confirmation cannot be used says why: not answered, refused, too
+late, given for other arguments, or not one of this connection
+(the same answer as for one that does not exist). `get_status` with kind
+`confirmation` carries the same `state`, `say` and `link`.
+
+A tool that changes data and is cut off (time out, cancelled request, server
+fault) does not know how far it got: it answers `unknown` with the error code
+`outcome_unknown`, `retryable: false`, and tells the assistant to read the
+current state first. A read that is cut off says that nothing was changed.
 
 ## Planned
 

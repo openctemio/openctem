@@ -33,6 +33,7 @@ const RISK_ICON: Record<RoleRisk, typeof Shield> = {
 const KNOWN_AREAS = new Set([
   'ai_knowledge',
   'ai_triage',
+  'ai_work',
   'assets',
   'attack_surface',
   'audit',

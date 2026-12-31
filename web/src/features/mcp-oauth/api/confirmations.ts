@@ -11,7 +11,7 @@ import type { ChangeRecord } from '../lib/change-view'
 
 /** What became of a change; counts are its records by outcome. */
 export interface ConfirmationResult {
-  outcome: 'done' | 'partly' | 'nothing_changed' | 'failed'
+  outcome: 'done' | 'partly' | 'nothing_changed' | 'failed' | 'unknown'
   counts?: Partial<Record<'done' | 'asked' | 'left_out' | 'failed', number>>
   /** code: why a record was not changed. */
   records?: { id: string; outcome: string; code?: string }[]

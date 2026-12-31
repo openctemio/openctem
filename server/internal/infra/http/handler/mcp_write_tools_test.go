@@ -58,14 +58,27 @@ const (
 	wtFinding = "33333333-3333-3333-3333-333333333333"
 )
 
+// wtRequest calls as an API key, or as a connection nobody switched asking on
+// for.
 func wtRequest(t *testing.T, h *MCPHandler, principal bool, perms []string, body string) map[string]any {
+	t.Helper()
+	return wtRequestAs(t, h, principal, false, perms, body)
+}
+
+// wtAsking calls as a connection whose person asks to be asked.
+func wtAsking(t *testing.T, h *MCPHandler, perms []string, body string) map[string]any {
+	t.Helper()
+	return wtRequestAs(t, h, true, true, perms, body)
+}
+
+func wtRequestAs(t *testing.T, h *MCPHandler, principal, asks bool, perms []string, body string) map[string]any {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
 	ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
 	if principal {
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, RunsAtOnce: !asks})
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body)).WithContext(ctx)
 	rec := httptest.NewRecorder()
@@ -113,7 +126,7 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	}
 
 	call := func(principal bool, args string) (string, bool) {
-		return resultText(wtRequest(t, h, principal, perms,
+		return resultText(wtRequestAs(t, h, principal, true, perms,
 			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":`+args+`}}`))
 	}
 	args := `{"finding_id":"` + wtFinding + `","content":"triage note"}`
@@ -166,7 +179,7 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 	h.SetWriteTools(conf, comments)
 	perms := []string{"findings:read", "findings:comment"}
 	call := func(args string) (string, bool) {
-		return resultText(wtRequest(t, h, true, perms,
+		return resultText(wtAsking(t, h, perms,
 			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":`+args+`}}`))
 	}
 
@@ -290,7 +303,7 @@ func TestWriteToolArgumentsCannotDivergeFromConfirmation(t *testing.T) {
 	h.SetWriteTools(conf, comments)
 	perms := []string{"findings:read", "findings:comment"}
 	call := func(args string) (string, bool) {
-		return resultText(wtRequest(t, h, true, perms,
+		return resultText(wtAsking(t, h, perms,
 			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":`+args+`}}`))
 	}
 

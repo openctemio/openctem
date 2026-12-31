@@ -1013,14 +1013,14 @@ func (r *IngestJobRepository) PurgeFinishedJobsForPlatform(ctx context.Context, 
 }
 
 // PurgeFinishedReportsForPlatform deletes finished protocol v2 reports
-// (completed, expired) last updated before the cutoff, and those that first
-// failed before it, with their jobs (ON DELETE CASCADE). At most limit rows.
+// (completed, expired) last updated before the cutoff, and those that failed
+// before it (failedKeptSinceSQL), with their jobs (ON DELETE CASCADE). At most limit rows.
 func (r *IngestJobRepository) PurgeFinishedReportsForPlatform(ctx context.Context, before time.Time, limit int) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `
 		DELETE FROM ingest_reports WHERE id IN (
 			SELECT id FROM ingest_reports
 			WHERE (state IN ('completed', 'expired') AND updated_at < $1)
-				OR (state = 'failed' AND COALESCE(failed_at, updated_at) < $1)
+				OR (state = 'failed' AND `+failedKeptSinceSQL+` < $1)
 			LIMIT $2)`, before, limit)
 	if err != nil {
 		return 0, fmt.Errorf("purge ingest reports: %w", err)

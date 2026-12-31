@@ -387,11 +387,13 @@ func (v ChangeView) cleaned() ChangeView {
 // with the case, and what to do there. path is a page of the console; it
 // grants nothing to whoever holds the link.
 func (h *MCPHandler) handOver(tenantID, path, todo string) map[string]any {
-	return map[string]any{
+	page := h.consoleURL(path, tenantID)
+	return answered(map[string]any{
 		argStatus: "person_needed",
-		fieldURL:  h.consoleURL(path, tenantID),
+		fieldURL:  page,
+		fieldLink: page,
 		"todo":    todo,
 		answerNext: "Only the user can do this. Give them the link and say what is there to decide. " +
 			"Do not say that it is done; read it again later.",
-	}
+	}, answerWaiting, sayNotDoneYet+"Only the user can do this, on the page in link.")
 }

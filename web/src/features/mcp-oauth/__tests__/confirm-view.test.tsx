@@ -430,6 +430,7 @@ describe('ConfirmView', () => {
       },
       ['Nothing changed', '2 already closed', '1 left as they are'],
     ],
+    ['it was cut off', { status: 'used', result: { outcome: 'unknown' } }, ['Result not known']],
     ['nobody knows', { status: 'unknown' }, ['Result not known']],
     ['refused before', { status: 'denied' }, ['Refused']],
   ])('says what became of a change that was answered: %s', async (_, state, texts) => {

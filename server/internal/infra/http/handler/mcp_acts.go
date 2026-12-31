@@ -71,29 +71,19 @@ func (t *mcpTool) actPerm() string {
 // actWay is what happens when the caller's application runs a tool that
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
-func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (aiact.Way, error) {
-	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), tool.Acts...)
+func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way {
+	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, tool.Acts...)
 	if way == aiact.WayRun && tool.signIn != nil {
-		return aiact.WayAsk, nil // only a person can sign in, on our page
+		return aiact.WayAsk // only a person can sign in, on our page
 	}
 	if way != aiact.WayRun || args == nil {
-		return way, nil
+		return way
 	}
-	// The person decides for each connection whether it asks, and one they
-	// allowed before acts could run at once asks until they do.
-	if p := middleware.GetMCPPrincipal(ctx); tool.Write && (p == nil || !p.RunsAtOnce) {
-		return aiact.WayAsk, nil
+	// The person may have switched asking on for this application.
+	if p := middleware.GetMCPPrincipal(ctx); p == nil || !p.RunsAtOnce {
+		return aiact.WayAsk
 	}
-	if tool.asks != nil {
-		ask, err := tool.asks(ctx, tenantID, args)
-		if err != nil {
-			return aiact.WayNever, err
-		}
-		if ask {
-			return aiact.WayAsk, nil
-		}
-	}
-	return way, nil
+	return way
 }
 
 // withRightsOfNow is r with what its connection may do at this moment, read
@@ -155,10 +145,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	default: // it asked about an earlier change; never run this one instead
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "confirmation_id must be text"}), nil
 	}
-	way, err := h.actWay(ctx, tenantID, tool, canonical)
-	if err != nil {
-		return toolErrorResult(classifyMCPError(err)), nil
-	}
+	way := actWay(ctx, tool, canonical)
 	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil
 	}

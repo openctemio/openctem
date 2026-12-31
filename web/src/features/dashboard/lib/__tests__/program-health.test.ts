@@ -141,7 +141,8 @@ describe('program metrics formatters', () => {
   })
   it('format rates to one decimal', () => {
     expect(formatRatePct(75)).toBe('75%')
-    expect(formatRatePct(100 / 3)).toBe('33.3%')
+    expect(formatRatePct(100 / 3)).toBe('33%')
+    expect(formatRatePct(99.96)).toBe('>99%')
     expect(formatRatePct(100)).toBe('100%')
   })
   it('pluralise counts', () => {

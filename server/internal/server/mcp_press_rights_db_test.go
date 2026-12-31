@@ -134,7 +134,7 @@ func TestMCP_AChangeAtOnceReadsTheRightsOfNow(t *testing.T) {
 		if lowered && (asked || changed) {
 			t.Errorf("a change the person may not make, asked %t, changed %t: %.600s", asked, changed, out)
 		}
-		if !lowered && asked == changed {
+		if !lowered && (asked || !changed) {
 			t.Errorf("their own change, asked %t, changed %t: %.600s", asked, changed, out)
 		}
 	}

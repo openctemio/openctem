@@ -134,6 +134,7 @@ import (
 	lifecycleapp "github.com/openctemio/openctem/server/internal/app/lifecycle"
 	lookupjobapp "github.com/openctemio/openctem/server/internal/app/lookupjob"
 	onboardingapp "github.com/openctemio/openctem/server/internal/app/onboarding"
+	"github.com/openctemio/openctem/server/internal/app/organizationsetup"
 	orgtrustapp "github.com/openctemio/openctem/server/internal/app/orgtrust"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
@@ -1229,6 +1230,8 @@ type Services struct {
 	// console setting over the environment); nil without the settings store.
 	VulnFeedSources *vulnfeedsources.Service
 	PlatformMFA     *platformmfa.Service
+	// OrganizationSetup is whether owners set up their own sign-in.
+	OrganizationSetup *organizationsetup.Service
 	// TenantAI is the organizations' AI settings (consent, source, own provider).
 	TenantAI *tenantai.Service
 	// AIMasking is the organization's AI masking policy and its preview.
@@ -2253,6 +2256,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Evidence = evidenceapp.NewService(repos.FindingEvidence, s.Encryptor, s.Tenant, repos.FindingActivity, s.Audit, log)
 	s.Evidence.SetDailyCap(cfg.Ingest.EvidenceDailyCap) // 0 = built-in per-tenant default
 	s.Retest.SetEvidenceStore(s.Evidence)
+	s.Retest.SetDetectionURLs(repos.FindingEvidence)
 	if s.Pentest != nil {
 		s.Pentest.SetEvidenceState(s.Evidence)       // a write-up records the evidence version it was written against
 		s.Pentest.SetManualEvidenceStore(s.Evidence) // recorded request/responses: masked, secrets encrypted
