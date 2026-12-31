@@ -51,7 +51,7 @@ export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: Dr
       })
     : undefined
   // Totals are plain figures, outside the colour scale.
-  const totalLabel = t('dashboardKit.table.total', 'Total')
+  const sumLabel = t('dashboardKit.table.total', 'Total')
   const chart = (
     <div className="flex flex-col gap-2">
       <div
@@ -70,7 +70,7 @@ export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: Dr
             {label(c)}
           </span>
         ))}
-        {result.row_totals && <span className={TOTAL_HEAD}>{totalLabel}</span>}
+        {result.row_totals && <span className={TOTAL_HEAD}>{sumLabel}</span>}
         {result.rows.map((r, i) => (
           <div key={r.key} className="contents">
             <span className="flex min-w-0 items-center gap-1.5 pe-2 text-muted-foreground">
@@ -118,7 +118,7 @@ export function HeatmapViz({ result, drill }: { result: MatrixResult; drill?: Dr
         ))}
         {result.col_totals && (
           <div className="contents">
-            <span className="self-center pe-2 text-muted-foreground">{totalLabel}</span>
+            <span className="self-center pe-2 text-muted-foreground">{sumLabel}</span>
             {result.cols.map((c, j) => (
               <span key={c.key} className={TOTAL_CELL}>
                 {formatCount(result.col_totals?.[j] ?? null, locale)}
