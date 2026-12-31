@@ -121,7 +121,9 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		return h.confirmAct(r, p, tool, tenantID, args, canonical)
 	}
 	if n := decisionNoteOf(ctx); n != nil {
-		n.atOnce = more
+		// Nobody is asked about this call, so nobody looks: what it changes
+		// takes no reviewer's place, whatever the tool.
+		n.atOnce, n.unasked = more, true
 	}
 	return nil, canonical, false
 }

@@ -147,3 +147,51 @@ func TestMCP_NoTokenReachesTheScope(t *testing.T) {
 		}
 	}
 }
+
+// A change nobody was asked about is the person's decision, but nobody looked
+// at the finding: it takes no reviewer's place. A press takes it.
+func TestMCP_AnUnaskedChangeTakesNoReviewersPlace(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "admin", writeScopes...)
+	other := r.person(r.tenantA, r.slugA, "admin", writeScopes...)
+	finding := func() string {
+		id := r.seedFinding(r.tenantA, r.assetIn)
+		r.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, id)
+		return id
+	}
+	reviewer := func(id string) string {
+		return r.one(`SELECT COALESCE(reviewer_id::text, '') FROM findings WHERE id = $1`, id)
+	}
+	who := func(id string) string {
+		return r.one(`SELECT concat_ws('|', actor_id, via_id IS NOT NULL) FROM finding_activities
+			WHERE finding_id = $1 AND changes->>'new_status' = 'confirmed'`, id)
+	}
+	confirm := func(id string) map[string]any {
+		return map[string]any{"finding_ids": []string{id}, "status": "confirmed"}
+	}
+
+	empty, taken := finding(), finding()
+	r.exec(`UPDATE findings SET reviewer_id = $2 WHERE id = $1`, taken, other.id.String())
+	for id, want := range map[string]string{empty: "", taken: other.id.String()} {
+		out := r.act(p, "update_findings", confirm(id))
+		if r.statusOf(id) != "confirmed" || confirmationID(out) != "" {
+			t.Fatalf("at once: %s: %.600s", r.statusOf(id), out)
+		}
+		if got := reviewer(id); got != want {
+			t.Errorf("the reviewer after an unasked change: %q, want %q", got, want)
+		}
+		if got := who(id); got != p.id.String()+"|t" {
+			t.Errorf("history: %q", got)
+		}
+	}
+
+	r.asking(p)
+	id := finding()
+	if out := r.act(p, "update_findings", confirm(id)); confirmationID(out) == "" || r.statusOf(id) != "new" {
+		t.Fatalf("asking on: %s: %.600s", r.statusOf(id), out)
+	}
+	out := r.confirmed(p, "update_findings", confirm(id))
+	if r.statusOf(id) != "confirmed" || reviewer(id) != p.id.String() || who(id) != p.id.String()+"|t" {
+		t.Errorf("after the press: %s, reviewer %q, history %q: %.600s", r.statusOf(id), reviewer(id), who(id), out)
+	}
+}

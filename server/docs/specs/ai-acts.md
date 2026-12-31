@@ -79,6 +79,9 @@ rights, and an organization, or a person for one application, switches asking on
   last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
   platform: the choice does not follow it, and the consent page offers it again.
 - **R11c.** The choice covers every change of that application. Filing a request is not one: it decides nothing.
+- **R11e.** A change that runs without asking is the person's decision, but nobody looked at the finding: it fills no reviewer's
+  place and leaves one that is set. A press for the change fills an empty place. The history and the audit record name the person
+  and the application in both cases. This holds for every tool.
 - **R11d.** A person's own false positive or accepted risk, through their own connection with `mcp:findings.work` or `mcp:write`, is
   applied where the console would apply it at once: the person holds `findings:approve` and the approval policy gives the single
   tier. It runs at once, at every severity. It counts as a status change too: where the person switched asking on, or the
@@ -223,6 +226,7 @@ person choose and asking inside the application are planned.
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | R11d | `TestMCPOwnDecision_DB`, `TestMCPOwnDecisionSoleMember_DB`, `TestMCP_AnOwnDecision`, `confirm-view.test.tsx` |
+| R11e | `TestMCP_AnUnaskedChangeTakesNoReviewersPlace` |
 | 4, 5 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
 | 8, 9, 10, 11, 13 | `TestMCP_AskingIsSwitchedOn`, `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection`, `TestAskingChosenAtConsent`, `consent-view.test.tsx` |

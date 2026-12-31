@@ -47,6 +47,8 @@ type decisionNote struct {
 	request      *http.Request
 	atOnce       bool
 	confirmedNow bool
+	// unasked: the call runs without a press.
+	unasked bool
 }
 
 type decisionNoteKey struct{}

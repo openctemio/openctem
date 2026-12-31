@@ -205,11 +205,6 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 			return nil, err
 		}
 		in.OwnDecision, in.CanApprove = now, now
-		if now && n.atOnce {
-			// Applied by the person's standing permission: nobody looked, so
-			// it takes no reviewer's place.
-			ctx = finding.WithoutAsking(ctx)
-		}
 	}
 	approval, err := h.approvals.RequestApproval(ctx, in)
 	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {

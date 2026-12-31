@@ -593,6 +593,9 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		// Run exactly the arguments that were checked or confirmed (the
 		// audit entry still records what the client sent).
 		callArgs = canonical
+		if n := decisionNoteOf(ctx); n != nil && n.unasked {
+			ctx = finding.WithoutAsking(ctx)
+		}
 	}
 
 	ctx, details := withDetailsNote(ctx)
