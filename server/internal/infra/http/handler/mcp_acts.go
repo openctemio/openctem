@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -32,6 +33,9 @@ const mcpErrAIActOff = "ai_act_off"
 const (
 	MCPActsPerHour = 100
 	MCPActsPerDay  = 500
+	// MCPActRecordsPerDay is how many records they change together: a call
+	// can name many.
+	MCPActRecordsPerDay = 50_000
 )
 
 type mcpPolicyKey struct{}
@@ -73,7 +77,11 @@ func (t *mcpTool) actPerm() string {
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
 func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way {
-	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, tool.Acts...)
+	acts := tool.Acts
+	if tool.list && args != nil && tool.count(args) > 1 {
+		acts = append(slices.Clone(acts), aiact.GroupBulk)
+	}
+	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, acts...)
 	if way == aiact.WayRun && tool.signIn != nil {
 		return aiact.WayAsk // only a person can sign in, on our page
 	}
@@ -85,6 +93,14 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 		return aiact.WayAsk
 	}
 	return way
+}
+
+// count is how many records a call of the tool changes.
+func (t *mcpTool) count(args json.RawMessage) int {
+	if t.records == nil {
+		return 1
+	}
+	return max(t.records(args), 1)
 }
 
 // withRightsOfNow is r with what its connection may do at this moment, read
@@ -132,10 +148,21 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if tool.more != nil {
 		for _, perm := range tool.more(canonical) {
 			if !middleware.HasPermission(ctx, perm) {
+				hint := ""
+				if tool.moreHint != "" {
+					hint = " " + tool.moreHint
+				}
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + mcpPolicyDecision()}), nil
+					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + hint + mcpPolicyDecision()}), nil
 			}
 		}
+	}
+	way, records := actWay(ctx, tool, canonical), tool.count(canonical)
+	// There is no page yet where the person confirms several records.
+	if tool.list && records > 1 && way != aiact.WayRun {
+		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "several records in one call are only done where the change is made " +
+			"at once. Here the user is asked first, or your organization does not let AI change many at once, so nothing was changed. " +
+			"Send one record in each call."}), nil
 	}
 	switch id := args["confirmation_id"].(type) {
 	case nil:
@@ -154,10 +181,15 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil
 	}
-	if way == aiact.WayAsk {
-		return h.confirmAct(r, p, tool, tenantID, args, canonical), nil
+	if tool.check != nil {
+		if err := tool.check(canonical); err != nil {
+			return toolErrorResult(classifyMCPError(err)), nil
+		}
 	}
-	if terr := h.spendAct(ctx, p.TenantID, p.UserID); terr != nil {
+	if way == aiact.WayAsk {
+		return h.confirmAct(r, p, tool, tenantID, args, canonical), nil // counted when the person presses
+	}
+	if terr := h.spendChange(ctx, p.TenantID, p.UserID, tool, records); terr != nil {
 		return toolErrorResult(*terr), nil
 	}
 	if n := decisionNoteOf(ctx); n != nil {
@@ -166,7 +198,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	return nil, func(ctx context.Context) ([]byte, *mcpError) {
 		// Nobody is asked about this call, so nobody looks: what it changes
 		// takes no reviewer's place, whatever the tool.
-		return h.runChange(finding.WithoutAsking(ctx), tenantID, tool, canonical)
+		return h.runRecorded(finding.WithoutAsking(ctx), tenantID, tool, canonical)
 	}
 }
 
@@ -196,6 +228,53 @@ type ActCounter interface {
 	Allow(ctx context.Context, key string) (*redis.MiddlewareRateLimitResult, error)
 }
 
+// RecordCounter counts the records one application changes in a window: all
+// of n, or none.
+type RecordCounter interface {
+	AllowN(ctx context.Context, key string, n int) (*redis.MiddlewareRateLimitResult, error)
+}
+
+// SetActRecordLimit sets the counter of records of a day.
+func (h *MCPHandler) SetActRecordLimit(day RecordCounter) { h.actRecords = day }
+
+// spendChange counts a change once, before it runs: when it is made at once,
+// or when the person presses it on our page. Every change counts its records;
+// only a tool outside the class of work also counts as an act of the hour and
+// the day.
+func (h *MCPHandler) spendChange(ctx context.Context, tenantID, userID string, tool *mcpTool, records int) *mcpError {
+	if classOfAct(tool.Name) != actWork {
+		if terr := h.spendAct(ctx, tenantID, userID); terr != nil {
+			return terr
+		}
+	}
+	return h.spendRecords(ctx, tenantID, userID, records)
+}
+
+// actKey names what is counted: one application acting for one person.
+func actKey(ctx context.Context, tenantID, userID string) string {
+	key := tenantID + ":" + userID + ":"
+	if p := middleware.GetMCPPrincipal(ctx); p != nil {
+		key += p.ClientID
+	}
+	return key
+}
+
+// spendRecords counts the records of one call, before any of them changes.
+func (h *MCPHandler) spendRecords(ctx context.Context, tenantID, userID string, n int) *mcpError {
+	res, err := h.actRecords.AllowN(ctx, actKey(ctx, tenantID, userID), n)
+	if err != nil {
+		h.logger.Warn("mcp acts: count records", "error", logger.SanitizeError(err))
+		return &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
+	}
+	if !res.Allowed {
+		wait := waitSeconds(res.RetryAt)
+		return &mcpError{Code: mcpErrRateLimited, Retryable: true, RetryAfterSeconds: wait,
+			Message: fmt.Sprintf("this application changes at most %d records a day for the user, and this call names %d while %d are left; "+
+				"nothing was changed. Wait %d seconds, then go on with the rest.", MCPActRecordsPerDay, n, res.Remaining, wait)}
+	}
+	return nil
+}
+
 // SetActLimits sets the counters of an hour and a day. Without them the
 // handler counts in memory.
 func (h *MCPHandler) SetActLimits(hour, day ActCounter) { h.actHour, h.actDay = hour, day }
@@ -203,10 +282,7 @@ func (h *MCPHandler) SetActLimits(hour, day ActCounter) { h.actHour, h.actDay = 
 // spendAct counts one change of the application that ctx belongs to. It
 // refuses when the application made too many, and when they cannot be counted.
 func (h *MCPHandler) spendAct(ctx context.Context, tenantID, userID string) *mcpError {
-	key := tenantID + ":" + userID + ":"
-	if p := middleware.GetMCPPrincipal(ctx); p != nil {
-		key += p.ClientID
-	}
+	key := actKey(ctx, tenantID, userID)
 	for _, c := range []ActCounter{h.actHour, h.actDay} {
 		res, err := c.Allow(ctx, key)
 		if err != nil {
@@ -214,15 +290,18 @@ func (h *MCPHandler) spendAct(ctx context.Context, tenantID, userID string) *mcp
 			return &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
 		}
 		if !res.Allowed {
-			wait := time.Until(res.RetryAt).Round(time.Minute)
-			if wait < time.Minute {
-				wait = time.Minute
-			}
-			return &mcpError{Code: mcpErrRateLimited, Message: fmt.Sprintf("this application made too many changes for the user (at most %d an hour and %d a day); "+
-				"nothing was changed. Tell the user, and try again in %d minutes.", MCPActsPerHour, MCPActsPerDay, int(wait.Minutes()))}
+			wait := waitSeconds(res.RetryAt)
+			return &mcpError{Code: mcpErrRateLimited, Retryable: true, RetryAfterSeconds: wait,
+				Message: fmt.Sprintf("this application made too many changes for the user (at most %d an hour and %d a day); "+
+					"nothing was changed. Wait %d seconds (%d minutes), then go on with the rest.", MCPActsPerHour, MCPActsPerDay, wait, (wait+59)/60)}
 		}
 	}
 	return nil
+}
+
+// waitSeconds is how long to wait for retryAt, at least one second.
+func waitSeconds(retryAt time.Time) int {
+	return max(1, int(math.Ceil(time.Until(retryAt).Seconds())))
 }
 
 // memoryActCounter is a sliding window in this process.
@@ -238,7 +317,11 @@ func newMemoryActCounter(limit int, window time.Duration) *memoryActCounter {
 	return &memoryActCounter{limit: limit, window: window, seen: map[string][]time.Time{}}
 }
 
-func (c *memoryActCounter) Allow(_ context.Context, key string) (*redis.MiddlewareRateLimitResult, error) {
+func (c *memoryActCounter) Allow(ctx context.Context, key string) (*redis.MiddlewareRateLimitResult, error) {
+	return c.AllowN(ctx, key, 1)
+}
+
+func (c *memoryActCounter) AllowN(_ context.Context, key string, n int) (*redis.MiddlewareRateLimitResult, error) {
 	now := time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -251,9 +334,13 @@ func (c *memoryActCounter) Allow(_ context.Context, key string) (*redis.Middlewa
 		}
 	}
 	at := c.seen[key]
-	if len(at) >= c.limit {
-		return &redis.MiddlewareRateLimitResult{RetryAt: at[0].Add(c.window)}, nil
+	if len(at)+n > c.limit {
+		retry := now.Add(c.window)
+		if len(at) > 0 {
+			retry = at[0].Add(c.window)
+		}
+		return &redis.MiddlewareRateLimitResult{Remaining: max(c.limit-len(at), 0), RetryAt: retry}, nil
 	}
-	c.seen[key] = append(at, now)
-	return &redis.MiddlewareRateLimitResult{Allowed: true, Remaining: c.limit - len(at) - 1}, nil
+	c.seen[key] = append(at, slices.Repeat([]time.Time{now}, n)...)
+	return &redis.MiddlewareRateLimitResult{Allowed: true, Remaining: c.limit - len(at) - n}, nil
 }

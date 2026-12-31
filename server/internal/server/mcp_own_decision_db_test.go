@@ -63,3 +63,35 @@ func TestMCP_AnOwnDecision(t *testing.T) {
 		t.Errorf("the reviewer after a press: %q", got)
 	}
 }
+
+// A decision applied at once leaves the record of the change it made; a
+// request, and a decision the person pressed, leave none (R21, R22).
+func TestAIChange_AnOwnDecisionAtOnce(t *testing.T) {
+	r := newMCPRequestRig(t)
+	r.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'), '{finding_approvals}',
+		'{"fp_approval":"off","accept_approval":"off"}') WHERE id = $1`, r.tenantA.String())
+	admin := r.person(r.tenantA, r.slugA, "admin", writeScopes...)
+	args := func() (string, map[string]any) {
+		id := r.newFinding(admin)
+		return id, map[string]any{"finding_id": id, "status": "false_positive", "closure_reason": "detection_error",
+			"justification": "seen by bob@example.com"}
+	}
+
+	id, call := args()
+	out := r.act(admin, "propose_finding_status", call)
+	row := r.one(`SELECT COALESCE(string_agg(concat_ws('|', user_id, grant_id, old_status, new_status,
+		old_closure_reason IS NULL, new_closure_reason, reason LIKE 'seen by %', reason LIKE '%bob@example.com%'), ','), '')
+		FROM mcp_ai_changes WHERE finding_id = $1`, id)
+	want := admin.id.String() + "|" + r.grantOf(admin) + "|new|false_positive|t|detection_error|t|f"
+	if r.statusOf(id) != "false_positive" || row != want {
+		t.Errorf("at once: %s, record %q, want %q: %.600s", r.statusOf(id), row, want, out)
+	}
+
+	r.asking(admin)
+	before := r.aiChanges(admin)
+	id, call = args()
+	out = r.confirmed(admin, "propose_finding_status", call)
+	if r.statusOf(id) != "false_positive" || r.aiChanges(admin) != before {
+		t.Errorf("pressed: %s, records %s then %s: %.600s", r.statusOf(id), before, r.aiChanges(admin), out)
+	}
+}

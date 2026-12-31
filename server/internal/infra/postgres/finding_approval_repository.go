@@ -615,8 +615,12 @@ func applyApprovedInTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approva
 	if err := markStatusWriteTx(ctx, tx); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
+	// A decision a connected application makes at once is recorded with it.
+	var res sql.Result
+	if err := recordAIChange(ctx, tx, func() (err error) {
+		res, err = tx.ExecContext(ctx, query, args...)
+		return err
+	}); err != nil {
 		return fmt.Errorf("failed to apply approved status: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {
