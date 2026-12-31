@@ -43,4 +43,6 @@ export interface RotateScimTokenResponse extends CreateScimTokenResponse {
 
 export interface ScimTokenListResponse {
   tokens: ScimToken[]
+  /** Set while a platform administrator keeps sign-in locked: every directory request waits. */
+  paused_since?: string
 }
