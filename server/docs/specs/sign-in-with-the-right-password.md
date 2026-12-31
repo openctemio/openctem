@@ -88,6 +88,17 @@ Finding the cause
 - **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
   when and why the last counted one happened.
 
+Reset links
+
+- **R20.** A reset link sent by e-mail is kept apart from the link an administrator hands over and from a set-password
+  link: asking by e-mail replaces neither. For 15 minutes after a mail, asking again sends nothing and keeps the mailed
+  link. After that a new mail replaces the earlier mailed link. A link a platform administrator sends is not held back.
+  The answer to the person asking is the same every time and for every address.
+- **R21.** A completed reset ends every reset link of the account. Changing the password ends the mailed link.
+
+Given an account with an administrator's link, when its owner or anyone else asks for a reset ten times in 15 minutes,
+then one mail is sent and both links work; using one ends the other. Tests: `TestResetLink_*`.
+
 ## Decisions
 
 **D1. How failures age, and tries during a lock.** Today the 5th failure locks for 15 minutes, and each further 5 lock

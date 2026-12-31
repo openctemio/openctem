@@ -118,6 +118,10 @@ func (m *findingActUserRepo) GetByPasswordResetToken(_ context.Context, _ string
 	return nil, nil
 }
 
+func (m *findingActUserRepo) ClaimMailResetLink(_ context.Context, _ shared.ID, _ string, _, _ time.Time) (bool, error) {
+	return true, nil
+}
+
 func (m *findingActUserRepo) ConsumePasswordResetToken(_ context.Context, _ shared.ID, _ string) (bool, error) {
 	return true, nil
 }

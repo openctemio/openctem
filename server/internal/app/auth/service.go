@@ -2093,6 +2093,10 @@ type ForgotPasswordResult struct {
 	Token string // Reset token (should be sent via email in production)
 }
 
+// passwordResetResendWait is how long after a reset link was e-mailed no new
+// one is made at the person's own request.
+const passwordResetResendWait = 15 * time.Minute
+
 // ForgotPassword initiates a password reset.
 func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordInput) (*ForgotPasswordResult, error) {
 	email := strings.TrimSpace(strings.ToLower(input.Email))
@@ -2156,12 +2160,21 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 		return nil, fmt.Errorf("failed to generate reset token: %w", err)
 	}
 
-	expiresAt := time.Now().Add(s.config.PasswordResetDuration)
-	// Store only the hash at rest; the raw token is emailed to the user.
-	u.SetPasswordResetToken(crypto.HashToken(token), expiresAt)
-
-	if err := s.userRepo.Update(ctx, u); err != nil {
-		return nil, fmt.Errorf("failed to update user: %w", err)
+	// Store only the hash at rest; the raw token is emailed to the user. A
+	// person who asks again while the last mail is recent gets no new one, so
+	// asking cannot end a link already sent or fill the mailbox (R20). An
+	// administrator's send is not held back.
+	now := time.Now()
+	var unlessSentAfter time.Time
+	if !input.ByAdministrator {
+		unlessSentAfter = now.Add(-passwordResetResendWait)
+	}
+	stored, err := s.userRepo.ClaimMailResetLink(ctx, u.ID(), crypto.HashToken(token), now.Add(s.config.PasswordResetDuration), unlessSentAfter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to store reset token: %w", err)
+	}
+	if !stored {
+		return &ForgotPasswordResult{}, nil
 	}
 
 	s.logger.Info("password reset requested", "user_id", u.ID().String())
@@ -2186,7 +2199,9 @@ type ResetPasswordInput struct {
 // ResetPassword resets a user's password using the reset token.
 func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInput) error {
 	// Tokens are stored hashed at rest; look up by hash of the raw token.
+	storedHash := ""
 	u, err := s.lookupByTokenWithPaddedFallback(input.Token, func(h string) (*userdom.User, error) {
+		storedHash = h
 		return s.userRepo.GetByPasswordResetToken(ctx, h)
 	})
 	if err != nil {
@@ -2200,8 +2215,10 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 		return fmt.Errorf("failed to get user: %w", err)
 	}
 
-	// Check if token is expired
-	if u.PasswordResetExpiresAt() != nil && time.Now().After(*u.PasswordResetExpiresAt()) {
+	// Check if token is expired. The lookup holds a mailed link to its own
+	// expiry; this is for the handed-over one.
+	if t := u.PasswordResetToken(); t != nil && *t == storedHash &&
+		u.PasswordResetExpiresAt() != nil && time.Now().After(*u.PasswordResetExpiresAt()) {
 		return ErrInvalidResetToken
 	}
 
@@ -2236,10 +2253,6 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 	// the second will fail at GetByPasswordResetToken (token no longer exists).
 	// The clear is one conditional UPDATE on the stored hash: of two
 	// concurrent submits of the same link exactly one proceeds.
-	storedHash := ""
-	if t := u.PasswordResetToken(); t != nil {
-		storedHash = *t
-	}
 	consumed, err := s.userRepo.ConsumePasswordResetToken(ctx, u.ID(), storedHash)
 	if err != nil {
 		return fmt.Errorf("failed to clear reset token: %w", err)

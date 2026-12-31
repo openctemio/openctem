@@ -87,6 +87,7 @@ sign-in:
   - server/internal/infra/postgres/sso_*.go
   - server/internal/infra/postgres/user_identity_*.go
   - server/internal/infra/postgres/user_sso_*.go
+  - server/internal/infra/postgres/user_mail_reset*.go
   - server/internal/infra/postgres/verified_domain_*.go
   - server/internal/infra/postgres/session_repository.go
   - server/internal/infra/postgres/refresh_token_*.go
@@ -115,6 +116,7 @@ sign-in:
   - server/migrations/*_user_identit*
   - server/migrations/*_verified_domain_*
   - server/migrations/*_refresh_token_*
+  - server/migrations/*_mail_reset_*
 
 # Tenant isolation and data scope, and the static guards that enforce them.
 tenant-isolation:
