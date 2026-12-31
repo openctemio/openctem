@@ -156,6 +156,8 @@ export interface KpiTileValue {
   n?: number
   series?: WidgetPoint[]
   drill?: string
+  /** The counts the figure is made of (P0 and P1, breached, uncovered). */
+  parts?: Array<{ key: string; value: number; drill?: string }>
 }
 
 export interface WidgetValue {

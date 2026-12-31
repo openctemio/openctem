@@ -4,8 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/pkg/domain/session"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // Step-up re-authentication (RFC-052 D-2): TOTP when enrolled (never a
@@ -87,5 +93,50 @@ func TestVerifySessionStepUp_OpensTheWindowOnlyForAnAcceptedProof(t *testing.T) 
 	}
 	if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, authapp.StepUpProof{Password: mfaTestPassword}); err != nil || !opened || sess.marks != 1 {
 		t.Fatalf("right password: %v, window opened %d times, want 1", err, sess.marks)
+	}
+}
+
+// providerAsked is a session store whose sessions were last proved at the time
+// the identity provider says it authenticated the person.
+type providerAsked struct {
+	*linkProofSessions
+	ago time.Duration
+}
+
+func (s providerAsked) RecentAuthAt(context.Context, shared.ID, shared.ID) (time.Time, error) {
+	return time.Now().Add(-s.ago), nil
+}
+
+// An account with neither password nor code proves itself by a sign-in the
+// person was asked for, not by a session the provider opened without asking.
+func TestStepUp_SilentProviderSignInIsNoProof(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		ago  time.Duration
+		want error
+	}{
+		"session is new, the person was asked hours ago": {8 * time.Hour, authapp.ErrStepUpRequired},
+		"the person was asked just now":                  {time.Minute, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, inner := newLinkProofHarness(t)
+			svc := authapp.NewAuthService(h.users, providerAsked{inner, c.ago}, newMockAuthRefreshTokenRepo(), h.tenants,
+				auditsvc.NewAuditService(h.audits, logger.NewNop()), defaultAuthTestConfig(), logger.NewNop())
+			u, err := user.NewFederatedUser("sso@example.com", "SSO", "", user.AuthProviderOIDC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.users.users[u.ID().String()] = u
+			sess, err := session.New(u.ID(), "token", "", "", time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sess.SetAuthMethod(session.AuthMethodSSO)
+			h.sessions.sessions[sess.ID().String()] = sess
+			err = svc.VerifyStepUp(ctx, u.ID().String(), sess.ID().String(), authapp.StepUpProof{})
+			if !errors.Is(err, c.want) {
+				t.Fatalf("got %v, want %v", err, c.want)
+			}
+		})
 	}
 }

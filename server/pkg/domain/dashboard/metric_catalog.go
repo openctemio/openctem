@@ -10,7 +10,10 @@ package dashboard
 // (docs/architecture/dashboards.md, "Fact layer"), so any viewer scope applies
 // as a join at read time.
 
-import "github.com/openctemio/openctem/server/pkg/domain/module"
+import (
+	"github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+)
 
 // Shape is the form of a widget result.
 type Shape string
@@ -208,6 +211,13 @@ type Metric struct {
 	// is not offered in the catalog and a widget of it reads "unsupported"
 	// with reason "module_off" and no figure, also from a stored snapshot.
 	Module string `json:"module,omitempty"`
+	// Needs is a permission the metric requires of every reader, on every
+	// dashboard, organization ones included (empty: the dashboard's own
+	// rules apply). A reader without it gets no figure.
+	Needs permission.Permission `json:"needs,omitempty"`
+	// AboutPerson marks a figure about a named person. Organization
+	// dashboards never carry one.
+	AboutPerson bool `json:"about_person,omitempty"`
 }
 
 var f1Dims = []Dimension{DimSeverity, DimPriorityClass, DimSource, DimSLAState, DimAgeBand, DimKEV, DimReachable, DimAssetGroup}
@@ -250,7 +260,8 @@ var catalog = []Metric{
 	// The five CTEM stages for the reader's scope.
 	{ID: "ctem.loop", Group: "ctem", Kind: MetricKindStages, Polarity: PolarityNeutral},
 	// Attack paths ending at a crown jewel in scope, entry point in scope.
-	{ID: "attack_paths.to_crown_jewels", Group: "ctem", Kind: MetricKindPaths, Polarity: PolarityLowerBetter},
+	{ID: "attack_paths.to_crown_jewels", Group: "ctem", Kind: MetricKindPaths, Polarity: PolarityLowerBetter,
+		Needs: permission.AttackPathsRead},
 	// Sources, received to actionable, actionable by class, the five stages
 	// and the outcomes, in one figure set for the window.
 	{ID: "exposure.flow", Group: "ctem", Kind: MetricKindExposureFlow, Polarity: PolarityNeutral, Timed: true},

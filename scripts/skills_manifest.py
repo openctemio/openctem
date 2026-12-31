@@ -1,145 +1,87 @@
 #!/usr/bin/env python3
-"""Package files of the skills that are built into the server: the plugin files
-of the clients and manifest.json.
+"""The copy of the skills that is built into the server.
 
-  python3 scripts/skills_manifest.py          write them
-  python3 scripts/skills_manifest.py --check  fail when one is stale
+  python3 scripts/skills_manifest.py --check      fail when the copy was changed here
+  python3 scripts/skills_manifest.py --from DIR   replace it by the package in DIR
 
-The skills themselves (files/skills/<name>/) are the only source. What a
-client needs beyond the open skill format is written here, never into a skill.
+The skills are written, tried and versioned in a repository of their own; DIR
+is a clone of it with everything committed. Here is a copy of one commit,
+named in pack.lock.json, so that get_guide and the downloads always fit the
+tools of this server. Change a skill there, never here.
 Rules: server/docs/specs/agent-skills.md.
 """
 import hashlib
 import json
 import pathlib
-import re
+import shutil
+import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent / "server/internal/app/skillpack/files"
-
-# The version of the package: raise it with every change of a skill.
-VERSION = "1.0.0"
-NAME = "openctem"
-DISPLAY_NAME = "OpenCTEM"
-DESCRIPTION = "Skills that show an AI application how to work with OpenCTEM: what needs me today, and do we have this CVE."
-LICENSE = "Apache-2.0"
-HOMEPAGE = "https://docs.openctem.io"
-REPOSITORY = "https://github.com/openctemio/openctem"
-AUTHOR = {"name": "OpenCTEM"}
-# The version of the plugin format that the clients' own pages show.
-PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
-
+PACK = pathlib.Path(__file__).resolve().parent.parent / "server/internal/app/skillpack"
 MANIFEST = "manifest.json"
-FIELD = re.compile(r'^(  )?([a-z-]+): "?(.*?)"?$')
+LOCK = "pack.lock.json"
 
 
-def text_of(value):
-    return json.dumps(value, indent=2, ensure_ascii=True) + "\n"
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def header(path):
-    """The fields of a SKILL.md header, those of metadata as metadata.<key>."""
-    lines = path.read_text(encoding="utf-8").split("\n")
-    if lines[0] != "---" or "---" not in lines[1:]:
-        raise SystemExit(f"{path}: no header between two --- lines")
-    out = {}
-    for line in lines[1 : lines.index("---", 1)]:
-        if line == "metadata:":
-            continue
-        m = FIELD.match(line)
-        if not m:
-            raise SystemExit(f"{path}: cannot read the header line {line!r}")
-        out[("metadata." if m[1] else "") + m[2]] = m[3]
+def listed(folder):
+    """The hashes of the package's files. A path that leaves the folder is refused."""
+    files = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))["files"]
+    for name in files:
+        p = pathlib.PurePosixPath(name)
+        if p.is_absolute() or ".." in p.parts or name in ("", MANIFEST):
+            raise SystemExit(f"skills: {MANIFEST} lists {name!r}")
+    return files
+
+
+def problems(pack):
+    folder, out = pack / "files", []
+    lock = json.loads((pack / LOCK).read_text(encoding="utf-8"))
+    if sha(folder / MANIFEST) != lock["manifest_sha256"]:
+        out.append(f"{MANIFEST} is not the one of {LOCK}")
+    files = listed(folder)
+    here = {p.relative_to(folder).as_posix(): p for p in folder.rglob("*") if p.is_file()}
+    out += [f"{name} is missing" for name in sorted(files.keys() - here.keys())]
+    out += [f"{name} is not part of the package" for name in sorted(here.keys() - files.keys() - {MANIFEST})]
+    out += [f"{name} was changed" for name in sorted(files.keys() & here.keys()) if sha(here[name]) != files[name]]
     return out
 
 
-def skills(root):
-    out = []
-    for path in sorted((root / "skills").glob("*/SKILL.md")):
-        h = header(path)
-        out.append({
-            "name": h["name"],
-            "version": h["metadata.version"],
-            "openctem_min_version": h["metadata.openctem-min-version"],
-            "description": h["description"].split(". ")[0] + ".",
-        })
-    if not out:
-        raise SystemExit(f"{root}: no skill found")
-    return out
+def take(source, pack):
+    """Copies exactly the files the manifest lists, and pins the commit."""
 
+    def git(*args):
+        return subprocess.run(["git", "-C", str(source), *args], check=True, capture_output=True, text=True).stdout.strip()
 
-def plugin_files():
-    """Every generated file but the manifest, by path in the folder."""
-    common = {"name": NAME, "version": VERSION, "description": DESCRIPTION}
-    about = {"author": AUTHOR, "homepage": HOMEPAGE, "repository": REPOSITORY, "license": LICENSE}
-    return {
-        # Open plugin format: Codex, Copilot CLI, Cursor, VS Code and others.
-        "plugin.json": text_of({"$schema": PLUGIN_SCHEMA, **common, **about}),
-        # Claude Code: the folder is a marketplace with one plugin, itself.
-        ".claude-plugin/plugin.json": text_of({**common, **about}),
-        ".claude-plugin/marketplace.json": text_of({
-            "name": NAME,
-            "description": DESCRIPTION,
-            "owner": AUTHOR,
-            "plugins": [{"name": NAME, "source": "./", "description": DESCRIPTION}],
-        }),
-        # Codex: the same, in its own marketplace file.
-        ".agents/plugins/marketplace.json": text_of({
-            "name": NAME,
-            "interface": {"displayName": DISPLAY_NAME},
-            "plugins": [{
-                "name": NAME,
-                "source": {"source": "local", "path": "./"},
-                "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
-                "category": "Security",
-            }],
-        }),
-        # Gemini CLI: an extension; it finds the skills in skills/.
-        "gemini-extension.json": text_of(common),
+    if git("status", "--porcelain"):
+        raise SystemExit(f"skills: {source} has changes that are not committed")
+    files = listed(source)
+    for name, want in files.items():
+        if (source / name).is_symlink() or sha(source / name) != want:
+            raise SystemExit(f"skills: {name} does not fit {MANIFEST}. Run scripts/build.py there")
+    folder = pack / "files"
+    shutil.rmtree(folder, ignore_errors=True)
+    for name in [*files, MANIFEST]:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, folder / name)
+    lock = {
+        "version": json.loads((folder / MANIFEST).read_text(encoding="utf-8"))["version"],
+        "commit": git("rev-parse", "HEAD"),
+        "manifest_sha256": sha(folder / MANIFEST),
     }
-
-
-def files_of(root):
-    return {p.relative_to(root).as_posix(): p for p in sorted(root.rglob("*")) if p.is_file()}
-
-
-def render(root):
-    """Every generated file by path, the manifest last."""
-    out = plugin_files()
-    sums = {name: path.read_bytes() for name, path in files_of(root).items() if name != MANIFEST}
-    sums.update({name: text.encode() for name, text in out.items()})
-    out[MANIFEST] = text_of({
-        "name": NAME,
-        "version": VERSION,
-        "license": LICENSE,
-        "skills": skills(root),
-        "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(sums.items())},
-    })
-    return out
-
-
-def stale(root):
-    out = []
-    for name, text in render(root).items():
-        path = root / name
-        if not path.is_file() or path.read_text(encoding="utf-8") != text:
-            out.append(name)
-    return out
+    (pack / LOCK).write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
 
 
 def main(argv):
-    if argv not in ([], ["--check"]):
+    if len(argv) == 2 and argv[0] == "--from":
+        take(pathlib.Path(argv[1]).resolve(), PACK)
+    elif argv != ["--check"]:
         raise SystemExit(__doc__)
-    old = stale(ROOT)
-    if argv:
-        if old:
-            raise SystemExit("skills: " + ", ".join(old) + " out of date. Run python3 scripts/skills_manifest.py")
-        return
-    for name, text in render(ROOT).items():
-        path = ROOT / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-    print("wrote " + (", ".join(old) or "nothing new"))
+    if bad := problems(PACK):
+        raise SystemExit("skills: " + "; ".join(bad) + ". Change the skills in their own repository, then run "
+                         "python3 scripts/skills_manifest.py --from <clone>")
 
 
 if __name__ == "__main__":

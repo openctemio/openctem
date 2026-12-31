@@ -445,8 +445,19 @@ administrator" and never who; the name, address and browser stay in the
 administrators' log. This covers limits, modules, the AI use of a month, shared
 sensors and scan approval (`internal/app/platformchange`). The idle policy and a
 suspension have entries of their own and name nobody either; a suspension also
-leaves out the reason. Changes of sign-in, the first owner and the audit chain
-keep their own entries, which name the administrator.
+leaves out the reason. Changes of sign-in, the first owner and the audit chain,
+console pages opened without a support grant and support sessions keep their own
+entries too.
+
+Those entries are stored with the person, also the ones from earlier versions.
+The person is taken out whenever the organization reads them: list, detail,
+history of a resource, activity, export (CSV and JSON lines), API, sensor
+timeline, security overview, e-mails and notifications. The actor is
+`platform-admin`; there is no id, address, browser or second-step detail, and the
+person's e-mail address is taken out of the text and the values. Searching for
+that address, or filtering by the person's id, finds nothing. The stored rows and
+the hash chain do not change. Entries of support access keep the
+administrator's name, and only the name, because an owner chose that person.
 
 - The entry is written first. When it cannot be written, nothing changes and the
   answer is 503.

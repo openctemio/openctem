@@ -316,6 +316,14 @@ do_restore() {
 		dc up -d || true
 		die "pg_restore failed; the running database ${db_name} was not changed"
 	fi
+	# A backup of a newer release is refused before it replaces anything: the
+	# db-roles job below must not re-grant rights on it.
+	if ! DB_NAME="$stage" dc run --rm --no-deps -T db-check </dev/null; then
+		admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" || true
+		log "starting the stack again on the unchanged database"
+		dc up -d || true
+		die "the restored database was refused (see above); the running database ${db_name} was not changed"
+	fi
 	if [ "$(admin_sql -tA -c "SELECT 1 FROM pg_database WHERE datname = '${db_name}'")" = 1 ]; then
 		log "keeping the current database as ${old}"
 		admin_sql -c "ALTER DATABASE \"${db_name}\" WITH ALLOW_CONNECTIONS false" \

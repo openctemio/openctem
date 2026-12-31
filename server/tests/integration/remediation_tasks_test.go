@@ -51,15 +51,23 @@ type rtRig struct {
 	audit  *ownerAudit
 }
 
-func newRTRig(t *testing.T) *rtRig {
+// newRTRig seeds two organizations in the shared test database, or in the
+// database the caller gives.
+func newRTRig(t *testing.T, on ...*sql.DB) *rtRig {
 	t.Helper()
-	dsn := testdb.URL()
-	if dsn == "" {
-		t.Skip("DATABASE_URL not set; skipping DB-backed test")
+	var db *sql.DB
+	if len(on) > 0 {
+		db = on[0]
+	} else {
+		dsn := testdb.URL()
+		if dsn == "" {
+			t.Skip("DATABASE_URL not set; skipping DB-backed test")
+		}
+		var err error
+		db, err = sql.Open("postgres", dsn)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
 	}
-	db, err := sql.Open("postgres", dsn)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
 
 	r := &rtRig{t: t, db: db, tenant: shared.NewID(), admin: shared.NewID(), member: shared.NewID(),
 		assetA: shared.NewID(), assetB: shared.NewID(), group: shared.NewID(), other: shared.NewID()}

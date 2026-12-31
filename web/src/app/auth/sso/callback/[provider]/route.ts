@@ -20,6 +20,7 @@ import {
   SSO_LANDING_COOKIE_PATH,
   SSO_LINK_INTENT_COOKIE,
   SSO_REAUTH_COOKIE,
+  leavingCookieName,
 } from '@/features/auth/lib/oauth-cookies'
 import { loginErrorCodeFor } from '@/features/auth/lib/auth-error-codes'
 import { continueHref } from '@/features/auth/lib/continue-href'
@@ -86,6 +87,7 @@ export async function GET(
     cookieStore.delete('sso_redirect')
     cookieStore.delete(SSO_REAUTH_COOKIE)
     cookieStore.delete(bindingCookieName('sso'))
+    cookieStore.delete(leavingCookieName())
   }
   if (!isValidProvider(provider)) {
     clearAttempt()

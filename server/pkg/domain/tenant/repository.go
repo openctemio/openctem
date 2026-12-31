@@ -240,6 +240,15 @@ type MemberSearchFilters struct {
 	// tenant being listed). The people chip resolves the ids on the screen
 	// with it instead of paging the whole directory. Empty = any.
 	UserIDs []string
+	// TwoFactor lists only the people who have to set up two-factor
+	// (MemberTwoFactorToDo) under TwoFactorRule. TwoFactorProviderProof asks
+	// as if the organization's provider must prove it; nil = as stored.
+	TwoFactor              string
+	TwoFactorRule          string
+	TwoFactorProviderProof *bool
+	// Among restricts the list to these users, and to nobody when it is
+	// empty; nil = any. The service fills it for TwoFactor.
+	Among []string
 }
 
 // Member status filter values for MemberSearchFilters.Status.

@@ -204,7 +204,7 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 	}
 	q := sum.Queues
 	out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose}
+		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
 	if sum.Total != nil {
 		out.meta["waiting_total"] = *sum.Total
 	}
