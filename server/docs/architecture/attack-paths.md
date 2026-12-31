@@ -192,6 +192,8 @@ counts it adds.
 - Results stored once for everybody (threat models, the "reachable" signal of a
   finding's priority) leave out paths that exist only because of a pentest
   finding. The priority of a pentest finding itself uses every path.
+- A finding whose asset is no longer on a path can get a lower priority,
+  because the path was one of its reasons.
 
 ## Proof
 
