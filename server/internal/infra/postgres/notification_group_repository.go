@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -129,7 +130,8 @@ func (r *NotificationGroupRepository) addToGroup(ctx context.Context, reqs []out
 
 	// Known exploited: the tenant's findings in KEV among the items.
 	kev := map[string]bool{}
-	if first.UrgentAtOnce {
+	// One item that is never sent alone must not hide the others' KEV state.
+	if slices.ContainsFunc(idx, func(i int) bool { return reqs[i].UrgentAtOnce }) {
 		var ids []string
 		for _, i := range idx {
 			if it := reqs[i].Item; it.AggregateType == aggregateTypeFinding && it.AggregateID != nil {
