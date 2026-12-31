@@ -204,7 +204,7 @@ func TestCall_ChangesOnlyWithTheRightsOfNow(t *testing.T) {
 				b := newAssignBench(t, "1")
 				c.set(b.conf)
 				out, isErr := b.call(t, atOnce, `{"to":"An"}`)
-				if !isErr || out["error"] != c.code {
+				if fault, _ := out["error"].(map[string]any); !isErr || fault["code"] != c.code {
 					t.Errorf("answer: %v", out)
 				}
 				if len(b.done) != 0 || len(b.conf.rows) != 0 {
