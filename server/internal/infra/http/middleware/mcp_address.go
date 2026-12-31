@@ -54,14 +54,21 @@ func MCPOwnAddress(e *mcpoauth.Endpoints) func(http.Handler) http.Handler {
 // organization than the address's, in the words of an unknown credential.
 //
 // SECURITY: an access token is already bound to its address; this binds an API
-// key, and holds for any credential added to the chain later.
-func MCPOwnOrganization(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		address := MCPAddress(r.Context())
-		if address == nil || GetTenantID(r.Context()) != address.String() {
-			apierror.Unauthorized("Invalid credentials").WriteJSON(w)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// key, and holds for any credential added to the chain later. refused is told
+// of a credential that passed authentication and was refused here (nil: nobody);
+// it does not change the answer.
+func MCPOwnOrganization(refused func(*http.Request)) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			address := MCPAddress(r.Context())
+			if address == nil || GetTenantID(r.Context()) != address.String() {
+				if refused != nil && address != nil {
+					refused(r)
+				}
+				apierror.Unauthorized("Invalid credentials").WriteJSON(w)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

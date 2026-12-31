@@ -1397,7 +1397,7 @@ func (s *Service) PrincipalOfConnection(ctx context.Context, tenantID, userID, g
 		return nil, s.rightsUnread("connection", grantID, err)
 	}
 	now := s.now()
-	if grant.UserID != userID || !grant.Active(now) || grant.Resource != s.endpoints.Resource {
+	if grant.UserID != userID || !grant.Active(now) || !s.grantAddressValid(grant) {
 		return nil, ErrInvalidToken
 	}
 	return s.principalOf(ctx, grant, now, s.permissionsDB)

@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"net/http"
+
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
@@ -28,7 +30,7 @@ type MCPDiscovery struct {
 func registerMCPRoutes(router Router, h *handler.MCPHandler, rateLimit, apiKeyAuth Middleware, d *MCPDiscovery) {
 	router.POST("/api/v1/mcp", h.ServeHTTP, mcpMiddlewares(rateLimit, apiKeyAuth, d)...)
 	// Each organization's own address: the same endpoint, bound to it.
-	router.POST("/api/v1/mcp/o/{key}", h.ServeHTTP, mcpOwnMiddlewares(rateLimit, apiKeyAuth, d)...)
+	router.POST("/api/v1/mcp/o/{key}", h.ServeHTTP, mcpOwnMiddlewares(rateLimit, apiKeyAuth, d, h.KeyAtOtherAddress)...)
 	if d == nil || d.Metadata == nil {
 		return
 	}
@@ -49,7 +51,7 @@ func registerMCPRoutes(router Router, h *handler.MCPHandler, rateLimit, apiKeyAu
 // mcpOwnMiddlewares is the chain of an organization's own address:
 // [body limit, Origin guard, address and its 401 challenge, rateLimit,
 // apiKeyAuth, credential of that organization, IP allowlist, who can use AI].
-func mcpOwnMiddlewares(rateLimit, apiKeyAuth Middleware, d *MCPDiscovery) []Middleware {
+func mcpOwnMiddlewares(rateLimit, apiKeyAuth Middleware, d *MCPDiscovery, refused func(*http.Request)) []Middleware {
 	var endpoints *mcpoauth.Endpoints
 	mws := []Middleware{middleware.BodyLimit(mcpMaxBodyBytes)}
 	if d != nil {
@@ -61,7 +63,7 @@ func mcpOwnMiddlewares(rateLimit, apiKeyAuth Middleware, d *MCPDiscovery) []Midd
 	if rateLimit != nil {
 		mws = append(mws, rateLimit)
 	}
-	mws = append(mws, apiKeyAuth, middleware.MCPOwnOrganization)
+	mws = append(mws, apiKeyAuth, middleware.MCPOwnOrganization(refused))
 	if ipAllowlistMiddleware != nil {
 		mws = append(mws, ipAllowlistMiddleware)
 	}

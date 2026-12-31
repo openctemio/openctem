@@ -3,16 +3,19 @@ package routes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -26,17 +29,21 @@ const (
 // keyOfA knows one key, of organization A.
 type keyOfA struct{}
 
+var (
+	idOfKeyA    = shared.NewID()
+	ownerOfKeyA = shared.NewID()
+)
+
 func (keyOfA) AuthenticateWithPermissions(_ context.Context, raw, _ string) (*apikeydom.APIKey, []string, error) {
 	if raw != "oct_a" {
 		return nil, nil, errors.New("unknown key")
 	}
-	k := apikeydom.NewAPIKey(shared.NewID(), shared.MustIDFromString(orgA), "a", "hash", "oct_a")
-	owner := shared.NewID()
-	k.SetUserID(&owner)
+	k := apikeydom.NewAPIKey(idOfKeyA, shared.MustIDFromString(orgA), "a", "hash", "oct_a")
+	k.SetUserID(&ownerOfKeyA)
 	return k, []string{"findings:read"}, nil
 }
 
-func newMCPAddressMux(t *testing.T) http.Handler {
+func newMCPAddressMux(t *testing.T, audit ...*auditapp.AuditService) http.Handler {
 	t.Helper()
 	e, err := mcpoauth.NewEndpoints("https://openctem.example")
 	if err != nil {
@@ -46,6 +53,9 @@ func newMCPAddressMux(t *testing.T) http.Handler {
 	router := infrahttp.NewChiRouter()
 	d := &MCPDiscovery{Endpoints: e, Metadata: handler.NewMCPResourceMetadataHandler(e)}
 	mcp := handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log)
+	for _, a := range audit {
+		mcp.SetAuditService(a)
+	}
 	letEverybodyUseAI(t)
 	registerMCPRoutes(router, mcp, nil, middleware.NewAPIKeyAuth(keyOfA{}, log).Handler, d)
 	return router.(interface{ Handler() http.Handler }).Handler()
@@ -137,5 +147,46 @@ func TestMCPOwnAddressScopeChallenge(t *testing.T) {
 	}
 	if rec := call(orgB); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("a token of A got past B's address: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// refusedKeys keeps what the MCP handler writes to the audit log.
+type refusedKeys struct {
+	auditdom.Repository
+	logs []*auditdom.AuditLog
+}
+
+func (r *refusedKeys) Create(_ context.Context, l *auditdom.AuditLog) error {
+	r.logs = append(r.logs, l)
+	return nil
+}
+
+func (r *refusedKeys) LatestChainHash(context.Context, shared.ID) (string, error) { return "", nil }
+
+func (r *refusedKeys) AppendChainEntry(context.Context, auditdom.ChainEntry) error { return nil }
+
+// A key tried at another organization's address is written down once, in the
+// key's own organization; the answer stays that of an unknown key.
+func TestMCPAPIKeyAtAnotherAddressIsRecorded(t *testing.T) {
+	seen := &refusedKeys{}
+	mux := newMCPAddressMux(t, auditapp.NewAuditService(seen, logger.NewNop()))
+	for range 3 {
+		if rec := callMCP(mux, "/api/v1/mcp/o/"+orgB, "oct_a"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status %d", rec.Code)
+		}
+	}
+	callMCP(mux, "/api/v1/mcp/o/"+orgB, "oct_nope")
+	callMCP(mux, "/api/v1/mcp/o/"+orgA, "oct_a")
+	if len(seen.logs) != 1 {
+		t.Fatalf("%d audit entries, want 1", len(seen.logs))
+	}
+	l := seen.logs[0]
+	if l.TenantID() == nil || l.TenantID().String() != orgA || l.Result() != auditdom.ResultDenied ||
+		l.Action() != "mcp.key_refused" || l.ResourceType() != auditdom.ResourceTypeAPIKey {
+		t.Errorf("entry: tenant %v, %s %s on %s", l.TenantID(), l.Action(), l.Result(), l.ResourceType())
+	}
+	// Nothing about the other organization.
+	if all := fmt.Sprintf("%s %v", l.Message(), l.Metadata()); strings.Contains(all, orgB) {
+		t.Errorf("the entry names the other organization: %s", all)
 	}
 }

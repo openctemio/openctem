@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 func ownAddress(tenant string) string { return resource + "/o/" + tenant }
@@ -284,5 +285,97 @@ func TestDeviceFlowAtOwnAddress(t *testing.T) {
 	}
 	if _, err := h.callAt(tok.AccessToken, ""); !errors.Is(err, mcpoauth.ErrInvalidToken) {
 		t.Errorf("at the shared address: %v", err)
+	}
+}
+
+// A connection made at an organization's own address changes things like any
+// other: the check behind a change and behind the confirm press knows its
+// address.
+func TestPressThroughOwnAddress_DB(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	svc := h.withConfirmations()
+	alice := h.member(h.tenant, "owner")
+	tenant := shared.MustIDFromString(h.tenant)
+	tok := h.connectAt(h.svc, alice, h.tenant, ownAddress(h.tenant), "")
+	p, err := h.callAt(tok.AccessToken, h.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := shared.MustIDFromString(p.GrantID)
+	// A change asks what the connection may do now.
+	now, err := svc.PrincipalOfConnection(ctx, tenant, alice, grant)
+	if err != nil || now.GrantID != p.GrantID || now.TenantID != h.tenant {
+		t.Fatalf("change through an own address: %+v %v", now, err)
+	}
+	// The confirm press: the same question, then the claim.
+	pending, err := svc.RequestConfirmation(ctx, mcpoauth.OriginOf(p), comment("Add a comment", nil), mcpoauth.Actor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := svc.GetConfirmation(ctx, tenant, alice, shared.MustIDFromString(pending.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PrincipalOfConnection(ctx, v.TenantID, v.UserID, v.GrantID); err != nil {
+		t.Fatalf("press through an own address: %v", err)
+	}
+	if err := svc.ClaimConfirmation(ctx, v, mcpoauth.Actor{}); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	// A grant whose address is another organization's stays refused.
+	h.exec(`UPDATE mcp_oauth_grants SET resource = $1 WHERE id = $2`, ownAddress(h.other), p.GrantID)
+	if _, err := svc.PrincipalOfConnection(ctx, tenant, alice, grant); !errors.Is(err, mcpoauth.ErrInvalidToken) {
+		t.Errorf("address of another organization: %v", err)
+	}
+}
+
+// Terminal sign-in switched off stops an own address whichever of the two
+// organizations switched it off: the address's or the session's.
+func TestDeviceFlowOffAtOwnAddress_DB(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	user := h.member(h.tenant, "owner")
+	h.join(h.other, user.String(), "owner")
+	a, b := shared.MustIDFromString(h.tenant), shared.MustIDFromString(h.other)
+	start := func() string {
+		t.Helper()
+		resp, oerr := h.svc.StartDeviceAuthorization(ctx, url.Values{
+			"client_id": {mcpoauthdom.DeviceClientID}, "resource": {ownAddress(h.tenant)},
+		}, mcpoauth.Actor{IP: "203.0.113.9"})
+		if oerr != nil {
+			t.Fatal(oerr)
+		}
+		return resp.UserCode
+	}
+	off := tenantdom.MCPSettings{DeviceFlowDisabled: true}
+
+	// Off in the session's organization: the code is not taken there.
+	h.policies[h.other] = off
+	code := start()
+	if _, err := h.svc.EnterUserCode(ctx, code, user, b); !errors.Is(err, mcpoauth.ErrDeviceFlowDisabled) {
+		t.Errorf("code taken where the flow is off: %v", err)
+	}
+
+	// Off in the address's organization: refused there, and a session of an
+	// organization that allows it cannot approve it either.
+	delete(h.policies, h.other)
+	h.policies[h.tenant] = off
+	if _, err := h.svc.EnterUserCode(ctx, code, user, a); !errors.Is(err, mcpoauth.ErrDeviceFlowDisabled) {
+		t.Errorf("code taken at the address's organization with the flow off: %v", err)
+	}
+	id, err := h.svc.EnterUserCode(ctx, code, user, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.Approve(ctx, id, user, b, mcpoauth.Actor{}); !errors.Is(err, mcpoauth.ErrOrganizationAddress) {
+		t.Errorf("approved in another organization: %v", err)
+	}
+	if _, err := h.svc.Approve(ctx, id, user, a, mcpoauth.Actor{}); !errors.Is(err, mcpoauth.ErrDeviceFlowDisabled) {
+		t.Errorf("approved with the flow off: %v", err)
+	}
+	var grants int
+	if err := h.db.QueryRowContext(ctx, `SELECT count(*) FROM mcp_oauth_grants WHERE user_id = $1`, user.String()).Scan(&grants); err != nil || grants != 0 {
+		t.Errorf("%d grants, want none: %v", grants, err)
 	}
 }

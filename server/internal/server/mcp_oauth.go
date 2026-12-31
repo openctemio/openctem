@@ -242,4 +242,10 @@ func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBack
 		return
 	}
 	h.SetActLimits(hour, day)
+	refused, err := backend.Counter("mcp-key-refused", 1, handler.MCPKeyRefusedWindow)
+	if err != nil {
+		log.Warn("MCP: refused keys are counted per process", "error", err.Error())
+		return
+	}
+	h.SetKeyRefusedLimit(refused)
 }
