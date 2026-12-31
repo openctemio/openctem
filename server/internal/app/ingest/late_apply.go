@@ -77,7 +77,7 @@ func (s *Service) lateBinding(ctx context.Context, rep *ingestreport.Report) (*B
 	}
 	id := cmd.ID
 	return &Binding{
-		Kind: BindingLate, Targets: CommandTargets(cmd), Tool: commandTool(cmd), CommandType: cmd.Type,
+		Kind: BindingLate, Targets: append(CommandTargets(cmd), command.ScopeStoppedTargets(cmd.Payload)...), Tool: commandTool(cmd), CommandType: cmd.Type,
 		Capability: command.PayloadCapability(cmd.Payload), ScanZoneID: cmd.ScanZoneID,
 		LateCommandID: &id, LateLeaseEpoch: *rep.LateLeaseEpoch,
 	}, "", nil

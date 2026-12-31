@@ -2958,7 +2958,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A scan job's targets pass the dispatch gate again when a sensor
 		// claims it: scope can change while it waits in the queue. Until
 		// the scan service exists the gate refuses (fail closed).
-		command.WithScopeRecheck(probeGate)}
+		command.WithScopeRecheck(probeGate),
+		// A web job's path scope is read again at claim and while it runs.
+		command.WithWebScopeRefresh(webJobGuard)}
 	if s.ScanIdentity != nil {
 		// The platform's scan identification headers merge under the
 		// organization's in every job's http_policy.
