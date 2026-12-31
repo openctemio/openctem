@@ -28,19 +28,30 @@ doing, and ends with one Settings entry:
 | Group | Pages |
 |-------|-------|
 | (top) | Overview |
-| Customers | Organizations, Users, Access requests, Sign-ups, Support access, Announcements |
-| Sensors and scanning | Target mappings, Content packs, Content catalog, Threat intelligence (and the platform sensors page) |
-| Security and audit | Admin activity, Approvals, Administrators, Sessions, Roles, AI applications |
-| Monitoring | Health (tabs: Summary with services, storage, backup, certificates, schema and version; Queues and sensors; Background jobs, the stopped or failing ones first), Software updates |
+| Customers | Organizations, Users, Requests, Sign-ups, Support access, Maintenance notices |
+| Scanning | Sensors, Vulnerability data |
+| System | System health (tabs: Summary with services, storage, backup, certificates, schema and version; Queues and sensors; Background jobs, the stopped or failing ones first), Software updates, Administrators, Roles, Sessions, Approvals, Activity |
 | Settings | one entry; opens the settings rail |
 
 On a settings page the sidebar shows the settings rail instead (sections with
 `rail: 'settings'`), led by "Back to console" (the last console page outside
-the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Outbound connections, Legal), Sign-in and
-sign-up (Sign-up, Social login, CAPTCHA, Admin sign-in), Organizations
-(Limits, Two-factor), Scanning (Scan approval, Scan identification, Platform
-scanning), Notifications (E-mail, Alerts), AI (AI provider). The palette lists
-them under "Settings › <section>". URLs did not move.
+the rail, same-origin only). The rail is grouped by how often a setting is
+needed:
+
+| Rail group | Pages |
+|------------|-------|
+| Everyday | E-mail, Alerts, Sign-up, Social login, CAPTCHA, Limits, Two-factor, Leaked credentials, Scan approval, AI provider, AI applications |
+| When needed | Administrator sign-in, Scan identification, Platform scanning, Private networks, Outbound connections, Legal and contact |
+| Advanced | Content packs, Content catalog, Target mappings, Keys and certificates, All settings |
+
+The palette lists them under "Settings › <group>".
+
+A page whose address changed redirects from the old one
+(`config/moved-addresses.ts`, read by `next.config.ts`):
+`/system/threat-intel` is now `/system/vulnerability-data`. A redirect ships
+only with the change that gives its target a place. A build extension's row
+keeps working when it names an old section key, and may not take an address that
+redirects.
 
 The administrator's own security keys open from the sidebar footer, next to
 their name (the palette still finds them). Pages are listed by the
@@ -84,7 +95,7 @@ not act with does not send it and shows the elevation notice instead.
 Suspending an organization and blocking an account (the console's kill
 switches): [organization-suspension.md](organization-suspension.md).
 
-Threat intelligence (System > Threat intelligence) holds the feed cards, Feed
+Vulnerability data (Scanning > Vulnerability data) holds the feed cards, Feed
 delivery (direct or relay, [feed-transfer.md](feed-transfer.md#relay-feeds-through-a-platform-sensor-no-outbound-access))
 and, next to it, Vulnerability feed address: the release address and mirrors
 (platform owner, fresh step-up and reason; locked while the server's
@@ -151,9 +162,9 @@ listing reads the instance catalog only, never an organization's private
 packages or installations. The program feed admin routes were removed
 (no console page used them).
 
-## Keys and trust
+## Keys and certificates
 
-Settings > General > Keys and trust (`GET /api/v1/admin/keys`, any role holding
+Settings > Advanced > Keys and certificates (`GET /api/v1/admin/keys`, any role holding
 `platform.settings.read`, `internal/app/keyinventory`) lists the
 installation's keys, certificates and signature roots, read-only: the job
 signer's keys and root, the sensor CA, the platform CA, the pairing and
