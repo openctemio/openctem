@@ -288,7 +288,7 @@ describe('LoginForm two-factor step', () => {
     expect(screen.getByRole('button', { name: /sign in/i })).toBeEnabled()
   })
 
-  it('says that the service is not available, keeps the email, and counts no failed attempt', async () => {
+  it('says that the service is not available, keeps the email, and does not blame the password', async () => {
     const outage = { success: false, code: 'SERVICE_UNAVAILABLE', error: 'fetch failed' }
     const refused = { success: false, code: 'INVALID_CREDENTIALS', error: 'x' }
     loginAction.mockResolvedValue(outage)
@@ -304,12 +304,16 @@ describe('LoginForm two-factor step', () => {
     const sentence = 'The service is not available right now. Try again in a few minutes.'
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(sentence)
     expect(screen.getByLabelText('Email')).toHaveValue('qa@acme.io')
-    for (const n of [2, 3, 4]) expect(await press(n)).toHaveTextContent(sentence)
-    // The first refused password after four outages is the first one counted.
+    for (const n of [2, 3, 4]) {
+      const notice = await press(n)
+      expect(notice).toHaveTextContent(sentence)
+      expect(notice).not.toHaveTextContent(en['auth.login.lockHint'])
+    }
+    // A refused password afterwards says so, and no longer speaks of the service.
     loginAction.mockResolvedValue(refused)
     const notice = await press(5)
     expect(notice).not.toHaveTextContent('not available')
-    expect(notice).not.toHaveTextContent(en['auth.login.lockHint'])
+    expect(notice).toHaveTextContent(en['auth.login.lockHint'])
   })
 
   it('says it on the code step too and stays there', async () => {
