@@ -223,7 +223,7 @@ describe('The AI answer on Overview', () => {
       perms = all
       api({ ...failed, last_answer: triage })
       renderTab()
-      const line = await screen.findByText(/A newer AI triage failed on Sep 5.*refused the key/)
+      const line = await screen.findByText(/A newer AI check failed on Sep 5.*refused the key/)
       const shown = screen.getByText(answer)
       expect(line.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
       expect(screen.getByText(/^Sep 1/)).toBeVisible()
@@ -255,7 +255,7 @@ describe('The AI answer on Overview', () => {
       perms = all
       api(failed)
       renderTab()
-      expect(await screen.findByText(/^AI triage failed on Sep 5.*refused the key/)).toBeVisible()
+      expect(await screen.findByText(/^AI check failed on Sep 5.*refused the key/)).toBeVisible()
       expect(screen.queryByText('Risk score')).toBeNull()
     })
 

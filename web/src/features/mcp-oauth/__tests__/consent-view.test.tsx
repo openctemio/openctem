@@ -175,9 +175,9 @@ describe('ConsentView', () => {
     it('says that reading only takes no work, and lists that work at the other levels', async () => {
       serve({ access_levels: levels, access_level: 'all', work: { agreed: true } })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findByText('Take work you give, report back')).toBeInTheDocument()
+      expect(await screen.findByText('Give work to own AI app')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('radio', { name: 'Read only' }))
-      expect(screen.queryByText('Take work you give, report back')).toBeNull()
+      expect(screen.queryByText('Give work to own AI app')).toBeNull()
       expect(screen.getByText(/takes no work/)).toBeInTheDocument()
     })
 
@@ -189,7 +189,7 @@ describe('ConsentView', () => {
         work: { agreed: true },
       })
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findAllByText('Take work you give, report back')).toHaveLength(1)
+      expect(await screen.findAllByText('Give work to own AI app')).toHaveLength(1)
       expect(screen.queryByText('(not allowed by your organization)')).toBeNull()
     })
 
