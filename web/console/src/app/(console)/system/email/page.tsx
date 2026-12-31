@@ -9,6 +9,7 @@ import { useEmailRelay } from '@console/features/admin-console/api/use-platform-
 import { EmailRelayForm } from '@console/features/admin-console/components/email-relay-form'
 import { EmailSettingsForm } from '@console/features/admin-console/components/email-settings-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /**
  * System -> E-mail: the platform's SMTP server (RFC-079) and whether an
@@ -29,9 +30,7 @@ export default function EmailSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit && t('admin.email.superAdminOnly', 'Only a super admin can change these settings.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.email.write" />}
     >
       {data && (
         <EmailSettingsForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />

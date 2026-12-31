@@ -26,7 +26,10 @@ import { useOrganization } from '@console/features/admin-console/api/use-admin-o
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { OrganizationAIBudgetPanel } from '@console/features/admin-console/components/organization-ai-budget-panel'
 import { OrganizationAuditChainPanel } from '@console/features/admin-console/components/organization-audit-chain-panel'
-import { OrganizationDashboardDataPanel } from '@console/features/admin-console/components/organization-dashboard-data-panel'
+import {
+  OrganizationDashboardDataMenu,
+  OrganizationDashboardDataPanel,
+} from '@console/features/admin-console/components/organization-dashboard-data-panel'
 import { OrganizationLimitsPanel } from '@console/features/admin-console/components/organization-limits-panel'
 import { OrganizationModulesPanel } from '@console/features/admin-console/components/organization-modules-panel'
 import { OrganizationScanPolicyPanel } from '@console/features/admin-console/components/organization-scan-policy-panel'
@@ -118,6 +121,7 @@ export default function AdminOrganizationPage({
               {canSuspend && org.status === 'suspended' && (
                 <OrganizationSuspensionAction org={org} onDone={refresh} />
               )}
+              <OrganizationDashboardDataMenu tenantId={org.id} canRebuild={canManageUsers} />
             </PageHeader>
             <OrganizationSuspendedNotice org={org} />
             <Tabs value={tab} onValueChange={setTab}>

@@ -291,7 +291,11 @@ makes no outbound feed request:
 | program feed URLs | not fetched (a `PROGRAMFEED_DIR` still is); listed as `not_relayed` in the status |
 
 Relay sensors: any active shared sensor that reports `feed.relay@1` can be
-designated. A sensor that should relay and never scan runs the sensor's relay
+designated. The platform stores a reported capability only if it knows the
+name, so every name it gates on must be a known one (a test enforces this). A
+designated relay that is retired or deleted is dropped from the setting on the
+next save or token designation; a disabled one stays until it is unticked.
+A sensor that should relay and never scan runs the sensor's relay
 profile image (`ghcr.io/openctemio/sensor:<version>-relay`, sensor repository
 `docs/PROFILES.md`): no tool, `feed.relay@1` as its only capability (no
 `shared.isolation@1`, so no shared job is ever offered to it). The compose
@@ -407,7 +411,9 @@ mode off.
 A relay token (`bootstrap-admin sensor-token -feed-relay`) designates its
 sensor when it enrolls and reports `feed.relay@1` (at most three relays; past
 that it is enrolled, not designated, and the console names it), with a
-critical admin audit row. On the platform host: the installer kit's
+critical admin audit row. A token waits up to 24 hours after it expires for
+its sensor to become eligible; after that the sensor is chosen by hand in the
+console. On the platform host: the installer kit's
 `openctem_feed_relay_sensor: true` or the compose overlay
 `docker-compose.relay-sensor.yml`. On another host: `sudo
 openctem-relay-command` (kit) or `./openctem relay-command` (compose) prints
