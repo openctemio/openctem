@@ -24,7 +24,7 @@ var (
 // credentialWriteExceptions are the functions that write these columns
 // without changing how a person signs in, each with the reason.
 var credentialWriteExceptions = map[string]string{
-	"internal/infra/postgres/user_repository.go Create":                 "a new account has no connections",
+	"internal/infra/postgres/user_repository.go insertUser":             "a new account has no connections",
 	"internal/adminbootstrap/bootstrap.go createAccount":                "a new account has no connections",
 	"internal/adminbootstrap/invite.go Invite":                          "a new account has no connections",
 	"internal/infra/postgres/user_mfa_repository.go SavePendingSecret":  "a secret not confirmed yet does not sign anybody in",

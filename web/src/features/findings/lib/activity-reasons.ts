@@ -22,6 +22,8 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   branch_expired: 'The branch has expired',
   canceled: 'The task was canceled',
   canonical_deleted: 'The finding it duplicates was deleted',
+  check_not_sent: 'The sensor could not send the check, so the scan does not show a fix',
+  check_unanswered: 'The check got no answer, so the scan does not show a fix',
   checks_changed: 'The scan was told to run other checks, so it does not show a fix',
   checks_unknown: 'It is not known which checks ran, so the scan does not show a fix',
   closed_by_fixer: 'Closed by the person who fixed it',

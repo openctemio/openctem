@@ -87,6 +87,10 @@ func (s *GroupService) CheckInvitationTeams(ctx context.Context, in InvitationTe
 // checkInvitationTeamRoles checks the roles team g carries for the inviter.
 // It returns whether a role is above member and whether one is privileged.
 func (s *GroupService) checkInvitationTeamRoles(ctx context.Context, g *groupdom.Group, in InvitationTeamCheck) (bool, bool, error) {
+	// Who the invitee is is not known yet, so the whole team counts.
+	if err := s.mayGiveAI(ctx, g, in.InviterID, nil, in.AtCreation); err != nil {
+		return false, false, err
+	}
 	roles, err := s.boundRoles(ctx, g)
 	if err != nil || len(roles) == 0 {
 		return false, false, err

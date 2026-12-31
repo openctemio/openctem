@@ -99,6 +99,11 @@ const (
 // case.
 var hiddenText = "[" + safetext.HiddenClassSQL + `\u017F\u212A]`
 
+// isLeakSQL is leakedSecret. The title and the place of such a finding go out
+// without the words that may be the value (hideParts), so one with a long word
+// that has a number or capitals in it is not found by them.
+const isLeakSQL = "(findings.source = 'secret' OR findings.finding_type = 'secret' OR COALESCE(findings.secret_type, '') <> '')"
+
 // sentSQL is true when a column, as the application is sent it, contains the
 // text a request looks for. The first condition is the one of the list, which
 // its index serves; the others run only on the rows it finds, and there can be
@@ -111,9 +116,14 @@ func sentSQL(col string, place bool) string {
 	if place {
 		never += " OR " + col + " ~ '" + personalText + "' OR lower(" + col + ") LIKE ANY (ARRAY[" + anAddress + "])"
 	}
+	leak := isLeakSQL + " AND (" + col + " ~ '[A-Za-z0-9+=_-]{14}' AND " + col + " ~ '[0-9]|[a-z][A-Z]' OR " + col + " ~ '[A-Za-z0-9+=_-]{40}|[=%~]')"
+	if place { // a part of a path is hidden as a whole, with the name in front of a ":" (not of a drive)
+		leak = "(" + leak + " OR " + isLeakSQL + " AND strpos(substr(" + col + ", 3), ':') > 0)"
+	}
 	whole := "strpos(" + col + ", ':') = 0 AND strpos(" + col + ", '=') = 0 OR NOT lower(" + col + ") LIKE ANY (ARRAY[" + beforeSecret + "])"
 	front := "split_part(split_part(split_part(lower(" + col + "), 'http', 1), ':', 1), '=', 1)"
 	return "(" + col + " ILIKE {arg} AND CASE WHEN " + never + " THEN false" +
+		" WHEN " + leak + " THEN false" +
 		" WHEN " + whole + " THEN length(" + col + ") <= " + maxMatched + " OR left(" + col + ", " + maxMatched + ") ILIKE {arg}" +
 		" ELSE left(" + front + ", " + maxMatched + ") ILIKE {arg} END)"
 }

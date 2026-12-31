@@ -84,7 +84,7 @@ func (s *Service) NoticeConsoleAccess(ctx context.Context, a *admin.AdminUser, i
 	name := s.tenantName(ctx, in.TenantID)
 	s.emailOwners(ctx, in.TenantID,
 		fmt.Sprintf("A platform administrator used the admin console on %s", name),
-		fmt.Sprintf("Platform administrator %s used the admin console for %s: %s, at %s. This path does not need a support grant; it is recorded in your organization's audit log. If you did not expect it, contact your platform operator.",
-			a.Email(), name, in.Route, fmtTime(now)))
+		fmt.Sprintf("A platform administrator used the admin console for %s: %s, at %s. This path does not need a support grant; it is recorded in your organization's audit log. If you did not expect it, contact your platform operator.",
+			name, in.Route, fmtTime(now)))
 	return nil
 }

@@ -63,7 +63,16 @@ export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
 }
 
 /** The skills of the package (its manifest.json). */
-export const SKILL_NAMES = ['openctem-check-cve', 'openctem-my-work-today'] as const
+export const SKILL_NAMES = [
+  'openctem-check-assets',
+  'openctem-check-cve',
+  'openctem-fix-findings',
+  'openctem-my-work-today',
+  'openctem-setup',
+  'openctem-verify-findings',
+  'openctem-weekly-report',
+  'openctem-write-findings',
+] as const
 
 export interface SetupCode {
   /** Adds the server and signs in. */

@@ -417,6 +417,11 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
           unit: k.unit,
           polarity: kitPolarity(k.polarity),
           href: safeInternalHref(k.drill) ?? null,
+          parts: k.parts?.map((p) => ({
+            key: p.key,
+            value: p.value,
+            href: safeInternalHref(p.drill) ?? null,
+          })),
         })),
       }
       return out

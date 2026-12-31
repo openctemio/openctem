@@ -47,6 +47,27 @@ const (
 	RunResultBypassed  RunResult = "bypassed"
 	RunResultPartial   RunResult = "partial"
 	RunResultError     RunResult = "error"
+	// RunResultExpected: nothing was sent; the run worked out from the
+	// simulation's settings what the controls should do. It says nothing about
+	// what they did, so it counts in no rate.
+	RunResultExpected RunResult = "expected"
+)
+
+// The words a run's detection and prevention hold (at most 20 characters, the
+// width of their columns). The sentence behind a word is in the run's output,
+// under OutputDetectionDetail and OutputPreventionDetail.
+const (
+	ObservedExpected       = "expected"
+	ObservedNotExpected    = "not_expected"
+	ObservedPartlyExpected = "partly_expected"
+	ObservedNotAssessed    = "not_assessed"
+	ObservedReachable      = "reachable"
+	ObservedNotReachable   = "not_reachable"
+	ObservedInconclusive   = "inconclusive"
+	ObservedNotRun         = "not_run"
+
+	OutputDetectionDetail  = "detection_detail"
+	OutputPreventionDetail = "prevention_detail"
 )
 
 // Simulation represents an attack simulation definition.
@@ -200,10 +221,22 @@ func (s *Simulation) SetSchedule(cron string) {
 	s.updatedAt = time.Now()
 }
 
+// RecordExpectation notes a run that sent nothing (RunResultExpected): when
+// it was and that it was one, without touching the rates of the runs that
+// observed something.
+func (s *Simulation) RecordExpectation() {
+	now := time.Now()
+	s.totalRuns = max(s.totalRuns, 0) + 1
+	s.lastResult = string(RunResultExpected)
+	s.lastRunAt = &now
+	s.updatedAt = now
+}
+
 // RecordRun updates run statistics after a simulation run completes.
 // detection and prevention are this run's outcome in 0..1; the stored rates
-// are the mean over all runs (shared.RunningMean), so they stay in 0..1.
-func (s *Simulation) RecordRun(result string, detection, prevention float64) {
+// are the mean over the runs that sent a check (shared.RunningMean), so they
+// stay in 0..1. sent is how many those are, this one included.
+func (s *Simulation) RecordRun(result string, sent int, detection, prevention float64) {
 	now := time.Now()
 	if s.totalRuns < 0 {
 		s.totalRuns = 0
@@ -211,8 +244,8 @@ func (s *Simulation) RecordRun(result string, detection, prevention float64) {
 	s.totalRuns++
 	s.lastResult = result
 	s.lastRunAt = &now
-	s.detectionRate = shared.RunningMean(s.detectionRate, s.totalRuns, detection)
-	s.preventionRate = shared.RunningMean(s.preventionRate, s.totalRuns, prevention)
+	s.detectionRate = shared.RunningMean(s.detectionRate, sent, detection)
+	s.preventionRate = shared.RunningMean(s.preventionRate, sent, prevention)
 	s.updatedAt = now
 }
 

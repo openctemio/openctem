@@ -96,6 +96,7 @@ func (s *Service) SetSoftwareChangeSink(sink SoftwareChangeSink) {
 // that this report was allowed to write.
 func (s *Service) recordSoftware(ctx context.Context, tenantID shared.ID, scope *alterScope,
 	report *ctis.Report, assetMap map[string]shared.ID, inventory map[shared.ID]inventoryMode,
+	statedAt time.Time,
 ) {
 	if s.software == nil || report == nil || len(assetMap) == 0 {
 		return
@@ -137,7 +138,7 @@ func (s *Service) recordSoftware(ctx context.Context, tenantID shared.ID, scope 
 		return
 	}
 	observedAt := reportObservedAt(report, time.Now())
-	links, err := s.resolveSoftware(ctx, tenantID, work, observedAt)
+	links, err := s.resolveSoftware(ctx, tenantID, work, observedAt, statedAt)
 	if err != nil {
 		s.logger.Warn("software inventory not recorded", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		return
@@ -157,7 +158,7 @@ func (s *Service) recordSoftware(ctx context.Context, tenantID shared.ID, scope 
 }
 
 // resolveSoftware turns observations into links (software.BuildLinks).
-func (s *Service) resolveSoftware(ctx context.Context, tenantID shared.ID, work []softwareWork, observedAt time.Time) ([]software.Link, error) {
+func (s *Service) resolveSoftware(ctx context.Context, tenantID shared.ID, work []softwareWork, observedAt, statedAt time.Time) ([]software.Link, error) {
 	n := 0
 	for _, w := range work {
 		n += len(w.obs)
@@ -165,7 +166,7 @@ func (s *Service) resolveSoftware(ctx context.Context, tenantID shared.ID, work 
 	obs := make([]software.AssetObservation, 0, n)
 	for _, w := range work {
 		for _, o := range w.obs {
-			obs = append(obs, software.AssetObservation{AssetID: w.assetID, Obs: o, ObservedAt: observedAt})
+			obs = append(obs, software.AssetObservation{AssetID: w.assetID, Obs: o, ObservedAt: observedAt, StatedAt: statedAt})
 		}
 	}
 	return software.BuildLinks(ctx, s.software.repo, tenantID, obs)

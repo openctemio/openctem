@@ -123,6 +123,26 @@ func ReadsOnOwnScope(ctx context.Context) bool {
 	return true
 }
 
+// ReadsAsAdmin and ReadsAsOwner are IsAdmin and IsOwner for data-scope paths
+// only: a connection that reads what its person may read also has the reach of
+// their team role. They give no right to act.
+func ReadsAsAdmin(ctx context.Context) bool {
+	if IsAdmin(ctx) {
+		return true
+	}
+	p := GetMCPPrincipal(ctx)
+	return p != nil && p.FullData && p.Admin && GetAuthProvider(ctx) == AuthProviderMCPOAuth
+}
+
+// ReadsAsOwner: see ReadsAsAdmin.
+func ReadsAsOwner(ctx context.Context) bool {
+	if IsOwner(ctx) {
+		return true
+	}
+	p := GetMCPPrincipal(ctx)
+	return p != nil && p.FullData && p.Owner && GetAuthProvider(ctx) == AuthProviderMCPOAuth
+}
+
 // APIKeyAuthenticator is the slice of the apikey service the middleware needs.
 // Declared here (not imported from the app package) so the middleware depends
 // only on the domain type. Satisfied by *apikey.Service.

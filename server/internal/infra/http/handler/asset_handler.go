@@ -724,7 +724,8 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Description  cursor (present, empty for the first page) pages in last seen order, or by id with
 // @Description  sort=-id, without a page limit; the response carries next_cursor until the last page.
 // @Description  An asset seen again during the walk moves in last seen order: to read every asset
-// @Description  exactly once, page by id.
+// @Description  exactly once, page by id. The first page by id says in text_order how a sort by name orders
+// @Description  text: bytes (UTF-8) or language.
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
@@ -1161,7 +1162,10 @@ type AssetListResponse struct {
 	// TotalCapped: more than total (10,000) assets match.
 	TotalCapped bool `json:"total_capped,omitempty"`
 	// NextCursor starts the next keyset page.
-	NextCursor        string            `json:"next_cursor,omitempty"`
+	NextCursor string `json:"next_cursor,omitempty"`
+	// TextOrder is how the list sorts text, on the first page by id: "bytes"
+	// (UTF-8) or "language". Rows read by id and sorted by name need it.
+	TextOrder         string            `json:"text_order,omitempty"`
 	OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 }
 
@@ -1324,13 +1328,14 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 			ListResponse[AssetWithRepositoryResponse]
 			TotalCapped       bool              `json:"total_capped,omitempty"`
 			NextCursor        string            `json:"next_cursor,omitempty"`
+			TextOrder         string            `json:"text_order,omitempty"`
 			OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 		}{ListResponse[AssetWithRepositoryResponse]{Data: repos, Total: meta.Total, Page: meta.Page, PerPage: meta.PerPage,
-			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor, reasons})
+			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor, result.TextOrder, reasons})
 		return
 	}
 	meta.Data = data
-	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor, OutOfScopeReasons: reasons})
+	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor, TextOrder: result.TextOrder, OutOfScopeReasons: reasons})
 }
 
 // Create handles POST /api/v1/assets

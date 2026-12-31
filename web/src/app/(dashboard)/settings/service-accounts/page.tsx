@@ -3,8 +3,8 @@
 /**
  * Service accounts (board P4-Settings-ServiceAccounts): an organization-owned
  * identity for an integration (a SIEM export, a ticketing bridge) instead of a
- * person's key. A new account holds no permission; it gets a role in Roles and
- * assets through a team, and acts only through API keys minted here. The API
+ * person's key. A new account holds no permission; its drawer gives it roles
+ * and teams, and mints the API keys it acts through. The API
  * is the authority on every rule (never an owner or administrator, never full
  * data access, never signs in); deleting an account or a key, and minting a
  * key, ask for a recent sign-in when the server says so.
@@ -13,22 +13,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
-import { KeyRound, Plus, ServerCog, Trash2 } from 'lucide-react'
-import {
-  EmptyState,
-  DataTable,
-  DataTableColumnHeader,
-  RelativeTime,
-  ErrorState,
-  SettingsPage,
-} from '@/features/shared'
+import { Plus, ServerCog, Trash2 } from 'lucide-react'
+import { EmptyState, DataTable, DataTableColumnHeader, SettingsPage } from '@/features/shared'
 import { DataTableRowActions } from '@/features/shared/components/data-table-row-actions'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
@@ -40,32 +32,18 @@ import {
   DialogForm,
   DialogBody,
 } from '@/components/ui/dialog'
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Permission, useCanMutate, usePermissions } from '@/lib/permissions'
+import { useCanMutate } from '@/lib/permissions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
-  GenerateKeyDialog,
-  RevealKeyDialog,
-} from '@/features/api-keys/components/generate-key-dialog'
-import {
   useServiceAccounts,
   useCreateServiceAccount,
   useDeleteServiceAccount,
-  useServiceAccountKeys,
-  useCreateServiceAccountKey,
-  useDeleteServiceAccountKey,
   type ServiceAccount,
 } from '@/features/service-accounts/api/use-service-accounts'
+import { AccountSheet } from '@/features/service-accounts/components/account-sheet'
 import { useTranslation } from '@/context/i18n-provider'
 import { safeHref } from '@/lib/safe-href'
 
@@ -77,9 +55,11 @@ const accountHref = (id: string) => `/settings/service-accounts?account=${encode
 function CreateAccountDialog({
   open,
   onOpenChange,
+  onCreated,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
+  onCreated: (id: string) => void
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
@@ -94,9 +74,12 @@ function CreateAccountDialog({
       return
     }
     try {
-      await trigger({ name: name.trim(), description: description.trim() || undefined })
-      toast.success(t('settings.serviceAccounts.created', 'Service account created'))
+      const made = await trigger({
+        name: name.trim(),
+        description: description.trim() || undefined,
+      })
       onOpenChange(false)
+      onCreated(made.id)
       setName('')
       setDescription('')
     } catch (error) {
@@ -118,7 +101,7 @@ function CreateAccountDialog({
           <DialogDescription>
             {t(
               'settings.serviceAccounts.dialogDescription',
-              'It starts with no permissions. Give it a role in Roles and add it to a team for the assets it may see. You are recorded as the person accountable for it.'
+              'It starts with no access, and you are recorded as the person accountable for it.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -176,170 +159,10 @@ function CreateAccountDialog({
   )
 }
 
-function AccountKeysSheet({
-  account,
-  onOpenChange,
-}: {
-  account: ServiceAccount
-  onOpenChange: (o: boolean) => void
-}) {
-  const { t } = useTranslation()
-  const { data, error, isLoading, mutate } = useServiceAccountKeys(account.id)
-  const { trigger: createKey, isMutating: creating } = useCreateServiceAccountKey(account.id)
-  const { trigger: deleteKey, isMutating: deleting } = useDeleteServiceAccountKey(account.id)
-  const canMint = useCanMutate('POST /api/v1/service-accounts/{id}/api-keys')
-  const [genOpen, setGenOpen] = useState(false)
-  const [newKey, setNewKey] = useState('')
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null)
-  const keys = data?.data ?? []
-  const accountName = toDisplayText(account.name, 120)
-
-  async function handleDelete() {
-    if (!pendingDelete) return
-    try {
-      await deleteKey(pendingDelete.id)
-      toast.success(t('settings.apiKeys.deleted', 'Key deleted'))
-      setPendingDelete(null)
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('settings.apiKeys.deleteFailed', 'Could not delete the key'))
-      )
-    }
-  }
-
-  return (
-    <>
-      <Sheet open onOpenChange={onOpenChange}>
-        <SheetContent className="w-full sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>
-              {t('settings.serviceAccounts.keysTitle', 'API keys of {name}', {
-                name: accountName,
-              })}
-            </SheetTitle>
-            <SheetDescription>
-              {t(
-                'settings.serviceAccounts.keysDescription',
-                "A key acts as this service account: it carries only the scopes you give it that the account also holds, sees only the account's assets, and is read-only, or import only."
-              )}
-            </SheetDescription>
-          </SheetHeader>
-          <SheetBody className="space-y-3">
-            {canMint && (
-              <Button onClick={() => setGenOpen(true)}>
-                <Plus aria-hidden />
-                {t('settings.serviceAccounts.generateKey', 'Generate key')}
-              </Button>
-            )}
-            {isLoading ? (
-              <Skeleton className="h-24 rounded-lg" />
-            ) : error ? (
-              <ErrorState
-                title={t('settings.apiKeys.title', 'API keys')}
-                error={error}
-                onRetry={() => void mutate()}
-              />
-            ) : keys.length === 0 ? (
-              <p className="text-body text-muted-foreground">
-                {t('settings.serviceAccounts.noKeys', 'No keys yet.')}
-              </p>
-            ) : (
-              <ul className="divide-y rounded-md border">
-                {keys.map((k) => {
-                  const keyName = toDisplayText(k.name, 120)
-                  return (
-                    <li key={k.id} className="flex items-start justify-between gap-3 p-3">
-                      <div className="min-w-0 space-y-1">
-                        <p className="truncate text-body font-medium">{keyName}</p>
-                        <p className="text-cap text-muted-foreground">
-                          <code className="font-mono">{`${k.key_prefix}…`}</code>
-                          {k.expires_at && (
-                            <>
-                              {', '}
-                              {t('settings.serviceAccounts.expires', 'expires')}{' '}
-                              <RelativeTime date={k.expires_at} />
-                            </>
-                          )}
-                        </p>
-                        {k.access === 'import' ? (
-                          <p className="text-cap text-muted-foreground">
-                            {t('settings.apiKeys.access.import', 'Import only')}
-                          </p>
-                        ) : (
-                          <p className="text-cap font-mono text-muted-foreground [overflow-wrap:anywhere]">
-                            {k.scopes.join(' ')}
-                          </p>
-                        )}
-                      </div>
-                      <DataTableRowActions
-                        title={keyName}
-                        label={t('settings.apiKeys.actionsFor', 'Actions for {name}', {
-                          name: keyName,
-                        })}
-                        actions={[
-                          {
-                            label: t('confirm.apiKey.deleteButton', 'Delete key'),
-                            icon: Trash2,
-                            destructive: true,
-                            route: 'DELETE /api/v1/service-accounts/{id}/api-keys/{key_id}',
-                            onClick: () => setPendingDelete({ id: k.id, name: k.name }),
-                          },
-                        ]}
-                      />
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
-      <GenerateKeyDialog
-        open={genOpen}
-        onOpenChange={setGenOpen}
-        onSubmit={(req) => createKey(req)}
-        isMutating={creating}
-        onCreated={setNewKey}
-        title={t('settings.serviceAccounts.generateFor', 'Generate a key for {name}', {
-          name: accountName,
-        })}
-        description={t(
-          'settings.serviceAccounts.generateDescription',
-          'Only scopes you hold yourself can be given. The secret is shown once.'
-        )}
-        namePlaceholder={t('settings.serviceAccounts.keyNamePlaceholder', 'Production connector')}
-        allowImport
-        accountId={account.id}
-      />
-      <RevealKeyDialog value={newKey} onClose={() => setNewKey('')} />
-      <ConfirmDialog
-        open={!!pendingDelete}
-        onOpenChange={(o) => !o && setPendingDelete(null)}
-        title={t('confirm.serviceAccount.deleteKeyTitle', 'Delete the key {name}?', {
-          name: pendingDelete ? toDisplayText(pendingDelete.name, 120) : '',
-        })}
-        desc={t(
-          'confirm.serviceAccount.deleteKeyDesc',
-          'The integration using this key loses access at once. This cannot be undone.'
-        )}
-        confirmText={deleting ? t('confirm.deleting', 'Deleting…') : t('confirm.delete', 'Delete')}
-        destructive
-        isLoading={deleting}
-        typeToConfirm={pendingDelete?.name}
-        handleConfirm={() => void handleDelete()}
-      />
-    </>
-  )
-}
-
 export default function ServiceAccountsPage() {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useServiceAccounts()
   const canCreate = useCanMutate('POST /api/v1/service-accounts')
-  // Listing an account's keys is for owners and administrators who can read
-  // members and API keys (the API's gate on GET .../api-keys).
-  const { isAdmin, can } = usePermissions()
-  const canSeeKeys = isAdmin() && can(Permission.MembersRead) && can(Permission.ApiKeysRead)
   const canDeleteAccount = useCanMutate('DELETE /api/v1/service-accounts/{id}')
   const [createOpen, setCreateOpen] = useState(false)
   const [toDelete, setToDelete] = useState<ServiceAccount | null>(null)
@@ -347,11 +170,7 @@ export default function ServiceAccountsPage() {
   const [accountParam, setAccountParam] = useUrlFilter('account', '')
   const [searchQuery, setSearchQuery] = useUrlFilter('q', '')
   const accounts = useMemo(() => data?.data ?? [], [data])
-  const keysFor = canSeeKeys ? (accounts.find((a) => a.id === accountParam) ?? null) : null
-  const openKeys = useCallback(
-    (a: ServiceAccount | null) => setAccountParam(a?.id ?? ''),
-    [setAccountParam]
-  )
+  const opened = accounts.find((a) => a.id === accountParam) ?? null
 
   const shown = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -389,20 +208,10 @@ export default function ServiceAccountsPage() {
           title={name}
           label={t('common.rowActions.actionsFor', 'Actions for {name}', { name })}
           actions={[
-            ...(canSeeKeys
-              ? [
-                  {
-                    label: t('settings.serviceAccounts.keysTitle', 'API keys of {name}', { name }),
-                    icon: KeyRound,
-                    onClick: () => openKeys(a),
-                  },
-                ]
-              : []),
             {
               label: t('settings.serviceAccounts.deleteAccount', 'Delete service account'),
               icon: Trash2,
               destructive: true,
-              separatorBefore: true,
               route: 'DELETE /api/v1/service-accounts/{id}',
               onClick: () => setToDelete(a),
             },
@@ -410,7 +219,7 @@ export default function ServiceAccountsPage() {
         />
       )
     },
-    [t, openKeys, canSeeKeys, canDeleteAccount]
+    [t, canDeleteAccount]
   )
 
   const nameLabel = t('settings.keys.name', 'Name')
@@ -429,18 +238,14 @@ export default function ServiceAccountsPage() {
           const name = toDisplayText(a.name, 200)
           return (
             <div className="min-w-0">
-              {canSeeKeys ? (
-                <RowNameLink
-                  href={safeHref(accountHref(a.id)) ?? '/settings/service-accounts'}
-                  onOpen={() => openKeys(a)}
-                  title={name}
-                  className="block"
-                >
-                  {name}
-                </RowNameLink>
-              ) : (
-                <p className="truncate font-medium">{name}</p>
-              )}
+              <RowNameLink
+                href={safeHref(accountHref(a.id)) ?? '/settings/service-accounts'}
+                onOpen={() => setAccountParam(a.id)}
+                title={name}
+                className="block"
+              >
+                {name}
+              </RowNameLink>
               {a.description && (
                 <p className="text-cap text-muted-foreground truncate">
                   {toDisplayText(a.description, 300)}
@@ -477,7 +282,7 @@ export default function ServiceAccountsPage() {
         cell: ({ row }) => accountMenu(row.original),
       },
     ],
-    [t, nameLabel, accountableLabel, keysLabel, canSeeKeys, openKeys, accountMenu]
+    [t, nameLabel, accountableLabel, keysLabel, setAccountParam, accountMenu]
   )
 
   const createButton = (
@@ -527,14 +332,14 @@ export default function ServiceAccountsPage() {
           label: t('settings.serviceAccounts.searchLabel', 'Search service accounts'),
         }}
         showToolbar={accounts.length > 0 || !!error}
-        onRowClick={canSeeKeys ? (a) => openKeys(a) : undefined}
+        onRowClick={(a) => setAccountParam(a.id)}
         showPagination={shown.length > 25}
         paginationNoun={t('settings.serviceAccounts.noun', 'service accounts')}
         mobileRow={(a) => (
           <PersonPhoneCard
             title={toDisplayText(a.name, 200)}
             address={a.description ? toDisplayText(a.description, 300) : undefined}
-            onOpen={canSeeKeys ? () => openKeys(a) : undefined}
+            onOpen={() => setAccountParam(a.id)}
             menu={accountMenu(a)}
             facts={
               <span className="text-cap text-muted-foreground">
@@ -583,8 +388,20 @@ export default function ServiceAccountsPage() {
         }}
       />
 
-      <CreateAccountDialog open={createOpen} onOpenChange={setCreateOpen} />
-      {keysFor && <AccountKeysSheet account={keysFor} onOpenChange={(o) => !o && openKeys(null)} />}
+      <CreateAccountDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={setAccountParam}
+      />
+      {opened && (
+        <AccountSheet
+          key={opened.id}
+          account={opened}
+          accessFailed={!!error}
+          onRetryAccess={() => void mutate()}
+          onClose={() => setAccountParam('')}
+        />
+      )}
       <ConfirmDialog
         open={!!toDelete}
         onOpenChange={(o) => !o && setToDelete(null)}

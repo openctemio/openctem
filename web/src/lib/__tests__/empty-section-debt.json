@@ -5,7 +5,6 @@
   "app/(dashboard)/(scoping)/business-units/page.tsx": 1,
   "app/(dashboard)/findings/page.tsx": 1,
   "app/(dashboard)/settings/members/page.tsx": 1,
-  "app/(dashboard)/settings/service-accounts/page.tsx": 1,
   "components/layout/org-card.tsx": 1,
   "components/layout/settings-sidebar-nav.tsx": 1,
   "components/notification-bell.tsx": 1,

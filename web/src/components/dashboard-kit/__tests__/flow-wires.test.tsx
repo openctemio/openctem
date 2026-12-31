@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ExposureFlowViz } from '../exposure-flow-viz'
@@ -320,5 +322,23 @@ describe('reduced motion and pausing', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(layer).not.toHaveAttribute('data-flow-paused')
+  })
+})
+
+describe('the travelling light', () => {
+  const css = readFileSync(path.resolve(__dirname, '../../../app/globals.css'), 'utf8')
+  const rule = /\.animate-flow-light \{([^}]*)\}/.exec(css)![1]
+  const [, dash, gap] = /stroke-dasharray: (\d+) (\d+);/.exec(rule)!.map(Number)
+  const travel = Number(
+    /@keyframes flow-light \{\s*to \{\s*stroke-dashoffset: -(\d+);/.exec(css)![1]
+  )
+
+  it('is a third of its cycle long, so it can be seen on a thin line', () => {
+    expect(dash).toBe(18)
+    expect(dash * 3).toBe(dash + gap)
+  })
+
+  it('travels exactly one cycle, so the loop has no jump', () => {
+    expect(travel).toBe(dash + gap)
   })
 })

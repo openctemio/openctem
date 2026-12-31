@@ -84,6 +84,7 @@ const INCONCLUSIVE_TEXT: Record<string, string> = {
   version_not_observed: 'version not detected',
   excluded_by_policy: 'check not allowed by the sensor policy',
   no_verdict: 'the tool gave no verdict',
+  not_sent: 'this sensor could not send the check',
 }
 
 /**
@@ -114,6 +115,10 @@ const INCONCLUSIVE_HELP: Record<string, { text: string; fix: string }> = {
   error: {
     text: 'The tool could not run this check.',
     fix: 'The finding is unchanged. Verify it by hand, or retest after the sensor is updated.',
+  },
+  not_sent: {
+    text: "This sensor's network protection lets only web checks out, so the target never saw this check.",
+    fix: 'The finding is unchanged. Verify it by hand.',
   },
   template_not_found: {
     text: "The sensor's template set does not include this check, so it could not be run.",

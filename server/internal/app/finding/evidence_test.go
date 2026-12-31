@@ -7,6 +7,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	attachmentdom "github.com/openctemio/openctem/server/pkg/domain/attachment"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -135,6 +136,14 @@ func newTestService(repo vulnerability.FindingRepository, store EvidenceStore) *
 	}
 }
 
+// adminScope is the data scope of an administrator, who may see every finding.
+func adminScope() *datascope.Enforcer {
+	return datascope.New(struct {
+		datascope.Repository
+		datascope.PentestAccessReader
+	}{}, func(context.Context) datascope.Caller { return datascope.Caller{IsAdmin: true} }, logger.NewNop())
+}
+
 func mkFinding(t *testing.T, tenantID shared.ID, src vulnerability.FindingSource) *vulnerability.Finding {
 	t.Helper()
 	f, err := vulnerability.NewFinding(tenantID, shared.NewID(), src, "nuclei", vulnerability.SeverityHigh, "test finding")
@@ -214,6 +223,7 @@ func TestAddFindingEvidence_PentestFindingRejected(t *testing.T) {
 	tenantID := shared.NewID()
 	f := mkFinding(t, tenantID, vulnerability.FindingSourcePentest)
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
+	s.dataScope = adminScope()
 
 	_, err := s.AddFindingEvidence(context.Background(), AddEvidenceInput{
 		FindingID:   f.ID().String(),
@@ -400,6 +410,7 @@ func TestDeleteFindingEvidence_PentestFindingRejected(t *testing.T) {
 	tenantID := shared.NewID()
 	f := mkFinding(t, tenantID, vulnerability.FindingSourcePentest)
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
+	s.dataScope = adminScope()
 
 	err := s.DeleteFindingEvidence(context.Background(), f.ID().String(), tenantID.String(), shared.NewID().String())
 	if !errors.Is(err, shared.ErrValidation) {
@@ -534,6 +545,7 @@ func TestAddRemediationStep_PentestFindingRejected(t *testing.T) {
 	tenantID := shared.NewID()
 	f := mkFinding(t, tenantID, vulnerability.FindingSourcePentest)
 	s := newTestService(seedRepo(f), newStubEvidenceStore())
+	s.dataScope = adminScope()
 
 	_, err := s.AddRemediationStep(context.Background(), f.ID().String(), tenantID.String(), "step")
 	if !errors.Is(err, shared.ErrValidation) {

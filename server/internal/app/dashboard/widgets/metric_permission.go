@@ -18,7 +18,7 @@ func metricPermission(m dashboard.Metric) permission.Permission {
 		return permission.AssetsRead
 	case assetBreakdowns[m.ID], m.Kind == dashboard.MetricKindPosture:
 		return permission.AssetsRead
-	case m.ID == "remediation.campaign_progress":
+	case m.ID == metricCampaignProgress:
 		return permission.RemediationRead
 	case m.ID == metricEmergingThreats:
 		// The emerging-threat alert list's own permission.
@@ -60,20 +60,26 @@ func maskForbidden(d *DashboardData, c dashboardapp.Caller) {
 	}
 }
 
-// maskAttackPaths removes the figures of attack-path widgets (routes to crown
-// jewels) for a reader without attack_surface:paths:read, on every exit,
-// organization dashboards included: an organization dashboard shows
-// organization-wide figures, but never the computed routes to someone who
-// may not read them. A caller without a permission check (system work) is
-// left as is.
-func maskAttackPaths(d *DashboardData, c dashboardapp.Caller) {
-	if c.Has == nil || c.Has(permission.AttackPathsRead.String()) {
-		return
-	}
+// maskNeeds removes, on every exit, organization dashboards included, the
+// figures of metrics whose catalog entry needs a permission of its own
+// (attack routes, for one): an organization dashboard shows organization-wide
+// figures, but never these to someone who may not read them. A caller without
+// a permission check (system work) is left as is.
+func maskNeeds(d *DashboardData, c dashboardapp.Caller) {
+	maskWhere(d, func(m dashboard.Metric) bool { return lacksNeeds(m, c) })
+}
+
+func lacksNeeds(m dashboard.Metric, c dashboardapp.Caller) bool {
+	return m.Needs != "" && c.Has != nil && !c.Has(m.Needs.String())
+}
+
+// maskWhere replaces every widget whose metric refused accepts with an
+// unsupported widget (reason "forbidden") that carries no figure.
+func maskWhere(d *DashboardData, refused func(dashboard.Metric) bool) {
 	for i := range d.Widgets {
 		w := d.Widgets[i]
 		m, ok := dashboard.LookupMetric(w.Metric)
-		if !ok || m.Kind != dashboard.MetricKindPaths {
+		if !ok || !refused(m) {
 			continue
 		}
 		d.Widgets[i] = WidgetValue{

@@ -106,7 +106,8 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode:
+		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode,
+			"secret_match", "secret_lines", "secret_rule":
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -201,6 +202,10 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	if err != nil {
 		return nil, nil, err
 	}
+	people, err := h.peopleOf(ctx, tenantID, out)
+	if err != nil {
+		return nil, nil, err
+	}
 	limit := ask.MaxBytes
 	if limit <= 0 || limit > maxSeenBytes {
 		limit = maxSeenBytes
@@ -222,6 +227,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
 		facts.Turn = string(turns[id])
+		facts.setPeople(people[id], actingUser(ctx))
 		var size int
 		if s.Finding, d, size, err = fitFinding(facts, d, limit); err != nil {
 			return nil, nil, err
@@ -352,6 +358,17 @@ func (h *MCPHandler) turnsOf(ctx context.Context, tenantID string, seen map[shar
 	return h.findings.FindingTurns(ctx, tenantID, findings)
 }
 
+// peopleOf says who each finding that is not kept back names, in one read.
+func (h *MCPHandler) peopleOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) (map[shared.ID]vulnerability.FindingPeople, error) {
+	var findings []*vulnerability.Finding
+	for _, s := range seen {
+		if s.refused == nil {
+			findings = append(findings, s.finding)
+		}
+	}
+	return h.findings.FindingPeople(ctx, tenantID, findings)
+}
+
 func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulnerability.Finding, a *assetdom.Asset) mcpFindingDetail {
 	name := ""
 	if a != nil {
@@ -443,6 +460,14 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil
 		}
+	}
+	if d.Secret != nil {
+		s := *d.Secret
+		s.Match, s.Lines = f("secret_match", s.Match), f("secret_lines", s.Lines)
+		if s.Lines == "" {
+			s.FirstLine = 0
+		}
+		d.Secret = &s
 	}
 	var comments []findingdetails.Comment
 	for _, c := range d.Comments {

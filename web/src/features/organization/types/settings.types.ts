@@ -137,6 +137,26 @@ export interface TwoFactorImpactCounts {
   api_keys: number
 }
 
+/** Whom a two-factor rule covers: set_up, by_provider and to_do add up to covered. */
+export interface TwoFactorPeople {
+  covered: number
+  set_up: number
+  /** Sign in through the organization's own identity provider. */
+  by_provider: number
+  /** Sign-in refuses them until they act. */
+  to_do: number
+  /** The part of to_do that cannot set it up here. */
+  cannot: number
+  /** The person asking has to act first. */
+  you_to_do: boolean
+}
+
+/** What a two-factor rule would end and whom it touches, asked before it is saved. */
+export interface TwoFactorImpact extends TwoFactorImpactCounts {
+  /** Left out by a server without two-factor sign-in. */
+  people?: TwoFactorPeople
+}
+
 export interface UpdateSecuritySettingsInput {
   /** Also revoke the API keys of covered members who have no second factor. */
   revoke_api_keys_without_factor?: boolean

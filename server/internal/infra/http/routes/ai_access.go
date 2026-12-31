@@ -35,19 +35,20 @@ func requireAIToAsk() Middleware {
 	}
 }
 
-// registerAIAccessRoutes wires the list of who can use AI. Owners and
-// administrators read and change it, on it or not; every member reads whether
-// they are on it themselves.
+// registerAIAccessRoutes wires the list of who can use AI. Who holds
+// ai_access:manage reads and changes it, on it or not (what they may give is
+// checked where it is written); every member reads whether they are on it.
 func registerAIAccessRoutes(router Router, h *handler.AIAccessHandler, authMiddleware, userSyncMiddleware Middleware) {
 	if h == nil {
 		return
 	}
 	tenant := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	manage := middleware.Require(permission.AIAccessManage)
 	router.Group("/api/v1/organization/settings/ai/access", func(r Router) {
-		r.GET("/", h.List, middleware.RequireAdmin(), middleware.RequireAll(permission.SettingsRead, permission.MembersRead))
-		r.GET("/candidates", h.Candidates, middleware.RequireAdmin(), middleware.RequireAll(permission.SettingsRead, permission.MembersRead))
-		r.GET("/recent-users", h.RecentUsers, middleware.RequireAdmin(), middleware.RequireAll(permission.SettingsRead, permission.MembersRead))
-		r.PATCH("/", h.Change, middleware.RequireAdmin(), middleware.RequireAll(permission.SettingsWrite, permission.MembersRead), requireStepUpSensitive())
+		r.GET("/", h.List, manage)
+		r.GET("/candidates", h.Candidates, manage)
+		r.GET("/recent-users", h.RecentUsers, manage)
+		r.PATCH("/", h.Change, manage, requireStepUpSensitive())
 	}, tenant...)
 	router.Group("/api/v1/me/ai-access", func(r Router) {
 		r.GET("/", h.Own)

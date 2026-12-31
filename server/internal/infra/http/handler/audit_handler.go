@@ -116,6 +116,7 @@ type AuditLogResponse struct {
 	TenantID     string         `json:"tenant_id,omitempty"`
 	ActorID      string         `json:"actor_id,omitempty"`
 	ActorEmail   string         `json:"actor_email"`
+	ActorName    string         `json:"actor_name,omitempty"` // the administrator of a support session
 	ActorIP      string         `json:"actor_ip,omitempty"`
 	Action       string         `json:"action"`
 	ResourceType string         `json:"resource_type"`
@@ -147,6 +148,7 @@ func toAuditLogResponse(log *audit.AuditLog) AuditLogResponse {
 	resp := AuditLogResponse{
 		ID:           log.ID().String(),
 		ActorEmail:   log.ActorEmail(),
+		ActorName:    log.ActorName(),
 		ActorIP:      log.ActorIP(),
 		Action:       log.Action().String(),
 		ResourceType: log.ResourceType().String(),

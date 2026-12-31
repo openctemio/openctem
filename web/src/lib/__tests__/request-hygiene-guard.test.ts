@@ -14,9 +14,10 @@
  *     `'/api/v1/x'` elsewhere is a second request and a second copy that
  *     `mutate('/api/v1/x')` never reaches. Key by the URL string: a tenant
  *     switch drops every cached answer (tenant-provider, clearSwrCache).
- *  3. POLLING: `refreshInterval`. A page that polls what the WebSocket already
- *     pushes, or polls while hidden UI is closed, multiplies requests. New
- *     polling needs a reviewer to agree it cannot be an event.
+ *  3. POLLING: `refreshInterval`, or `useFollow`, which sets it. A page that
+ *     polls what the WebSocket already pushes, or polls while hidden UI is
+ *     closed, multiplies requests. New polling needs a reviewer to agree it
+ *     cannot be an event.
  *
  * Each count is a ratchet. A file may not gain occurrences, and when a file
  * loses some, its entry below must be lowered (or removed) in the same change,
@@ -102,9 +103,9 @@ const POLLING_BASELINE: Record<string, number> = {
   // visible and no event made it read; a refused answer ends it.
   'features/findings/hooks/use-finding-activity-feed.ts': 1,
   // One finding inside a large AI work: the work sends no event for a finding it
-  // has not asked yet, so it is read every 30 s, only while such a work is to
-  // ask about the finding.
-  'features/ai-triage/hooks/use-finding-in-check.ts': 1,
+  // has not asked yet, so it is read every 30 s while such a work is to ask
+  // about the finding, and every minute otherwise.
+  'features/ai-triage/api/use-ai-triage-api.ts': 1,
   // Data freshness is judged by a server check every 10 minutes that no event
   // announces: an open page asks again every 5 minutes, one shared request.
   'console/features/admin-console/components/feed-freshness-banner.tsx': 1,
@@ -116,6 +117,8 @@ const POLLING_BASELINE: Record<string, number> = {
   // A scope change is applied in the background and no event announces its
   // end: asked every 3 s only while one is being applied (about a minute).
   'features/scope/components/scope-change-chip.tsx': 1,
+  // The shared hook itself; the reads that use it are counted where they are.
+  'lib/api/use-follow.ts': 1,
   'features/ci-runners/api/use-ci.ts': 1,
   // Runs and refused exchanges are polled only while the CI setup dialog
   // waits for a first run (10 s, the dialog open): neither is pushed as an
@@ -219,7 +222,7 @@ function scan(): Counts {
 
   for (const [file, rel] of scannedFiles()) {
     const text = fs.readFileSync(file, 'utf8')
-    if (!/fetch\(|useSWR|refreshInterval/.test(text)) continue
+    if (!/fetch\(|useSWR|refreshInterval|useFollow/.test(text)) continue
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const rawFetchExempt = RAW_FETCH_EXEMPT_DIRS.some((d) => rel.startsWith(d))
     const usesSwr = text.includes('useSWR')
@@ -274,6 +277,14 @@ function scan(): Counts {
         ts.isIdentifier(node.name) &&
         node.name.text === 'refreshInterval' &&
         !(ts.isNumericLiteral(node.initializer) && node.initializer.text === '0')
+      ) {
+        bump(counts.polling, rel)
+      }
+      // useFollow polls for its caller, who is the one to review.
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'useFollow'
       ) {
         bump(counts.polling, rel)
       }
