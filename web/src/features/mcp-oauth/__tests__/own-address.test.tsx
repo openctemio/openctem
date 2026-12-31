@@ -147,7 +147,10 @@ describe('the connect page', () => {
     expect(text()).toContain(`/api/v1/mcp/o/${PAY}`)
     expect(text()).not.toContain(SHOP)
     expect(text()).not.toMatch(/(login|user|auth) openctem(?!-)/)
-    expect(text().split('The page that opens must say Nova Pay.')).toHaveLength(2)
+    const parts = text().split('The page that opens must say Nova Pay.')
+    expect(parts).toHaveLength(2)
+    // Said before the person is told to press Allow.
+    expect(parts[0]).not.toContain('claude mcp')
   })
 
   it('keeps the shared address for a person in one organization', () => {

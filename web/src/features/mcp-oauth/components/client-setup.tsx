@@ -515,6 +515,7 @@ function ApplicationSteps({
               <SnippetBlock label={commands} code={earlier} />
             </div>
           )}
+          {elsewhere && elsewhere !== 'opencode' && mustSay}
           {elsewhere === 'claude-code' ? (
             <ClaudeSignIn
               endpoint={endpoint}
@@ -534,7 +535,7 @@ function ApplicationSteps({
                     )
                   : connectText[id]}
               </Text>
-              {!elsewhere && mustSay}
+              {mustSay}
               {id === 'opencode' && (
                 <SnippetBlock
                   label={t('mcp.own.returnAddress', 'Return address')}
@@ -550,7 +551,6 @@ function ApplicationSteps({
               {!code.connect && !code.config && address}
             </>
           )}
-          {elsewhere && mustSay}
           {!SELF_DESCRIBED.includes(id) && (
             <Folded title={t('mcp.setup.gemini.refused', 'The sign-in is refused')}>
               <RegisteredWay
