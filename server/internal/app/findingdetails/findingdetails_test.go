@@ -71,7 +71,7 @@ func read(t *testing.T, f *vulnerability.Finding, rec evidencedom.ForAI, parts .
 	if len(parts) == 0 {
 		parts = Parts
 	}
-	all, err := seeing(&store{rec: rec}, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, parts, connection)
+	all, err := seeing(&store{rec: rec}, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, parts, connection, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestRead_ClosedKindsAreNotRead(t *testing.T) {
 		vulnerability.FindingSourceBugBounty, vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel} {
 		st := &store{rec: exchange("x")}
 		f := finding(t, source)
-		if d, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, Parts, connection); err != nil || st.reads != 0 || len(d[f.ID()].LeftOut) == 0 {
+		if d, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, Parts, connection, nil); err != nil || st.reads != 0 || len(d[f.ID()].LeftOut) == 0 {
 			t.Errorf("%s: %+v %v, %d reads", source, d, err, st.reads)
 		}
 	}
@@ -234,7 +234,7 @@ func TestRead_NoCodeOfASecret(t *testing.T) {
 func TestRead_OnlyWhatWasAskedFor(t *testing.T) {
 	f := finding(t, vulnerability.FindingSourceDAST)
 	st := &store{rec: exchange("x")}
-	all, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartLocation}, connection)
+	all, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartLocation}, connection, nil)
 	d := all[f.ID()]
 	if err != nil || d.Location == nil || d.Description != "" || d.Evidence != nil || st.reads != 0 {
 		t.Fatalf("%+v %v, %d reads", d, err, st.reads)
@@ -315,11 +315,11 @@ func TestRead_OrdersAndLinks(t *testing.T) {
 func TestRead_OwnOrganizationAndFailure(t *testing.T) {
 	f := finding(t, vulnerability.FindingSourceDAST)
 	st := &store{rec: exchange("x")}
-	if _, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, Parts, connection); err != nil || st.tenant != f.TenantID() {
+	if _, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, Parts, connection, nil); err != nil || st.tenant != f.TenantID() {
 		t.Fatalf("read for %s, want %s (%v)", st.tenant, f.TenantID(), err)
 	}
 	st.err = errors.New("away")
-	if _, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, Parts, connection); err == nil {
+	if _, err := seeing(st, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, Parts, connection, nil); err == nil {
 		t.Fatal("a failed read was answered")
 	}
 	if d := read(t, f, evidencedom.ForAI{}, PartEvidence); d.reason("evidence") != ReasonNone {
@@ -354,7 +354,7 @@ func TestRead_ASet(t *testing.T) {
 		set = append(set, f)
 	}
 	st := &setStore{}
-	got, err := seeing(st, said{}, said{}).Read(context.Background(), set, Parts, connection)
+	got, err := seeing(st, said{}, said{}).Read(context.Background(), set, Parts, connection, nil)
 	if err != nil || len(got) != 4 || len(st.asked) != 1 || !slices.Equal(st.asked[0], []shared.ID{set[0].ID(), set[2].ID()}) {
 		t.Fatalf("%d findings, asked %v: %v", len(got), st.asked, err)
 	}

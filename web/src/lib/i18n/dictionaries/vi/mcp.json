@@ -323,7 +323,7 @@
   "mcp.consent.confirmEach": "Tổ chức của bạn yêu cầu bạn xác nhận từng thay đổi trong {product}.",
   "mcp.consent.connectedTo": "{client} đã nối với {org}",
   "mcp.consent.details": "Cho phép đọc chi tiết và bằng chứng của phát hiện",
-  "mcp.consent.detailsDesc": "Mô tả, bình luận, lịch sử, địa chỉ, mã nguồn và yêu cầu đã ghi lại được gửi tới ứng dụng này và mô hình AI của nó.",
+  "mcp.consent.detailsDesc": "Mô tả, bình luận, lịch sử, địa chỉ, mã nguồn quanh phát hiện và yêu cầu đã ghi lại được gửi tới ứng dụng này và mô hình AI của nó.",
   "mcp.consent.detailsUnverified": "Ứng dụng này sẽ không nhận được chi tiết và bằng chứng của phát hiện: chưa ai xác minh đơn vị phát hành nó.",
   "mcp.consent.device.address": "Địa chỉ",
   "mcp.consent.device.different": "Khác địa chỉ",

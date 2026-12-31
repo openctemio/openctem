@@ -323,7 +323,7 @@
   "mcp.consent.confirmEach": "Your organization requires your approval in {product} for each change.",
   "mcp.consent.connectedTo": "{client} is connected to {org}",
   "mcp.consent.details": "Allow details and evidence of findings",
-  "mcp.consent.detailsDesc": "Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.",
+  "mcp.consent.detailsDesc": "Descriptions, comments, history, addresses, code around the finding and recorded requests go to this application and its AI model.",
   "mcp.consent.detailsUnverified": "This application will not get details and evidence of findings: nobody has checked who publishes it.",
   "mcp.consent.device.address": "Address",
   "mcp.consent.device.different": "Different address",
