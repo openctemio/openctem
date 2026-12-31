@@ -488,17 +488,18 @@ func roleNotFound(err error) error {
 }
 
 // activeMemberIDs lists the team's active members for cache invalidation
-// (nil when role bindings are not wired; a lookup error is logged).
-func (s *GroupService) activeMemberIDs(ctx context.Context, g *groupdom.Group) []shared.ID {
+// (nil when role bindings are not wired). A list that cannot be read is an
+// error: the change must stop, or the members would keep the team's
+// permissions from the cache.
+func (s *GroupService) activeMemberIDs(ctx context.Context, g *groupdom.Group) ([]shared.ID, error) {
 	if s.bindings == nil {
-		return nil
+		return nil, nil
 	}
 	members, err := s.bindings.ListActiveMemberIDs(ctx, g.TenantID(), g.ID())
 	if err != nil {
-		s.logger.Error("failed to list team members for invalidation", "error", err)
-		return nil
+		return nil, fmt.Errorf("list the team's members: %w", err)
 	}
-	return members
+	return members, nil
 }
 
 // authorizeActiveFlip applies the grant rules to switching team g on (want
@@ -520,7 +521,10 @@ func (s *GroupService) authorizeActiveFlip(ctx context.Context, g *groupdom.Grou
 			return nil, err
 		}
 	}
-	members := s.activeMemberIDs(ctx, g)
+	members, err := s.activeMemberIDs(ctx, g)
+	if err != nil {
+		return nil, err
+	}
 
 	roles, err := s.boundRoles(ctx, g)
 	if err != nil {

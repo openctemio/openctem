@@ -2,6 +2,7 @@ package jira
 
 import (
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -32,6 +33,6 @@ func TestJira_LinkBesideASecret(t *testing.T) {
 	})
 	linksample.Check(t, func(text string) string { return taskIssueSummary(ticketing.TaskText{Title: text}) })
 	linksample.Check(t, func(text string) string {
-		return s.taskIssueDescription(&remediation.Task{}, ticketing.TaskText{Title: "t", Description: text})
+		return s.taskIssueDescription(&remediation.Task{}, ticketing.TaskText{Title: "t", Description: text}, time.UTC)
 	})
 }

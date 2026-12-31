@@ -125,23 +125,21 @@ export default function AdminOrganizationPage({
             </PageHeader>
             <OrganizationSuspendedNotice org={org} />
             <Tabs value={tab} onValueChange={setTab}>
-              <div className="-mx-1 overflow-x-auto px-1">
-                <TabsList>
-                  <TabsTrigger value="overview">
-                    {t('admin.org.tab.overview', 'Overview')}
-                  </TabsTrigger>
-                  <TabsTrigger value="users">{t('admin.org.tab.users', 'Members')}</TabsTrigger>
-                  <TabsTrigger value="limits">{t('admin.org.tab.limits', 'Limits')}</TabsTrigger>
-                  <TabsTrigger value="sso">{t('admin.org.tab.sso', 'Single sign-on')}</TabsTrigger>
-                  <TabsTrigger value="scope">{t('admin.org.tab.scope', 'Scope')}</TabsTrigger>
-                  <TabsTrigger value="activity">
-                    {t('admin.org.tab.activity', 'Activity')}
-                  </TabsTrigger>
-                  <TabsTrigger value="audit-chain">
-                    {t('admin.org.tab.auditChain', 'Audit chain')}
-                  </TabsTrigger>
-                </TabsList>
-              </div>
+              <TabsList>
+                <TabsTrigger value="overview">
+                  {t('admin.org.tab.overview', 'Overview')}
+                </TabsTrigger>
+                <TabsTrigger value="users">{t('admin.org.tab.users', 'Members')}</TabsTrigger>
+                <TabsTrigger value="limits">{t('admin.org.tab.limits', 'Limits')}</TabsTrigger>
+                <TabsTrigger value="sso">{t('admin.org.tab.sso', 'Single sign-on')}</TabsTrigger>
+                <TabsTrigger value="scope">{t('admin.org.tab.scope', 'Scope')}</TabsTrigger>
+                <TabsTrigger value="activity">
+                  {t('admin.org.tab.activity', 'Activity')}
+                </TabsTrigger>
+                <TabsTrigger value="audit-chain">
+                  {t('admin.org.tab.auditChain', 'Audit chain')}
+                </TabsTrigger>
+              </TabsList>
 
               <TabsContent value="overview">
                 <PageStack>

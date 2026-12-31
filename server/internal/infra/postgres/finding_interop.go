@@ -262,9 +262,10 @@ func (r *FindingRepository) GetInterop(ctx context.Context, tenantID, findingID 
 // ones it would request. A finding qualifies only when it is the tenant's, on
 // the stated asset, under the stated key, last reported by tool, open, and
 // not from a human source (pentest, manual, bug bounty, red team). Returns
-// the ids requested (or that would be).
+// the ids requested (or that would be). refused are findings nobody could
+// approve the request for now: they get none.
 func (r *FindingRepository) ApplyVEXNotAffected(ctx context.Context, tenantID shared.ID, tool string,
-	items []vulnerability.VEXNotAffected, dryRun bool) ([]shared.ID, error) {
+	items []vulnerability.VEXNotAffected, refused []shared.ID, dryRun bool) ([]shared.ID, error) {
 	if len(items) == 0 || tool == "" {
 		return nil, nil
 	}
@@ -288,7 +289,8 @@ func (r *FindingRepository) ApplyVEXNotAffected(ctx context.Context, tenantID sh
 		WHERE f.tenant_id = $1
 			AND f.status IN ` + vexFalsePositiveFromSQL + `
 			AND f.source NOT IN ` + coverageProtectedSources + `
-			AND lower(COALESCE(f.last_seen_tool, f.tool_name)) = $5`
+			AND lower(COALESCE(f.last_seen_tool, f.tool_name)) = $5
+			AND f.id <> ALL($7::uuid[])`
 	query := `SELECT id::text FROM (` + match + `) x`
 	if !dryRun {
 		// A false positive needs four-eyes: the statement requests it (a
@@ -304,7 +306,7 @@ func (r *FindingRepository) ApplyVEXNotAffected(ctx context.Context, tenantID sh
 			WHERE NOT EXISTS (
 				SELECT 1 FROM finding_status_approvals p
 				WHERE p.tenant_id = $1::uuid AND p.finding_id = x.id
-				  AND (p.status = 'pending' OR (p.requested_by_actor = '` + vulnerability.ApprovalActorVEX + `' AND p.status IN ('rejected', 'canceled'))))
+				  AND ` + vexAlreadyAskedSQL + `)
 			ON CONFLICT DO NOTHING
 			RETURNING id, finding_id
 		), timeline AS (
@@ -319,7 +321,8 @@ func (r *FindingRepository) ApplyVEXNotAffected(ctx context.Context, tenantID sh
 	out, err := r.db.queryIDsWithTransition(ctx, findingTransition{
 		Source: "vex", Reason: "vex_not_affected", ActorType: "scanner", ActorName: "system: VEX in a scan report",
 		Message: "A VEX statement in a scan report says the component is not affected",
-	}, query, tenantID.String(), pq.Array(fps), pq.Array(assets), pq.Array(reasons), strings.ToLower(tool), pq.Array(codes))
+	}, query, tenantID.String(), pq.Array(fps), pq.Array(assets), pq.Array(reasons), strings.ToLower(tool), pq.Array(codes),
+		pq.Array(vexIDStrings(refused)))
 	if err != nil {
 		return nil, fmt.Errorf("apply vex not_affected: %w", err)
 	}

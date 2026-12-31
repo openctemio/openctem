@@ -160,6 +160,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"TeamMembershipExpiryController":     SQLLight,
 	"ServiceKeyCreatorController":        SQLLight,
 	"VersionCheckController":             SQLLight,
+	"VEXRequestCleanupController":        SQLLight,
 	"VEXRequestNoticeController":         SQLLight,
 	"VEXStatementExpiryController":       SQLLight,
 }

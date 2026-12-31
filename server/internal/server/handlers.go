@@ -1386,6 +1386,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.OrganizationGate = svc.OrganizationGate
 	}
 	wireSignInLock(&handlers, repos, svc, deps.DB, log)
+	wireOrganizationSSO(&handlers, svc, deps.DB, log)
 	handlers.AdminSuspension = handler.NewAdminSuspensionHandler(svc.Suspension,
 		newPlatformUserService(repos, svc, cfg, deps.DB, log), log)
 	handlers.AdminSuspension.SetOrganizationDeletion(svc.OrgDeletion)
@@ -2303,6 +2304,7 @@ func newIngestReceiptHandler(cfg *config.Config, repos *Repositories, svc *Servi
 // enforcer when the upload is imported.
 func newFindingImportService(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) *findingimport.Service {
 	imp := findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt, ingest.ParseVEXMode(cfg.Ingest.VEX), log)
+	imp.SetVEXRequestGuard(svc.Vulnerability)
 	imp.SetClosureSettings(svc.Tenant) // A full-coverage upload closes under the organization's closing mode
 	var audit findingimport.Auditor
 	if svc.Audit != nil {
@@ -2506,8 +2508,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if svc.ImportMapping != nil {
 		ciSvc.SetMappingResolver(svc.ImportMapping)
 	}
-	ciSvc.SetUploadQueue(svc.IngestQueue, findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt,
-		ingest.ParseVEXMode(cfg.Ingest.VEX), log))
+	imp := findingimport.NewService(svc.Ingest, repos.Finding, repos.IngestReceipt, ingest.ParseVEXMode(cfg.Ingest.VEX), log)
+	imp.SetVEXRequestGuard(svc.Vulnerability)
+	ciSvc.SetUploadQueue(svc.IngestQueue, imp)
 	return ciSvc
 }
 

@@ -48,6 +48,7 @@ function crossSpawn(over: Partial<ApiFinding> = {}): ApiFinding {
     is_in_kev: false,
     component: {
       id: 'c',
+      package_id: 'p',
       name: 'cross-spawn',
       version: '7.0.3',
       ecosystem: 'npm',
@@ -385,6 +386,38 @@ describe('fixGuidance', () => {
     )
     expect(upgradeCommands('pypi', 'django', '4.2.17')[0].code).toBe('pip install "django>=4.2.17"')
     expect(upgradeCommands('unknown-eco', 'x', '1')).toEqual([])
+  })
+
+  it('writes the Maven group and artifact apart, whichever separator the name has', () => {
+    for (const name of ['org.springframework:spring-web', 'org.springframework/spring-web']) {
+      expect(upgradeCommands('maven', name, '6.0.17')[0].code).toBe(
+        '<dependency>\n  <groupId>org.springframework</groupId>\n  <artifactId>spring-web</artifactId>\n  <version>6.0.17</version>\n</dependency>'
+      )
+    }
+  })
+
+  it('offers no Maven snippet when the group is not known', () => {
+    for (const name of [
+      'spring-web',
+      ':spring-web',
+      '/spring-web',
+      'org.springframework:',
+      'a:b:c',
+    ]) {
+      expect(upgradeCommands('maven', name, '6.0.17')).toEqual([])
+    }
+  })
+
+  it('keeps the slash that belongs to an npm scope or a Go path', () => {
+    expect(upgradeCommands('npm', '@babel/core', '7.26.0', 'direct')[0].code).toBe(
+      'npm install @babel/core@^7.26.0'
+    )
+    expect(upgradeCommands('npm', '@babel/core', '7.26.0', 'transitive')[0].code).toContain(
+      '"@babel/core": "^7.26.0"'
+    )
+    expect(upgradeCommands('go', 'github.com/example/mod/v2', 'v2.3.1')[0].code).toBe(
+      'go get github.com/example/mod/v2@v2.3.1'
+    )
   })
 
   it('says there is no fix when the advisory lists none', () => {
