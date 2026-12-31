@@ -30,6 +30,8 @@ const FAILURES: Record<string, string> = {
     'The model {model} often leaves out parts of its answers or writes what cannot be read. It is not suited for this work: an administrator has to choose another model.',
   empty_response: 'The AI returned an empty answer. Try again.',
   budget_exhausted: 'This organization used its monthly AI allowance.',
+  own_limit_reached:
+    'Your organization’s own monthly AI limit is used up. It can be changed in Settings > AI.',
   budget_unavailable: 'The AI allowance could not be checked. Try again later.',
   token_limit_exceeded: 'This organization used its monthly AI allowance.',
   enqueue_failed: 'The analysis could not be queued. Try again.',

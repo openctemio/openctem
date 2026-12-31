@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,6 +144,36 @@ func TestMCP_ListFindingsNamesItsSorts(t *testing.T) {
 	}
 	if !json.Valid([]byte(mcpFindingListSchema)) || !strings.Contains(mcpFindingListSchema, "fields: "+choices) {
 		t.Error("the tool's schema does not name the fields to sort by")
+	}
+}
+
+// A sort named after the filter or the row works: an AI application that asks
+// for sla_status gets the most overdue open findings first, not a refusal.
+func TestMCP_ListFindingsSortsByTheNamesItShows(t *testing.T) {
+	for sent, want := range map[string]string{
+		"-sla_status":      "open_sla_deadline",
+		"sla_status":       "open_sla_deadline",
+		"SLA, -cvss":       "open_sla_deadline,-cvss_score",
+		"-epss":            "-epss_score",
+		"-kev,last_seen":   "-is_in_kev,last_seen_at",
+		"-severity":        "-severity",
+		"":                 "",
+		"-secret_column":   "-secret_column",
+		"priority,created": "priority_class,created_at",
+	} {
+		if got := findingSortWords(sent); got != want {
+			t.Errorf("sort %q = %q, want %q", sent, got, want)
+		}
+	}
+	for _, own := range []string{"cvss", "epss", "kev", "priority", "first_seen", "last_seen", "created", "updated"} {
+		if name := findingSortColumn(own); !slices.Contains(vulnerability.FindingFields.SortableFields(nil), name) {
+			t.Errorf("%q leads to %q, which the list cannot sort by", own, name)
+		}
+	}
+	fr := &fakeFindingReader{}
+	_, refused := toolPayload(t, newTestMCP(fr), "list_findings", `{"severity":"critical","state":"open","sort":"-sla_status"}`)
+	if refused != "" || len(fr.gotListSpec.Sort) == 0 || fr.gotListSpec.Sort[0].Field != "open_sla_deadline" || fr.gotListSpec.Sort[0].Desc {
+		t.Errorf("refused %q, sort %v", refused, fr.gotListSpec)
 	}
 }
 

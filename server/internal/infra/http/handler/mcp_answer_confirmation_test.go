@@ -65,7 +65,7 @@ func TestAnUnusableConfirmationSaysWhy(t *testing.T) {
 			h.SetWriteTools(statusConfirmer{&fakeConfirmer{approved: map[string]string{}}, tc.view}, comments)
 			perms := everyPerm(h)
 
-			res, _ := wtRequest(t, h, true, perms, callBody("add_finding_comment",
+			res, _ := wtAsking(t, h, perms, callBody("add_finding_comment",
 				`{"finding_id":"`+wtFinding+`","content":"triage note","confirmation_id":"`+wtConfirmation+`"}`))["result"].(map[string]any)
 			out, text, isErr := answerOf(t, res)
 			fault, _ := out["error"].(map[string]any)
@@ -108,7 +108,7 @@ func TestATextTooLongToShowSaysSo(t *testing.T) {
 	comments := &fakeCommenter{}
 	h.SetWriteTools(tooLongConfirmer{&fakeConfirmer{approved: map[string]string{}}}, comments)
 
-	res, _ := wtRequest(t, h, true, everyPerm(h), callBody("add_finding_comment",
+	res, _ := wtAsking(t, h, everyPerm(h), callBody("add_finding_comment",
 		`{"finding_id":"`+wtFinding+`","content":"triage note"}`))["result"].(map[string]any)
 	out, text, isErr := answerOf(t, res)
 	if !isErr || out["state"] != "nothing_changed" || len(comments.added) != 0 ||

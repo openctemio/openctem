@@ -158,6 +158,12 @@ func (a *oauthApp) tool(name string, args map[string]any) toolAnswer {
 func (a *oauthApp) comment(finding, text, how string) toolAnswer {
 	t := a.r.t
 	t.Helper()
+	// The person asks to be asked, for this comment only.
+	asking := func(on bool) {
+		a.r.exec(`UPDATE mcp_oauth_grants SET ask_first = $1 WHERE user_id = $2`, on, a.person.id.String())
+	}
+	asking(true)
+	defer asking(false)
 	args := map[string]any{"finding_id": finding, "content": text}
 	first := a.tool("add_finding_comment", args)
 	id := first.str("confirmation_id")
@@ -244,6 +250,14 @@ func TestVerifyAFindingWithAnApplication(t *testing.T) {
 		}
 		if out := app.tool("check_scope", map[string]any{"target": "https://elsewhere.example.net/", "intensity": "active"}); out.str("decision") != "refused" {
 			t.Errorf("out of scope: %.400s", out.text)
+		}
+	})
+
+	t.Run("a comment is added at once", func(t *testing.T) {
+		id := r.findingAt("Verbose error page", "https://shop.example.com/err")
+		out := app.tool("add_finding_comment", map[string]any{"finding_id": id, "content": "checked"})
+		if out.failed || out.str("confirmation_id") != "" || app.comments(id, "checked") != "1" || status(id) != "confirmed" {
+			t.Errorf("comment: %.300s, %s comments, finding %s", out.text, app.comments(id, "checked"), status(id))
 		}
 	})
 

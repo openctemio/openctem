@@ -84,6 +84,8 @@ type KindWithoutGround struct {
 type Month struct {
 	Left     int64
 	RenewsAt time.Time
+	// Own: it is the organization's own stop for its own key.
+	Own bool
 }
 
 // Settings is what a person can change of a check. Nil: as it is.
