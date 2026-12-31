@@ -161,6 +161,20 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
+## If you belong to several organizations
+
+One connection reaches one organization. The page that asks you to allow the application shows which one. Check the
+name, or choose another, before you press Allow. An organization that needs its own sign-in or two-factor says so on
+that page. On the page that takes a terminal's code, choose the organization before you enter the code.
+
+The application is told the organization's name when it connects and with every answer, whatever you called the
+connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the connection
+may change data.
+
+Claude and Cursor accept an address only once, so they can hold one organization at a time. To change it, disconnect
+the application and connect again. Do not add the same address under two names in Claude Code: some versions mix the
+two up.
+
 ## Your own AI agent
 
 These steps follow what the server does. They have not been tried with a particular AI agent yet.
@@ -215,6 +229,13 @@ These steps follow what the server does. They have not been tried with a particu
 4. **Fill in the settings of the AI:** the address and the header `Authorization: Bearer $OPENCTEM_KEY`.
 
 An organization can turn off API keys for MCP under **Policy**. The page then says so instead of showing steps.
+
+## Without the skills installed
+
+The application asks the server for the guide of a job with the tool `get_guide`, and one answer holds what it needs:
+the instructions and the files the job reads. For checking findings that includes the advice for every kind of
+finding; an application that already knows the kinds can name up to 4 of them (for example web or package) and get
+only theirs. A file that is needed only now and then is asked for by its name.
 
 ## It does not connect
 

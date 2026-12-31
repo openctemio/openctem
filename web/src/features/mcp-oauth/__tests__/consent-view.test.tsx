@@ -149,7 +149,7 @@ describe('ConsentView', () => {
       const all = await screen.findByRole('radio', { name: 'Do whatever you may do' })
       expect(all).toBeChecked()
       expect(screen.getByText(/Deleting for good and widening the scan scope/)).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Allow for Acme' }))
       await waitFor(() => expect(assign).toHaveBeenCalled())
       expect(sent().access_level).toBe('all')
     })
@@ -160,7 +160,7 @@ describe('ConsentView', () => {
       fireEvent.click(await screen.findByRole('radio', { name: 'Read only' }))
       expect(screen.queryByText(/Deleting for good and widening the scan scope/)).toBeNull()
       expect(screen.queryByText('Changes data')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Allow for Acme' }))
       await waitFor(() => expect(assign).toHaveBeenCalled())
       expect(sent().access_level).toBe('read')
     })
@@ -207,7 +207,7 @@ describe('ConsentView', () => {
     it('asks nothing where there is nothing to choose', async () => {
       serve({ scopes: [scope('mcp:read')] })
       render(<ConsentView requestId={REQUEST_ID} />)
-      await screen.findByRole('button', { name: 'Allow' })
+      await screen.findByRole('button', { name: 'Allow for Acme' })
       expect(screen.queryByRole('radio')).toBeNull()
     })
   })
@@ -260,7 +260,7 @@ describe('ConsentView', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText('You cannot use AI yet')).toBeInTheDocument()
     expect(screen.getByText('Ask one of them for it: Dana Example.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow for Acme' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
   })
 
@@ -277,14 +277,14 @@ describe('ConsentView', () => {
     )
     own = { role: 'use', can_change: true }
     rerender(<ConsentView requestId={REQUEST_ID} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
   })
 
   it('offers no Allow to press while that is not known', async () => {
     own = undefined
     render(<ConsentView requestId={REQUEST_ID} />)
-    expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
   })
 
   it('shows a failed read with a retry, and no Allow until it answers', async () => {
@@ -292,20 +292,20 @@ describe('ConsentView', () => {
     ownError = new TypeError('Failed to fetch')
     const { rerender } = render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText("Couldn't load your AI access")).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow for Acme' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(readOwn).toHaveBeenCalled()
     own = { role: 'use', can_change: false }
     ownError = undefined
     rerender(<ConsentView requestId={REQUEST_ID} />)
-    expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeEnabled()
   })
 
   it('posts the approval with the CSRF header and follows the returned address', async () => {
     document.cookie = 'csrf_token=tok123; path=/'
     render(<ConsentView requestId={REQUEST_ID} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith('http://127.0.0.1:33418/callback?code=c&state=s')
     )
@@ -348,7 +348,7 @@ describe('ConsentView', () => {
     fireEvent.click(
       await screen.findByRole('checkbox', { name: 'Allow details and evidence of findings' })
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() => expect(fetchFn.mock.calls.length).toBeGreaterThan(1))
     const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
     expect(JSON.parse(String(init.body))).toEqual({ finding_details: true })
@@ -381,7 +381,7 @@ describe('ConsentView', () => {
     })
     expect(box).not.toBeChecked()
     fireEvent.click(box)
-    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
     const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
     expect(JSON.parse(String(init.body))).toEqual({ finding_details: true })
@@ -389,7 +389,7 @@ describe('ConsentView', () => {
 
   it('does not offer details of findings when the organization does not allow them', async () => {
     render(<ConsentView requestId={REQUEST_ID} />)
-    await screen.findByRole('button', { name: 'Allow' })
+    await screen.findByRole('button', { name: 'Allow for Acme' })
     expect(screen.queryByLabelText('Allow details and evidence of findings')).toBeNull()
   })
 
@@ -410,10 +410,10 @@ describe('ConsentView', () => {
           })
       )
       render(<ConsentView requestId={REQUEST_ID} />)
-      await screen.findByRole('button', { name: 'Allow' })
+      await screen.findByRole('button', { name: 'Allow for Acme' })
     }
     const sent = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Allow for Acme' }))
       await waitFor(() => expect(assign).toHaveBeenCalled())
       const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
       return init.body === undefined ? undefined : JSON.parse(String(init.body))
@@ -507,7 +507,7 @@ describe('ConsentView', () => {
 
   it('sends no body when nothing is ticked', async () => {
     render(<ConsentView requestId={REQUEST_ID} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() => expect(assign).toHaveBeenCalled())
     const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
     expect(init.body).toBeUndefined()
@@ -565,7 +565,7 @@ describe('ConsentView', () => {
     expect(
       screen.getByText(/published by assistant\.example need an administrator/)
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: /Allow assistant\.example/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Request access' }))
     expect(await screen.findByText(/Request sent/)).toBeInTheDocument()
@@ -615,7 +615,7 @@ describe('ConsentView', () => {
     const filled = [...document.querySelectorAll('[data-slot=button]')].filter((b) =>
       ['default', 'signal'].includes(b.getAttribute('data-variant') ?? '')
     )
-    expect(filled.map((b) => b.textContent)).toEqual(['Allow'])
+    expect(filled.map((b) => b.textContent)).toEqual(['Allow for Acme'])
     fireEvent.click(allowHere)
     // The confirmation names the publisher before anything changes.
     expect(
@@ -624,7 +624,9 @@ describe('ConsentView', () => {
     expect(allowPublisher).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(allowPublisher).toHaveBeenCalledWith(REQUEST_ID))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeEnabled()
+    )
   })
 
   it('offers no request when the organization turned AI assistants off', async () => {
@@ -637,7 +639,7 @@ describe('ConsentView', () => {
     expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull()
     expect(screen.getByText(/An administrator can turn them on\./)).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Turn on in Policy' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
   })
 
   it('leads who may turn AI assistants on to the setting', async () => {
@@ -709,7 +711,7 @@ describe('ConsentView', () => {
       )
       const { container } = render(<ConsentView requestId={REQUEST_ID} />)
       await screen.findByRole('button', { name: 'Cancel' })
-      const allow = screen.queryByRole('button', { name: 'Allow' })
+      const allow = screen.queryByRole('button', { name: 'Allow for Acme' })
       const text = container.textContent ?? ''
       const said = REASONS.filter((r) => r.test(text))
       expect(said).toHaveLength(allow && !allow.hasAttribute('disabled') ? 0 : 1)
@@ -726,12 +728,12 @@ describe('ConsentView', () => {
       answer(nothing)
       render(<ConsentView requestId={REQUEST_ID} />)
       expect(await screen.findByText(NONE)).toBeVisible()
-      expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
     })
 
     it('is not said while something can be allowed', async () => {
       render(<ConsentView requestId={REQUEST_ID} />)
-      expect(await screen.findByRole('button', { name: 'Allow' })).toBeEnabled()
+      expect(await screen.findByRole('button', { name: 'Allow for Acme' })).toBeEnabled()
       expect(screen.queryByText(NONE)).toBeNull()
     })
 
@@ -750,7 +752,7 @@ describe('ConsentView', () => {
       </I18nProvider>
     )
     expect(await screen.findByText('Kết nối Desk Assistant với OpenCTEM?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cho phép' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cho phép vào Acme' })).toBeInTheDocument()
   })
 
   it.each([
@@ -816,7 +818,7 @@ describe('ConsentView', () => {
     return screen.findByText('This application can change data')
   }
   const approvedBody = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow for Acme' }))
     await waitFor(() => expect(fetchFn.mock.calls.length).toBeGreaterThan(1))
     const post = fetchFn.mock.calls.find(([, init]) => (init as RequestInit).method === 'POST')
     const body = (post?.[1] as RequestInit | undefined)?.body
@@ -916,7 +918,7 @@ describe('ConsentView', () => {
         )
     )
     render(<ConsentView requestId={REQUEST_ID} />)
-    expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Allow for Acme' })).toBeDisabled()
   })
 
   describe('the way back to an application on another machine', () => {
@@ -926,7 +928,7 @@ describe('ConsentView', () => {
         async () => new Response(JSON.stringify({ ...consent, ...change }), { status: 200 })
       )
       render(<ConsentView requestId={REQUEST_ID} />)
-      return screen.findByRole('button', { name: 'Allow' })
+      return screen.findByRole('button', { name: 'Allow for Acme' })
     }
 
     it.each([

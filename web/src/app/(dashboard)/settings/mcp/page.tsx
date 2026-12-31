@@ -83,6 +83,7 @@ export default function MCPSettingsPage() {
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
       serverName={serverNameFor(currentTenant, tenants)}
+      severalOrganizations={tenants.length > 1}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}

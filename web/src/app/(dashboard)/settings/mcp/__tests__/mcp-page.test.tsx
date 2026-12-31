@@ -29,11 +29,12 @@ vi.mock('@/lib/permissions', () => ({
   useHasPermission: (p: string) => perms.has(p),
   useCanMutate: () => perms.has('settings:write'),
 }))
+const loadTenants = () => {}
 vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({
     currentTenant: { id: 't1', name: 'Acme', slug: 'acme', role },
     tenants: [],
-    loadTenants: () => {},
+    loadTenants,
   }),
 }))
 // The cards have their own tests (features/mcp-oauth).

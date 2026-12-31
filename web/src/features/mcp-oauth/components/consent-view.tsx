@@ -4,7 +4,6 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
-  Building2,
   CheckCircle2,
   Loader2,
   ShieldCheck,
@@ -21,12 +20,15 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { useTenant } from '@/context/tenant-provider'
 import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
 import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 import { ErrorState } from '@/features/shared/components/error-state'
+import { OrganizationChooser } from '@/features/tenant/components/organization-chooser'
+import { refreshSession } from '@/lib/api/client'
+import { isOrganizationMismatch } from '@/lib/api/organization-mismatch'
+import { notifyTenantChanged, tenantChangedTo } from '@/lib/tenant-epoch'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
 import { allowPublisher, requestPublisherAccess } from '../api/access-requests'
@@ -42,12 +44,13 @@ import {
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { returnsToThisComputer } from '../lib/other-machine'
 import { useMcpLabels } from '../lib/use-mcp-labels'
+import { useOrganizationChoice } from '../lib/use-organization-choice'
 import { whyNotAllow } from '../lib/why-not-allow'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
-import { OrganizationSelect } from './organization-choice'
 import { AccessChoice, requestAtLevel } from './access-choice'
 import { ConsentScopes } from './consent-scopes'
+import { OrganizationRefused } from './organization-refused'
 import { Folded, PasteBack } from './setup-parts'
 
 interface ConsentViewProps {
@@ -74,7 +77,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   } = useOwnAccess(true)
   const canTurnOn = useCanMutate('PUT /api/v1/mcp-access/settings')
   const mayOpenGuide = useHasPermission(Permission.ApiKeysRead)
-  const { currentTenant, tenants, loadTenants, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -90,14 +92,16 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
+  // Another tab changed the organization between showing it and Allow.
+  const [movedElsewhere, setMovedElsewhere] = useState(false)
+  const { currentTenant, tenantId, tenants, isSwitching, refused, notes, choose } =
+    useOrganizationChoice(() => {
+      setError(null)
+      setMovedElsewhere(false)
+    })
 
-  const tenantId = currentTenant?.id ?? null
   const validId = isRequestId(requestId)
   const unavailable = t('mcp.consent.unavailable', 'This request is no longer available.')
-
-  useEffect(() => {
-    loadTenants()
-  }, [loadTenants])
 
   // Read the request in the session's current organization; again after a
   // switch, since what is granted depends on the organization.
@@ -137,6 +141,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       if (!validId) return
       setDeciding(decision)
       setError(null)
+      setMovedElsewhere(false)
       try {
         const to =
           decision === 'approve'
@@ -154,12 +159,22 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         }
         window.location.assign(to)
       } catch (e: unknown) {
+        setDeciding(null)
+        if (
+          e instanceof ConsentError &&
+          isOrganizationMismatch({ statusCode: e.status, code: e.code })
+        ) {
+          // Nothing was sent. Follow the session, then the person looks and presses again.
+          setMovedElsewhere(true)
+          if (tenantChangedTo()) notifyTenantChanged()
+          else await refreshSession({ force: true })
+          return
+        }
         setError(
           e instanceof ConsentError && e.message
             ? e.message
             : t('mcp.consent.failed', 'Could not complete the request.')
         )
-        setDeciding(null)
       }
     },
     [requestId, validId, findingDetails, asksWideRead, wideRead, level, askEach, t]
@@ -234,6 +249,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       <TerminalDone
         approved={done === 'approved'}
         client={request.client_id === TERMINAL_CLIENT_ID ? null : request.client_name}
+        org={currentTenant?.name ?? t('mcp.consent.yourOrganization', 'your organization')}
       />
     )
   }
@@ -305,276 +321,321 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <h2 id="consent-org" className="text-sm font-medium">
             {t('mcp.consent.organization', 'Organization')}
           </h2>
-          <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-            {tenants.length > 1 ? (
-              <OrganizationSelect disabled={deciding !== null} />
-            ) : (
-              <span className="text-sm">{orgName}</span>
-            )}
-          </div>
-        </section>
-
-        <section aria-labelledby="consent-scopes" className="space-y-2">
-          <h2 id="consent-scopes" className="text-sm font-medium">
-            {t('mcp.consent.scopesHeading', 'It will be able to, as you:')}
-          </h2>
-          {level && request.access_levels && (
-            <AccessChoice
-              levels={request.access_levels}
-              value={level}
-              onChange={setLevel}
-              verified={verified}
-              hasWork={request.work?.agreed === true}
-              labelledBy="consent-scopes"
-            />
-          )}
-          <ConsentScopes
-            request={chosen ?? request}
-            wideRead={wideRead}
-            onWideRead={setWideRead}
-            disabled={deciding !== null}
+          <OrganizationChooser
+            organizations={tenants}
+            value={refused?.id ?? tenantId}
+            currentId={tenantId}
+            fallbackName={orgName}
+            notes={notes}
+            onChange={(id) => void choose(id)}
+            disabled={isSwitching || deciding !== null}
           />
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'mcp.consent.seesWhatYouSee',
-              'Reads what you can read in the console, and loses access when you do. You can disconnect it at any time.'
-            )}
-          </p>
+          {tenants.length > 1 && !refused && (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'mcp.consent.seesOnly',
+                '{client} sees only {org}. Changing it here also changes your other {product} tabs.',
+                { client: request.client_name, org: orgName }
+              )}
+            </p>
+          )}
         </section>
 
-        {request.finding_details_unavailable && (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'mcp.consent.detailsUnverified',
-              'This application will not get details and evidence of findings: nobody has checked who publishes it.'
-            )}
-          </p>
+        {refused && (
+          <OrganizationRefused
+            organization={tenants.find((o) => o.id === refused.id)}
+            code={refused.code}
+            returnTo={`/oauth/consent?request=${requestId}`}
+          />
         )}
 
-        {request.finding_details_available && (
-          <section aria-labelledby="consent-details" className="space-y-2">
-            <div className="flex items-start gap-3 rounded-md border p-3">
-              <Checkbox
-                id="consent-details-option"
-                checked={findingDetails}
-                onCheckedChange={(v) => setDetails(v === true)}
+        {!refused && (
+          <>
+            <section aria-labelledby="consent-scopes" className="space-y-2">
+              <h2 id="consent-scopes" className="text-sm font-medium">
+                {t('mcp.consent.scopesHeading', 'It will be able to, as you:')}
+              </h2>
+              {level && request.access_levels && (
+                <AccessChoice
+                  levels={request.access_levels}
+                  value={level}
+                  onChange={setLevel}
+                  verified={verified}
+                  hasWork={request.work?.agreed === true}
+                  labelledBy="consent-scopes"
+                />
+              )}
+              <ConsentScopes
+                request={chosen ?? request}
+                wideRead={wideRead}
+                onWideRead={setWideRead}
                 disabled={deciding !== null}
-                className="mt-0.5"
-                aria-describedby="consent-details-desc"
               />
-              <div className="space-y-1">
-                <label
-                  id="consent-details"
-                  htmlFor="consent-details-option"
-                  className="text-sm font-medium"
-                >
-                  {t('mcp.consent.details', 'Allow details and evidence of findings')}
-                </label>
-                <p id="consent-details-desc" className="text-xs text-muted-foreground">
-                  {t(
-                    'mcp.consent.detailsDesc',
-                    'Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.'
-                  )}{' '}
-                  {t(
-                    'mcp.details.leakedSecrets',
-                    'For a leaked secret, the lines around it are sent with its value hidden.'
-                  )}{' '}
-                  {t(
-                    'mcp.details.warning',
-                    'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
-                  )}
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'mcp.consent.seesWhatYouSee',
+                  'Reads what you can read in the console, and loses access when you do. You can disconnect it at any time.'
+                )}
+              </p>
+            </section>
+
+            {request.finding_details_unavailable && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'mcp.consent.detailsUnverified',
+                  'This application will not get details and evidence of findings: nobody has checked who publishes it.'
+                )}
+              </p>
+            )}
+
+            {request.finding_details_available && (
+              <section aria-labelledby="consent-details" className="space-y-2">
+                <div className="flex items-start gap-3 rounded-md border p-3">
+                  <Checkbox
+                    id="consent-details-option"
+                    checked={findingDetails}
+                    onCheckedChange={(v) => setDetails(v === true)}
+                    disabled={deciding !== null}
+                    className="mt-0.5"
+                    aria-describedby="consent-details-desc"
+                  />
+                  <div className="space-y-1">
+                    <label
+                      id="consent-details"
+                      htmlFor="consent-details-option"
+                      className="text-sm font-medium"
+                    >
+                      {t('mcp.consent.details', 'Allow details and evidence of findings')}
+                    </label>
+                    <p id="consent-details-desc" className="text-xs text-muted-foreground">
+                      {t(
+                        'mcp.consent.detailsDesc',
+                        'Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.'
+                      )}{' '}
+                      {t(
+                        'mcp.details.leakedSecrets',
+                        'For a leaked secret, the lines around it are sent with its value hidden.'
+                      )}{' '}
+                      {t(
+                        'mcp.details.warning',
+                        'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {device ? (
+              <DeviceOrigin request={request} />
+            ) : (
+              <section aria-labelledby="consent-return" className="space-y-1">
+                <h2 id="consent-return" className="text-sm font-medium">
+                  {t('mcp.consent.returnTo', 'You will be sent back to')}
+                </h2>
+                <p className="[overflow-wrap:anywhere] font-mono text-sm">
+                  <BreakText>{request.redirect_host}</BreakText>
                 </p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {device ? (
-          <DeviceOrigin request={request} />
-        ) : (
-          <section aria-labelledby="consent-return" className="space-y-1">
-            <h2 id="consent-return" className="text-sm font-medium">
-              {t('mcp.consent.returnTo', 'You will be sent back to')}
-            </h2>
-            <p className="[overflow-wrap:anywhere] font-mono text-sm">
-              <BreakText>{request.redirect_host}</BreakText>
-            </p>
-          </section>
-        )}
-        {device && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>
-              {t('mcp.consent.device.warningTitle', 'Did you start this sign-in yourself?')}
-            </AlertTitle>
-            <AlertDescription>
-              {t(
-                'mcp.consent.device.warning',
-                'Allow only if you typed this code from your own terminal in the last few minutes. If someone sent you the code or asked you to enter it, choose Cancel: allowing would give them your access.'
-              )}
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {request.loopback_only && (
-          <Alert>
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>
-              {t('mcp.consent.loopbackTitle', 'Only continue if you started this')}
-            </AlertTitle>
-            <AlertDescription>
-              {t(
-                'mcp.consent.loopbackDesc',
-                'This application runs on your own computer. Any program on it could use the same name. Continue only if you just asked {client} to connect.',
-                { client: request.client_name }
-              )}
-            </AlertDescription>
-          </Alert>
-        )}
-        {blocked && (
-          <Alert variant={request.requestable ? 'default' : 'destructive'}>
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>
-              {blocked === 'mcp_disabled'
-                ? t('mcp.consent.blockedDisabledTitle', 'AI assistants are turned off')
-                : t(
-                    'mcp.consent.blockedTitle',
-                    'Your organization has not approved this application'
+              </section>
+            )}
+            {device && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>
+                  {t('mcp.consent.device.warningTitle', 'Did you start this sign-in yourself?')}
+                </AlertTitle>
+                <AlertDescription>
+                  {t(
+                    'mcp.consent.device.warning',
+                    'Allow only if you typed this code from your own terminal in the last few minutes. If someone sent you the code or asked you to enter it, choose Cancel: allowing would give them your access.'
                   )}
-            </AlertTitle>
-            {/* min-w-0: the one-line action below must not widen the alert's grid
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {request.loopback_only && (
+              <Alert>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>
+                  {t('mcp.consent.loopbackTitle', 'Only continue if you started this')}
+                </AlertTitle>
+                <AlertDescription>
+                  {t(
+                    'mcp.consent.loopbackDesc',
+                    'This application runs on your own computer. Any program on it could use the same name. Continue only if you just asked {client} to connect.',
+                    { client: request.client_name }
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+            {blocked && (
+              <Alert variant={request.requestable ? 'default' : 'destructive'}>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>
+                  {blocked === 'mcp_disabled'
+                    ? t('mcp.consent.blockedDisabledTitle', 'AI assistants are turned off')
+                    : t(
+                        'mcp.consent.blockedTitle',
+                        'Your organization has not approved this application'
+                      )}
+                </AlertTitle>
+                {/* min-w-0: the one-line action below must not widen the alert's grid
                 column past a phone screen; its label truncates instead, and the
                 full text stays its accessible name, its tooltip and the confirm
                 dialog's text. */}
-            <AlertDescription className="min-w-0 space-y-3">
-              <p className="break-words">{blockedMessage(blocked, request.client_kind, host)}</p>
-              {blocked === 'mcp_disabled' && canTurnOn && (
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/settings/mcp?tab=policy">
-                    {t('mcp.off.turnOn', 'Turn on in Policy')}
-                  </Link>
-                </Button>
-              )}
-              {/* Outline, no icon: the teal Allow below stays the screen's one filled action. */}
-              {request.requestable && request.can_allow && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="max-w-full"
-                  title={allowPublisherLabel}
-                  onClick={() => setConfirmAllow(true)}
-                  disabled={allowing}
-                >
-                  <span className="truncate">{allowPublisherLabel}</span>
-                </Button>
-              )}
-              {request.requestable &&
-                !request.can_allow &&
-                (requested ? (
-                  <p className="flex items-start gap-2 font-medium" role="status">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-                    {t(
-                      'mcp.consent.requestSent',
-                      'Request sent. Your administrators were notified; connect again after they approve it.'
-                    )}
+                <AlertDescription className="min-w-0 space-y-3">
+                  <p className="break-words">
+                    {blockedMessage(blocked, request.client_kind, host)}
                   </p>
-                ) : (
-                  <Button size="sm" variant="outline" onClick={() => void ask()} disabled={asking}>
-                    {asking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                    {t('mcp.consent.requestAccess', 'Request access')}
-                  </Button>
-                ))}
-            </AlertDescription>
-          </Alert>
-        )}
-        {why === 'noAI' && <NoAIAccess />}
-        {why === 'accessUnread' && (
-          <ErrorState
-            title={t('mcp.consent.ownAccess', 'Your AI access')}
-            error={accessError}
-            onRetry={() => void readAccess()}
-          />
-        )}
-        {!verified && !blocked && !device && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>{t('mcp.consent.unverifiedTitle', 'Unverified application')}</AlertTitle>
-            <AlertDescription>
-              {t(
-                'mcp.consent.unverifiedDesc',
-                'Nobody vouches for this application’s name. Continue only if you trust where it came from.'
-              )}
-            </AlertDescription>
-          </Alert>
-        )}
-        {hasWrite && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>
-              {t('mcp.consent.writeTitle', 'This application can change data')}
-            </AlertTitle>
-            <AlertDescription>
-              {request.changes === 'ask'
-                ? t(
-                    'mcp.consent.confirmEach',
-                    'Your organization requires your approval in {product} for each change.'
-                  )
-                : request.changes === 'at_once'
-                  ? t('mcp.consent.changesAtOnce', 'It makes changes at once, in your name.')
-                  : t(
-                      'mcp.consent.changesOff',
-                      'Your organization lets AI applications only read for now.'
-                    )}
-            </AlertDescription>
-          </Alert>
-        )}
-        {hasWrite && request.changes === 'at_once' && (
-          <div className="flex items-start gap-3 rounded-md border p-3">
-            <Checkbox
-              id="consent-ask-each"
-              checked={request.asks_already || askEach}
-              onCheckedChange={(v) => setAskEach(v === true)}
-              disabled={deciding !== null || request.asks_already}
-              className="mt-0.5"
-              aria-describedby={request.asks_already ? 'consent-ask-each-desc' : undefined}
-            />
-            <div className="space-y-1">
-              <label htmlFor="consent-ask-each" className="text-sm font-medium">
-                {t('mcp.consent.askEach', 'Ask me before each change')}
-              </label>
-              {request.asks_already && (
-                <p id="consent-ask-each-desc" className="text-xs text-muted-foreground">
+                  {blocked === 'mcp_disabled' && canTurnOn && (
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/settings/mcp?tab=policy">
+                        {t('mcp.off.turnOn', 'Turn on in Policy')}
+                      </Link>
+                    </Button>
+                  )}
+                  {/* Outline, no icon: the teal Allow below stays the screen's one filled action. */}
+                  {request.requestable && request.can_allow && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="max-w-full"
+                      title={allowPublisherLabel}
+                      onClick={() => setConfirmAllow(true)}
+                      disabled={allowing}
+                    >
+                      <span className="truncate">{allowPublisherLabel}</span>
+                    </Button>
+                  )}
+                  {request.requestable &&
+                    !request.can_allow &&
+                    (requested ? (
+                      <p className="flex items-start gap-2 font-medium" role="status">
+                        <CheckCircle2
+                          className="mt-0.5 h-4 w-4 shrink-0 text-success"
+                          aria-hidden
+                        />
+                        {t(
+                          'mcp.consent.requestSent',
+                          'Request sent. Your administrators were notified; connect again after they approve it.'
+                        )}
+                      </p>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void ask()}
+                        disabled={asking}
+                      >
+                        {asking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                        {t('mcp.consent.requestAccess', 'Request access')}
+                      </Button>
+                    ))}
+                </AlertDescription>
+              </Alert>
+            )}
+            {why === 'noAI' && <NoAIAccess />}
+            {why === 'accessUnread' && (
+              <ErrorState
+                title={t('mcp.consent.ownAccess', 'Your AI access')}
+                error={accessError}
+                onRetry={() => void readAccess()}
+              />
+            )}
+            {!verified && !blocked && !device && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>
+                  {t('mcp.consent.unverifiedTitle', 'Unverified application')}
+                </AlertTitle>
+                <AlertDescription>
                   {t(
-                    'mcp.consent.asksAlready',
-                    'You switched this on before. Change it under Connected applications.'
+                    'mcp.consent.unverifiedDesc',
+                    'Nobody vouches for this application’s name. Continue only if you trust where it came from.'
                   )}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-        {(why === 'noneAllowed' || why === 'nothingAsked') && (
-          <Alert>
-            <AlertDescription>
-              {why === 'noneAllowed'
-                ? t(
-                    'mcp.consent.nothingToGrant',
-                    "Your role or your organization's AI policy allows none of what this application asks for. Ask an administrator."
-                  )
-                : t(
-                    'mcp.consent.nothingAsked',
-                    'This application asks for nothing you can allow here.'
+                </AlertDescription>
+              </Alert>
+            )}
+            {hasWrite && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>
+                  {t('mcp.consent.writeTitle', 'This application can change data')}
+                </AlertTitle>
+                <AlertDescription>
+                  {request.changes === 'ask'
+                    ? t(
+                        'mcp.consent.confirmEach',
+                        'Your organization requires your approval in {product} for each change.'
+                      )
+                    : request.changes === 'at_once'
+                      ? t('mcp.consent.changesAtOnce', 'It makes changes at once, in your name.')
+                      : t(
+                          'mcp.consent.changesOff',
+                          'Your organization lets AI applications only read for now.'
+                        )}
+                </AlertDescription>
+              </Alert>
+            )}
+            {hasWrite && request.changes === 'at_once' && (
+              <div className="flex items-start gap-3 rounded-md border p-3">
+                <Checkbox
+                  id="consent-ask-each"
+                  checked={request.asks_already || askEach}
+                  onCheckedChange={(v) => setAskEach(v === true)}
+                  disabled={deciding !== null || request.asks_already}
+                  className="mt-0.5"
+                  aria-describedby={request.asks_already ? 'consent-ask-each-desc' : undefined}
+                />
+                <div className="space-y-1">
+                  <label htmlFor="consent-ask-each" className="text-sm font-medium">
+                    {t('mcp.consent.askEach', 'Ask me before each change')}
+                  </label>
+                  {request.asks_already && (
+                    <p id="consent-ask-each-desc" className="text-xs text-muted-foreground">
+                      {t(
+                        'mcp.consent.asksAlready',
+                        'You switched this on before. Change it under Connected applications.'
+                      )}
+                    </p>
                   )}
-            </AlertDescription>
-          </Alert>
+                </div>
+              </div>
+            )}
+            {(why === 'noneAllowed' || why === 'nothingAsked') && (
+              <Alert>
+                <AlertDescription>
+                  {why === 'noneAllowed'
+                    ? t(
+                        'mcp.consent.nothingToGrant',
+                        "Your role or your organization's AI policy allows none of what this application asks for. Ask an administrator."
+                      )
+                    : t(
+                        'mcp.consent.nothingAsked',
+                        'This application asks for nothing you can allow here.'
+                      )}
+                </AlertDescription>
+              </Alert>
+            )}
+            {movedElsewhere && (
+              <Alert role="status">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription>
+                  {t(
+                    'mcp.consent.movedElsewhere',
+                    'The organization was changed in another tab. Check the name, then press Allow.'
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+          </>
         )}
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {pasteBack && (
+        {pasteBack && !refused && (
           <Folded title={t('mcp.consent.otherMachine', 'Is the application on another machine?')}>
             <PasteBack />
             {mayOpenGuide && (
@@ -600,7 +661,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           {deciding === 'deny' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {t('mcp.common.cancel', 'Cancel')}
         </Button>
-        {why !== 'noAI' && why !== 'accessUnread' && (
+        {why !== 'noAI' && why !== 'accessUnread' && !refused && (
           <Button
             variant="signal"
             onClick={() => void decide('approve')}
@@ -610,7 +671,9 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             {(deciding === 'approve' || reading) && (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             )}
-            {t('mcp.consent.allow', 'Allow')}
+            <span className="truncate">
+              {t('mcp.consent.allowFor', 'Allow for {org}', { org: orgName })}
+            </span>
           </Button>
         )}
       </EntryActions>
@@ -701,7 +764,15 @@ function DeviceOrigin({ request }: { request: ConsentRequest }) {
   )
 }
 
-function TerminalDone({ approved, client }: { approved: boolean; client: string | null }) {
+function TerminalDone({
+  approved,
+  client,
+  org,
+}: {
+  approved: boolean
+  client: string | null
+  org: string
+}) {
   const { t } = useTranslation()
   return (
     <EntryCard>
@@ -716,8 +787,10 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
             {!approved
               ? t('mcp.consent.device.refusedTitle', 'Not connected')
               : client
-                ? t('mcp.consent.device.doneTitle', '{client} is connected', { client })
-                : t('mcp.consent.device.doneTerminal', 'The terminal is connected')}
+                ? t('mcp.consent.connectedTo', '{client} is connected to {org}', { client, org })
+                : t('mcp.consent.terminalConnectedTo', 'The terminal is connected to {org}', {
+                    org,
+                  })}
           </span>
         }
       />
