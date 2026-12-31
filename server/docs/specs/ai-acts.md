@@ -136,7 +136,7 @@ person choose and asking inside the application are planned.
 
 ### The record of a change
 
-- **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
+- **R26.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
   it back: the status, the reason for closing, the end of an acceptance, the assignee and the tags, each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
@@ -226,7 +226,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 - Two columns on the connection, `mcp_oauth_grants.change_mode` (`page`, `app` or `none`; default `page`) and
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
-- `mcp_ai_changes`: one row for each finding a call changed at once (R21). References to the finding and to persons become
+- `mcp_ai_changes`: one row for each finding a call changed at once (R26). References to the finding and to persons become
   empty when those are deleted. Rows are kept; no purge removes them yet.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
@@ -259,7 +259,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 12a | `TestAStoredChoiceKeepsItsMeaning`, `TestAnOrganizationCanSwitchAskingBackOn`, `TestMCPChangeModeMigration` |
 | R4 | `TestNoToolWidensTheScanScope`, `TestMCP_NoTokenReachesTheScope` |
 | 12b | `TestChangeModeRows` |
-| R21, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
+| R22, R26 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
 | R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
 | R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
 | R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
