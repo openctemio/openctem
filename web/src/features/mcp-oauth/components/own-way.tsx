@@ -19,6 +19,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { GuidedStep, GuidedSteps, useOpenStep } from '@/features/shared/components/guided-step'
 
 import { type McpConnection, type McpStatus, useMyReach, useOrgClients } from '../api/connections'
+import { SKILLS_CLONE } from '../lib/client-setup'
 import { CALLBACK_PORT } from '../lib/client-snippets'
 import { computerAddresses } from '../lib/return-address'
 import { SkillsDownload } from './client-setup'
@@ -215,11 +216,20 @@ export function OwnWay({
           <Folded title={t('mcp.setup.skillsTitle', 'Add the skills')}>
             <Text>
               {t(
-                'mcp.setup.own.skills',
-                'Unpack the file and give your framework the path of the folder skills. The README in the file names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
+                'mcp.setup.own.byName',
+                'Run this, then give your framework the folder openctem-skills/skills; the README there names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
               )}
             </Text>
-            <SkillsDownload />
+            <SnippetBlock label={command} code={SKILLS_CLONE} />
+            <Folded title={t('mcp.setup.offline', 'Without internet access')}>
+              <Text>
+                {t(
+                  'mcp.setup.own.skills',
+                  'Unpack the file and give your framework the path of the folder skills. The README in the file names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
+                )}
+              </Text>
+              <SkillsDownload />
+            </Folded>
             <Text>
               {t(
                 'mcp.setup.noInstall',

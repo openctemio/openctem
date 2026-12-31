@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailField, DetailFieldGrid, DetailSection } from '@/features/shared'
 import type { Sensor } from '@/lib/api/sensor-types'
+import { formatPercent } from '@/lib/format-metric'
 
 import { formatDurationShort } from '../lib/format'
 
@@ -14,7 +15,7 @@ import { formatDurationShort } from '../lib/format'
 const KNOWN_REASONS = new Set(['cpu', 'memory', 'io', 'load', 'mem_available', 'fds'])
 
 function pct(v: number): string {
-  return `${Number.isInteger(v) ? v : v.toFixed(1)}%`
+  return formatPercent(v)
 }
 
 /**

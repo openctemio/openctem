@@ -27,6 +27,7 @@ sleep 2
 sql() { docker exec -i "$pg" psql -U openctem -d "${DB:-openctem}" -v ON_ERROR_STOP=1 -qtAX "$@"; }
 
 sql <<'SQL'
+CREATE TABLE tenants (id int);
 CREATE TABLE assets (id uuid PRIMARY KEY);
 CREATE TABLE asset_change_events (
 	id uuid NOT NULL, tenant_id uuid NOT NULL, asset_id uuid REFERENCES assets (id),
@@ -52,10 +53,12 @@ printf 'DB_NAME=openctem\nOPENCTEM_VERSION=v9\n' >"$work/deploy/.env"
 real_docker="$(command -v docker)"
 cat >"$work/bin/docker" <<STUB
 #!/usr/bin/env bash
+if [ "\$1" = exec ] && [[ "\$3" == *-db-tools-* ]]; then echo "\$4" >>"$work/external.log"; shift 3; exec "$real_docker" exec -i "$pg" "\$@"; fi
+if [ "\$1" = rm ] && [[ "\$3" == *-db-tools-* ]]; then exit 0; fi
 if [ "\$1" = compose ]; then
 	shift
 	case "\$1" in
-	run) case "\$*" in *db-check) echo "\${DB_NAME:-}" >>"$work/db-check.log"; [ ! -e "$work/db-check-refuses" ] || exit 1 ;; esac ;;
+	run) case "\$*" in *"--entrypoint sleep db-roles"*) ;; *db-check) echo "\${DB_NAME:-}" >>"$work/db-check.log"; [ ! -e "$work/db-check-refuses" ] || exit 1 ;; esac ;;
 	exec) shift; [ "\$1" = -T ] && shift; shift; exec "$real_docker" exec -i "$pg" "\$@" ;;
 	config) case "\$*" in *recovery-kit) echo "${KIT_TEST_IMAGE:-kit-image}"; exit ;; esac; [ "\${2:-}" = --images ] && echo "$image" || echo '  "name": "restoretest",' ;;
 	esac
@@ -97,6 +100,22 @@ grep -q "was not changed" "$work/out" && ok "the refusal says the running databa
 [ -z "$(sql -c "SELECT 1 FROM pg_database WHERE datname = 'openctem_restoring'")" ] && ok "a refused restore removes its staging database" || bad "staging database left after a refusal"
 find "$work/db-check-refuses" -delete
 sql -c "DROP TABLE kept_when_refused"
+
+# 1c. a database outside the compose file (DB_HOST): the same restore, through
+# the client of the db-roles job.
+printf 'DB_HOST=db.example.test\n' >>"$work/deploy/.env"
+sql -c "DELETE FROM asset_change_events"
+if restore; then ok "external database: restore succeeds"; else bad "external restore: $(tail -5 "$work/out")"; fi
+[ "$(sql -c "SELECT count(*) FROM asset_change_events")" = 2 ] && grep -qx pg_restore "$work/external.log" && ok "external database: the rows are back, restored through it" || bad "external restore did not use the external client"
+
+# 1d. a dump of a database without our tables replaces nothing.
+docker exec "$pg" createdb -U openctem empty
+cp "$bdir/openctem.dump" "$work/good.dump"
+docker exec "$pg" pg_dump -U openctem -d empty -Fc --no-owner >"$bdir/openctem.dump"
+if restore; then bad "an empty dump was restored"; else ok "an empty dump is not restored"; fi
+[ "$(sql -c "SELECT count(*) FROM asset_change_events")" = 2 ] && ok "the running database is untouched after an empty dump" || bad "the running database was emptied"
+cp "$work/good.dump" "$bdir/openctem.dump"
+printf 'DB_NAME=openctem\nOPENCTEM_VERSION=v9\n' >"$work/deploy/.env"
 
 # 2. a broken dump changes nothing.
 sql -c "INSERT INTO assets VALUES (gen_random_uuid())"

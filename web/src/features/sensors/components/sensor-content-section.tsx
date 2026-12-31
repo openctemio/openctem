@@ -14,6 +14,7 @@ import type { Sensor, SensorContent } from '@/lib/api/sensor-types'
 import { copyToClipboard } from '@/lib/clipboard'
 import { redactUrlQueries } from '@/lib/redact-url'
 import { cn } from '@/lib/utils'
+import { formatPercent } from '@/lib/format-metric'
 
 import { SensorTag } from './sensor-cells'
 import {
@@ -91,7 +92,7 @@ function AgeMeter({ c, now }: { c: SensorContent; now: number }) {
     <span
       role="meter"
       aria-label={t('sensors.contentSection.ageMeter', undefined, {
-        percent: Math.round(ratio * 100),
+        percent: formatPercent(ratio * 100),
       })}
       aria-valuemin={0}
       aria-valuemax={100}

@@ -34,6 +34,7 @@ import {
 import { formatDate } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
+import { formatRate } from '@/lib/format-metric'
 
 function formatTime(iso: string): string {
   return formatDate(new Date(iso), {
@@ -66,7 +67,7 @@ function Scores({ answer }: { answer: AITriageResult }) {
         label={t('findings.overviewTab.falsePositiveLikelihood', 'False-positive likelihood')}
       >
         {falsePositiveLikelihood !== undefined ? (
-          <span className="tabular-nums">{Math.round(falsePositiveLikelihood * 100)}%</span>
+          <span className="tabular-nums">{formatRate(falsePositiveLikelihood)}</span>
         ) : null}
       </DetailField>
     </DetailFieldGrid>

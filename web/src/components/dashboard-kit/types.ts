@@ -124,6 +124,9 @@ export interface MatrixResult {
   cols: MatrixAxisItem[]
   /** cells[row][col]; null = not measured. */
   cells: Array<Array<number | null>>
+  /** The total of a row or column whose cells are not given; null for the others. */
+  row_totals?: Array<number | null>
+  col_totals?: Array<number | null>
   as_of?: string
 }
 

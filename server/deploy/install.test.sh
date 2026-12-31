@@ -36,6 +36,9 @@ fixture() {
 # Every call is logged; compose calls with the COMPOSE_FILE of ./.env.
 cf="$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1)"
 echo "$* [COMPOSE_FILE=$cf]" >>"$STUB_LOG"
+case "$*" in "compose run"* | "compose up"*)
+	[ -z "${STUB_WANT_DIR:-}" ] || [ -d "$STUB_WANT_DIR" ] || : >"$STUB_WANT_DIR.late" ;;
+esac
 digest="$STUB_DIGEST"
 case "$1" in
 version) echo "${STUB_ENGINE:-27.3.1}" ;;
@@ -231,6 +234,25 @@ for name in DB_SUPERUSER_PASSWORD DB_MIGRATE_PASSWORD DB_ADMIN_PASSWORD DB_PASSW
 done
 grep -q TEMPSECRET "$d/out" && leak="$leak one-time-credential"
 check "no secret on stdout or stderr${leak:+ (leaked:$leak)}" [ -z "$leak" ]
+
+# The status directory exists, made by the installer and readable by the API,
+# before anything that could mount it (Docker would make it root's).
+check "backup-status made, mode 0755, by this user" bash -c "[ \"\$(stat -c '%a %u' '$d/deploy/backup-status')\" = '755 $(id -u)' ]"
+d2="$(fixture)"
+rc="$(STUB_WANT_DIR="$d2/deploy/backup-status" run_install "$d2" "${full_args[@]}" --credentials-file "$d2/first-admin.txt")"
+check "backup-status exists before the first run of a container" bash -c "[ '$rc' = 0 ] && [ ! -e '$d2/deploy/backup-status.late' ]"
+rmdir "$d2/deploy/backup-status" && : >"$d2/log"
+rc="$(STUB_WANT_DIR="$d2/deploy/backup-status" run_install "$d2" --yes)"
+check "rerun makes a missing backup-status again" bash -c "[ '$rc' = 0 ] && [ -d '$d2/deploy/backup-status' ] && [ ! -e '$d2/deploy/backup-status.late' ]"
+if [ "$(id -u)" -ne 0 ]; then
+	chmod 0500 "$d2/deploy/backup-status"
+	rc="$(run_install "$d2" --yes)"
+	check "a backup-status this user cannot write: warned with the command" bash -c "[ '$rc' = 0 ] && grep -q \"sudo chown -R $(id -u):$(id -g) '$d2/deploy/backup-status'\" '$d2/out'"
+	chmod 0755 "$d2/deploy/backup-status"
+fi
+d2="$(fixture)"
+(cd "$d2/deploy" && bash ./setup.sh ctem.example.com --version v9.9.9 >/dev/null)
+check "setup.sh makes backup-status for a manual start" [ -d "$d2/deploy/backup-status" ]
 
 # 5. A second run reuses .env untouched and does not bootstrap again.
 sum="$(sha256sum "$d/deploy/.env")"
@@ -645,6 +667,28 @@ rc="$(run_install "$d" --yes --upgrade --version v9.9.8)"
 check "upgrade in place: a downgrade is refused" bash -c "[ '$rc' != 0 ] && grep -qx 'OPENCTEM_VERSION=v9.9.9' '$d/deploy/.env'"
 rc="$(run_install "$d" --yes --upgrade --upgrade-from "$old/deploy")"
 check "upgrade: --upgrade and --upgrade-from are exclusive" [ "$rc" != 0 ]
+
+# db-check: run the compose file's wrapper with a stub runner. An image older
+# than the compose file has no `check`; the message must say what to do.
+d="$(fixture)"
+awk '/^  db-check:/{s=1;next} s&&/^  [a-z]/{exit} s&&/^      - \|$/{b=1;next} b&&/^      - /{exit} b&&/^    [a-z_]+:/{exit} b' \
+	"$src/docker-compose.yml" | sed -e 's/^        //' -e 's/\$\$/$/g' >"$d/db-check.sh"
+# shellcheck disable=SC2016 # expanded by the stub, not here
+printf '%s\n' '#!/bin/sh' 'echo "$*" >"$STUB_ARGS"' '[ -z "$STUB_SAY" ] || echo "$STUB_SAY" >&2' 'exit "$STUB_RC"' >"$d/bin/openctem-migrate"
+chmod +x "$d/bin/openctem-migrate"
+db_check() { # db_check <runner exit> <runner message>
+	rc=0
+	PATH="$d/bin:$PATH" STUB_ARGS="$d/args" STUB_RC="$1" STUB_SAY="$2" \
+		sh -c "$(cat "$d/db-check.sh")" db-check -path=/migrations -database postgres://h/db check >"$d/out" 2>&1 || rc=$?
+}
+check "db-check: the compose file has the wrapper" test -s "$d/db-check.sh"
+db_check 1 'error: unknown command "check"'
+check "db-check, older image: fails" [ "$rc" = 1 ]
+check "db-check, older image: says what to do" bash -c "grep -q 'older than this compose file' '$d/out' && grep -q 'API_VERSION' '$d/out' && grep -q 'MIGRATIONS_IMAGE' '$d/out'"
+db_check 1 'error: this database has migration 2 applied, newer than any migration this release ships'
+check "db-check, newer database: the refusal alone" bash -c "[ '$rc' = 1 ] && grep -q 'newer than' '$d/out' && ! grep -q 'older than this compose file' '$d/out'"
+db_check 0 ''
+check "db-check: passes, with the arguments of the compose command" bash -c "[ '$rc' = 0 ] && [ \"\$(cat '$d/args')\" = '-path=/migrations -database postgres://h/db check' ]"
 
 echo "${pass} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

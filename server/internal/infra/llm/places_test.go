@@ -325,8 +325,13 @@ func TestPlaced_OneMinuteOfRefusals(t *testing.T) {
 	}
 }
 
-// oneSlow answers in 6 seconds, and one question of 50 never within the time limit
-// of a minute; or, when all is set, none.
+// oneSlow answers in 5 to 7 seconds, and one question of 50 never within the time
+// limit of a minute; or, when all is set, none.
+//
+// The answers do not all take the same time. With one time for all they come in
+// waves, and 20 of them measure where in a wave the round began more than how many
+// places there are: a try for more can then look useless and is made again only
+// after RestAfterNoGain, in some runs and not in others.
 type oneSlow struct {
 	llm.Provider
 	calls atomic.Int64
@@ -334,11 +339,12 @@ type oneSlow struct {
 }
 
 func (p *oneSlow) Complete(context.Context, llm.CompletionRequest) (*llm.CompletionResponse, error) {
-	if p.calls.Add(1)%50 == 0 || p.all.Load() {
+	n := p.calls.Add(1)
+	if n%50 == 0 || p.all.Load() {
 		time.Sleep(time.Minute)
 		return nil, llm.ErrTimeout
 	}
-	time.Sleep(6 * time.Second)
+	time.Sleep(5*time.Second + time.Duration(n*137%2000)*time.Millisecond)
 	return &llm.CompletionResponse{}, nil
 }
 

@@ -20,6 +20,8 @@ permission of the metric (`findings:read`, `remediation:read`,
   every name is one the reader can open now. Without the metric's permission
   there are no names, only totals.
 - **R4.** Totals are the same for every reader.
+- **R5.** A restricted viewer is shown no named group of 1 to 4. See
+  [small groups](#small-groups-r5).
 - **R6.** A limited list says only that it is limited (`names_limited: true`).
   It never says how many rows or names were left out, and it says so to every
   restricted viewer, whether or not anything was left out.
@@ -28,6 +30,41 @@ permission of the metric (`findings:read`, `remediation:read`,
 
 Numbers follow the dashboard design they belong to; later changes add the
 other requirements of that design here.
+
+## Small groups (R5)
+
+Applied to organization dashboards and to the organization figures of
+`/dashboard/stats`, for a restricted viewer, after the names are filtered.
+Stored figures are not changed.
+
+A group is folded only when its dimension names something: a team, owner or
+person, asset, campaign, tag, source, business unit and the like. A fixed scale
+(severity, priority class, SLA state, age band, status, KEV, reachability,
+certificate expiry) is never folded: the step is fixed, it names no one, and
+"2 critical" is an alarm that must stay visible. Every dimension says in the
+registry whether it names a group (`dimensionNamesGroup` in
+`pkg/domain/dashboard`); a test refuses a dimension without that entry.
+
+| Kind of figure | Rule |
+|---|---|
+| Count by a named group | A group of 1 to 4 is counted in `other`; while `other` is 1 to 4, the next smallest group joins it. A zero stays a zero. A total of 1 to 4 has no split, only the total (`unsplit: true`) |
+| Count by a fixed scale | Kept as it is |
+| Count matrix | Applied per axis. Along a named axis, small groups (by their total) go together into one `other` row or column, as above; the other axis stays. A line of the named axis that still has a cell of 1 to 4 keeps its total and loses its split (its cells are `null`; `row_totals`, or `col_totals` when only the columns are named). A total of 1 to 4 has no split (`unsplit`, `total`). With two fixed scales nothing is folded |
+| Weekly count split by team | As a count by group, on the number of items behind each row |
+| Rate, duration or median row | Left out when built on fewer than 5 items (a campaign's progress row: fewer than 5 fix tasks, also for a campaign the reader may open). `rows_left_out: true`, shown as "rows with too few items are not shown", with no number |
+| Fixed bands, parts of a figure, overlapping causes, asset types on a new dashboard | Kept: the band is fixed and names no person, team or asset. Split by a named group, the group rule applies |
+
+On `/dashboard/stats` the counts by severity, finding status and asset status
+are fixed scales and are kept; asset types and sub-types under 5 stay folded,
+as that route did before.
+
+The rows a widget's limit cuts are counted in `other`, for every reader, so
+the rows always add up to the total and every reader gets the same shape.
+
+Limit: the total is the same for every reader, so a restricted viewer can
+still subtract what they can see from it. Folding stops one breakdown from
+singling out a small group; it does not stop someone from comparing several
+widgets that split the same items in different ways.
 
 ## Acceptance scenarios
 
@@ -73,8 +110,8 @@ other requirements of that design here.
 
 ## Out of scope
 
-- Folding small groups in breakdowns, the console wording, team dashboards,
-  screens and mail.
+- Series split over time, the severity figures of the exposure flow, the
+  console wording, team dashboards, screens and mail.
 
 ## Tests
 
@@ -82,6 +119,11 @@ other requirements of that design here.
 |---|---|
 | R3 | `routes`: `TestOrgData_NamesFollowViewer_DB`, `TestOrgData_TotalsOnlyWithoutFindingsRead_DB` |
 | R4 | `routes`: `TestOrgData_SameTotalsForAll_DB` |
+| R5, count by group | `pkg/domain/dashboard`: `TestFoldSmallGroups`, `TestFoldCounts_NeverIsolatesASmallGroup` (property); `widgets`: `TestFoldWidget`; `routes`: `TestOrgData_SmallGroupsFold_DB` |
+| R5, matrix | `pkg/domain/dashboard`: `TestFoldMatrix`, `TestFoldMatrix_NeverShowsASmallGroup` (property); `widgets`: `TestFoldWidget`; `web`: `small-groups.test.tsx` |
+| R5, which dimensions are named | `pkg/domain/dashboard`: `TestEveryDimensionSaysWhetherItNamesAGroup`, `TestDimensionNamesGroup` |
+| R5, fixed scales are kept | `widgets`: `TestFoldWidget`; `routes`: `TestOrgData_SmallGroupsFold_DB`, `TestDashboardStats_FollowTheViewer_DB` |
+| R5, teams, rates, fixed bands | `widgets`: `TestFoldWidget`, `TestTicketsPerTeamWeek_TeamsPastTheLimitAreOther`; `web`: `small-groups.test.tsx` |
 | R6 | `routes`: `TestOrgData_NoHiddenRowCount_DB` |
 | Cost: campaign progress is not computed to hide names | `routes`: `TestOrgData_HidingNamesComputesNoProgress_DB` |
 | Either name check failing shows no name | `widgets`: `TestSeenNames_AFailedCheckShowsNoName` |

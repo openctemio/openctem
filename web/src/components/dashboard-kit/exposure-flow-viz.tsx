@@ -31,7 +31,7 @@ import { useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/context/i18n-provider'
 import { categoricalVar } from '@/lib/chart-palette'
-import { formatCount, formatMetric, formatTimeAgo } from '@/lib/format-metric'
+import { formatCount, formatMetric, formatTimeAgo, formatPercent } from '@/lib/format-metric'
 import { PRIORITY_CHART_COLORS, isPriorityClass } from '@/lib/priority-colors'
 import { SEVERITY_CHART_COLORS } from '@/lib/severity-colors'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -259,6 +259,8 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
     ]
   }
 
+  const pctOf = (v: number, total: number) =>
+    formatPercent(total > 0 ? (100 * v) / total : 0, locale)
   const tip = ((): FlowTipContent | null => {
     if (!active) return null
     if (active.startsWith('s:')) {
@@ -270,7 +272,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         [t('dashboardKit.flow.tip.received', 'Findings received'), n(s.received)],
         [
           t('dashboardKit.flow.tip.shareReceived', 'Share of received'),
-          `${allReceived > 0 ? Math.round((100 * s.received) / allReceived) : 0}%`,
+          pctOf(s.received, allReceived),
         ],
         [t('dashboardKit.flow.tip.newOrReopened', 'New or reopened'), n(s.created + s.reopened)],
         [t('dashboardKit.flow.tip.seenAgain', 'Seen again'), n(s.still_detected)],
@@ -285,9 +287,9 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
       ])
       for (const i of s.instances ?? []) {
         const v = m === 'assets' ? (i.assets ?? 0) : i.received
-        const share = total > 0 ? Math.round((100 * v) / total) : 0
+        const share = pctOf(v, total)
         const note = healthNote(t, i, locale)
-        rows.push([toDisplayText(i.name, 60), `${n(v)} (${share}%)${note ? `, ${note}` : ''}`])
+        rows.push([toDisplayText(i.name, 60), `${n(v)} (${share})${note ? `, ${note}` : ''}`])
       }
       return {
         title: sourceName(t, s),
@@ -315,10 +317,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         title: sourceName(t, s),
         rows: [
           [t('dashboardKit.flow.tip.newOrReopened', 'New or reopened'), n(v)],
-          [
-            t('dashboardKit.flow.tip.shareNew', 'Share of new or reopened'),
-            `${all > 0 ? Math.round((100 * v) / all) : 0}%`,
-          ],
+          [t('dashboardKit.flow.tip.shareNew', 'Share of new or reopened'), pctOf(v, all)],
           [t('dashboardKit.flow.tip.received', 'Findings received'), n(s.received)],
         ],
         definition: t(
@@ -360,12 +359,12 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
     if (active.startsWith('p:')) {
       const c = activeClass
       if (!c) return null
-      const share = actionableTotal > 0 ? Math.round((100 * c.value) / actionableTotal) : 0
+      const share = pctOf(c.value, actionableTotal)
       return {
         title: t('dashboardKit.flow.tip.classTitle', 'Actionable: {class}', { class: c.key ?? '' }),
         rows: [
           [t('dashboardKit.flow.tip.findings', 'Findings'), n(c.value)],
-          [t('dashboardKit.flow.tip.share', 'Share of actionable'), `${share}%`],
+          [t('dashboardKit.flow.tip.share', 'Share of actionable'), share],
         ],
         definition: t(
           `dashboardKit.flow.classDef.${c.key}`,
@@ -570,7 +569,6 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
   )
 
   // ---- Rings: received and new by source, actionable by class ----
-  const pctOf = (v: number, total: number) => (total > 0 ? Math.round((100 * v) / total) : 0)
   const rings: Ring[] = [
     ...(intake
       ? [
@@ -583,7 +581,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
               href: s.drill,
               aria: t(
                 'dashboardKit.flow.ring.receivedAria',
-                '{name}: {count} findings received, {share}% of received',
+                '{name}: {count} findings received, {share} of received',
                 {
                   name: sourceName(t, s),
                   count: n(s.received),
@@ -603,7 +601,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
                 href: s.drill,
                 aria: t(
                   'dashboardKit.flow.ring.newAria',
-                  '{name}: {count} new or reopened, {share}% of new or reopened',
+                  '{name}: {count} new or reopened, {share} of new or reopened',
                   { name: sourceName(t, s), count: n(v), share: pctOf(v, intake.noise.new) }
                 ),
               }
@@ -618,7 +616,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
         value: c.value,
         color: classColor(c.key),
         href: c.drill,
-        aria: t('dashboardKit.flow.arcAria', '{class}: {count} findings, {share}% of actionable', {
+        aria: t('dashboardKit.flow.arcAria', '{class}: {count} findings, {share} of actionable', {
           class: c.key ?? '',
           count: n(c.value),
           share: pctOf(c.value, actionableTotal),
