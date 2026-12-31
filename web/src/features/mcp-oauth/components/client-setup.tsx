@@ -39,6 +39,10 @@ interface ClientSetupProps {
   /** Who may register an application that does not describe itself. */
   access: RegisterAccess
   mcpOff?: boolean
+  /** The name the application keeps the connection under. */
+  connection?: string
+  /** The chosen organization, for a person in several: the steps name it. */
+  organization?: string
   onTrouble?: (id: TroubleId) => void
   /** Stands under the list of applications, on a phone after the steps. */
   children?: ReactNode
@@ -100,6 +104,8 @@ export function ClientSetup({
   toReconnect,
   access,
   mcpOff = false,
+  connection = 'openctem',
+  organization,
   onTrouble,
   children,
 }: ClientSetupProps) {
@@ -139,6 +145,8 @@ export function ClientSetup({
             toReconnect={toReconnect}
             access={access}
             mcpOff={mcpOff}
+            connection={connection}
+            organization={organization}
             onTrouble={onTrouble}
           />
         </CardContent>
@@ -155,6 +163,8 @@ function ApplicationSteps({
   toReconnect,
   access,
   mcpOff,
+  connection = 'openctem',
+  organization,
   onTrouble,
 }: Omit<ClientSetupProps, 'children'> & { id: ListedId; name: string }) {
   const { t } = useTranslation()
@@ -167,23 +177,39 @@ function ApplicationSteps({
   // Any connection may be another application's: no tick is drawn here. With
   // no step left to do, every step starts folded.
   const { stepProps, go } = useOpenStep(Array(first + 2).fill(cannotReach !== undefined))
-  const code = buildSetup(endpoint)[id]
+  const code = buildSetup(endpoint, connection)[id]
   const commands = t('mcp.connect.commands', 'Commands')
   const config = t('mcp.connect.configuration', 'Configuration')
-  const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
+  const address = (
+    <SnippetBlock
+      label={
+        organization
+          ? t('mcp.connect.addressOf', 'Copy the address of {org}', { org: organization })
+          : t('mcp.connect.address', 'Address')
+      }
+      code={endpoint}
+    />
+  )
 
   const connectText: Record<ListedId, string> = {
     'claude-code': t(
       'mcp.connect.claudeCode.step',
       'Run these on the computer where your browser is, in bash, zsh or PowerShell 7.3 or later. The second command opens the sign-in page: it shows what the application may do, and you allow it or not.'
     ),
-    'claude-app': t(
-      'mcp.setup.claudeApp.connect',
-      'Open Customize, Connectors, choose Add custom connector and paste this address. Then choose Connect. Claude calls the address from the internet, so it must be reachable from there.'
-    ),
+    'claude-app': organization
+      ? t(
+          'mcp.setup.claudeApp.connectNamed',
+          'Open Customize, Connectors, choose Add custom connector. Name it OpenCTEM {org}, paste this address, then choose Connect. Claude calls the address from the internet, so it must be reachable from there.',
+          { org: organization }
+        )
+      : t(
+          'mcp.setup.claudeApp.connect',
+          'Open Customize, Connectors, choose Add custom connector and paste this address. Then choose Connect. Claude calls the address from the internet, so it must be reachable from there.'
+        ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login openctem --scopes mcp:read,mcp:write.'
+      'Run this in a terminal. Codex opens the sign-in page, for reading only. To let it do what you may do, or to sign in again later, run codex mcp login {connection} --scopes mcp:read,mcp:write.',
+      { connection }
     ),
     cursor: t(
       'mcp.connect.cursor.step',
@@ -199,7 +225,8 @@ function ApplicationSteps({
     ),
     gemini: t(
       'mcp.setup.gemini.connect',
-      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth openctem to sign in.'
+      'Add this to ~/.gemini/settings.json. Then start gemini and type /mcp auth {connection} to sign in.',
+      { connection }
     ),
     opencode: t(
       'mcp.setup.opencode.connect',
@@ -211,7 +238,8 @@ function ApplicationSteps({
     ),
     goose: t(
       'mcp.setup.goose.connect',
-      'Run goose configure, choose Add Extension, then Remote Extension (Streamable HTTP), and enter the name openctem and this address. goose opens the sign-in page when it connects.'
+      'Run goose configure, choose Add Extension, then Remote Extension (Streamable HTTP), and enter the name {connection} and this address. goose opens the sign-in page when it connects.',
+      { connection }
     ),
     other: t(
       'mcp.setup.other.connect',
@@ -260,16 +288,20 @@ function ApplicationSteps({
       'mcp.setup.claudeApp.remove',
       'Remove the skills and the connector under Customize.'
     ),
-    cursor: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    cursor: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.cursor/mcp.json',
     }),
-    vscode: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    vscode: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.copilot/mcp-config.json',
     }),
-    opencode: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    opencode: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.config/opencode/opencode.jsonc',
     }),
-    kiro: t('mcp.setup.removeEntry', 'Take the entry openctem out of {file}.', {
+    kiro: t('mcp.setup.removeEntry', 'Take the entry {connection} out of {file}.', {
+      connection,
       file: '~/.kiro/settings/mcp.json',
     }),
     goose: t('mcp.setup.goose.remove', 'Remove the connection with goose configure.'),
@@ -361,6 +393,13 @@ function ApplicationSteps({
             </div>
           )}
           <Text>{connectText[id]}</Text>
+          {organization && (
+            <Text>
+              {t('mcp.connect.pageMustSay', 'The page that opens must say {org}.', {
+                org: organization,
+              })}
+            </Text>
+          )}
           {code.connect && <SnippetBlock label={commands} code={code.connect} />}
           {code.config && <SnippetBlock label={config} code={code.config} />}
           {!code.connect && !code.config && address}
@@ -370,6 +409,7 @@ function ApplicationSteps({
                 endpoint={endpoint}
                 name={id === 'other' ? undefined : name}
                 geminiConfig={id === 'gemini'}
+                connection={connection}
                 access={access}
               />
             </Folded>
@@ -412,9 +452,29 @@ function ApplicationSteps({
           title={t('mcp.steps.check', 'Check')}
           {...stepProps(first + 2)}
         >
+          {organization && (
+            <Text>
+              {t(
+                'mcp.connect.askWhich',
+                'Ask {client}: “Which organization is {name} connected to?”',
+                { client: name, name: connection }
+              )}
+            </Text>
+          )}
           <ConnectionTest endpoint={endpoint} mcpOff={mcpOff} onTrouble={onTrouble} />
         </GuidedStep>
       </GuidedSteps>
+
+      {organization && (
+        <Folded title={t('mcp.connect.several.title', 'Using several organizations at once')}>
+          <Text>
+            {t(
+              'mcp.connect.several.text',
+              'The AI sees every connection that is on and can carry text from one organization to another. Turn off the ones you do not need. In Claude Code, use --scope local instead of --scope user to give each folder its own organization.'
+            )}
+          </Text>
+        </Folded>
+      )}
 
       <Folded title={t('mcp.setup.updateRemove', 'Update or remove')}>
         <Text>
@@ -452,7 +512,7 @@ function ApplicationSteps({
       </Folded>
 
       <Folded title={t('mcp.setup.remote', 'The application runs on another machine')}>
-        <RemoteSetup endpoint={endpoint} deviceUrl={deviceUrl} />
+        <RemoteSetup endpoint={endpoint} deviceUrl={deviceUrl} connection={connection} />
       </Folded>
     </div>
   )

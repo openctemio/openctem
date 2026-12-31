@@ -18,10 +18,15 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import {
+  OrganizationChooser,
+  type ChooserOrganization,
+} from '@/features/tenant/components/organization-chooser'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { cn } from '@/lib/utils'
 
 import type { McpStatus } from '../api/connections'
+import { connectionName } from '../lib/connection-name'
 import { describeInstallation } from '../lib/installation'
 import { ClientSetup } from './client-setup'
 import { InstallationAddress } from './installation-address'
@@ -51,8 +56,13 @@ interface ConnectPanelProps {
   statusLoading?: boolean
   /** Opens another tab; absent for a person who has only this one. */
   onOpenTab?: (tab: 'applications' | 'policy') => void
-  /** The person belongs to more than one organization. */
-  severalOrganizations?: boolean
+  /**
+   * The person's organizations. With more than one, the page asks which one to
+   * connect and gives its own address; the session stays where it is.
+   */
+  organizations?: ChooserOrganization[]
+  /** The organization the session is in. */
+  currentOrgId?: string
 }
 
 /**
@@ -70,9 +80,11 @@ export function ConnectPanel({
   status,
   statusLoading = false,
   onOpenTab,
-  severalOrganizations = false,
+  organizations = [],
+  currentOrgId,
 }: ConnectPanelProps) {
   const { t } = useTranslation()
+  const [picked, setPicked] = useState<string | null>(null)
   const [urlWay, setWay] = useUrlFilter('way', 'app')
   const way = WAYS.includes(urlWay as Way) ? (urlWay as Way) : 'app'
   const mcpOff = status?.enabled === false
@@ -93,8 +105,22 @@ export function ConnectPanel({
   useEffect(() => {
     setOrigin(window.location.origin)
   }, [])
-  const installation = describeInstallation(status, origin)
-  const { endpoint, signIn } = installation
+  const shared = describeInstallation(status, origin)
+  const { signIn } = shared
+  // A job without a person signs in with a key of this organization at the
+  // shared address.
+  const several = organizations.length > 1 && signIn && way !== 'job'
+  const chosen = several
+    ? organizations.find((o) => o.id === (picked ?? currentOrgId))
+    : undefined
+  const installation = chosen
+    ? { ...shared, endpoint: `${shared.endpoint}/o/${chosen.id}` }
+    : shared
+  const { endpoint } = installation
+  const connection = chosen ? connectionName(chosen, organizations) : undefined
+  // Registering and the settings belong to the organization of the session.
+  const here = !chosen || chosen.id === currentOrgId
+  const shownName = chosen?.name ?? orgName
   const ways: Record<Way, string> = {
     app: t('mcp.way.app', 'In a ready-made AI application'),
     own: t('mcp.way.own', 'In your own AI agent'),
@@ -142,9 +168,16 @@ export function ConnectPanel({
     steps = (
       <ClientSetup
         installation={installation}
-        toReconnect={status?.to_reconnect}
-        access={{ orgName, canReadClients, canRegister, onRegister: () => setRegisterOpen(true) }}
-        mcpOff={mcpOff}
+        toReconnect={here ? status?.to_reconnect : undefined}
+        access={{
+          orgName: shownName,
+          canReadClients: here && canReadClients,
+          canRegister: here && canRegister,
+          onRegister: () => setRegisterOpen(true),
+        }}
+        mcpOff={here && mcpOff}
+        connection={connection}
+        organization={chosen?.name}
         onTrouble={showTrouble}
       >
         {trouble}
@@ -164,12 +197,12 @@ export function ConnectPanel({
             {way === 'own' ? (
               <OwnWay
                 endpoint={endpoint}
-                orgName={orgName}
+                orgName={shownName}
                 status={status}
-                mcpOff={mcpOff}
-                canReadClients={canReadClients}
-                canRegister={canRegister}
-                canJoin={canJoin}
+                mcpOff={here && mcpOff}
+                canReadClients={here && canReadClients}
+                canRegister={here && canRegister}
+                canJoin={here && canJoin}
                 onRegister={() => setRegisterOpen(true)}
                 onTrouble={showTrouble}
               />
@@ -211,22 +244,29 @@ export function ConnectPanel({
         </Select>
       </div>
 
-      {severalOrganizations && signIn && way !== 'job' && (
-        <p className="text-muted-foreground text-sm">
-          {t(
-            'mcp.connect.oneOrg',
-            'One connection reaches one organization. The page that asks you to allow it shows which one: check the name, or choose another.'
-          )}{' '}
-          {way === 'app'
-            ? t(
-                'mcp.connect.oneOrgApp',
-                'Claude and Cursor accept an address only once, so they hold one organization at a time. To change it, disconnect and connect again.'
-              )
-            : t(
-                'mcp.connect.oneOrgOwn',
-                'Do not add this address under two names: some versions mix the two up.'
-              )}
-        </p>
+      {several && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-muted-foreground text-sm">
+              {t('mcp.connect.organization', 'Organization')}
+            </span>
+            <div className="w-full min-w-0 md:w-72">
+              <OrganizationChooser
+                organizations={organizations}
+                value={chosen?.id ?? ''}
+                currentId={currentOrgId ?? null}
+                onChange={setPicked}
+                fallbackName={orgName}
+              />
+            </div>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            {t(
+              'mcp.connect.ownConnection',
+              'Each organization is its own connection. To add another, choose it and do the steps again.'
+            )}
+          </p>
+        </div>
       )}
 
       {steps}

@@ -1,0 +1,141 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the commands for one organization > are unchanged 1`] = `
+{
+  "claude-app": {},
+  "claude-code": {
+    "connect": "claude mcp add-json --scope user openctem '{"type":"http","url":"https://ctem.example/api/v1/mcp","oauth":{"scopes":"mcp:read mcp:write"}}'
+claude mcp login openctem",
+    "removeConnection": "claude mcp logout openctem
+claude mcp remove --scope user openctem",
+    "removeSkills": "claude plugin uninstall openctem@openctem
+claude plugin marketplace remove openctem",
+    "skills": "claude plugin marketplace add ./
+claude plugin install openctem@openctem",
+    "update": "claude plugin update openctem@openctem",
+  },
+  "codex": {
+    "connect": "codex mcp add openctem --url https://ctem.example/api/v1/mcp",
+    "removeConnection": "codex mcp remove openctem",
+    "removeSkills": "codex plugin remove openctem@openctem
+codex plugin marketplace remove openctem",
+    "skills": "codex plugin marketplace add ./
+codex plugin add openctem@openctem",
+    "update": "codex plugin add openctem@openctem",
+  },
+  "copilot-cli": {
+    "connect": "copilot mcp add --transport http openctem https://ctem.example/api/v1/mcp",
+    "removeConnection": "copilot mcp remove openctem",
+    "removeSkills": "copilot plugin uninstall openctem@openctem
+copilot plugin marketplace remove openctem",
+    "skills": "copilot plugin marketplace add ./
+copilot plugin install openctem@openctem",
+  },
+  "cursor": {
+    "config": "{
+  "mcpServers": {
+    "openctem": {
+      "url": "https://ctem.example/api/v1/mcp"
+    }
+  }
+}",
+    "skills": "mkdir -p ~/.agents/skills
+cp -R skills/. ~/.agents/skills/",
+  },
+  "gemini": {
+    "config": "{
+  "mcpServers": {
+    "openctem": {
+      "httpUrl": "https://ctem.example/api/v1/mcp",
+      "oauth": {
+        "enabled": true,
+        "scopes": [
+          "mcp:read",
+          "mcp:write"
+        ]
+      }
+    }
+  }
+}",
+    "removeConnection": "gemini mcp remove --scope user openctem",
+    "removeSkills": "gemini extensions uninstall openctem",
+    "skills": "gemini extensions install .",
+    "update": "gemini extensions update openctem",
+  },
+  "goose": {
+    "skills": "mkdir -p ~/.agents/skills
+cp -R skills/. ~/.agents/skills/",
+  },
+  "kiro": {
+    "connect": "kiro-cli mcp add --name openctem --url https://ctem.example/api/v1/mcp",
+  },
+  "opencode": {
+    "connect": "opencode mcp add openctem --url https://ctem.example/api/v1/mcp
+opencode mcp auth openctem",
+    "removeConnection": "opencode mcp logout openctem",
+    "skills": "mkdir -p ~/.agents/skills
+cp -R skills/. ~/.agents/skills/",
+  },
+  "other": {
+    "skills": "mkdir -p ~/.agents/skills
+cp -R skills/. ~/.agents/skills/",
+  },
+  "own": {},
+  "vscode": {
+    "config": "{
+  "mcpServers": {
+    "openctem": {
+      "type": "http",
+      "url": "https://ctem.example/api/v1/mcp",
+      "tools": [
+        "*"
+      ]
+    }
+  }
+}",
+    "removeSkills": "/plugin uninstall openctem",
+    "update": "/plugin update openctem",
+  },
+}
+`;
+
+exports[`the commands for one organization > are unchanged 2`] = `
+{
+  "claudeCodeRemote": "claude mcp login openctem --no-browser",
+  "deviceBridge": "npx -y mcp-remote https://ctem.example/api/v1/mcp --device-code --static-oauth-client-info '{"client_id":"octc_terminal"}'",
+  "deviceBridgeJson": "{
+  "mcpServers": {
+    "openctem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://ctem.example/api/v1/mcp",
+        "--device-code",
+        "--static-oauth-client-info",
+        "{\\"client_id\\":\\"octc_terminal\\"}"
+      ]
+    }
+  }
+}",
+  "geminiJson": "{
+  "mcpServers": {
+    "openctem": {
+      "httpUrl": "https://ctem.example/api/v1/mcp",
+      "oauth": {
+        "enabled": true,
+        "scopes": [
+          "mcp:read",
+          "mcp:write"
+        ],
+        "clientId": "octc_1",
+        "redirectUri": "http://localhost:33418/oauth/callback"
+      }
+    }
+  }
+}",
+  "sshForward": "ssh -L 33418:127.0.0.1:33418 you@your-server
+claude mcp add-json openctem '{"type":"http","url":"https://ctem.example/api/v1/mcp","oauth":{"callbackPort":33418,"scopes":"mcp:read mcp:write"}}'
+claude mcp login openctem",
+}
+`;

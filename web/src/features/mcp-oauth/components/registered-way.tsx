@@ -28,6 +28,7 @@ export function RegisteredWay({
   endpoint,
   name,
   geminiConfig = false,
+  connection = 'openctem',
   access,
 }: {
   endpoint: string
@@ -35,6 +36,8 @@ export function RegisteredWay({
   name?: string
   /** Shows the settings of Gemini CLI, with the client id in place. */
   geminiConfig?: boolean
+  /** The name the application keeps the connection under. */
+  connection?: string
   access: RegisterAccess
 }) {
   const { t } = useTranslation()
@@ -86,12 +89,13 @@ export function RegisteredWay({
           <Text>
             {t(
               'mcp.registered.gemini',
-              'The return address is the one in redirectUri. Add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
+              'The return address is the one in redirectUri. Add this to ~/.gemini/settings.json, then run /mcp auth {connection}.',
+              { connection }
             )}
           </Text>
           <SnippetBlock
             label={t('mcp.connect.configuration', 'Configuration')}
-            code={buildSnippets(endpoint, client || undefined).geminiJson}
+            code={buildSnippets(endpoint, client || undefined, connection).geminiJson}
           />
         </>
       )}

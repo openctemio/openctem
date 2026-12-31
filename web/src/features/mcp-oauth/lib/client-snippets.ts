@@ -12,8 +12,6 @@ export const TERMINAL_CLIENT_ID = 'octc_terminal'
 /** A fixed loopback port for clients that need one (SSH forwarding). */
 export const CALLBACK_PORT = 33418
 
-const SERVER = 'openctem'
-
 export interface Snippets {
   claudeCodeRemote: string
   geminiJson: string
@@ -23,7 +21,7 @@ export interface Snippets {
 }
 
 /** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
-export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
+export function buildSnippets(url: string, clientId = 'octc_...', name = 'openctem'): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',
@@ -34,10 +32,10 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
     JSON.stringify({ client_id: TERMINAL_CLIENT_ID }),
   ]
   return {
-    claudeCodeRemote: `claude mcp login ${SERVER} --no-browser`,
+    claudeCodeRemote: `claude mcp login ${name} --no-browser`,
     geminiJson: json({
       mcpServers: {
-        [SERVER]: {
+        [name]: {
           httpUrl: url,
           oauth: {
             enabled: true,
@@ -49,11 +47,11 @@ export function buildSnippets(url: string, clientId = 'octc_...'): Snippets {
       },
     }),
     deviceBridge: `npx ${bridgeArgs.slice(0, 5).join(' ')} '${bridgeArgs[5]}'`,
-    deviceBridgeJson: json({ mcpServers: { [SERVER]: { command: 'npx', args: bridgeArgs } } }),
+    deviceBridgeJson: json({ mcpServers: { [name]: { command: 'npx', args: bridgeArgs } } }),
     sshForward: [
       `ssh -L ${CALLBACK_PORT}:127.0.0.1:${CALLBACK_PORT} you@your-server`,
-      `claude mcp add-json ${SERVER} ${claudeCodeSettings(url, { callbackPort: CALLBACK_PORT })}`,
-      `claude mcp login ${SERVER}`,
+      `claude mcp add-json ${name} ${claudeCodeSettings(url, { callbackPort: CALLBACK_PORT })}`,
+      `claude mcp login ${name}`,
     ].join('\n'),
   }
 }

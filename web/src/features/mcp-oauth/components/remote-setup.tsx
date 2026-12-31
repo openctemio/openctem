@@ -12,9 +12,21 @@ import { SnippetBlock } from './snippet-block'
  * Sign-in for an application whose browser is on another machine: a device
  * code, pasting the redirect back, or forwarding the callback port over SSH.
  */
-export function RemoteSetup({ endpoint, deviceUrl }: { endpoint: string; deviceUrl: string }) {
+export function RemoteSetup({
+  endpoint,
+  deviceUrl,
+  connection,
+}: {
+  endpoint: string
+  deviceUrl: string
+  /** The name the application keeps the connection under. */
+  connection?: string
+}) {
   const { t } = useTranslation()
-  const s = useMemo(() => buildSnippets(endpoint), [endpoint])
+  const s = useMemo(
+    () => buildSnippets(endpoint, undefined, connection),
+    [endpoint, connection]
+  )
   const commands = t('mcp.connect.commands', 'Commands')
   const step = (text: string) => <p className="text-muted-foreground text-sm">{text}</p>
 

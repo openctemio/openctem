@@ -80,7 +80,8 @@ export default function MCPSettingsPage() {
   const connect = (
     <ConnectPanel
       orgName={currentTenant?.name ?? ''}
-      severalOrganizations={tenants.length > 1}
+      organizations={tenants}
+      currentOrgId={currentTenant?.id}
       canWriteKeys={canWriteKeys}
       canReadClients={canReadPolicy}
       canRegister={canRegister}
