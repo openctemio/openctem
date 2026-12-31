@@ -3,11 +3,13 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
-	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
 // rightsKind is one kind of change an application can ask for.
@@ -28,6 +30,7 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 	},
 	"update_findings": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
 		id := r.seedFinding(r.tenantA, asset)
+		r.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, id)
 		return rightsKind{map[string]any{"finding_ids": []string{id}, "status": "confirmed"}, func() string { return r.statusOf(id) }}
 	},
 	"report_fix": func(r *mcpPermRig, p mcpPerson, asset string) rightsKind {
@@ -48,8 +51,8 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 			return r.one(`SELECT status FROM finding_status_approvals WHERE id = $1`, id)
 		}}
 	},
-	"draft_pentest_finding": func(r *mcpPermRig, _ mcpPerson, _ string) rightsKind {
-		return rightsKind{map[string]any{"campaign_id": r.campaign, "title": "Open cart", "severity": "high", "description": "The cart of others is open.", "affected_targets": []string{"https://shop.example.com"}}, func() string {
+	"draft_pentest_finding": func(r *mcpPermRig, _ mcpPerson, asset string) rightsKind {
+		return rightsKind{map[string]any{"campaign_id": r.campaign, "title": "Open cart " + asset, "severity": "high", "description": "The cart of others is open.", "affected_targets": []string{"https://shop.example.com"}}, func() string {
 			return r.one(`SELECT count(*)::text FROM findings WHERE pentest_campaign_id = $1`, r.campaign)
 		}}
 	},
@@ -61,13 +64,13 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 	r := newMCPRequestRig(t)
 	r.setActs("ask_all", `{}`)
+	r.exec(`UPDATE pentest_campaigns SET status = 'in_progress' WHERE id = $1`, r.campaign)
+	// The owner changes the role, as on the members page.
 	becomes := func(p mcpPerson, role string) {
-		r.exec(`UPDATE tenant_members SET role = $3 WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String(), role)
-		for _, s := range permission.SystemRoles() {
-			if s.Slug == role {
-				r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2 AND role_id <> $3`, p.id.String(), r.tenantA.String(), s.ID)
-				r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.id.String(), r.tenantA.String(), s.ID)
-			}
+		id := r.one(`SELECT id::text FROM tenant_members WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+		if _, err := r.services.Tenant.UpdateMemberRole(t.Context(), id, tenantapp.UpdateMemberRoleInput{Role: role},
+			auditapp.AuditContext{TenantID: r.tenantA.String(), ActorID: r.userA.String()}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	unsee := func(p mcpPerson, asset string) {
@@ -77,7 +80,16 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 	}
 	const asAdmin, stillAdmin = "the reach of an administrator", "anything, as an administrator"
 	losses := map[string]func(p mcpPerson, asset string){
-		"role":  func(p mcpPerson, _ string) { becomes(p, "viewer") },
+		"role": func(p mcpPerson, _ string) { becomes(p, "viewer") },
+		// The same change behind the server's back: the cache of permissions
+		// still has the old role, and a press does not ask it.
+		"role, with the old rights cached": func(p mcpPerson, _ string) {
+			r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+			held, err := r.services.PermCache.GetPermissionsWithFallback(t.Context(), r.tenantA.String(), p.id.String())
+			if err != nil || !slices.Contains(held, "findings:comment") {
+				t.Fatalf("the old rights are not cached: %v %v", held, err)
+			}
+		},
 		"sight": unsee,
 		// The asset is not given to them: only their role reads it, and the
 		// connection follows it.

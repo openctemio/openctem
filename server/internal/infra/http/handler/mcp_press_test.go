@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -165,6 +166,24 @@ func TestPress_WithTheRightsOfNow(t *testing.T) {
 		if _, err := b.conf.press(b.h); !errors.Is(err, errPressEnded) || len(b.done) != 0 || !slices.Equal(b.conf.stopped, []string{mcpoauthapp.StoppedEnded}) {
 			t.Errorf("%s: %v, changed %v, recorded %v", name, err, b.done, b.conf.stopped)
 		}
+	}
+}
+
+// Rights that cannot be read stop the press, and the same proposal can be
+// pressed again.
+func TestPress_WaitsWhileTheRightsCannotBeRead(t *testing.T) {
+	b := newAssignBench(t, "1")
+	b.ask(t)
+	b.conf.unread = true
+	if _, err := b.conf.press(b.h); !errors.Is(err, mcpoauthapp.ErrRightsUnread) || len(b.done) != 0 || len(b.conf.stopped) != 0 {
+		t.Errorf("%v, changed %v, recorded %v", err, b.done, b.conf.stopped)
+	}
+	if st := b.conf.shown().Status; st != mcpoauth.ConfirmationPending {
+		t.Errorf("it is %s", st)
+	}
+	b.conf.unread = false
+	if _, err := b.conf.press(b.h); err != nil || len(b.done) != 1 {
+		t.Errorf("pressed again: %v, changed %v", err, b.done)
 	}
 }
 
@@ -610,6 +629,7 @@ func TestConfirmationErrors(t *testing.T) {
 	}{
 		{mcpoauth.ErrNotFound, http.StatusNotFound, "NOT_FOUND"},
 		{errPressEnded, http.StatusConflict, "CONFIRMATION_ENDED"},
+		{fmt.Errorf("%w: secret detail", mcpoauthapp.ErrRightsUnread), http.StatusServiceUnavailable, "emporarily unavailable"},
 		{&noLongerAsShownError{View: view}, http.StatusConflict, `"digest":"d2"`},
 		{&noLongerAsShownError{Findings: &ConfirmationChange{Count: 2}}, http.StatusConflict, `"count":2`},
 		{&noLongerAsShownError{}, http.StatusConflict, "CONFIRMATION_CHANGED"},

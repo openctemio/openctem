@@ -221,6 +221,10 @@ func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err err
 		apierror.New(http.StatusConflict, codeConfirmationEnded, "The connection has ended or may not do this any more, so nothing was done.").WriteJSON(w)
 		return
 	}
+	if errors.Is(err, mcpoauthapp.ErrRightsUnread) {
+		apierror.ServiceUnavailable("Temporarily unavailable: your rights could not be read, so nothing was done. Try again.").WriteJSON(w)
+		return
+	}
 	var limited pressLimitedError
 	if errors.As(err, &limited) {
 		if limited.Code == mcpErrRateLimited {

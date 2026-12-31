@@ -17,6 +17,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 - **R3.** The act runs with the rights of the connection that asked, read again at the press: the person's permissions, narrowed by the
   scopes and by the organization's rules for AI. It is recorded as made through that application. When the connection has ended, its
   access was narrowed, or the organization switched the kind of work off, nothing runs and the page says so.
+  The permissions come from the database, not from the cache. When they cannot be read, nothing is done and the change still waits.
 - **R4.** Just before it runs, the server works the change out again for exactly the records that were shown, whichever tool it is. When the answer differs,
   nothing runs: the page shows the change as it is now, marks what differs, and one more press carries out exactly that. No record
   joins. The 15 minutes do not start again.
@@ -91,7 +92,7 @@ The page also says that a change is no longer as shown, but cannot show how it i
 | Requirement | Test |
 |---|---|
 | R1, R2 | handler `TestPress_CarriesOutWhatWasAsked`; web `confirm-view.test.tsx` |
-| R3 | handler `TestPress_WithTheRightsOfNow`; mcpoauth `TestPrincipalOfConnection_DB`, `TestWideRead_IsGrantedOnlyWhenChosen` |
+| R3 | handler `TestPress_WithTheRightsOfNow`, `TestPress_WaitsWhileTheRightsCannotBeRead`; server `TestMCP_APressAfterTheRightsShrankChangesNothing`; mcpoauth `TestPrincipalOfConnection_DB`, `TestPrincipalOfConnection_ReadsPastTheCache_DB`, `TestWideRead_IsGrantedOnlyWhenChosen` |
 | R4, R5 | handler `TestPress_ChangedMeanwhile`, `TestPress_ToolWithoutACard`, `TestEveryChangeIsComparedAtThePress`; mcpoauth `TestConfirmation_AnOlderVersionIsRefused_DB` |
 | R6 | mcpoauth `TestConfirmation_TwoPressesRunOnce_DB`; handler `TestPress_GoesOnWithoutTheBrowser`, `TestPress_BrowserClosesDuringTheClaim`, `TestPress_IsBounded` |
 | R7, R11 | handler `TestPress_ResultForEachRecord`, `TestAtOnce_IsStored`; mcpoauth `TestConfirmation_ResultIsStoredOnce_DB` |

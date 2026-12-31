@@ -33,6 +33,8 @@ type fakeConfirmer struct {
 	held []string
 	// ended: the connection is gone.
 	ended bool
+	// unread: what the connection may do cannot be read.
+	unread bool
 	// maxResult is what the table takes for a result, 0 for its real limit.
 	maxResult int
 	// beforeClaim runs just before a claim.
@@ -141,6 +143,9 @@ func (f *fakeConfirmer) ConfirmationStopped(_ context.Context, _, _, _ shared.ID
 func (f *fakeConfirmer) PrincipalOfConnection(_ context.Context, tenantID, userID, grantID shared.ID) (*mcpoauthapp.Principal, error) {
 	if f.ended {
 		return nil, mcpoauthapp.ErrInvalidToken
+	}
+	if f.unread {
+		return nil, mcpoauthapp.ErrRightsUnread
 	}
 	perms := f.perms
 	if perms == nil {

@@ -199,6 +199,41 @@ func TestConfirmation_TwoPressesRunOnce_DB(t *testing.T) {
 	}
 }
 
+type rightsOf func() (bool, []string, error)
+
+func (f rightsOf) HeldPermissions(context.Context, shared.ID, shared.ID) (bool, []string, error) {
+	return f()
+}
+
+// A press rests on the database alone: what the cache says does not count, and
+// nothing takes the place of a read that failed.
+func TestPrincipalOfConnection_ReadsPastTheCache_DB(t *testing.T) {
+	b := newPressBench(t)
+	grant := shared.MustIDFromString(b.p.GrantID)
+	press := func(now mcpoauth.HolderPermissions) (*mcpoauth.Principal, error) {
+		cfg := b.h.cfg
+		cfg.Permissions = rightsOf(func() (bool, []string, error) { return true, nil, nil })
+		cfg.PermissionsDB = now
+		svc, err := mcpoauth.NewService(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc.PrincipalOfConnection(t.Context(), b.tenant, b.alice, grant)
+	}
+	p, err := press(rightsOf(func() (bool, []string, error) { return false, nil, nil }))
+	if err != nil || len(p.Permissions) != 0 || p.HeldAll {
+		t.Errorf("no rights in the database: %+v %v", p, err)
+	}
+	for name, now := range map[string]mcpoauth.HolderPermissions{
+		"a failed read": rightsOf(func() (bool, []string, error) { return false, nil, errors.New("no database") }),
+		"no reader":     nil,
+	} {
+		if p, err := press(now); p != nil || !errors.Is(err, mcpoauth.ErrRightsUnread) || errors.Is(err, mcpoauth.ErrInvalidToken) {
+			t.Errorf("%s: %+v %v", name, p, err)
+		}
+	}
+}
+
 // What a press may do is what the connection may do at that moment.
 func TestPrincipalOfConnection_DB(t *testing.T) {
 	b, ctx := newPressBench(t), t.Context()
