@@ -65,7 +65,7 @@ func decisionNoteOf(ctx context.Context) *decisionNote {
 func connectionMayDecide(ctx context.Context, p *mcpoauthapp.Principal) bool {
 	granted := func(s mcpoauth.Scope) bool { return slices.Contains(p.Scopes, s) && offeredByPolicy(ctx, s) }
 	return slices.ContainsFunc([]mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeFindingsWork}, granted) &&
-		aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), permission.FindingsStatus.String()) != aiact.WayNever
+		aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), permission.FindingsStatus.String(), aiact.Facts{}) != aiact.WayNever
 }
 
 // personMayApprove: the person holds findings:approve. A connection's own
