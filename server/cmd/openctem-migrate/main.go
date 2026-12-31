@@ -51,6 +51,8 @@ Commands:
               (V = -1: only clear the dirty flag, so up runs the failed migration again)
   version     print the highest applied version (and "dirty" after a failed migration)
   status      print the applied count and every pending migration
+  check       refuse a database with an applied migration DIR does not ship (a newer
+              release migrated it); changes nothing
 
 A database the earlier tool (golang-migrate) migrated is taken over on the first
 up: the migrations of the release whose last migration is its version
@@ -190,6 +192,11 @@ func command(ctx context.Context, r *migrate.Runner, cmd string, rest []string, 
 		}
 	case "version", "status":
 		return report(ctx, r, cmd == "status", stdout, errf)
+	case "check":
+		if err := migrate.Check(ctx, r.DB, r.Migrations); err != nil {
+			return errf("%v", err)
+		}
+		_, _ = fmt.Fprintln(stdout, "every applied migration is one this release ships")
 	default:
 		return errf("unknown command %q", cmd)
 	}

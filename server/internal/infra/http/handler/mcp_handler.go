@@ -593,6 +593,11 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 
 	ctx, details := withDetailsNote(ctx)
 	text, terr := h.callTool(ctx, tenantID, tool, callArgs)
+	if terr != nil && terr.Code == mcpErrNotFound {
+		if n := h.narrowNotice(ctx, tenantID); n != "" {
+			terr = &mcpError{Code: terr.Code, Message: terr.Message + " " + n}
+		}
+	}
 	h.auditDetailsLimit(r, tenantID, details)
 	if terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultFailure, true, len(text), details.pairs()...)

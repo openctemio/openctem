@@ -907,6 +907,12 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 			}
 			return nil, ErrSSOUserInfoFailed
 		}
+		// The profile answer describes a person only when it names the subject
+		// of the verified id_token.
+		if userInfo.Subject == "" || userInfo.Subject != claims.Subject {
+			s.logger.Error("SSO user info failed", "provider", providerName, "error", "sub does not match the id_token")
+			return nil, ErrSSOUserInfoFailed
+		}
 		// The account binding comes from the signature-verified, JWKS-pinned
 		// id_token (not the userinfo body), so it is authoritative for
 		// distinguishing IdPs.
@@ -938,9 +944,19 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 func (s *SSOService) decideMembership(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, rp *resolvedProvider,
 	email string, p *pendingAdmission) error {
 	// Already a member? Nothing to do (existing members are unaffected).
-	// An offboarded tombstone is not a membership: only JIT may re-admit the
-	// person (from zero), under the same rules as a newcomer.
-	if m, err := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID()); err == nil && m != nil && !m.IsOffboarded() {
+	// A removed person is not admitted again by signing in: an invitation, an
+	// administrator or directory synchronization brings them back. A
+	// membership that cannot be read admits nobody.
+	m, err := s.tenantMemberRepo.GetMembership(ctx, u.ID(), t.ID())
+	if err != nil && !shared.IsNotFound(err) {
+		return fmt.Errorf("look up membership: %w", err)
+	}
+	if m != nil && m.IsOffboarded() {
+		s.logger.Warn("SSO login refused: the person was removed from the organization",
+			"user_id", u.ID().String(), "tenant_id", t.ID().String(), "source", rp.source)
+		return ErrSSONotAMember
+	}
+	if err == nil && m != nil {
 		if m.AwaitsApproval() {
 			return ErrSSOAwaitingApproval
 		}
@@ -1491,6 +1507,7 @@ func (s *SSOService) parseEntraIDUserInfo(body io.Reader) (*SSOUserInfo, error) 
 
 func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	var data struct {
+		Sub           string `json:"sub"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"` // OIDC standard claim
 		Name          string `json:"name"`
@@ -1506,6 +1523,7 @@ func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("okta: %w", ErrEmailUnverifiedAtIDP)
 	}
 	return &SSOUserInfo{
+		Subject:       data.Sub,
 		Email:         data.Email,
 		Name:          data.Name,
 		EmailVerified: true, // gated on the OIDC email_verified claim above
@@ -1514,6 +1532,7 @@ func (s *SSOService) parseOktaUserInfo(body io.Reader) (*SSOUserInfo, error) {
 
 func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 	var data struct {
+		Sub           string `json:"sub"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"` // OIDC; Workspace also emits this
 		Name          string `json:"name"`
@@ -1528,6 +1547,7 @@ func (s *SSOService) parseGoogleUserInfo(body io.Reader) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("google workspace: %w", ErrEmailUnverifiedAtIDP)
 	}
 	return &SSOUserInfo{
+		Subject:       data.Sub,
 		Email:         data.Email,
 		Name:          data.Name,
 		AvatarURL:     data.Picture,

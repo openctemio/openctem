@@ -27,7 +27,7 @@ func TestDecideAct(t *testing.T) {
 		"a kind nobody knows":                       {perm: "findings:comment", acts: []aiact.Group{"later"}, want: aiact.WayNever},
 		"sending a report out":                      {perm: "reports:manage", want: aiact.WayAsk},
 	} {
-		if got := aiact.DecideAct(c.set, c.perm, c.acts...); got != c.want {
+		if got := aiact.DecideAct(c.set, c.perm, aiact.Facts{}, c.acts...); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
 	}

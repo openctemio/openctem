@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
@@ -35,6 +36,11 @@ func TestProbeNames_PanicInOneProbeIsRecovered(t *testing.T) {
 	}
 	if c, ok := got["bad.example.com"]; ok && c != NameUnknown {
 		t.Fatalf("the panicking name is %v, want unknown", c)
+	}
+	// The probe reports itself done while it is still panicking; the recovery
+	// that counts it runs just after, so give it a moment.
+	for deadline := time.Now().Add(5 * time.Second); testutil.ToFloat64(counter) == before && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
 	}
 	if n := testutil.ToFloat64(counter) - before; n != 1 {
 		t.Fatalf("panics recovered = %v, want 1", n)

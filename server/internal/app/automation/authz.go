@@ -28,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // ErrCodeRunNotAuthorized is the step error code when the run's principal
@@ -141,13 +142,17 @@ type PrincipalAuthorizer struct {
 	permissions   PermissionReader
 	scope         ScopeChecker
 	withPrincipal PrincipalContextFunc
+	logger        *logger.Logger
 }
 
 // NewPrincipalAuthorizer creates a PrincipalAuthorizer. withPrincipal may be
 // nil (the step then runs with ctx unchanged).
 func NewPrincipalAuthorizer(members MemberReader, perms PermissionReader, scope ScopeChecker, withPrincipal PrincipalContextFunc) *PrincipalAuthorizer {
-	return &PrincipalAuthorizer{members: members, permissions: perms, scope: scope, withPrincipal: withPrincipal}
+	return &PrincipalAuthorizer{members: members, permissions: perms, scope: scope, withPrincipal: withPrincipal, logger: logger.NewNop()}
 }
+
+// SetLogger wires the log for checks that could not be made.
+func (a *PrincipalAuthorizer) SetLogger(l *logger.Logger) { a.logger = l }
 
 // errNotAuthorized builds the refusal for a step. kind is ErrForbidden for
 // a missing principal or permission and ErrNotFound for a subject outside the
@@ -198,6 +203,9 @@ func (a *PrincipalAuthorizer) AuthorizeStep(ctx context.Context, req StepAuthori
 	if len(req.AssetIDs) > 0 {
 		sc, err := a.scope.ForUser(ctx, req.TenantID, req.PrincipalID)
 		if err != nil {
+			if !errors.Is(err, shared.ErrNotFound) && !errors.Is(err, shared.ErrForbidden) {
+				a.logger.Warn("automation asset scope check failed", "error", logger.SanitizeError(err))
+			}
 			return ctx, errSubjectNotFound
 		}
 		if sc != nil {
