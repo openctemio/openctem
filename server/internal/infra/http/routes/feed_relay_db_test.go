@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/crypto"
@@ -319,6 +320,41 @@ func TestFeedRelayRoutes(t *testing.T) {
 		if strings.Contains(rec.Body.String(), secret) {
 			t.Errorf("admin status holds %q", secret)
 		}
+	}
+
+	// Who added a relay, who chose the mode and the relay tokens are the
+	// server's own record: a save that carries one is refused whole.
+	stored := func() (value string, version int) {
+		t.Helper()
+		if err := sqldb.QueryRowContext(ctx,
+			"SELECT value::text, version FROM platform_settings WHERE key = 'egress.mode.feeds'").Scan(&value, &version); err != nil {
+			t.Fatal(err)
+		}
+		return value, version
+	}
+	value, version := stored()
+	save := func(extra string) int {
+		body := fmt.Sprintf(`{"mode":"direct","sensor_ids":[],"expected_version":%d%s}`, version, extra)
+		rec := httptest.NewRecorder()
+		console.Update(rec, httptest.NewRequestWithContext(context.WithValue(ctx, middleware.AdminUserKey, actor),
+			http.MethodPut, "/api/v1/admin/settings/feed-relay", strings.NewReader(body)))
+		return rec.Code
+	}
+	for _, extra := range []string{
+		`,"host_relays":[{"sensor_id":"` + relay.ID.String() + `","token_id":"` + relay.ID.String() + `","issued_at":"2030-01-01T00:00:00Z"}]`,
+		`,"chosen_by":"someone"`,
+		`,"chosen_at":"2000-01-01T00:00:00Z"`,
+		`,"relay_tokens":[{"id":"` + relay.ID.String() + `","expires_at":"2030-01-01T00:00:00Z"}]`,
+	} {
+		if code := save(extra); code != http.StatusBadRequest {
+			t.Errorf("save with %s: %d", extra, code)
+		}
+		if v, n := stored(); v != value || n != version {
+			t.Fatalf("save with %s changed the setting: %s (version %d)", extra, v, n)
+		}
+	}
+	if code := save(""); code != http.StatusOK {
+		t.Errorf("the same save without them: %d", code)
 	}
 }
 

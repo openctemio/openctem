@@ -58,3 +58,22 @@ func TestDeliveryProgressAndPublishedAt(t *testing.T) {
 		t.Fatalf("after the run: %+v", d)
 	}
 }
+
+// The delivery says whether a relay provides the feed and when the delivery
+// setting was last written: NextRun depends on both.
+func TestDeliveryRelayAndChangedAt(t *testing.T) {
+	ctx := context.Background()
+	k, at := newPinKeys(t), time.Now().UTC().Truncate(time.Second)
+	im, _ := newNetImporter(t, feedpintest.New(t), k, at)
+	d, err := im.Delivery(ctx)
+	if err != nil || d.Relay || !d.ChangedAt.IsZero() {
+		t.Fatalf("direct: %+v %v", d, err)
+	}
+	dir := t.TempDir()
+	im.WithRelay(func(context.Context) string { return dir })
+	im.WithDeliveryChanged(func(context.Context) time.Time { return at })
+	d, err = im.Delivery(ctx)
+	if err != nil || !d.Relay || !d.ChangedAt.Equal(at) {
+		t.Fatalf("relay: %+v %v", d, err)
+	}
+}

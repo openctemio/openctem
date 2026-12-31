@@ -11,10 +11,13 @@ import (
 )
 
 // How often an import is tried: every RunInterval, and every FirstRetry
-// while none ever worked.
+// while none ever worked (NextRun).
 const (
 	RunInterval = feedstatus.IntervalVulnfeed
 	FirstRetry  = 2 * time.Minute
+	// firstRetryFor bounds the short wait of a direct import that keeps
+	// failing: every try asks the publisher and logs a warning.
+	firstRetryFor = time.Hour
 )
 
 // metaChunksTotal is the number of chunks of the bundle being applied.
@@ -42,6 +45,30 @@ type Delivery struct {
 	FailingSince time.Time
 	// Code is the feedstatus error code of the last failed run.
 	Code string
+	// Relay: the feed is read from what a relay sensor delivered.
+	Relay bool
+	// ChangedAt is when the delivery setting was last written.
+	ChangedAt time.Time
+}
+
+// NextRun is when the import after the run at last is due. The import
+// controller and the console use this one rule.
+//
+// A delivery setting written since that run is due at once. While nothing was
+// ever imported, and the checks did not refuse what was fetched, the wait is
+// FirstRetry: always for a relay (the run only reads a local folder), and for
+// a direct import during its first hour of failing.
+func (d Delivery) NextRun(last time.Time) time.Time {
+	if d.ChangedAt.After(last) {
+		return last
+	}
+	if !d.Enabled || !d.LastSuccess.IsZero() || feedstatus.Refused(d.Code) {
+		return last.Add(RunInterval)
+	}
+	if d.Relay || d.FailingSince.IsZero() || d.LastAttempt.Sub(d.FailingSince) < firstRetryFor {
+		return last.Add(FirstRetry)
+	}
+	return last.Add(RunInterval)
 }
 
 // Delivery reports the state of the vulnerability feed's delivery.
@@ -55,6 +82,12 @@ func (im *Importer) Delivery(ctx context.Context) (Delivery, error) {
 	}
 	d := Delivery{Enabled: st.IsEnabled(), Folder: im.cfg.BundleDir != "",
 		Running: st.LastSyncStatus() == threatintel.SyncStateRunning}
+	// The change time first: reading it refreshes the setting the relay
+	// check reads.
+	if im.changedAt != nil {
+		d.ChangedAt = im.changedAt(ctx)
+	}
+	d.Relay = im.relaySpool(ctx) != ""
 	if at := st.LastSyncAt(); at != nil {
 		d.LastAttempt = *at
 	}

@@ -27,6 +27,41 @@ func TestImportDue(t *testing.T) {
 		"imported before": {two, vulnfeed.Delivery{Enabled: true, LastSuccess: two}, false},
 		"interval passed": {now.Add(-feedstatus.IntervalVulnfeed), vulnfeed.Delivery{Enabled: true, LastSuccess: two}, true},
 	}
+	// Failing since an hour ago or more: direct mode backs off, the relay
+	// folder is still read every two minutes, a changed delivery setting is
+	// due at once.
+	since := func(ago time.Duration) vulnfeed.Delivery {
+		return vulnfeed.Delivery{Enabled: true, Code: feedstatus.CodeUnreachable,
+			FailingSince: two.Add(-ago), LastAttempt: two}
+	}
+	relayed, changed := since(2*time.Hour), since(2*time.Hour)
+	relayed.Relay = true
+	changed.ChangedAt = now.Add(-time.Minute)
+	cases["failing under an hour"] = struct {
+		last time.Time
+		d    vulnfeed.Delivery
+		want bool
+	}{two, since(59 * time.Minute), true}
+	cases["failing over an hour"] = struct {
+		last time.Time
+		d    vulnfeed.Delivery
+		want bool
+	}{two, since(61 * time.Minute), false}
+	cases["relay keeps two minutes"] = struct {
+		last time.Time
+		d    vulnfeed.Delivery
+		want bool
+	}{two, relayed, true}
+	cases["setting changed"] = struct {
+		last time.Time
+		d    vulnfeed.Delivery
+		want bool
+	}{two, changed, true}
+	cases["setting changed, imported before"] = struct {
+		last time.Time
+		d    vulnfeed.Delivery
+		want bool
+	}{two, vulnfeed.Delivery{Enabled: true, LastSuccess: two, ChangedAt: now.Add(-time.Minute)}, true}
 	for name, c := range cases {
 		if got := importDue(now, c.last, c.d); got != c.want {
 			t.Errorf("%s: %v", name, got)

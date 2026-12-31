@@ -326,3 +326,32 @@ func TestShortWaitsForARelayThatIsComingUp(t *testing.T) {
 		t.Fatalf("designated: %v %v", retry, err)
 	}
 }
+
+// Our server answering with an error moves a feed that never worked (a
+// filtering proxy answers 403), never one that worked before.
+func TestSwitchOnAnErrorAnswerOnlyIfTheFeedNeverWorked(t *testing.T) {
+	failing := vulnfeed.Delivery{Enabled: true, Code: feedstatus.CodeHTTPStatus, FailingSince: tNow.Add(-7 * time.Hour)}
+	f := newSwitchFixture(t)
+	f.hostRelay(t, f.relay)
+	f.direct.d = failing
+	f.direct.d.LastSuccess = tNow.Add(-8 * time.Hour)
+	f.run(t)
+	f.assertMode(t, ModeDirect, 0)
+	f.direct.d = failing
+	f.run(t)
+	f.assertMode(t, ModeRelay, 1)
+}
+
+// The delivery setting reports when it was last written, so that the import
+// runs at once after a save.
+func TestDeliveryChangedAt(t *testing.T) {
+	f := newSwitchFixture(t)
+	f.hostRelay(t, f.relay)
+	f.svc = f.newService(t, t.TempDir())
+	before := f.svc.DeliveryChangedAt(context.Background())
+	f.run(t)
+	f.assertMode(t, ModeRelay, 1)
+	if at := f.svc.DeliveryChangedAt(context.Background()); !at.After(before) {
+		t.Fatalf("changed at %v, before %v", at, before)
+	}
+}

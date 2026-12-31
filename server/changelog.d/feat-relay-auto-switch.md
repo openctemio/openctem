@@ -8,8 +8,12 @@
   trigger the switch: choose relay under Feed delivery.
 - A relay token no longer puts an installation that already imported the feed
   into relay mode.
-- A new relay starts working within seconds, and the first import is tried
-  every two minutes until one works.
+- A new relay starts working within seconds. Until the first import works it
+  is tried every two minutes; a platform that fetches the feed itself slows to
+  every 20 minutes after an hour of failing. Saving the delivery setting makes
+  the next import run at once.
+- A feed that worked before does not switch because the feed server answers
+  with an error.
 - The administrator status of feed delivery now names one state, its reason,
   the sensor concerned, the progress and when the next try is.
 - Docs: server/docs/rfcs/RFC-142-feed-relay.md

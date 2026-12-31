@@ -309,6 +309,16 @@ func (s *Service) DirIfRelay(feed string) func(ctx context.Context) string {
 	}
 }
 
+// DeliveryChangedAt is when the delivery setting was last written (zero: not
+// known). It reads past the cache: a save on another instance counts.
+func (s *Service) DeliveryChangedAt(ctx context.Context) time.Time {
+	_, meta, err := s.setting.Fresh(ctx)
+	if err != nil {
+		return time.Time{}
+	}
+	return meta.UpdatedAt
+}
+
 // Settings is what an administrator sees.
 type Settings struct {
 	Mode      string

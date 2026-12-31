@@ -110,7 +110,9 @@ relay token issued on the platform host (the setting records it as
 `host_relays`), is eligible, accepts work and was seen in the last 10
 minutes; the feed was never imported and the last try failed, or it has been
 failing for over 6 hours; that failure is a failure to reach the feed
-(`unreachable`, `proxy_unreachable`, `proxy_refused`, `http_status`); and no
+(`unreachable`, `proxy_unreachable`, `proxy_refused`, `http_status`; for a
+feed that worked before, `http_status` does not count: our server is reached
+and the relay would get the same answer); and no
 administrator saved the setting with direct mode after the token was issued
 (`chosen_at`). A file that was fetched and refused never switches. The switch
 is a compare-and-swap (an administrator's save wins), writes a critical audit
@@ -130,10 +132,14 @@ the next try, and the kind of install (`OPENCTEM_INSTALL_KIND`). The console
 only maps them to words. Requirements and tests:
 [feed relay switch](../specs/feed-relay-switch.md).
 
-**Waits.** While no import ever worked the importer tries every 2 minutes
-(20 minutes after that, or when the checks refused what was fetched). A
-designated relay, or one whose token is pending, asks for a round every 15
-seconds, another eligible sensor every minute; a platform sensor added less
+**Waits.** While no import ever worked the importer tries every 2 minutes: in
+relay mode for as long as that lasts (the run reads only the local folder), in
+direct mode during the first hour of failing, then every 20 minutes (also when
+the checks refused what was fetched). A change of the delivery setting makes
+the next import due at once. The importer and the console status use the same
+rule. A designated
+relay, or one whose token is pending, asks for a round every 15 seconds,
+another eligible sensor every minute; a platform sensor added less
 than 10 minutes ago with no capability report yet is asked to come back in 15
 seconds. An organization's sensor is always refused.
 

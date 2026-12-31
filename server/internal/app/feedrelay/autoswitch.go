@@ -50,12 +50,18 @@ type DirectDelivery interface {
 func (s *Service) SetDirectDelivery(d DirectDelivery) { s.direct = d }
 
 // cannotReach: the platform never got the feed and its last try could not
-// reach it, or it has not reached it for directFailingFor.
+// reach it, or it has not reached it for directFailingFor. A feed that worked
+// before does not count an error answer: the publisher is reached, and the
+// relay would get the same answer. For a feed that never worked it may be a
+// filtering proxy.
 func cannotReach(d vulnfeed.Delivery, now time.Time) bool {
 	if !d.Enabled || !feedstatus.Unreachable(d.Code) || d.FailingSince.IsZero() {
 		return false
 	}
-	return d.LastSuccess.IsZero() || now.Sub(d.FailingSince) > directFailingFor
+	if d.LastSuccess.IsZero() {
+		return true
+	}
+	return d.Code != feedstatus.CodeHTTPStatus && now.Sub(d.FailingSince) > directFailingFor
 }
 
 // recordHostRelay keeps the origin of a designated sensor. A token without

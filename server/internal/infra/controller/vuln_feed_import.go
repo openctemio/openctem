@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/app/feedstatus"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -46,20 +45,17 @@ func (c *VulnFeedImportController) Name() string { return "vuln-feed-import" }
 const feedFirstRetry = vulnfeed.FirstRetry
 
 // Interval: the controller wakes every feedFirstRetry and imports when
-// importDue says so: every 20 minutes, and at once while nothing was ever
-// imported. A bundle is published every hour; a run with nothing newer
-// fetches only the key set and the pointer, and a platform that applied the
-// previous bundle fetches only the delta.
+// importDue says so: every 20 minutes, sooner while nothing was ever imported
+// or after the delivery setting changed (vulnfeed.Delivery.NextRun). A bundle
+// is published every hour; a run with nothing newer fetches only the key set
+// and the pointer, and a platform that applied the previous bundle fetches
+// only the delta.
 func (c *VulnFeedImportController) Interval() time.Duration { return feedFirstRetry }
 
-// importDue: the interval passed since the last run, or nothing was ever
-// imported and the last try was not refused by the checks (a new
-// installation, or one waiting for its relay).
+// importDue: the next run after lastRun is due (half a tick early, so that a
+// tick a moment before it is not lost).
 func importDue(now, lastRun time.Time, d vulnfeed.Delivery) bool {
-	if lastRun.IsZero() || now.Sub(lastRun) >= vulnfeed.RunInterval-feedFirstRetry/2 {
-		return true
-	}
-	return d.Enabled && d.LastSuccess.IsZero() && !feedstatus.Refused(d.Code)
+	return lastRun.IsZero() || !now.Before(d.NextRun(lastRun).Add(-feedFirstRetry/2))
 }
 
 // FeedImportTimeout leaves room for a first snapshot (direct or relayed).

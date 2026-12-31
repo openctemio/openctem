@@ -179,3 +179,21 @@ func TestStateIsAbsentWithoutTheFeed(t *testing.T) {
 		t.Fatalf("%v %v", ok, err)
 	}
 }
+
+// The next try the console shows is the one the import controller keeps.
+func TestStateNextAttemptIsTheNextImport(t *testing.T) {
+	f := newSwitchFixture(t)
+	f.svc = f.newService(t, t.TempDir())
+	last := tNow.Add(-time.Minute)
+	f.direct.d = vulnfeed.Delivery{Enabled: true, Code: feedstatus.CodeUnreachable,
+		FailingSince: last.Add(-2 * time.Hour), LastAttempt: last}
+	got := f.state(t)
+	if want := last.Add(vulnfeed.RunInterval); got.NextAttemptAt == nil || !got.NextAttemptAt.Equal(want) {
+		t.Fatalf("next attempt %v, want %v", got.NextAttemptAt, want)
+	}
+	// Saved since: due at once, no later time is promised.
+	f.direct.d.ChangedAt = tNow
+	if got := f.state(t); got.NextAttemptAt != nil {
+		t.Fatalf("next attempt %v after a save", got.NextAttemptAt)
+	}
+}

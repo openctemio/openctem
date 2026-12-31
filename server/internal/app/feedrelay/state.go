@@ -272,11 +272,7 @@ func (s *Service) State(ctx context.Context, st Status, candidates []Candidate) 
 		return State{}, false, err
 	}
 	if !in.relay && !d.FailingSince.IsZero() && !d.LastAttempt.IsZero() {
-		wait := vulnfeed.RunInterval
-		if d.LastSuccess.IsZero() && !feedstatus.Refused(d.Code) {
-			wait = vulnfeed.FirstRetry
-		}
-		in.nextAttemptAt = future(d.LastAttempt.Add(wait), now)
+		in.nextAttemptAt = future(d.NextRun(d.LastAttempt), now)
 	}
 	s.unusableRelay(ctx, m, &in)
 	for _, c := range candidates {
