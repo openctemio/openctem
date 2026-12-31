@@ -67,3 +67,20 @@ func TestUpdateFindings_NeedsTheRightOfEachPart(t *testing.T) {
 		}
 	}
 }
+
+// A finding of a pentest is given to people in its campaign, never here.
+func TestUpdateFindings_APentestFindingIsAssignedInItsCampaign(t *testing.T) {
+	b := newManyBench(t, 1)
+	o := &ownerFake{}
+	b.h.SetFindingAssigners(o, o)
+	f := makePentestFinding(t)
+	for _, to := range []string{assignMe, assignNone, assignOwner} {
+		left, err := b.h.mayAssign(b.ctx([]string{"findings:assign"}), wtTenant, &findingStep{f: f}, findingChange{FindingID: f.ID().String(), Assignee: to})
+		if left != leftNotAllowed || err == nil || !strings.Contains(err.Error(), "assigned in its campaign") {
+			t.Errorf("%s: %q, %v", to, left, err)
+		}
+	}
+	if len(o.planned) != 0 {
+		t.Error("an owner was looked up for a finding that cannot be assigned here")
+	}
+}

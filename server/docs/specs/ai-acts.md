@@ -73,6 +73,8 @@ rights, and an organization, or a person for one application, switches asking on
     secondary person, else the team that owns the asset. It takes only an open finding that nobody has. Work starts on a
     confirmed finding where the lifecycle lets it; a new finding stays new. Nobody is told, as in the console.
   - No name, e-mail address or id of a person is taken: an application is not told who the people are.
+  - A finding of a pentest is refused, for all three values, and the answer says it is assigned in its campaign. This is stricter
+    than the console's action for many findings, on purpose.
 - **R8g.** The answer says for each finding what became of it: `assigned` (`you`, `owner`, `team` or `nobody`), and `work_started`
   where work started. What stays is in `unchanged`: `already_assigned`, with a message that says to the user or to someone, never
   to whom; `no_owner`; `many_owners`, only when the level that is chosen has more than one person or team; `closed`. Nobody is
@@ -82,7 +84,8 @@ rights, and an organization, or a person for one application, switches asking on
   the kind "status" too: the stricter of the two holds. Where the person is asked, the page names the person or team. If that
   is another one when they press, nothing is done (R8b).
 - **R8i.** With both in one entry the status comes first. Both are checked before anything is written; when one cannot be done,
-  neither is. They are one record (R26, R22).
+  neither is. They are one record (R26, R22). When the owner goes away between the two writes, the status stays and the answer is
+  `partly_done`, with the reason in `not_assigned`.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -272,6 +275,8 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 | 2c | `TestMCP_AssignStartsWorkAsTheConsole` |
 | 2a | `TestMCP_AssignStaysInItsLimits` |
 | 2d, R8i | `TestMCP_StatusAndAssigneeAreOneChange` |
+| R8f | `TestUpdateFindings_APentestFindingIsAssignedInItsCampaign` |
+| R8i | `TestUpdateFindings_StatusWithoutTheAssigneeIsSaid` |
 | 2e, R8h | `TestMCP_AssignIsItsOwnKindOfWork`, `TestMCP_AssignIsConfirmedOnlyAsShown` |
 | 3 | `TestMCP_HostileTextCannotHideAFinding`, `TestMCP_AChangeAtOnceKeepsTheRules`, `TestChangesOfOneApplicationHaveALimit` |
 | 3a | `TestMCP_AReportedFixWaitsForThePerson` |
