@@ -66,7 +66,8 @@ var registry = map[Code]Spec{
 	CodeTwoFactorSetUpYoursFirst: {http.StatusConflict, "You have no second factor yet. Set yours up first, then save this rule."},
 
 	// Bulk dismiss of findings (details.count, details.max).
-	CodeBulkDismissTooLarge: {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
+	CodeBulkReviewerTooLarge: {http.StatusBadRequest, "Changing the reviewer takes at most 1,000 chosen findings at a time. Select all that match a filter to change more."},
+	CodeBulkDismissTooLarge:  {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
 
 	// Integrations (test connection and calls to a connected service).
 	CodeIntegrationNoCredentials:         {http.StatusUnprocessableEntity, "This connection has no credentials. Add them to use it."},
@@ -136,6 +137,9 @@ const (
 	// CodeBulkDismissTooLarge: a bulk dismiss selects more than 500 findings
 	// (details.count, details.max).
 	CodeBulkDismissTooLarge Code = "BULK_DISMISS_TOO_LARGE"
+	// CodeBulkReviewerTooLarge: a change of the reviewer names more findings
+	// than one request takes (details.max).
+	CodeBulkReviewerTooLarge Code = "BULK_REVIEWER_TOO_LARGE"
 )
 
 // SAML metadata import codes, registered above.

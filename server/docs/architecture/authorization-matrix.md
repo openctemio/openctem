@@ -1759,7 +1759,7 @@ Comments on a pentest finding carry a visibility (migration
 
 - **Writing as a client.** Clients (usually org viewers, without `findings:comment`) post through `POST /api/v1/pentest/findings/{id}/comments` (`pentest:findings:read`, pentest findings only), and edit or delete their own comments and react through `PUT|DELETE /api/v1/pentest/findings/{id}/comments/{comment_id}` and `POST|DELETE /api/v1/pentest/findings/{id}/comments/{comment_id}/reactions` (emoji in the body, or `?emoji=` to remove; same gate). These routes authorize by campaign role, for every member: the finding must be a pentest finding the caller reaches, the comment must belong to it, and a client reaches client-visible comments only (anything else 404); only the author edits or deletes (403). The web console uses them for every member on a pentest finding.
 - **What the client never receives.** Team-only comments, the activity derived from them, the team's activity (assignment, triage, evidence, approvals) and the team's change details (reasons, notes, source metadata). This holds for the comment list, the activity feed (filtered in SQL, trimmed in the handler), the live channel (team members only), notification previews and MCP.
-- **MCP.** `add_finding_comment` takes `visibility` (team by default). It is one of the confirmed arguments, and the confirmation page states whether the client will read the comment. Clients do not hold `findings:comment`, so they cannot write over MCP. The comment's activity records `source = mcp` and the AI client's name.
+- **MCP.** `add_finding_comment` takes `visibility` (team by default). The application has to name `client` where the client will read the comment; where the person is asked, the page states it. Clients do not hold `findings:comment`, so they cannot write over MCP. The comment's activity records `source = mcp` and the AI client's name.
 
 ### Reads that join findings
 
@@ -2421,12 +2421,12 @@ computed with the same SQL condition as every scoped list:
 |---|---|
 | Owner / admin / full-data role / unrestricted member | the organization |
 | Restricted member | only their in-scope assets and those assets' findings (0 in a fail-closed organization without a group) |
-| Restricted member with **`dashboards:org:view`** (was `dashboard:aggregate`, renamed by migration `dashboard_ownership`; owner and admin by default, custom roles when granted; full-data grade, see [dashboards](dashboards.md)) | the organization totals on these legacy endpoints; breakdown buckets under 5 are left out (k-floor), so a total does not single out an asset they cannot see. Organization dashboards themselves show organization-wide numbers and names |
+| Restricted member with **`dashboards:org:view`** (was `dashboard:aggregate`, renamed by migration `dashboard_ownership`; owner and admin by default, custom roles when granted; full-data grade, see [dashboards](dashboards.md)) | the organization totals on these legacy endpoints; an asset type or sub-type under 5 is counted in "other", with the next smallest while "other" is still under 5, so a total does not single out an asset they cannot see; counts by severity and status are shown as they are. Organization dashboards show a restricted viewer the organization totals with [names and small named groups limited](../specs/dashboard-names-by-viewer.md) |
 
 Recent activity and top risks are row data and stay limited to the viewer's
 own scope whatever the permission: an aggregate viewer's top risks are queried
 with their own row scope, not cut down from the organization's top five (the
-totals keep the organization scope and the k-floor).
+totals keep the organization scope and the folding of small groups).
 
 Pentest findings follow the findings list on every dashboard query: for
 anyone who is not an organization administrator, a pentest finding is counted

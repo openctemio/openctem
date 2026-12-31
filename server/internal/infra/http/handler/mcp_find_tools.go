@@ -55,8 +55,8 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 		},
 		{
 			Name: "change_with",
-			Description: "Run a tool from find_tools that changes something. The user may have to confirm it on a page first; " +
-				"then the answer says so and nothing has changed yet.",
+			Description: "Run a tool from find_tools that changes something, when the user asked for it. It is done at once, unless the " +
+				"user or their organization wants to be asked: then the answer says so and nothing has changed yet.",
 			InputSchema: json.RawMessage(runner),
 			Runner:      true,
 			call:        notDirect,
@@ -136,7 +136,7 @@ func (h *MCPHandler) offered(ctx context.Context, tenantID string, t *mcpTool) b
 		(t.Write || t.Runner) && !h.writeToolsUsable(ctx):
 		return false
 	case t.changes():
-		way, _ := h.actWay(ctx, tenantID, t, nil)
+		way := actWay(ctx, t, nil)
 		return way != aiact.WayNever
 	case t.Runner:
 		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.offered(ctx, tenantID, &o) })

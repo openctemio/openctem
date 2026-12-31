@@ -61,7 +61,7 @@ describe('HostPressureSection', () => {
     expect(screen.getByText('CPU stalls')).toBeInTheDocument()
     expect(screen.getByText('Disk stalls')).toBeInTheDocument()
     expect(screen.queryByText('bogus')).not.toBeInTheDocument()
-    expect(screen.getByText('12.5%')).toBeInTheDocument()
+    expect(screen.getByText('13%')).toBeInTheDocument()
     expect(screen.getByText('7%')).toBeInTheDocument()
     expect(screen.getByText('0.80')).toBeInTheDocument()
     expect(screen.getByText('1 retried, 1 recovered')).toBeInTheDocument()

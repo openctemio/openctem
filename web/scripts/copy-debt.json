@@ -244,8 +244,7 @@
   "mcp": {
     "jargon": 1,
     "length": 30,
-    "sentences": 26,
-    "verifyline": 1
+    "sentences": 26
   },
   "myWork": {
     "length": 2,
@@ -467,7 +466,7 @@
   },
   "threatModel": {
     "length": 2,
-    "sentences": 3
+    "sentences": 2
   },
   "ticketMapping": {
     "length": 3,

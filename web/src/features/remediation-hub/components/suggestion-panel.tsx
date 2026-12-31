@@ -50,6 +50,7 @@ import { OwnerCombobox, type OwnerValue } from './owner-combobox'
 import { RiskPoints } from './risk-points'
 import { formatDate } from '@/lib/app-locale'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import { formatRate } from '@/lib/format-metric'
 
 const PER_PAGE = 50
 
@@ -562,7 +563,7 @@ function WhySection({ s }: { s: RemediationSuggestion }) {
   const factors = basisFactors(s)
   const rules = basisRules(s)
   const band = confidenceBand(s.confidence)
-  const pct = Math.round(s.confidence * 100)
+  const pct = formatRate(s.confidence)
   return (
     <DetailSection title={t('remediationHub.panel.why')}>
       <div className="space-y-2 text-sm" data-testid="panel-why">

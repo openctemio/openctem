@@ -22,6 +22,7 @@
   "errors.BAD_REQUEST": "The request is not valid. Check the values and try again.",
   "errors.BULK_DISMISS_TOO_LARGE": "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern.",
   "errors.BULK_NOT_ALLOWED": "This change cannot be made in bulk. Change each item on its own.",
+  "errors.BULK_REVIEWER_TOO_LARGE": "A reviewer can be changed for at most 1,000 chosen findings at a time. To change more, select all that match a filter.",
   "errors.BULK_TOO_LARGE": "Too many items for one bulk change. Narrow the selection.",
   "errors.CONFIRM_CRITICAL_REQUIRED": "Critical or known-exploited findings would be archived. Review them and confirm them separately.",
   "errors.CONFLICT": "This conflicts with the current state. Reload and try again.",

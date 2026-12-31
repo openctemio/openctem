@@ -693,6 +693,9 @@ reference.
   a whole of one quiet part never reads as done) and one line of counts whose
   dots are coloured only above zero. A group header's mini bar is
   `ProgressCell`. Never a heavy solid bar.
+- A share is written by `formatPercent` (0 to 100) or `formatRate` (0 to 1) of
+  `lib/format-metric`, never rounded in place: a share next to an end reads
+  "<1%" or ">99%", so "100%" means all of them. A test finds others.
 - Every number on a dashboard opens the list it counts, with the same filter
   (not the unfiltered page).
 - A number that cannot be computed shows "Not enough data" and what is

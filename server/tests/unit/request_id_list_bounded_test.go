@@ -34,7 +34,9 @@ var boundedIDHelpers = map[string]bool{"requestIDs": true, "requestOrderedIDs": 
 
 // notRequestIDLists are id-list fields of request-shaped types that a client
 // does not fill, keyed "file:Type.Field" (anonymous structs use "func").
-var notRequestIDLists = map[string]string{}
+var notRequestIDLists = map[string]string{
+	"mcp_answer.go:func.FindingIDs": "the arguments of an MCP call, read back only to count them; the request body cap bounds them",
+}
 
 type idListField struct {
 	file, owner, field string

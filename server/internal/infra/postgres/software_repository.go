@@ -469,8 +469,8 @@ func writeHistoryRow(ctx context.Context, tx *sql.Tx, tenantID, assetID, product
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location,
 			port, transport, source, evidence, confidence, first_seen_at, last_seen_at,
-			version_state, evidence_class, sightings, streak, streak_since, superseded_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			version_state, evidence_class, sightings, streak, streak_since, superseded_at, observed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		ON CONFLICT ON CONSTRAINT uq_asset_software DO UPDATE SET
 			port = COALESCE(EXCLUDED.port, asset_software.port),
 			transport = COALESCE(EXCLUDED.transport, asset_software.transport),
@@ -478,10 +478,14 @@ func writeHistoryRow(ctx context.Context, tx *sql.Tx, tenantID, assetID, product
 			first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at, gone_at = NULL,
 			version_state = EXCLUDED.version_state, evidence_class = EXCLUDED.evidence_class,
 			sightings = EXCLUDED.sightings, streak = EXCLUDED.streak, streak_since = EXCLUDED.streak_since,
-			superseded_at = EXCLUDED.superseded_at, updated_at = now()`,
+			superseded_at = EXCLUDED.superseded_at,
+			-- A sighting without a time does not undo an earlier one (NULL is ignored).
+			observed_at = GREATEST(asset_software.observed_at, EXCLUDED.observed_at),
+			updated_at = now()`,
 		tenantID.String(), assetID.String(), productID.String(), row.VersionID.String(), location,
 		port, transport, l.Source, clipStr(l.Evidence, software.MaxEvidenceLen), row.Confidence,
-		row.FirstSeen, row.LastSeen, string(row.State), string(row.Class), row.Sightings, streak, streakSince, superseded)
+		row.FirstSeen, row.LastSeen, string(row.State), string(row.Class), row.Sightings, streak, streakSince, superseded,
+		listTimeArg(l.StatedAt))
 	if err != nil {
 		return fmt.Errorf("asset software: %w", err)
 	}

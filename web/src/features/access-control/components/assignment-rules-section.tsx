@@ -58,6 +58,7 @@ import { Can, useCanMutate } from '@/lib/permissions'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { useRuleConditionValue } from '@/features/access-control/lib/rule-condition-words'
 import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 type FilterType = 'all' | 'active' | 'inactive'
@@ -109,6 +110,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
   const { t } = useTranslation()
   const conditionLabel = (key: string) =>
     CONDITION_LABELS[key] ? t(`org.assignmentRules.cond.${key}`, CONDITION_LABELS[key]) : key
+  const conditionValue = useRuleConditionValue()
   const { assignmentRules, isLoading, isError, error, mutate: mutateRules } = useAssignmentRules()
   const { createAssignmentRule, isCreating } = useCreateAssignmentRule()
   const { groups } = useGroups()
@@ -171,7 +173,9 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
       .filter(([, v]) => v !== undefined && v !== '' && (!Array.isArray(v) || v.length > 0))
       .map(
         ([key, value]) =>
-          `${conditionLabel(key)}: ${Array.isArray(value) ? value.join(', ') : String(value)}`
+          `${conditionLabel(key)}: ${(Array.isArray(value) ? value : [value])
+            .map((v) => conditionValue(key, String(v)))
+            .join(', ')}`
       )
       .join('; ')
 
@@ -693,7 +697,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
                                 })
                               }}
                             >
-                              {opt.replace(/_/g, ' ')}
+                              {conditionValue(condKey, opt)}
                             </Toggle>
                           )
                         })}
