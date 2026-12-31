@@ -190,6 +190,10 @@ func (m *mockAuthUserRepo) GetByPasswordResetToken(_ context.Context, token stri
 // ClaimMailResetLink keeps the link in the same place as a handed-over one;
 // the separation and the wait are the database's (reset_link_db_test.go).
 func (m *mockAuthUserRepo) ClaimMailResetLink(_ context.Context, id shared.ID, tokenHash string, expiresAt, _ time.Time) (bool, error) {
+	m.updateCalls++
+	if m.updateErr != nil {
+		return false, m.updateErr
+	}
 	u, ok := m.users[id.String()]
 	if !ok {
 		return false, nil
