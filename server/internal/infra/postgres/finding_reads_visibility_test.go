@@ -25,7 +25,7 @@ var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingVis
 // scopeHelpers and pentestHelpers are the older per-rule helpers; a read
 // that uses one of each applies both rules too.
 var scopeHelpers = map[string]bool{
-	"dataScopeCond": true, "dataScopeCondAt": true, "ScopeSQL": true, "AssigneeScopeSQL": true, "AssigneeScopeSetSQL": true,
+	"dataScopeCond": true, "dataScopeCondAt": true, "ScopeSQL": true, "ScopeProbeSQL": true, "AssigneeScopeSQL": true, "AssigneeScopeSetSQL": true,
 	"TaskViewScopeSQL": true, "taskViewScopeCond": true, "dashboardScope": true, "inScopeAsset": true,
 	"actionScope": true, "findingVisibilityWhere": true, "pairInScopeCond": true,
 }

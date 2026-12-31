@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -76,6 +77,17 @@ func (a *sqlArgs) scope(assetExpr string, s *shared.DataScope) string {
 		return ""
 	}
 	cond, vals := dataScopeCondAt(assetExpr, s, len(a.vals)+1)
+	a.vals = append(a.vals, vals...)
+	return " AND " + cond
+}
+
+// scopeOfLinks is scope for a read of all links of a package: the same assets,
+// looked up link by link (filterspec.ScopeProbeSQL).
+func (a *sqlArgs) scopeOfLinks(assetExpr string, s *shared.DataScope) string {
+	if s == nil {
+		return ""
+	}
+	cond, vals := filterspec.ScopeProbeSQL(assetExpr, s, len(a.vals)+1)
 	a.vals = append(a.vals, vals...)
 	return " AND " + cond
 }
@@ -493,7 +505,7 @@ func listVersions(ctx context.Context, q groupQuerier, tenantID, productID share
 	args := &sqlArgs{}
 	tenant := args.add(tenantID.String())
 	product := args.add(productID.String())
-	scoped := args.scope("s.asset_id", scope)
+	scoped := args.scopeOfLinks("s.asset_id", scope)
 	rows, err := q.QueryContext(ctx, `
 		WITH links AS (
 			SELECT s.asset_id, s.software_version_id AS version_id, s.licenses, s.first_seen_at, s.last_seen_at

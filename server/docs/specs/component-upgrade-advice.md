@@ -71,6 +71,10 @@ vulnerability page) and keeps its own label.
 - Size: one more statement per component page. It reads the package's findings and
   links once each, also right after a large import when the database has no
   statistics (`TestComponentVersions_RowsRead`).
+- Access of a member: looked up link by link in the member's access rows, so the
+  time grows with the links of the package, not with links times access rows.
+  The lookup is a second form of the data scope rule and admits the same assets
+  (`TestScopeProbe_SameAssetsAsTheScopeRule_DB`).
 
 ## Interface
 
