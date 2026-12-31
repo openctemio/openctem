@@ -118,7 +118,7 @@ func TestAdminConsoleConsumeSessionFreshStepUp_DB(t *testing.T) {
 	cut := now.Add(-time.Minute)
 	spend := func(a string) bool {
 		t.Helper()
-		ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, "", cut)
+		ok, _, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, "", cut)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,13 +131,13 @@ func TestAdminConsoleConsumeSessionFreshStepUp_DB(t *testing.T) {
 	if spend(action) {
 		t.Fatal("the step-up window and a fresh confirmation are two records")
 	}
-	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, now.Add(-2*time.Minute)); err != nil {
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, "", now.Add(-2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if spend(action) {
 		t.Fatal("a mark older than the cut-off was honored")
 	}
-	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, now); err != nil {
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, "", now); err != nil {
 		t.Fatal(err)
 	}
 	if spend("recovery_codes.generate") {
@@ -155,7 +155,7 @@ func TestAdminConsoleConsumeSessionFreshStepUp_DB(t *testing.T) {
 	if err := repo.CreateSession(ctx, pending); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.MarkSessionFreshStepUp(ctx, pending.ID, action, now); !errors.Is(err, admin.ErrSessionNotFound) {
+	if err := repo.MarkSessionFreshStepUp(ctx, pending.ID, action, "", now); !errors.Is(err, admin.ErrSessionNotFound) {
 		t.Fatalf("a pending session was marked: %v", err)
 	}
 }
@@ -254,17 +254,19 @@ func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
 	}
 	const action = "organization.suspend"
 	target := uuid.NewString()
+	const nonceHash = "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+	bound := admin.BoundStepUpTarget(target, nonceHash)
 	until := now.Add(30 * time.Minute)
 	grant := func() {
 		t.Helper()
 		if err := repo.SetSessionElevation(ctx, s.ID, admin.AdminRoleSuperAdmin, &until, "Support case 4411",
-			&admin.StepUpConfirmation{Action: action, Target: target, At: now}); err != nil {
+			&admin.StepUpConfirmation{Action: action, Target: target, NonceHash: nonceHash, At: now}); err != nil {
 			t.Fatalf("elevate: %v", err)
 		}
 	}
 	spend := func(a, tgt string) bool {
 		t.Helper()
-		ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, tgt, now.Add(-time.Minute))
+		ok, _, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, tgt, now.Add(-time.Minute))
 		if err != nil {
 			t.Fatalf("consume: %v", err)
 		}
@@ -272,7 +274,7 @@ func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
 	}
 
 	grant()
-	if spend("organization.unsuspend", target) || spend(action, uuid.NewString()) || spend(action, "") {
+	if spend("organization.unsuspend", bound) || spend(action, admin.BoundStepUpTarget(uuid.NewString(), nonceHash)) || spend(action, "") || spend(action, target) {
 		t.Fatal("spent for another action or target")
 	}
 	var wins atomic.Int32
@@ -281,7 +283,7 @@ func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, action, target, now.Add(-time.Minute))
+			ok, _, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, action, bound, now.Add(-time.Minute))
 			if err != nil {
 				t.Error(err)
 			}
@@ -299,20 +301,20 @@ func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
 	if err := repo.MarkSessionStepUp(ctx, s.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if spend(action, target) {
+	if spend(action, bound) {
 		t.Fatal("a later confirmation must remove the one bound to a target")
 	}
 	grant()
 	if err := repo.SetSessionElevation(ctx, s.ID, "", nil, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if spend(action, target) {
+	if spend(action, bound) {
 		t.Fatal("ending the elevation must remove the confirmation")
 	}
 	// A security-key confirmation names no target; it replaces a bound one
 	// and survives the window opening, as before.
 	grant()
-	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, now); err != nil {
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, "", now); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.MarkSessionStepUp(ctx, s.ID, now); err != nil {
@@ -320,5 +322,19 @@ func TestConsumeFreshStepUpTarget_DB(t *testing.T) {
 	}
 	if !spend(action, uuid.NewString()) {
 		t.Fatal("a security-key confirmation was lost")
+	}
+	// An unlock's own confirmation must say what it confirms: one that names
+	// nothing, as an older server stores it, pays for no unlock.
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, admin.ElevateAction, "", now); err != nil {
+		t.Fatal(err)
+	}
+	if spend(admin.ElevateAction, admin.UnlockProofTarget(nil)) {
+		t.Fatal("an unlock confirmation that names nothing was spent")
+	}
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, admin.ElevateAction, admin.UnlockProofTarget(nil), now); err != nil {
+		t.Fatal(err)
+	}
+	if spend(admin.ElevateAction, "") || !spend(admin.ElevateAction, admin.UnlockProofTarget(nil)) {
+		t.Fatal("a plain unlock's confirmation must pay for a plain unlock only")
 	}
 }

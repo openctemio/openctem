@@ -52,6 +52,8 @@ export interface AdminConfirmProof {
   reason: string
   /** A fresh console authenticator code (step-up), when asked for. */
   totp_code?: string
+  /** Set after an unlock: send it with the action. */
+  confirmNonce?: string
 }
 
 export interface AdminConfirmDialogProps {
@@ -170,13 +172,15 @@ export function AdminConfirmDialog({
     setError(null)
     try {
       // A refused code is shown under its field; nothing else happens.
-      if (!(await unlock.run(reason.trim()))) {
+      const confirmed = await unlock.run(title, reason.trim())
+      if (!confirmed) {
         setBusy(false)
         return
       }
       await onConfirm({
         reason: reason.trim(),
         ...(requireCode ? { totp_code: rc.submitCode } : {}),
+        ...confirmed,
       })
       reset()
       onOpenChange(false)

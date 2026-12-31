@@ -481,6 +481,9 @@ type AdminElevateConfirm struct {
 	Action string `json:"action"`
 	// Target is the organization or user id, or "settings" for settings.email.
 	Target string `json:"target"`
+	// Nonce is a random value of 32 to 128 hex characters the caller holds.
+	// The confirmed request must send it in X-Admin-Confirm.
+	Nonce string `json:"nonce"`
 }
 
 // AdminElevateResponse says until when the session acts as the role.
@@ -491,7 +494,7 @@ type AdminElevateResponse struct {
 
 // Elevate handles POST /api/v1/admin/auth/elevate.
 // @Summary Elevate the console session for a while
-// @Description Administrators act as read-only until they elevate: a role no higher than their own (ops_admin or super_admin), for 15 to 60 minutes, with a reason; the route takes step-up. An optional confirm also confirms one listed action on one target, once, for one minute; the requested role must hold its permission. Audited at high severity.
+// @Description Administrators act as read-only until they elevate: a role no higher than their own (ops_admin or super_admin), for 15 to 60 minutes, with a reason; the route takes step-up. An optional confirm also confirms one listed action on one target, once, for one minute, for the request that sends the same nonce in X-Admin-Confirm; the requested role must hold its permission. Audited at high severity.
 // @Tags Admin Auth
 // @Accept json
 // @Produce json

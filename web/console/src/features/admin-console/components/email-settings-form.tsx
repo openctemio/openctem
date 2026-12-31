@@ -139,22 +139,28 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
     setBusy(true)
     rc.setCodeError(null)
     try {
-      if (!(await unlock.run())) return
-      await saveEmailSettings({
-        enabled: form.enabled,
-        host: form.host.trim(),
-        port: Number(form.port),
-        username: form.username.trim(),
-        // Omitted: keep the stored password.
-        ...(clearPassword ? { password: '' } : password !== '' ? { password } : {}),
-        from: form.from.trim(),
-        from_name: form.fromName.trim(),
-        starttls: form.starttls,
-        // Omitted: keep the stored CA bundle.
-        ...(clearCa ? { ca_pem: '' } : caPem.trim() !== '' ? { ca_pem: caPem.trim() } : {}),
-        version: settings.version ?? 0,
-        totp_code: unlock.needed ? '' : rc.code.trim(),
-      })
+      const confirmed = await unlock.run(
+        t('admin.email.unlockReason', 'Change the platform email settings')
+      )
+      if (!confirmed) return
+      await saveEmailSettings(
+        {
+          enabled: form.enabled,
+          host: form.host.trim(),
+          port: Number(form.port),
+          username: form.username.trim(),
+          // Omitted: keep the stored password.
+          ...(clearPassword ? { password: '' } : password !== '' ? { password } : {}),
+          from: form.from.trim(),
+          from_name: form.fromName.trim(),
+          starttls: form.starttls,
+          // Omitted: keep the stored CA bundle.
+          ...(clearCa ? { ca_pem: '' } : caPem.trim() !== '' ? { ca_pem: caPem.trim() } : {}),
+          version: settings.version ?? 0,
+          totp_code: unlock.needed ? '' : rc.code.trim(),
+        },
+        confirmed.confirmNonce
+      )
       setConfirmOpen(false)
       toast.success(t('admin.email.saved', 'E-mail settings saved'))
       onSaved()

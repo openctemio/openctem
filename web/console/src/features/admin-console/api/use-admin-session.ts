@@ -122,6 +122,8 @@ export function adminChangePassword(currentPassword: string, newPassword: string
 export interface ElevateConfirm {
   action: string
   target: string
+  /** The dialog's random value; the action is sent with it again. */
+  nonce: string
 }
 
 /**
@@ -133,7 +135,9 @@ export async function adminElevate(
   minutes: number,
   reason: string,
   code = '',
-  confirm?: ElevateConfirm
+  confirm?: ElevateConfirm,
+  /** What the confirmed action is called, for the security key dialog. */
+  confirmLabel = ''
 ) {
   // The code typed in the elevate dialog rides in the step-up header, so the
   // route confirms it at once and no second dialog opens. Without one (a
@@ -142,6 +146,7 @@ export async function adminElevate(
     method: 'POST',
     body: { role, minutes, reason, ...(confirm ? { confirm } : {}) },
     stepUpCode: code || undefined,
+    ...(confirm ? { unlock: { ...confirm, minutes, label: confirmLabel } } : {}),
   })
   // The changes made under this unlock start from its reason.
   rememberUnlockReason(reason, res.elevated_until)

@@ -198,7 +198,7 @@ func (f *fakeConsole) SetSessionElevation(_ context.Context, id shared.ID, role 
 				if f.fresh == nil {
 					f.fresh = map[shared.ID]freshMark{}
 				}
-				f.fresh[id] = freshMark{action: confirm.Action, target: confirm.Target, at: confirm.At}
+				f.fresh[id] = freshMark{action: confirm.Action, target: admin.BoundStepUpTarget(confirm.Target, confirm.NonceHash), at: confirm.At}
 			}
 			return nil
 		}
@@ -218,7 +218,7 @@ func (f *fakeConsole) MarkSessionStepUp(_ context.Context, id shared.ID, at time
 	return admin.ErrSessionNotFound
 }
 
-func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, action string, at time.Time) error {
+func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, action, target string, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
@@ -226,7 +226,7 @@ func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, ac
 			if f.fresh == nil {
 				f.fresh = map[shared.ID]freshMark{}
 			}
-			f.fresh[id] = freshMark{action: action, at: at}
+			f.fresh[id] = freshMark{action: action, target: target, at: at}
 			return nil
 		}
 	}
@@ -239,17 +239,17 @@ type freshMark struct {
 	at     time.Time
 }
 
-func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, error) {
+func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
 		m, ok := f.fresh[id]
-		if s.ID == id && s.MFAVerified && ok && m.action == action && (m.target == "" || m.target == target) && !m.at.Before(notBefore) {
+		if s.ID == id && s.MFAVerified && ok && m.action == action && admin.FreshMarkPays(action, m.target, target) && !m.at.Before(notBefore) {
 			delete(f.fresh, id)
-			return true, nil
+			return true, m.target != "", nil
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 func (f *fakeConsole) TouchSession(_ context.Context, id shared.ID, at time.Time) error {

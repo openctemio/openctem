@@ -147,7 +147,7 @@ func TestElevate_ConfirmIsAudited(t *testing.T) {
 	_, sess, _ := h.svc.AuthenticateSession(ctx, token)
 	target := shared.NewID().String()
 	if _, err := h.svc.Elevate(ctx, h.admin, sess, string(admin.AdminRoleSuperAdmin), 30*time.Minute, "Suspend for abuse, ticket 80",
-		&admin.StepUpConfirmation{Action: "organization.suspend", Target: target}, client); err != nil {
+		&admin.StepUpConfirmation{Action: "organization.suspend", Target: target, NonceHash: "ab"}, client); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range h.audit.entries {

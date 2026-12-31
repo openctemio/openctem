@@ -66,10 +66,10 @@ func (s *Service) Elevate(ctx context.Context, a *admin.AdminUser, sess *admin.S
 	}
 	meta := map[string]any{"role": string(role), "until": until.UTC().Format(time.RFC3339), "reason": reason}
 	if confirm != nil {
-		if !admin.ValidStepUpAction(confirm.Action) || confirm.Target == "" {
+		if !admin.ValidStepUpAction(confirm.Action) || confirm.Target == "" || confirm.NonceHash == "" {
 			return time.Time{}, ErrElevationConfirm
 		}
-		confirm = &admin.StepUpConfirmation{Action: confirm.Action, Target: confirm.Target, At: s.now()}
+		confirm = &admin.StepUpConfirmation{Action: confirm.Action, Target: confirm.Target, NonceHash: confirm.NonceHash, At: s.now()}
 		meta["confirm_action"], meta["confirm_target"] = confirm.Action, confirm.Target
 	}
 	// The audit row comes first and the elevation only follows a stored row:

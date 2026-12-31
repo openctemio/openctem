@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"crypto/subtle"
 	"fmt"
 	"regexp"
 	"time"
@@ -49,7 +50,58 @@ func ValidStepUpAction(action string) bool { return stepUpAction.MatchString(act
 type StepUpConfirmation struct {
 	Action string
 	Target string
-	At     time.Time
+	// NonceHash is the hash of the value the requesting dialog holds; the act
+	// must present that value.
+	NonceHash string
+	At        time.Time
+}
+
+// ElevateAction is the protected action of an unlock. A security-key
+// confirmation for it says which act it also confirms, UnlockProofTarget.
+const ElevateAction = "console.elevate"
+
+// BoundStepUpTarget is the stored target of a confirmation that also needs the
+// requesting dialog's value.
+func BoundStepUpTarget(target, nonceHash string) string { return target + "#" + nonceHash }
+
+// UnlockProofTarget says what an unlock confirms besides itself: "none" for a
+// plain unlock.
+func UnlockProofTarget(c *StepUpConfirmation) string {
+	if c == nil {
+		return "none"
+	}
+	return c.Action + " " + BoundStepUpTarget(c.Target, c.NonceHash)
+}
+
+// FreshMarkPays reports whether a stored confirmation for action pays for a
+// request on target. A confirmation that names no target pays for any, except
+// for an unlock, which must always say what it confirms.
+func FreshMarkPays(action, stored, target string) bool {
+	if stored == "" {
+		return action != ElevateAction
+	}
+	return subtle.ConstantTimeCompare([]byte(stored), []byte(target)) == 1
+}
+
+type paidByUnlockKey struct{}
+
+// WithPaidByUnlockRecord lets the protected-action check record that the
+// confirmation given with an unlock paid for this request.
+func WithPaidByUnlockRecord(ctx context.Context) context.Context {
+	return context.WithValue(ctx, paidByUnlockKey{}, new(bool))
+}
+
+// RecordPaidByUnlock marks the request of ctx as paid by an unlock.
+func RecordPaidByUnlock(ctx context.Context) {
+	if v, ok := ctx.Value(paidByUnlockKey{}).(*bool); ok {
+		*v = true
+	}
+}
+
+// PaidByUnlock reports whether an unlock's confirmation paid for the request.
+func PaidByUnlock(ctx context.Context) bool {
+	v, ok := ctx.Value(paidByUnlockKey{}).(*bool)
+	return ok && *v
 }
 
 type stepUpTargetKey struct{}
@@ -245,12 +297,14 @@ type ConsoleRepository interface {
 	// MarkSessionFreshStepUp records a security-key confirmation given for
 	// exactly one action on a verified session. It is separate from the
 	// step-up mark: neither stands for the other. A later one replaces it.
-	MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error
+	// An empty target binds the confirmation to the action alone.
+	MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, at time.Time) error
 	// ConsumeSessionFreshStepUp atomically clears the session's fresh
-	// confirmation and reports whether it was given for this action no
-	// earlier than notBefore: it can pay for that one action only. A
-	// confirmation bound to a target pays only when target equals it.
-	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (bool, error)
+	// confirmation when it pays for this request (FreshMarkPays) and was given
+	// no earlier than notBefore: it can pay for that one action only. A
+	// request it does not pay for leaves it unchanged. bound reports that the
+	// spent confirmation named a target.
+	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action, target string, notBefore time.Time) (ok, bound bool, err error)
 	// SetSessionElevation sets (role non-empty) or ends (role empty) the
 	// time-boxed elevation of a verified session. In the same write it stores
 	// confirm, or clears an earlier fresh confirmation when confirm is nil.

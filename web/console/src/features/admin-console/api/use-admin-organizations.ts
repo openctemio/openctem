@@ -56,12 +56,17 @@ export function useOrganizationUsers(id: string | null) {
  * API refuses (409) once the organization has an owner. A plain call, not
  * SWR: the response may carry a one-time setup token that must not be cached.
  */
-export function createOrganizationUser(id: string, input: AdminCreateOrganizationUserInput) {
+export function createOrganizationUser(
+  id: string,
+  input: AdminCreateOrganizationUserInput,
+  confirmNonce?: string
+) {
   return adminFetch<AdminCreatedOrganizationUser | AdminOwnerInvitationResult>(
     `/tenants/${id}/users`,
     {
       method: 'POST',
       body: input,
+      confirmNonce,
     }
   )
 }
@@ -79,10 +84,15 @@ export function resendOwnerInvitation(id: string) {
  * owner account, returned once (ops_admin+, fresh step-up, reason, audited).
  * The answer is a bearer secret: it goes straight into the one-time dialog.
  */
-export function issueOwnerSetupLink(userId: string, organizationId: string, reason: string) {
+export function issueOwnerSetupLink(
+  userId: string,
+  organizationId: string,
+  reason: string,
+  confirmNonce?: string
+) {
   return adminFetch<AdminCreatedOrganizationUser>(
     `/platform-users/${encodeURIComponent(userId)}/setup-link`,
-    { method: 'POST', body: { organization_id: organizationId, reason } }
+    { method: 'POST', body: { organization_id: organizationId, reason }, confirmNonce }
   )
 }
 
@@ -153,10 +163,15 @@ export function setSSOEnforcement(id: string, enforced: boolean, revokeCredentia
  * API asks for a fresh authenticator code and keeps the reason in the admin
  * audit log).
  */
-export function setOrganizationSuspended(id: string, suspended: boolean, reason: string) {
+export function setOrganizationSuspended(
+  id: string,
+  suspended: boolean,
+  reason: string,
+  confirmNonce?: string
+) {
   return adminFetch<{ status: string }>(
     `/tenants/${encodeURIComponent(id)}/${suspended ? 'suspend' : 'unsuspend'}`,
-    { method: 'POST', body: { reason } }
+    { method: 'POST', body: { reason }, confirmNonce }
   )
 }
 

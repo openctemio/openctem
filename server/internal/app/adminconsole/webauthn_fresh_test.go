@@ -19,7 +19,7 @@ func (w *waHarness) confirmWithKey(t *testing.T, token string, k *virtualKey, ac
 	t.Helper()
 	ctx := context.Background()
 	sess := w.session(t, token)
-	opts, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, sess, action)
+	opts, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, sess, action, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,6 +27,12 @@ func (w *waHarness) confirmWithKey(t *testing.T, token string, k *virtualKey, ac
 		t.Fatalf("step-up: %v", err)
 	}
 	return w.session(t, token)
+}
+
+// plainUnlock is the context of an unlock that confirms no other action, as
+// the unlock route builds it.
+func plainUnlock(ctx context.Context) context.Context {
+	return admin.WithStepUpTarget(admin.WithFreshStepUpOpensWindow(ctx), admin.UnlockProofTarget(nil))
 }
 
 // A key confirmation given for one action pays for that action, once, within a
@@ -66,7 +72,7 @@ func TestFreshStepUpIsForOneActionSingleUseAndShortLived(t *testing.T) {
 
 	// Elevation opens the window for the actions after it.
 	w.confirmWithKey(t, token, k, "console.elevate")
-	if err := w.svc.ConfirmProtected(admin.WithFreshStepUpOpensWindow(ctx), w.admin, w.session(t, token), "", "console.elevate", client); err != nil {
+	if err := w.svc.ConfirmProtected(plainUnlock(ctx), w.admin, w.session(t, token), "", "console.elevate", client); err != nil {
 		t.Fatalf("elevation with its own confirmation: %v", err)
 	}
 	if err := w.svc.ConfirmProtected(ctx, w.admin, w.session(t, token), "", "admin.provision", client); err != nil {
@@ -74,7 +80,7 @@ func TestFreshStepUpIsForOneActionSingleUseAndShortLived(t *testing.T) {
 	}
 
 	for _, bad := range []string{"Webauthn", "a b", "x;y", ".x", strings.Repeat("a", 81)} {
-		if _, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, w.session(t, token), bad); !errors.Is(err, admin.ErrInvalidStepUpAction) {
+		if _, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, w.session(t, token), bad, ""); !errors.Is(err, admin.ErrInvalidStepUpAction) {
 			t.Errorf("action %q: %v", bad, err)
 		}
 	}
@@ -146,7 +152,7 @@ func TestElevationWithSecurityKey(t *testing.T) {
 	_, token := w.enroll(t)
 	k := newVirtualKey(t)
 	w.register(t, token, k, "key")
-	elevate := admin.WithFreshStepUpOpensWindow(ctx)
+	elevate := plainUnlock(ctx)
 
 	w.confirmWithKey(t, token, k, "console.elevate")
 	w.clock = w.clock.Add(admin.FreshStepUpWindow + time.Second)

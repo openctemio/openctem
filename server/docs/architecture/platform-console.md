@@ -87,12 +87,22 @@ is never filled in.
 
 An action started from its own button while the session is read-only asks once.
 `POST /api/v1/admin/auth/elevate` takes an optional `confirm` object, `{action,
-target}`: after the code (or key) is accepted and the `console.elevated` row is
-written, the elevation and a confirmation of that action are stored together.
-The confirmation is the same single-use, one-minute mark a per-action step-up
-leaves, and it is also bound to the target: that action on that organization or
-account spends it, once. Locking, signing out and any newer confirmation drop
-it.
+target, nonce}`: after the code (or key) is accepted and the `console.elevated`
+row is written, the elevation and a confirmation of that action are stored
+together. The confirmation is the same single-use, one-minute mark a per-action
+step-up leaves, and it is also bound to the target and to the dialog: `nonce` is
+a random value the console makes for each dialog and sends again with the act in
+the `X-Admin-Confirm` header. The server keeps only its hash. That action on
+that organization or account, with that value, spends it, once; a request
+without the value is refused and leaves it. Locking, signing out and any newer
+confirmation drop it. It does not pay for an owner recovery, which shares the
+route of creating a first owner and asks for its own code.
+
+With a security key the request for the challenge
+(`/auth/step-up/webauthn/options`) carries the same `confirm` with the value's
+hash (`nonce_hash`). The server keeps it with the challenge, and the unlock that
+follows must name the same action, target and dialog. A touch for a plain unlock
+pays for a plain unlock only.
 
 The server holds the list of what may be confirmed this way
 (`routes/admin_confirmable.go`):

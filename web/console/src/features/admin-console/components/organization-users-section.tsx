@@ -280,9 +280,9 @@ export function OrganizationUsersSection({
             </p>
           }
           confirmLabel={t('admin.org.users.setupLinkConfirm', 'Create link')}
-          onConfirm={async ({ reason }) => {
+          onConfirm={async ({ reason, confirmNonce }) => {
             // A bearer secret: straight into the one-time dialog, nowhere else.
-            const res = await issueOwnerSetupLink(linkFor.user_id, tenantId, reason)
+            const res = await issueOwnerSetupLink(linkFor.user_id, tenantId, reason, confirmNonce)
             const link = res.setup_url
             if (!link) {
               toast.error(

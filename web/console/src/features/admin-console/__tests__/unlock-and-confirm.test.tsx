@@ -17,16 +17,24 @@ vi.mock('../api/use-console-factors', () => ({
     data: { totp_allowed: true, webauthn_enabled: false, authenticators: [] },
   }),
 }))
+const catalog: { data?: { roles: { key: string; permissions: string[] }[] }; error?: Error } = {}
+const readRolesAgain = vi.fn()
 vi.mock('../api/use-platform-roles', () => ({
-  usePlatformRoles: () => ({
-    data: {
-      roles: [
-        { key: 'platform_admin', permissions: ['platform.tenants.lifecycle', 'a', 'b'] },
-        { key: 'operator', permissions: ['platform.tenants.lifecycle'] },
+  usePlatformRoles: () => ({ ...catalog, mutate: readRolesAgain }),
+}))
+const ROLES = {
+  roles: [
+    {
+      key: 'platform_admin',
+      permissions: [
+        'platform.tenants.lifecycle',
+        'platform.tenants.owner_bootstrap',
+        'platform.settings.email.write',
       ],
     },
-  }),
-}))
+    { key: 'operator', permissions: ['platform.tenants.lifecycle'] },
+  ],
+}
 vi.mock('../api/use-admin-organizations', async (orig) => ({
   ...(await orig<typeof import('../api/use-admin-organizations')>()),
   setOrganizationSuspended: vi.fn(),
@@ -81,9 +89,15 @@ const org = { id: 'o1', name: 'Acme', status: 'active' } as AdminOrganization
 
 beforeEach(() => {
   vi.clearAllMocks()
+  catalog.data = ROLES
+  catalog.error = undefined
   elevate.mockResolvedValue({ role: 'operator', elevated_until: '2027-01-01' })
   vi.mocked(setOrganizationSuspended).mockResolvedValue({ status: 'suspended' })
 })
+
+/** At least 128 bits, as hex. */
+const NONCE = expect.stringMatching(/^[0-9a-f]{32,128}$/)
+const sentNonce = () => elevate.mock.calls[0][4].nonce as string
 
 async function openSuspend(admin: AdminIdentity) {
   const user = userEvent.setup()
@@ -105,12 +119,18 @@ describe('unlock and confirm', () => {
     expect(submit()).toBeDisabled()
     await user.type(screen.getByLabelText(CODE), '123456')
     await user.click(submit())
-    await waitFor(() => expect(setOrganizationSuspended).toHaveBeenCalledWith('o1', true, REASON))
+    await waitFor(() => expect(setOrganizationSuspended).toHaveBeenCalled())
     // The smallest role that holds the permission.
-    expect(elevate).toHaveBeenCalledWith('operator', 30, REASON, '123456', {
-      action: 'organization.suspend',
-      target: 'o1',
-    })
+    expect(elevate).toHaveBeenCalledWith(
+      'operator',
+      30,
+      REASON,
+      '123456',
+      { action: 'organization.suspend', target: 'o1', nonce: NONCE },
+      expect.any(String)
+    )
+    // The action is sent with the value the unlock carried.
+    expect(setOrganizationSuspended).toHaveBeenCalledWith('o1', true, REASON, sentNonce())
     expect(elevate.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(setOrganizationSuspended).mock.invocationCallOrder[0]
     )
@@ -128,12 +148,54 @@ describe('unlock and confirm', () => {
     expect(screen.getByLabelText(CODE)).toHaveValue('')
   })
 
+  it('unlocks no role while the role list cannot be read, and offers to read it again', async () => {
+    catalog.data = undefined
+    catalog.error = new Error('down')
+    const user = await openSuspend(locked)
+    await user.type(screen.getByLabelText(/^reason$/i), REASON)
+    await user.type(screen.getByLabelText(CODE), '123456')
+    expect(submit()).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('The roles could not be read.')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(readRolesAgain).toHaveBeenCalled()
+    await user.click(submit())
+    expect(elevate).not.toHaveBeenCalled()
+    expect(setOrganizationSuspended).not.toHaveBeenCalled()
+  })
+
+  it('sends the action again with the same value when it failed after the unlock', async () => {
+    vi.mocked(setOrganizationSuspended).mockRejectedValueOnce(new Error('down'))
+    const user = await openSuspend(locked)
+    await user.type(screen.getByLabelText(/^reason$/i), REASON)
+    await user.type(screen.getByLabelText(CODE), '123456')
+    await user.click(submit())
+    expect(await screen.findByText('The action failed. Try again.')).toBeInTheDocument()
+    await user.click(submit())
+    await waitFor(() => expect(setOrganizationSuspended).toHaveBeenCalledTimes(2))
+    expect(elevate).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(setOrganizationSuspended).mock.calls[1][3]).toBe(sentNonce())
+  })
+
+  it('makes a new value for every dialog', async () => {
+    const user = await openSuspend(locked)
+    for (let i = 0; i < 2; i++) {
+      if (i > 0) await user.click(screen.getByRole('button', { name: 'Suspend organization' }))
+      await user.type(screen.getByLabelText(/^reason$/i), REASON)
+      await user.type(screen.getByLabelText(CODE), '123456')
+      await user.click(submit())
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    expect(elevate.mock.calls[0][4].nonce).not.toBe(elevate.mock.calls[1][4].nonce)
+  })
+
   it('leaves an unlocked session as it was', async () => {
     const user = await openSuspend(unlocked)
     expect(screen.queryByLabelText(CODE)).toBeNull()
     await user.type(screen.getByLabelText(/^reason$/i), REASON)
     await user.click(submit())
-    await waitFor(() => expect(setOrganizationSuspended).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(setOrganizationSuspended).toHaveBeenCalledWith('o1', true, REASON, undefined)
+    )
     expect(elevate).not.toHaveBeenCalled()
   })
 
@@ -156,8 +218,10 @@ describe('unlock and confirm', () => {
       30,
       'Create the first owner of Acme',
       '123456',
-      { action: 'organization.owner_create', target: 'o1' }
+      { action: 'organization.owner_create', target: 'o1', nonce: NONCE },
+      'Create first owner'
     )
+    expect(vi.mocked(createOrganizationUser).mock.calls[0][2]).toBe(sentNonce())
   })
 
   it('saves the email settings from a read-only session', async () => {
@@ -184,9 +248,14 @@ describe('unlock and confirm', () => {
     await user.type(screen.getByLabelText(CODE), '123456')
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(saveEmailSettings).toHaveBeenCalled())
-    expect(elevate).toHaveBeenCalledWith(expect.any(String), 30, expect.any(String), '123456', {
-      action: 'settings.email',
-      target: 'settings',
-    })
+    expect(elevate).toHaveBeenCalledWith(
+      expect.any(String),
+      30,
+      expect.any(String),
+      '123456',
+      { action: 'settings.email', target: 'settings', nonce: NONCE },
+      'Change the platform email settings'
+    )
+    expect(vi.mocked(saveEmailSettings).mock.calls[0][1]).toBe(sentNonce())
   })
 })

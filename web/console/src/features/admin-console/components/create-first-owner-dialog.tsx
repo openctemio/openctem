@@ -94,11 +94,15 @@ export function CreateFirstOwnerDialog({
     setBusy(true)
     setError(null)
     try {
-      if (!(await unlock.run())) return
-      const res = await createOrganizationUser(tenantId, {
-        email: email.trim(),
-        name: name.trim(),
-      })
+      const confirmed = await unlock.run(
+        t('admin.createFirstOwnerDialog.createFirstOwner', 'Create first owner')
+      )
+      if (!confirmed) return
+      const res = await createOrganizationUser(
+        tenantId,
+        { email: email.trim(), name: name.trim() },
+        confirmed.confirmNonce
+      )
       // An existing account is invited, never made the owner directly.
       if ('owner_invitation' in res && res.owner_invitation) setInvited(res.owner_invitation)
       else setCreated(res as AdminCreatedOrganizationUser)

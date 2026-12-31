@@ -6,6 +6,8 @@
  * The server decides which actions a confirmation may carry, and on what.
  */
 import { useId, useState } from 'react'
+import { FieldError } from '@/features/shared/components/forms/field-error'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
@@ -15,6 +17,7 @@ import { usePlatformRoles } from '../api/use-platform-roles'
 import { adminMayUnlock, elevationChoices } from '../types'
 import { useAdminOrNull } from './admin-console-shell'
 import { stepUpErrorMessage, REASON_MAX, REASON_MIN } from './admin-confirm-dialog'
+import { newConfirmNonce } from '../lib/confirm-nonce'
 import { StepUpCodeField, stepUpCodeReady, useStepUpCodeOptional } from './step-up-code-hint'
 
 /** How long an unlock made this way lasts. */
@@ -39,8 +42,10 @@ export function useMayUnlock(permission: string): boolean {
 /**
  * The unlock part of a confirmation. `open` is the confirmation's open flag.
  * `run` unlocks the session and confirms the action, before the action is
- * sent; it answers false when the server refused, with the message under the
- * code field. Inert for a session that is already unlocked.
+ * sent; it answers null when the server refused, with the message under the
+ * code field. Its `confirmNonce` goes with the action: the server takes the
+ * confirmation only together with it. Inert for a session that is already
+ * unlocked.
  */
 export function useUnlockAndConfirm(open: boolean, unlockFor?: UnlockFor) {
   const { t } = useTranslation()
@@ -48,13 +53,14 @@ export function useUnlockAndConfirm(open: boolean, unlockFor?: UnlockFor) {
   const wanted = !!unlockFor && adminMayUnlock(admin, unlockFor.permission)
   // Decided when the confirmation opens: the session turns unlocked half way
   // through a submit.
-  const [state, setState] = useState({ open: false, needed: false })
+  // `nonce` is this dialog's own random value, made with its first unlock.
+  const [state, setState] = useState({ open: false, needed: false, nonce: '' })
   const [done, setDone] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [reason, setReason] = useState<string | null>(null)
   if (state.open !== open) {
-    setState({ open, needed: open && wanted })
+    setState({ open, needed: open && wanted, nonce: '' })
     setDone(false)
     setCode('')
     setError(null)
@@ -70,35 +76,41 @@ export function useUnlockAndConfirm(open: boolean, unlockFor?: UnlockFor) {
 
   // The smallest role of the administrator's own that holds the permission.
   const choices = admin ? elevationChoices(admin) : []
-  const role =
-    (catalog.data?.roles ?? [])
-      .filter((r) => choices.includes(r.key) && r.permissions.includes(unlockFor?.permission ?? ''))
-      .sort((a, b) => a.permissions.length - b.permissions.length)[0]?.key ?? choices[0]
-  // Not before the roles are read: a wider role must not be picked by default.
-  const rolesRead = !!catalog.data || !!catalog.error
+  const role = (catalog.data?.roles ?? [])
+    .filter((r) => choices.includes(r.key) && r.permissions.includes(unlockFor?.permission ?? ''))
+    .sort((a, b) => a.permissions.length - b.permissions.length)[0]?.key
+  // No role is picked by default: without the list there is nothing to unlock.
+  const rolesFailed = !catalog.data && !!catalog.error
 
   const ownReason = reason ?? unlockFor?.reason ?? ''
 
-  const run = async (actionReason?: string): Promise<boolean> => {
-    if (!needed || done) return true
-    if (!unlockFor) return false
+  const run = async (
+    label: string,
+    actionReason?: string
+  ): Promise<{ confirmNonce?: string } | null> => {
+    if (!needed) return {}
+    if (done) return { confirmNonce: state.nonce }
+    if (!unlockFor || !role) return null
     setError(null)
+    const nonce = state.nonce || newConfirmNonce()
+    setState((s) => ({ ...s, nonce }))
     try {
       await adminElevate(
         role,
         UNLOCK_MINUTES,
         (actionReason ?? ownReason).trim(),
         codeAllowed ? code.trim() : '',
-        { action: unlockFor.action, target: unlockFor.target }
+        { action: unlockFor.action, target: unlockFor.target, nonce },
+        label
       )
     } catch (e) {
       setError(stepUpErrorMessage(e, t))
       setCode('')
-      return false
+      return null
     }
     setDone(true)
     refresh()
-    return true
+    return { confirmNonce: nonce }
   }
 
   return {
@@ -116,8 +128,10 @@ export function useUnlockAndConfirm(open: boolean, unlockFor?: UnlockFor) {
     error,
     reason: ownReason,
     setReason,
-    /** Ready to submit: a code (or a key can confirm) and the roles are read. */
-    codeOk: done || (rolesRead && (!codeAllowed || stepUpCodeReady(code, optional))),
+    rolesFailed,
+    readRolesAgain: () => void catalog.mutate(),
+    /** Ready to submit: a code (or a key can confirm) and a role to unlock. */
+    codeOk: done || (!!role && (!codeAllowed || stepUpCodeReady(code, optional))),
     run,
   }
 }
@@ -164,6 +178,17 @@ export function UnlockFields({
               { min: REASON_MIN }
             )}
           </p>
+        </div>
+      )}
+      {unlock.rolesFailed && (
+        <div className="flex flex-wrap items-center gap-2">
+          <FieldError
+            id={`${id}-roles-error`}
+            error={t('admin.unlockAndConfirm.rolesFailed', 'The roles could not be read.')}
+          />
+          <Button type="button" size="sm" variant="outline" onClick={unlock.readRolesAgain}>
+            {t('admin.unlockAndConfirm.retry', 'Try again')}
+          </Button>
         </div>
       )}
       {unlock.codeAllowed ? (

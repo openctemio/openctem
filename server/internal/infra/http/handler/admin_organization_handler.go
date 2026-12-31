@@ -746,6 +746,12 @@ func (h *AdminOrganizationHandler) CreateUser(w http.ResponseWriter, r *http.Req
 			apierror.BadRequest("Give a reason for the owner recovery (10 to 500 characters); it is kept in the audit log.").WriteJSON(w)
 			return
 		}
+		// Owner recovery asks for its own code: a confirmation given with an
+		// unlock does not pay for it.
+		if admin.PaidByUnlock(r.Context()) {
+			apierror.New(http.StatusUnauthorized, codeStepUpRequired, "Enter a code from your authenticator to confirm").WriteJSON(w)
+			return
+		}
 		if !confirmAdminStepUp(w, r, h.stepUp, req.TOTPCode, stepUpPurposeOwnerRecovery, h.logger) {
 			return
 		}

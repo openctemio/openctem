@@ -143,8 +143,8 @@ export function OrganizationSuspensionAction({
                   )}
             </p>
           }
-          onConfirm={async ({ reason }) => {
-            await setOrganizationSuspended(org.id, !suspended, reason)
+          onConfirm={async ({ reason, confirmNonce }) => {
+            await setOrganizationSuspended(org.id, !suspended, reason, confirmNonce)
             toast.success(
               suspended
                 ? t('admin.org.suspension.liftDone', 'Suspension lifted.')

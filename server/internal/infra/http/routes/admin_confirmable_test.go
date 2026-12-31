@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +29,8 @@ type confirmStore struct {
 	admin.ConsoleRepository
 	sess  admin.Session
 	fresh *admin.StepUpConfirmation
+	// broken makes spending a confirmation fail.
+	broken bool
 }
 
 func (s *confirmStore) MarkSessionStepUp(_ context.Context, _ shared.ID, at time.Time) error {
@@ -38,13 +41,23 @@ func (s *confirmStore) MarkSessionStepUp(_ context.Context, _ shared.ID, at time
 	return nil
 }
 
-func (s *confirmStore) ConsumeSessionFreshStepUp(_ context.Context, _ shared.ID, action, target string, notBefore time.Time) (bool, error) {
+func (s *confirmStore) ConsumeSessionFreshStepUp(_ context.Context, _ shared.ID, action, target string, notBefore time.Time) (bool, bool, error) {
+	if s.broken {
+		return false, false, errors.New("session store unavailable")
+	}
 	m := s.fresh
-	if m == nil || m.Action != action || m.At.Before(notBefore) || (m.Target != "" && m.Target != target) {
-		return false, nil
+	if m == nil || m.Action != action || m.At.Before(notBefore) {
+		return false, false, nil
+	}
+	stored := m.Target
+	if m.NonceHash != "" {
+		stored = admin.BoundStepUpTarget(m.Target, m.NonceHash)
+	}
+	if !admin.FreshMarkPays(action, stored, target) {
+		return false, false, nil
 	}
 	s.fresh = nil
-	return true, nil
+	return true, stored != "", nil
 }
 
 func (s *confirmStore) SetSessionElevation(_ context.Context, _ shared.ID, role admin.AdminRole, until *time.Time, _ string, c *admin.StepUpConfirmation) error {
@@ -82,7 +95,11 @@ type confirmHarness struct {
 	store  *confirmStore
 	audit  *confirmAudit
 	router infrahttp.Router
+	// nonce is what the requests send as the dialog's random value.
+	nonce string
 }
+
+const confirmNonce = "9f2c4b7a1d8e3f605142a3b4c5d6e7f89f2c4b7a1d8e3f605142a3b4c5d6e7f8"
 
 // accepted is what a protected route answers here when its confirmation was
 // taken: the confirmer stops the request before the handler.
@@ -90,7 +107,7 @@ const accepted = http.StatusInternalServerError
 
 func newConfirmHarness(t *testing.T) *confirmHarness {
 	t.Helper()
-	h := &confirmHarness{t: t, store: &confirmStore{}, audit: &confirmAudit{}}
+	h := &confirmHarness{t: t, store: &confirmStore{}, audit: &confirmAudit{}, nonce: confirmNonce}
 	svc := adminconsole.NewService(nil, h.store, h.audit, nil, nil, logger.NewNop())
 	h.router, _, _ = inventoryRouterFull(t, func(hs *Handlers) {
 		now := time.Now()
@@ -117,6 +134,9 @@ func (h *confirmHarness) send(method, path, body string) *httptest.ResponseRecor
 	req.AddCookie(&http.Cookie{Name: middleware.AdminSessionCookie, Value: "s"})
 	req.AddCookie(&http.Cookie{Name: middleware.AdminCSRFCookie, Value: "c"})
 	req.Header.Set(middleware.CSRFHeaderName, middleware.AdminCSRFToken("s"))
+	if h.nonce != "" {
+		req.Header.Set(middleware.AdminConfirmHeader, h.nonce)
+	}
 	rec := httptest.NewRecorder()
 	h.router.Handler().ServeHTTP(rec, req)
 	return rec
@@ -125,13 +145,23 @@ func (h *confirmHarness) send(method, path, body string) *httptest.ResponseRecor
 // elevate unlocks with a security-key answer given just now; extra is added to
 // the request body.
 func (h *confirmHarness) elevate(role, extra string) *httptest.ResponseRecorder {
-	h.store.fresh = &admin.StepUpConfirmation{Action: "console.elevate", At: time.Now()}
+	// The key was asked about the same confirmation the elevation names.
+	var asked struct {
+		Confirm *confirmRequest `json:"confirm"`
+	}
+	var confirmation *admin.StepUpConfirmation
+	if json.Unmarshal([]byte("{"+strings.TrimPrefix(extra, ",")+"}"), &asked) == nil && asked.Confirm != nil {
+		if _, target, refusal := asked.Confirm.allowed(); refusal == "" {
+			confirmation = &admin.StepUpConfirmation{Action: asked.Confirm.Action, Target: target, NonceHash: hashNonce(asked.Confirm.Nonce)}
+		}
+	}
+	h.store.fresh = &admin.StepUpConfirmation{Action: admin.ElevateAction, Target: admin.UnlockProofTarget(confirmation), At: time.Now()}
 	return h.send(http.MethodPost, "/api/v1/admin/auth/elevate",
 		`{"role":"`+role+`","minutes":30,"reason":"Support case 4411 follow-up"`+extra+`}`)
 }
 
 func confirmExtra(action, target string) string {
-	return `,"confirm":{"action":"` + action + `","target":"` + target + `"}`
+	return `,"confirm":{"action":"` + action + `","target":"` + target + `","nonce":"` + confirmNonce + `"}`
 }
 
 var confirmCases = []struct{ action, method, path string }{
@@ -192,6 +222,11 @@ func TestElevate_ConfirmGrantsOnlyThatActionAndTarget(t *testing.T) {
 			if strings.Contains(c.path, "{id}") {
 				expect("another target", c.method, strings.ReplaceAll(c.path, "{id}", other), http.StatusUnauthorized)
 			}
+			h.nonce = ""
+			expect("without the dialog's value", c.method, path, http.StatusUnauthorized)
+			h.nonce = strings.Repeat("0", 64)
+			expect("another dialog's value", c.method, path, http.StatusUnauthorized)
+			h.nonce = confirmNonce
 			expect("the confirmed action", c.method, path, accepted)
 			expect("a second use", c.method, path, http.StatusUnauthorized)
 
@@ -213,6 +248,8 @@ func TestElevate_ConfirmRefusesExcludedActions(t *testing.T) {
 		"no target":           confirmExtra("organization.suspend", ""),
 		"target not an id":    confirmExtra("organization.suspend", "every"),
 		"settings with an id": confirmExtra("settings.email", id),
+		"no random value":     `,"confirm":{"action":"organization.suspend","target":"` + id + `"}`,
+		"short random value":  `,"confirm":{"action":"organization.suspend","target":"` + id + `","nonce":"abc123"}`,
 	}
 	for _, a := range neverConfirmable {
 		bad[a] = confirmExtra(a, id)
@@ -259,6 +296,21 @@ func TestElevate_ConfirmAuditUnavailableGrantsNothing(t *testing.T) {
 	}
 	if h.store.sess.ElevatedRole != "" || (h.store.fresh != nil && h.store.fresh.Action == "organization.suspend") {
 		t.Fatalf("granted without its audit row: %+v %+v", h.store.sess, h.store.fresh)
+	}
+}
+
+// When the store cannot say whether a confirmation pays, nothing runs.
+func TestElevate_ConfirmStoreFailureRefuses(t *testing.T) {
+	h := newConfirmHarness(t)
+	id := shared.NewID().String()
+	if rec := h.elevate("super_admin", confirmExtra("organization.suspend", id)); rec.Code != http.StatusOK {
+		t.Fatalf("elevate: %d %s", rec.Code, rec.Body)
+	}
+	h.store.broken = true
+	rec := h.send(http.MethodPost, "/api/v1/admin/tenants/"+id+"/suspend", `{}`)
+	// accepted is also a 500; only the refusal of the check says this.
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "could not verify") {
+		t.Fatalf("act with a broken store: %d %s", rec.Code, rec.Body)
 	}
 }
 
