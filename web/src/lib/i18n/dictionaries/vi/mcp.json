@@ -685,7 +685,7 @@
   "mcp.setup.updateRemove": "Cập nhật hoặc gỡ bỏ",
   "mcp.setup.vscode.connect": "Thêm đoạn này vào ~/.copilot/mcp-config.json, rồi chọn Authenticate trong các thao tác của máy chủ.",
   "mcp.setup.vscode.skills": "Giải nén tệp vào nơi có thể để lâu dài. Chạy \"Chat: Install Plugin from Source\" từ bảng lệnh và chọn thư mục openctem-skills.",
-  "mcp.setup.vscode.update": "Cập nhật bằng \"Chat: Update Plugins\", và gỡ tại Agent Customizations, Plugins, Uninstall.",
+  "mcp.setup.vscode.update": "Cập nhật bằng \"Chat: Update Plugins\", và gỡ trong danh sách plugin.",
   "mcp.signInOff.address": "Quản trị viên nền tảng cần đặt địa chỉ công khai dùng https và không có đường dẫn phía sau.",
   "mcp.signInOff.ask": "Hãy nhờ quản trị viên.",
   "mcp.signInOff.http": "Địa chỉ công khai của bản cài đang là {address}. Quản trị viên nền tảng cần đổi sang https.",

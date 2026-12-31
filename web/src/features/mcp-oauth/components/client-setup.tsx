@@ -467,7 +467,7 @@ function ApplicationSteps({
           <Text>
             {t(
               'mcp.setup.vscode.update',
-              'Update with "Chat: Update Plugins", and remove under Agent Customizations, Plugins, Uninstall.'
+              'Update with "Chat: Update Plugins", and uninstall in the list of plugins.'
             )}
           </Text>
         )}

@@ -685,7 +685,7 @@
   "mcp.setup.updateRemove": "Update or remove",
   "mcp.setup.vscode.connect": "Add this to ~/.copilot/mcp-config.json, then choose Authenticate in the actions of the server.",
   "mcp.setup.vscode.skills": "Unpack the file to a place where it can stay. Run \"Chat: Install Plugin from Source\" from the command palette and choose the folder openctem-skills.",
-  "mcp.setup.vscode.update": "Update with \"Chat: Update Plugins\", and remove under Agent Customizations, Plugins, Uninstall.",
+  "mcp.setup.vscode.update": "Update with \"Chat: Update Plugins\", and uninstall in the list of plugins.",
   "mcp.signInOff.address": "The platform administrator must set a public address with https and without a path.",
   "mcp.signInOff.ask": "Ask an administrator.",
   "mcp.signInOff.http": "The public address of this installation is {address}. The platform administrator must change it to https.",
