@@ -154,6 +154,10 @@ It wins over the option above.
 
 ## Turn it on
 
+The overlay covers the bundled PostgreSQL only. With `DB_HOST` naming a
+database outside the compose file the `backup` service does not start and says
+so (`docker compose logs backup`): use your database provider's backups.
+
 1. Choose a target and create its credentials (per-provider sections below).
 2. Create the secrets directory next to the compose files (it is ignored by git):
 
