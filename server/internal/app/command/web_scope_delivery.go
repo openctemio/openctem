@@ -41,17 +41,23 @@ func (s *Service) sensorReadsWildcard(ctx context.Context, c *commanddom.Command
 	return sensordom.ReadsWildcardDenyPaths(sen.Version)
 }
 
-// webScopeDelivery returns payload with the platform-only key removed from
-// its web scope and, when wildcard, its deny paths replaced by the written
+// webScopeDelivery returns payload with the platform-only keys removed (the
+// targets an exclusion stopped, and the written deny paths of its web scope)
+// and, when wildcard, its deny paths replaced by the written
 // form. A payload without the key is returned as it is. A web scope it cannot
 // read is an error: the job is not handed out.
 func webScopeDelivery(payload json.RawMessage, wildcard bool) (json.RawMessage, error) {
-	if !bytes.Contains(payload, []byte(`"`+keyDenyWildcard+`"`)) {
+	stopped := bytes.Contains(payload, []byte(`"`+commanddom.PayloadKeyScopeStopped+`"`))
+	if !stopped && !bytes.Contains(payload, []byte(`"`+keyDenyWildcard+`"`)) {
 		return payload, nil
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &fields); err != nil {
 		return nil, fmt.Errorf("web scope payload: %w", err)
+	}
+	delete(fields, commanddom.PayloadKeyScopeStopped)
+	if _, ok := fields[commanddom.PayloadKeyWebScope]; !ok {
+		return json.Marshal(fields)
 	}
 	var ws map[string]json.RawMessage
 	if err := json.Unmarshal(fields[commanddom.PayloadKeyWebScope], &ws); err != nil {
