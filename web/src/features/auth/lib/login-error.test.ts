@@ -39,11 +39,11 @@ describe('loginErrorHref', () => {
 })
 
 describe('a sign-in that needs a link', () => {
-  // Anyone may read the text: it says what to do with a password, never that
-  // an account exists.
+  // Anyone may read the text: it says what to do with an account, never that
+  // one exists.
   it.each([
-    ['en', en, /If you have a password here/, /already|exists/i],
-    ['vi', vi, /Nếu bạn có mật khẩu/, /đã có tài khoản|đã tồn tại/i],
+    ['en', en, /If you have (a password|an account) here/, /already|exists/i],
+    ['vi', vi, /Nếu bạn có (mật khẩu|tài khoản ở đây)/, /đã có tài khoản|đã tồn tại/i],
   ] as const)('%s: helps without saying that an account exists', (_l, dict, helps, reveals) => {
     for (const key of ['auth.loginError.link_required', 'auth.loginError.saml_ask_admin']) {
       const text = (dict as Record<string, string>)[key]

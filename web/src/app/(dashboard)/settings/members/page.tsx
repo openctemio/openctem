@@ -45,6 +45,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { roleDisplayName } from '@/features/access-control/lib/system-role'
@@ -155,7 +156,7 @@ const statusFilters: { value: StatusFilter; key: string; en: string }[] = [
   { value: 'current', key: 'org.membersPage.filter.current', en: 'Current members' },
   { value: 'active', key: 'org.membersPage.filter.active', en: 'Active' },
   { value: 'suspended', key: 'org.membersPage.filter.suspended', en: 'Disabled' },
-  { value: 'offboarded', key: 'org.membersPage.filter.offboarded', en: 'Offboarded' },
+  { value: 'offboarded', key: 'org.membersPage.filter.offboarded', en: 'Removed' },
   { value: 'all', key: 'org.membersPage.filter.everyone', en: 'Everyone' },
 ]
 
@@ -172,8 +173,8 @@ const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
   { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
-  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Fix lead' },
-  { value: 'fixer', key: 'org.role.fixer', en: 'Fixer' },
+  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Remediation lead' },
+  { value: 'fixer', key: 'org.role.fixer', en: 'Remediator' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
 
@@ -223,7 +224,7 @@ const getRoleColor = (role: Role) =>
 const MEMBER_STATUS_KEY: Record<string, { key: string; en: string }> = {
   active: { key: 'org.membersPage.filter.active', en: 'Active' },
   suspended: { key: 'org.membersPage.filter.suspended', en: 'Disabled' },
-  offboarded: { key: 'org.membersPage.filter.offboarded', en: 'Offboarded' },
+  offboarded: { key: 'org.membersPage.filter.offboarded', en: 'Removed' },
 }
 
 function MemberStatusBadge({ status, pendingSetup }: { status: string; pendingSetup?: boolean }) {
@@ -427,8 +428,15 @@ function EditUserRolesDialog({
   // The team role changes through the membership (PATCH), the custom roles
   // through the roles API.
   const [teamRole, setTeamRole] = useState<MemberRole>('member')
+  // The role the member holds now: the one the list gave, or the one this
+  // dialog saved when the second step failed.
+  const [heldRole, setHeldRole] = useState<MemberRole>('member')
+  const [saveError, setSaveError] = useState<string>()
   useEffect(() => {
-    if (open && member) setTeamRole(member.role)
+    if (!open || !member) return
+    setTeamRole(member.role)
+    setHeldRole(member.role)
+    setSaveError(undefined)
   }, [open, member])
   const teamRoleLocked = member?.role === 'owner'
   const allRoles = useMemo(() => everyRole.filter((r) => !isTeamRoleItem(r)), [everyRole])
@@ -475,14 +483,14 @@ function EditUserRolesDialog({
       : r === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : r === 'fixer'
-          ? t('org.role.fixer', 'Fixer')
+          ? t('org.role.fixer', 'Remediator')
           : r === 'fix_lead'
-            ? t('org.role.fix_lead', 'Fix lead')
+            ? t('org.role.fix_lead', 'Remediation lead')
             : r === 'owner'
               ? t('org.role.owner', 'Owner')
               : t('org.role.member', 'Member')
   const promoted =
-    !!member && !teamRoleLocked && (teamRoleRank[teamRole] ?? 0) > (teamRoleRank[member.role] ?? 0)
+    !!member && !teamRoleLocked && (teamRoleRank[teamRole] ?? 0) > (teamRoleRank[heldRole] ?? 0)
   const addedRoleNames = allRoles
     .filter((r) => selectedRoleIds.includes(r.id) && !userRoles.some((u) => u.id === r.id))
     .map((r) => r.name)
@@ -494,20 +502,53 @@ function EditUserRolesDialog({
       return
     }
     setConfirmGrant(false)
+    setSaveError(undefined)
+    const roleChanged = !!member && !teamRoleLocked && teamRole !== heldRole
+    const heldIds = userRoles.filter((r) => !isTeamRoleItem(r)).map((r) => r.id)
+    const customChanged =
+      heldIds.length !== selectedRoleIds.length ||
+      heldIds.some((id) => !selectedRoleIds.includes(id))
     try {
-      if (member && !teamRoleLocked && teamRole !== member.role) {
+      if (roleChanged) {
         await updateRole({ role: teamRole })
+        setHeldRole(teamRole)
       }
-      await setUserRoles({ role_ids: selectedRoleIds })
+    } catch (error) {
+      setSaveError(
+        getErrorMessage(error, t('org.membersPage.rolesUpdateFailed', 'Failed to update roles'))
+      )
+      return
+    }
+    try {
+      if (customChanged) await setUserRoles({ role_ids: selectedRoleIds })
+    } catch (error) {
+      const why = getErrorMessage(
+        error,
+        t('org.membersPage.rolesUpdateFailed', 'Failed to update roles')
+      )
+      setSaveError(
+        roleChanged
+          ? t(
+              'org.membersPage.rolesHalfSaved',
+              '{name} is now {role}. The other roles did not change: {why}',
+              {
+                name: member?.name || member?.email || '',
+                role: teamRoleLabel(teamRole),
+                why,
+              }
+            )
+          : why
+      )
+      // The first step is saved: the list behind the dialog must show it.
+      if (roleChanged) onSuccess?.()
+      return
+    }
+    if (roleChanged || customChanged) {
       toast.success(t('org.membersPage.rolesUpdated', 'Roles updated'))
       mutateUserRoles()
       onSuccess?.()
-      onOpenChange(false)
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('org.membersPage.rolesUpdateFailed', 'Failed to update roles'))
-      )
     }
+    onOpenChange(false)
   }
 
   const isLoading = userRolesLoading || allRolesLoading
@@ -548,8 +589,10 @@ function EditUserRolesDialog({
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
-                    <SelectItem value="fix_lead">{t('org.role.fix_lead', 'Fix lead')}</SelectItem>
-                    <SelectItem value="fixer">{t('org.role.fixer', 'Fixer')}</SelectItem>
+                    <SelectItem value="fix_lead">
+                      {t('org.role.fix_lead', 'Remediation lead')}
+                    </SelectItem>
+                    <SelectItem value="fixer">{t('org.role.fixer', 'Remediator')}</SelectItem>
                     <SelectItem value="viewer">{t('org.role.viewer', 'Viewer')}</SelectItem>
                   </SelectContent>
                 </Select>
@@ -572,6 +615,7 @@ function EditUserRolesDialog({
           </div>
         </DialogBody>
 
+        <DialogSubmitError message={saveError} />
         <DialogFooter>
           <div className="flex-1 text-start">
             {selectedRoleIds.length > 0 && (
@@ -612,7 +656,7 @@ function EditUserRolesDialog({
                 {t(
                   'confirm.member.grantRole',
                   'Role in the organization: {from} to {to}. They can do everything that role allows, in every project they can reach.',
-                  { from: teamRoleLabel(member.role), to: teamRoleLabel(teamRole) }
+                  { from: teamRoleLabel(heldRole), to: teamRoleLabel(teamRole) }
                 )}
               </p>
             )}
@@ -661,6 +705,13 @@ export default function UsersPage() {
   const [statusParam, setStatusParam] = useUrlFilter('status', 'current')
   const [roleParam, setRoleParam] = useUrlFilter('role', 'all')
   const [kindParam, setKindParam] = useUrlFilter('kind', 'all')
+  // Who has to set up two-factor under a rule: the sign-in settings link here
+  // with the rule being decided on. Owners and administrators only.
+  const [twoFactorParam, setTwoFactorParam] = useUrlFilter('two_factor', '')
+  const [ruleParam, setRuleParam] = useUrlFilter('rule', '')
+  const [proofParam, setProofParam] = useUrlFilter('sso_require_mfa_evidence', '')
+  const seesTwoFactor = isAtLeast('admin')
+  const twoFactorToDo = seesTwoFactor && twoFactorParam === 'to_do'
   const kindFilter: KindFilter = kindFilters.some((f) => f.value === kindParam)
     ? (kindParam as KindFilter)
     : 'all'
@@ -698,6 +749,13 @@ export default function UsersPage() {
     resetPage()
   }
 
+  const setTwoFactorFilter = (v: string) => {
+    setTwoFactorParam(v)
+    setRuleParam('')
+    setProofParam('')
+    resetPage()
+  }
+
   // API Hooks - includeRoles: true to get RBAC roles in single API call (avoids N+1)
   const {
     members,
@@ -713,6 +771,12 @@ export default function UsersPage() {
     kind: kindFilter === 'all' ? undefined : kindFilter,
     // People only: service accounts are listed under Settings > Service accounts.
     account: 'person',
+    twoFactor: twoFactorToDo
+      ? {
+          rule: ruleParam === 'admins' ? 'admins' : 'everyone',
+          providerProof: proofParam === '' ? undefined : proofParam === 'true',
+        }
+      : undefined,
     limit,
     offset,
   })
@@ -921,7 +985,7 @@ export default function UsersPage() {
           route: memberRoute,
         },
         {
-          label: t('org.membersPage.offboard', 'Offboard'),
+          label: t('org.membersPage.offboard', 'Remove'),
           icon: UserMinus,
           onClick: () => undefined,
           disabled: true,
@@ -989,7 +1053,7 @@ export default function UsersPage() {
               route: memberRoute,
             },
         {
-          label: t('org.membersPage.offboardEllipsis', 'Offboard...'),
+          label: t('org.membersPage.offboardEllipsis', 'Remove…'),
           icon: UserMinus,
           onClick: () => setOffboardMember(member),
           destructive: true,
@@ -1521,6 +1585,7 @@ export default function UsersPage() {
   const toolbarStart = (
     <>
       <FilterSelect
+        foldLabel
         label={t('org.membersPage.filter.status', 'Status')}
         value={statusFilter}
         allValue="current"
@@ -1537,6 +1602,7 @@ export default function UsersPage() {
         onChange={(v) => setStatusFilter(v || 'current')}
       />
       <FilterSelect
+        foldLabel
         label={t('org.membersPage.filter.kind', 'Membership')}
         value={kindFilter}
         allValue="all"
@@ -1547,6 +1613,7 @@ export default function UsersPage() {
         onChange={(v) => setKindFilter(v || 'all')}
       />
       <FilterSelect
+        foldLabel
         label={t('org.membersPage.filter.role', 'Role')}
         value={roleFilter}
         allValue="all"
@@ -1556,6 +1623,16 @@ export default function UsersPage() {
           .map((f) => ({ value: f.value, label: t(f.key, f.en) }))}
         onChange={(v) => setRoleFilter(v || 'all')}
       />
+      {seesTwoFactor && (
+        <FilterSelect
+          label={t('org.membersPage.filter.twoFactor', 'Two-factor')}
+          value={twoFactorToDo ? 'to_do' : ''}
+          options={[
+            { value: 'to_do', label: t('org.membersPage.filter.twoFactorToDo', 'not set up') },
+          ]}
+          onChange={setTwoFactorFilter}
+        />
+      )}
     </>
   )
 
@@ -1815,7 +1892,7 @@ export default function UsersPage() {
                     ...(canOffboard
                       ? [
                           {
-                            label: t('org.membersPage.offboardEllipsis', 'Offboard...'),
+                            label: t('org.membersPage.offboardEllipsis', 'Remove…'),
                             icon: UserMinus,
                             destructive: true,
                             separatorBefore: true,
@@ -1999,7 +2076,7 @@ export default function UsersPage() {
         })}
         desc={t(
           'confirm.member.disableDesc',
-          'They lose access at once: sessions end, API keys are suspended, and the scans, report schedules and workflows they own are paused. Their access groups, grants and ownership are kept, so you can re-enable them later. To end access for good, offboard them instead.'
+          'They lose access at once, and their API keys, schedules and workflows stop; you can enable them again later.'
         )}
         confirmText={
           isSuspending ? (

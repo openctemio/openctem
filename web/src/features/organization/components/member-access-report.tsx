@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DetailChipList, DetailSection, DetailStat, DetailStatGrid } from '@/features/shared'
 import type { LifecycleRef, MemberAccessReport } from '../types/member.types'
 import { ownedScheduleCount } from '../lib/member-lifecycle'
+import { roleRefDisplayName } from '@/features/access-control/lib/system-role'
 import { useUserTeamAccess } from '@/features/access-control/api/use-team-access'
 import { formatDate } from '@/lib/app-locale'
 
@@ -68,7 +69,9 @@ export function MemberAccessReportView({
           <DetailStatGrid aria-label={t('org.accessReport.summary', 'Access summary')}>
             <DetailStat
               label={t('org.accessReport.visibleAssets', 'Visible assets')}
-              value={report.visible_assets}
+              value={
+                report.full_data ? t('org.accessReport.allAssets', 'All') : report.visible_assets
+              }
               caption={
                 report.status === 'suspended'
                   ? t('org.accessReport.noneWhileDisabled', 'none while disabled')
@@ -94,7 +97,10 @@ export function MemberAccessReportView({
             count={report.roles?.length ?? 0}
           >
             <DetailChipList
-              chips={chips(report.roles, false)}
+              chips={chips(
+                report.roles?.map((r) => ({ ...r, name: roleRefDisplayName(t, r) })),
+                false
+              )}
               label={t('org.accessReport.roles', 'Roles')}
             />
           </DetailSection>
@@ -148,7 +154,7 @@ export function MemberAccessReportView({
             <p className="mb-2 text-xs text-muted-foreground">
               {t(
                 'org.lifecycle.serviceAccountKeysNote',
-                'Keys this member minted for service accounts. They are revoked when the member is offboarded or loses the administrator role.'
+                'Keys this member minted for service accounts. They are revoked when the member is removed or loses the administrator role.'
               )}
             </p>
             <DetailChipList

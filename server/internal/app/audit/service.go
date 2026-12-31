@@ -92,8 +92,74 @@ type AuditContext struct {
 	ActorRole string
 }
 
+// PlatformActor is the actor of an organization's audit entry about something a
+// platform administrator did, when the entry itself does not say who. LogEvent
+// then leaves out the address, browser and re-verification of the request, which
+// are that person's. The platform's own log names them.
+const PlatformActor = auditdom.PlatformActor
+
 // LogEvent creates and persists an audit log entry.
 func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event AuditEvent) error {
+	log, err := s.newLog(ctx, actx, event, s.actorEmail(ctx, actx))
+	if err != nil {
+		return err
+	}
+	return s.store(ctx, actx, event, log)
+}
+
+// LogEvents is LogEvent for the events of one act of one actor: the same
+// entries in the same order, written together. It returns one error per event,
+// nil for those stored. When the entries cannot be written together each is
+// written alone, so one that is refused does not take the others with it.
+func (s *AuditService) LogEvents(ctx context.Context, actx AuditContext, events []AuditEvent) []error {
+	errs := make([]error, len(events))
+	logs := make([]*auditdom.AuditLog, len(events))
+	together := make([]*auditdom.AuditLog, 0, len(events))
+	email := s.actorEmail(ctx, actx)
+	for i, e := range events {
+		if logs[i], errs[i] = s.newLog(ctx, actx, e, email); errs[i] == nil {
+			together = append(together, logs[i])
+		}
+	}
+	// Only a repository whose database chains the rows may take them together:
+	// the application chain is appended row by row, in store.
+	if dc, ok := s.auditRepo.(databaseChainer); ok && dc.ChainsInDatabase() && len(together) > 1 {
+		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+		err := s.auditRepo.CreateBatch(bctx, together)
+		cancel()
+		if err == nil {
+			for i, e := range events {
+				if errs[i] == nil {
+					s.logStored(actx, e)
+				}
+			}
+			return errs
+		}
+		s.logger.Warn("audit entries not stored together, storing each alone", "count", len(together), "error", err)
+	}
+	for i, e := range events {
+		if errs[i] == nil {
+			errs[i] = s.store(ctx, actx, e, logs[i])
+		}
+	}
+	return errs
+}
+
+// actorEmail is the address of the entry's actor: the caller's, else the one
+// the actor's id leads to.
+func (s *AuditService) actorEmail(ctx context.Context, actx AuditContext) string {
+	if actx.ActorEmail != "" || actx.ActorID == "" || s.actors == nil {
+		return actx.ActorEmail
+	}
+	id, err := shared.IDFromString(actx.ActorID)
+	if err != nil {
+		return ""
+	}
+	return s.actors.ActorEmail(ctx, id)
+}
+
+// newLog is the entry of an event, with what the request says about it.
+func (s *AuditService) newLog(ctx context.Context, actx AuditContext, event AuditEvent, email string) (*auditdom.AuditLog, error) {
 	log, err := auditdom.NewAuditLog(
 		event.Action,
 		event.ResourceType,
@@ -102,7 +168,7 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	)
 	if err != nil {
 		s.logger.Error("failed to create audit log", "error", err)
-		return err
+		return nil, err
 	}
 
 	// Set tenant context
@@ -117,15 +183,17 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	if actx.ActorID != "" {
 		actorID, err := shared.IDFromString(actx.ActorID)
 		if err == nil {
-			email := actx.ActorEmail
-			if email == "" && s.actors != nil {
-				email = s.actors.ActorEmail(ctx, actorID)
-			}
 			log.WithActor(actorID, email)
 		}
 	} else if actx.ActorEmail != "" {
 		// System action with email only
 		log.WithActor(shared.ID{}, actx.ActorEmail)
+	}
+
+	unnamed := actx.ActorID == "" && actx.ActorEmail == PlatformActor
+	if unnamed {
+		actx.ActorIP, actx.UserAgent, actx.SessionID = "", "", ""
+		ctx = httpsec.WithClientIP(ctx, "")
 	}
 
 	// Set request context. Most callers build AuditContext by hand and leave
@@ -170,7 +238,7 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	// The re-verification rule that admitted the action in this request
 	// (tier, mode, window), the strictest when several gates ran. Stamped
 	// after the event metadata so it cannot be overwritten.
-	if applied, ok := stepup.StateFrom(ctx).Strictest(); ok {
+	if applied, ok := stepup.StateFrom(ctx).Strictest(); ok && !unnamed {
 		log.WithMetadata("step_up", applied)
 	}
 	// Attribute the action to the API key that performed it (the actor is the
@@ -195,6 +263,11 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 		log.WithMetadata("scim_token_prefix", k.prefix)
 	}
 
+	return log, nil
+}
+
+// store writes one entry.
+func (s *AuditService) store(ctx context.Context, actx AuditContext, event AuditEvent, log *auditdom.AuditLog) error {
 	// Persist. The change this event records has already happened, so the
 	// write must not die with the request: a request whose deadline passed
 	// (or whose client went away) after the change used to lose its audit
@@ -219,7 +292,13 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 		s.appendChainEntry(ctx, log)
 	}
 
-	// Log to structured logger as well for immediate visibility
+	s.logStored(actx, event)
+	return nil
+}
+
+// logStored names a stored entry in the structured log too, for immediate
+// visibility.
+func (s *AuditService) logStored(actx AuditContext, event AuditEvent) {
 	fields := []any{
 		"action", event.Action.String(),
 		"resource_type", event.ResourceType.String(),
@@ -233,8 +312,6 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 		fields = append(fields, "actor_email", actx.ActorEmail)
 	}
 	s.logger.Info("audit event", fields...)
-
-	return nil
 }
 
 // ChainBreak describes a single inconsistency discovered while
@@ -923,6 +1000,15 @@ func (input ListAuditLogsInput) filter() (auditdom.Filter, error) {
 	return filter, nil
 }
 
+// forOrganization is a page of the log as the organization may read it: no entry
+// says which platform administrator acted.
+func forOrganization(p pagination.Result[*auditdom.AuditLog], err error) (pagination.Result[*auditdom.AuditLog], error) {
+	for i, l := range p.Data {
+		p.Data[i] = l.ForOrganization()
+	}
+	return p, err
+}
+
 // ListAuditLogs retrieves audit logs with filtering and pagination.
 func (s *AuditService) ListAuditLogs(ctx context.Context, input ListAuditLogsInput) (pagination.Result[*auditdom.AuditLog], error) {
 	filter, err := input.filter()
@@ -930,7 +1016,7 @@ func (s *AuditService) ListAuditLogs(ctx context.Context, input ListAuditLogsInp
 		return pagination.Result[*auditdom.AuditLog]{}, err
 	}
 	page := pagination.New(input.Page, input.PerPage)
-	return s.auditRepo.List(ctx, filter, page)
+	return forOrganization(s.auditRepo.List(ctx, filter, page))
 }
 
 // GetAuditLog retrieves an audit log of the tenant. A system row (tenant_id
@@ -941,14 +1027,18 @@ func (s *AuditService) GetAuditLog(ctx context.Context, tenantID shared.ID, audi
 		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
 	}
 
-	return s.auditRepo.GetByTenantAndID(ctx, tenantID, parsedID)
+	log, err := s.auditRepo.GetByTenantAndID(ctx, tenantID, parsedID)
+	if err != nil {
+		return nil, err
+	}
+	return log.ForOrganization(), nil
 }
 
 // GetResourceHistory retrieves audit history for a specific resource within a tenant.
 // tenantID MUST be provided to prevent cross-tenant reads (F-2).
 func (s *AuditService) GetResourceHistory(ctx context.Context, tenantID shared.ID, resourceType, resourceID string, page, perPage int) (pagination.Result[*auditdom.AuditLog], error) {
 	p := pagination.New(page, perPage)
-	return s.auditRepo.ListByResource(ctx, tenantID, auditdom.ResourceType(resourceType), resourceID, p)
+	return forOrganization(s.auditRepo.ListByResource(ctx, tenantID, auditdom.ResourceType(resourceType), resourceID, p))
 }
 
 // GetUserActivity retrieves audit logs for a specific user within a tenant.
@@ -961,7 +1051,7 @@ func (s *AuditService) GetUserActivity(ctx context.Context, tenantID shared.ID, 
 	}
 
 	p := pagination.New(page, perPage)
-	return s.auditRepo.ListByActor(ctx, tenantID, actorID, p)
+	return forOrganization(s.auditRepo.ListByActor(ctx, tenantID, actorID, p))
 }
 
 // ============================================

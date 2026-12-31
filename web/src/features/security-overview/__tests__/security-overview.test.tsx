@@ -128,6 +128,19 @@ describe('SecurityOverview', () => {
     expect(within(pass).queryByRole('link')).not.toBeInTheDocument()
   })
 
+  it("puts every Review link in the row's action slot, never in the title line", async () => {
+    fetcher.mockResolvedValue(RESPONSE)
+    render(withSWR(<SecurityOverview />))
+    await screen.findByTestId('security-score')
+    const links = screen.getAllByRole('link', { name: /^Review: / })
+    expect(links.length).toBeGreaterThan(1)
+    for (const link of links) {
+      // The shared row places its action the same way on every row: level
+      // with the title on a phone, at the row end on a wide screen.
+      expect(link.parentElement).toHaveAttribute('data-slot', 'settings-row-action')
+    }
+  })
+
   it('lists the worst checks of a group first', async () => {
     fetcher.mockResolvedValue(RESPONSE)
     render(withSWR(<SecurityOverview />))

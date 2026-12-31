@@ -6,6 +6,7 @@ package mcpoauth
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -67,6 +68,11 @@ const (
 	// of these still ask (docs/specs/ai-acts.md). A connection made before it
 	// goes on asking until its person allows it once.
 	ScopeWork Scope = "mcp:work"
+	// ScopeFindingsWork lets an application work on findings for its person:
+	// confirm, assign, change, group into tasks and ask for a re-check. It is
+	// not part of ScopeWork, so a connection made before it existed gets
+	// nothing more; deleting, approving and scanning are not on it.
+	ScopeFindingsWork Scope = "mcp:findings.work"
 	// ScopeWrite lets an application work for the person: whatever they may
 	// change, apart from administration, approvals and secrets
 	// (testdata/carried.txt pins the list). Whether an act runs at once or the
@@ -136,6 +142,20 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		title: "Comment, report fixes, file and withdraw your requests",
 		write: true,
 	},
+	ScopeFindingsWork: {
+		perms: []permission.Permission{
+			permission.FindingsStatus,
+			permission.FindingsAssign,
+			permission.FindingsTriage,
+			permission.FindingsBulkUpdate,
+			permission.FindingsSeverity,
+			permission.RemediationWrite,
+			// Only to ask for a re-check: no tool under this scope closes a finding.
+			permission.FindingsVerify,
+		},
+		title: "Work on findings for you: confirm, assign, change severity, create fix tasks and ask for a re-check. It asks you each time unless you allow otherwise",
+		write: true,
+	},
 	ScopeWrite: {
 		perms: carried(false),
 		title: "Work for you: the changes you may make yourself, apart from administration, approvals, secrets and starting your organization's AI. Deleting, scanning, sending data out and changing many at once always wait for you",
@@ -165,9 +185,9 @@ func carried(reads bool) []permission.Permission {
 	return out
 }
 
-// ReadScopes returns the read scopes in a fixed order. They are the scopes a
-// client is offered up front (Protected Resource Metadata scopes_supported);
-// write scopes are only ever obtained through an insufficient_scope challenge.
+// ReadScopes returns the read scopes in a fixed order. Of the write scopes only
+// ScopeWrite is offered up front (OfferedScopes); the others are asked for by
+// name or after an insufficient_scope challenge.
 func ReadScopes() []Scope {
 	out := make([]Scope, 0, len(catalog))
 	for s, info := range catalog {
@@ -176,6 +196,18 @@ func ReadScopes() []Scope {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// OfferedScopes is what an application is offered up front: the challenge, the
+// metadata documents and a browser request that names no scope. It is reading
+// and ScopeWrite, because the consent page never grants more than was asked.
+// SECURITY: an offer only; the person's choice, rights and the organization's
+// policy decide what a connection gets. A terminal (device flow) that names no
+// scope gets ReadScopes.
+func OfferedScopes() []Scope {
+	out := append(ReadScopes(), ScopeWrite)
+	slices.Sort(out)
 	return out
 }
 

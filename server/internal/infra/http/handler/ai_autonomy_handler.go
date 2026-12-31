@@ -17,13 +17,14 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // AIAutonomyStore is the organization's switch and limits (*tenantai.Service).
 type AIAutonomyStore interface {
 	GetAutonomy(ctx context.Context, tenantID string) (tenantai.AutonomyView, error)
-	SaveAutonomy(ctx context.Context, tenantID string, in tenantai.AutonomyInput, actx auditapp.AuditContext) (tenantai.AutonomyView, error)
+	SaveAutonomy(ctx context.Context, tenantID string, in tenantai.AutonomyInput, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.AutonomyView, error)
 }
 
 // AIAutonomyResponse is the setting in force.
@@ -96,7 +97,7 @@ func (h *AISettingsHandler) autonomy(w http.ResponseWriter, r *http.Request) (AI
 
 // GetAutonomy handles GET /api/v1/organization/settings/ai/autonomy
 // @Summary      Read the switch and limits on changes AI agents make without a person
-// @Description  Whether changes without a person are paused, and the limits per clock hour and per 24 hours (null: unlimited). The defaults are not paused, 100 an hour, 500 a day. Only changes that add risk information (confirming a finding) can ever happen without a person; lowering risk is always a request. Anyone with settings:read.
+// @Description  Whether changes without a person are paused, and the limits per clock hour and per 24 hours (null: unlimited). The defaults are not paused, 100 an hour, 500 a day. Only changes that add risk information (confirming a finding) can ever happen without a person; lowering risk is always a request. Needs settings:read, ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -117,7 +118,7 @@ func (h *AISettingsHandler) GetAutonomy(w http.ResponseWriter, r *http.Request) 
 
 // UpdateAutonomy handles PUT /api/v1/organization/settings/ai/autonomy
 // @Summary      Change the switch and limits on changes AI agents make without a person
-// @Description  Pausing or lowering a limit applies at once, also to runs in flight, and needs no recent sign-in. Resuming, raising a limit or making it unlimited (null) needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Both limits are required: 0 to 100000, or null. Owners and administrators with settings:write.
+// @Description  Pausing or lowering a limit applies at once, also to runs in flight, and needs no recent sign-in. Resuming, raising a limit or making it unlimited (null) needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Both limits are required: 0 to 100000, or null. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -138,7 +139,7 @@ func (h *AISettingsHandler) UpdateAutonomy(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	v, err := store.SaveAutonomy(r.Context(), tenantID,
-		tenantai.AutonomyInput{Paused: req.Paused, PerHour: req.PerHour.v, PerDay: req.PerDay.v}, h.actx(r))
+		tenantai.AutonomyInput{Paused: req.Paused, PerHour: req.PerHour.v, PerDay: req.PerDay.v}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

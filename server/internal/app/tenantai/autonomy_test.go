@@ -10,6 +10,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -65,19 +66,19 @@ func TestAutonomy_StaleReadNeverSkipsTheStepUp(t *testing.T) {
 	tid := shared.NewID().String()
 
 	repo.race = &aidom.Autonomy{PerHour: intp(5), PerDay: intp(500)}
-	_, err := svc.SaveAutonomy(context.Background(), tid, AutonomyInput{PerHour: intp(8), PerDay: intp(500)}, actx)
+	_, err := svc.SaveAutonomy(context.Background(), tid, AutonomyInput{PerHour: intp(8), PerDay: intp(500)}, actx, ailimit.MayLoosen)
 	require.True(t, errors.Is(err, ErrAutonomyChanged), "got %v", err)
 	require.Equal(t, 5, *repo.stored.PerHour, "the newer, lower limit stays")
 	require.Equal(t, 0, repo.writes)
 
 	// Reloaded, the same save is a raise and needs the recent sign-in.
-	_, err = svc.SaveAutonomy(context.Background(), tid, AutonomyInput{PerHour: intp(8), PerDay: intp(500)}, actx)
+	_, err = svc.SaveAutonomy(context.Background(), tid, AutonomyInput{PerHour: intp(8), PerDay: intp(500)}, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, errStepUp)
 	require.Equal(t, 0, repo.writes)
 
 	// Pausing on a stale read is refused the same way (reload, one more click).
 	repo.race = &aidom.Autonomy{Paused: true, PerHour: intp(5), PerDay: intp(500)}
-	_, err = svc.SaveAutonomy(context.Background(), tid, AutonomyInput{Paused: true, PerHour: intp(5), PerDay: intp(500)}, actx)
+	_, err = svc.SaveAutonomy(context.Background(), tid, AutonomyInput{Paused: true, PerHour: intp(5), PerDay: intp(500)}, actx, ailimit.MayLoosen)
 	require.ErrorIs(t, err, ErrAutonomyChanged)
 }
 

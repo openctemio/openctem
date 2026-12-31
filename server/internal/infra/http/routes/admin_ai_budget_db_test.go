@@ -24,7 +24,7 @@ func TestAdminAIBudget_Routes_DB(t *testing.T) {
 	h := newChainHarness(t, func(hs *Handlers, db *postgres.DB, _ *adminconsole.Service) {
 		log := logger.NewNop()
 		budget = aitriage.NewBudgetService(postgres.NewAITriageBudgetRepository(db), aitriage.BudgetServiceConfig{Enabled: true, Strict: true, DefaultTokensPerMonth: 1000}, log)
-		hs.AdminAIBudget = handler.NewAdminAIBudgetHandler(budget, postgres.NewAuditLogRepository(db), log)
+		hs.AdminAIBudget = handler.NewAdminAIBudgetHandler(budget, postgres.NewAuditLogRepository(db), nil, log)
 	})
 	org, other := h.organization(0), h.organization(0)
 	orgID, _ := shared.IDFromString(org)

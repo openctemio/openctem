@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
@@ -200,6 +201,7 @@ type TriageBroadcaster interface {
 
 // AITriageService handles AI-powered vulnerability triage operations.
 type AITriageService struct {
+	limits             *ailimitapp.Guard   // nil: refuses a loosening all the same
 	autonomy           AutonomySwitch      // nil: files nothing by itself
 	modules            AITriageModuleGuard // nil: auto-triage ignores modules
 	triageRepo         aitriagedom.Repository
@@ -793,7 +795,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	}
 	// The triage use case, checked again: an administrator may have turned
 	// it off or lowered its ceiling since the request (fail closed).
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: failed to read the triage use case", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)

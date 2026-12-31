@@ -190,8 +190,6 @@ wrap-err internal/app/asset/service.go:AssetService.CreateAsset 3
 wrap-err internal/app/asset/service.go:AssetService.CreateRepositoryAssetWithOutcome 3
 wrap-err internal/app/asset/service.go:AssetService.updateAsset 6
 wrap-err internal/app/asset/service.go:withInventoryFilters 1
-wrap-err internal/app/auth/sso.go:SSOService.adoptExistingUser 2
-wrap-err internal/app/auth/sso.go:SSOService.findOrCreateUser 1
 wrap-err internal/app/cirun/preview.go:errPreviewWrap 1
 wrap-err internal/app/command/job_signing.go:Service.signJob 1
 wrap-err internal/app/compliance/pentest.go:PentestService.ChangeCampaignStatus 1
@@ -230,8 +228,6 @@ wrap-err internal/app/ingestqueue/backpressure.go:Admit 1
 wrap-err internal/app/integration/service.go:IntegrationService.CreateIntegration 2
 wrap-err internal/app/integration/service.go:IntegrationService.UpdateIntegration 2
 wrap-err internal/app/integration/service.go:validateNotificationWebhookURL 1
-wrap-err internal/app/mcpoauth/cimd.go:HTTPMetadataFetcher.Fetch 1
-wrap-err internal/app/mcpoauth/cimd.go:HTTPMetadataFetcher.fetchURL 2
 wrap-err internal/app/mcpoauth/cimd.go:parseClientMetadataDocument 1
 wrap-err internal/app/retest/service.go:Service.eligible 1
 wrap-err internal/app/scan/command_gate.go:Service.GateCommandPayload 4

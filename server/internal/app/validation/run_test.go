@@ -30,10 +30,13 @@ func (l fakeAssetLookup) GetByID(_ context.Context, _, _ shared.ID) (*asset.Asse
 }
 
 type fakeJobDispatcher struct {
-	got ValidationJob
-	id  shared.ID
-	err error
+	got    ValidationJob
+	id     shared.ID
+	err    error
+	refuse error // what the active-probe gate says of the target
 }
+
+func (d *fakeJobDispatcher) Preflight(context.Context, shared.ID, Target) error { return d.refuse }
 
 func (d *fakeJobDispatcher) Dispatch(_ context.Context, job ValidationJob) (shared.ID, error) {
 	d.got = job

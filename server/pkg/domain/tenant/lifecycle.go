@@ -33,6 +33,10 @@ var ErrNoOtherOwner = fmt.Errorf("%w: the organization would be left without an 
 // active member of the organization (or is the member being offboarded).
 var ErrInvalidReassignTarget = fmt.Errorf("%w: the new owner must be another active member of the organization", shared.ErrValidation)
 
+// ErrServiceAccountMemberRole refuses a team-role change of a service account,
+// an AI's account included: only people have a team role.
+var ErrServiceAccountMemberRole = fmt.Errorf("%w: a service account's role is changed on its own page", shared.ErrValidation)
+
 // ErrEraseNotAllowed is returned when personal data cannot be erased: the
 // member is not offboarded here, or another organization has, had or waits
 // for the person. One sentence for every reason, so that an owner does not
@@ -71,6 +75,10 @@ type AccessReport struct {
 	// VisibleAssets is the number of materialized scope rows (0 while the
 	// member is disabled: the rows return when re-enabled).
 	VisibleAssets int `json:"visible_assets"`
+	// FullData: the member sees every asset, by a role of their own or a
+	// team's. Such a member has no scope rows, so VisibleAssets is not their
+	// reach. False while the member is disabled.
+	FullData bool `json:"full_data"`
 
 	// Owned work that an offboarding must hand to someone else.
 	OwnedScans           []LifecycleRef `json:"owned_scans"`

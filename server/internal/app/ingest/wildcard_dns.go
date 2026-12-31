@@ -203,7 +203,7 @@ func (s *Service) classifyUnreported(ctx context.Context, tenantID, commandID sh
 			names = append(names, n)
 		}
 	}
-	classes := probeNames(ctx, s.nameProber, names)
+	classes := probeNames(ctx, s.logger, s.nameProber, names)
 	var failed, resolved []shared.ID
 	for _, id := range mark {
 		switch classes[byID[id]] {

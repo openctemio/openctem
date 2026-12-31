@@ -71,7 +71,7 @@ func (t *mcpTool) actPerm() string {
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
 func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (aiact.Way, error) {
-	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), tool.Acts...)
+	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, tool.Acts...)
 	if way != aiact.WayRun || args == nil {
 		return way, nil
 	}
@@ -110,7 +110,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 		for _, perm := range tool.more(canonical) {
 			if !middleware.HasPermission(ctx, perm) {
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-					Message: "this call also needs the permission " + perm + "; with these arguments the connection may not make it." + mcpPolicyDecision()}), nil, true
+					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + mcpPolicyDecision()}), nil, true
 			}
 		}
 	}

@@ -10,6 +10,7 @@ import (
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // Bounds and defaults of the settings.
@@ -30,6 +31,11 @@ type Settings struct {
 	Enabled bool `json:"enabled"`
 	// Ceiling is the most sensitive data class sent to the model.
 	Ceiling aidom.DataClass `json:"ceiling"`
+	// RestrictedFor is the connection the ceiling restricted was chosen for.
+	RestrictedFor *tenant.AITopLevel `json:"-"`
+	// RestrictedEnded (At): restricted is stored and does not count for the
+	// connection. It is not stored.
+	RestrictedEnded bool `json:"-"`
 	// KeepPrompts stores the masked text sent to the model with each answer.
 	KeepPrompts bool `json:"keep_prompts"`
 	// RetentionDays is how long a conversation is kept after its last
@@ -67,6 +73,8 @@ type StoredSettings struct {
 	DailyLimit    *int            `json:"daily_limit"`
 	UpdatedAt     *time.Time      `json:"updated_at"`
 	UpdatedBy     string          `json:"updated_by"`
+
+	RestrictedFor *tenant.AITopLevel `json:"restricted_for,omitempty"`
 }
 
 // Normalized fills missing fields with the defaults and replaces invalid
@@ -112,7 +120,7 @@ func FromStored(st StoredSettings) Settings {
 	if st.DailyLimit != nil {
 		s.DailyLimit = *st.DailyLimit
 	}
-	s.UpdatedAt, s.UpdatedBy = st.UpdatedAt, st.UpdatedBy
+	s.UpdatedAt, s.UpdatedBy, s.RestrictedFor = st.UpdatedAt, st.UpdatedBy, st.RestrictedFor
 	return s.Normalized()
 }
 
@@ -121,7 +129,7 @@ func (s Settings) ToStored() StoredSettings {
 	return StoredSettings{
 		Enabled: &s.Enabled, Ceiling: s.Ceiling, KeepPrompts: &s.KeepPrompts,
 		RetentionDays: &s.RetentionDays, HourlyLimit: &s.HourlyLimit, DailyLimit: &s.DailyLimit,
-		UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy,
+		UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy, RestrictedFor: s.RestrictedFor,
 	}
 }
 
@@ -158,6 +166,14 @@ func raised(before, next int) bool {
 	return before != 0 && next > before
 }
 
+// At is the settings in force for a connection.
+func (s Settings) At(conn tenant.AIConnection) Settings {
+	stored := s.Ceiling
+	s.Ceiling = aidom.CeilingFor(stored, s.RestrictedFor, conn)
+	s.RestrictedEnded = s.RestrictedEnded || s.Ceiling != stored
+	return s
+}
+
 // Loosened lists what next loosens compared with before. A loosening is a
 // person's decision on a recent sign-in.
 func Loosened(before, next Settings) []string {
@@ -184,6 +200,7 @@ func Loosened(before, next Settings) []string {
 type SettingsRepository interface {
 	// GetAssistant returns the settings; no row or {} is the default.
 	GetAssistant(ctx context.Context, tenantID shared.ID) (Settings, error)
-	// SaveAssistant writes the settings, creating the settings row if needed.
-	SaveAssistant(ctx context.Context, tenantID shared.ID, s Settings) error
+	// SaveAssistant writes next, creating the settings row if needed, only while
+	// the settings are still before; false: they changed meanwhile.
+	SaveAssistant(ctx context.Context, tenantID shared.ID, before, next Settings) (bool, error)
 }

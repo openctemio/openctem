@@ -11,6 +11,7 @@
  * - My tasks is the remediation task list with `assignee=me`.
  */
 
+import fallbackViewParams from './fallback-view-params.json'
 import type { QuickView } from '@/features/findings/lib/quick-views'
 
 export const MY_WORK_TABS = [
@@ -94,6 +95,24 @@ export function approvalQueueEndpoint(queue: ApprovalQueueTab, perPage: number):
   })
   return `/api/v1/approvals?${q.toString()}`
 }
+
+/** The quick views My work uses: the only ones it asks the server to count. */
+export const MY_WORK_VIEWS = [
+  'my_queue',
+  'my_team',
+  'my_due_soon',
+  'my_accepted_expiring',
+  'needs_triage',
+  'accepted_expiring',
+] as const
+
+/**
+ * The params of the person's own queues, for when the views themselves could
+ * not be read: the list is asked anyway. They are the server's definitions
+ * (vulnerability.FindingQuickViews) without its informational filter, so the
+ * fallback can only show more of the person's work, never less.
+ */
+export const FALLBACK_VIEW_PARAMS: Record<string, string> = fallbackViewParams
 
 /** Days an accepted risk would last, from the request to its end (rounded). */
 export function acceptanceDays(createdAt?: string, expiresAt?: string): number | null {

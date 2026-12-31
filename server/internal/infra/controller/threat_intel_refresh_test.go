@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,5 +82,32 @@ func TestIntelSweeperRun(t *testing.T) {
 	epss.Run(ctx, "epss", true, true)
 	if q.refreshed != 1 || ev.epss != 1 {
 		t.Fatalf("EPSS: queue %+v events %+v", q, ev)
+	}
+}
+
+type failingEscalator struct{ sweepEscalator }
+
+func (e *failingEscalator) EscalateKEVFindings(context.Context) (threat.KEVEscalationResult, error) {
+	e.n++
+	return threat.KEVEscalationResult{Flagged: 2, FailedTenants: 1, LeftUnmarked: 7}, errors.New("deadlock")
+}
+
+// A KEV run that did not finish says so in one line, with what is left, and
+// the next run tries again although the feed did not change since.
+func TestIntelSweeperRun_UnfinishedKEVRunIsRepeated(t *testing.T) {
+	var out bytes.Buffer
+	esc := &failingEscalator{}
+	kev := NewIntelSweeper(esc, nil, logger.New(logger.Config{Level: "info", Format: "json", Output: &out}))
+	// The last good sweep was a moment ago: only the failure makes it due.
+	kev.lastSweep = time.Now()
+	if got := kev.Run(context.Background(), "kev", true, true); got != 2 {
+		t.Errorf("processed %d, want the 2 findings the run did flag", got)
+	}
+	if n := strings.Count(out.String(), "\n"); n != 1 || !strings.Contains(out.String(), `"findings_left_unmarked":7`) {
+		t.Errorf("log = %s, want one line with the 7 findings left", out.String())
+	}
+	kev.Run(context.Background(), "kev", false, true)
+	if esc.n != 2 {
+		t.Errorf("%d runs, want the unfinished one repeated", esc.n)
 	}
 }

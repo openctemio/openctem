@@ -3,7 +3,6 @@ package ingest
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"slices"
 
 	"github.com/openctemio/contract/outcome"
@@ -30,34 +29,15 @@ type coverageCandidateAssetRepo interface {
 
 // AssetBatchReader is implemented by the postgres asset repository: GetByID
 // for many ids, keyed by the id asked for.
-type AssetBatchReader interface {
-	GetByIDsFollowingMerges(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]*asset.Asset, error)
-}
+type AssetBatchReader = asset.BatchReader
 
-// judgedAssetsBatch is how many assets one query loads: each holds the whole
-// asset with its properties.
-const judgedAssetsBatch = 1000
-
-// judgedAssets loads the assets a run is judged on. When a batch cannot be
+// judgedAssets loads the assets a run is judged on. When the assets cannot be
 // read it returns nothing: a run without covered assets closes nothing.
 func (s *Service) judgedAssets(ctx context.Context, tenantID shared.ID, ids []shared.ID) map[shared.ID]*asset.Asset {
-	out := make(map[shared.ID]*asset.Asset, len(ids))
-	batch, ok := s.assetRepo.(AssetBatchReader)
-	if !ok {
-		for _, id := range ids {
-			if a, err := s.assetRepo.GetByID(ctx, tenantID, id); err == nil && a != nil {
-				out[id] = a
-			}
-		}
-		return out
-	}
-	for part := range slices.Chunk(ids, judgedAssetsBatch) {
-		found, err := batch.GetByIDsFollowingMerges(ctx, tenantID, part)
-		if err != nil {
-			s.logger.Warn("the assets a run covers could not be read, none counts as covered", "error", logger.SanitizeError(err))
-			return nil
-		}
-		maps.Copy(out, found)
+	out, err := asset.LoadByIDs(ctx, s.assetRepo, tenantID, ids)
+	if err != nil {
+		s.logger.Warn("the assets a run covers could not be read, none counts as covered", "error", logger.SanitizeError(err))
+		return nil
 	}
 	return out
 }

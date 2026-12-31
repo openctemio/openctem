@@ -30,6 +30,10 @@ func (*nilDispatcher) DispatchSimulationCheck(_ context.Context, _, _, _ shared.
 	panic("dispatch called on a nil dispatcher — the guard did not hold")
 }
 
+func (*nilDispatcher) CanCheckSimulation(context.Context, shared.ID, shared.ID, string) error {
+	panic("asked a nil dispatcher")
+}
+
 func TestSetSafeCheckDispatcher_RejectsTypedNil(t *testing.T) {
 	s := &SimulationService{}
 

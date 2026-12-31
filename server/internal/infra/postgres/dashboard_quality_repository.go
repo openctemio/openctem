@@ -18,7 +18,7 @@ import (
 // of the list it opens, tenant first, values bound:
 //   - finding figures start from findingWhere (data scope, campaign rule);
 //   - Ready to close uses the Ready to close list's own statement
-//     (proposalFromSQL, proposalEligibleSQL, proposalScope);
+//     (proposalReadFromSQL, proposalEligibleSQL, proposalScope);
 //   - campaigns use the campaign list's visibility (campaignVisibleCond) and
 //     summary (RemediationCampaignRepository.Summaries).
 
@@ -64,18 +64,19 @@ func (r *DashboardWidgetRepository) ClosureQuality(ctx context.Context, scope da
 	cond, args := proposalScope(scope.Assets, 2)
 	args = append([]any{scope.TenantID.String()}, args...)
 	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
-	rq := "SELECT COUNT(*)" + proposalFromSQL + proposalEligibleSQL + " AND " + cond
+	rq := "SELECT COUNT(*)" + proposalReadFromSQL + proposalEligibleSQL + " AND " + cond
 	if err := r.db.QueryRowContext(qctx, rq, args...).Scan(&out.ReadyToClose); err != nil {
 		return out, fmt.Errorf("closure quality ready to close: %w", err)
 	}
 	return out, nil
 }
 
-// ActiveCampaigns implements dashboard.FactReader. Visibility and summary are
-// the campaign list's: a restricted reader sees the campaigns they created or
-// own or with a task holding a finding in their scope, counted over their
-// scope, except a campaign they own, counted whole.
-func (r *DashboardWidgetRepository) ActiveCampaigns(ctx context.Context, scope dashboard.ReadScope) ([]dashboard.CampaignProgressRow, error) {
+// activeCampaigns lists the active campaigns the reader of the scope may see,
+// with the campaign list's visibility. mine are those a restricted reader
+// owns, others the rest.
+func (r *DashboardWidgetRepository) activeCampaigns(ctx context.Context, scope dashboard.ReadScope) (
+	out []dashboard.CampaignProgressRow, mine, others []shared.ID, err error,
+) {
 	viewer := remediation.CampaignViewer{Scope: scope.Assets}
 	if scope.Assets != nil {
 		uid := scope.Assets.UserID
@@ -89,14 +90,10 @@ func (r *DashboardWidgetRepository) ActiveCampaigns(ctx context.Context, scope d
 		ORDER BY c.due_date ASC NULLS LAST, c.created_at, c.id LIMIT ` + fmt.Sprint(maxDashboardCampaigns)
 	rows, cancel, err := r.query(ctx, q, args)
 	if err != nil {
-		return nil, fmt.Errorf("active campaigns: %w", err)
+		return nil, nil, nil, fmt.Errorf("active campaigns: %w", err)
 	}
 	defer cancel()
 	defer rows.Close()
-	var (
-		out          []dashboard.CampaignProgressRow
-		mine, others []shared.ID
-	)
 	for rows.Next() {
 		var (
 			row      dashboard.CampaignProgressRow
@@ -104,7 +101,7 @@ func (r *DashboardWidgetRepository) ActiveCampaigns(ctx context.Context, scope d
 			assignee sql.NullString
 		)
 		if err := rows.Scan(&row.ID, &row.Name, &due, &assignee); err != nil {
-			return nil, fmt.Errorf("scan active campaign: %w", err)
+			return nil, nil, nil, fmt.Errorf("scan active campaign: %w", err)
 		}
 		if due.Valid {
 			d := due.Time
@@ -118,7 +115,34 @@ func (r *DashboardWidgetRepository) ActiveCampaigns(ctx context.Context, scope d
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("active campaigns: %w", err)
+		return nil, nil, nil, fmt.Errorf("active campaigns: %w", err)
+	}
+	return out, mine, others, nil
+}
+
+// ActiveCampaignIDs implements dashboard.FactReader: the campaigns of
+// ActiveCampaigns without their summaries, which cost much more than the
+// list itself.
+func (r *DashboardWidgetRepository) ActiveCampaignIDs(ctx context.Context, scope dashboard.ReadScope) ([]shared.ID, error) {
+	list, _, _, err := r.activeCampaigns(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]shared.ID, 0, len(list))
+	for _, c := range list {
+		ids = append(ids, c.ID)
+	}
+	return ids, nil
+}
+
+// ActiveCampaigns implements dashboard.FactReader. Visibility and summary are
+// the campaign list's: a restricted reader sees the campaigns they created or
+// own or with a task holding a finding in their scope, counted over their
+// scope, except a campaign they own, counted whole.
+func (r *DashboardWidgetRepository) ActiveCampaigns(ctx context.Context, scope dashboard.ReadScope) ([]dashboard.CampaignProgressRow, error) {
+	out, mine, others, err := r.activeCampaigns(ctx, scope)
+	if err != nil {
+		return nil, err
 	}
 	campaigns := &RemediationCampaignRepository{db: r.db}
 	sums, err := campaigns.Summaries(ctx, scope.TenantID, others, scope.Assets)
@@ -126,7 +150,7 @@ func (r *DashboardWidgetRepository) ActiveCampaigns(ctx context.Context, scope d
 		return nil, err
 	}
 	if len(mine) > 0 {
-		whole := &shared.DataScope{TenantID: scope.TenantID, UserID: viewer.Scope.UserID, Unrestricted: true}
+		whole := &shared.DataScope{TenantID: scope.TenantID, UserID: scope.Assets.UserID, Unrestricted: true}
 		own, err := campaigns.Summaries(ctx, scope.TenantID, mine, whole)
 		if err != nil {
 			return nil, err

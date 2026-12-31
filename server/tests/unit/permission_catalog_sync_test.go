@@ -57,6 +57,7 @@ var permSeedMigrations = []string{
 	"fixer_roles",                             // findings:request
 	"ci_runs_read_permission",                 // scans:ci:runs:read
 	"agent_work_permission",                   // ai_work:take
+	"ai_management_permissions",               // ai_settings:*, ai_access:manage, ai_connections:manage
 }
 
 // permRenameMigrations rename permission ids in place (old id → new id) with

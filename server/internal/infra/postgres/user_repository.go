@@ -31,6 +31,11 @@ func NewUserRepository(db *DB) *UserRepository {
 
 // Create persists a new user.
 func (r *UserRepository) Create(ctx context.Context, u *user.User) error {
+	return insertUser(ctx, r.db, u)
+}
+
+// insertUser inserts the account, on the pool or in a transaction.
+func insertUser(ctx context.Context, db rowExecer, u *user.User) error {
 	preferences, err := json.Marshal(u.Preferences())
 	if err != nil {
 		return fmt.Errorf("failed to marshal preferences: %w", err)
@@ -45,7 +50,7 @@ func (r *UserRepository) Create(ctx context.Context, u *user.User) error {
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 	`
 
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = db.ExecContext(ctx, query,
 		u.ID().String(),
 		u.KeycloakID(),
 		u.Email(),
