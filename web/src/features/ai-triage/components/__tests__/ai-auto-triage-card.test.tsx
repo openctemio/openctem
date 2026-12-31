@@ -63,7 +63,7 @@ describe('AIAutoTriageCard', () => {
   it('is read only without the permission and says when AI triage is off', () => {
     render(<AIAutoTriageCard canEdit={false} aiEnabled={false} />)
     expect(screen.getByRole('switch', { name: /Triage new findings automatically/ })).toBeDisabled()
-    expect(screen.getByText(/AI triage is off/)).toBeInTheDocument()
+    expect(screen.getByText(/AI check is off/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
   })
 

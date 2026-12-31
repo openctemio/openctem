@@ -67,7 +67,7 @@ describe('Settings > AI when its reads fail', () => {
   it('the first tab says it once, and Retry reads the setting again', async () => {
     show()
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent("Couldn't load AI triage")
+    expect(alert).toHaveTextContent("Couldn't load AI check")
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     fetchMock.mockClear()
     await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
@@ -94,7 +94,7 @@ describe('Settings > AI when its reads fail', () => {
     }
     const main = screen.getByRole('main')
     expect(main).not.toHaveTextContent(/0 tokens used|No monthly limit is set/)
-    expect(main).not.toHaveTextContent(/AI is off|AI triage is off/)
+    expect(main).not.toHaveTextContent(/AI is off|AI check is off/)
   })
 
   it('a person who may not read the usage sees no figure and no endless loading', async () => {

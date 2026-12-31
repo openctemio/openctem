@@ -48,7 +48,7 @@ describe('TriageAiCard after a newer run', () => {
   it('keeps the last suggestion and says above it that the newer one failed and why', () => {
     latest = { ...failed, lastAnswer: answer }
     show()
-    const line = screen.getByText(/A newer AI triage failed on Sep 5.*refused the key/)
+    const line = screen.getByText(/A newer AI check failed on Sep 5.*refused the key/)
     const shown = screen.getByText('Probably a test fixture.')
     expect(line.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
@@ -58,7 +58,7 @@ describe('TriageAiCard after a newer run', () => {
   it('without an earlier answer shows the failure and suggests nothing', () => {
     latest = failed
     show()
-    expect(screen.getByText(/^AI triage failed on Sep 5/)).toBeVisible()
+    expect(screen.getByText(/^AI check failed on Sep 5/)).toBeVisible()
     expect(screen.queryByText(/^Suggests/)).toBeNull()
   })
 
