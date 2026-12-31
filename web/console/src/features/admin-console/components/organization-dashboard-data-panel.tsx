@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { ActionMenu } from '@/components/ui/action-menu'
+import { IconButton } from '@/components/ui/icon-button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/features/shared'
@@ -20,22 +21,15 @@ interface Props {
 }
 
 /**
- * An organization's dashboard data: last rebuild and reconciliation, drift the
- * last run corrected, and "Rebuild dashboard data" (ops_admin+, once per hour
- * per organization, shared with the organization's own request; audited).
+ * "Rebuild dashboard data" (ops_admin+, once per hour per organization, shared
+ * with the organization's own request; audited). A rare upkeep action, so it
+ * sits in the page header's menu and not among the figures.
  */
-export function OrganizationDashboardDataPanel({ tenantId, canRebuild }: Props) {
+export function OrganizationDashboardDataMenu({ tenantId, canRebuild }: Props) {
   const { t } = useTranslation()
-  const { data, error, isLoading, mutate } = useDashboardDataStatus(tenantId)
+  const { data, mutate } = useDashboardDataStatus(tenantId)
   const [busy, setBusy] = useState(false)
-  const title = t('admin.org.dashboardData.title', 'Dashboard data')
-
-  if (error) {
-    return <ErrorState title={title} error={error} onRetry={() => void mutate()} />
-  }
-  if (isLoading || !data) {
-    return <Skeleton className="h-32 w-full" />
-  }
+  if (!canRebuild || !data) return null
 
   const rebuild = async () => {
     setBusy(true)
@@ -56,7 +50,54 @@ export function OrganizationDashboardDataPanel({ tenantId, canRebuild }: Props) 
     }
   }
 
-  const inProgress = data.pending || Boolean(data.running)
+  const label = t('admin.org.dashboardData.rebuild', 'Rebuild dashboard data')
+  const nextAt = data.next_rebuild_at
+    ? t('admin.org.dashboardData.nextAt', 'Next rebuild possible at {time}', {
+        time: formatDateSafe(data.next_rebuild_at, 'p'),
+      })
+    : undefined
+  const unavailable =
+    nextAt ??
+    (data.running
+      ? t('admin.org.dashboardData.running', 'Running')
+      : data.pending || busy
+        ? t('admin.org.dashboardData.pending', 'Requested')
+        : undefined)
+
+  return (
+    <ActionMenu
+      title={t('admin.org.dashboardData.title', 'Dashboard data')}
+      label={label}
+      trigger={
+        <IconButton label={label} variant="ghost" size="icon-sm" tooltip={false}>
+          <Ellipsis aria-hidden="true" />
+        </IconButton>
+      }
+      items={[
+        {
+          id: 'rebuild',
+          label,
+          disabledReason: unavailable,
+          onSelect: () => void rebuild(),
+        },
+      ]}
+    />
+  )
+}
+
+/** An organization's dashboard data: last rebuild, drift the last run corrected, state. */
+export function OrganizationDashboardDataPanel({ tenantId, canRebuild }: Props) {
+  const { t } = useTranslation()
+  const { data, error, isLoading, mutate } = useDashboardDataStatus(tenantId)
+  const title = t('admin.org.dashboardData.title', 'Dashboard data')
+
+  if (error) {
+    return <ErrorState title={title} error={error} onRetry={() => void mutate()} />
+  }
+  if (isLoading || !data) {
+    return <Skeleton className="h-32 w-full" />
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -103,23 +144,12 @@ export function OrganizationDashboardDataPanel({ tenantId, canRebuild }: Props) 
             </dd>
           </div>
         </dl>
-        {canRebuild && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              onClick={() => void rebuild()}
-              disabled={busy || inProgress || Boolean(data.next_rebuild_at)}
-            >
-              <RefreshCw className="me-2 h-4 w-4" aria-hidden />
-              {t('admin.org.dashboardData.rebuild', 'Rebuild dashboard data')}
-            </Button>
-            {data.next_rebuild_at && (
-              <span className="text-muted-foreground text-sm">
-                {t('admin.org.dashboardData.nextAt', 'Next rebuild possible at {time}', {
-                  time: formatDateSafe(data.next_rebuild_at, 'p'),
-                })}
-              </span>
-            )}
-          </div>
+        {canRebuild && data.next_rebuild_at && (
+          <p className="text-body text-muted-foreground">
+            {t('admin.org.dashboardData.nextAt', 'Next rebuild possible at {time}', {
+              time: formatDateSafe(data.next_rebuild_at, 'p'),
+            })}
+          </p>
         )}
       </CardContent>
     </Card>

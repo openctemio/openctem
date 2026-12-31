@@ -259,7 +259,7 @@ describe('AttentionQueue', () => {
     const list = screen.getByRole('list', { name: 'Needs attention' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText(/Acme has no owner/)).toBeInTheDocument()
-    expect(screen.getByText('2 of 3 platform sensors are offline or stale.')).toBeInTheDocument()
+    expect(screen.getByText('2 of 3 platform sensors are not online.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Add an owner/ })).toHaveAttribute(
       'href',
       '/organizations/org-1?tab=users'

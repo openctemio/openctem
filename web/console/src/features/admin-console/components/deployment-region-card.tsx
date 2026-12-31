@@ -16,6 +16,7 @@ import {
   ReasonConfirmDialog,
   SettingChangedLine,
 } from './console-setting-parts'
+import { RoleRequiredNotice } from './role-required-notice'
 
 const REGION_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
 
@@ -102,9 +103,7 @@ export function DeploymentRegionCard({ canEdit }: { canEdit: boolean }) {
             </p>
           )}
           {data.settable && !canEdit && (
-            <p className="text-sm text-muted-foreground">
-              {t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')}
-            </p>
+            <RoleRequiredNotice permission="platform.settings.general.write" />
           )}
           <SettingChangedLine change={data} />
         </CardContent>
