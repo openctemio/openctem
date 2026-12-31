@@ -1357,6 +1357,7 @@
   "admin.feedRelay.title": "Feed delivery",
   "admin.feedRelay.unclaimed": "Waiting for a relay sensor",
   "admin.feedRelay.unknownSensor": "A sensor that is no longer listed",
+  "admin.feedRelay.untickGone": "Untick to remove it.",
   "admin.feedRelay.why.inactive": "not active. Enable it on the Sensors page.",
   "admin.feedRelay.why.no_capability": "it does not report that it can relay. Its log says why (Feed relay off: ...).",
   "admin.feedRelay.why.no_signing_key": "it has no pinned job-signing key. Pair it again, or set SENSOR_JOB_SIGNING_ROOT on its host.",
