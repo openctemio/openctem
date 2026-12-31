@@ -72,19 +72,57 @@ What the applications do was read on 29 December 2026 in Anthropic's
 [network requirements for custom connectors](https://support.claude.com/en/articles/11175166) and
 [network configuration of Claude Code](https://code.claude.com/docs/en/network-config). We have not tried every case.
 
-## If you belong to several organizations
+## Connect several organizations
 
-One connection reaches one organization. The page that asks you to allow the application shows which one. Check the
-name, or choose another, before you press Allow. An organization that needs its own sign-in or two-factor says so on
-that page. On the page that takes a terminal's code, choose the organization before you enter the code.
+Each organization has its own address and its own connection. Your rights, the organization's rules and what the
+application may read apply separately to each.
 
-The application is told the organization's name when it connects and with every answer, whatever you called the
-connection. Ask "which organization is this?" and it calls `about_connection`, which also says whether the connection
-may change data.
+1. Open **Connect an app** and choose your application.
+2. Under **Organization**, choose the organization.
+3. Do the steps shown. The page that opens must say the same organization.
+4. Choose the next organization and repeat. Earlier connections stay.
 
-Claude and Cursor accept an address only once, so they can hold one organization at a time. To change it, disconnect
-the application and connect again. Do not add the same address under two names in Claude Code: some versions mix the
-two up.
+An organization that needs its own sign-in or two-factor says so on the page that asks you to allow the application.
+
+In Claude, name each connector after its organization, for example "OpenCTEM Nova Shop". Claude's Free plan allows one
+custom connector, so it can hold one organization.
+
+In Claude Code, for two organizations everywhere:
+
+```
+claude mcp add-json --scope user openctem-nova-shop '{"type":"http","url":"<address of Nova Shop>","oauth":{"scopes":"mcp:read mcp:write"}}'
+claude mcp login openctem-nova-shop
+claude mcp add-json --scope user openctem-nova-pay '{"type":"http","url":"<address of Nova Pay>","oauth":{"scopes":"mcp:read mcp:write"}}'
+claude mcp login openctem-nova-pay
+```
+
+For one organization per project folder, run the command inside each folder with `--scope local` instead of
+`--scope user`.
+
+In Codex:
+
+```
+codex mcp add openctem-nova-pay --url <address of Nova Pay>
+codex mcp login openctem-nova-pay --scopes mcp:read,mcp:write
+```
+
+### Using them together
+
+You can ask one question about both. The application asks each organization in turn, and every answer names its
+organization. The application itself then holds text from both and could carry it from one to the other. Turn off the
+connections you do not need, or use a separate folder or chat for each organization.
+
+### Questions
+
+| Question | Answer |
+|---|---|
+| Which organization is this connection for? | Ask the application to call `about_connection`. |
+| I connected the wrong one | Open **My connected AI apps**, disconnect it, then connect again from the right address. |
+| My old connection uses the address without an organization | It keeps working for the organization you chose then. |
+| The organization was renamed | The address stays the same. The name you typed in the application does not change by itself. |
+| I left an organization | Its connection stops at once. The others keep working. |
+| An agent on a server signs in once for many people | Everybody then acts with that one person's rights. Let each person connect, or use an API key with few rights, one for each organization. |
+| "You cannot open the organization of this address" | The address is wrong or you are not a member. Copy it again from **Connect an app**. |
 
 ## In your own AI agent
 
