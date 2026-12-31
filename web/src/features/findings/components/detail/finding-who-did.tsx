@@ -57,11 +57,7 @@ function HistoryLink() {
   // The activity panel of the finding page (`?activity=open`).
   const [, setActivity] = useUrlFilter('activity', '')
   return (
-    <Button
-      variant="link"
-      className="px-0 has-[>svg]:px-0 max-md:min-h-11"
-      onClick={() => setActivity('open')}
-    >
+    <Button variant="link" size="inline" onClick={() => setActivity('open')}>
       {t('findings.whoDid.history', 'View history')}
       <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />
     </Button>
