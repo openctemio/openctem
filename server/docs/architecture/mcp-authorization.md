@@ -271,7 +271,11 @@ account. The request then carries the grant's tenant and user, permissions
 everything), never the owner/admin bypass, auth provider `mcp_oauth`. It
 reads what its person may read ([Data reach](#data-reach)).
 `IsDelegatedCredential` stays true, so a connection never decides an approval
-alone. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
+alone. Those permissions may come from the cache, which a failed update
+leaves old for up to 5 minutes. A tool that changes something therefore reads
+the connection and the person's permissions again from the database
+(`PrincipalOfConnection`) before anything else is checked, and refuses with
+`unavailable` when it cannot. Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
 IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with
@@ -478,7 +482,7 @@ connection may do and never adds a right.
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
 | Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
-| Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
+| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
 
 ## Write tools and confirmation (shipped)
@@ -487,9 +491,10 @@ connection may do and never adds a right.
 |---|---|
 | Scope | `mcp:findings.comment` → `findings:comment` (not `findings:write` or `findings:severity`); not in `scopes_supported`; grantable only when the organization policy lists it |
 | First tool | `add_finding_comment` (`finding_id`, `content` ≤ 4000, optional `visibility` `team`/`client`, optional `confirmation_id`): an internal comment by the user, never sent to integrations. On a pentest finding it is team-only unless `visibility: "client"`, which only the campaign lead or a reviewer may set; the confirmation summary says whether the client reads it, and the visibility is part of the confirmed arguments. The activity records `source = mcp` and the AI client's name |
-| Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, expiry: 15 minutes to answer, then 5 minutes from the confirmation to use it |
-| Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text) |
-| API | `GET /api/v1/mcp-access/confirmations/{id}`, `POST …/approve`, `POST …/deny` (API keys refused) |
+| Store | `mcp_action_confirmations` (migrations `001487`, `mcp_confirmation_press`): connection, person, the tool, its exact arguments and their digest, the server-written summary, the records with their values before the change, the version shown (`view_digest`), status, result; answerable for 15 minutes |
+| Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text; after the press, what became of it) |
+| API | `GET /api/v1/mcp-access/confirmations/{id}`, `GET …/records`, `POST …/approve` with `{"digest"}`, `POST …/deny` (API keys and applications refused) |
+| Press | `handler/mcp_press.go` ([agent-press](../specs/agent-press.md)) |
 
 The summary is also stored as a stable message: `summary_code` (for
 example `mcp.add_finding_comment`) and `summary_params`, a JSON object of
@@ -510,12 +515,35 @@ its permission. When the act has to ask (above; by default it does not, and the 
 pending confirmation created (`mcp_action.requested`), result
 `status: confirmation_required` with `confirmation_url` and
 `confirmation_id`; nothing changes. The person confirms or refuses on the
-page (`mcp_action.confirmed` / `mcp_action.refused`). Second call with the
-same arguments and `confirmation_id`: the confirmation is consumed
-atomically (approved, unexpired, same connection, tool and argument
-digest), data scope is checked again, the action runs once. Any other case
-answers "not confirmed" and changes nothing. `oct_` keys never run write
-tools. Confirmations are purged a day after they expire.
+page. Confirm carries the change out:
+
+1. The page sends the version it showed; another version is refused.
+2. Whether the connection still stands (a new password or second factor ends
+   it), the person's permissions, the connection's scopes, the organization's rules
+   for AI and the data scope are read again. The browser session lends nothing:
+   the call runs as the connection.
+3. The change is worked out again for exactly the records that were shown, or
+   described again where the tool names none. A
+   difference stops it: `409 CONFIRMATION_CHANGED`, with the change as it is now
+   when it can still be made.
+4. A tool can require a sign-in: `critical` passes the organization's rules
+   for critical and for sensitive acts, `sensitive` the second one. A sign-in
+   within the time of the rule is enough. Such a tool never runs at once. Then
+   the limits of changes count the press.
+5. The confirmation is claimed, so that two presses run it once. It runs, also
+   when the browser is closed, and its result is stored.
+
+At most 10 changes of a connection wait at a time; one more is refused
+(`conflict`). An answered confirmation no longer says on the page what it was
+about, and erasing an account removes all of its confirmations.
+
+The application reads the outcome with `get_status`, or by calling the tool
+again with the same arguments and `confirmation_id`; neither runs anything.
+Audit: `mcp_action.requested`, `mcp_action.confirmed` or `mcp_action.refused`,
+`mcp.tool_called` with the confirmation, and a stopped press with its reason.
+`oct_` keys never run write tools. Refused and unanswered confirmations are
+purged a day after they expire, and the arguments of the others with them; the
+result and the values before the change are kept for 30 days.
 
 ## Proposal tools (shipped)
 
@@ -553,18 +581,22 @@ not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.
 
 Every answer of a tool that changes something begins with `state` and `say`:
 
-- `state` is `done`, `waiting`, `refused`, `nothing_changed` or `unknown`.
+- `state` is `done`, `partly_done`, `waiting`, `refused`, `nothing_changed` or
+  `unknown`. `partly_done` means that some records were changed and some were
+  not; it is never reported as `done`.
 - `say` is a short sentence in the platform's own words that the assistant can
   repeat. It never carries text from a finding, an asset or a comment, nor a
   permission name. When nothing was carried out it starts with "NOT DONE"
-  ("NOT DONE YET" while a person still has to act).
+  ("NOT DONE YET" while a person still has to act), and after a change made in
+  part with "DONE ONLY IN PART", the counts, and a `next` that says to read
+  the records that were left before anything is called again.
 - `link` is the page of this installation where the person acts, and `asks`
   (`act`, `count`, `to`) sums up what they are asked to confirm.
 
 A tool added to the registry is covered by the tests that walk it.
 
 A call whose confirmation cannot be used says why: not answered, refused, too
-late, already used, given for other arguments, or not one of this connection
+late, given for other arguments, or not one of this connection
 (the same answer as for one that does not exist). `get_status` with kind
 `confirmation` carries the same `state`, `say` and `link`.
 

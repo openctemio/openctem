@@ -20,8 +20,8 @@ import (
 // why. They take the findings they change as finding_ids, or as changes with
 // a finding_id and a reason each.
 var mcpRecordedChanges = map[string]string{
-	"update_findings": "reason",
-	"report_fix":      "note",
+	"update_findings": argReason,
+	"report_fix":      argNote,
 }
 
 // mcpUnrecordedChanges are the other changing tools, each with the reason
@@ -33,8 +33,27 @@ var mcpUnrecordedChanges = map[string]string{
 	"draft_pentest_finding":  "creates a new draft; there is no earlier value to put back",
 }
 
+// argNote is why, in report_fix.
+const argNote = "note"
+
 // mcpAIReasonLimit is the length of the stored reason.
 const mcpAIReasonLimit = 1000
+
+// runRecorded runs a change that nobody has to confirm, so that its writes
+// are recorded. When they cannot be recorded, nothing runs.
+func (h *MCPHandler) runRecorded(ctx context.Context, tenantID string, tool *mcpTool, canonical json.RawMessage) ([]byte, *mcpError) {
+	ctx, err := recordAtOnce(ctx, tool, canonical)
+	if err != nil {
+		var bad toolInputError
+		if errors.As(err, &bad) {
+			//errmap:ok a sentence of recordAtOnce that names the argument to correct
+			return nil, &mcpError{Code: mcpErrInvalidArgument, Message: bad.Error()}
+		}
+		h.logger.Warn("mcp AI change not recorded", "tool", tool.Name, "error", err)
+		return nil, &mcpError{Code: mcpErrUnavailable, Message: "the change could not be recorded, so nothing was changed"}
+	}
+	return h.runChange(ctx, tenantID, tool, canonical)
+}
 
 // recordAtOnce returns the context a recorded tool runs with when its change
 // runs without a person confirming it. An error means the tool must not run:
@@ -56,7 +75,7 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 	}
 	var findings []string
 	// A call that names no finding changes none: the tool refuses it.
-	if raw, ok := a["finding_ids"]; ok {
+	if raw, ok := a[argFindingIDs]; ok {
 		if json.Unmarshal(raw, &findings) != nil {
 			return ctx, toolInputError{"invalid arguments: finding_ids must be a list of strings"}
 		}
@@ -74,7 +93,7 @@ func recordAtOnce(ctx context.Context, tool *mcpTool, args json.RawMessage) (con
 		}
 	}
 	c.Reason = maskedReason(why)
-	if raw, ok := a["changes"]; ok {
+	if raw, ok := a[argChanges]; ok {
 		var changes []struct {
 			FindingID string `json:"finding_id"`
 			Reason    string `json:"reason"`

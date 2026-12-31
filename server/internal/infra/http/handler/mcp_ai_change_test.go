@@ -3,10 +3,13 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -48,8 +51,7 @@ func TestAIChange_ListOfChangesNamesItsFindingsAndReasons(t *testing.T) {
 		}
 	}
 	a, b := shared.NewID(), shared.NewID()
-	ctx := context.WithValue(context.Background(), middleware.MCPPrincipalKey, &mcpoauthapp.Principal{
-		TenantID: shared.NewID().String(), UserID: shared.NewID().String(), GrantID: shared.NewID().String()})
+	ctx := runsAtOnceCtx()
 	args, err := json.Marshal(map[string]any{"changes": []map[string]string{
 		{"finding_id": a.String(), "status": "confirmed", "reason": "seen by bob@example.com"},
 		{"finding_id": b.String(), "status": "confirmed"}}})
@@ -67,4 +69,39 @@ func TestAIChange_ListOfChangesNamesItsFindingsAndReasons(t *testing.T) {
 	if why := c.Reasons[a]; why == "" || why == "seen by bob@example.com" || c.Reasons[b] != "" {
 		t.Errorf("reasons: %q and %q", why, c.Reasons[b])
 	}
+}
+
+// An argument the record cannot read is named to the caller, so that the same
+// call is not sent again and again.
+func TestAIChange_UnreadableArgumentIsNamed(t *testing.T) {
+	ctx := runsAtOnceCtx()
+	for _, c := range []struct{ tool, args, names string }{
+		{"update_findings", `{"finding_ids":"x"}`, "finding_ids must be"},
+		{"update_findings", `{"changes":"x"}`, "changes must be"},
+		{"report_fix", `{"note":["x"]}`, "note must be"},
+	} {
+		var tool *mcpTool
+		for _, found := range changingTools(newFullMCP()) {
+			if found.Name == c.tool {
+				tool = found
+			}
+		}
+		if tool == nil {
+			tool = &mcpTool{Name: c.tool, Write: true}
+		}
+		_, err := recordAtOnce(ctx, tool, json.RawMessage(c.args))
+		var bad toolInputError
+		if !errors.As(err, &bad) || !strings.Contains(bad.Error(), c.names) {
+			t.Errorf("%s %s: %v", c.tool, c.args, err)
+		}
+	}
+}
+
+// runsAtOnceCtx is a connection whose changes nobody has to confirm.
+func runsAtOnceCtx() context.Context {
+	perms := []string{"findings:status", "findings:fix_apply", "findings:bulk_update"}
+	ctx := context.WithValue(context.Background(), middleware.PermissionsKey, perms)
+	return context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{
+		TenantID: shared.NewID().String(), UserID: shared.NewID().String(), GrantID: shared.NewID().String(),
+		HeldAll: true, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, Permissions: perms, RunsAtOnce: true})
 }

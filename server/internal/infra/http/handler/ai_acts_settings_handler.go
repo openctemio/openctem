@@ -101,7 +101,7 @@ func (h *MCPSettingsHandler) GetActs(w http.ResponseWriter, r *http.Request) {
 
 // UpdateActs serves PUT /api/v1/mcp-access/acts.
 // @Summary      Change when AI has to ask
-// @Description  Replaces the choice; it holds from the next call of every AI. Scanning, changing many at once, sending data out and deleting always ask; approving, secrets and administration are never possible. Owner or administrator with settings:write and a recent sign-in. Audited with the old and new value.
+// @Description  Replaces the choice; it holds from the next call of every AI. Deleting for good and widening what may be scanned always ask; approving, secrets and administration are never possible. Owner or administrator with settings:write and a recent sign-in. Audited with the old and new value.
 // @Tags         MCP
 // @Accept       json
 // @Produce      json

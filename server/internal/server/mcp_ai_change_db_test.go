@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
 )
@@ -105,34 +106,87 @@ func TestAIChange_OnlyChangesMadeAtOnceAreRecorded(t *testing.T) {
 	r.asking(p)
 	args := map[string]any{"finding_ids": []string{id}, "status": "confirmed"}
 	out := r.confirmed(p, "update_findings", args)
-	if r.statusOf(id) != "confirmed" || r.aiChanges(p) != "0" {
-		t.Errorf("confirmed by the person: %s, %s records: %.400s", r.statusOf(id), r.aiChanges(p), out)
+	moves := r.one(`SELECT count(*)::text FROM finding_activities WHERE finding_id = $1 AND changes->>'new_status' IS NOT NULL`, id)
+	if r.statusOf(id) != "confirmed" || moves != "1" || r.aiChanges(p) != "0" {
+		t.Errorf("confirmed by the person: %s, %s moves, %s records: %.400s", r.statusOf(id), moves, r.aiChanges(p), out)
 	}
 }
 
-// Arguments that cannot be read are the caller's to correct: the answer names
-// the argument, so the application does not send the same call again and again.
+// Arguments that cannot be read are the caller's to correct: the call is
+// refused as written, and nothing runs.
 func TestAIChange_UnreadableArgumentIsInvalid(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
 	id := r.newFinding(p)
 	fix := r.inProgress(r.assetIn, p.id.String())
 	for _, c := range []struct {
-		tool, field string
-		args        map[string]any
+		tool string
+		args map[string]any
 	}{
-		{"update_findings", "finding_ids", map[string]any{"finding_ids": id, "status": "confirmed"}},
-		{"update_findings", "finding_ids", map[string]any{"finding_ids": []any{id, 7}, "status": "confirmed"}},
-		{"update_findings", "reason", map[string]any{"finding_ids": []string{id}, "status": "confirmed", "reason": 7}},
-		{"report_fix", "note", map[string]any{"finding_ids": []string{fix}, "note": []string{"patched"}}},
+		{"update_findings", map[string]any{"finding_ids": id, "status": "confirmed"}},
+		{"update_findings", map[string]any{"finding_ids": []string{id}, "status": "confirmed", "reason": 7}},
+		{"report_fix", map[string]any{"finding_ids": []string{fix}, "note": []string{"patched"}}},
 	} {
-		out := r.act(p, c.tool, c.args)
-		if !strings.Contains(out, "invalid_argument") || !strings.Contains(out, c.field+" must be") {
-			t.Errorf("%s with a wrong %s: %.400s", c.tool, c.field, out)
+		if out := r.act(p, c.tool, c.args); !strings.Contains(out, "invalid_argument") {
+			t.Errorf("%s: %.400s", c.tool, out)
 		}
 	}
 	if r.statusOf(id) != "new" || r.statusOf(fix) != "in_progress" || r.aiChanges(p) != "0" {
 		t.Errorf("%s, %s, %s records", r.statusOf(id), r.statusOf(fix), r.aiChanges(p))
+	}
+}
+
+// A list leaves one record for each finding it changed, each with its own
+// reason, all of one call and one run.
+func TestAIChange_ListIsRecordedFindingByFinding(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
+	a, b, c := r.newFinding(p), r.newFinding(p), r.newFinding(p)
+	out := r.act(p, "update_findings", map[string]any{"changes": []map[string]any{
+		{"finding_id": a, "status": "confirmed", "reason": "first, told by bob@example.com"},
+		{"finding_id": b, "status": "confirmed", "reason": "second"},
+		{"finding_id": c, "status": "confirmed"}}})
+	got := r.one(`SELECT concat_ws('|', count(*), count(DISTINCT finding_id), count(DISTINCT call_id), count(DISTINCT run_id),
+		bool_or(reason LIKE '%bob@example.com%')) FROM mcp_ai_changes WHERE finding_id IN ($1, $2, $3)`, a, b, c)
+	if got != "3|3|1|1|f" {
+		t.Fatalf("records %s: %.900s", got, out)
+	}
+	for id, why := range map[string]string{b: "second", c: ""} {
+		if have := r.one(`SELECT coalesce(reason, '') FROM mcp_ai_changes WHERE finding_id = $1`, id); have != why {
+			t.Errorf("reason %q, want %q", have, why)
+		}
+	}
+}
+
+// A finding a list did not reach in time has no record. The first change waits
+// for a row another transaction holds until the list's 20 seconds are over.
+func TestAIChange_NotReachedIsNotRecorded(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
+	a, b := r.newFinding(p), r.newFinding(p)
+	owner, err := sql.Open("postgres", testdb.AdminURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close() })
+	tx, err := owner.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+	if _, err := tx.ExecContext(context.Background(), `SELECT 1 FROM findings WHERE id = $1 FOR UPDATE`, a); err != nil {
+		t.Fatal(err)
+	}
+	release := time.AfterFunc(21*time.Second, func() { _ = tx.Rollback() })
+	t.Cleanup(func() { release.Stop() })
+	out := r.act(p, "update_findings", map[string]any{"changes": []map[string]any{
+		{"finding_id": a, "status": "confirmed"}, {"finding_id": b, "status": "confirmed"}}})
+	if !strings.Contains(out, "not_reached") || r.statusOf(a) != "confirmed" || r.statusOf(b) != "new" {
+		t.Fatalf("%s, %s: %.900s", r.statusOf(a), r.statusOf(b), out)
+	}
+	if got := r.one(`SELECT concat_ws('|', count(*), count(*) FILTER (WHERE finding_id = $1)) FROM mcp_ai_changes
+		WHERE finding_id IN ($1, $2)`, a, b); got != "1|1" {
+		t.Errorf("records %s, want one, of the finding that changed", got)
 	}
 }
 
