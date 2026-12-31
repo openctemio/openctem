@@ -87,11 +87,11 @@ beforeEach(() => {
 describe('where the AI runs', () => {
   it('starts with a ready-made application, and reads nothing the answer does not need', async () => {
     show(admin)
-    const way = screen.getByRole('combobox', { name: 'Where does your AI run?' })
-    expect(way).toHaveTextContent('In a ready-made AI application')
+    const way = screen.getByRole('combobox', { name: 'What do you want to connect?' })
+    expect(way).toHaveTextContent('A ready-made AI application')
     expect(asked).toEqual({ clients: false, reach: false })
     await userEvent.click(way)
-    await userEvent.click(await screen.findByRole('option', { name: 'In your own AI agent' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Your own AI agent' }))
     expect(window.location.search).toBe('?way=own')
     expect(openStep()).toBe('1')
   })

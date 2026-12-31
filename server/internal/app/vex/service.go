@@ -76,6 +76,9 @@ type StatusEffects interface {
 	// AuthorMayNotClose returns which of ids userID, who fixed them, may not
 	// close on their own word.
 	AuthorMayNotClose(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) (map[shared.ID]bool, error)
+	// RefusedVEXRequests returns which of ids nobody could approve a false
+	// positive for now.
+	RefusedVEXRequests(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]bool, error)
 }
 
 // SetStatusEffects wires the shared side effects of a finding status change.
@@ -101,6 +104,9 @@ type ApplyResult struct {
 	// Requested counts findings a false positive was requested for (a
 	// pending approval, the status unchanged).
 	Requested int `json:"requested"`
+	// Withdrawn counts waiting requests closed because no statement backs
+	// them any more.
+	Withdrawn int `json:"withdrawn"`
 	// FindingIDs whose status moved (at most 100).
 	FindingIDs []string `json:"finding_ids,omitempty"`
 }
@@ -110,6 +116,7 @@ func (r *ApplyResult) add(o ApplyResult) {
 	r.Closed += o.Closed
 	r.Reopened += o.Reopened
 	r.Requested += o.Requested
+	r.Withdrawn += o.Withdrawn
 	for _, id := range o.FindingIDs {
 		if len(r.FindingIDs) < maxAuditedIDs {
 			r.FindingIDs = append(r.FindingIDs, id)
@@ -559,6 +566,9 @@ func (s *Service) reconcile(ctx context.Context, tenantID shared.ID, refs []vexd
 	if effects, err = s.dropAuthorsOwn(ctx, tenantID, effects); err != nil {
 		return res, err
 	}
+	if err := s.dropUndecidable(ctx, tenantID, effects); err != nil {
+		return res, err
+	}
 	writeCtx := ctx
 	if s.statusEffects != nil {
 		moving := make([]shared.ID, 0, len(effects))
@@ -571,16 +581,17 @@ func (s *Service) reconcile(ctx context.Context, tenantID shared.ID, refs []vexd
 		// queued in the write's transaction.
 		writeCtx = s.statusEffects.TicketSyncContext(ctx, tenantID, moving)
 	}
-	moved, requested, err := s.repo.WriteEffects(writeCtx, tenantID, effects)
+	wrote, err := s.repo.WriteEffects(writeCtx, tenantID, effects, vexdom.InForce{Now: now, Without: exclude})
 	if err != nil {
 		return res, err
 	}
-	res.Requested += len(requested)
-	movedSet := make(map[shared.ID]bool, len(moved))
-	for _, id := range moved {
+	res.Requested += len(wrote.Requested)
+	res.Withdrawn += len(wrote.Withdrawn)
+	movedSet := make(map[shared.ID]bool, len(wrote.Moved))
+	for _, id := range wrote.Moved {
 		movedSet[id] = true
 	}
-	statusMoves := make([]vulnerability.StatusMove, 0, len(moved))
+	statusMoves := make([]vulnerability.StatusMove, 0, len(wrote.Moved))
 	for i := range effects {
 		e := &effects[i]
 		if !movedSet[e.FindingID] {
@@ -602,6 +613,33 @@ func (s *Service) reconcile(ctx context.Context, tenantID shared.ID, refs []vexd
 		s.statusEffects.AfterStatusMoves(ctx, tenantID, "", statusMoves)
 	}
 	return res, nil
+}
+
+// dropUndecidable takes the request out of the effects on findings nobody could
+// approve it for now; the statement is still noted on them.
+func (s *Service) dropUndecidable(ctx context.Context, tenantID shared.ID, effects []vexdom.Effect) error {
+	if s.statusEffects == nil {
+		return nil
+	}
+	var ids []shared.ID
+	for i := range effects {
+		if effects[i].RequestFalsePositive {
+			ids = append(ids, effects[i].FindingID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	refused, err := s.statusEffects.RefusedVEXRequests(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range effects {
+		if refused[effects[i].FindingID] {
+			effects[i].RequestFalsePositive = false
+		}
+	}
+	return nil
 }
 
 // dropAuthorsOwn leaves open the findings a "fixed" statement would close
@@ -677,11 +715,11 @@ func (s *Service) ApplyToFingerprints(ctx context.Context, tenantID shared.ID, f
 			return total.Closed + total.Reopened, err
 		}
 	}
-	if total.Closed+total.Reopened+total.Requested > 0 {
+	if total.Closed+total.Reopened+total.Requested+total.Withdrawn > 0 {
 		ev := auditapp.NewSuccessEvent(auditdom.ActionVEXStatementApplied, auditdom.ResourceTypeVEXStatement, "").
 			WithMessage("VEX statements applied to newly reported findings").
 			WithMetadata("closed", total.Closed).WithMetadata("reopened", total.Reopened).
-			WithMetadata("requested", total.Requested).
+			WithMetadata("requested", total.Requested).WithMetadata("withdrawn", total.Withdrawn).
 			WithMetadata("finding_ids", total.FindingIDs)
 		s.logAudit(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, ev)
 	}
@@ -711,6 +749,58 @@ func (s *Service) ExpireDue(ctx context.Context, limit int) (int, error) {
 		n++
 	}
 	return n, nil
+}
+
+// WithdrawUnbackedRequests closes the waiting requests whose statement was
+// deleted, ended or changed without them, in batches of limit, and lets one
+// another statement backs name that statement. Decided requests are never read.
+// Runs across tenants (system controller); returns how many it closed.
+func (s *Service) WithdrawUnbackedRequests(ctx context.Context, limit int) (int, error) {
+	now := s.now()
+	total, after := 0, shared.ID{}
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		batch, err := s.repo.UnbackedRequests(ctx, now, after, limit)
+		if err != nil || len(batch) == 0 {
+			return total, err
+		}
+		byTenant := map[shared.ID][]shared.ID{}
+		for _, w := range batch {
+			byTenant[w.TenantID] = append(byTenant[w.TenantID], w.ID)
+		}
+		for tenantID, ids := range byTenant {
+			closed, err := s.settleRequests(ctx, tenantID, ids, now)
+			if err != nil {
+				s.logger.Error("settle vex requests failed", "tenant_id", tenantID.String(), "error", err)
+				continue
+			}
+			total += len(closed)
+		}
+		if len(batch) < limit {
+			return total, nil
+		}
+		after = batch[len(batch)-1].ID
+	}
+}
+
+// settleRequests settles these waiting requests of the tenant by the
+// statements in force at now.
+func (s *Service) settleRequests(ctx context.Context, tenantID shared.ID, requests []shared.ID, now time.Time) ([]shared.ID, error) {
+	closed, err := s.repo.SettleRequests(ctx, tenantID, requests, vexdom.InForce{Now: now})
+	if err != nil || len(closed) == 0 {
+		return nil, err
+	}
+	listed := make([]string, 0, min(len(closed), maxAuditedIDs))
+	for _, id := range closed[:min(len(closed), maxAuditedIDs)] {
+		listed = append(listed, id.String())
+	}
+	s.logAudit(ctx, auditapp.AuditContext{TenantID: tenantID.String()},
+		auditapp.NewSuccessEvent(auditdom.ActionVEXStatementApplied, auditdom.ResourceTypeVEXStatement, "").
+			WithMessage("Waiting false-positive requests without a VEX statement were closed").
+			WithMetadata("withdrawn", len(closed)).WithMetadata("finding_ids", listed))
+	return closed, nil
 }
 
 func actorID(actx auditapp.AuditContext) *shared.ID {
@@ -748,6 +838,7 @@ func (s *Service) auditStatement(ctx context.Context, actx auditapp.AuditContext
 		WithMetadata("closed", res.Closed).
 		WithMetadata("reopened", res.Reopened).
 		WithMetadata("requested", res.Requested).
+		WithMetadata("withdrawn", res.Withdrawn).
 		WithMetadata("finding_ids", res.FindingIDs)
 	if before != nil {
 		ev = ev.WithMetadata("before", describe(before))

@@ -8,6 +8,7 @@ import { useTranslation } from '@/context/i18n-provider'
 
 import { useOrgClients } from '../api/connections'
 import { buildSnippets } from '../lib/client-snippets'
+import { DEFAULT_NAME } from '../lib/connection-name'
 import { Text } from './setup-parts'
 import { SnippetBlock, ValueRows } from './snippet-block'
 
@@ -20,6 +21,21 @@ export interface RegisterAccess {
 }
 
 /**
+ * The client id of the application the organization registered under this
+ * name, for who may read the list. Found by its name only: another
+ * application's id would be refused.
+ */
+export function useRegisteredId(
+  access: Pick<RegisterAccess, 'canReadClients'>,
+  name?: string
+): string | undefined {
+  const clients = useOrgClients(access.canReadClients && !!name)
+  if (!name) return undefined
+  return clients.data?.data.find((c) => c.name.toLowerCase().includes(name.toLowerCase()))
+    ?.client_id
+}
+
+/**
  * An application that publishes no description of itself signs in with a
  * client id of the organization: shown when it is registered, otherwise how to
  * register it or whom to ask.
@@ -28,7 +44,7 @@ export function RegisteredWay({
   endpoint,
   name,
   geminiConfig = false,
-  connection = 'openctem',
+  connection = DEFAULT_NAME,
   access,
 }: {
   endpoint: string
@@ -42,10 +58,7 @@ export function RegisteredWay({
 }) {
   const { t } = useTranslation()
   const clients = useOrgClients(access.canReadClients)
-  // Found by its name only: another application's id would be refused.
-  const client =
-    name &&
-    clients.data?.data.find((c) => c.name.toLowerCase().includes(name.toLowerCase()))?.client_id
+  const client = useRegisteredId(access, name)
   const application = name ?? t('mcp.registered.anApplication', 'the application')
 
   if (access.canReadClients && clients.isLoading) return <Skeleton className="h-16 w-full" />
@@ -95,7 +108,7 @@ export function RegisteredWay({
           </Text>
           <SnippetBlock
             label={t('mcp.connect.configuration', 'Configuration')}
-            code={buildSnippets(endpoint, client || undefined, connection).geminiJson}
+            code={buildSnippets(endpoint, client, connection).geminiJson}
           />
         </>
       )}

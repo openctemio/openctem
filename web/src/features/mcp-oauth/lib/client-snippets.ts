@@ -1,10 +1,11 @@
 /**
- * Settings for the special sign-in cases (an application on another machine,
+ * Settings for the special sign-in cases (the bridge that signs in with a code,
  * Gemini CLI with a registered id), built for this instance's endpoint. The
  * usual steps per application are in client-setup.ts.
  */
 
-import { ASKED_SCOPES, claudeCodeSettings } from './client-setup'
+import { ASKED_SCOPES } from './client-setup'
+import { DEFAULT_NAME } from './connection-name'
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
@@ -13,15 +14,13 @@ export const TERMINAL_CLIENT_ID = 'octc_terminal'
 export const CALLBACK_PORT = 33418
 
 export interface Snippets {
-  claudeCodeRemote: string
   geminiJson: string
   deviceBridge: string
   deviceBridgeJson: string
-  sshForward: string
 }
 
 /** Every snippet for the MCP endpoint at url; clientId is the one registered for Gemini CLI. */
-export function buildSnippets(url: string, clientId = 'octc_...', name = 'openctem'): Snippets {
+export function buildSnippets(url: string, clientId = 'octc_...', name = DEFAULT_NAME): Snippets {
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   const bridgeArgs = [
     '-y',
@@ -32,7 +31,6 @@ export function buildSnippets(url: string, clientId = 'octc_...', name = 'openct
     JSON.stringify({ client_id: TERMINAL_CLIENT_ID }),
   ]
   return {
-    claudeCodeRemote: `claude mcp login ${name} --no-browser`,
     geminiJson: json({
       mcpServers: {
         [name]: {
@@ -48,10 +46,5 @@ export function buildSnippets(url: string, clientId = 'octc_...', name = 'openct
     }),
     deviceBridge: `npx ${bridgeArgs.slice(0, 5).join(' ')} '${bridgeArgs[5]}'`,
     deviceBridgeJson: json({ mcpServers: { [name]: { command: 'npx', args: bridgeArgs } } }),
-    sshForward: [
-      `ssh -L ${CALLBACK_PORT}:127.0.0.1:${CALLBACK_PORT} you@your-server`,
-      `claude mcp add-json ${name} ${claudeCodeSettings(url, { callbackPort: CALLBACK_PORT })}`,
-      `claude mcp login ${name}`,
-    ].join('\n'),
   }
 }

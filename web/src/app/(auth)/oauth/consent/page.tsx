@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 
 import { StepUpDialogHost } from '@/components/step-up-dialog'
+import { PermissionProvider } from '@/context/permission-provider'
 import { TenantProvider } from '@/context/tenant-provider'
 import { ConsentLink } from '@/features/mcp-oauth/components/consent-link'
 import { serverTranslator } from '@/lib/server-translator'
@@ -29,7 +30,10 @@ export default async function ConsentPage({ searchParams }: ConsentPageProps) {
     <TenantProvider>
       {/* The page lists what is allowed: the wide card, in every state. */}
       <div data-entry-width="wide" className="contents">
-        <ConsentLink requestId={requestId} />
+        {/* Outside the app shell: the links to the settings need the person's rights. */}
+        <PermissionProvider>
+          <ConsentLink requestId={requestId} />
+        </PermissionProvider>
       </div>
       {/* Approving a publisher from here needs a recent sign-in. */}
       <StepUpDialogHost />

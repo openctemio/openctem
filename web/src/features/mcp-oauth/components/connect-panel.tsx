@@ -31,6 +31,7 @@ import { describeInstallation } from '../lib/installation'
 import { ClientSetup } from './client-setup'
 import { InstallationAddress } from './installation-address'
 import { JobWay } from './job-way'
+import { useMachine } from './machine-choice'
 import { McpKeyDialog } from './mcp-key-dialog'
 import { NotOnAIList } from './not-on-ai-list'
 import { OwnWay } from './own-way'
@@ -101,9 +102,19 @@ export function ConnectPanel({
     document.getElementById('mcp-trouble')?.scrollIntoView({ block: 'nearest' })
   }
 
+  // From "the application still waits" straight to the sign-in for another machine.
+  const [, setMachine] = useMachine()
+  const [signInAgain, setSignInAgain] = useState(0)
+  const toOtherMachine = () => {
+    setMachine('other')
+    setSignInAgain((n) => n + 1)
+  }
+
   const [origin, setOrigin] = useState('')
   useEffect(() => {
     setOrigin(window.location.origin)
+    // A link that names a way to sign in leads straight to that step.
+    if (new URLSearchParams(window.location.search).has('signin')) setSignInAgain(1)
   }, [])
   const shared = describeInstallation(status, origin)
   const { signIn } = shared
@@ -120,9 +131,9 @@ export function ConnectPanel({
   const here = !chosen || chosen.id === currentOrgId
   const shownName = chosen?.name ?? orgName
   const ways: Record<Way, string> = {
-    app: t('mcp.way.app', 'In a ready-made AI application'),
-    own: t('mcp.way.own', 'In your own AI agent'),
-    job: t('mcp.way.job', 'In a job without a person'),
+    app: t('mcp.way.app', 'A ready-made AI application'),
+    own: t('mcp.way.own', 'Your own AI agent'),
+    job: t('mcp.way.job', 'A job without a person'),
   }
 
   // Whoever may read the settings learns what to change; a member, whom to ask.
@@ -131,7 +142,7 @@ export function ConnectPanel({
     offReason = installation.address.startsWith('http://')
       ? t(
           'mcp.signInOff.http',
-          'The public address of this installation is {address}. The platform administrator must change it to https.',
+          'The public address is {address}. AI applications sign in only over https. The platform administrator must put https in front of {product} and change the address.',
           { address: installation.address }
         )
       : t(
@@ -148,6 +159,7 @@ export function ConnectPanel({
       entry={troubleState.entry}
       onChange={(open, entry) => setTrouble({ open, entry })}
       onOpenTab={onOpenTab}
+      onOtherMachine={way === 'job' ? undefined : toOtherMachine}
     />
   )
   let steps: ReactNode
@@ -165,6 +177,7 @@ export function ConnectPanel({
   } else if (way === 'app') {
     steps = (
       <ClientSetup
+        signInAgain={signInAgain}
         installation={installation}
         toReconnect={here ? status?.to_reconnect : undefined}
         access={{
@@ -176,7 +189,9 @@ export function ConnectPanel({
         mcpOff={here && mcpOff}
         connection={connection}
         organization={chosen?.name}
+        codeAllowed={!here || status?.device_flow_allowed !== false}
         onTrouble={showTrouble}
+        onOtherMachine={toOtherMachine}
       >
         {trouble}
       </ClientSetup>
@@ -194,6 +209,8 @@ export function ConnectPanel({
             )}
             {way === 'own' ? (
               <OwnWay
+                key={signInAgain}
+                startAtSignIn={signInAgain > 0}
                 endpoint={endpoint}
                 orgName={shownName}
                 status={status}
@@ -203,6 +220,7 @@ export function ConnectPanel({
                 canJoin={here && canJoin}
                 onRegister={() => setRegisterOpen(true)}
                 onTrouble={showTrouble}
+                onOtherMachine={toOtherMachine}
               />
             ) : (
               <JobWay
@@ -226,7 +244,7 @@ export function ConnectPanel({
       <NotOnAIList />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Label htmlFor="mcp-way" className="text-muted-foreground font-normal">
-          {t('mcp.way.title', 'Where does your AI run?')}
+          {t('mcp.way.title', 'What do you want to connect?')}
         </Label>
         <Select value={way} onValueChange={setWay}>
           <SelectTrigger id="mcp-way" className="max-md:w-full">

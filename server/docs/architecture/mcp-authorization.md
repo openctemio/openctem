@@ -542,7 +542,7 @@ connection may do and never adds a right.
 | Facts of an act | records, dismissal, Critical and recoverable are stated by the caller (`aiact.Facts`); what is not stated keeps the question on our page |
 | Always asks | deleting for good, and what can widen what is scanned (`attack_surface:scope:write`, `attack_surface:programs:write`) |
 | Where it asks about a reported fix | a page that shows what follows it and refuses when the findings changed since |
-| Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
+| Limit | For each application and person, counted in Redis: 50,000 changed records a day; changes other than work on findings (`mcpActClasses`) also 100 an hour and 500 a day. A refusal gives `retry_after_seconds`. When they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
 
 ## Write tools and confirmation (shipped)
@@ -623,6 +623,19 @@ inbox). A pending request for the finding answers `conflict`; a refused
 move answers `invalid_argument` with the reason; an out-of-scope or
 unknown finding answers `not_found`. Nothing is filed in any of those
 cases.
+
+## Record of changes made at once (shipped)
+
+| Piece | Where |
+|---|---|
+| Which tools | `handler/mcp_ai_change.go`: `update_findings` and `report_fix` are recorded; every other changing tool is listed there with the reason it is not |
+| When | the act runs without the person (`actWay` is `run`); the handler puts `vulnerability.AIChange` in the context of the call |
+| Write | the findings writes (`execStatusWrite`, `queryStatusWriteIDs`, `postgres/finding_ai_change.go`): in one transaction they lock the named findings, write, and store before and after of each finding that differs. A failure rolls the change back |
+| Store | `mcp_ai_changes`: unique on organization, call and finding; organization, person and connection from the token; reason masked |
+| Run | the run of the connection's last record when it is less than 30 minutes old, else a new one; one writer at a time per connection (advisory lock) |
+
+What the platform does after the change (checks, ticket sync, automations) is
+not part of the record. Specification: [`../specs/ai-acts.md`](../specs/ai-acts.md), R21 to R25.
 
 ## How an answer says what happened (shipped)
 

@@ -44,8 +44,9 @@ func HostSQL(a string) string {
 	// The first branch is the last one for a plain name, without the regular
 	// expressions, which cost most when a whole inventory is read.
 	return strings.ReplaceAll(`lower(rtrim(trim(both '[]' from CASE
-			WHEN strpos(A.name, ':') = 0 AND left(A.name, 1) <> '[' THEN A.name
+			WHEN strpos(A.name, ':') = 0 AND strpos(A.name, '#') = 0 AND left(A.name, 1) <> '[' THEN A.name
 			WHEN A.name ~ '://' THEN substring(A.name from '://(?:[^@/]*@)?(\[[^\]]+\]|[^/:?#]+)')
+			WHEN A.name ~ '^[A-Za-z0-9.-]+#' THEN split_part(A.name, '#', 1)
 			WHEN A.name ~ '^\[[^\]]+\]' THEN substring(A.name from '^(\[[^\]]+\])')
 			WHEN A.name ~ ':[0-9]{1,5}[:/](tcp|udp|sctp)$' THEN regexp_replace(A.name, ':[0-9]{1,5}[:/](tcp|udp|sctp)$', '')
 			WHEN A.name ~ '^[^:/]+:[0-9]+$' THEN split_part(A.name, ':', 1)

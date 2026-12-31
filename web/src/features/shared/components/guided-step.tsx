@@ -140,11 +140,13 @@ export function GuidedSteps({ children, className }: { children: ReactNode; clas
 /**
  * Which step of a folding list is open. Until the person opens or closes one
  * it is the first step that is not known to be done, and it moves on when that
- * step gets done.
+ * step gets done. `start` opens another step first, for a link that leads to it.
  */
-export function useOpenStep(done: boolean[]) {
+export function useOpenStep(done: boolean[], start?: number) {
   const first = done.indexOf(false) + 1
-  const [picked, setPicked] = useState<{ step: number; first: number } | null>(null)
+  const [picked, setPicked] = useState<{ step: number; first: number } | null>(
+    start ? { step: start, first } : null
+  )
   // A step that got done since the person chose hands the lead back. After the
   // last one there is no lead: what they opened, with its result, stays open.
   const current = picked && (picked.first === first || first === 0) ? picked.step : first

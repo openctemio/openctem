@@ -4,6 +4,8 @@
  * keeps the two equal. Never a key or a token in a command.
  */
 
+import { DEFAULT_NAME } from './connection-name'
+
 export const APPLICATION_IDS = [
   'claude-code',
   'claude-app',
@@ -84,12 +86,15 @@ export interface SetupCode {
   update?: string
   removeSkills?: string
   removeConnection?: string
+  /** Takes only the entry away, to add it with other settings. */
+  removeEntry?: string
 }
 
 /**
  * What an application asks for when its settings can name it: whatever the
- * person may do. On the sign-in page the person gives that or less. Without it
- * an application asks for the advertised scopes, which only read.
+ * person may do. On the sign-in page the person gives that or less. An
+ * application whose settings name nothing asks for the advertised scopes: the
+ * read scopes and mcp:write.
  */
 export const ASKED_SCOPES = ['mcp:read', 'mcp:write'] as const
 
@@ -98,13 +103,25 @@ export function claudeCodeSettings(url: string, oauth: { callbackPort?: number }
   return `'${JSON.stringify({ type: 'http', url, oauth: { ...oauth, scopes: ASKED_SCOPES.join(' ') } })}'`
 }
 
+/**
+ * Where OpenCode waits for the end of the sign-in. It signs in only with an id
+ * that the organization registered with this address.
+ */
+export const OPENCODE_RETURN_ADDRESS = 'http://127.0.0.1:19876/mcp/oauth/callback'
+
 const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
 
 /**
- * The code of every application for the MCP endpoint at url, kept under `name`
- * in the application (connection-name.ts). The package of skills stays openctem.
+ * The code of every application for the MCP endpoint at url; clientId is the
+ * one registered for OpenCode, name what the application calls the connection
+ * (connection-name.ts). The package of skills stays openctem.
  */
-export function buildSetup(url: string, name = 'openctem'): Record<ApplicationId, SetupCode> {
+export function buildSetup(
+  url: string,
+  clientId = 'CLIENT_ID',
+  name = DEFAULT_NAME
+): Record<ApplicationId, SetupCode> {
+  const removeFromClaude = `claude mcp remove --scope user ${name}`
   const lines = (...l: string[]) => l.join('\n')
   const json = (v: unknown) => JSON.stringify(v, null, 2)
   return {
@@ -119,10 +136,8 @@ export function buildSetup(url: string, name = 'openctem'): Record<ApplicationId
         'claude plugin uninstall openctem@openctem',
         'claude plugin marketplace remove openctem'
       ),
-      removeConnection: lines(
-        `claude mcp logout ${name}`,
-        `claude mcp remove --scope user ${name}`
-      ),
+      removeConnection: lines(`claude mcp logout ${name}`, removeFromClaude),
+      removeEntry: removeFromClaude,
     },
     'claude-app': {},
     codex: {
@@ -167,7 +182,10 @@ export function buildSetup(url: string, name = 'openctem'): Record<ApplicationId
       removeConnection: `gemini mcp remove --scope user ${name}`,
     },
     opencode: {
-      connect: lines(`opencode mcp add ${name} --url ${url}`, `opencode mcp auth ${name}`),
+      config: json({
+        mcp: { [name]: { type: 'remote', url, oauth: { clientId } } },
+      }),
+      connect: `opencode mcp auth ${name}`,
       skills: COPY_SKILLS,
       removeConnection: `opencode mcp logout ${name}`,
     },

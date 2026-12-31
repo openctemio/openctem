@@ -9,7 +9,7 @@ interface NamedOrganization {
   slug: string
 }
 
-const DEFAULT_NAME = 'openctem'
+export const DEFAULT_NAME = 'openctem'
 const MAX_SHORT_NAME = 20
 
 function shortName(slug: string): string {

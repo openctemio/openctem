@@ -200,6 +200,21 @@ type mcpTool struct {
 	// records are named.
 	Also []string
 	more func(args json.RawMessage) []string
+	// moreHint is added to the refusal of more: what works without it.
+	moreHint string
+	// oldArgs are argument names of an earlier shape that are still taken;
+	// normalize turns a call into the one shape, before its digest.
+	oldArgs   []string
+	normalize func(args map[string]any) error
+	// check refuses a call that cannot be read before it is counted against
+	// any limit.
+	check func(args json.RawMessage) error
+	// records is how many records a call changes, for the daily limit; one
+	// when nil.
+	records func(args json.RawMessage) int
+	// list: a call with several records runs only where it runs at once, and
+	// is also the kind of work "many at once" (mcp_acts.go).
+	list bool
 	// plan checks a change and describes it for the person as a card
 	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
 	// first time; later, when the platform looks again, it holds the records
@@ -295,6 +310,7 @@ type MCPHandler struct {
 	policies        mcpAIPolicyReader
 	actHour, actDay ActCounter
 	keyRefused      ActCounter
+	actRecords      RecordCounter
 	acts            MCPActServices
 	// signIns and signInRules are SetSignInCheck.
 	signIns     middleware.RecentAuthChecker
@@ -302,6 +318,10 @@ type MCPHandler struct {
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
 	moveFollows finding.MoveFollowers
+	// listClock and gatherNotices stand in for time.Now and
+	// finding.GatherStatusNotices in tests of a list (nil = those).
+	listClock     func() time.Time
+	gatherNotices func(context.Context) (context.Context, func())
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
@@ -376,6 +396,7 @@ func NewMCPHandler(
 		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
 		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
 		keyRefused:   newMemoryActCounter(1, MCPKeyRefusedWindow),
+		actRecords:   newMemoryActCounter(MCPActRecordsPerDay, 24*time.Hour),
 	}
 	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
 	h.prompts = append(h.buildPrompts(), buildGuidePrompts()...)

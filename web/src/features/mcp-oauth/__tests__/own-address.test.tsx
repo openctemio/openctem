@@ -93,7 +93,7 @@ describe('the commands', () => {
   const url = 'https://ctem.example/api/v1/mcp'
 
   it('name the connection of the organization and leave the plugin names', () => {
-    const all = buildSetup(`${url}/o/${PAY}`, 'openctem-nova-pay')
+    const all = buildSetup(`${url}/o/${PAY}`, undefined, 'openctem-nova-pay')
     expect(all['claude-code'].connect).toContain('--scope user openctem-nova-pay ')
     expect(all['claude-code'].connect).toContain('claude mcp login openctem-nova-pay')
     expect(all.codex.connect).toContain('codex mcp add openctem-nova-pay --url ')
@@ -104,7 +104,7 @@ describe('the commands', () => {
     expect(all['claude-code'].removeConnection).toContain('remove --scope user openctem-nova-pay')
     expect(all['claude-code'].skills).toContain('claude plugin install openctem@openctem')
     const connections = Object.values(all)
-      .flatMap((c) => [c.connect, c.config, c.removeConnection])
+      .flatMap((c) => [c.connect, c.config, c.removeConnection, c.removeEntry])
       .join('\n')
     expect(connections).not.toMatch(/openctem(?![-\w@.])/)
   })
@@ -131,6 +131,23 @@ describe('the connect page', () => {
     expect(text()).toContain('claude mcp login openctem-nova-pay')
     expect(text()).toContain('The page that opens must say Nova Pay.')
     expect(tenant.switchTeam).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['paste', 'claude mcp login openctem-nova-pay --no-browser'],
+    ['ssh', 'claude mcp remove --scope user openctem-nova-pay'],
+    ['there', 'claude mcp login openctem-nova-pay'],
+    ['code', '"openctem-nova-pay"'],
+  ])('gives the same address and name on another machine (%s)', (signin, command) => {
+    window.history.replaceState(null, '', `/settings/mcp?machine=other&signin=${signin}`)
+    en(<ConnectPanel {...props} organizations={[shop, pay]} currentOrgId={SHOP} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Organization' }))
+    fireEvent.click(screen.getByRole('option', { name: /Nova Pay/ }))
+    expect(text()).toContain(command)
+    expect(text()).toContain(`/api/v1/mcp/o/${PAY}`)
+    expect(text()).not.toContain(SHOP)
+    expect(text()).not.toMatch(/(login|user|auth) openctem(?!-)/)
+    expect(text().split('The page that opens must say Nova Pay.')).toHaveLength(2)
   })
 
   it('keeps the shared address for a person in one organization', () => {

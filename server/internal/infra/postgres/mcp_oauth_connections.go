@@ -45,6 +45,33 @@ func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID share
 	return out, rows.Err()
 }
 
+// LastUnreceived implements mcpoauth.ConnectionRepository.
+func (r *MCPOAuthRepository) LastUnreceived(ctx context.Context, tenantID, userID shared.ID, since, now time.Time) (*mcpoauth.Unreceived, error) {
+	var (
+		u  mcpoauth.Unreceived
+		at sql.NullTime
+	)
+	err := r.db.QueryRowContext(ctx, `
+		SELECT c.name, r.approved_at
+		  FROM mcp_oauth_requests r JOIN mcp_oauth_clients c ON c.id = r.client_ref
+		 WHERE r.tenant_id = $1 AND r.user_id = $2 AND r.flow = 'code' AND r.status = 'approved'
+		   AND r.approved_at > $3 AND r.code_expires_at <= $4
+		   AND NOT EXISTS (
+		       SELECT 1 FROM mcp_oauth_requests n
+		        WHERE n.tenant_id = r.tenant_id AND n.user_id = r.user_id AND n.client_ref = r.client_ref
+		          AND n.status = 'redeemed' AND n.approved_at > r.approved_at)
+		 ORDER BY r.approved_at DESC
+		 LIMIT 1`, tenantID.String(), userID.String(), since, now).Scan(&u.ClientName, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the last unreceived mcp sign-in: %w", err)
+	}
+	u.AllowedAt = at.Time
+	return &u, nil
+}
+
 // GetGrant implements mcpoauth.ConnectionRepository.
 func (r *MCPOAuthRepository) GetGrant(ctx context.Context, tenantID, grantID shared.ID) (*mcpoauth.Grant, error) {
 	q := mcpGrantSelectCols + `, '', '', ` + approvedBeforeChange("g") + `
