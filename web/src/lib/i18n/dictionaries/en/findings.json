@@ -179,7 +179,7 @@
   "findings.activity.reason.version_changed": "The installed version changed",
   "findings.activity.reason.vex_not_affected": "The supplier says it is not affected",
   "findings.activity.reason.vex_statement": "A supplier statement decides it",
-  "findings.activity.reason.vex_statement_withdrawn": "The supplier took the statement back",
+  "findings.activity.reason.vex_statement_withdrawn": "The VEX statement was withdrawn",
   "findings.activity.startDiscussion": "Start the discussion below.",
   "findings.aiProposal.appBadge": "Proposed by AI application: {client}",
   "findings.aiProposal.appHint": "Written by an AI application for the requester, who cannot approve it. Check the finding before you approve it.",

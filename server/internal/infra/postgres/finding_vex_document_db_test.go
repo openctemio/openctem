@@ -108,7 +108,7 @@ func TestFindingVEXDocument_DB(t *testing.T) {
 	// statement; the other tenant's finding is untouched even when its id is
 	// passed.
 	v := vulnerability.InteropVEX{Status: "not_affected", Justification: "vulnerable_code_not_in_execute_path", Source: "doc-1"}
-	stored, requested, err := repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{onHost, pentest, resolved, foreign}, v, true, "VEX not_affected: test")
+	stored, requested, err := repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{onHost, pentest, resolved, foreign}, v, []shared.ID{onHost, pentest, resolved, foreign}, "VEX not_affected: test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestFindingVEXDocument_DB(t *testing.T) {
 		t.Errorf("pending vex requests for the finding = %d %v, want 1", pending, err)
 	}
 	// The same document again does not stack a second request.
-	if _, again, err := repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{onHost}, v, true, "again"); err != nil || len(again) != 0 {
+	if _, again, err := repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{onHost}, v, []shared.ID{onHost}, "again"); err != nil || len(again) != 0 {
 		t.Errorf("second apply requested %v %v", again, err)
 	}
 	if err := f.db.QueryRowContext(ctx, `SELECT count(*) FROM finding_status_approvals WHERE tenant_id = $1 AND finding_id = $2`, f.tenant.String(), onHost.String()).Scan(&pending); err != nil || pending != 1 {
@@ -144,7 +144,7 @@ func TestFindingVEXDocument_DB(t *testing.T) {
 	}
 
 	// Without request: stored only.
-	_, requested, err = repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{onOther}, v, false, "r")
+	_, requested, err = repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{onOther}, v, nil, "r")
 	if err != nil || len(requested) != 0 {
 		t.Fatalf("requested %v %v", requested, err)
 	}
@@ -153,7 +153,7 @@ func TestFindingVEXDocument_DB(t *testing.T) {
 	}
 
 	// An affected statement never closes, even when asked.
-	_, requested, err = repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{otherCVE}, vulnerability.InteropVEX{Status: "affected", Source: "d"}, true, "r")
+	_, requested, err = repo.ApplyVEXDocument(ctx, f.tenant, []shared.ID{otherCVE}, vulnerability.InteropVEX{Status: "affected", Source: "d"}, []shared.ID{otherCVE}, "r")
 	if err != nil || len(requested) != 0 {
 		t.Fatalf("affected requested %v %v", requested, err)
 	}
