@@ -8,7 +8,7 @@ import (
 // ScanApprovalHoldSettler tells the owners of held organizations and closes
 // the holds that ended (*scanpolicy.Service).
 type ScanApprovalHoldSettler interface {
-	SettleHolds(ctx context.Context) (int, error)
+	HandleHolds(ctx context.Context) (int, error)
 }
 
 // ScanApprovalHoldController looks after the organizations whose own scan
@@ -42,5 +42,5 @@ func (c *ScanApprovalHoldController) Reconcile(ctx context.Context) (int, error)
 	if c.svc == nil {
 		return 0, nil
 	}
-	return c.svc.SettleHolds(ctx)
+	return c.svc.HandleHolds(ctx)
 }

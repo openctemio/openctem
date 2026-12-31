@@ -15,7 +15,13 @@ const { ScanPolicyForm } = await import('../components/scan-policy-form')
 describe('ScanPolicyForm', () => {
   it('offers least modes only: the platform cannot keep scan approval off', () => {
     render(
-      <ScanPolicyForm title="Platform default" description="d" value="on" canEdit onSave={vi.fn()} />
+      <ScanPolicyForm
+        title="Platform default"
+        description="d"
+        value="on"
+        canEdit
+        onSave={vi.fn()}
+      />
     )
     const names = screen.getAllByRole('radio').map((r) => r.getAttribute('value'))
     expect(names).toEqual(['tenant_controlled', 'on', 'strict'])

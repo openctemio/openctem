@@ -152,7 +152,7 @@ func TestAccountSetupLink_NeverUsesOrganizationRelay(t *testing.T) {
 func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 	accountSecurity := []string{
 		"NotifyEmailRelayStopped", "NotifyIdentityLinked", "NotifyIdentityUnlinked", "NotifyMFADisabled", "NotifyMFAEnabled", "NotifyMFAReplaced", "NotifyOwnershipTransfer", "NotifyPasswordChanged",
-		"NotifyRecoveryCodeUsed", "NotifySAMLCertificateExpiry", "NotifySSOChangePending", "NotifySupportAccess",
+		"NotifyRecoveryCodeUsed", "NotifySAMLCertificateExpiry", "NotifySSOChangePending", "NotifyScanApprovalHold", "NotifySupportAccess",
 		"SendDomainManagedEmail", "SendPasswordChangedEmail", "SendPasswordResetEmail", "SendVerificationEmail",
 		"SendWelcomeEmail",
 		// A set-password link is a credential: platform relay only.

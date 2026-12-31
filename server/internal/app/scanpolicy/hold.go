@@ -109,10 +109,10 @@ func (s *Service) ReleaseHold(ctx context.Context, tenantID shared.ID) error {
 	return st.ClearHold(ctx, tenantID)
 }
 
-// SettleHolds tells the owners of the held organizations and closes the holds
+// HandleHolds tells the owners of the held organizations and closes the holds
 // that ended. One organization's failure is logged and does not stop the
 // others; it is tried again at the next run. It returns how many it handled.
-func (s *Service) SettleHolds(ctx context.Context) (int, error) {
+func (s *Service) HandleHolds(ctx context.Context) (int, error) {
 	st := s.holds()
 	if st == nil {
 		return 0, nil
@@ -166,24 +166,31 @@ func (s *Service) settleHold(ctx context.Context, st HoldStore, h Hold) (bool, e
 	if h.Notices >= due {
 		return false, nil
 	}
-	if err := s.tellHeldOwners(ctx, h, next, due == 2); err != nil {
+	owners, err := s.tellHeldOwners(ctx, h, next, due == 2)
+	if err != nil {
 		return false, err
 	}
-	return true, st.SetHoldNotices(ctx, h.TenantID, due)
+	if err := st.SetHoldNotices(ctx, h.TenantID, due); err != nil {
+		return false, err
+	}
+	// Last, so that a run that is tried again never sends an e-mail twice.
+	s.mailHeldOwners(ctx, h, owners, next, due == 2)
+	return true, nil
 }
 
-// tellHeldOwners tells every active owner. An error means that not all were
-// told: the notice is sent again at the next run.
-func (s *Service) tellHeldOwners(ctx context.Context, h Hold, next scangov.Mode, last bool) error {
+// tellHeldOwners tells every active owner in the app and returns them. An
+// error means that not all were told: the notice is sent again at the next
+// run.
+func (s *Service) tellHeldOwners(ctx context.Context, h Hold, next scangov.Mode, last bool) ([]ssochange.OwnerContact, error) {
 	if s.holdOwners == nil || s.holdInApp == nil {
-		return errors.New("the notices of a scan approval hold are not wired")
+		return nil, errors.New("the notices of a scan approval hold are not wired")
 	}
 	owners, err := s.holdOwners.ListActiveOwners(ctx, h.TenantID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(owners) == 0 {
-		return errors.New("no active owner to tell")
+		return nil, errors.New("no active owner to tell")
 	}
 	day := h.Until.UTC().Format("2006-01-02")
 	code, title := "scanpolicy.hold_started", "Your scan approval setting applies again soon"
@@ -206,13 +213,20 @@ func (s *Service) tellHeldOwners(ctx context.Context, h Hold, next scangov.Mode,
 			ResourceType: "scan_approval", URL: scanApprovalPage,
 		}); err != nil {
 			failed = fmt.Errorf("tell an owner: %w", err)
-			continue
 		}
-		if s.holdMail != nil && o.Email != "" {
+	}
+	return owners, failed
+}
+
+func (s *Service) mailHeldOwners(ctx context.Context, h Hold, owners []ssochange.OwnerContact, next scangov.Mode, last bool) {
+	if s.holdMail == nil {
+		return
+	}
+	for _, o := range owners {
+		if o.Email != "" {
 			s.holdMail.NotifyScanApprovalHold(ctx, h.TenantID, o.Email, o.Name, next, h.Until, last)
 		}
 	}
-	return failed
 }
 
 // recordHoldEnd writes to the organization's audit log that its own choice

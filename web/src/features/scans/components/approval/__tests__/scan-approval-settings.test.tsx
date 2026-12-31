@@ -149,7 +149,9 @@ describe('ScanApprovalSettings', () => {
     open()
     expect(screen.getByText('In force: Off.')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /^Off/ })).toBeChecked()
-    expect(screen.getByText(/Your organization chose Strict.*applies on Jan 13, 2027/)).toBeVisible()
+    expect(
+      screen.getByText(/Your organization chose Strict.*applies on Jan 13, 2027/)
+    ).toBeVisible()
     await user.click(screen.getByRole('button', { name: button }))
     const dialog = screen.getByRole('dialog', { name: 'Change scan approval?' })
     await user.type(within(dialog).getByLabelText('Reason'), 'audit')

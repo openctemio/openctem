@@ -59,6 +59,7 @@ type holdPeople struct {
 	mails  []string
 	events []auditapp.AuditEvent
 	down   bool
+	noApp  shared.ID // the owner whose in-app notice fails
 }
 
 func (p *holdPeople) ListActiveOwners(_ context.Context, id shared.ID) ([]ssochange.OwnerContact, error) {
@@ -66,7 +67,7 @@ func (p *holdPeople) ListActiveOwners(_ context.Context, id shared.ID) ([]ssocha
 }
 
 func (p *holdPeople) Notify(_ context.Context, n notificationdom.NotificationParams) error {
-	if p.down {
+	if p.down || (n.AudienceID != nil && *n.AudienceID == p.noApp) {
 		return errors.New("notifications down")
 	}
 	p.notes = append(p.notes, n)
@@ -125,7 +126,7 @@ func (r *holdRig) mode(t *testing.T) scangov.Mode {
 
 func (r *holdRig) settle(t *testing.T) {
 	t.Helper()
-	if _, err := r.svc.SettleHolds(context.Background()); err != nil {
+	if _, err := r.svc.HandleHolds(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -194,6 +195,24 @@ func TestScanApprovalHold_RetriesWhatFailed(t *testing.T) {
 	r.settle(t)
 	if len(r.repo.holds) != 0 || len(r.people.events) != 1 {
 		t.Fatalf("%d holds, %d records", len(r.repo.holds), len(r.people.events))
+	}
+}
+
+// One owner's in-app notice keeps failing: the others do not get the same
+// e-mail at every run, and each owner gets one once all were told.
+func TestScanApprovalHold_OneFailingOwnerRepeatsNoMail(t *testing.T) {
+	r := newHoldRig(t, scangov.ModeOn, 14*24*time.Hour)
+	r.people.noApp = r.people.owners[r.org][0].UserID
+	r.settle(t)
+	r.settle(t)
+	if len(r.people.mails) > 1 || r.repo.holds[r.org].Notices != 0 {
+		t.Fatalf("two runs with a failing owner: mails %v, notices %d", r.people.mails, r.repo.holds[r.org].Notices)
+	}
+	r.people.noApp = shared.ID{}
+	r.settle(t)
+	r.settle(t)
+	if len(r.people.mails) != 2 || r.people.mails[0] == r.people.mails[1] {
+		t.Fatalf("mails %v, want one per owner", r.people.mails)
 	}
 }
 
