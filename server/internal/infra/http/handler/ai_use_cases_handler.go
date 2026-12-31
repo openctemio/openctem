@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -21,7 +22,7 @@ import (
 // (*tenantai.Service).
 type AIUseCaseStore interface {
 	UseCases(ctx context.Context, tenantID string) ([]tenantai.UseCaseView, error)
-	SaveUseCase(ctx context.Context, tenantID, useCase string, in tenantai.UseCaseInput, actx auditapp.AuditContext) (tenantai.UseCaseView, error)
+	SaveUseCase(ctx context.Context, tenantID, useCase string, in tenantai.UseCaseInput, actx auditapp.AuditContext, may ailimit.Authority) (tenantai.UseCaseView, error)
 }
 
 // AIUseCaseDowngrade describes the last automatic fall-back from auto-apply
@@ -114,7 +115,7 @@ func (h *AISettingsHandler) useCases(w http.ResponseWriter, r *http.Request) (AI
 
 // ListUseCases handles GET /api/v1/organization/settings/ai/use-cases
 // @Summary      Read the AI use case settings
-// @Description  For triage, remediation steps and summary: the mode (off, suggest, auto_apply) and the mode in force (off while AI is turned off), the most sensitive data class sent, the minimum confidence to apply on its own, and the last automatic downgrade. confirm_is_followed says whether tickets or automations of the organization follow when the AI confirms a finding by itself. Anyone with settings:read.
+// @Description  For triage, remediation steps and summary: the mode (off, suggest, auto_apply) and the mode in force (off while AI is turned off), the most sensitive data class sent, the minimum confidence to apply on its own, and the last automatic downgrade. confirm_is_followed says whether tickets or automations of the organization follow when the AI confirms a finding by itself. Needs settings:read, ai_settings:read or ai_settings:limit.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -151,7 +152,7 @@ func (h *AISettingsHandler) SetConfirmFollowers(f func(ctx context.Context, tena
 
 // UpdateUseCase handles PUT /api/v1/organization/settings/ai/use-cases/{use_case}
 // @Summary      Change one AI use case
-// @Description  Replaces the mode, the data class ceiling and the minimum confidence of triage, remediation or summary. Turning auto-apply on (also after an automatic downgrade, which it clears), raising the ceiling, or lowering the minimum confidence while auto-applying needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Turning a use case off or to suggest and lowering the ceiling apply at once. Restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Auto-apply never applies a severity change, a risk-lowering change or a flagged result. Owners and administrators with settings:write.
+// @Description  Replaces the mode, the data class ceiling and the minimum confidence of triage, remediation or summary. Turning auto-apply on (also after an automatic downgrade, which it clears), raising the ceiling, or lowering the minimum confidence while auto-applying needs a recent sign-in (403 STEP_UP_REQUIRED), is audited critical and every owner and administrator is told. Turning a use case off or to suggest and lowering the ceiling apply at once. Restricted is accepted only for the organization's own AI provider or a platform model marked as internal (400 AI_RESTRICTED_NEEDS_OWN_PROVIDER), and falls back to internal when the provider, address or model changes. Auto-apply never applies a severity change, a risk-lowering change or a flagged result. Turning off and lowering needs ai_settings:limit; the rest is for owners and administrators (403 AI_LOOSENING_ADMIN).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -177,7 +178,7 @@ func (h *AISettingsHandler) UpdateUseCase(w http.ResponseWriter, r *http.Request
 		return
 	}
 	v, err := store.SaveUseCase(r.Context(), tenantID, r.PathValue("use_case"),
-		tenantai.UseCaseInput{Mode: req.Mode, Ceiling: req.Ceiling, MinConfidence: req.MinConfidence}, h.actx(r))
+		tenantai.UseCaseInput{Mode: req.Mode, Ceiling: req.Ceiling, MinConfidence: req.MinConfidence}, h.actx(r), aiAuthority(r.Context()))
 	if err != nil {
 		if middleware.WriteStepUpError(w, aiStepUpErr(err), authapp.StepUpWindow) {
 			return

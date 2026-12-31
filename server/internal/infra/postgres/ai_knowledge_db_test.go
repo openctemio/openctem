@@ -231,7 +231,7 @@ func TestAIKnowledge_RetrievalIsolationScopeAndVersions(t *testing.T) {
 	}
 
 	// Cross-tenant by id: B cannot read, approve or delete A's source.
-	if _, _, err := f.svc.GetSource(ctx, f.tB, org.ID); !errors.Is(err, kdom.ErrSourceNotFound) {
+	if _, _, err := f.svc.GetSource(ctx, aiknowledge.Viewer{Actor: aiknowledge.Actor{TenantID: f.tB, UserID: f.authorA}, Manage: true}, org.ID); !errors.Is(err, kdom.ErrSourceNotFound) {
 		t.Fatalf("cross-tenant get: %v", err)
 	}
 	if err := f.svc.DeleteSource(ctx, aiknowledge.Actor{TenantID: f.tB, UserID: f.authorB}, org.ID, auditapp.AuditContext{}); !errors.Is(err, kdom.ErrSourceNotFound) {
@@ -361,5 +361,15 @@ func TestAIKnowledge_TeamCitationTitlesWithheld(t *testing.T) {
 	}
 	if cites, _, _ = f.svc.Citations(ctx, f.tA, run, f.authorB, true); cites[0].DocumentTitle != "Payments runbook" {
 		t.Fatalf("manager: %+v", cites)
+	}
+	// Restricted and open to everybody: named to managers only.
+	if _, err := f.db.ExecContext(ctx, `UPDATE ai_knowledge_sources SET visibility = 'organization', data_class = 'restricted' WHERE id = $1`, src.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if cites, _, _ = f.svc.Citations(ctx, f.tA, run, f.authorA, false); !cites[0].Restricted || cites[0].DocumentTitle != "" || cites[0].SourceName != "" {
+		t.Fatalf("restricted title leaked: %+v", cites)
+	}
+	if cites, _, _ = f.svc.Citations(ctx, f.tA, run, f.authorB, true); cites[0].DocumentTitle != "Payments runbook" {
+		t.Fatalf("manager, restricted: %+v", cites)
 	}
 }

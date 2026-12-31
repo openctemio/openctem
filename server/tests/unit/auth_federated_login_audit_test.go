@@ -30,6 +30,7 @@ func TestCompleteFederatedLogin_AuditedWithClientInfo(t *testing.T) {
 	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), newSSOmockUserRepo(),
 		sessions, newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
 	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+	svc.SetTenantMemberRepo(newSSOmockTenantMemberCreator())
 	rec := &fedLoginAuditRepo{}
 	svc.SetAuditService(auditsvc.NewAuditService(rec, logger.NewNop()))
 	tn := createTestTenant("saml-audit-org")

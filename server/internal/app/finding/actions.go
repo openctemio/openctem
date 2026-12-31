@@ -597,8 +597,10 @@ func (s *FindingActionsService) loadActionFinding(ctx context.Context, tid share
 		return nil, errInvalidActionID
 	}
 	f, err := s.findingRepo.GetByID(ctx, tid, fid)
-	if err == nil && s.dataScope.AssertAsset(ctx, tid, f.AssetID()) != nil {
-		// Layer 2: an out-of-scope finding reads exactly as a missing one.
+	if err == nil && (s.dataScope.AssertAsset(ctx, tid, f.AssetID()) != nil ||
+		isPentest(f) && s.dataScope.AssertFindingCampaign(ctx, tid, fid) != nil) {
+		// Layer 2: an out-of-scope finding, and one of a pentest campaign the
+		// caller is not in, reads exactly as a missing one.
 		err = vulnerability.FindingNotFoundError(fid)
 	}
 	return f, err

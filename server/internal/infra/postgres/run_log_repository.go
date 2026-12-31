@@ -78,17 +78,17 @@ func (r *RunLogRepository) Save(ctx context.Context, e runlog.Entry) (bool, erro
 	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO scan_run_logs (tenant_id, command_id, scan_run_id, step_key, sensor_id, about_finding,
-		    tool, tool_version, egress_via, seen_ip, endpoint_ids, checks, checks_total, hosts_total,
+		    tool, tool_version, egress_via, seen_ip, endpoint_ids, checks, checks_total, checks_not_sent, hosts_total,
 		    started_at, completed_at, addrs_partial)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet,
 		    ARRAY(SELECT DISTINCT x FROM unnest($11::uuid[]) AS x
 		           WHERE x IN (SELECT unnest(p.endpoint_ids) FROM proxy_command_egress p
 		                        WHERE p.tenant_id = $1 AND p.command_id = $2)),
-		    COALESCE($12::text[], '{}'), $13, $14, $15, $16, $17)
+		    COALESCE($12::text[], '{}'), $13, $14, $15, $16, $17, $18)
 		ON CONFLICT (tenant_id, command_id) DO NOTHING`,
 		e.TenantID.String(), e.CommandID.String(), runLogOptID(e.ScanRunID), e.StepKey, runLogOptID(e.SensorID), e.AboutFinding,
 		e.Log.Tool, e.Log.ToolVersion, e.Log.Via, runLogOptAddr(e.SeenIP), pq.Array(eps), pq.Array(e.Log.Checks),
-		e.Log.ChecksTotal, e.Log.HostsTotal, started, e.CompletedAt, addrsPartial(e.Log.Hosts))
+		e.Log.ChecksTotal, e.Log.ChecksNotSent, e.Log.HostsTotal, started, e.CompletedAt, addrsPartial(e.Log.Hosts))
 	if err != nil {
 		return false, fmt.Errorf("insert run log: %w", err)
 	}
@@ -150,7 +150,7 @@ const runLogTaskColumns = `
 	l.tool, l.tool_version, l.egress_via, COALESCE(host(l.seen_ip), ''),
 	ARRAY(SELECT DISTINCT host(x.address) FROM proxy_endpoint_exits x
 	       WHERE x.tenant_id = l.tenant_id AND x.endpoint_id = ANY(l.endpoint_ids) ORDER BY 1),
-	l.checks, l.checks_total, l.hosts_total, l.started_at, l.completed_at`
+	l.checks, l.checks_total, l.checks_not_sent, l.hosts_total, l.started_at, l.completed_at`
 
 const runLogTaskFrom = `
 	scan_run_logs l
@@ -271,7 +271,7 @@ func (r *RunLogRepository) runTasks(ctx context.Context, tenantID, runID shared.
 	for rows.Next() {
 		var r runLogTaskRow
 		if err := rows.Scan(&r.cmd, &r.run, &r.t.StepKey, &r.sensor, &r.t.SensorName, &r.t.Tool, &r.t.ToolVersion, &r.t.Via, &r.t.SeenIP,
-			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.HostsTotal, &r.started, &r.t.CompletedAt); err != nil {
+			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.ChecksNotSent, &r.t.HostsTotal, &r.started, &r.t.CompletedAt); err != nil {
 			return nil, fmt.Errorf("scan run log task: %w", err)
 		}
 		out = append(out, r.task())
@@ -404,7 +404,7 @@ func appendMatches(ctx context.Context, out []runlog.Found, rows *sql.Rows, kind
 		var r runLogTaskRow
 		var i, total int
 		if err := rows.Scan(&i, &total, &r.cmd, &r.run, &r.t.StepKey, &r.sensor, &r.t.SensorName, &r.t.Tool, &r.t.ToolVersion, &r.t.Via, &r.t.SeenIP,
-			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.HostsTotal, &r.started, &r.t.CompletedAt,
+			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.ChecksNotSent, &r.t.HostsTotal, &r.started, &r.t.CompletedAt,
 			&m.Host, &m.Requests, &m.Hosts, &m.FirstAt, &m.LastAt); err != nil {
 			return lookupError(ctx, fmt.Errorf("scan run log match: %w", err))
 		}

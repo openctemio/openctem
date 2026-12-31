@@ -54,6 +54,7 @@ interface BackendListResponse<T> {
   }
   /** More than 10,000 match: `total` is then 10,000. */
   total_capped?: boolean
+  text_order?: TextOrder
   /** Where the next page starts, when the list was asked with `cursor`; absent on the last. */
   next_cursor?: string
   /** With out_of_scope=only: how many assets each reason hides. */
@@ -686,10 +687,15 @@ export const ALL_ASSETS_LIMIT = 50_000
 /** The API's largest page. */
 const WALK_PAGE_SIZE = 100
 
+/** `bytes`: "B" before "a"; `language`: "a" before "B". It depends on the database. */
+export type TextOrder = 'bytes' | 'language'
+
 export interface AssetWalk {
   assets: Asset[]
   /** The walk stopped at its limit: more assets match. */
   limited: boolean
+  /** How the list sorts text, as the first page says. */
+  textOrder?: TextOrder
 }
 
 function assetPageUrl(params: Record<string, string>): string {
@@ -713,6 +719,7 @@ export async function fetchAllAssets(
   const assets: Asset[] = []
   let total = 0
   let totalCapped = false
+  let textOrder: TextOrder | undefined
   let cursor: string | undefined = ''
   while (cursor !== undefined) {
     let resp: BackendListResponse<BackendAsset>
@@ -722,18 +729,19 @@ export async function fetchAllAssets(
       if (assets.length === 0) throw cause
       throw new IncompleteReadError(assets.length, total, totalCapped, { cause })
     }
+    textOrder ??= resp.text_order
     const rows = resp.data ?? []
     // Rows past the limit, not only a next page, prove that something is left out.
     if (assets.length + rows.length > limit) {
       assets.push(...rows.slice(0, limit - assets.length).map(transformAsset))
-      return { assets, limited: true }
+      return { assets, limited: true, textOrder }
     }
     assets.push(...rows.map(transformAsset))
     total = resp.total ?? 0
     totalCapped = resp.total_capped === true
     cursor = resp.next_cursor || undefined
   }
-  return { assets, limited: false }
+  return { assets, limited: false, textOrder }
 }
 
 /**

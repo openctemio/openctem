@@ -178,6 +178,14 @@ const RULES: Rule[] = [
     catches: 'Dùng khóa bảo mật hoặc passkey',
     spares: 'Dùng khóa bảo mật hoặc khóa truy cập',
   },
+  {
+    lang: 'vi',
+    pattern: /(?<!thông )báo sai|(báo động|cảnh báo) giả/i,
+    use: 'dương tính giả, the word of the status',
+    allowKeys: [],
+    catches: 'Đánh dấu là cảnh báo sai',
+    spares: 'Đánh dấu là dương tính giả, không phải thông báo sai',
+  },
 ]
 
 function load(lang: Lang): Record<string, string> {

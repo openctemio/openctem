@@ -169,10 +169,14 @@ func (s *Service) StartRetestRun(ctx context.Context, rt *retestdom.Retest) (sha
 			by = rt.RequestedBy.String()
 		}
 	}
+	subject := map[string]any{"finding_id": rt.FindingID.String(), "retest_id": rt.ID.String()}
+	if rt.EndpointSource != "" {
+		subject["endpoint_source"] = string(rt.EndpointSource)
+	}
 	run, step, err := s.StartStandaloneRun(ctx, StandaloneRunInput{
 		TenantID:    rt.TenantID,
 		Kind:        scanrun.RunKindRetest,
-		Subject:     map[string]any{"finding_id": rt.FindingID.String(), "retest_id": rt.ID.String()},
+		Subject:     subject,
 		StepName:    "Retest",
 		TriggerType: trigger,
 		TriggeredBy: by,

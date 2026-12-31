@@ -1,6 +1,6 @@
 // Package aiact decides whether an AI agent working for a person may do
-// something at once, must ask the person first, or may not do it at all
-// (docs/specs/ai-acts.md). It only ever narrows: the permission check, the
+// something at once, must ask the person first, or may not do it at all, and
+// where the person is asked (docs/specs/ai-acts.md). It only ever narrows: the permission check, the
 // data scope and the rules of the act itself come first and stay in force.
 package aiact
 
@@ -18,27 +18,32 @@ const (
 	WayRun   Way = "run"   // at once
 	WayAsk   Way = "ask"   // after the person confirmed the exact act on our page
 	WayNever Way = "never" // only in the console
+	// WayAskApp: after the person agreed inside the connected application.
+	WayAskApp Way = "ask_app"
 )
 
 // wayPerson is a default: ask, until the person switched the group on for
 // themselves. It is never the answer of Decide.
 const wayPerson Way = "person"
 
-// stricter is the more careful of two ways. A value nobody knows counts as
+// stricter is the more careful of two ways: run, then ask inside the
+// application, then ask on our page, then never. A value nobody knows counts as
 // never.
 func stricter(a, b Way) Way {
 	rank := func(w Way) int {
 		switch w {
 		case WayRun:
 			return 0
-		case WayAsk:
+		case WayAskApp:
 			return 1
-		default:
+		case WayAsk:
 			return 2
+		default:
+			return 3
 		}
 	}
 	if rank(a) >= rank(b) {
-		if rank(a) == 2 {
+		if rank(a) == 3 {
 			return WayNever
 		}
 		return a
@@ -154,29 +159,35 @@ type Settings struct {
 	PersonGroups map[Group]bool
 	// ConnectionReads is a connection its person allowed only to read.
 	ConnectionReads bool
+	// Change is how this connection's person wants changes confirmed. The zero
+	// value, and a value this version does not know, is ChangeOnPage.
+	Change ChangeMode
 }
 
 // Decide says how an agent may use a permission under the settings. also names
 // further groups the act belongs to (many at once, sending out): the
 // strictest of all counts. A permission or group nobody placed is WayNever.
+// It states no facts about an act, so the change mode never makes its answer
+// easier; a caller about to do something uses DecideAct.
 func Decide(s Settings, perm string, also ...Group) Way {
 	g, ok := GroupOf(perm)
 	if !ok {
 		return WayNever
 	}
-	way := s.wayOf(g)
-	for _, more := range also {
-		way = stricter(way, s.wayOf(more))
-	}
-	return way
+	return s.decide(perm, Facts{}, append([]Group{g}, also...))
 }
 
-// DecideAct is Decide for an act narrower than its permission. acts name its
-// kinds of work. They can only make it stricter, with the one exception the
-// table lists: a permission carried for a single act counts as that act, and
-// only where acts names it.
-func DecideAct(s Settings, perm string, acts ...Group) Way {
-	kinds := KindsOf(perm, acts...)
+// DecideAct is Decide for one act. f is what the caller knows about it. acts
+// name its kinds of work. They can only make it stricter, with the one
+// exception the table lists: a permission carried for a single act counts as
+// that act, and only where acts names it.
+func DecideAct(s Settings, perm string, f Facts, acts ...Group) Way {
+	return s.decide(perm, f, KindsOf(perm, acts...))
+}
+
+// decide is the one decision: what the organization and the connection allow,
+// and then, only for what would ask on our page, the connection's change mode.
+func (s Settings) decide(perm string, f Facts, kinds []Group) Way {
 	if len(kinds) == 0 {
 		return WayNever
 	}
@@ -184,7 +195,29 @@ func DecideAct(s Settings, perm string, acts ...Group) Way {
 	for _, g := range kinds {
 		way = stricter(way, s.wayOf(g))
 	}
-	return way
+	if way != WayAsk {
+		return way
+	}
+	// The fixed list comes before anything a person or a connection chose.
+	if confirmedOnPage(perm, f, kinds) || s.organizationAsks(kinds) {
+		return WayAsk
+	}
+	switch s.Change {
+	case ChangeInApp:
+		return WayAskApp
+	case ChangeAtOnce:
+		return WayRun
+	default: // on our page, also for a value this version does not know
+		return WayAsk
+	}
+}
+
+// organizationAsks reports whether the organization chose to be asked, for
+// every change or for one of these kinds. No connection changes that.
+func (s Settings) organizationAsks(kinds []Group) bool {
+	return s.Mode == ModeAskAll || slices.ContainsFunc(kinds, func(g Group) bool {
+		return s.Groups[g] == WayAsk
+	})
 }
 
 // KindsOf are the kinds of work of an act: its permission's own and acts.
@@ -228,6 +261,9 @@ func (s Settings) wayOf(g Group) Way {
 	}
 	if set, ok := s.Groups[g]; ok {
 		way = set
+		if way == WayAskApp { // no organization choice: not known, so never
+			way = WayNever
+		}
 		if r.given && way == WayAsk { // nobody would be asked
 			way = WayNever
 		}

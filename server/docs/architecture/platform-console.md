@@ -435,6 +435,37 @@ break-glass account. Design and threat model:
   refuses console requests from peers in `ADMIN_DENY_PEER_CIDRS` that are not
   trusted proxies.
 
+## What the organization sees
+
+A change an administrator makes to one organization's settings is also in that
+organization's own audit log, as `platform.setting_changed`: what changed, the
+values before and after, when, and the reason given. It says "Platform
+administrator" and never who; the name, address and browser stay in the
+administrators' log. This covers limits, modules, the AI use of a month, shared
+sensors and scan approval (`internal/app/platformchange`). The idle policy and a
+suspension have entries of their own and name nobody either; a suspension also
+leaves out the reason. Changes of sign-in, the first owner and the audit chain,
+console pages opened without a support grant and support sessions keep their own
+entries too.
+
+Those entries are stored with the person, also the ones from earlier versions.
+The person is taken out whenever the organization reads them: list, detail,
+history of a resource, activity, export (CSV and JSON lines), API, sensor
+timeline, security overview, e-mails and notifications. The actor is
+`platform-admin`; there is no id, address, browser or second-step detail, and the
+person's e-mail address is taken out of the text and the values. Searching for
+that address, or filtering by the person's id, finds nothing. The stored rows and
+the hash chain do not change. Entries of support access keep the
+administrator's name, and only the name, because an owner chose that person.
+
+- The entry is written first. When it cannot be written, nothing changes and the
+  answer is 503.
+- When the change then fails to save, a second entry says so.
+- A reason written before this log was kept is never copied to it, and the
+  console no longer fills it in.
+
+Spec: [platform-changes-in-organization-log.md](../specs/platform-changes-in-organization-log.md).
+
 ## Four-eyes approvals
 
 Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md#revision-24-four-eyes-approvals)).

@@ -41,7 +41,18 @@ type MCPSettingsHandler struct {
 	// privateCA returns the SHA-256 of the installation's own certificate
 	// authorities; nil with a public certificate.
 	privateCA func() []string
+	reconnect MCPReconnectReader
 }
+
+// MCPReconnectReader names the caller's applications that were connected
+// before they could be allowed to work on findings (*mcpoauth.Service).
+type MCPReconnectReader interface {
+	ToReconnect(ctx context.Context, tenantID, userID shared.ID) ([]string, error)
+}
+
+// SetReconnect lets the connect page tell a person which of their applications
+// to connect again.
+func (h *MCPSettingsHandler) SetReconnect(r MCPReconnectReader) { h.reconnect = r }
 
 // SetInstallation gives the connect page the address applications must use and
 // the certificate authorities their computers have to trust.
@@ -199,13 +210,17 @@ type MCPStatusResponse struct {
 	// PrivateCA: SHA-256 (hex) of the installation's own certificate
 	// authorities; null with a public certificate.
 	PrivateCA []string `json:"private_ca" extensions:"x-nullable"`
+	// ToReconnect are the caller's own applications that may do more for them
+	// once they are connected again; absent when there is none.
+	ToReconnect []string `json:"to_reconnect,omitempty"`
 }
 
 // Status serves GET /api/v1/mcp-access/status: on or off, for every member,
 // so that nobody follows steps the policy refuses. No host of the policy and
-// no scope; the address and the certificates are public.
+// no scope; the address and the certificates are public. Only the
+// applications to connect again are the caller's own.
 // @Summary      Which ways to connect an AI application work in the organization
-// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). Also the public address applications must use, whether it is plainly internal, whether signing in works there, and the SHA-256 of the installation's own certificate authorities. The policy itself is read by owners and administrators.
+// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). Also the public address applications must use, whether it is plainly internal, whether signing in works there, and the SHA-256 of the installation's own certificate authorities, and the caller's own applications to connect again. The policy itself is read by owners and administrators.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -229,7 +244,23 @@ func (h *MCPSettingsHandler) Status(w http.ResponseWriter, r *http.Request) {
 	if h.privateCA != nil {
 		out.PrivateCA = h.privateCA()
 	}
+	out.ToReconnect = h.toReconnect(r.Context())
 	writeJSON(w, http.StatusOK, out)
+}
+
+// toReconnect is a hint: without an answer the page shows its steps all the same.
+func (h *MCPSettingsHandler) toReconnect(ctx context.Context) []string {
+	tenantID, terr := shared.IDFromString(middleware.GetTenantID(ctx))
+	userID, uerr := shared.IDFromString(middleware.GetUserID(ctx))
+	if h.reconnect == nil || terr != nil || uerr != nil {
+		return nil
+	}
+	names, err := h.reconnect.ToReconnect(ctx, tenantID, userID)
+	if err != nil {
+		h.logger.Warn("mcp status: applications to connect again", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return names
 }
 
 // Update serves PUT /api/v1/mcp-access/settings.
