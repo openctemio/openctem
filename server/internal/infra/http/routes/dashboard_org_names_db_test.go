@@ -7,6 +7,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -73,6 +74,15 @@ func newNamesEnv(t *testing.T) *namesEnv {
 			VALUES ($1, $2, $1, $3, 'names task', 1, 1)`, task, ten, campaign)
 		h.exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source)
 			VALUES ($1, $2, $3, 'primary', 'manual')`, ten, task, finding.String())
+		// A progress row built on fewer than five tasks is left out for a
+		// restricted viewer.
+		for range 4 {
+			more := shared.NewID().String()
+			h.exec(`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin)
+				VALUES ($1::uuid, $2, 'manual:'||$1::text, 'manual', 'names task', 'manual')`, more, ten)
+			h.exec(`INSERT INTO remediation_tasks (id, tenant_id, action_id, campaign_id, title, member_count, open_count)
+				VALUES ($1, $2, $1, $3, 'names task', 1, 1)`, more, ten, campaign)
+		}
 	}
 	if _, err := postgres.NewDashboardFactsRepository(&postgres.DB{DB: h.db}).RebuildTenant(context.Background(), h.tenant, 100); err != nil {
 		t.Fatalf("build facts: %v", err)
@@ -332,4 +342,69 @@ func TestOrgData_NoHiddenRowCount_DB(t *testing.T) {
 			t.Error("a widget without names is names_limited")
 		}
 	}
+}
+
+// A count by group on an organization dashboard never shows a restricted
+// viewer a group under five; the total is the one everyone sees.
+func TestOrgData_SmallGroupsFold_DB(t *testing.T) {
+	e := newNamesEnv(t)
+	h := e.h
+	code, body := e.call(h.owner, true, nil, http.MethodPost, "/api/v1/organization/dashboards",
+		map[string]any{"name": "Groups", "layout": []any{
+			metricWidget("w_src", "findings.open", map[string]any{"group_by": []string{"source"}}),
+			metricWidget("w_sev", "findings.open", map[string]any{"group_by": []string{"severity"}}),
+		}})
+	if code != http.StatusCreated {
+		t.Fatalf("create org = %d %s", code, body)
+	}
+	var d struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(body), &d)
+	e.org = d.ID
+
+	groups := func(id string, user shared.ID, admin bool, perms []string) (rows []map[string]any, unsplit bool, total float64) {
+		c, _ := rawWidgets(e.exits(t, user, admin, perms)["data"].data)[id]["category"].(map[string]any)
+		list, _ := c["rows"].([]any)
+		for _, x := range list {
+			row, _ := x.(map[string]any)
+			rows = append(rows, row)
+		}
+		unsplit, _ = c["unsplit"].(bool)
+		total, _ = c["total"].(float64)
+		return rows, unsplit, total
+	}
+	ownerRows, _, ownerTotal := groups("w_src", h.owner, true, nil)
+	if len(ownerRows) == 0 || ownerTotal == 0 {
+		t.Fatalf("the organization has no groups: %v %v", ownerRows, ownerTotal)
+	}
+	rows, unsplit, total := groups("w_src", h.memberA, false, memberPerms())
+	if total != ownerTotal {
+		t.Errorf("total %v, the owner sees %v", total, ownerTotal)
+	}
+	for _, r := range rows {
+		if v, _ := r["value"].(float64); v > 0 && v < 5 {
+			t.Errorf("a group of %v is shown: %v", v, r)
+		}
+	}
+	if total < 5 && (!unsplit || len(rows) != 0) {
+		t.Errorf("a total of %v is split: %v (unsplit %v)", total, rows, unsplit)
+	}
+	// Severity is a fixed scale: the same groups for both.
+	ownerSeverity, _, _ := groups("w_sev", h.owner, true, nil)
+	if severity, unsplit, _ := groups("w_sev", h.memberA, false, memberPerms()); unsplit || asText(severity) != asText(ownerSeverity) {
+		t.Errorf("severity folded: %v, the owner sees %v", severity, ownerSeverity)
+	}
+	// What is stored is not folded.
+	if after, _, _ := groups("w_src", h.owner, true, nil); len(after) != len(ownerRows) {
+		t.Errorf("the owner's groups changed: %v", after)
+	}
+}
+
+func asText(rows []map[string]any) string {
+	var out []string
+	for _, r := range rows {
+		out = append(out, fmt.Sprint(r["key"], "=", r["value"]))
+	}
+	return strings.Join(out, " ")
 }

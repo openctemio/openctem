@@ -194,6 +194,7 @@ export type AIUnavailableReason =
   | 'own_provider_not_allowed'
   | 'own_provider_not_configured'
   | 'budget_exhausted'
+  | 'own_limit_reached'
 
 export interface AIConfig {
   mode: AIMode
@@ -205,8 +206,11 @@ export interface AIConfig {
   platformConfigured?: boolean
   autoTriageEnabled: boolean
   autoTriageSeverities?: string[]
+  /** The monthly tokens at which calls stop for whoever pays; 0: none. */
   monthlyTokenLimit: number
   tokensUsedThisMonth: number
+  /** Who pays for the calls: the organization with its own key, or the platform. */
+  tokenPayer?: 'platform' | 'organization'
   /** How far the caller may use AI: only people on the organization's list can. */
   yourRole?: 'use' | 'work' | 'none'
 }
