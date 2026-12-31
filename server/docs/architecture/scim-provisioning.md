@@ -22,10 +22,13 @@ The organization owner mints a SCIM token (shown once); the IdP presents it as
 - `middleware.SCIMAuth` validates the token and puts the **resolved tenant id**
   in context. One token = one tenant, so every SCIM handler is tenant-isolated
   by construction — the tenant is never read from the request body.
+- While the organization's sign-in is locked, or when the lock cannot be read,
+  `middleware.SCIMLockGate` answers every request 503 with `Retry-After`
+  ([organization-sign-in-emergency-off.md](../specs/organization-sign-in-emergency-off.md)).
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/api/v1/scim-tokens` | JWT, owner/admin | list a tenant's SCIM tokens |
+| GET | `/api/v1/scim-tokens` | JWT, owner/admin | list a tenant's SCIM tokens; `paused_since` while the sign-in is locked |
 | POST | `/api/v1/scim-tokens` | JWT, **owner only**, step-up | mint (`expires_in_days` 1–365, required) |
 | DELETE | `/api/v1/scim-tokens/{id}` | JWT, **owner only** | revoke a tenant's SCIM token |
 | POST | `/api/v1/scim-tokens/{id}/rotate` | JWT, **owner only**, step-up | mint a replacement (shown once); the old token stops within 24 h |
