@@ -170,8 +170,8 @@ describe('ConsentView for a terminal sign-in', () => {
 
   it('approving ends on a page that sends the person back to the terminal', async () => {
     render(<ConsentView requestId={REQUEST_ID} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
-    expect(await screen.findByText('The terminal is connected')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /^Allow for / }))
+    expect(await screen.findByText(/^The terminal is connected to /)).toBeInTheDocument()
     // The place to disconnect it is a link, not only a name.
     expect(screen.getByRole('link', { name: 'My connected AI apps' })).toHaveAttribute(
       'href',

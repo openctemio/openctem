@@ -70,7 +70,7 @@ func (f *fakeConfirmer) shown() *mcpoauthapp.ConfirmationView { return f.rows[f.
 
 func (f *fakeConfirmer) RequestConfirmation(_ context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	id := f.add(o, a, mcpoauth.ConfirmationPending).String()
-	return &mcpoauthapp.PendingConfirmation{ID: id, URL: f.ConfirmationPage(id)}, nil
+	return &mcpoauthapp.PendingConfirmation{ID: id, URL: f.ConfirmationPage("", id)}, nil
 }
 
 func (f *fakeConfirmer) RecordChange(_ context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal) (shared.ID, error) {
@@ -95,7 +95,7 @@ func (f *fakeConfirmer) ConfirmationStatus(ctx context.Context, p *mcpoauthapp.P
 	return &c, nil
 }
 
-func (f *fakeConfirmer) ConfirmationPage(id string) string {
+func (f *fakeConfirmer) ConfirmationPage(_, id string) string {
 	return "https://openctem.example/mcp/confirm/" + id
 }
 
