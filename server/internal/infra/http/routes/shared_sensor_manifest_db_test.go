@@ -137,8 +137,9 @@ func TestSharedSensorManifest_LimitsAndOtherSensors_DB(t *testing.T) {
 	h.want(resp, raw, http.StatusForbidden, ingestProblem("scope-denied"))
 }
 
-// What a shared sensor registers gives it nothing: its posture is not read,
-// so it stays unconfined for task secrets.
+// A shared sensor's posture is not read, by decision: a shared sensor that
+// calls itself confined must not become eligible for provider-class
+// secrets.
 func TestSharedSensorManifest_PostureGivesNothing_DB(t *testing.T) {
 	h := newCtlHarness(t)
 	s := h.newSharedSensor("shared-posture-" + shared.NewID().String()[24:])
@@ -271,4 +272,34 @@ func TestSharedSensorManifest_EligibilityUnchanged_DB(t *testing.T) {
 	if err := h.db.QueryRowContext(context.Background(), `SELECT manifest_digest FROM sensors WHERE id = $1`, s.id).Scan(&manifest); err != nil || manifest.String != digest {
 		t.Fatalf("manifest pointer %v %v", manifest, err)
 	}
+}
+
+// The grant of a shared sensor is the upper bound of its capability list:
+// what it registers or heartbeats beyond it is not in the list.
+func TestSharedSensorManifest_GrantBoundsCapabilities_DB(t *testing.T) {
+	h := newCtlHarness(t)
+	s := h.newSharedSensor("shared-grant-" + shared.NewID().String()[24:])
+	if _, err := h.db.ExecContext(context.Background(),
+		`UPDATE sensor_grants SET capabilities = '{sast}' WHERE sensor_id = $1 AND tenant_id IS NULL`, s.id); err != nil {
+		t.Fatal(err)
+	}
+	const relay = "feed.relay@1"
+	body := manifestBody("3.4.10")
+	body["capabilities"] = []string{"sast", "validate", relay}
+
+	got := h.putManifest(s, body)
+	if !slices.Equal(got.Accepted.Capabilities, []string{"sast"}) {
+		t.Fatalf("accepted %v", got.Accepted.Capabilities)
+	}
+	check := func(step string) {
+		t.Helper()
+		a := h.load(s)
+		if !slices.Equal(a.Reported.Capabilities, []string{"sast"}) || a.HasCapability(relay) {
+			t.Fatalf("%s: capabilities %v", step, a.Reported.Capabilities)
+		}
+	}
+	check("registered")
+	h.heartbeatActions(s, map[string]any{"status": "running", "capabilities": []string{"sast", "validate", relay},
+		"tools": []any{map[string]any{"name": "semgrep", "installed": true}}})
+	check("heartbeat")
 }

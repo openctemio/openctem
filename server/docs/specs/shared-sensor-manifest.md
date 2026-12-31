@@ -26,13 +26,20 @@ about it.
   fetch the same feeds and get the same secrets as before. The capability list is read from a
   manifest as for an organization's sensor (the names and capabilities of the installed tools
   are part of it), sanitized against the platform's catalog only, never an organization's. The
-  sensor's grant still bounds what it claims.
+  sensor's grant still bounds what it claims. The grant is also the upper bound of the list
+  itself: a capability that the grant does not allow is not stored from a manifest or a
+  heartbeat. If the grant cannot be read, nothing is stored.
 - **R6.** Nothing is recorded in an organization's catalog or events, and no organization is
   notified.
 
-What the manifest says about itself is not read for a shared sensor: its tool contracts do not
-narrow a report or a job, and its posture does not make it eligible for secrets. A change of
-either is a decision of its own.
+Two parts of a manifest are deliberately not read for a shared sensor:
+
+- its **posture**. A shared sensor that calls itself confined does not become eligible for
+  provider-class secrets. It serves several organizations, and its own word about its sandbox
+  does not earn it their secrets.
+- its **tool contracts**. They do not narrow a report or a job.
+
+A change of either is a decision of its own.
 
 ## Not in this change
 
