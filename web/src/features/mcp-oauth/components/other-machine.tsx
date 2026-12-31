@@ -316,13 +316,7 @@ function Bridge({
 }
 
 /** The end of the sign-in of OpenCode, which returns to a fixed port. */
-export function ForwardSignIn({
-  endpoint,
-  connection,
-}: {
-  endpoint: string
-  connection?: string
-}) {
+export function ForwardSignIn({ endpoint, connection }: { endpoint: string; connection?: string }) {
   const { t } = useTranslation()
   return (
     <>

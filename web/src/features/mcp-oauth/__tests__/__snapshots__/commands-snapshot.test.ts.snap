@@ -8,6 +8,7 @@ exports[`the commands for one organization > are unchanged 1`] = `
 claude mcp login openctem",
     "removeConnection": "claude mcp logout openctem
 claude mcp remove --scope user openctem",
+    "removeEntry": "claude mcp remove --scope user openctem",
     "removeSkills": "claude plugin uninstall openctem@openctem
 claude plugin marketplace remove openctem",
     "skills": "claude plugin marketplace add ./
@@ -70,8 +71,18 @@ cp -R skills/. ~/.agents/skills/",
     "connect": "kiro-cli mcp add --name openctem --url https://ctem.example/api/v1/mcp",
   },
   "opencode": {
-    "connect": "opencode mcp add openctem --url https://ctem.example/api/v1/mcp
-opencode mcp auth openctem",
+    "config": "{
+  "mcp": {
+    "openctem": {
+      "type": "remote",
+      "url": "https://ctem.example/api/v1/mcp",
+      "oauth": {
+        "clientId": "CLIENT_ID"
+      }
+    }
+  }
+}",
+    "connect": "opencode mcp auth openctem",
     "removeConnection": "opencode mcp logout openctem",
     "skills": "mkdir -p ~/.agents/skills
 cp -R skills/. ~/.agents/skills/",
@@ -101,7 +112,6 @@ cp -R skills/. ~/.agents/skills/",
 
 exports[`the commands for one organization > are unchanged 2`] = `
 {
-  "claudeCodeRemote": "claude mcp login openctem --no-browser",
   "deviceBridge": "npx -y mcp-remote https://ctem.example/api/v1/mcp --device-code --static-oauth-client-info '{"client_id":"octc_terminal"}'",
   "deviceBridgeJson": "{
   "mcpServers": {
@@ -134,8 +144,5 @@ exports[`the commands for one organization > are unchanged 2`] = `
     }
   }
 }",
-  "sshForward": "ssh -L 33418:127.0.0.1:33418 you@your-server
-claude mcp add-json openctem '{"type":"http","url":"https://ctem.example/api/v1/mcp","oauth":{"callbackPort":33418,"scopes":"mcp:read mcp:write"}}'
-claude mcp login openctem",
 }
 `;
