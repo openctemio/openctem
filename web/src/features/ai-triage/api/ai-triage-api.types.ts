@@ -106,5 +106,6 @@ export interface ApiAIConfigResponse {
   auto_triage_severities?: string[]
   monthly_token_limit: number
   tokens_used_this_month: number
+  token_payer?: 'platform' | 'organization'
   your_role?: 'use' | 'work' | 'none'
 }

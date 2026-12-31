@@ -36,13 +36,14 @@ var ErrDetailsNotAvailable = fmt.Errorf("%w: details of findings cannot be given
 
 // Choice is what the person chose on the consent page beyond the scopes.
 type Choice struct {
-	FullData       bool
 	FindingDetails bool
 	// WideRead answers "Read for you"; nil when the page did not ask.
 	WideRead *bool
 	// Level is how much the application may do; empty when the page did not
 	// offer the choice.
 	Level AccessLevel
+	// AskBeforeChanges: the person wants to be asked before each change.
+	AskBeforeChanges bool
 	// Work is the kinds of work the person ticked. nil means that the page said
 	// nothing about work: what they agreed to before stays.
 	Work []aiagentwork.Kind
@@ -70,27 +71,43 @@ func (s *Service) chosenDetails(choice Choice, pol tenantdom.MCPSettings, req *m
 	return under, nil
 }
 
+// detailsUnavailable says on the consent page why details cannot be ticked
+// while the organization has them on; empty when they can, or when it is off.
+func (s *Service) detailsUnavailable(pol tenantdom.MCPSettings, c mcpoauth.Client, tenantID shared.ID, flow mcpoauth.Flow) DetailsAccess {
+	if pol.FindingDetails == nil {
+		return ""
+	}
+	if a := s.detailsAccess(pol, c, tenantID, flow, pol.FindingDetails.At); a == DetailsUnverified {
+		return a
+	}
+	return ""
+}
+
 // auditDetailsChoice records that the person let the application read details.
 func (s *Service) auditDetailsChoice(ctx context.Context, choice Choice, req *mcpoauth.AuthRequest, tenantID, userID shared.ID, actor Actor) {
 	if !choice.FindingDetails {
 		return
 	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-		auditapp.NewSuccessEvent(auditdom.ActionMCPDetailsAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
+		approvalMetadata(auditapp.NewSuccessEvent(auditdom.ActionMCPDetailsAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
 			WithResourceName(req.Client.Name).
 			WithMessage("Details and evidence of findings allowed for "+req.Client.Name).
 			WithMetadata("client_id", req.Client.ClientID).
-			WithMetadata("client_host", clientHost(req.Client)))
+			WithMetadata("client_host", clientHost(req.Client)), req))
 }
 
 // detailsAccess decides from the policy as it is now. under is the switch the
-// person agreed under: another one, turned on later, asks again. A terminal
-// says itself what it is, so it is never verified.
+// person agreed under: another one, turned on later, asks again.
+//
+// SECURITY: a terminal sign-in is not asked to be verified. Its application's
+// name cannot be checked, so the consent page says so and shows where the
+// request came from, only an application of the organization or the platform
+// may use the flow, and allowing details there needs a fresh step-up.
 func (s *Service) detailsAccess(pol tenantdom.MCPSettings, c mcpoauth.Client, tenantID shared.ID, flow mcpoauth.Flow, under time.Time) DetailsAccess {
 	switch {
 	case pol.FindingDetails == nil || pol.FindingDetails.At.IsZero():
 		return DetailsOff
-	case flow == mcpoauth.FlowDevice || !s.verifiedClient(pol, c, tenantID):
+	case flow != mcpoauth.FlowDevice && !s.verifiedClient(pol, c, tenantID):
 		return DetailsUnverified
 	case !under.Truncate(time.Microsecond).Equal(pol.FindingDetails.At.Truncate(time.Microsecond)):
 		return DetailsNotConsented

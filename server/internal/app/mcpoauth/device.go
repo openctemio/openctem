@@ -36,10 +36,6 @@ var ErrUserCodeInvalid = fmt.Errorf("%w: the code is not valid", shared.ErrNotFo
 // ErrDeviceFlowDisabled: the organization does not allow terminal sign-in.
 var ErrDeviceFlowDisabled = fmt.Errorf("%w: your organization does not allow signing in a terminal with a code", shared.ErrForbidden)
 
-// ErrDeviceFullData: a connection signed in with a terminal code never gets
-// access to all organization data.
-var ErrDeviceFullData = fmt.Errorf("%w: access to all organization data cannot be given to a terminal sign-in", shared.ErrForbidden)
-
 // DeviceAuthorizationResponse is the RFC 8628 §3.2 response. There is no
 // verification_uri_complete: the person always types the code the terminal
 // shows, so a link alone cannot get anyone to approve a stranger's request.
@@ -242,7 +238,6 @@ func (s *Service) deviceConsentView(view *ConsentView, req *mcpoauth.AuthRequest
 	view.RedirectURI = ""
 	view.RedirectHost = ""
 	view.LoopbackOnly = false
-	view.FullDataAvailable = false
 	view.Requestable, view.CanAllow, view.AccessRequested = false, false, false
 	view.RequesterIP = req.RequesterIP
 	view.RequesterUserAgent = req.RequesterUserAgent

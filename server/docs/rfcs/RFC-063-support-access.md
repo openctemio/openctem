@@ -246,7 +246,7 @@ each for a stated reason.
   belongs to the caller and to this console session, and its grant is not
   revoked and inside its window (server clock). Then the scope is checked.
 - **Both audit logs before any data**: the organization's log gets
-  `support.accessed` (actor `support:<email>`, route, resource id, session id)
+  `support.accessed` (stored actor `support:<email>`, read by the organization as the name only; route, resource id, session id)
   and the admin log gets `support.accessed` for the organization. If either
   write fails the read is refused (503): no audit, no access. Session start
   and end, grant creation and revocation are in the organization's log;
@@ -332,8 +332,10 @@ set up its sign-in) but each use is a recorded, announced event:
 | `POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers` (identity provider creation) | who may sign in to the organization |
 
 Before the route runs, the organization's audit log gets
-`admin_console.tenant_access` (actor `console:<email>`, route, method, request
-id) and the organization's active owners are emailed. The user list is a page
+`admin_console.tenant_access` (stored actor `console:<email>`, route, method, request
+id) and the organization's active owners are emailed. Neither the entry the
+organization reads nor the email says which administrator it was
+([spec](../specs/organization-log-names-no-administrator.md)). The user list is a page
 that is refreshed and paged, so its audit row is written on every use and the
 owner email at most once per hour per administrator and organization; the
 create routes email every time. If the audit write fails the use is refused

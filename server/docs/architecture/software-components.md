@@ -43,13 +43,24 @@ scanner findings that name a package) goes through one writer:
    breadth-first from the direct links (cycles are tolerated).
 
 A write that linked, removed or superseded packages queues the
-organization for the vulnerability matcher, so a new dependency report or
-SBOM is matched within minutes rather than at the daily sweep
-([vulnerability-matching.md](vulnerability-matching.md)).
+organization for the vulnerability matcher
+([vulnerability-matching.md](vulnerability-matching.md)). The matcher checks
+only products of the global catalog. A package known only to one organization
+is not checked by it: vulnerabilities in it come from a scanner's report, and an
+SBOM alone does not produce any.
 
 Each link belongs to the channel that listed it (`channel`), and a report
 prunes only its own channel's links: another producer's inventory of the
 same file is never its to remove.
+
+A list also has the time it was made. `asset_package_lists` keeps, per asset,
+channel and location, the newest time a list stated (`observed_at`), the newest
+one stated by a complete list (`complete_observed_at`, the only proof that a
+package is gone) and the time of the import. A list older than the known one is
+left out, and a list never removes a link that a later dated list named. When a
+list that is no such proof removes a link, the file's complete times are
+withdrawn. The rules, and which importer is complete, are in
+[the spec](../specs/package-list-times.md).
 
 | Channel | Lists | Writes as |
 |---|---|---|

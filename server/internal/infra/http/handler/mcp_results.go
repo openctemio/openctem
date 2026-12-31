@@ -50,6 +50,7 @@ const (
 	mcpErrResultTooLarge   = "result_too_large"
 	mcpErrConflict         = "conflict"
 	mcpErrRateLimited      = "rate_limited"
+	mcpErrOutcomeUnknown   = "outcome_unknown"
 )
 
 // mcpPolicyDecision ends every refusal that comes from a platform policy
@@ -76,6 +77,9 @@ type mcpError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// say replaces the sentence of the code, and next is the step to take;
+	// both belong to the head of the answer, not to the error.
+	say, next string
 }
 
 // Fields that several answers have.
@@ -134,10 +138,19 @@ func domainMessage(err error, fallback string) string {
 	return guardString(msg, mcpMaxShortRunes)
 }
 
-// toolErrorResult is a failed tools/call result: isError with the typed
-// error as JSON text.
+// toolErrorResult is a failed tools/call result: isError with the head of the
+// answer and the typed error as JSON text.
 func toolErrorResult(e mcpError) map[string]any {
-	b, _ := json.Marshal(map[string]any{"error": e})
+	state, say := errorHead(e.Code)
+	if e.say != "" {
+		say = e.say
+	}
+	b, _ := json.Marshal(struct {
+		State string   `json:"state"`
+		Say   string   `json:"say"`
+		Next  string   `json:"next,omitempty"`
+		Error mcpError `json:"error"`
+	}{state, say, e.next, e})
 	return toolResult(string(b), true)
 }
 

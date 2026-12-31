@@ -92,6 +92,7 @@ import {
 import { DependencyGraphView } from './dependency-graph'
 import { VexStatementsPanel } from './vex-statements-panel'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { formatEpssScore } from '@/lib/epss'
 
 type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
@@ -832,7 +833,7 @@ function VulnerabilitiesTable({ id }: { id: string }) {
                     )}
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {v.cvss_score != null && <span>CVSS {v.cvss_score.toFixed(1)}</span>}
-                      {v.epss_score != null && <span>EPSS {(v.epss_score * 100).toFixed(1)}%</span>}
+                      {v.epss_score != null && <span>EPSS {formatEpssScore(v.epss_score)}</span>}
                       {v.in_cisa_kev && <KevPill count={1} />}
                     </div>
                   </TableCell>

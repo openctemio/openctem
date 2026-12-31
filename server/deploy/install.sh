@@ -725,6 +725,26 @@ else
 	rk_ensure_cipher_pass
 fi
 
+# The status directory backup.sh writes and the API mounts read-only. It has to
+# exist before the first container that mounts it: Docker would create it owned
+# by root, and a backup run by this user could not write its status.
+ensure_status_dir() {
+	local dir
+	dir="$(env_get "$env_file" BACKUP_STATUS_DIR)"
+	dir="${dir:-./backup-status}"
+	[[ "$dir" == /* ]] || dir="$here/${dir#./}"
+	if [[ ! -d "$dir" ]]; then
+		if ! mkdir -p "$dir" || ! chmod 0755 "$dir"; then
+			die "cannot create $dir (BACKUP_STATUS_DIR)"
+		fi
+		# Installed with sudo: it belongs to whoever owns this directory.
+		[[ "$(id -u)" -ne 0 ]] || chown --reference="$here" "$dir"
+	elif [[ ! -w "$dir" ]]; then
+		warn "backup.sh cannot write its status to $dir (owned by another user). Fix once: sudo chown -R $(id -u):$(id -g) '$dir'"
+	fi
+}
+ensure_status_dir
+
 # Every docker compose call below reads this directory's .env (COMPOSE_FILE
 # included), whatever the caller's working directory is.
 dc() { (cd "$here" && docker compose "$@"); }

@@ -208,6 +208,9 @@ type Retest struct {
 	// finding's rule id for a tool retest.
 	TemplateID string
 	Target     string
+	// EndpointSource says where Target was read from. It is not stored with
+	// the retest: the run's subject and the timeline entry carry it.
+	EndpointSource EndpointSource
 	// Method is how the retest re-checks (MethodTool, MethodValidate,
 	// MethodVersion). Stored since migration 003529; older rows leave it
 	// empty and it follows from the check command's type.

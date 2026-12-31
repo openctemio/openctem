@@ -1,7 +1,7 @@
 'use client'
 
 import { summarizeControlTests } from '@/features/controls/lib/control-test-summary'
-import { clampRate, formatRate } from '@/lib/format-metric'
+import { clampRate, formatRate, formatPercent } from '@/lib/format-metric'
 import { useMemo, useRef, useState } from 'react'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -109,7 +109,7 @@ const riskColors: Record<string, string> = { ...SEVERITY_BADGE_SOFT }
 function FrameworkCard({ stats }: { stats: FrameworkStats }) {
   const { t } = useTranslation()
   const total = stats.total || 1
-  const passRate = Math.round((stats.passed / total) * 100)
+  const passRate = (stats.passed / total) * 100
   const noneTested = stats.passed + stats.failed === 0
 
   return (
@@ -125,7 +125,9 @@ function FrameworkCard({ stats }: { stats: FrameworkStats }) {
           <CardTitle
             className="text-figure tabular-nums" // anatomy-ok: existing figure; only its text is translated
           >
-            {t('validation.controlTesting.passing', '{pct}% passing', { pct: passRate })}
+            {t('validation.controlTesting.passing', '{pct} passing', {
+              pct: formatPercent(passRate),
+            })}
           </CardTitle>
         )}
       </CardHeader>

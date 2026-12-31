@@ -32,6 +32,18 @@ describe('format-metric', () => {
     expect(formatPercent(null)).toBe('—')
   })
 
+  it('never rounds a share to an end it has not reached', () => {
+    // 21 late findings of 50,000 are not "100% within SLA".
+    expect(formatPercent(99.96, 'en')).toBe('>99%')
+    expect(formatPercent(99.5, 'en')).toBe('>99%')
+    expect(formatPercent(99.4, 'en')).toBe('99%')
+    expect(formatPercent(100, 'en')).toBe('100%')
+    expect(formatPercent(0.2, 'en')).toBe('<1%')
+    expect(formatPercent(1, 'en')).toBe('1%')
+    expect(formatRate(0.9996, 'vi')).toBe('>99%')
+    expect(formatRate(1, 'vi')).toBe('100%')
+  })
+
   it('writes durations in the largest sensible unit', () => {
     expect(durationUnit(0.5)).toBe('minute')
     expect(durationUnit(17)).toBe('hour')
