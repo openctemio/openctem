@@ -77,8 +77,8 @@ func TestPolicyCovers_EarlierConnections(t *testing.T) {
 	if !slices.Equal(p.Permissions, want) {
 		t.Errorf("an active connection may use %v, want what its person agreed to and the list covers: %v", p.Permissions, want)
 	}
-	if p.RunsAtOnce {
-		t.Error("the list does not name mcp:work, so the connection asks its person first")
+	if !p.RunsAtOnce {
+		t.Error("the connection asks first, though neither its person nor the organization switched that on")
 	}
 	if slices.Contains(p.Permissions, string(permission.FindingsRead)) {
 		t.Error("the list names no reading")
