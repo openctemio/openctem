@@ -1137,6 +1137,7 @@
 /api/v1/mcp-access/confirmations/{id} GET none: account
 /api/v1/mcp-access/confirmations/{id}/approve POST none: account
 /api/v1/mcp-access/confirmations/{id}/deny POST none: account
+/api/v1/mcp-access/confirmations/{id}/records GET none: account
 /api/v1/mcp-access/connections GET none: admin
 /api/v1/mcp-access/connections/{id} DELETE none: admin
 /api/v1/mcp-access/connections/{id}/scoped POST none: admin

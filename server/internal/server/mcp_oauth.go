@@ -127,9 +127,11 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 		Fetcher:     mcpoauthapp.NewHTTPMetadataFetcher(),
 		Members:     apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
 		Permissions: apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
-		AIAccess:    svc.AIAccess,
-		FullData:    fullData,
-		Reach:       reach,
+		// A press makes a change: it reads the role tables, not the cache.
+		PermissionsDB: apikey.NewHolderPermissions(repos.Tenant, rolePermissionSource{repos.Role}),
+		AIAccess:      svc.AIAccess,
+		FullData:      fullData,
+		Reach:         reach,
 		Roles: mcpoauthapp.TeamRoles{
 			Admin: datascope.MembershipAdminLookup(repos.Tenant),
 			Owner: datascope.MembershipOwnerLookup(repos.Tenant),

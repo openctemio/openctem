@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -80,6 +81,9 @@ func actWay(ctx context.Context, tool *mcpTool, args json.RawMessage) aiact.Way 
 		acts = append(slices.Clone(acts), aiact.GroupBulk)
 	}
 	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), aiact.Facts{}, acts...)
+	if way == aiact.WayRun && tool.signIn != nil {
+		return aiact.WayAsk // only a person can sign in, on our page
+	}
 	if way != aiact.WayRun || args == nil {
 		return way
 	}
@@ -98,19 +102,47 @@ func (t *mcpTool) count(args json.RawMessage) int {
 	return max(t.records(args), 1)
 }
 
-// beforeAct decides about a call that changes something: refuse it, answer
-// with the page where the person confirms it, or let it run. It returns the
-// result to send, or the canonical arguments to run the tool with.
-func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, raw json.RawMessage) (map[string]any, json.RawMessage, bool) {
+// withRightsOfNow is r with what its connection may do at this moment, read
+// from the database: the request came in with permissions that a cache may
+// have kept from before a role was lowered. A call that changes something runs
+// with them or not at all. An API key has no connection and stays as it is.
+func (h *MCPHandler) withRightsOfNow(r *http.Request) (*http.Request, *mcpError) {
 	ctx := r.Context()
 	p := middleware.GetMCPPrincipal(ctx)
 	if p == nil {
-		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this tool needs a connection a person approved; API keys cannot change data." + mcpPolicyDecision()}), nil, true
+		return r, nil
+	}
+	unread := &mcpError{Code: mcpErrUnavailable, Message: "the user's rights could not be read, so this call changed nothing; try again", Retryable: true}
+	tenantID, err1 := shared.IDFromString(p.TenantID)
+	userID, err2 := shared.IDFromString(p.UserID)
+	grantID, err3 := shared.IDFromString(p.GrantID)
+	if h.confirmer == nil || errors.Join(err1, err2, err3) != nil {
+		return nil, unread
+	}
+	now, err := h.confirmer.PrincipalOfConnection(ctx, tenantID, userID, grantID)
+	if errors.Is(err, mcpoauthapp.ErrInvalidToken) {
+		return nil, &mcpError{Code: mcpErrPermissionDenied, Message: "this connection has ended or is not allowed any more, so this call changed nothing. The user can connect again." + mcpPolicyDecision()}
+	}
+	if err != nil {
+		return nil, unread // the service logged why
+	}
+	return r.WithContext(middleware.WithRightsOfNow(ctx, now)), nil
+}
+
+// beforeAct decides about a call that changes something: refuse it, answer
+// with the page where the person confirms it, or let it run. It returns the
+// result to send, or what runs exactly the arguments that were checked (the
+// audit entry records what the client sent).
+func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, raw json.RawMessage) (map[string]any, func(context.Context) ([]byte, *mcpError)) {
+	ctx := r.Context()
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil {
+		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this tool needs a connection a person approved; API keys cannot change data." + mcpPolicyDecision()}), nil
 	}
 	args, canonical, err := strictArgs(tool, raw)
 	if err != nil {
 		//errmap:ok strictArgs names arguments in its own words, for the model that sent them
-		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil, true
+		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil
 	}
 	if tool.more != nil {
 		for _, perm := range tool.more(canonical) {
@@ -120,7 +152,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 					hint = " " + tool.moreHint
 				}
 				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + hint + mcpPolicyDecision()}), nil, true
+					Message: "this call needs one more permission with these arguments. " + sayMissing(ctx, true, perm) + hint + mcpPolicyDecision()}), nil
 			}
 		}
 	}
@@ -129,32 +161,32 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if tool.list && records > 1 && way != aiact.WayRun {
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "several records in one call are only done where the change is made " +
 			"at once. Here the user is asked first, or your organization does not let AI change many at once, so nothing was changed. " +
-			"Send one record in each call."}), nil, true
+			"Send one record in each call."}), nil
+	}
+	switch id := args["confirmation_id"].(type) {
+	case nil:
+	case string:
+		if id != "" {
+			return h.answerAgain(ctx, p, tool, mcpoauthapp.ArgsDigest(tool.Name, args), id), nil
+		}
+	default: // it asked about an earlier change; never run this one instead
+		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "confirmation_id must be text"}), nil
 	}
 	if way != aiact.WayRun && way != aiact.WayAsk {
-		return toolErrorResult(actOffError()), nil, true
+		return toolErrorResult(actOffError()), nil
 	}
-	id, _ := args["confirmation_id"].(string)
-	// A call that names only its confirmation has nothing to read.
-	if tool.check != nil && (id == "" || len(args) > 1) {
+	if tool.check != nil {
 		if err := tool.check(canonical); err != nil {
-			return toolErrorResult(classifyMCPError(err)), nil, true
-		}
-	}
-	if way == aiact.WayRun || id != "" {
-		if classOfAct(tool.Name) != actWork {
-			if terr := h.spendAct(ctx, p); terr != nil {
-				return toolErrorResult(*terr), nil, true
-			}
-		}
-		if terr := h.spendRecords(ctx, p, records); terr != nil {
-			return toolErrorResult(*terr), nil, true
+			return toolErrorResult(classifyMCPError(err)), nil
 		}
 	}
 	if way == aiact.WayAsk {
-		return h.confirmAct(r, p, tool, tenantID, args, canonical)
+		return h.confirmAct(r, p, tool, tenantID, args, canonical), nil // counted when the person presses
 	}
-	return nil, canonical, false
+	if terr := h.spendChange(ctx, p.TenantID, p.UserID, tool, records); terr != nil {
+		return toolErrorResult(*terr), nil
+	}
+	return nil, func(ctx context.Context) ([]byte, *mcpError) { return h.runChange(ctx, tenantID, tool, canonical) }
 }
 
 // actOffError is the refusal of an act the organization keeps from AI.
@@ -177,9 +209,31 @@ type RecordCounter interface {
 // SetActRecordLimit sets the counter of records of a day.
 func (h *MCPHandler) SetActRecordLimit(day RecordCounter) { h.actRecords = day }
 
+// spendChange counts a change once, before it runs: when it is made at once,
+// or when the person presses it on our page. Every change counts its records;
+// only a tool outside the class of work also counts as an act of the hour and
+// the day.
+func (h *MCPHandler) spendChange(ctx context.Context, tenantID, userID string, tool *mcpTool, records int) *mcpError {
+	if classOfAct(tool.Name) != actWork {
+		if terr := h.spendAct(ctx, tenantID, userID); terr != nil {
+			return terr
+		}
+	}
+	return h.spendRecords(ctx, tenantID, userID, records)
+}
+
+// actKey names what is counted: one application acting for one person.
+func actKey(ctx context.Context, tenantID, userID string) string {
+	key := tenantID + ":" + userID + ":"
+	if p := middleware.GetMCPPrincipal(ctx); p != nil {
+		key += p.ClientID
+	}
+	return key
+}
+
 // spendRecords counts the records of one call, before any of them changes.
-func (h *MCPHandler) spendRecords(ctx context.Context, p *mcpoauthapp.Principal, n int) *mcpError {
-	res, err := h.actRecords.AllowN(ctx, p.TenantID+":"+p.UserID+":"+p.ClientID, n)
+func (h *MCPHandler) spendRecords(ctx context.Context, tenantID, userID string, n int) *mcpError {
+	res, err := h.actRecords.AllowN(ctx, actKey(ctx, tenantID, userID), n)
 	if err != nil {
 		h.logger.Warn("mcp acts: count records", "error", logger.SanitizeError(err))
 		return &mcpError{Code: mcpErrUnavailable, Message: "the change could not be counted, so nothing was changed; try again", Retryable: true}
@@ -197,10 +251,10 @@ func (h *MCPHandler) spendRecords(ctx context.Context, p *mcpoauthapp.Principal,
 // handler counts in memory.
 func (h *MCPHandler) SetActLimits(hour, day ActCounter) { h.actHour, h.actDay = hour, day }
 
-// spendAct counts one change. It refuses when the application made too many,
-// and when they cannot be counted.
-func (h *MCPHandler) spendAct(ctx context.Context, p *mcpoauthapp.Principal) *mcpError {
-	key := p.TenantID + ":" + p.UserID + ":" + p.ClientID
+// spendAct counts one change of the application that ctx belongs to. It
+// refuses when the application made too many, and when they cannot be counted.
+func (h *MCPHandler) spendAct(ctx context.Context, tenantID, userID string) *mcpError {
+	key := actKey(ctx, tenantID, userID)
 	for _, c := range []ActCounter{h.actHour, h.actDay} {
 		res, err := c.Allow(ctx, key)
 		if err != nil {

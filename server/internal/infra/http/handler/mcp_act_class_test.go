@@ -84,14 +84,14 @@ func TestActLimit_OtherKeepsItsLimit(t *testing.T) {
 	ctx, tool := b.ctx(perms), newFullMCP().toolNamed("report_fix")
 	args := json.RawMessage(`{"finding_ids":["` + b.ids[0] + `"],"note":"patched"}`)
 	for i := range 101 {
-		res, _, done := b.h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args)
+		res, run := b.h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, args)
 		if i < 100 {
-			if done {
+			if run == nil {
 				t.Fatalf("call %d: %+v", i+1, refusedAct(t, res))
 			}
 			continue
 		}
-		if !done {
+		if run != nil {
 			t.Fatal("the 101st act of the hour ran")
 		}
 		out := refusedAct(t, res)

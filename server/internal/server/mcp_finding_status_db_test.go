@@ -86,17 +86,51 @@ func TestMCP_UpdateFindingsStaysInItsLimits(t *testing.T) {
 	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, `"code":"waiting"`) || r.statusOf(id) != "confirmed" {
 		t.Errorf("without the press: %.500s", out)
 	}
-	if code, body := r.decide(p, conf, "approve"); code >= 300 {
-		t.Fatalf("%d %s", code, body)
-	}
 	r.exec(`UPDATE findings SET status = 'resolved' WHERE id = $1`, id)
-	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, "conflict") || r.statusOf(id) != "resolved" {
-		t.Errorf("closed meanwhile: %.500s", out)
+	if code, body := r.decide(p, conf, "approve"); code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || r.statusOf(id) != "resolved" {
+		t.Errorf("closed meanwhile: %d %.500s", code, body)
 	}
 	old := r.person(r.tenantA, r.slugA, "member", workScopes...)
 	mine := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'confirmed', assigned_to = $2 WHERE id = $1`, mine, old.id.String())
 	if out := r.act(old, "update_findings", args(mine)); strings.Contains(out, "confirmation_id") || !strings.Contains(out, "mcp:write") || r.statusOf(mine) != "confirmed" {
 		t.Errorf("a connection for everyday work: %.500s", out)
+	}
+}
+
+// The press carries out only what the page shows. After a change of a finding,
+// of what follows it or of what the person may see, nothing runs.
+func TestMCP_UpdateFindingsIsConfirmedOnlyAsShown(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+	r.asking(p)
+	for _, c := range []struct {
+		name   string
+		change func(finding, asset string)
+		code   int
+	}{
+		{"severity", func(id, _ string) { r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, id) }, http.StatusConflict},
+		{"out of sight", func(_, asset string) {
+			r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
+		}, http.StatusConflict},
+		{"ticket rule", func(id, _ string) { r.follows(id) }, http.StatusConflict},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			asset := r.seedAsset(r.tenantA)
+			r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+			id := r.seedFinding(r.tenantA, asset)
+			r.exec(`UPDATE findings SET status = 'confirmed', severity = 'high' WHERE id = $1`, id)
+			asked := confirmationID(r.act(p, "update_findings", map[string]any{"finding_ids": []string{id}, "status": "in_progress"}))
+			if asked == "" {
+				t.Fatal("it did not ask")
+			}
+			c.change(id, asset)
+			if code, body := r.decide(p, asked, "approve"); code != c.code {
+				t.Errorf("confirmed after the change: %d %.600s", code, body)
+			}
+			if got := r.statusOf(id); got != "confirmed" || r.ticketJobs(id) != "0" {
+				t.Errorf("the finding was changed: %s, %s ticket updates", got, r.ticketJobs(id))
+			}
+		})
 	}
 }

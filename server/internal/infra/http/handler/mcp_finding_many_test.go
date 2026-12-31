@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,12 +15,14 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // manyReader knows several findings, each read by its own id.
@@ -64,7 +67,7 @@ func (m moverOf) UpdateFindingStatus(ctx context.Context, id, tenantID string, i
 
 func newManyBench(t *testing.T, n int) *manyBench {
 	t.Helper()
-	b := &manyBench{conf: &fakeConfirmer{approved: map[string]string{}}, fails: map[string]error{}}
+	b := &manyBench{conf: &fakeConfirmer{}, fails: map[string]error{}}
 	findings := map[string]*vulnerability.Finding{}
 	for range n {
 		f := makeScannerFinding(t)
@@ -96,7 +99,7 @@ func (b *manyBench) ctx(perms []string) context.Context {
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
 	ctx = context.WithValue(ctx, middleware.AuthProviderKey, middleware.AuthProviderMCPOAuth)
 	ctx = context.WithValue(ctx, mcpPolicyKey{}, b.policy)
-	return context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, ClientID: "c1",
+	return context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: wtGrant, TenantID: wtTenant, UserID: wtUser, ClientID: "c1",
 		HeldAll: true, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, Permissions: perms, RunsAtOnce: !b.asks})
 }
 
@@ -104,16 +107,16 @@ func (b *manyBench) ctx(perms []string) context.Context {
 func (b *manyBench) call(t *testing.T, perms []string, args string) (map[string]any, string, bool) {
 	t.Helper()
 	ctx, tool := b.ctx(perms), b.h.toolNamed("update_findings")
-	res, canonical, done := b.h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, json.RawMessage(args))
+	res, run := b.h.beforeAct(httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", nil), tool, wtTenant, json.RawMessage(args))
 	var text string
 	var isErr bool
-	if done {
+	if run == nil {
 		var wire map[string]any
 		blob, _ := json.Marshal(map[string]any{"result": res})
 		_ = json.Unmarshal(blob, &wire)
 		text, isErr = resultText(wire)
 	} else {
-		raw, terr := b.h.callTool(ctx, wtTenant, tool, canonical)
+		raw, terr := run(ctx)
 		if terr != nil {
 			return nil, terr.Code + ": " + terr.Message, true
 		}
@@ -128,8 +131,8 @@ func (b *manyBench) call(t *testing.T, perms []string, args string) (map[string]
 func TestUpdateFindings_ManyAtOnce(t *testing.T) {
 	b := newManyBench(t, 8)
 	out, text, isErr := b.call(t, bulkPerms, b.args(b.ids...))
-	if isErr || out["state"] != answerDone || out["done"] != float64(8) || len(b.moved) != 8 || b.conf.requests != 0 {
-		t.Fatalf("%s, moved %v, %d confirmations", text, b.moved, b.conf.requests)
+	if isErr || out["state"] != answerDone || out["done"] != float64(8) || len(b.moved) != 8 || b.conf.asked() != 0 {
+		t.Fatalf("%s, moved %v, %d confirmations", text, b.moved, b.conf.asked())
 	}
 	for i, id := range b.ids {
 		if want := fmt.Sprintf("%s confirmed reason %d", id, i); b.moved[i] != want {
@@ -144,7 +147,7 @@ func TestUpdateFindings_ManyPartly(t *testing.T) {
 	b.fails[b.ids[1]] = shared.ErrConflict // it moved while the list ran
 	gone := shared.NewID().String()
 	out, text, isErr := b.call(t, bulkPerms, b.args(append(slices.Clone(b.ids), gone)...))
-	if isErr || out["state"] != answerPartly || out["done"] != float64(2) || len(b.moved) != 2 || !strings.HasPrefix(out["say"].(string), "PARTLY DONE. 2 of 4") {
+	if isErr || out["state"] != answerPartlyDone || out["done"] != float64(2) || len(b.moved) != 2 || !strings.HasPrefix(out["say"].(string), "DONE ONLY IN PART. 2 of 4") {
 		t.Fatalf("%s, moved %v", text, b.moved)
 	}
 	why := map[string]any{}
@@ -191,13 +194,18 @@ func TestUpdateFindings_ManyOnlyWhereItRunsAtOnce(t *testing.T) {
 		b := newManyBench(t, 2)
 		b.asks, b.policy = c.asks, c.pol
 		_, text, isErr := b.call(t, bulkPerms, b.args(b.ids...))
-		if !isErr || !strings.Contains(text, "one record in each call") || len(b.moved) != 0 || b.conf.requests != 0 {
-			t.Errorf("%s: %s, moved %v, %d confirmations", name, text, b.moved, b.conf.requests)
+		if !isErr || !strings.Contains(text, "one record in each call") || len(b.moved) != 0 || b.conf.asked() != 0 {
+			t.Errorf("%s: %s, moved %v, %d confirmations", name, text, b.moved, b.conf.asked())
+		}
+		// naming a confirmation does not get a list through
+		withID := strings.TrimSuffix(b.args(b.ids...), "}") + `,"confirmation_id":"` + shared.NewID().String() + `"}`
+		if _, text, isErr := b.call(t, bulkPerms, withID); !isErr || !strings.Contains(text, "one record in each call") || len(b.moved) != 0 {
+			t.Errorf("%s, with an id: %s, moved %v", name, text, b.moved)
 		}
 		// one finding is asked about, or done where only many are held back
 		_, text, _ = b.call(t, bulkPerms, b.args(b.ids[0]))
-		if b.conf.requests != c.one || len(b.moved) != 1-c.one {
-			t.Errorf("%s, one: %s, moved %v, %d confirmations", name, text, b.moved, b.conf.requests)
+		if b.conf.asked() != c.one || len(b.moved) != 1-c.one {
+			t.Errorf("%s, one: %s, moved %v, %d confirmations", name, text, b.moved, b.conf.asked())
 		}
 	}
 }
@@ -216,7 +224,7 @@ func TestActLimit_CountsRecords(t *testing.T) {
 	b.moved = nil
 	_, text, isErr := b.call(t, bulkPerms, b.args(b.ids[0]))
 	if !isErr || !strings.Contains(text, mcpErrRateLimited) || !strings.Contains(text, "50000 records a day") ||
-		!strings.Contains(text, `"retry_after_seconds"`) || len(b.moved) != 0 {
+		!strings.Contains(text, `"retry_after_seconds"`) || !strings.Contains(text, `"retryable":true`) || len(b.moved) != 0 {
 		t.Errorf("record 50001: %s, moved %v", text, b.moved)
 	}
 
@@ -266,21 +274,88 @@ func TestActLimit_MalformedCostsNothing(t *testing.T) {
 	}
 }
 
-// The same call sent again with the confirmation the person gave is carried out.
-func TestUpdateFindings_ConfirmedCallRuns(t *testing.T) {
+// A change the person confirms is counted when they press, once: a tool of
+// the class of work by its records only, another one also as an act of the
+// hour and of the day. Asking, and reading what became of it, count nothing.
+func TestActLimit_PressCountsOnce(t *testing.T) {
+	work := newManyBench(t, 1)
+	work.asks = true
+	work.conf.perms = bulkPerms
+	other := newAssignBench(t, "1")
+	for name, c := range map[string]struct {
+		h    *MCPHandler
+		conf *fakeConfirmer
+		ask  func(id string)
+		acts int
+	}{
+		"work on findings": {work.h, work.conf, func(id string) {
+			args := work.args(work.ids...)
+			if id != "" {
+				args = strings.TrimSuffix(args, "}") + `,"confirmation_id":"` + id + `"}`
+			}
+			work.call(t, bulkPerms, args)
+		}, 0},
+		"another change": {other.h, other.conf, func(id string) {
+			args := `{"to":"An"}`
+			if id != "" {
+				args = `{"to":"An","confirmation_id":"` + id + `"}`
+			}
+			other.call(t, false, args)
+		}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			acts, records := &countingActs{}, &countingRecords{}
+			c.h.SetActLimits(acts, acts)
+			c.h.SetActRecordLimit(records)
+			c.ask("")
+			if c.conf.asked() != 1 || acts.n != 0 || records.n != 0 {
+				t.Fatalf("asking: %d confirmations, %d acts, %d records", c.conf.asked(), acts.n, records.n)
+			}
+			v, err := c.conf.press(c.h)
+			if err != nil || resultOf(t, v).Outcome != outcomeDone {
+				t.Fatalf("press: %+v, %v", v, err)
+			}
+			c.ask(c.conf.last)
+			if _, err := c.conf.press(c.h); err == nil {
+				t.Error("pressed twice")
+			}
+			if acts.n != c.acts || records.n != 1 {
+				t.Errorf("counted %d acts and %d records, want %d and 1", acts.n, records.n, c.acts)
+			}
+		})
+	}
+	if len(work.moved) != 1 || len(other.done) != 1 {
+		t.Errorf("moved %v, changed %v", work.moved, other.done)
+	}
+}
+
+// A press over a limit changes nothing and leaves the confirmation waiting.
+func TestActLimit_PressOverTheLimit(t *testing.T) {
 	b := newManyBench(t, 1)
 	b.asks = true
-	// The fake confirmer keeps no card to compare the finding with.
-	b.h.toolNamed("update_findings").changed = nil
-	raw := strings.TrimSuffix(b.args(b.ids...), "}") + `,"confirmation_id":"` + wtConfirmation + `"}`
-	args, _, err := strictArgs(b.h.toolNamed("update_findings"), json.RawMessage(raw))
-	if err != nil {
-		t.Fatal(err)
+	b.conf.perms = bulkPerms
+	b.h.SetActRecordLimit(newMemoryActCounter(0, time.Hour))
+	b.call(t, bulkPerms, b.args(b.ids...))
+	_, err := b.conf.press(b.h)
+	var limited pressLimitedError
+	if !errors.As(err, &limited) || limited.Code != mcpErrRateLimited || !limited.Retryable || limited.RetryAfterSeconds < 1 {
+		t.Fatalf("%v", err)
 	}
-	b.conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("update_findings", args)
-	if _, text, isErr := b.call(t, bulkPerms, raw); isErr || len(b.moved) != 1 {
-		t.Fatalf("%s, moved %v", text, b.moved)
+	if len(b.moved) != 0 || !b.conf.shown().Waits() {
+		t.Errorf("moved %v, waits %t", b.moved, b.conf.shown().Waits())
 	}
+	w := httptest.NewRecorder()
+	(&MCPConnectionsHandler{log: logger.NewNop()}).confirmationError(w, err)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Errorf("%d, Retry-After %q", w.Code, w.Header().Get("Retry-After"))
+	}
+}
+
+type countingRecords struct{ n int }
+
+func (c *countingRecords) AllowN(_ context.Context, _ string, n int) (*redis.MiddlewareRateLimitResult, error) {
+	c.n += n
+	return &redis.MiddlewareRateLimitResult{Allowed: true}, nil
 }
 
 // A list stops starting changes well before the request times out, names what
@@ -333,4 +408,15 @@ func TestUpdateFindings_StopsBeforeTheRequestTimesOut(t *testing.T) {
 			}
 		})
 	}
+}
+
+// asked counts the confirmations that wait for the person.
+func (f *fakeConfirmer) asked() int {
+	n := 0
+	for _, v := range f.rows {
+		if v.Status == mcpoauth.ConfirmationPending {
+			n++
+		}
+	}
+	return n
 }

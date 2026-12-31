@@ -92,6 +92,7 @@ type Service struct {
 	fetcher       MetadataFetcher
 	members       MembershipChecker
 	permissions   HolderPermissions
+	permissionsDB HolderPermissions
 	aiAccess      AIAccess
 	fullData      FullDataChecker
 	roles         TeamRoles
@@ -131,6 +132,9 @@ type Config struct {
 	Fetcher     MetadataFetcher
 	Members     MembershipChecker
 	Permissions HolderPermissions
+	// PermissionsDB reads the same from the database, past any cache: a change
+	// that a person presses rests on it. Without it nothing can be pressed.
+	PermissionsDB HolderPermissions
 	// AIAccess is the list of who can use AI; without it
 	// MayHaveWorkTaken is an error.
 	AIAccess AIAccess
@@ -190,7 +194,7 @@ func NewService(c Config) (*Service, error) {
 	return &Service{
 		shipped: shipped,
 		repo:    c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, roles: c.Roles, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, permissionsDB: c.PermissionsDB, aiAccess: c.AIAccess, fullData: c.FullData, roles: c.Roles, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
@@ -1209,6 +1213,16 @@ type Principal struct {
 // another resource, membership gone). One error, logged with its reason.
 var ErrInvalidToken = errors.New("invalid access token")
 
+// ErrRightsUnread means that what a connection may do could not be read now.
+// It says nothing about the connection.
+var ErrRightsUnread = errors.New("the rights are temporarily unavailable")
+
+// rightsUnread logs why and returns ErrRightsUnread.
+func (s *Service) rightsUnread(what string, grantID shared.ID, err error) error {
+	s.log.Warn("mcp oauth: rights not read", "what", what, "grant_id", grantID.String(), "error", logger.SanitizeError(err))
+	return ErrRightsUnread
+}
+
 // boundTokenProof checks the proof of the key a token is bound to.
 func (s *Service) boundTokenProof(ctx context.Context, grant *mcpoauth.Grant, raw string, dp DPoPRequest, now time.Time) error {
 	if !strings.EqualFold(dp.Scheme, "DPoP") {
@@ -1253,17 +1267,66 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	} else if strings.EqualFold(dp.Scheme, "DPoP") {
 		return nil, ErrDPoP
 	}
+	p, err := s.principalOf(ctx, grant, now, s.permissions)
+	if errors.Is(err, ErrRightsUnread) {
+		return nil, ErrInvalidToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.TouchGrant(ctx, grant.TenantID, grant.ID, ip, now); err != nil {
+		s.log.Debug("mcp oauth: touch grant", "error", err.Error())
+	}
+	return p, nil
+}
+
+// PrincipalOfConnection is the principal of a connection of the person, as
+// its application would have it now: for a change they confirmed in the
+// console. The permissions come from the database, never from a cache.
+// ErrInvalidToken: the connection has ended or is not allowed any more;
+// ErrRightsUnread: that could not be read.
+func (s *Service) PrincipalOfConnection(ctx context.Context, tenantID, userID, grantID shared.ID) (*Principal, error) {
+	if s.connections == nil {
+		return nil, ErrInvalidToken
+	}
+	if s.permissionsDB == nil {
+		return nil, ErrRightsUnread
+	}
+	grant, err := s.connections.GetGrant(ctx, tenantID, grantID)
+	if errors.Is(err, mcpoauth.ErrNotFound) {
+		return nil, ErrInvalidToken
+	}
+	if err != nil {
+		return nil, s.rightsUnread("connection", grantID, err)
+	}
+	now := s.now()
+	if grant.UserID != userID || !grant.Active(now) || grant.Resource != s.endpoints.Resource {
+		return nil, ErrInvalidToken
+	}
+	return s.principalOf(ctx, grant, now, s.permissionsDB)
+}
+
+// principalOf is what a live connection may do now: the person's current
+// access as permissions has it, narrowed by the scopes and by the
+// organization's policy. ErrRightsUnread: one of them could not be read.
+func (s *Service) principalOf(ctx context.Context, grant *mcpoauth.Grant, now time.Time, permissions HolderPermissions) (*Principal, error) {
 	ok, err := s.members.IsActiveMember(ctx, grant.TenantID, grant.UserID)
+	if err != nil && !shared.IsNotFound(err) {
+		return nil, s.rightsUnread("membership", grant.ID, err)
+	}
 	if err != nil || !ok {
 		s.log.Debug("mcp oauth: token of an inactive membership", "grant_id", grant.ID.String())
 		return nil, ErrInvalidToken
 	}
-	all, held, err := s.permissions.HeldPermissions(ctx, grant.TenantID, grant.UserID)
+	all, held, err := permissions.HeldPermissions(ctx, grant.TenantID, grant.UserID)
 	if err != nil {
-		return nil, ErrInvalidToken
+		return nil, s.rightsUnread("permissions", grant.ID, err)
 	}
 	pol, err := s.policy(ctx, grant.TenantID)
-	if err != nil || s.blockedReason(pol, grant.Client, grant.TenantID) != "" || (pol.RequireDPoP && grant.DPoPJKT == "") ||
+	if err != nil {
+		return nil, s.rightsUnread("policy", grant.ID, err)
+	}
+	if s.blockedReason(pol, grant.Client, grant.TenantID) != "" || (pol.RequireDPoP && grant.DPoPJKT == "") ||
 		deviceRefused(pol, grant.Flow) || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) {
 		return nil, ErrInvalidToken
 	}
@@ -1279,9 +1342,6 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	var admin, owner bool
 	if fullData {
 		admin, owner = s.teamRole(ctx, grant.TenantID, grant.UserID)
-	}
-	if err := s.repo.TouchGrant(ctx, grant.TenantID, grant.ID, ip, now); err != nil {
-		s.log.Debug("mcp oauth: touch grant", "error", err.Error())
 	}
 	return &Principal{
 		GrantID:       grant.ID.String(),

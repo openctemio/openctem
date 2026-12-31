@@ -55,7 +55,7 @@ func (h *MCPHandler) recoverCall(name string, terr **mcpError) {
 // "unknown" for a tool that changes something: it had started. Use it with
 // defer, registered before recoverCall so that it sees a panic's error.
 func interrupted(tool *mcpTool, args json.RawMessage, terr **mcpError) {
-	if e := *terr; e != nil && tool.changes() && (e.Code == mcpErrInternal || e.Code == mcpErrUnavailable || e.Code == mcpErrResultTooLarge) {
+	if e := *terr; e != nil && !e.ran && tool.changes() && (e.Code == mcpErrInternal || e.Code == mcpErrUnavailable || e.Code == mcpErrResultTooLarge) {
 		u := writeInterrupted(args)
 		*terr = &u
 	}

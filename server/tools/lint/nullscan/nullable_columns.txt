@@ -1477,9 +1477,13 @@ lifecycle_sub_statuses.updated_by
 mcp_access_requests.decided_at
 mcp_access_requests.decided_by
 mcp_access_requests.requested_by
+mcp_action_confirmations.args
 mcp_action_confirmations.decided_at
+mcp_action_confirmations.items
+mcp_action_confirmations.result
 mcp_action_confirmations.summary_code
 mcp_action_confirmations.summary_params
+mcp_action_confirmations.view_digest
 mcp_connection_work.agreed_at
 mcp_connection_work.declared
 mcp_connection_work.declared_at
