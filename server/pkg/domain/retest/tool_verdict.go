@@ -173,6 +173,8 @@ func unverifiableVerdict(code, detail string) Verdict {
 		return inconclusive(ReasonExcludedByPolicy, nonEmpty(detail, "the sensor's safety policy does not run this check"))
 	case "no_verdict":
 		return inconclusive(ReasonNoVerdict, nonEmpty(detail, "the tool ended without a verdict for this item"))
+	case "not_sent":
+		return inconclusive(ReasonNotSent, nonEmpty(detail, "the sensor could not send the check"))
 	case "target_unreachable":
 		return inconclusive(ReasonUnreachable, nonEmpty(detail, "the sensor could not connect to the target"))
 	case "egress_refused":

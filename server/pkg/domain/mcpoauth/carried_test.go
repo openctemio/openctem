@@ -36,7 +36,7 @@ func TestWideScopesFollowTheKindsOfWork(t *testing.T) {
 func TestOnlyTheseAreCarriedForANarrowerAct(t *testing.T) {
 	var got []string
 	for _, p := range permission.AllPermissions() {
-		if aiact.DecideAct(aiact.Settings{}, string(p)) == aiact.WayNever && !NeverOverMCP(string(p)) {
+		if aiact.DecideAct(aiact.Settings{}, string(p), aiact.Facts{}) == aiact.WayNever && !NeverOverMCP(string(p)) {
 			got = append(got, string(p))
 		}
 	}

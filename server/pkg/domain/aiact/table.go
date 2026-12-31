@@ -147,6 +147,10 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"dashboards:org:view",
 		"findings:views:share",
 		"ai_knowledge:manage",
+		"ai_settings:read",
+		"ai_settings:limit",
+		"ai_access:manage",
+		"ai_connections:manage",
 		"assets:groups:write",
 		"attack_surface:scope:delete",
 		"attack_surface:scope:write",
@@ -253,6 +257,24 @@ var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
 	"findings:verify":            GroupScans,
 	"attack_surface:scope:write": GroupAssets,
 	"findings:credentials:read":  GroupReadFindings,
+}
+
+// fixedList is what no change mode and no setting moves off our page. What is
+// never an AI's (approvals, secrets, administration) is listed too, so the
+// list is whole on its own. A delete is on it unless its permission is named
+// as recoverable, so a new one is on it until someone decides otherwise.
+var fixedList = struct { //nolint:gochecknoglobals // fixed table
+	groups      map[Group]bool
+	permissions map[string]bool
+	recoverable map[string]bool
+}{
+	groups: map[Group]bool{GroupExport: true, GroupDelete: true, GroupDecide: true, GroupSecrets: true, GroupAdmin: true},
+	permissions: map[string]bool{
+		// Each can widen what is scanned.
+		"attack_surface:programs:write": true,
+		"attack_surface:scope:write":    true,
+	},
+	recoverable: map[string]bool{"assets:delete": true},
 }
 
 // notCarried are permissions of a kind an AI may do, which no connection

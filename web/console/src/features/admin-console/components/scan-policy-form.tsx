@@ -222,7 +222,7 @@ export function ScanPolicyForm({
           )
         }
       >
-        <ReasonAndCodeFields id={id} state={rc} />
+        <ReasonAndCodeFields id={id} state={rc} organizationSees={inherits} />
       </ConfirmDialog>
     </>
   )

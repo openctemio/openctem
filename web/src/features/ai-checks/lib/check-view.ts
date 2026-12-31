@@ -130,9 +130,9 @@ export function noFalsePositive(check: AICheck) {
   return { rows, every, missing, blocked: rows.length > 0 && every && missing.length > 0 }
 }
 
-/** Milliseconds until the next read; 0: no more reads. */
-export function pollEvery(check: AICheck | undefined): number {
-  if (!check || ended(check)) return 0
+/** Milliseconds until the next read; 0: the work has ended, no more reads. */
+export function pollEvery(check: AICheck): number {
+  if (ended(check)) return 0
   if (check.state === 'preparing') return 2_000
   if (check.held || check.hours_open_at || check.state === 'in_line') return 30_000
   return 5_000

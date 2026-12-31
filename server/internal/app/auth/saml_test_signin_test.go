@@ -200,13 +200,13 @@ func TestSAMLTest_ResultOnlyForRequesterInOrganization(t *testing.T) {
 // ACS. A test request is completed once only.
 func TestSAMLTest_NormalSignInNotHandledAndTestNotReplayed(t *testing.T) {
 	f := newStrictSAMLFixture(t)
-	_, loginReq, err := f.svc.Login(context.Background(), f.key, samlACSBase, false)
+	login, err := f.svc.Login(context.Background(), f.key, samlACSBase, false, LeavingInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/acs", strings.NewReader("SAMLResponse=x"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if handled, err := f.svc.CompleteTest(context.Background(), f.key, samlACSBase, r, []string{loginReq}); handled || err != nil {
+	if handled, err := f.svc.CompleteTest(context.Background(), f.key, samlACSBase, r, []string{login.RequestID}); handled || err != nil {
 		t.Fatalf("normal sign-in: handled=%v err=%v", handled, err)
 	}
 

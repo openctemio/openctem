@@ -105,7 +105,9 @@ func (r *AIChecks) Create(ctx context.Context, c aicheck.New, findings []shared.
 			return err
 		}
 		n, err := res.RowsAffected()
-		known = int(n)
+		if known = int(n); err == nil && known == 0 {
+			return shared.ErrNotFound // nothing to check: no check is left behind
+		}
 		return err
 	})
 	return known, err

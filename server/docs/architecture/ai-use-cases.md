@@ -97,8 +97,8 @@ The organization's AI egress policy (pentest TLP, campaign opt-out) and masking 
 
 | Route | Gate |
 |---|---|
-| `GET /api/v1/organization/settings/ai/use-cases` | `settings:read` (every built-in role) |
-| `PUT /api/v1/organization/settings/ai/use-cases/{use_case}` | owner or administrator with `settings:write` |
+| `GET /api/v1/organization/settings/ai/use-cases` | `settings:read` (every built-in role), `ai_settings:read` or `ai_settings:limit` |
+| `PUT /api/v1/organization/settings/ai/use-cases/{use_case}` | `ai_settings:limit`; whoever is no owner or administrator only tightens (403 `AI_LOOSENING_ADMIN`); 409 when it changed since it was read |
 
 A **loosening** needs re-verification when the organization requires it (403 `STEP_UP_REQUIRED`, asked by the service), is audited
 `ai_use_case.updated` at critical severity, and every owner and administrator is told:

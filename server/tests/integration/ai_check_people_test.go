@@ -20,6 +20,10 @@ func (allOpen) FilterFindings(context.Context, *shared.DataScope, []shared.ID) (
 	return func(shared.ID) bool { return true }, nil
 }
 
+func (allOpen) FilterFindingCampaigns(context.Context, shared.ID, []shared.ID) (func(shared.ID) bool, error) {
+	return func(shared.ID) bool { return true }, nil
+}
+
 func (g *groupRig) people() *aicheckapp.Checks {
 	return aicheckapp.NewChecks(g.checks, g.checks, allOpen{}, func() {})
 }

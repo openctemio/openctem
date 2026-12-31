@@ -5,6 +5,7 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"sync"
@@ -26,8 +27,8 @@ type queueRig struct {
 	conn string
 }
 
-func newQueueRig(t *testing.T) *queueRig {
-	r := newRTRig(t)
+func newQueueRig(t *testing.T, on ...*sql.DB) *queueRig {
+	r := newRTRig(t, on...)
 	g := &queueRig{rtRig: r, t: t, ctx: context.Background(), q: postgres.NewAIWorkQueue(&postgres.DB{DB: r.db}), conn: "test:" + shared.NewID().String()}
 	t.Cleanup(func() {
 		_, _ = r.db.ExecContext(g.ctx, `DELETE FROM ai_queue_connections WHERE connection = $1`, g.conn)

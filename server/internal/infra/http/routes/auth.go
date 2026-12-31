@@ -245,6 +245,9 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			r.GET("/saml/{connection}/metadata", samlMetadata.ServeHTTP)
 			samlLogin := ChainFunc(h.SAML.Login, federatedRL.FederatedMiddleware("saml-login"))
 			r.GET("/saml/{connection}/login", samlLogin.ServeHTTP)
+			// The page before an address an organization entered goes on here.
+			samlStart := ChainFunc(h.SAML.StartLogin, crossSite, federatedRL.FederatedMiddleware("saml-login"))
+			r.POST("/saml/{connection}/login", samlStart.ServeHTTP)
 			// ACS is a cross-site top-level POST from the IdP — it carries the
 			// signed SAML assertion (validated server-side), not a CSRF-token
 			// form, so it must not sit behind the CSRF middleware.

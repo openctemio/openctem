@@ -16,6 +16,7 @@
 /api/v1/ai/knowledge/files/{id}/reject POST not-yet
 /api/v1/ai/knowledge/files/{id}/versions POST not-yet
 /api/v1/ai/knowledge/files/{id}/versions/{version_id} GET not-yet
+/api/v1/ai/knowledge/sources/{id}/readers GET because it only names the AI agents that read a folder, beside the document on its page
 /api/v1/ai/runs/{id} GET not-yet
 /api/v1/api-keys GET not-yet
 /api/v1/api-keys/{id} GET not-yet
@@ -364,7 +365,9 @@
 /api/v1/findings/bulk-dismissals/{id}/reopen POST not-yet
 /api/v1/findings/bulk/assign POST not-yet
 /api/v1/findings/bulk/by-filter/assignee POST not-yet
+/api/v1/findings/bulk/by-filter/reviewer POST because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/bulk/by-filter/status POST not-yet
+/api/v1/findings/bulk/reviewer POST because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/bulk/status POST not-yet
 /api/v1/findings/closure/auto-closed GET not-yet
 /api/v1/findings/closure/proposals GET not-yet
@@ -428,6 +431,7 @@
 /api/v1/findings/{id}/kept-open DELETE not-yet
 /api/v1/findings/{id}/kept-open GET not-yet
 /api/v1/findings/{id}/participants GET not-yet
+/api/v1/findings/{id}/possible-reviewers GET because it only serves that choice
 /api/v1/findings/{id}/remediation PATCH not-yet
 /api/v1/findings/{id}/remediation/steps POST not-yet
 /api/v1/findings/{id}/reopen POST not-yet
@@ -437,6 +441,8 @@
 /api/v1/findings/{id}/retest-check/approve POST not-yet
 /api/v1/findings/{id}/retest-check/test POST not-yet
 /api/v1/findings/{id}/retests POST not-yet
+/api/v1/findings/{id}/reviewer DELETE because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
+/api/v1/findings/{id}/reviewer PUT because a person decides who checks the work; an AI application may not choose or remove the reviewer of a finding
 /api/v1/findings/{id}/severity PATCH not-yet
 /api/v1/findings/{id}/severity-requests/{request_id}/approve POST not-yet
 /api/v1/findings/{id}/severity-requests/{request_id}/cancel POST not-yet

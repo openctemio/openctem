@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/skillpack"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -23,9 +24,11 @@ import (
 // text was compiled into the server, and skillpack.Text cannot be filled from
 // anywhere else. Name and Version come from the same package.
 type mcpGuideResult struct {
-	Name    string         `json:"name"`
-	Version string         `json:"version"`
-	Guide   skillpack.Text `json:"guide"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	// File is set when Guide is one of the files of the skill.
+	File  string         `json:"file,omitempty"`
+	Guide skillpack.Text `json:"guide"`
 }
 
 // trustedGuide reports whether result is a guide of the embedded package.
@@ -34,12 +37,18 @@ func trustedGuide(result any) bool {
 	if !ok {
 		return false
 	}
-	s, ok := skillpack.Default.Find(g.Name)
-	return ok && g == guideResult(s)
+	ours, ok := guideResult(g.Name, g.File)
+	return ok && g == ours
 }
 
-func guideResult(s skillpack.Skill) mcpGuideResult {
-	return mcpGuideResult{Name: s.Name, Version: s.Version, Guide: s.Guide}
+// guideResult is the guide of that name, or one of its files.
+func guideResult(name, file string) (mcpGuideResult, bool) {
+	s, ok := skillpack.Default.Find(name)
+	text := s.Guide
+	if ok && file != "" {
+		text, ok = skillpack.Default.File(name, file)
+	}
+	return mcpGuideResult{Name: s.Name, Version: s.Version, File: file, Guide: text}, ok
 }
 
 // mcpOrganizationReader and mcpPersonReader name the organization and the
@@ -57,7 +66,7 @@ func (h *MCPHandler) SetIdentity(o mcpOrganizationReader, p mcpPersonReader) {
 	h.organizations, h.people = o, p
 }
 
-// guideSchema is the input schema of get_guide: a name out of ours.
+// guideSchema is the input schema of get_guide: names out of ours.
 func guideSchema() json.RawMessage {
 	type field struct {
 		Type        string   `json:"type"`
@@ -66,15 +75,20 @@ func guideSchema() json.RawMessage {
 	}
 	type fields struct {
 		Name field `json:"name"`
+		File field `json:"file"`
 	}
 	name := field{Type: "string", Description: "the guide to read; leave it out for the list"}
+	file := field{Type: "string", Description: "a file that this guide sends you to; only with name"}
 	for _, s := range skillpack.Default.Skills {
 		name.Enum = append(name.Enum, s.Name)
+		file.Enum = append(file.Enum, s.Files...)
 	}
+	slices.Sort(file.Enum)
+	file.Enum = slices.Compact(file.Enum)
 	schema, err := json.Marshal(struct {
 		Type       string `json:"type"`
 		Properties fields `json:"properties"`
-	}{Type: "object", Properties: fields{Name: name}})
+	}{Type: "object", Properties: fields{Name: name, File: file}})
 	if err != nil {
 		panic(err) // strings always encode
 	}
@@ -87,9 +101,10 @@ func (h *MCPHandler) buildGuideTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "get_guide",
-			Description: "How to do a common job with these tools: what needs me today, do we have this CVE. Read the guide " +
-				"before the job unless the skill of the same name is installed. Without name it lists the guides. The text " +
-				"belongs to " + brand.Name() + " and is the same for every organization.",
+			Description: "How to do a common job with these tools from start to end: what needs me today, check findings until none " +
+				"is left, fix them, do we have this CVE, look into an asset, write up a pentest finding, weekly report, connection " +
+				"problems. Read the guide before the job unless the skill of the same name is installed. Without name it lists the " +
+				"guides. The text belongs to " + brand.Name() + " and is the same for every organization.",
 			InputSchema: guideSchema(),
 			call:        h.toolGetGuide,
 		},
@@ -107,18 +122,19 @@ func (h *MCPHandler) buildGuideTools() []mcpTool {
 func (h *MCPHandler) toolGetGuide(_ context.Context, _ string, raw json.RawMessage) (any, error) {
 	var a struct {
 		Name string `json:"name"`
+		File string `json:"file"`
 	}
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	if a.Name == "" {
+	if a.Name == "" && a.File == "" {
 		return map[string]any{"guides": skillpack.Default.Skills}, nil
 	}
-	s, ok := skillpack.Default.Find(a.Name)
+	g, ok := guideResult(a.Name, a.File)
 	if !ok {
-		return nil, toolInputError{"no guide of that name; call get_guide without name for the list"}
+		return nil, toolInputError{"no guide or file of that name; call get_guide without arguments for the list"}
 	}
-	return guideResult(s), nil
+	return g, nil
 }
 
 func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -153,6 +169,10 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	}
 	if flow := signInFlow(ctx); flow != "" {
 		meta["sign_in_flow"] = flow
+	}
+	// Whether this application gets the details of findings, and if not why.
+	if p := middleware.GetMCPPrincipal(ctx); p != nil && p.Details != "" {
+		meta["finding_details"] = string(p.Details)
 	}
 	h.noteReach(ctx, tenantID, meta)
 	return untrustedResult(names, meta), nil
@@ -236,8 +256,14 @@ func (h *MCPHandler) dataScope(ctx context.Context, tenantID string) string {
 // by name, so nothing becomes open to every connection unseen.
 func buildGuidePrompts() []mcpPrompt {
 	prompts := []mcpPrompt{
+		{Name: "openctem-check-assets"},
 		{Name: "openctem-check-cve"},
+		{Name: "openctem-fix-findings"},
 		{Name: "openctem-my-work-today"},
+		{Name: "openctem-setup"},
+		{Name: "openctem-verify-findings"},
+		{Name: "openctem-weekly-report"},
+		{Name: "openctem-write-findings"},
 	}
 	for i := range prompts {
 		p := &prompts[i]

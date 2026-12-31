@@ -43,6 +43,13 @@ Solved when every such refusal is one answer that tells the person how to go on.
   and at its callback. Only the server log says which it was. The platform
   administrators' list of connections marks a client secret that cannot be read and
   asks for it again.
+- **R8.** The organization's own rules are read before anything is stored. A person
+  it does not let in is not linked, whatever kind of account they have.
+- **R9.** The account, the link and the membership of an admitted person are stored
+  together or not at all. Someone who waits for approval gets that answer at every
+  sign-in, over SAML too. No free seat leaves no account behind, and the same person
+  gets in once a seat is free. When several new people arrive together for the last
+  seat, one gets in and the others leave nothing.
 
 ## Acceptance scenarios
 
@@ -57,6 +64,18 @@ Solved when every such refusal is one answer that tells the person how to go on.
 5. **The linked person** signs in as before.
 6. **Connection that cannot be used** (R7): turned off, never set up, not complete,
    secret not readable, unknown organization: one answer, also through the web.
+7. **Refused, nothing stored** (R8): given an invited person of another
+   organization and automatic admission off, when they are refused, then no link
+   exists.
+8. **No free seat** (R9): given a full organization, when an unknown person signs
+   in, then no account, link or membership exists; after a seat is free the same
+   sign-in works.
+9. **Twice at once** (R9): given an unknown person, when they sign in twice at the
+   same moment, then both work and there is one account, one link, one membership.
+10. **The last seat** (R9): given one free seat, when several new people sign in at
+   the same moment, then one gets in, and the others find no free seat and leave no
+   account, link or membership. A seat that becomes free while a person signs in is
+   given to them.
 
 ## Known limits
 
@@ -87,7 +106,8 @@ organization. "Refused" is the one answer of R1.
 - **Suspended membership.** The person signs in, and the organization does not
   open. This differs from an unknown address, and tells the organization only about
   its own member. An account with a password that was never linked is refused.
-- **Removed membership.** Treated like a person who was never a member.
+- **Removed membership.** Refused with the same answer, also where automatic
+  admission is on ([organization-sign-in-proof.md](organization-sign-in-proof.md)).
 - **Waiting for approval** also answers a person who already waits, in every row.
   The organization has that request in its own list.
 - **Time.** R3 covers the refused answer only. The other answers already say by
@@ -95,8 +115,10 @@ organization. "Refused" is the one answer of R1.
   time would hide nothing between them. Within one of them, a new account and an
   invited one take different reads. That can show an unused invitation, again only
   for an address on a proved domain.
-- **No free seat** leaves the account that was just made for an unknown address,
-  without a membership, as before this change.
+- **Accounts from before.** An account that an earlier version left without a
+  membership, because there was no free seat, stays. With OpenID Connect the person
+  is admitted at the next sign-in with a free seat. With SAML an administrator adds
+  or invites them.
 
 ## Permissions and isolation
 
@@ -110,7 +132,12 @@ organization. "Refused" is the one answer of R1.
 
 ## Data
 
-- Migration: none. Existing data: unchanged. No extra query.
+- Migration: none. Existing data: unchanged. No extra query, except that admitting a
+  new person to an organization with a seat limit reads the limit and counts the
+  seats once more.
+- Other ways to become a member (an invitation, an administrator, SCIM) keep the
+  rule of [limits.md](../architecture/limits.md): two at the same moment can pass
+  the seat limit by one.
 - Several versions: an older web app knows both codes. `SSO_NOT_A_MEMBER` and
   `SSO_DIFFERENT_METHOD` stay known to the web app for an older server;
   `SSO_NOT_A_MEMBER` is still used when a signed-in person starts a link.
@@ -136,3 +163,4 @@ Texts in R2. No new page and no setting.
 | Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
 | R7 | `tests/unit` `TestSSOConnectionRefusal_SameAnswerAtTheStart`, `TestSSOConnectionRefusal_SameAnswerAtTheCallback`, `TestSSOProviderList_SaysTheSecretCannotBeRead`; `web/console` `sso-pending-approval.test.tsx`; `web/e2e` `67-organization-sign-in.spec.ts` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |
+| R8, R9 | `internal/app/auth` `TestFederatedAdmission_AllOrNothing`, `TestFederatedAdmission_WaitingPersonSignsInAgain`, `TestFederatedAdmission_StoreFailureIsItsOwnError`, `TestFederatedAdmission_SeatFreedBetweenTheDecisions`, `TestFederatedAdmission_DB`; `tests/unit` `TestSSOService_CompleteFederatedLogin_NoMembershipStoreRefuses` |

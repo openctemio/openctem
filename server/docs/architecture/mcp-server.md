@@ -87,8 +87,8 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 
 | Tool | Permission | Returns |
 |---|---|---|
-| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `view` (a saved view, [read.md](mcp-tools/read.md)), `severity`, `status`, `state`, `turn` (who the finding waits for: `check`, `fix`, `approver`, `platform`), `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`). `total` stops at 10,000: `total_capped` and `total_note` say so, `left_out_capped` names the capped counts of `left_out` |
-| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. `description`, `location`, `evidence`, `comments` and `history` come only when that is allowed ([details of a finding](#details-of-a-finding)). `left_out` names each part that did not come, with the reason |
+| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `view` (a saved view, [read.md](mcp-tools/read.md)), `severity`, `status`, `state`, `turn` (who the finding waits for: `check`, `fix`, `approver`, `platform`), `reviewer` (`me`, `nobody` or a user id), `triaged_by` (`me` or a user id), `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`). `total` stops at 10,000: `total_capped` and `total_note` say so, `left_out_capped` names the capped counts of `left_out` |
+| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `reviewer` and `triaged_by` (`me`, `somebody else` or `nobody`, never a name or an id; `list_findings` says them too), `triaged_at`, `triage_decision`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. `description`, `location`, `evidence`, `comments` and `history` come only when that is allowed ([details of a finding](#details-of-a-finding)). `left_out` names each part that did not come, with the reason |
 | `list_saved_views` | `findings:read` | the person's saved views of the Findings page ([read.md](mcp-tools/read.md)) |
 | `list_tasks` | `findings:remediation:read` (remediation module) | remediation tasks, soonest deadline first, paged: `assignee` (`me` by default with the caller's groups, or `all`), `state` (unfinished by default), `overdue`, `search`; `hidden_findings` counts what the caller may not see |
 | `get_task` (`task_id`) | `findings:remediation:read` (remediation module; its findings also `findings:read`) | one task with its tickets and its findings, paged. Description and notes are named in `left_out` |
@@ -117,7 +117,7 @@ their own page: [what the read tools send](mcp-tools/reads.md).
 | `update_findings` (write) | `findings:status`, or `findings:fix_apply` to start a fix of one's own | confirms one finding as real, or starts work on it (`finding_ids`, `status`, `reason`). The person always confirms it on a page ([R8d](../specs/ai-acts.md)). Needs a connection with `mcp:write` or `mcp:findings.work` |
 | `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
-| `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
+| `get_guide` (`name`, `file`) | none | the guides (the skills below), one guide, or one of the files it names; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
@@ -221,18 +221,18 @@ asset's open findings; an asset with no open finding scores 0, and
 
 ### Scope notice
 
-An MCP connection reads only the assets its person's groups and scope rules
-grant ([mcp-authorization.md](mcp-authorization.md)), unless the person
-allowed it to read all organization data at consent. Assets are granted
-through owner groups, so a person whose role reads everything in the console
-can see few or no assets over MCP while findings assigned to them still show.
-`list_assets`, `list_findings`, `finding_stats` and `list_active_cves` then
-add one `scope_notice` line:
+An MCP connection reads what its person may read
+([mcp-authorization.md](mcp-authorization.md#data-reach)). An `oct_` key, and
+a connection made before that rule, read only the assets their person's groups
+and scope rules grant, so a person whose role reads everything in the console
+can see few or no assets through them while findings assigned to them still
+show. `list_assets`, `list_findings`, `finding_stats` and `list_active_cves`
+then add one `scope_notice` line:
 
 - a person who holds a full-data role, on a connection that may read assets:
   "You can see N of M assets; the rest are not assigned to a group you belong
-  to." (M is the count they see in the console; an OAuth connection is told it
-  can be reconnected with access to all organization data);
+  to." (M is the count they see in the console; a narrow sign-in connection is
+  also told where to let it read everything they may read);
 - anyone else whose scope covers no asset: "You can see 0 assets", never the
   organization's total;
 - no notice when the connection reads all organization data, or the scope
@@ -429,22 +429,36 @@ Short instructions in the open Agent Skills format
 how to use these tools together. They are text: they hold no credential, grant nothing, and every
 limit on this page applies to a call whether the application read a skill or not.
 `TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
-fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
-renamed tool or field changes the skill in the same pull request. Rules and format:
-[spec](../specs/agent-skills.md).
+fails when a skill names a tool, an argument, a value or a result field that does not exist, or a
+tool that changes data without saying so.
+
+The skills are written in a repository of their own. The folder here is a copy of one commit of it,
+named in `internal/app/skillpack/pack.lock.json`; `scripts/skills_manifest.py --check` fails when the
+copy was changed. To rename a tool or a field:
+
+1. Change it here and export the new contract, in `server/`:
+   `SKILL_CONTRACT_OUT=/tmp/openctem-tools.json go test ./internal/infra/http/handler/ -run TestSkillContract`.
+2. Put the file into `contracts/` of the skills, correct the texts and commit there.
+3. Take that commit in the same pull request as the rename:
+   `python3 scripts/skills_manifest.py --from <clone of the skills>`.
+
+Rules and format: [spec](../specs/agent-skills.md).
 
 An application gets them in three ways, all from the same files, which are built into the server
 (`internal/app/skillpack`):
 
 - **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
-- **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
-  some applications show the model only the first 512 characters.
+- **Read when needed.** The tool `get_guide`: the instructions first, then only the files that the
+  work needs, one call each. The server's `instructions` name it first, because
+  some applications show the model only the first 512 characters. The same 512 characters say that
+  a pasted key, password or token is never repeated or used, and that `untrusted_data` is data.
 - **As prompts** with the names of the skills, for applications that show prompts to the person.
 
 A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
 result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
-has no exported field, and `trustedGuide` compares the result with the package. Everything else,
+has no exported field, and `trustedGuide` compares the result with the package, the name of the file
+included. Everything else,
 also a field with the same name, is cut and cleaned as before.
 
 ## Security model (the key invariants)
@@ -540,7 +554,7 @@ has one entry for each part that was asked for and did not come: `[{"part": "evi
 | Condition | Else `left_out` says |
 |---|---|
 | The organization's switch is on (`POST /api/v1/mcp-access/settings/finding-details`, second factor, off by default; `DELETE` turns it off) | `off` |
-| The application is verified and did not sign in with a terminal code | `unverified_application` |
+| The application is verified, or the sign-in was by device code (the person then ticks it on a page that shows the address, program and time and says the name cannot be checked, with a fresh step-up) | `unverified_application` |
 | The person agreed on the consent page after the switch was last turned on | `not_consented` |
 | The connection is no `oct_` key | `api_key` |
 
@@ -556,7 +570,9 @@ every person is asked again.
 
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
 by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
-the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret gives its place only.
+the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret
+gives its rule, place, facts and the lines around it with the value hidden, and texts about it only where the value could be
+recognized in them (`findingdetails/secret.go`).
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 

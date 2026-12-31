@@ -134,6 +134,11 @@ The findings list offers it in Add filter as "Decided by one person".
 Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
 [finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).
 
+Fields added for who checks a finding: `reviewer` (`me`, `nobody`), `reviewer_id` (any of), `triaged_by` (`me`), `triaged_by_id`
+(any of; who made the last triage decision). `reviewer=nobody` includes a reviewer who left or may no longer verify. The numbers beside
+them come from `GET /findings/reviewer-counts`, and the quick views `to_review` and `to_review_free` are counted only when
+`GET /findings/quick-views?views=` names them.
+
 Fields added for the dashboard's closure quality widget
 ([dashboards](dashboards.md#closure-quality-campaigns-and-detection-quality)):
 `resolved_by` (`is_null` only: whether a person closed the finding, never
@@ -282,7 +287,8 @@ that reads another table pins the caller's tenant.
   no depth limit; the last page carries no `next_cursor`. An asset seen again
   during the walk moves in that order. With `sort=-id` the cursor pages by id,
   which never changes: a walk then holds every asset once, whatever is added,
-  deleted or seen meanwhile. `POST /assets/search` takes the same position as
+  deleted or seen meanwhile. Its first page says in `text_order` how a sort by
+  name orders text (`bytes` or `language`), for a client that sorts afterwards. `POST /assets/search` takes the same position as
   `page.cursor`. A cursor carries a position only, never a tenant or scope.
 - `network` (the /24 of IPv4, the /64 of IPv6, `asset_ip_network`, index
   `idx_assets_ip_network`), `port` and `service` (open ports,

@@ -1,10 +1,12 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -108,11 +110,14 @@ type PlaceStore interface {
 	// Up ends the hold: a call that began `ago`, after the last failure, was
 	// answered. It forgets the failures of the call's finding ("" = none).
 	Up(ctx context.Context, conn, finding string, ago time.Duration) error
-	// InTime is how many calls the provider answered within the last d, at most
-	// InTimeKept.
-	InTime(ctx context.Context, conn string, d time.Duration) (int, error)
+	// Late notes that a call was not answered within its time limit, took. It halves
+	// the places, as Adapt does, only when that is a sign of overload: two different
+	// calls were late within LateWindow limits, and fewer than two others were
+	// answered for each of them. call names the question: its next try is the same
+	// one. Alone it changes nothing, and a round of answers it disturbed begins anew.
+	Late(ctx context.Context, conn, call string, places int, took time.Duration) error
 	// Adapt changes how many of its places a connection gets: half of them after
-	// an answer that came too late or a refusal for overload (good = false), one
+	// a refusal for overload (good = false), one
 	// more after AnswersForOneMore answers in a row, never more than places. A
 	// call that began before the last cut does not cut again, and neither does one
 	// that began after the hold did: it was alone. A connection that
@@ -227,27 +232,22 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 			hold = HoldMin
 		}
 		return res, &downError{WaitError: WaitError{After: hold, Held: true}, cause: err}
+	case errors.Is(err, ErrTimeout), err == nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
+		// Also an answer nobody takes any more: it came after the limit.
+		p.late(nctx, cmp.Or(finding, rand.Text()), time.Since(began))
 	case answered(err):
 		_ = p.store.Up(nctx, p.conn, finding, time.Since(began))
 		_ = p.store.Adapt(nctx, p.conn, p.places, true, time.Since(began))
-	case errors.Is(err, ErrTimeout):
-		if took := time.Since(began); !p.othersInTime(nctx, took) {
-			_ = p.store.Adapt(nctx, p.conn, p.places, false, took)
-		}
 	}
 	return res, err
 }
 
-// othersInTime reports that, while one call took too long, the calls beside it were
-// answered in half of that time on average. Then it is this one question: a model
-// with too much to do is slow for all.
-func (p *placedProvider) othersInTime(ctx context.Context, took time.Duration) bool {
-	_, now, err := p.store.Used(ctx, p.conn, p.places)
-	if err != nil {
-		return false
+// late tells the store. When it cannot say whether others were late too, the
+// connection gets fewer places: that costs time, too many calls cost answers.
+func (p *placedProvider) late(ctx context.Context, call string, took time.Duration) {
+	if err := p.store.Late(ctx, p.conn, call, p.places, took); err != nil {
+		_ = p.store.Adapt(ctx, p.conn, p.places, false, took)
 	}
-	n, err := p.store.InTime(ctx, p.conn, took)
-	return err == nil && n >= min(max(2, 2*(now-1)), InTimeKept)
 }
 
 // answered reports a call the provider dealt with, whatever it said.
@@ -412,8 +412,12 @@ func WithPlaces(p Provider, s PlaceStore, conn string, places int) Provider {
 	return &placedProvider{Provider: p, store: s, conn: conn, places: places}
 }
 
-// InTimeKept is how many answers of a connection a store remembers the time of.
-const InTimeKept = 64
+const (
+	// InTimeKept is how many answers of a connection a store remembers the time of.
+	InTimeKept = 64
+	// LateWindow is how many time limits late calls count together.
+	LateWindow = 2
+)
 
 // maxFailed is how many findings the provider failed on the store of one process
 // remembers for a connection.
@@ -436,7 +440,8 @@ type memoryConn struct {
 	limit   int // places it gets now; 0 = all of them
 	good    int
 	cut     time.Time
-	inTime  []time.Time // the last answers, at most InTimeKept
+	inTime  []time.Time          // the last answers, at most InTimeKept
+	late    map[string]time.Time // calls that were not answered in time: when
 	answers int
 	failed  map[string]int // finding: how many answers there were when it failed last; -1 = it is this one
 }
@@ -544,16 +549,61 @@ func (m *memoryPlaces) Up(_ context.Context, conn, finding string, ago time.Dura
 	return nil
 }
 
-func (m *memoryPlaces) InTime(_ context.Context, conn string, d time.Duration) (n int, _ error) {
+func (m *memoryPlaces) Late(_ context.Context, conn, call string, places int, took time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	from := m.now().Add(-d)
-	for _, at := range m.conn(conn).inTime {
+	c, now := m.conn(conn), m.now()
+	began := now.Add(-took)
+	if c.backoff > 0 && began.After(c.opened) || c.cutSince(places, began) {
+		return nil
+	}
+	if c.overload(call, now, now.Add(-LateWindow*took)) {
+		c.halve(places, began, now)
+	} else if start, _ := PlaceRange(places); places < 0 {
+		c.pace.disturbed(start)
+	}
+	return nil
+}
+
+// cutSince reports a call that began before the last cut.
+func (c *memoryConn) cutSince(places int, began time.Time) bool {
+	if places < 0 {
+		return !c.pace.cut.IsZero() && !began.After(c.pace.cut)
+	}
+	return c.limit > 0 && !began.After(c.cut)
+}
+
+// overload notes a late call and says whether those since from are a sign that the
+// model has too much to do.
+func (c *memoryConn) overload(call string, now, from time.Time) bool {
+	if c.late == nil {
+		c.late = map[string]time.Time{}
+	}
+	c.late[call] = now
+	maps.DeleteFunc(c.late, func(_ string, at time.Time) bool { return !at.After(from) })
+	answers := 0
+	for _, at := range c.inTime {
 		if at.After(from) {
-			n++
+			answers++
 		}
 	}
-	return n, nil
+	return len(c.late) >= 2 && answers < min(2*len(c.late), InTimeKept)
+}
+
+// halve cuts the places, unless the call began before the last cut.
+func (c *memoryConn) halve(places int, began, now time.Time) {
+	if c.cutSince(places, began) {
+		return
+	}
+	c.late = nil
+	if start, _ := PlaceRange(places); places < 0 {
+		c.pace.late(start, now)
+		return
+	}
+	if c.limit == 0 || c.limit > places {
+		c.limit = places
+	}
+	c.limit, c.good, c.cut = max(1, c.limit/2), 0, now
 }
 
 func (m *memoryPlaces) FailedOn(_ context.Context, conn, finding string) (bool, error) {
@@ -578,22 +628,15 @@ func (m *memoryPlaces) Adapt(_ context.Context, conn string, places int, good bo
 	if !good && c.backoff > 0 && now.Add(-ago).After(c.opened) {
 		return nil // it was the one call of a held connection
 	}
-	if start, _ := PlaceRange(places); places < 0 {
-		if good {
-			c.pace.answer(start, now)
-		} else {
-			c.pace.late(start, now.Add(-ago), now)
-		}
+	if !good {
+		c.halve(places, now.Add(-ago), now)
 		return nil
 	}
-	switch {
-	case !good && !now.Add(-ago).After(c.cut) && c.limit > 0:
-	case !good:
-		if c.limit == 0 || c.limit > places {
-			c.limit = places
-		}
-		c.limit, c.good, c.cut = max(1, c.limit/2), 0, now
-	case c.limit > 0:
+	if start, _ := PlaceRange(places); places < 0 {
+		c.pace.answer(start, now)
+		return nil
+	}
+	if c.limit > 0 {
 		if c.good++; c.good >= AnswersForOneMore {
 			c.limit, c.good = c.limit+1, 0
 		}
