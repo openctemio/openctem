@@ -13,7 +13,7 @@ import type { FindingDetail } from '../../types'
  * properties. The days are named only when they alone give that date: a
  * deadline shortened by the known exploited cap, or kept from an earlier
  * higher priority, is explained by "Why this date" in the properties. A date
- * later than the window was counted again when the priority went up.
+ * later than the window was set again after a change (priority, policy).
  */
 export function FindingSlaLateBand({
   finding,
@@ -47,7 +47,7 @@ export function FindingSlaLateBand({
         : basis?.later
           ? t(
               'findings.detail.sla.dueRecounted',
-              'Due {date}. Counted again when the priority went up.',
+              'Due {date}. This date was set again after a change.',
               {
                 date: formatCalendarDate(finding.slaDeadline, locale),
               }

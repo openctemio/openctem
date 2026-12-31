@@ -54,7 +54,7 @@ describe('slaWhyLines', () => {
 
   it('names no number of days when the date was counted again', () => {
     const lines = slaWhyLines({ ...base, days: 5, later: true }, { priorityClass: 'P1' }, t, fmt)
-    expect(lines[0]).toBe('Counted again when the priority went up.')
+    expect(lines[0]).toBe('This date was set again after a change.')
     expect(lines.join(' ')).not.toContain('5 days')
   })
 

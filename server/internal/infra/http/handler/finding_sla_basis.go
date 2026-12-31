@@ -54,9 +54,9 @@ type FindingSLABasisResponse struct {
 	// earlier, except on a restart).
 	ExpectedDeadline *time.Time `json:"expected_deadline,omitempty"`
 	Earlier          bool       `json:"earlier,omitempty"`
-	// Later is true when the stored deadline is later than that: the priority
-	// went up after the window was set, and the new window was counted from
-	// then, so no number of days leads from the start to the date.
+	// Later is true when the stored deadline is later than that: the priority or
+	// the policy changed after the window was set, and the new window was
+	// counted from then, so no number of days leads from the start to the date.
 	Later bool `json:"later,omitempty"`
 }
 

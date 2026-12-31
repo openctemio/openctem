@@ -33,7 +33,7 @@ export function slaWhyLines(
   }
   lines.push(
     b.later
-      ? t('findings.slaWhy.recounted', 'Counted again when the priority went up.')
+      ? t('findings.slaWhy.recounted', 'This date was set again after a change.')
       : b.basis === 'priority'
         ? t('findings.slaWhy.windowPriority', '{days} days for priority {class}, from {policy}.', {
             days: b.days,
