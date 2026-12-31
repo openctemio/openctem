@@ -763,7 +763,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
 		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
-			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Notifier: svc.Notification})
 		}
 		if svc.MoveFollowers != nil {
 			mcpHandler.SetFindingStatusTool(svc.Vulnerability, svc.MoveFollowers)
@@ -1269,6 +1269,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	if svc.SSOChange != nil {
 		handlers.SSOChange = handler.NewSSOChangeHandler(svc.SSOChange, svc.Audit, log)
+		if repos.AdminAuditLog != nil {
+			handlers.SSOChange.SetPlatformLog(repos.AdminAuditLog)
+		}
 	}
 
 	// Support access (RFC-063): owners grant, the named administrator reads

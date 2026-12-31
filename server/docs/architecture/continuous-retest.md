@@ -206,9 +206,30 @@ RetestScheduler (controller, every minute, every replica)
 
 ## Target: the origin, never the matched-at URL
 
-The re-run's input is the origin (`scheme://host[:port]`) of the finding's
-matched-at URL when its host is the asset's host, else the asset name
-(`retest.ResolveTarget`). A template appends its own path to the input
+The re-run's input is an origin (`scheme://host[:port]`), so a host that
+answers on 80 and 443 is checked where the finding was seen. It is read from
+the first of these that names the asset's own host
+(`internal/app/retest/endpoint.go`):
+
+| Source (`endpoint_source`) | Read from | A re-run that finds nothing |
+|---|---|---|
+| `recorded` | the finding's matched-at URL | can confirm the fix |
+| `evidence` | the request in its newest detection evidence, on the finding's port (nuclei only) | can confirm the fix |
+| `service` | its recorded service `http` or `https` and port (nuclei only) | `inconclusive`: the path is not known |
+| `asset` | the asset's name: no scheme or port is known | `inconclusive`, and the reason says no usable endpoint was recorded |
+
+The run's `subject.endpoint_source` and the `retest_completed` timeline entry
+say which one it was. The target then passes the scope gate like any other; a
+refused target refuses the retest and nothing is sent.
+
+These URLs hold text of the tested system, so one reader
+(`retestdom.ReadEndpoint`) reads them for aiming, comparing and showing. It
+refuses a URL whose host or port has a backslash, a percent sign, a space, a
+second `@` or a control character. The path may hold a percent sign that is no
+escape (`/%%32`, which some checks request on purpose): it is compared byte for
+byte.
+
+A template appends its own path to the input
 (`{{BaseURL}}/wp-admin/js/theme.js`); with the matched-at URL as the input the
 re-run requested `/wp-admin/js/theme.js/wp-admin/js/theme.js`, got a 404 and
 reported "did not match", which settled as `fixed`. Migration 001175 voided

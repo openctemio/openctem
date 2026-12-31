@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -33,8 +34,8 @@ type budget struct {
 	used int
 }
 
-func (b *budget) Check(context.Context, shared.ID, int, bool) error { return b.err }
-func (b *budget) Record(_ context.Context, _ shared.ID, n int) error {
+func (b *budget) Check(context.Context, shared.ID, tenant.AIPayer, int, bool) error { return b.err }
+func (b *budget) Record(_ context.Context, _ shared.ID, _ tenant.AIPayer, n int) error {
 	b.used += n
 	return nil
 }

@@ -88,10 +88,6 @@ func organizationOf(body string) (string, bool) {
 	return block.Untrusted.Organization, block.Untrusted.Organization != ""
 }
 
-func callBody(tool, args string) string {
-	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + `}}`
-}
-
 // Every tool of the registry, so that a new one cannot forget it.
 func TestOrganization_EveryToolAnswerNamesItsOwn(t *testing.T) {
 	h, _ := newTwoOrgMCP(t)

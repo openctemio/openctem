@@ -424,3 +424,31 @@ func TestSaveConflictWhenSettingsChangedConcurrently(t *testing.T) {
 	require.ErrorIs(t, err, shared.ErrConflict)
 	assert.Equal(t, before, h.rep.rows[h.id])
 }
+
+// The organization's own stopping point: saved with the AI settings, bounded,
+// taken away with 0, and nobody else's.
+func TestSaveOwnMonthlyStop(t *testing.T) {
+	h := newHarness(t, true)
+	ctx := context.Background()
+	v, err := h.svc.Save(ctx, h.tid, Update{Source: sp("own"), Provider: sp("openai"), APIKey: sp(secret), OwnMonthlyTokens: i64p(500000)}, actx)
+	require.NoError(t, err)
+	assert.Equal(t, int64(500000), v.OwnMonthlyTokens)
+
+	for _, bad := range []int64{-1, 1_000_000_000_001} {
+		_, err = h.svc.Save(ctx, h.tid, Update{OwnMonthlyTokens: i64p(bad)}, actx)
+		require.ErrorIs(t, err, ErrInvalid)
+	}
+	v, err = h.svc.Save(ctx, h.tid, Update{Model: sp("gpt-4o-mini")}, actx)
+	require.NoError(t, err)
+	assert.Equal(t, int64(500000), v.OwnMonthlyTokens, "omitted keeps it")
+
+	other, err := h.svc.Get(ctx, shared.NewID().String())
+	require.NoError(t, err)
+	assert.Zero(t, other.OwnMonthlyTokens)
+
+	v, err = h.svc.Save(ctx, h.tid, Update{OwnMonthlyTokens: i64p(0)}, actx)
+	require.NoError(t, err)
+	assert.Zero(t, v.OwnMonthlyTokens)
+}
+
+func i64p(n int64) *int64 { return &n }

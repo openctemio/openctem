@@ -11,6 +11,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,6 +89,13 @@ func (a myWorkArgs) since(now time.Time) (time.Time, error) {
 	return t, nil
 }
 
+// sinceMoved says that since is later than the time the call named: it was
+// further back than a call may ask.
+func (a myWorkArgs) sinceMoved(since time.Time) bool {
+	asked, err := time.Parse(time.RFC3339, a.Since)
+	return err == nil && asked.Before(since)
+}
+
 type myRequestDTO struct {
 	findingRequestDTO
 	FindingID    string `json:"finding_id"`
@@ -151,6 +159,10 @@ func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.R
 		return nil, err
 	}
 	out := &myWorkAnswer{meta: map[string]any{argCursor: now.Format(time.RFC3339)}, data: map[string]any{}}
+	if a.sinceMoved(since) {
+		out.meta[fieldSay] = "since moved to " + since.Format("2 January 2006") + ": " +
+			strconv.Itoa(int(myWorkSinceMax/(24*time.Hour))) + " days is the most."
+	}
 	if err := h.workFindings(ctx, tenantID, user, since, out); err != nil {
 		return nil, err
 	}
@@ -204,7 +216,7 @@ func (h *MCPHandler) workWaiting(ctx context.Context, tenantID, user string, out
 	}
 	q := sum.Queues
 	out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose}
+		Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
 	if sum.Total != nil {
 		out.meta["waiting_total"] = *sum.Total
 	}

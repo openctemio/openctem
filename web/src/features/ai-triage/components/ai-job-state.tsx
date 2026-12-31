@@ -15,7 +15,7 @@ import { triageFailureMessage } from '../lib/messages'
 export interface AiJobStateProps {
   /** waiting, on_hold, working or no_answer; another word is shown neutrally. */
   state: string
-  /** Why it is on hold: paused, budget_exhausted or provider_away. */
+  /** Why it is on hold: paused, budget_exhausted, own_limit_reached or provider_away. */
   waitReason?: string
   /** Runs of the organization that go before it. */
   ahead?: number
@@ -53,6 +53,10 @@ export function AiJobState({
     budget_exhausted: t(
       'findings.aiTriage.job.reason.budget',
       'The tokens for this month are used up.'
+    ),
+    own_limit_reached: t(
+      'findings.aiTriage.job.reason.ownLimit',
+      'Your organization’s own monthly AI limit is used up. It can be changed in Settings > AI.'
     ),
     no_ai_access: t(
       'findings.aiTriage.job.reason.noAccess',

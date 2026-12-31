@@ -5,6 +5,7 @@ package ingest
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -187,6 +188,7 @@ func (p *ComponentProcessor) ProcessBatch(
 	}
 	replace, partial := software.SnapshotMode(channel)
 	var changed []shared.ID
+	var older software.PackageWriteResult // the lists left out as older
 	for _, assetID := range order {
 		mode := rules.mode(assetID)
 		if mode == inventoryKeep {
@@ -196,6 +198,7 @@ func (p *ComponentProcessor) ProcessBatch(
 		res, err := p.writer.WritePackages(ctx, tenantID, software.PackageSnapshot{
 			AssetID: assetID, Channel: channel, Packages: byAsset[assetID],
 			Replace: replace && mode == inventoryReplace, Partial: partial || mode == inventoryAdd,
+			ObservedAt: rules.observedAt, Complete: rules.complete && !partial && mode == inventoryReplace,
 		})
 		if err != nil {
 			p.logger.Warn("failed to write packages", "asset_id", assetID.String(), "error", sanitizeIngestLogField(err.Error()))
@@ -204,9 +207,20 @@ func (p *ComponentProcessor) ProcessBatch(
 		}
 		output.ComponentsCreated += res.Versions
 		output.DependenciesLinked += res.Links
+		if res.OlderLists > 0 {
+			output.PackagesNotRecorded += res.OlderPackages
+			older.OlderLists += res.OlderLists
+			if older.KnownListAt == nil || res.KnownListAt.After(*older.KnownListAt) {
+				older.KnownListAt = res.KnownListAt
+			}
+		}
 		if PackagesChanged(res) {
 			changed = append(changed, assetID)
 		}
+	}
+	if older.OlderLists > 0 {
+		output.PackagesNote = strings.TrimSpace(output.PackagesNote + " " + fmt.Sprintf(packagesOlderNote,
+			older.KnownListAt.Format("2006-01-02 15:04 MST"), older.OlderLists))
 	}
 	if p.sink != nil && len(changed) > 0 {
 		p.sink.SoftwareChanged(tenantID, changed)

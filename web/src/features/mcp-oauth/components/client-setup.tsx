@@ -14,6 +14,7 @@ import { downloadSkills } from '../api/download-skills'
 import {
   APPLICATION_IDS,
   APPLICATION_NAMES,
+  BY_NAME,
   buildSetup,
   FROM_INTERNET,
   SELF_DESCRIBED,
@@ -281,6 +282,13 @@ function ApplicationSteps({
     ),
   }
 
+  const byName = BY_NAME[id]
+  const byNameText: Partial<Record<ListedId, string>> = {
+    vscode: t(
+      'mcp.setup.byNameVscode',
+      'Run "Chat: Install Plugin from Source" from the command palette and enter this address.'
+    ),
+  }
   // Applications that read the copied folders have no command to update.
   const copied = ['cursor', 'opencode', 'kiro', 'goose', 'other'].includes(id)
   const removeByHand: Partial<Record<ListedId, string>> = {
@@ -312,7 +320,14 @@ function ApplicationSteps({
     'mcp.setup.notTried',
     'These steps follow the documentation of the application. We have not tried them.'
   )
-  if (tried) {
+  // Their run added the skills from a folder, not by name.
+  if (tried && ['codex', 'copilot-cli', 'gemini'].includes(id)) {
+    triedText = t(
+      'mcp.setup.triedFile',
+      'We ran these commands with version {version}, without the sign-in; adding the skills by name follows the documentation.',
+      { version: tried }
+    )
+  } else if (tried) {
     triedText = t(
       'mcp.setup.tried',
       'We ran these commands with version {version}, without the sign-in.',
@@ -330,6 +345,14 @@ function ApplicationSteps({
       'Works with every application that reads the open Agent Skills format and connects to MCP servers over HTTP.'
     )
   }
+
+  const fromFile = (
+    <>
+      <SkillsDownload skills={id === 'claude-app' ? SKILL_NAMES : undefined} />
+      <Text>{skillsText[id]}</Text>
+      {code.skills && <SnippetBlock label={commands} code={code.skills} />}
+    </>
+  )
 
   return (
     <div className="space-y-6">
@@ -428,12 +451,32 @@ function ApplicationSteps({
           <Text>
             {t(
               'mcp.setup.skillsWhy',
-              'Skills are short instructions that show the application how to work with {product}: what needs you today, and whether a CVE was found. They only read and give no extra rights.'
+              'Skills show the application how to check assets and CVEs, verify and fix findings and plan your day in {product}, with no rights of their own.'
             )}
           </Text>
-          <SkillsDownload skills={id === 'claude-app' ? SKILL_NAMES : undefined} />
-          <Text>{skillsText[id]}</Text>
-          {code.skills && <SnippetBlock label={commands} code={code.skills} />}
+          {byName ? (
+            <>
+              <Text>
+                {byNameText[id] ??
+                  (copied
+                    ? t(
+                        'mcp.setup.byNameCopy',
+                        'Run this in a terminal to get the skills with git and copy them.'
+                      )
+                    : t(
+                        'mcp.setup.byName',
+                        'Run this in a terminal; there is nothing to download.'
+                      ))}
+              </Text>
+              <SnippetBlock
+                label={id === 'vscode' ? t('mcp.connect.address', 'Address') : commands}
+                code={byName.add}
+              />
+              <Folded title={t('mcp.setup.offline', 'Without internet access')}>{fromFile}</Folded>
+            </>
+          ) : (
+            fromFile
+          )}
           {id === 'other' && (
             <Text>
               {t(
@@ -477,11 +520,22 @@ function ApplicationSteps({
       )}
 
       <Folded title={t('mcp.setup.updateRemove', 'Update or remove')}>
+        {byName?.update && (
+          <SnippetBlock label={t('mcp.setup.updateByName', 'Update')} code={byName.update} />
+        )}
+        {id === 'vscode' && (
+          <Text>
+            {t(
+              'mcp.setup.vscode.update',
+              'Update with "Chat: Update Plugins", and uninstall in the list of plugins.'
+            )}
+          </Text>
+        )}
         <Text>
           {copied
             ? t(
-                'mcp.setup.updateCopied',
-                'To update, delete the folders whose names start with openctem- where you copied them, and copy the new ones. To remove the skills, only delete them.'
+                'mcp.setup.fromFileCopied',
+                'Added from the file? Delete the folders whose names start with openctem- where you copied them, and copy the new ones.'
               )
             : id === 'claude-app'
               ? t(
@@ -489,10 +543,18 @@ function ApplicationSteps({
                   'To update, remove the skill there and upload the new file.'
                 )
               : t(
-                  'mcp.setup.updatePlugin',
-                  'To update, download the skills again and replace the folder openctem-skills with the new one.'
+                  'mcp.setup.fromFileUpdate',
+                  'Added from the file? Download the skills again, replace the folder openctem-skills, then update.'
                 )}
         </Text>
+        {copied && (
+          <Text>
+            {t(
+              'mcp.setup.removeCopied',
+              'To remove the skills, delete the folders whose names start with openctem-.'
+            )}
+          </Text>
+        )}
         {code.update && (
           <SnippetBlock label={t('mcp.setup.update', 'Then update')} code={code.update} />
         )}

@@ -101,8 +101,8 @@ func organizationSentence(name string) string {
 	if name == "" {
 		opening = "This connection is one organization, whatever it is called: call about_connection for its name. "
 	}
-	return opening + "Name it in every answer. The person named or you used another one: change nothing, ask. " +
-		"Several: never mix them; none named for a change: ask."
+	return opening + "Name it in every answer. Another one named or used: change nothing, ask. " +
+		"Never mix several; unnamed change: ask."
 }
 
 // initializeFor is the answer of initialize for the request's organization.

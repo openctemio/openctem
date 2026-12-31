@@ -59,6 +59,9 @@ func (c *capturedNotifications) NotifySSOChangePending(_ context.Context, ownerE
 	c.emails = append(c.emails, ownerEmail+"|"+summary)
 }
 
+func (c *capturedNotifications) NotifySSOConnectionChanged(context.Context, string, string, string, auth.ConnectionChange) {
+}
+
 func (c *capturedNotifications) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

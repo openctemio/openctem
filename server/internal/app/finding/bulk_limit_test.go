@@ -63,6 +63,38 @@ func TestBulkLimit_HoldsInTheService(t *testing.T) {
 	}
 }
 
+// Many reviewers count like many assignments, and a person without the right
+// uses nothing of the organization's budget.
+func TestBulkLimit_CountsReviewers(t *testing.T) {
+	tenantID, me := shared.NewID(), shared.NewID()
+	ids := []string{shared.NewID().String(), shared.NewID().String()}
+	svc := newBulkTestService(&methodStubRepo{bulkStubRepo: bulkStubRepo{byID: map[string]*vulnerability.Finding{}}})
+	guard := NewBulkGuard(BulkGuardConfig{SizeCeiling: 1, HourlyBudget: 3, Now: fixedClock(time.Now())})
+	svc.SetBulkGuard(guard)
+	give := func(c ReviewerChange, l BulkLimit) error {
+		c.To, c.By, c.BulkLimit = &me, me, l
+		_, err := svc.BulkSetReviewer(context.Background(), tenantID.String(), ids, c)
+		return err
+	}
+	may := ReviewerChange{MayVerify: true, MayAssign: true}
+
+	if err := give(may, BulkLimit{}); !errors.Is(err, ErrBulkTooLarge) {
+		t.Fatalf("two findings over a ceiling of one: %v", err)
+	}
+	if err := give(ReviewerChange{}, BulkLimit{OperatorApproved: true}); !errors.Is(err, shared.ErrForbidden) || guard.UsageThisHour(tenantID) != 0 {
+		t.Fatalf("without the right: %v, used %d", err, guard.UsageThisHour(tenantID))
+	}
+	if err := give(may, BulkLimit{CountedElsewhere: true}); IsBulkLimitError(err) || guard.UsageThisHour(tenantID) != 0 {
+		t.Fatalf("counted elsewhere: %v, used %d", err, guard.UsageThisHour(tenantID))
+	}
+	if err := give(may, BulkLimit{OperatorApproved: true}); IsBulkLimitError(err) || guard.UsageThisHour(tenantID) != 2 {
+		t.Fatalf("a confirmed change: %v, used %d", err, guard.UsageThisHour(tenantID))
+	}
+	if err := give(may, BulkLimit{OperatorApproved: true}); !errors.Is(err, ErrBulkBudgetExceeded) {
+		t.Fatalf("over the hourly budget: %v", err)
+	}
+}
+
 func TestStatusStepUp(t *testing.T) {
 	for _, st := range vulnerability.AllFindingStatuses() {
 		for n, want := range map[int]stepup.Tier{0: stepup.TierSensitive, 1: stepup.TierRoutine, 2: stepup.TierSensitive} {
