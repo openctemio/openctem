@@ -119,7 +119,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	if pol.AutoTriageDelaySeconds != nil {
 		out.AutoTriageDelaySeconds = *pol.AutoTriageDelaySeconds
 	}
-	out.AutoTriageBy = pol.AutoTriageBy
+	out.AutoTriageBy, out.StoredPolicy = pol.AutoTriageBy, string(policyRaw)
 	return out, nil
 }
 
@@ -199,8 +199,9 @@ var _ tenant.AutoTriagePolicyRepository = (*TenantAISettingsRepository)(nil)
 // set (an explicit "off" then wins over a platform default). A missing
 // settings row is created with the column defaults (AI stays off until an
 // administrator consents); the row's updated_at is left alone, so a
-// concurrent edit of the provider settings is not reported as a conflict.
-func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, tenantID shared.ID, p tenant.AutoTriagePolicy) error {
+// concurrent edit of the provider settings is not reported as a conflict. It is
+// written only over the stored form the caller read.
+func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, tenantID shared.ID, stored string, p tenant.AutoTriagePolicy) (bool, error) {
 	sev := p.Severities
 	if sev == nil {
 		sev = []string{}
@@ -208,15 +209,22 @@ func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, t
 	enabled, delay := p.Enabled, p.DelaySeconds
 	raw, err := json.Marshal(aiPolicyJSON{AutoTriageEnabled: &enabled, AutoTriageSeverities: sev, AutoTriageDelaySeconds: &delay, AutoTriageBy: p.By})
 	if err != nil {
-		return fmt.Errorf("encode AI policy: %w", err)
+		return false, fmt.Errorf("encode AI policy: %w", err)
 	}
-	const q = `
-		INSERT INTO tenant_ai_settings (tenant_id, policy) VALUES ($1, $2)
-		ON CONFLICT (tenant_id) DO UPDATE SET policy = EXCLUDED.policy`
-	if _, err := r.db.ExecContext(ctx, q, tenantID.String(), raw); err != nil {
-		return fmt.Errorf("save AI policy: %w", err)
+	q, args := `UPDATE tenant_ai_settings SET policy = $2::jsonb WHERE tenant_id = $1 AND policy = $3::jsonb`,
+		[]any{tenantID.String(), raw, stored}
+	if stored == "" {
+		q, args = `INSERT INTO tenant_ai_settings (tenant_id, policy) VALUES ($1, $2::jsonb) ON CONFLICT (tenant_id) DO NOTHING`, args[:2]
 	}
-	return nil
+	res, err := r.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return false, fmt.Errorf("save AI policy: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("save AI policy: %w", err)
+	}
+	return n == 1, nil
 }
 
 var _ tenant.AIMaskingRepository = (*TenantAISettingsRepository)(nil)

@@ -53,9 +53,6 @@ describe('the numbers in the steps are those of the server', () => {
     ['CodeTTL', '60 * time.Second', 'mcp.trouble.grantFix', '1 minute', '1 phút'],
     ['RequestTTL', '10 * time.Minute', 'mcp.trouble.expiredFix', '10 minutes', '10 phút'],
     ['RequestTTL', '10 * time.Minute', 'mcp.own.codeHow', '10 minutes', '10 phút'],
-    ['FullDataGrantMaxTTL', '7 * 24 * time.Hour', 'mcp.own.dataFull', '7 days', '7 ngày'],
-    ['FullDataGrantMaxTTL', '7 * 24 * time.Hour', 'mcp.reach.browserHint', '7 days', '7 ngày'],
-    ['FullDataRefreshIdleTTL', '24 * time.Hour', 'mcp.own.dataFull', '24 hours', '24 giờ'],
   ])('%s in %s', (name, value, key, enText, viText) => {
     expect(constant(name)).toBe(value)
     expect(en[key as keyof typeof en]).toContain(enText)

@@ -129,9 +129,18 @@ func (s *WorkflowService) TriggerManualRun(ctx context.Context, input ManualRunI
 // authorizeManualRun checks the caller against every step of the workflow:
 // each step's permission, and the subject plus any finding a step names in
 // its config inside the caller's data scope.
+// The subject is checked first, then the permissions of each step.
 func (s *WorkflowService) authorizeManualRun(ctx context.Context, w *automationdom.Workflow, userID shared.ID, findingIDs, assetIDs []shared.ID) error {
 	if s.authorizer == nil {
 		return shared.NewDomainError(ErrCodeRunNotAuthorized, "automation run authorization is not configured", shared.ErrForbidden)
+	}
+	if _, err := s.authorizer.AuthorizeStep(ctx, StepAuthorization{
+		TenantID:    w.TenantID,
+		PrincipalID: userID,
+		FindingIDs:  findingIDs,
+		AssetIDs:    assetIDs,
+	}); err != nil {
+		return err
 	}
 	// A live automation runs its published version, so that is the graph the
 	// caller's permissions are checked against (the draft may differ).
@@ -139,7 +148,6 @@ func (s *WorkflowService) authorizeManualRun(ctx context.Context, w *automationd
 	if err != nil {
 		return err
 	}
-	checked := false
 	for _, n := range graph.Nodes {
 		f, a := stepSubjects(n.Config.ActionConfig, nil)
 		for _, perm := range NodePermissions(n.Config) {
@@ -152,19 +160,6 @@ func (s *WorkflowService) authorizeManualRun(ctx context.Context, w *automationd
 			}); err != nil {
 				return err
 			}
-			checked = true
-		}
-	}
-	if !checked {
-		// No action step: still the caller must be an active member with
-		// the subject in scope.
-		if _, err := s.authorizer.AuthorizeStep(ctx, StepAuthorization{
-			TenantID:    w.TenantID,
-			PrincipalID: userID,
-			FindingIDs:  findingIDs,
-			AssetIDs:    assetIDs,
-		}); err != nil {
-			return err
 		}
 	}
 	return nil

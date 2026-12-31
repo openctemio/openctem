@@ -30,6 +30,8 @@ import { useBootstrapContextSafe } from '@/context/bootstrap-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
 import { hasUnsavedInput } from '@/lib/unsaved-input'
+import { twoFactorSetupHref } from '@/lib/auth/refresh-failure'
+import { navigateAfterSessionChange } from '@/lib/session-navigation'
 import { cn } from '@/lib/utils'
 import { DecorativeText } from '@/components/ui/decorative-text'
 import {
@@ -136,13 +138,14 @@ export function TeamSwitcher() {
         setIsOpen(false)
         toast.success(t('org.switched', 'Switched to {name}', { name: target?.name ?? '' }))
       } catch (err) {
-        toast.error(
-          authErrorText(
-            (err as { code?: unknown } | null)?.code as string | undefined,
-            t,
-            t('org.switchFailed', 'Could not switch organization')
-          )
-        )
+        const code = (err as { code?: unknown } | null)?.code as string | undefined
+        // The organization asks for two-factor: set it up there, then go in.
+        // The current organization stays signed in, so Back returns to it.
+        if (code === 'MFA_ENROLLMENT_REQUIRED') {
+          navigateAfterSessionChange(twoFactorSetupHref('/', tenantId))
+          return
+        }
+        toast.error(authErrorText(code, t, t('org.switchFailed', 'Could not switch organization')))
       }
     },
     [switchTeam, isTransitioning, organizations, currentTenant?.id, t]

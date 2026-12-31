@@ -56,16 +56,16 @@ func TestTenantAITopLevel_SaveEndsIt_DB(t *testing.T) {
 				}
 				set := aidom.DefaultUseCaseSetting()
 				set.Mode, set.MinConfidence, set.Ceiling, set.RestrictedFor = aidom.UseCaseOff, 0.9, aidom.DataClassRestricted, chosen
-				if err := repo.SaveUseCase(ctx, id, aidom.UseCaseTriage, set); err != nil {
+				if ok, err := repo.SaveUseCase(ctx, id, aidom.UseCaseTriage, aidom.DefaultUseCaseSetting(), set); err != nil || !ok {
 					t.Fatal(err)
 				}
 				set.Ceiling, set.RestrictedFor = aidom.DataClassPublic, nil
-				if err := repo.SaveUseCase(ctx, id, aidom.UseCaseSummary, set); err != nil {
+				if ok, err := repo.SaveUseCase(ctx, id, aidom.UseCaseSummary, aidom.DefaultUseCaseSetting(), set); err != nil || !ok {
 					t.Fatal(err)
 				}
 				asst := assistant.DefaultSettings()
 				asst.Enabled, asst.Ceiling, asst.RestrictedFor = true, aidom.DataClassRestricted, chosen
-				if err := repo.SaveAssistant(ctx, id, asst); err != nil {
+				if ok, err := repo.SaveAssistant(ctx, id, assistant.DefaultSettings(), asst); err != nil || !ok {
 					t.Fatal(err)
 				}
 			}
@@ -131,11 +131,14 @@ func TestTenantAITopLevel_SaveEndsIt_DB(t *testing.T) {
 			at = save(tc.change)
 			late := aidom.DefaultUseCaseSetting()
 			late.Mode, late.MinConfidence, late.Ceiling, late.RestrictedFor = aidom.UseCaseOff, 0.9, aidom.DataClassRestricted, chosen
-			if err := repo.SaveUseCase(ctx, a, aidom.UseCaseTriage, late); err != nil {
-				t.Fatal(err)
-			}
 			pol, err := repo.GetUseCases(ctx, a)
 			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := repo.SaveUseCase(ctx, a, aidom.UseCaseTriage, pol.For(aidom.UseCaseTriage), late); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			if pol, err = repo.GetUseCases(ctx, a); err != nil {
 				t.Fatal(err)
 			}
 			if got := pol.For(aidom.UseCaseTriage).At(at); got.Ceiling != tc.want || !got.RestrictedEnded {

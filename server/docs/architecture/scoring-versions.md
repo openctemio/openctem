@@ -323,7 +323,9 @@ anything: how many open findings move from which class to which, in how many
 organizations, how many deadlines move earlier and how many findings get their
 first one. The count reads only, on the schema of the release before, names
 nobody and stops after 30 seconds; when it cannot count it says so and the
-upgrade goes on. It is silent on a new installation and once the model runs.
+upgrade goes on. On a database older than a table the count reads it says that
+there is nothing to check beforehand and asks nothing of it. It is silent on a
+new installation and once the model runs.
 Findings whose class comes from an organization's rule are reported apart. The
 query is `cmd/openctem-migrate/priority_model_3.sql`; the next model replaces
 or removes it (a test refuses to forget it).

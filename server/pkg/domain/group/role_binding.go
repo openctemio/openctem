@@ -68,6 +68,10 @@ type RoleBindingRepository interface {
 	// GivesAI reports whether the team is on the list of who can use AI: whoever
 	// is in it uses AI. ListGroupRoles does not name that role.
 	GivesAI(ctx context.Context, tenantID, groupID shared.ID) (bool, error)
+	// MayGiveAI refuses (aiaccess.NotAllowedError) the actor, who is no owner or
+	// administrator, putting the person into a team on that list, or switching the
+	// team on when person is nil.
+	MayGiveAI(ctx context.Context, tenantID, groupID, actorID shared.ID, person *shared.ID) error
 	BindRole(ctx context.Context, tenantID, groupID, roleID shared.ID, createdBy *shared.ID) error
 	UnbindRole(ctx context.Context, tenantID, groupID, roleID shared.ID) error
 	// CreateGroupWithContents writes a new team, its managed roles with their

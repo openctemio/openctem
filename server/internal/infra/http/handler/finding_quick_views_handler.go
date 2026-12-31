@@ -64,7 +64,7 @@ type FindingQuickViewsResponse struct {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        practice  query  string  false  "Practice view: vulnerabilities (default), all, or a practice"
-// @Param        views     query  string  false  "Comma-separated view keys to count (default: every view); unknown keys are ignored"
+// @Param        views     query  string  false  "Comma-separated view keys to count (default: every view); unknown keys are ignored. to_review (waits for the caller's check) and to_review_free (waits for a check, nobody has it) are counted only when named"
 // @Success      200  {object}  FindingQuickViewsResponse
 // @Failure      400  {object}  apierror.Response
 // @Failure      401  {object}  apierror.Response

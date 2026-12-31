@@ -254,6 +254,32 @@ func (r *FindingEvidenceRepository) List(ctx context.Context, tenantID, findingI
 	return out, rows.Err()
 }
 
+// DetectionRequestURLs returns the request URLs of a finding's detection
+// evidence, newest first. The URLs are what a tool wrote down: untrusted text.
+func (r *FindingEvidenceRepository) DetectionRequestURLs(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]string, error) {
+	if limit <= 0 || limit > evidencedom.MaxListItems {
+		limit = evidencedom.MaxListItems
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT content #>> '{http,request,url}' FROM finding_evidence
+		WHERE tenant_id = $1 AND finding_id = $2 AND origin = $3 AND kind = $4
+			AND content #>> '{http,request,url}' <> ''
+		ORDER BY created_at DESC, id DESC LIMIT $5`,
+		tenantID.String(), findingID.String(), string(evidencedom.OriginDetection), evidencedom.KindHTTPExchange, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list detection requests: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, fmt.Errorf("read detection request: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // Get returns one record of a finding.
 func (r *FindingEvidenceRepository) Get(ctx context.Context, tenantID, findingID, id shared.ID) (*evidencedom.Record, error) {
 	row := r.db.QueryRowContext(ctx, `SELECT `+evidenceColumns+` FROM finding_evidence

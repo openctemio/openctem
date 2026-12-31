@@ -118,6 +118,9 @@ type AISettings struct {
 	AutoTriageSeverities   []string // critical, high, ...
 	AutoTriageDelaySeconds int      // delay before auto-triage (for dedup)
 	AutoTriageBy           string   // the person it counts by (a user id)
+	// StoredPolicy is the policy as it is stored, for a write that must not go
+	// over another one. Empty: the organization has no settings yet.
+	StoredPolicy string
 
 	// Consent. Finding content goes to an AI provider only after an
 	// organization administrator turned AI triage on: EnabledAt is when,
