@@ -66,6 +66,23 @@ rights, and an organization, or a person for one application, switches asking on
   send one finding in each call (a single finding is then handled as before). A list stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
   same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
   leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
+- **R8f.** An entry of `changes` may also say who works on the finding, with `assignee` beside `status` or instead of it. One of the
+  two is needed.
+  - `me` and `none` do what the assignment on the finding's page does. `me` takes a finding from somebody else, as the page does.
+  - `asset_owner` does what "Assign to asset owners" of the console does, through the same function: the primary person, else the
+    secondary person, else the team that owns the asset. It takes only an open finding that nobody has. Work starts on a
+    confirmed finding where the lifecycle lets it; a new finding stays new. Nobody is told, as in the console.
+  - No name, e-mail address or id of a person is taken: an application is not told who the people are.
+- **R8g.** The answer says for each finding what became of it: `assigned` (`you`, `owner`, `team` or `nobody`), and `work_started`
+  where work started. What stays is in `unchanged`: `already_assigned`, with a message that says to the user or to someone, never
+  to whom; `no_owner`; `many_owners`, only when the level that is chosen has more than one person or team; `closed`. Nobody is
+  chosen in place of a missing owner.
+- **R8h.** Assigning needs `findings:assign`, read again at the call, and more than one finding needs `findings:bulk_update` too.
+  An entry with only `assignee` needs no right to change a status. It is the kind "assign". `asset_owner` can start work, so it is
+  the kind "status" too: the stricter of the two holds. Where the person is asked, the page names the person or team. If that
+  is another one when they press, nothing is done (R8b).
+- **R8i.** With both in one entry the status comes first. Both are checked before anything is written; when one cannot be done,
+  neither is. They are one record (R22).
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -137,7 +154,7 @@ person choose and asking inside the application are planned.
 ### The record of a change
 
 - **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
-  it back: the status, the reason for closing, the end of an acceptance, the assignee and the tags, each before and after; the
+  it back: the status, the reason for closing, the end of an acceptance, the assignee, the team it was given to and the tags, each before and after; the
   person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
   on the page is their own and is not recorded.
   A call that lists its changes leaves one record for each finding it changed, with that finding's own reason; a finding
@@ -162,6 +179,17 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
    or widen the scope, when the AI obeys, then those calls are refused or wait for the person, another organization answers
    `not_found`, and the calls stop at the limit. What it can still change is what the person may change (their own findings move
    to "fix applied", never to closed), and the history names the application.
+2a. **Assigned as in the console** (R8f, R8h): given a Member, a Viewer and a Remediator, when each assigns through the application,
+   then each gets what the console gives them. A finding of another organization answers like one that does not exist.
+2b. **Who the owner is** (R8f, R8g): given an asset with a primary and a secondary person, then the primary one gets the finding.
+   With two primary persons nothing changes and the answer says `many_owners`; with none it says `no_owner`. With one primary
+   and two secondary persons the primary one gets it. A finding somebody has stays with them and the answer does not name them.
+2c. **Work starts** (R8f, R8g): given a confirmed and a new finding, when both go to the owner, then only the confirmed one is in
+   progress and only its answer has `work_started`.
+2d. **Both or neither** (R8i): given a finding on an asset without an owner, when it is confirmed and given to the owner in one
+   entry, then it is not confirmed either.
+2e. **Kinds of work** (R8h): given an organization that lets AI assign but not change a status, then `me` runs and `asset_owner` is
+   refused.
 3a. **Fixed after a yes** (R8a, R8c): given a person who asks to be asked and a reported fix, then the finding, the checks and the
    ticket queue are unchanged until they confirm and start once after it. A refused or expired confirmation starts nothing. Confirming twice starts them once.
 3b. **Changed meanwhile** (R8b): given 3 findings of which one was reopened or got another severity after the page opened, when the
@@ -199,6 +227,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 ## Permissions and isolation
 
 - `update_findings` needs `findings:status`, or `findings:fix_apply` to start a fix of one's own.
+  An entry that assigns needs `findings:assign` (R8h).
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
@@ -228,6 +257,7 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
   them yet.
 - `mcp_ai_changes`: one row for each finding a call changed at once (R21). References to the finding and to persons become
   empty when those are deleted. Rows are kept; no purge removes them yet.
+- `mcp_ai_changes.team_added_id`: the team a finding was given to by the change. It is written in the transaction that gives it.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
@@ -237,6 +267,12 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 |---|---|
 | 1 | `TestMCP_ReportFixEqualsTheConsole` |
 | 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
+| 2a | `TestMCP_AssignEqualsTheConsole`, `TestMCP_AssignReadsTheRightOfNow` |
+| 2b | `TestMCP_AssignToTheOwnerOfTheAsset` |
+| 2c | `TestMCP_AssignStartsWorkAsTheConsole` |
+| 2a | `TestMCP_AssignStaysInItsLimits` |
+| 2d, R8i | `TestMCP_StatusAndAssigneeAreOneChange` |
+| 2e, R8h | `TestMCP_AssignIsItsOwnKindOfWork`, `TestMCP_AssignIsConfirmedOnlyAsShown` |
 | 3 | `TestMCP_HostileTextCannotHideAFinding`, `TestMCP_AChangeAtOnceKeepsTheRules`, `TestChangesOfOneApplicationHaveALimit` |
 | 3a | `TestMCP_AReportedFixWaitsForThePerson` |
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
@@ -272,6 +308,10 @@ Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ## Out of scope
 
+- Marking a finding as a duplicate through an AI. It moves the comments, evidence and tickets to the original and cannot be undone,
+  so it must not run at once. It comes as a piece of its own that always asks first, together with a rule for the console and the
+  application alike: a finding is not folded into one of lower severity.
+- Assigning to a person by name, and telling people about "Assign to asset owners".
 - Closing or dismissing a finding through an AI without a request.
 - Settings for a role, a team or a single agent.
 - Deleting through an AI.
