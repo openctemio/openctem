@@ -98,6 +98,9 @@ func (f *renamedFixture) rows(r *role.Role) []string {
 		}
 		out = append(out, p)
 	}
+	if err := rows.Err(); err != nil {
+		f.t.Fatal(err)
+	}
 	return out
 }
 
@@ -227,7 +230,7 @@ func TestRenamedAI_ConvertedData_DB(t *testing.T) {
 		}
 	}
 	for _, p := range renamedAIDB {
-		for name, list := range map[string][]string{"catalogue": listed, "modules": inModules} {
+		for name, list := range map[string][]string{"catalog": listed, "modules": inModules} {
 			n := 0
 			for _, id := range list {
 				if id == p[1] {
@@ -244,8 +247,8 @@ func TestRenamedAI_ConvertedData_DB(t *testing.T) {
 	}
 }
 
-// The catalogue knows a permission by either name and answers with the new one.
-func TestRenamedAI_Catalogue_DB(t *testing.T) {
+// The catalog knows a permission by either name and answers with the new one.
+func TestRenamedAI_Catalog_DB(t *testing.T) {
 	f := newRenamedFixture(t)
 	ctx := context.Background()
 	perms := NewPermissionRepository(f.db)

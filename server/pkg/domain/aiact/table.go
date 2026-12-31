@@ -1,8 +1,10 @@
 package aiact
 
-import "github.com/openctemio/openctem/server/pkg/domain/aiperm"
+import (
+	"slices"
 
-import "slices"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
+)
 
 // permissionsOf puts every permission of the product in exactly one group. A
 // new permission needs a line here (TestEveryPermissionHasOneGroup).

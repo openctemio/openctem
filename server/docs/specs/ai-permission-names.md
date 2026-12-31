@@ -92,7 +92,7 @@ Each pair is one permission. Nobody gains or loses a right.
 | R2, R9 | `tests/unit`: `TestRenamedAI_RightsUnchanged`, `_BuiltInRolesAndTemplates` |
 | R3 | `internal/infra/postgres`: `TestRenamedAI_Repository_DB`, `_ConvertedData_DB`, `_SQLNamesBothSpellings_DB`, `_TenantIsolation_DB` |
 | R4 | `TestRenamedAI_RevokeRemovesBothSpellings` |
-| R5 | `internal/infra/postgres`: `TestRenamedAI_Catalogue_DB` |
+| R5 | `internal/infra/postgres`: `TestRenamedAI_Catalog_DB` |
 | R6 | `tests/unit`: `TestRenamedAI_MyPermissionsListsBoth` |
 | R7 | `tests/unit`: `TestRenamedAI_AgentDeniesPrefix` |
 | R8 | `internal/infra/postgres`: `TestRenamedAI_AuditSearch_DB` |

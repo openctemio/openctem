@@ -105,7 +105,8 @@ func SearchVariants(text string) []string {
 	// The longer name comes first where one name starts another.
 	byLength := slices.Clone(pairs)
 	slices.SortStableFunc(byLength, func(a, b [2]string) int { return len(b[1]) - len(a[1]) })
-	var toCurrent, toOld []string
+	toCurrent := make([]string, 0, 2*len(byLength))
+	toOld := make([]string, 0, 2*len(byLength))
 	for _, p := range byLength {
 		toCurrent = append(toCurrent, p[0], p[1])
 		toOld = append(toOld, p[1], p[0])

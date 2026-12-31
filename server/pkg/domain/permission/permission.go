@@ -18,9 +18,11 @@
 //   - assets:read
 package permission
 
-import "github.com/openctemio/openctem/server/pkg/domain/aiperm"
+import (
+	"slices"
 
-import "slices"
+	"github.com/openctemio/openctem/server/pkg/domain/aiperm"
+)
 
 // Permission represents a granular permission for a specific action on a resource.
 type Permission string

@@ -696,8 +696,9 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 
 	if filter.SearchTerm != nil && *filter.SearchTerm != "" {
 		// A renamed permission finds entries written under either name.
-		var queries []string
-		for _, term := range aiperm.SearchVariants(*filter.SearchTerm) {
+		terms := aiperm.SearchVariants(*filter.SearchTerm)
+		queries := make([]string, 0, len(terms))
+		for _, term := range terms {
 			queries = append(queries, fmt.Sprintf("plainto_tsquery('english', $%d)", argIndex))
 			args = append(args, term)
 			argIndex++

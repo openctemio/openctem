@@ -31,12 +31,12 @@ func TestRenamedAI_PairsAreOneToOne(t *testing.T) {
 				t.Errorf("Spellings(%s) = %v", name, got)
 			}
 		}
-		// The catalogue offers the new name only.
+		// The catalog offers the new name only.
 		if !permission.Permission(now).IsValid() {
-			t.Errorf("%s is not in the catalogue", now)
+			t.Errorf("%s is not in the catalog", now)
 		}
 		if slices.Contains(permission.ToStrings(permission.AllPermissions()), old) {
-			t.Errorf("the catalogue still lists %s", old)
+			t.Errorf("the catalog still lists %s", old)
 		}
 	}
 	if aiperm.Canonical("assets:read") != "assets:read" || aiperm.Stored("assets:read") != "assets:read" ||

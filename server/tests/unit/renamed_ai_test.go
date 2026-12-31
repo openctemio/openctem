@@ -364,7 +364,7 @@ func TestRenamedAI_MyPermissionsListsBoth(t *testing.T) {
 	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, shared.NewID().String())
 	ctx = context.WithValue(ctx, middleware.LocalUserKey, localUserForTest(t))
 	rec := httptest.NewRecorder()
-	h.GetMyPermissions(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me/permissions", nil).WithContext(ctx))
+	h.GetMyPermissions(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/me/permissions", nil))
 	var body struct {
 		Permissions []string `json:"permissions"`
 		Count       int      `json:"count"`
