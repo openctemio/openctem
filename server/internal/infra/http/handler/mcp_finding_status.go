@@ -367,7 +367,7 @@ func (h *MCPHandler) applyFindingStatus(ctx context.Context, tenantID string, c 
 		Status: c.Status, Resolution: c.Reason, ActorID: actingUser(ctx), OnlyFrom: f.Status(),
 		WithoutStatusPermission: !has(permission.FindingsStatus), HasFixApplyPermission: has(permission.FindingsFixApply),
 	})
-	if errors.Is(err, shared.ErrConflict) {
+	if errors.Is(err, shared.ErrConflict) { //errmap:ok names why one finding of a list stays; the error itself goes on
 		return nil, leftChanged, err
 	}
 	return f, "", err
