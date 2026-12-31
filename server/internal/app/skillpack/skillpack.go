@@ -35,7 +35,8 @@ var commonFiles = []string{"references/working-rules.md", "references/openctem-t
 const (
 	// kindSkill is the one skill with a file for each kind of finding.
 	kindSkill = "openctem-verify-findings"
-	// MaxKinds keeps the largest guide under what an application reads whole.
+	// MaxKinds is the most kinds a call names; one that wants more names none
+	// and gets the files of all of them.
 	MaxKinds = 4
 )
 
@@ -80,7 +81,7 @@ type Skill struct {
 	// Files are the files the instructions point to, for Pack.File.
 	Files []string `json:"files"`
 	// Guide is the skill to read without installing it: the instructions, the
-	// files every run reads, and how to get the others. Those are needed for
+	// files the job reads, and how to get the others. Those are needed for
 	// some work only.
 	Guide Text `json:"-"`
 }
@@ -135,7 +136,14 @@ func load(src fs.FS) (*Pack, error) {
 				s.Files = append(s.Files, ref)
 			}
 		}
-		guide, err := p.guide(*s)
+		// Without kinds named, the guide holds the files of all of them.
+		var extra []string
+		for _, k := range kindFiles {
+			if s.Name == kindSkill && slices.Contains(s.Files, k.file) {
+				extra = append(extra, k.file)
+			}
+		}
+		guide, err := p.guide(*s, extra...)
 		if err != nil {
 			return nil, err
 		}
@@ -171,9 +179,10 @@ func (p *Pack) guide(s Skill, extra ...string) (string, error) {
 	return guide, nil
 }
 
-// Bundle is the guide of a skill with the files of the kinds of finding at
-// hand. Only the skill with a file for each kind takes them; the others give
-// their guide. A kind outside Kinds, or more than MaxKinds, gives nothing.
+// Bundle is the guide of a skill with, of the files for each kind of finding,
+// only those of kinds. Without kinds it is the whole guide. Only one skill has
+// such files; the others give their guide. A kind outside Kinds, or more than
+// MaxKinds, gives nothing.
 func (p *Pack) Bundle(skill string, kinds []string) (Text, bool) {
 	s, ok := p.Find(skill)
 	if !ok {

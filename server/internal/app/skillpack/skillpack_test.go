@@ -114,6 +114,12 @@ func TestBundle_TakesOnlyFixedKinds(t *testing.T) {
 			t.Errorf("%s: no file for it in the package", kind)
 		}
 	}
+	all, _ := Default.Bundle(verify, nil)
+	for _, k := range kindFiles {
+		if !strings.Contains(all.String(), "\n# File: "+k.file+"\n") {
+			t.Errorf("without kinds: no %s", k.file)
+		}
+	}
 	for _, kinds := range [][]string{{""}, {"SKILL.md"}, {"../code"}, {"web", "x"}, Kinds()[:5]} {
 		if text, ok := Default.Bundle(verify, kinds); ok || text.String() != "" {
 			t.Errorf("%q gave %d characters", kinds, len(text.String()))

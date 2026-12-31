@@ -123,9 +123,9 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 ## Without the skills installed
 
 The application asks the server for the guide of a job with the tool `get_guide`, and one answer holds what it needs:
-the instructions and the files every run reads. For checking findings it can name up to 4 kinds of finding (for
-example web or package) and get their files in the same answer. A file that is needed only now and then is asked for
-by its name.
+the instructions and the files the job reads. For checking findings that includes the advice for every kind of
+finding; an application that already knows the kinds can name up to 4 of them (for example web or package) and get
+only theirs. A file that is needed only now and then is asked for by its name.
 
 ## It does not connect
 

@@ -119,7 +119,8 @@ func TestGetGuide_OneAnswerHoldsAllCommonFiles(t *testing.T) {
 	for _, s := range skillpack.Default.Skills {
 		guide := guideText(t, h, `{"name":"`+s.Name+`"}`)
 		for _, f := range s.Files {
-			in := slices.Contains(common, f)
+			in := slices.Contains(common, f) || s.Name == verifyGuide && slices.ContainsFunc(guideKinds,
+				func(k struct{ kind, file string }) bool { return k.file == f })
 			if in && !strings.Contains(guide, section(t, s.Name, f)) {
 				t.Errorf("%s: %s is not in the answer", s.Name, f)
 			}
@@ -133,6 +134,29 @@ func TestGetGuide_OneAnswerHoldsAllCommonFiles(t *testing.T) {
 	}
 }
 
+// An application calls before it has seen a finding, so it names no kind: the
+// one answer then holds the files of all of them.
+func TestGetGuide_NoKindsHoldsEveryKind(t *testing.T) {
+	h := newFullMCP()
+	for _, args := range []string{`{"name":"` + verifyGuide + `"}`, `{"name":"` + verifyGuide + `","kinds":[]}`} {
+		text, isErr := guideCall(t, h, true, nil, "get_guide", args)
+		var got struct{ Guide string }
+		if err := json.Unmarshal([]byte(text), &got); err != nil || isErr {
+			t.Fatalf("%s: %v %.200s", args, err, text)
+		}
+		for _, k := range guideKinds {
+			if !strings.Contains(got.Guide, section(t, verifyGuide, k.file)) || slices.Contains(notIncluded(got.Guide), k.file) {
+				t.Errorf("%s: %s is not in the answer", args, k.file)
+			}
+		}
+		t.Logf("%s: %d bytes", args, len(text))
+		if len(text) >= 40000 {
+			t.Errorf("%s: %d bytes, under 40000 wanted", args, len(text))
+		}
+	}
+}
+
+// With kinds, only the files of those.
 func TestGetGuide_KindsAddTheirFiles(t *testing.T) {
 	h := newFullMCP()
 	for _, k := range guideKinds {
@@ -271,7 +295,7 @@ func TestGetGuide_Schema(t *testing.T) {
 			},
 			"kinds": map[string]any{
 				"type": "array", "maxItems": float64(4), "items": map[string]any{"type": "string", "enum": kinds},
-				"description": "with openctem-verify-findings: the kinds of finding at hand",
+				"description": "with openctem-verify-findings, to get these kinds of finding only; leave it out for all",
 			},
 		},
 	}

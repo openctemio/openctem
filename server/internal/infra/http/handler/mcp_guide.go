@@ -29,7 +29,7 @@ type mcpGuideResult struct {
 	Version string `json:"version"`
 	// File is set when Guide is one of the files of the skill.
 	File string `json:"file,omitempty"`
-	// Kinds are those whose files Guide holds, sorted.
+	// Kinds are set when Guide holds the files of those kinds only, sorted.
 	Kinds []string       `json:"kinds,omitempty"`
 	Guide skillpack.Text `json:"guide"`
 }
@@ -44,8 +44,8 @@ func trustedGuide(result any) bool {
 	return ok && reflect.DeepEqual(g, ours)
 }
 
-// guideResult is the guide of that name, with the files of those kinds, or
-// one of its files. A file and kinds are not asked for together.
+// guideResult is the guide of that name, narrowed to those kinds, or one of
+// its files. A file and kinds are not asked for together.
 func guideResult(name, file string, kinds []string) (mcpGuideResult, bool) {
 	s, ok := skillpack.Default.Find(name)
 	if !ok || file != "" && len(kinds) > 0 {
@@ -101,7 +101,7 @@ func guideSchema() json.RawMessage {
 	name := field{Type: "string", Description: "the guide to read; leave it out for the list"}
 	file := field{Type: "string", Description: "a file that this guide sends you to; only with name"}
 	kinds := field{Type: "array", MaxItems: skillpack.MaxKinds, Items: &items{Type: "string", Enum: skillpack.Kinds()},
-		Description: "with openctem-verify-findings: the kinds of finding at hand"}
+		Description: "with openctem-verify-findings, to get these kinds of finding only; leave it out for all"}
 	for _, s := range skillpack.Default.Skills {
 		name.Enum = append(name.Enum, s.Name)
 		file.Enum = append(file.Enum, s.Files...)
@@ -124,8 +124,8 @@ func (h *MCPHandler) buildGuideTools() []mcpTool {
 	return []mcpTool{
 		{
 			Name: "get_guide",
-			Description: "How to do a common job from start to end. Call it once before the job: one answer holds all you " +
-				"need. Not needed when the skill of the same name is installed. Without name it lists the guides.",
+			Description: "How to do a common job from start to end. One call before the job is enough: its answer holds all " +
+				"you need. Not needed when the skill of the same name is installed. Without name it lists the guides.",
 			InputSchema: guideSchema(),
 			call:        h.toolGetGuide,
 		},
