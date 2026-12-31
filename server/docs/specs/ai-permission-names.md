@@ -35,7 +35,7 @@ Each pair is one permission. Nobody gains or loses a right.
 - **R5.** The permission catalogue and refusals name only the current names.
 - **R6.** In this release, the list of the caller's own permissions holds both names of each pair, so a browser tab that was opened before the upgrade keeps its buttons.
 - **R7.** An AI agent account is refused every permission that starts with `ai:`, except `ai:runs:read`, besides what it was refused before. A permission for AI added later is refused until somebody decides otherwise.
-- **R8.** A search of the audit log for either name finds the entries written under both.
+- **R8.** A search of the audit log for either name finds the entries written under both, in the words a person reads in the entry (message and resource name).
 - **R9.** The built-in roles hold what they held. Role templates keep their version and no role made from one is shown as changed because of the names.
 - **R10.** The old names appear nowhere in the server outside the pairs package and the migrations written before the change.
 - **R11.** The names and descriptions people read for the nine permissions follow the new wording.

@@ -380,7 +380,7 @@ func TestRenamedAI_AuditSearch_DB(t *testing.T) {
 		} else {
 			tenant = seedTenant(ctx, t, f.db)
 		}
-		l.WithTenantID(tenant).WithMessage("Role updated").WithMetadata("permissions", []string{written})
+		l.WithTenantID(tenant).WithMessage("Role updated: " + written)
 		if err := repo.Create(ctx, l); err != nil {
 			t.Fatal(err)
 		}
