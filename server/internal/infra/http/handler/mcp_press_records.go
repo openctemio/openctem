@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -125,5 +126,5 @@ func (h *MCPHandler) pressChosen(ctx context.Context, v *mcpoauthapp.Confirmatio
 func sameItem(a, b ChangeItem) bool {
 	x, errA := json.Marshal(a)
 	y, errB := json.Marshal(b)
-	return errA == nil && errB == nil && string(x) == string(y)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
 }

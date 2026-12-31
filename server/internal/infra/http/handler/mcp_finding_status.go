@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
@@ -27,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // MCPFindingMover moves a finding as the console's status button does
@@ -321,6 +323,9 @@ type statusMove struct {
 	f *vulnerability.Finding
 }
 
+// fieldTypeText is a field the page shows as words.
+const fieldTypeText = "text"
+
 func (m statusMove) statusField() ChangeField {
 	return ChangeField{Name: argStatus, Type: argStatus, Old: []ChangeValue{{Value: m.f.Status().String()}}, New: ChangeValue{Value: m.Status}}
 }
@@ -336,7 +341,7 @@ func carefulRow(f *vulnerability.Finding, status string) string {
 	case f.IsInKEV():
 		return "exploited"
 	case f.Severity() == vulnerability.SeverityCritical:
-		return "critical"
+		return vulnerability.SeverityCritical.String()
 	}
 	return ""
 }
@@ -404,11 +409,13 @@ func (h *MCPHandler) planFindingStatus(ctx context.Context, tenantID string, raw
 			view.Undo = undoNo // nothing goes back to new
 		}
 		item := ChangeItem{ID: id, Fields: []ChangeField{m.statusField()}}
-		record := ChangeRecord{ID: id, Name: shownTitle(m.f, maxFixTitleRunes), Severity: severity}
+		// a finding without a title still needs a name in the list
+		name := safetext.SingleLine(findingdetails.Title(m.f, m.f.DisplayName(), false), maxFixTitleRunes)
+		record := ChangeRecord{ID: id, Name: name, Severity: severity}
 		if view.ByRecord {
 			// each record has its own values, and the page lists them all
 			if m.Reason != "" {
-				item.Fields = append(item.Fields, ChangeField{Name: argReason, Type: "text", New: ChangeValue{Value: m.Reason}})
+				item.Fields = append(item.Fields, ChangeField{Name: argReason, Type: fieldTypeText, New: ChangeValue{Value: m.Reason}})
 			}
 			item.Name, item.Severity, item.Careful = record.Name, severity, carefulRow(m.f, m.Status)
 			record.Fields = item.Fields

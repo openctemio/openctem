@@ -170,7 +170,7 @@ an application may change 50,000 records a day. Keep in mind:
 - A list is read by page, up to the first 10,000 matches. Where it filters by the status it changes (for example "new"),
   it reads page 1 again until the list is empty; do not go to page 2.
 - Reading descriptions, locations or evidence is limited to 3,600 findings an hour. A list without them is not.
-- Over a limit the answer is `rate_limited` with `retry_after_seconds`: the application waits and goes on.
+- Over a limit the answer is `rate_limited` with `retry_after_seconds`, over the request budget HTTP 429 with the same field in `details`: the application waits and goes on.
 
 ## Without the skills installed
 

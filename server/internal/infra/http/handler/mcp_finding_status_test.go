@@ -163,8 +163,6 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 	}
 	h, _, id := statusTool(t, ok...)
 	ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:status")
-	ch := func(entries ...string) string { return `{"changes":[` + strings.Join(entries, ",") + `]}` }
-	one2 := `{"finding_id":"` + id + `","status":"confirmed"}`
 	for name, raw := range map[string]string{
 		"none": `{"changes":[]}`, "no id": `{"changes":[{"finding_id":"x","status":"confirmed"}]}`,
 		"unknown field": `{"changes":[{"finding_id":"` + id + `","status":"confirmed","severity":"low"}]}`,

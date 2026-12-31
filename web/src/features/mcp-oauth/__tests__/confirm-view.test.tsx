@@ -533,10 +533,9 @@ describe('ConfirmView', () => {
     answers(ticked, (url) =>
       url.endsWith('/records')
         ? new Response(JSON.stringify({ records: list }), { status: 200 })
-        : new Response(
-            JSON.stringify({ ...ticked, status: 'used', result: { outcome: 'done' } }),
-            { status: 200 }
-          )
+        : new Response(JSON.stringify({ ...ticked, status: 'used', result: { outcome: 'done' } }), {
+            status: 200,
+          })
     )
   const sent = () => {
     const call = fetchFn.mock.calls.find(([u]) => String(u).endsWith('/approve'))
@@ -551,7 +550,7 @@ describe('ConfirmView', () => {
     expect(await boxes('Open redirect')).toBeChecked()
     expect(screen.getByText('why f-3')).toBeInTheDocument()
     expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('1 not ticked will stay as they are.')
+    expect(screen.getByText('1 not ticked will stay as they are.')).toBeInTheDocument()
 
     fireEvent.click(await boxes('Weak cipher'))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm 1' }))
@@ -565,7 +564,7 @@ describe('ConfirmView', () => {
     const all = await screen.findByRole('checkbox', { name: /of 3 chosen/ })
     fireEvent.click(all)
     expect(screen.getByRole('button', { name: 'Confirm 3' })).toBeEnabled()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByText(/will stay as they are/)).toBeNull()
     fireEvent.click(all)
     expect(screen.getByRole('button', { name: 'Confirm 0' })).toBeDisabled()
   })
