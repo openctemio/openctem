@@ -298,6 +298,8 @@ asset_owners.group_id
 asset_owners.ownership_type
 asset_owners.scope_rule_id
 asset_owners.user_id
+asset_package_lists.complete_observed_at
+asset_package_lists.observed_at
 asset_relationships.description
 asset_relationships.last_verified
 asset_relationships.tags
@@ -346,6 +348,7 @@ asset_software.depth
 asset_software.gone_at
 asset_software.license_rule
 asset_software.license_verdict
+asset_software.observed_at
 asset_software.port
 asset_software.relationship
 asset_software.streak_since
