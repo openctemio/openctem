@@ -16,8 +16,9 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
 
 ## Graph
 
-- Nodes: every non-deleted asset of the tenant. Entry points are assets with
-  exposure `public`.
+- Nodes: every non-deleted asset of the tenant that is not archived or
+  inactive. A stale asset stays: not seen for a while does not mean gone. Entry
+  points are assets with exposure `public`.
 - Edges: tenant relationships. Only the movement types listed in
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
@@ -35,6 +36,15 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
   that leads to no target is not counted.
 - Attack-path scores: the field of the same name counts every internet-facing
   asset the reader may see, whether or not it leads anywhere.
+
+## Which findings a path uses
+
+A finding makes an asset a target, or enables a step, only while it is open on
+the line that counts. A branch-only finding
+([branch-only-findings.md](branch-only-findings.md)), a held finding (waiting to
+be checked again) and a finding on something that is not ours
+([out-of-scope.md](out-of-scope.md)) do neither. The finding counts shown on a
+node are not changed by this: they stay the counts of the findings list.
 
 ## Security controls
 
@@ -130,11 +140,13 @@ asset, how likely is each route, and which fix cuts the most routes".
   KEV, and a severity floor (critical 0.5, high 0.3, medium 0.1, low 0.05). The
   lead finding is the open finding with the largest weight; informational
   findings and low-confidence version matches are never a lead. An asset with
-  no lead finding is an `assumed` step at weight 1: the relationship alone is
-  taken to allow it. The response names the basis (`epss`, `kev`, `severity`,
-  `assumed`) of every weight, so nothing is hidden.
+  no lead finding is an `assumed` step with no weight (no `weight` field): only the
+  relationship says that it can be taken. The response names the basis (`epss`,
+  `kev`, `severity`, `assumed`) of every step.
 - **Route likelihood** is the product of the step weights, entry point and
-  target included. Routes rank by length, then likelihood.
+  target included. A route with a step that has no weight, or a hidden step, has
+  no likelihood. Routes rank by length, then the fewest such steps, then the
+  product of the known weights.
 - **Choke points** are the assets with a lead finding (the target excluded) on
   the shown routes, ranked by the number of routes through them, then weight.
   Fixing an asset's open findings removes its step, which cuts those routes.
@@ -247,5 +259,7 @@ today.
 - A hidden step (see Data scope) renders in the list as "Outside your access"
   without a link, and on the graph as a dashed "Outside your access"
   node without a link or weight, and the route's likelihood reads "Withheld".
+- A step with no open finding reads "unknown" in the score, and the route's
+  likelihood reads "Not given, a step has no open finding".
 - All text goes through the `prioritization.*` keys in the en and vi
   dictionaries.
