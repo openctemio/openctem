@@ -68,7 +68,7 @@ func TestAPIKeyAuth_429CarriesRetryAfterAndRateLimitHeaders(t *testing.T) {
 
 type fakeMCPTokens struct{}
 
-func (fakeMCPTokens) AuthenticateAccessToken(context.Context, string, string, mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (fakeMCPTokens) AuthenticateAccessToken(context.Context, string, string, *shared.ID, mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	return &mcpoauthapp.Principal{GrantID: "grant-429", TenantID: shared.NewID().String(), UserID: shared.NewID().String()}, nil
 }
 

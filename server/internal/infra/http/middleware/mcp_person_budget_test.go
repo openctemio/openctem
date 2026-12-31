@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	redisinfra "github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -42,7 +44,7 @@ func (s *sharedStore) Allow(_ context.Context, key string) (*redisinfra.Middlewa
 // tokenIsGrantAndUser reads "<grant>.<user>" from the token.
 type tokenIsGrantAndUser struct{}
 
-func (tokenIsGrantAndUser) AuthenticateAccessToken(_ context.Context, raw, _ string, _ mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
+func (tokenIsGrantAndUser) AuthenticateAccessToken(_ context.Context, raw, _ string, _ *shared.ID, _ mcpoauthapp.DPoPRequest) (*mcpoauthapp.Principal, error) {
 	grant, user, _ := strings.Cut(strings.TrimPrefix(raw, mcpoauth.AccessTokenPrefix), ".")
 	return &mcpoauthapp.Principal{GrantID: grant, TenantID: "t", UserID: user}, nil
 }

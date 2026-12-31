@@ -253,7 +253,7 @@ func (h *harness) refresh(rt string, extra map[string]string) (*mcpoauth.TokenRe
 }
 
 func (h *harness) principal(at string) (*mcpoauth.Principal, error) {
-	return h.svc.AuthenticateAccessToken(context.Background(), at, "198.51.100.1", mcpoauth.DPoPRequest{Scheme: "Bearer", Method: "POST"})
+	return h.svc.AuthenticateAccessToken(context.Background(), at, "198.51.100.1", nil, mcpoauth.DPoPRequest{Scheme: "Bearer", Method: "POST"})
 }
 
 func TestFullFlowBindsTenantUserAndIntersectsPermissions(t *testing.T) {

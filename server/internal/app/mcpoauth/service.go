@@ -288,8 +288,9 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	if !pkceChallengeRe.MatchString(q.Get("code_challenge")) {
 		return fail("invalid_request", "code_challenge must be an S256 challenge")
 	}
-	if !s.isResource(q.Get("resource")) {
-		return fail("invalid_target", "resource must be "+s.endpoints.Resource)
+	address, ok := s.canonicalResource(q.Get("resource"))
+	if !ok {
+		return fail("invalid_target", s.wrongResource().Description)
 	}
 	if q.Get("prompt") == "none" {
 		return fail("consent_required", "consent is required")
@@ -313,7 +314,7 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 		RedirectURI:   redirectURI,
 		State:         state,
 		CodeChallenge: q.Get("code_challenge"),
-		Resource:      s.endpoints.Resource,
+		Resource:      address,
 		Scopes:        scopes,
 		Status:        mcpoauth.RequestPending,
 		CreatedAt:     now,
@@ -326,19 +327,82 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	return req.ID, nil
 }
 
-// isResource reports whether r names the MCP endpoint. Scheme and host are
-// compared case-insensitively and a trailing slash is ignored (MCP: servers
-// SHOULD accept uppercase scheme and host); the path must match exactly.
-func (s *Service) isResource(r string) bool {
-	if r == "" {
-		return false
+// addressOf returns the canonical URI of one MCP address: the shared one for
+// nil, the organization's own otherwise.
+func (s *Service) addressOf(org *shared.ID) string {
+	if org == nil {
+		return s.endpoints.Resource
 	}
-	u, err := url.Parse(r)
-	if err != nil || u.Fragment != "" || u.RawQuery != "" || u.User != nil {
-		return false
+	return s.endpoints.ResourceFor(*org)
+}
+
+// canonicalResource returns the canonical URI of the MCP address r names.
+func (s *Service) canonicalResource(r string) (string, bool) {
+	org, ok := s.endpoints.ParseResource(r)
+	if !ok {
+		return "", false
 	}
-	canon := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + strings.TrimSuffix(u.EscapedPath(), "/")
-	return canon == s.endpoints.Resource
+	return s.addressOf(org), true
+}
+
+// wrongResource is the refusal of a resource parameter that names no MCP
+// address.
+func (s *Service) wrongResource() *OAuthError {
+	return oauthErr("invalid_target", "resource must be "+s.endpoints.Resource+" or an organization's own address under it")
+}
+
+// otherResource is the refusal of a token request naming another address than
+// the one its authorization was given for.
+func otherResource() *OAuthError {
+	return oauthErr("invalid_target", "resource is not the one this authorization was given for")
+}
+
+// grantAddressValid: the grant's resource is an address of this server, and an
+// own address belongs to the grant's organization.
+func (s *Service) grantAddressValid(g *mcpoauth.Grant) bool {
+	org, ok := s.endpoints.ParseResource(g.Resource)
+	return ok && g.Resource == s.addressOf(org) && (org == nil || *org == g.TenantID)
+}
+
+// addressKind names a stored resource in audit records.
+func (s *Service) addressKind(resource string) string {
+	if resource == s.endpoints.Resource {
+		return "shared"
+	}
+	return "own"
+}
+
+// claimInOrganization claims a consent request for the person, in the session's
+// organization. A request made at an organization's own address can only be
+// read and decided there.
+//
+// SECURITY: the refusal is the same for another organization of the person, one
+// they are not in and one that does not exist, and names none.
+func (s *Service) claimInOrganization(ctx context.Context, requestID, userID, tenantID shared.ID, now time.Time) (*mcpoauth.AuthRequest, error) {
+	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
+	if err != nil {
+		return nil, ErrConsentUnavailable
+	}
+	org, ok := s.endpoints.ParseResource(req.Resource)
+	if !ok {
+		return nil, ErrConsentUnavailable
+	}
+	if org != nil && *org != tenantID {
+		return nil, ErrOrganizationAddress
+	}
+	return req, nil
+}
+
+// RequestOrganization returns the organization whose own address a claimed
+// request was made at; nil for the shared address. The person was given that
+// address, so its id is nothing new to them.
+func (s *Service) RequestOrganization(ctx context.Context, requestID, userID shared.ID) *shared.ID {
+	req, err := s.repo.ClaimRequest(ctx, requestID, userID, s.now())
+	if err != nil {
+		return nil
+	}
+	org, _ := s.endpoints.ParseResource(req.Resource)
+	return org
 }
 
 // AuthorizeErrorRedirect builds the redirect URL carrying an authorization
@@ -365,14 +429,16 @@ type ScopeView struct {
 
 // ConsentView is what the consent page shows.
 type ConsentView struct {
-	RequestID    string
-	ClientName   string
-	ClientID     string
-	ClientKind   mcpoauth.ClientKind
-	ClientHost   string
-	RedirectURI  string
-	RedirectHost string
-	LoopbackOnly bool
+	RequestID   string
+	ClientName  string
+	ClientID    string
+	ClientKind  mcpoauth.ClientKind
+	ClientHost  string
+	RedirectURI string
+	// OrganizationFixed: the address the client was given names the organization.
+	OrganizationFixed bool
+	RedirectHost      string
+	LoopbackOnly      bool
 	// Document is where the description of the application came from, and
 	// DocumentDate the day it was read or compared; empty for a registered
 	// application.
@@ -431,6 +497,10 @@ type ConsentView struct {
 // so a request id cannot be probed.
 var ErrConsentUnavailable = fmt.Errorf("%w: authorization request not available", shared.ErrNotFound)
 
+// ErrOrganizationAddress: the request was made at another organization's own
+// address than the one the session works in.
+var ErrOrganizationAddress = errors.New("the address belongs to another organization")
+
 // ErrNothingToGrant means the person holds none of the requested access in
 // the organization.
 var ErrNothingToGrant = fmt.Errorf("%w: you have none of the access this application asks for in this organization", shared.ErrForbidden)
@@ -438,9 +508,9 @@ var ErrNothingToGrant = fmt.Errorf("%w: you have none of the access this applica
 // ConsentRequest claims the request for the signed-in user and returns what
 // the consent page shows for the organization the session works in.
 func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantID shared.ID) (*ConsentView, error) {
-	req, err := s.repo.ClaimRequest(ctx, requestID, userID, s.now())
+	req, err := s.claimInOrganization(ctx, requestID, userID, tenantID, s.now())
 	if err != nil {
-		return nil, ErrConsentUnavailable
+		return nil, err
 	}
 	if req.Client.BlockedAt != nil {
 		return nil, ErrConsentUnavailable
@@ -463,8 +533,10 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 		RedirectHost: mcpoauth.RedirectHost(req.RedirectURI),
 		LoopbackOnly: mcpoauth.IsLoopbackOnly([]string{req.RedirectURI}),
 		ExpiresAt:    req.ExpiresAt,
-		Verified:     s.verifiedClient(pol, req.Client, tenantID),
-		Blocked:      s.blockedReason(pol, req.Client, tenantID),
+		// Resource parsed by claimInOrganization.
+		OrganizationFixed: req.Resource != s.endpoints.Resource,
+		Verified:          s.verifiedClient(pol, req.Client, tenantID),
+		Blocked:           s.blockedReason(pol, req.Client, tenantID),
 	}
 	if view.Document = req.Document; view.Document != "" && req.Client.FetchedAt != nil {
 		view.DocumentDate = *req.Client.FetchedAt
@@ -639,8 +711,11 @@ func (s *Service) stepUpForReach(ctx context.Context, userID shared.ID) error {
 func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID shared.ID, choice Choice, actor Actor) (string, error) {
 	ticked := choice.Work
 	now := s.now()
-	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
-	if err != nil || req.Client.BlockedAt != nil {
+	req, err := s.claimInOrganization(ctx, requestID, userID, tenantID, now)
+	if err != nil {
+		return "", err
+	}
+	if req.Client.BlockedAt != nil {
 		return "", ErrConsentUnavailable
 	}
 	ok, err := s.members.IsActiveMember(ctx, tenantID, userID)
@@ -746,7 +821,8 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 			WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 			WithMetadata("scopes", mcpoauth.Join(granted)).
 			WithMetadata("full_data", fullData).
-			WithMetadata("finding_details", choice.FindingDetails), req))
+			WithMetadata("finding_details", choice.FindingDetails).
+			WithMetadata("address", s.addressKind(req.Resource)), req))
 	if fullData {
 		s.logAudit(ctx, tenantID.String(), userID.String(), actor,
 			auditapp.NewSuccessEvent(auditdom.ActionMCPFullDataAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
@@ -777,9 +853,9 @@ func approvalMetadata(e auditapp.AuditEvent, req *mcpoauth.AuthRequest) auditapp
 // Deny records the person's refusal and returns the URL the browser goes to.
 func (s *Service) Deny(ctx context.Context, requestID, userID, tenantID shared.ID, actor Actor) (string, error) {
 	now := s.now()
-	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
+	req, err := s.claimInOrganization(ctx, requestID, userID, tenantID, now)
 	if err != nil {
-		return "", ErrConsentUnavailable
+		return "", err
 	}
 	if err := s.repo.DenyRequest(ctx, req.ID, userID, now); err != nil {
 		return "", ErrConsentUnavailable
@@ -835,8 +911,9 @@ func (s *Service) exchangeCode(ctx context.Context, form url.Values, dpopProof s
 	if code == "" || clientID == "" || !pkceVerifierRe.MatchString(verifier) {
 		return nil, oauthErr("invalid_request", "code, client_id and a valid code_verifier are required")
 	}
-	if !s.isResource(form.Get("resource")) {
-		return nil, oauthErr("invalid_target", "resource must be "+s.endpoints.Resource)
+	address, ok := s.canonicalResource(form.Get("resource"))
+	if !ok {
+		return nil, s.wrongResource()
 	}
 	// A proof is checked before the code is touched: a client mistake must
 	// not burn the code.
@@ -861,6 +938,11 @@ func (s *Service) exchangeCode(ctx context.Context, form url.Values, dpopProof s
 	if !verifyPKCE(verifier, req.CodeChallenge) {
 		s.proofRefused(ctx, req.ID.String(), *req.TenantID, *req.UserID, req.ID, req.Client, "pkce", actor, now)
 		return nil, s.spend(ctx, req, invalid)
+	}
+	// Told only to the holder of the verifier, and the code stays usable
+	// for the address it was asked for.
+	if address != req.Resource {
+		return nil, otherResource()
 	}
 	return s.issueGrant(ctx, req, jkt, actor, now)
 }
@@ -968,7 +1050,8 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 			WithMetadata("client_id", grant.Client.ClientID).
 			WithMetadata("scopes", mcpoauth.Join(grant.Scopes)).
 			WithMetadata("full_data", grant.ReachWideSeen).
-			WithMetadata("flow", string(grant.Flow)))
+			WithMetadata("flow", string(grant.Flow)).
+			WithMetadata("address", s.addressKind(grant.Resource)))
 	for _, old := range replaced {
 		s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
 			auditapp.NewSuccessEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeMCPGrant, old.String()).
@@ -998,8 +1081,12 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	if !strings.HasPrefix(raw, mcpoauth.RefreshTokenPrefix) || clientID == "" {
 		return nil, oauthErr("invalid_request", "refresh_token and client_id are required")
 	}
-	if r := form.Get("resource"); r != "" && !s.isResource(r) {
-		return nil, oauthErr("invalid_target", "resource must be "+s.endpoints.Resource)
+	var address string
+	if r := form.Get("resource"); r != "" {
+		var ok bool
+		if address, ok = s.canonicalResource(r); !ok {
+			return nil, s.wrongResource()
+		}
 	}
 	jkt, perr := s.tokenProof(ctx, dpopProof)
 	if perr != nil {
@@ -1015,8 +1102,12 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 		s.revokeGrant(ctx, grant.TenantID, grant.ID, grant.UserID, grant.Client, mcpoauth.RevokedCredentials, actor, now)
 		return nil, invalid
 	}
-	if err != nil || grant.Client.ClientID != clientID || !grant.Active(now) || grant.Resource != s.endpoints.Resource {
+	if err != nil || grant.Client.ClientID != clientID || !grant.Active(now) || !s.grantAddressValid(grant) {
 		return nil, invalid
+	}
+	// A connection stays on its address.
+	if address != "" && address != grant.Resource {
+		return nil, otherResource()
 	}
 	if ok, err := s.members.IsActiveMember(ctx, grant.TenantID, grant.UserID); err != nil || !ok {
 		if err == nil {
@@ -1203,7 +1294,7 @@ func (s *Service) boundTokenProof(ctx context.Context, grant *mcpoauth.Grant, ra
 	if !strings.EqualFold(dp.Scheme, "DPoP") {
 		return ErrDPoP
 	}
-	p, err := s.verifyDPoP(ctx, dp.Proof, dpop.Expect{Method: dp.Method, URL: s.endpoints.Resource, AccessToken: raw, Now: now})
+	p, err := s.verifyDPoP(ctx, dp.Proof, dpop.Expect{Method: dp.Method, URL: grant.Resource, AccessToken: raw, Now: now})
 	if errors.Is(err, errReplayStore) {
 		return errReplayStore
 	}
@@ -1215,8 +1306,9 @@ func (s *Service) boundTokenProof(ctx context.Context, grant *mcpoauth.Grant, ra
 
 // AuthenticateAccessToken checks an MCP request's bearer token and returns
 // its principal, with the permissions recomputed from the user's current
-// access.
-func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, dp DPoPRequest) (*Principal, error) {
+// access. called is the organization of the own address the request came to,
+// nil at the shared address; a proof of a bound token names that address.
+func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, called *shared.ID, dp DPoPRequest) (*Principal, error) {
 	if !strings.HasPrefix(raw, mcpoauth.AccessTokenPrefix) {
 		return nil, ErrInvalidToken
 	}
@@ -1225,7 +1317,12 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	if err != nil {
 		return nil, ErrInvalidToken
 	}
-	if !grant.Active(now) || grant.Resource != s.endpoints.Resource {
+	if !grant.Active(now) || !s.grantAddressValid(grant) {
+		return nil, ErrInvalidToken
+	}
+	// SECURITY: the address called, the token's and its organization agree.
+	if grant.Resource != s.addressOf(called) {
+		s.proofRefused(ctx, "address:"+grant.ID.String(), grant.TenantID, grant.UserID, grant.ID, grant.Client, "address", Actor{IP: ip}, now)
 		return nil, ErrInvalidToken
 	}
 	// A bound token needs the DPoP scheme and a fresh proof of its key
@@ -1418,10 +1515,14 @@ func (s *Service) proofRefused(ctx context.Context, key string, tenantID, userID
 	if !s.refusals.first(key, now) {
 		return
 	}
+	what, message := kind+" proof refused", "An MCP request for "+client.Name+" came without the proof it needs"
+	if kind == "address" {
+		what, message = "token used at another address", "A token of "+client.Name+" was presented at an address it was not issued for"
+	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-		auditapp.NewDeniedEvent(auditdom.ActionMCPProofRefused, auditdom.ResourceTypeMCPGrant, resource.String(), kind+" proof refused").
+		auditapp.NewDeniedEvent(auditdom.ActionMCPProofRefused, auditdom.ResourceTypeMCPGrant, resource.String(), what).
 			WithResourceName(client.Name).
-			WithMessage("An MCP request for "+client.Name+" came without the proof it needs").
+			WithMessage(message).
 			WithMetadata("client_id", client.ClientID).
 			WithMetadata("reason", kind))
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // MCPOAuthHandler serves the authorization server of the MCP endpoint
@@ -122,7 +123,13 @@ func (h *MCPOAuthHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		writeOAuthErrorPage(w, aerr)
 		return
 	}
-	target := h.svc.Endpoints().Issuer + mcpConsentPage + "?" + url.Values{"request": {id.String()}}.Encode()
+	endpoints := h.svc.Endpoints()
+	target := endpoints.Issuer + mcpConsentPage + "?" + url.Values{"request": {id.String()}}.Encode()
+	// At an organization's own address the console opens the request in that
+	// organization.
+	if org, ok := endpoints.ParseResource(r.URL.Query().Get("resource")); ok && org != nil {
+		target = weblink.WithOrg(target, org.String())
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, target, http.StatusFound)
 }
@@ -295,6 +302,9 @@ type consentRequestResponse struct {
 	// DocumentDate is the day the description was read or compared.
 	DocumentDate string `json:"document_date,omitempty" example:"2026-12-29"`
 	Verified     bool   `json:"verified"`
+	// OrganizationFixed: the address the client was given names the session's
+	// organization, so no other can be chosen.
+	OrganizationFixed bool `json:"organization_fixed,omitempty"`
 	// Blocked is why the organization policy refuses the application
 	// (mcp_disabled, client_not_allowed), or empty.
 	Blocked string `json:"blocked,omitempty"`
@@ -429,6 +439,9 @@ type enterDeviceCodeRequest struct {
 // then shows.
 type enterDeviceCodeResponse struct {
 	RequestID string `json:"request_id"`
+	// Org is the organization of the own address the terminal was given;
+	// absent at the shared address. The consent page opens in it.
+	Org string `json:"org,omitempty"`
 }
 
 // consentCaller reads the signed-in user, their organization and the
@@ -470,7 +483,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 	out := consentRequestResponse{
 		ID: view.RequestID, ClientName: view.ClientName, ClientID: view.ClientID, ClientKind: string(view.ClientKind),
 		ClientHost: view.ClientHost, RedirectHost: view.RedirectHost, RedirectURI: view.RedirectURI,
-		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, Verified: view.Verified, Blocked: view.Blocked,
+		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, OrganizationFixed: view.OrganizationFixed, Verified: view.Verified, Blocked: view.Blocked,
 		Requestable: view.Requestable, CanAllow: view.CanAllow, AccessRequested: view.AccessRequested,
 		FullDataAvailable: view.FullDataAvailable, Reach: view.Reach, ReadsAllData: view.ReadsAllData, FindingDetailsAvailable: view.FindingDetailsAvailable,
 		FindingDetailsUnavailable: string(view.FindingDetailsUnavailable),
@@ -644,8 +657,16 @@ func (h *MCPOAuthHandler) EnterDeviceCode(w http.ResponseWriter, r *http.Request
 		h.consentError(w, err)
 		return
 	}
-	noStoreJSON(w, http.StatusOK, enterDeviceCodeResponse{RequestID: id.String()})
+	resp := enterDeviceCodeResponse{RequestID: id.String()}
+	if org := h.svc.RequestOrganization(ctx, id, userID); org != nil {
+		resp.Org = org.String()
+	}
+	noStoreJSON(w, http.StatusOK, resp)
 }
+
+// codeOrganizationMismatch: the request was made at the own address of an
+// organization the session does not work in.
+const codeOrganizationMismatch = "organization_mismatch"
 
 func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 	if writeStepUpError(w, err) || writeAIAgentWorkError(w, err) {
@@ -674,6 +695,10 @@ func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 		apierror.Forbidden("This application has the name of a member or an AI agent of your organization").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrPolicy):
 		apierror.Forbidden("Your organization does not allow this application").WriteJSON(w)
+	case errors.Is(err, mcpoauthapp.ErrOrganizationAddress):
+		// SECURITY: one sentence whether or not that organization exists.
+		apierror.New(http.StatusConflict, codeOrganizationMismatch,
+			"You cannot open the organization of this address. Get the right address on the Connect an app page").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrConsentUnavailable):
 		apierror.NotFound("Authorization request").WriteJSON(w)
 	default:

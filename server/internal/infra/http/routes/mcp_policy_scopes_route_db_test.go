@@ -114,7 +114,7 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	}
 	principal := func(tok *mcpoauthapp.TokenResponse) *mcpoauthapp.Principal {
 		t.Helper()
-		p, err := svc.AuthenticateAccessToken(t.Context(), tok.AccessToken, "198.51.100.1", mcpoauthapp.DPoPRequest{Scheme: "Bearer", Method: "POST"})
+		p, err := svc.AuthenticateAccessToken(t.Context(), tok.AccessToken, "198.51.100.1", nil, mcpoauthapp.DPoPRequest{Scheme: "Bearer", Method: "POST"})
 		if err != nil {
 			t.Fatal(err)
 		}

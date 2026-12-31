@@ -81,7 +81,7 @@ func TestReconnect_EndsOnlyTheConnectionWithTheSameKey_DB(t *testing.T) {
 	if n := rec.count(auditdom.ActionMCPGrantRevoked, "replaced"); n != 1 {
 		t.Errorf("%d audit entries, want 1", n)
 	}
-	if _, err := h.svc.AuthenticateAccessToken(t.Context(), now.AccessToken, "198.51.100.1",
+	if _, err := h.svc.AuthenticateAccessToken(t.Context(), now.AccessToken, "198.51.100.1", nil,
 		mcpoauth.DPoPRequest{Scheme: "DPoP", Proof: key.proof("POST", resource, now.AccessToken), Method: "POST"}); err != nil {
 		t.Errorf("the new connection: %v", err)
 	}
