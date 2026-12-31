@@ -101,7 +101,7 @@ export function OrganizationAuditChainPanel({
   const { t } = useTranslation()
   const { data, error, isLoading, isValidating, mutate } = useAuditChainStatus(tenantId)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const rc = useReasonAndCode(confirmOpen)
+  const rc = useReasonAndCode(confirmOpen, { rideWindow: true })
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<AdminAuditChainRebaselineResponse | null>(null)
   const codeId = useId()
@@ -119,7 +119,7 @@ export function OrganizationAuditChainPanel({
     try {
       const res = await rebaselineAuditChain(tenantId, {
         fingerprint: data.fingerprint,
-        totp_code: rc.code.trim(),
+        totp_code: rc.submitCode,
       })
       setResult(res)
       setConfirmOpen(false)

@@ -90,6 +90,8 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
             'admin.sharedSensorEnroll.reasonPlaceholder',
             'Second scanner for the Hanoi region, change 2231'
           )}
+          rideWindow
+          fillReason
           requireCode
           canSubmit={ttlValid}
           onConfirm={async ({ reason, totp_code }) => {

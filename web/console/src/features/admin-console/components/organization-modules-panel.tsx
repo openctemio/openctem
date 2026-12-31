@@ -271,6 +271,7 @@ function ModuleActionDialog({
         kind === 'deny' ? t('admin.modules.deny', 'Deny') : t('admin.modules.allow', 'Allow again')
       }
       destructive={kind === 'deny'}
+      rideWindow
       requireCode
       canSubmit={!expiryBad}
       onConfirm={confirm}
