@@ -81,6 +81,18 @@ as one compact list (volumes of one filesystem are one item; "No sensor is
 online" when every connected sensor stopped reporting), then the customer
 numbers. A page whose read needs a permission the session does
 not act with does not send it and shows the elevation notice instead.
+
+Every "Needs attention" row has a button whose words say where it leads ("See
+scan runs", "Free space"), and it opens the place itself: a section or row of
+the Health page, the certificate on Keys and trust, the shared sensors that are
+not online (`/sensors?status=offline`), or the organizations whose automations
+may not ask the AI (`/organizations?ai=refused`; `GET
+/api/v1/admin/tenants?ai=refused` returns names and counts under the console's
+organization read right, nothing from inside an organization). The Health page
+says what to run on the server when a disk is low (`df -h`, `docker system
+df`), when no good backup is reported (`./backup.sh backup` and a daily cron
+line) and when the database schema is not the shipped one. It runs nothing
+itself.
 Suspending an organization and blocking an account (the console's kill
 switches): [organization-suspension.md](organization-suspension.md).
 
@@ -166,7 +178,8 @@ unknown); the detail overlay adds the algorithm, public key ids or
 fingerprints, the server setting and how many sensors follow it. The
 encryption key, the fingerprint key and the leaked-credential key show a lock
 and the reason they are never rotated. No key material or secret value is
-ever returned. Rotate and revoke actions are planned. Design and the full
+ever returned. A link that names an entry (`/system/keys-and-trust#sensor_ca`)
+opens its detail. Rotate and revoke actions are planned. Design and the full
 list: [keys-and-trust.md](keys-and-trust.md).
 
 ## Configuration page

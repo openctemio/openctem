@@ -126,7 +126,7 @@ describe('buildAttention', () => {
     expect(items(2)).toMatchObject([
       { id: 'ai-automations-refused', severity: 'warning', vars: { count: 2 } },
     ])
-    expect(items(2)[0].href).toBeUndefined()
+    expect(items(2)[0].href).toBe('/organizations?ai=refused')
     for (const n of [0, null, undefined]) expect(items(n)).toEqual([])
   })
 

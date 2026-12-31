@@ -5,7 +5,11 @@ import userEvent from '@testing-library/user-event'
 import { actOnSharedSensor } from '../api/use-shared-fleet'
 import { SharedFleetMobileCard, SharedFleetPanel } from '../components/shared-fleet-panels'
 
-const state = vi.hoisted(() => ({ role: 'readonly' as string, extra: 0 }))
+const state = vi.hoisted(() => ({ role: 'readonly' as string, extra: 0, status: '' }))
+// ?status= lives in the URL; a plain value stands in for the router.
+vi.mock('@/hooks/use-url-param', () => ({
+  useUrlFilter: () => [state.status, vi.fn()],
+}))
 vi.mock('../components/admin-console-shell', () => ({
   useAdmin: () => ({ role: state.role }),
   useAdminOrNull: () => ({ role: state.role }),
@@ -56,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.role = 'readonly'
   state.extra = 0
+  state.status = ''
 })
 
 describe('SharedFleetPanel', () => {
@@ -76,6 +81,15 @@ describe('SharedFleetPanel', () => {
     expect(within(table).queryByText('shared-extra-29')).toBeNull()
     await user.click(screen.getByRole('button', { name: /next page/i }))
     expect(within(table).getByText('shared-extra-29')).toBeInTheDocument()
+  })
+
+  it('?status=offline keeps only the sensors that are not online', () => {
+    state.status = 'offline'
+    state.extra = 2
+    render(<SharedFleetPanel />)
+    const table = screen.getByRole('table', { name: 'Sensors' })
+    expect(within(table).queryByText('shared-eu-1')).toBeNull()
+    expect(within(table).getByText('shared-extra-2')).toBeInTheDocument()
   })
 
   it('offers a super admin Pause and Retire in the row menu, each through its confirmation', async () => {
