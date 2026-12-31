@@ -27,6 +27,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
 import { useTranslation } from '@/context/i18n-provider'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import { copyToClipboard } from '@/lib/clipboard'
 import type { SharedSensorEnrollmentToken } from '../api/use-scan-policy'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
@@ -48,7 +49,14 @@ export interface SharedSensorEnrollProps {
 
 export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps) {
   const { t } = useTranslation()
-  const [formOpen, setFormOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
+  // ?add=1 (the console search's "Add sensor") opens the form; it issues nothing.
+  const [requested, setRequested] = useUrlFilter('add', '')
+  const formOpen = opened || (canEdit && requested === '1')
+  const setFormOpen = (next: boolean) => {
+    setOpened(next)
+    if (!next) setRequested('')
+  }
   const [name, setName] = useState('')
   const [ttl, setTtl] = useState(60)
   const [issued, setIssued] = useState<SharedSensorEnrollmentToken | null>(null)

@@ -227,7 +227,7 @@ export function SecurityKeysPanel({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="backup-codes">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1.5">
             <CardTitle>{t('admin.keys.recoveryTitle', 'Backup codes')}</CardTitle>

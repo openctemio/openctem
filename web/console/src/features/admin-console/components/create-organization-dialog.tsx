@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SetupLinkResult } from '@/features/shared/components/one-time-setup-link'
 import { createOrganization } from '../api/use-admin-organizations'
+import { useUrlFilter } from '@/hooks/use-url-param'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { AdminOrganization, CreatedOrganization } from '../types'
 import { OwnerInvitationSentNotice } from './owner-invitation'
@@ -44,7 +45,10 @@ export function CreateOrganizationDialog({
 }) {
   const { t } = useTranslation()
 
-  const [open, setOpen] = useState(false)
+  const [opened, setOpen] = useState(false)
+  // ?new=1 (the console search's "Create organization") opens the form.
+  const [requested, setRequested] = useUrlFilter('new', '')
+  const open = opened || requested === '1'
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [slugEdited, setSlugEdited] = useState(false)
@@ -73,6 +77,7 @@ export function CreateOrganizationDialog({
 
   const finish = (org: AdminOrganization) => {
     setOpen(false)
+    setRequested('')
     reset()
     onCreated(org)
   }
@@ -80,6 +85,7 @@ export function CreateOrganizationDialog({
   const close = () => {
     setAskDiscard(false)
     setOpen(false)
+    setRequested('')
     reset()
   }
 
