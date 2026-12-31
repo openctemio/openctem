@@ -60,7 +60,8 @@ func (r *mcpPermRig) asking(p mcpPerson) {
 	r.exec(`UPDATE mcp_oauth_grants SET ask_first = true WHERE user_id = $1`, p.id.String())
 }
 
-// confirmed calls tool, answers its page as the person and calls it again.
+// confirmed calls tool, confirms it on its page as the person and returns what
+// the application gets when it asks what became of it.
 func (r *mcpPermRig) confirmed(p mcpPerson, tool string, args map[string]any) string {
 	r.t.Helper()
 	out := r.act(p, tool, args)
@@ -74,8 +75,15 @@ func (r *mcpPermRig) confirmed(p mcpPerson, tool string, args map[string]any) st
 	return r.act(p, tool, withConfirmation(args, id))
 }
 
+// decide answers a confirmation in the version its page shows now.
 func (r *mcpPermRig) decide(p mcpPerson, id, how string) (int, string) {
-	return r.call(p.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/"+how, nil)
+	r.t.Helper()
+	_, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil)
+	var shown struct {
+		Digest string `json:"digest"`
+	}
+	_ = json.Unmarshal([]byte(page), &shown)
+	return r.call(p.web, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/"+how, map[string]any{"digest": shown.Digest})
 }
 
 func confirmationID(out string) string {
@@ -298,8 +306,8 @@ func TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled(t *testing.T) {
 		if out := r.act(p, "withdraw_request", args); !strings.Contains(out, `"code":"waiting"`) || state(id) != "pending" {
 			t.Errorf("%s, not confirmed: %.600s", name, out)
 		}
-		if code, body := r.decide(p, asked, "approve"); code >= 300 {
-			t.Fatalf("approve: %d %s", code, body)
+		if code, body := r.decide(p, asked, "approve"); code >= 300 || state(id) != "canceled" {
+			t.Fatalf("approve: %d %s (%s)", code, body, state(id))
 		}
 		if out := r.act(p, "withdraw_request", args); !strings.Contains(out, "withdrawn") || state(id) != "canceled" {
 			t.Errorf("%s, confirmed: %.600s", name, out)
@@ -401,7 +409,6 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	refused := confirmationID(r.act(p, "report_fix", args))
 	r.decide(p, refused, "deny")
 	expired := confirmationID(r.act(p, "report_fix", args))
-	r.decide(p, expired, "approve")
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
 	for name, no := range map[string]string{"refused": refused, "expired": expired} {
 		if out := r.act(p, "report_fix", withConfirmation(args, no)); !strings.Contains(out, `"code":"`+name+`"`) {
@@ -410,15 +417,18 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 		untouched(name)
 	}
 
-	if code, body := r.decide(p, id, "approve"); code >= 300 {
+	if code, body := r.decide(p, id, "approve"); code != http.StatusOK || !strings.Contains(body, `"status":"used"`) || !strings.Contains(body, `"outcome":"done"`) {
 		t.Fatalf("confirm: %d %s", code, body)
 	}
-	_, _ = r.decide(p, id, "approve")
-	untouched("confirmed, not carried out")
-	if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, `"reported":2`) {
-		t.Fatalf("carried out: %.600s", out)
+	if code, _ := r.decide(p, id, "approve"); code != http.StatusNotFound {
+		t.Errorf("a second press: %d", code)
 	}
-	_ = r.act(p, "report_fix", withConfirmation(args, id))
+	// Asking what became of it, also twice, changes nothing more.
+	for range 2 {
+		if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, `"reported":2`) {
+			t.Fatalf("what became of it: %.600s", out)
+		}
+	}
 	if r.statusOf(one)+r.statusOf(two) != "fix_appliedfix_applied" || len(checks.ids) != 2 || r.ticketJobs(one) != "1" || r.ticketJobs(two) != "0" {
 		t.Errorf("after it: %s, %s, %d checks, %s and %s ticket updates", r.statusOf(one), r.statusOf(two), len(checks.ids), r.ticketJobs(one), r.ticketJobs(two))
 	}
@@ -517,8 +527,8 @@ func TestMCP_AFixTheRulesRefuseIsNotAsked(t *testing.T) {
 	}
 }
 
-// Once the change is stored, all that follows it happens, also when the
-// application hangs up in the middle.
+// Once the person pressed, all of it happens, also when their browser is
+// closed in the middle.
 func TestMCP_WhatFollowsAFixDoesNotEndWithTheCall(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
@@ -527,9 +537,11 @@ func TestMCP_WhatFollowsAFixDoesNotEndWithTheCall(t *testing.T) {
 	checks := r.follows()
 	args := map[string]any{"finding_ids": ids, "note": "patched"}
 	id := confirmationID(r.act(p, "report_fix", args))
-	if code, body := r.decide(p, id, "approve"); code >= 300 {
-		t.Fatalf("confirm: %d %s", code, body)
+	_, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil)
+	var shown struct {
+		Digest string `json:"digest"`
 	}
+	_ = json.Unmarshal([]byte(page), &shown)
 	call, hangUp := context.WithCancel(t.Context())
 	defer hangUp()
 	var live atomic.Int32
@@ -540,17 +552,16 @@ func TestMCP_WhatFollowsAFixDoesNotEndWithTheCall(t *testing.T) {
 			live.Add(1)
 		}
 	}
-	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{"name": "report_fix", "arguments": withConfirmation(args, id)}})
-	req, err := http.NewRequestWithContext(call, http.MethodPost, r.srv.URL+"/api/v1/mcp", bytes.NewReader(body))
+	body, _ := json.Marshal(shown)
+	req, err := http.NewRequestWithContext(call, http.MethodPost, r.srv.URL+"/api/v1/mcp-access/confirmations/"+id+"/approve", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+p.app)
+	req.Header.Set("Authorization", "Bearer "+p.web)
 	req.Header.Set("Content-Type", "application/json")
 	if res, err := r.srv.Client().Do(req); err == nil {
 		_ = res.Body.Close()
-		t.Fatal("the call ended before the application hung up")
+		t.Fatal("the press was answered before the browser was closed")
 	}
 	told := ""
 	for range 50 {
@@ -620,14 +631,13 @@ func TestMCP_TheTrailOfAFixIsWhole(t *testing.T) {
 	const stopped = who + ` AND result = 'denied' AND metadata->>'reason' = 'changed'`
 	r.decide(p, late, "approve")
 	entry("stopped on the page", "mcp_action.confirmed", "1", stopped)
-	r.act(p, "report_fix", withConfirmation(two, early))
-	entry("stopped when the application came back", "mcp_action.confirmed", "2", stopped)
+	entry("carried out", "mcp.tool_called", "1", `result = 'success' AND metadata->>'confirmation_id' = '`+early+`' AND metadata->>'client_name' = 'xo client'`)
 	r.decide(p, late, "deny")
 	entry("refused", "mcp_action.refused", "1", who+` AND result = 'success'`)
 }
 
 // The person confirms what the page shows. When that is no longer true,
-// nothing runs, neither at the press nor when the application comes back.
+// nothing runs.
 func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
@@ -647,26 +657,46 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ids := []string{r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String())}
 			args := map[string]any{"finding_ids": ids, "note": "patched"}
-			early, late := confirmationID(r.act(p, "report_fix", args)), confirmationID(r.act(p, "report_fix", args))
-			if code, body := r.decide(p, late, "approve"); code >= 300 {
-				t.Fatalf("confirm: %d %s", code, body)
-			}
+			asked := confirmationID(r.act(p, "report_fix", args))
 			c.change(ids[1])
 			defer r.exec(`UPDATE lifecycle_schemes SET archived_at = now() WHERE tenant_id = $1`, r.tenantA.String())
-			code, body := r.decide(p, early, "approve")
+			code, body := r.decide(p, asked, "approve")
 			if code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || !strings.Contains(body, `"`+c.reason+`"`) {
 				t.Errorf("confirmed after the change: %d %.600s", code, body)
 			}
 			if c.reason != "follows" && c.reason != "not_allowed" && !strings.Contains(body, ids[1]) {
 				t.Errorf("the answer does not name the finding: %.600s", body)
 			}
-			if out := r.act(p, "report_fix", withConfirmation(args, late)); !strings.Contains(out, "error") {
-				t.Errorf("carried out after the change: %.600s", out)
-			}
 			if r.statusOf(ids[0]) != "in_progress" || r.statusOf(ids[2]) != "in_progress" {
 				t.Error("the others were changed")
 			}
 		})
+	}
+}
+
+// A finding the person may not see any more stops the press, and the answer
+// does not say what it is.
+func TestMCP_AFixIsNotConfirmedOutOfSight(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	r.asking(p)
+	asset := r.seedAsset(r.tenantA)
+	r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+	id := r.inProgress(asset, p.id.String())
+	r.exec(`UPDATE findings SET title = 'Hidden from them now' WHERE id = $1`, id)
+	asked := confirmationID(r.act(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "patched"}))
+	if asked == "" {
+		t.Fatal("it did not ask")
+	}
+	// Assigned to somebody else, on an asset that is not shared with them now.
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, id, r.userA.String())
+	r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, p.id.String(), asset)
+	code, body := r.decide(p, asked, "approve")
+	if code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || !strings.Contains(body, `"gone"`) || strings.Contains(body, "Hidden from") {
+		t.Errorf("confirmed after the change: %d %.600s", code, body)
+	}
+	if got := r.statusOf(id); got != "in_progress" || r.ticketJobs(id) != "0" {
+		t.Errorf("the finding was changed: %s, %s ticket updates", got, r.ticketJobs(id))
 	}
 }
 
@@ -699,8 +729,8 @@ func TestMCP_ACommentForTheClientIsNeverSilent(t *testing.T) {
 }
 
 // A confirmed comment keeps the audience shown on the page. When the
-// person's role in the campaign changed since, nothing is written, neither at
-// the press nor when the application comes back, in both directions.
+// person's role in the campaign changed since, nothing is written, in both
+// directions.
 func TestMCP_AConfirmedCommentKeepsItsAudience(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
@@ -720,16 +750,10 @@ func TestMCP_AConfirmedCommentKeepsItsAudience(t *testing.T) {
 				args["visibility"] = tc.visibility
 			}
 			role(tc.before)
-			early, late := confirmationID(r.act(p, "add_finding_comment", args)), confirmationID(r.act(p, "add_finding_comment", args))
-			if code, body := r.decide(p, early, "approve"); code >= 300 {
-				t.Fatalf("confirm: %d %s", code, body)
-			}
+			asked := confirmationID(r.act(p, "add_finding_comment", args))
 			role(tc.after)
-			if code, body := r.decide(p, late, "approve"); code != http.StatusConflict || !strings.Contains(body, `"reason":"audience","now":"`+tc.now+`"`) {
+			if code, body := r.decide(p, asked, "approve"); code != http.StatusConflict || !strings.Contains(body, `"reason":"audience","now":"`+tc.now+`"`) {
 				t.Errorf("confirmed after the change: %d %.600s", code, body)
-			}
-			if out := r.act(p, "add_finding_comment", withConfirmation(args, early)); !strings.Contains(out, "no longer true") {
-				t.Errorf("called after the change: %.600s", out)
 			}
 			if n := r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id = $1`, r.pentest); n != "0" {
 				t.Errorf("%s comments were written", n)
@@ -1086,5 +1110,34 @@ func TestMCP_APersonDecidesWhenAnApplicationAsks(t *testing.T) {
 	_ = set(reads.web, http.MethodDelete)
 	if out := comment(reads); comments() != "2" {
 		t.Errorf("a connection that only reads wrote a comment: %.600s", out)
+	}
+}
+
+// Every record of a waiting change can be read, by its person only and only
+// while it waits.
+func TestMCP_ConfirmationRecords(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsComment)
+	r.asking(p)
+	other := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
+	foreign := r.person(r.tenantB, r.slugB, "fixer", mcpoauth.ScopeFindingsRead)
+	id := confirmationID(r.act(p, "add_finding_comment", map[string]any{"finding_id": r.findingIn, "content": "looks real"}))
+	r.exec(`UPDATE mcp_action_confirmations SET items = '[{"id":"a1","name":"host one"},{"id":"a2","name":"host two"}]' WHERE id = $1`, id)
+	read := func(token string) (int, string) {
+		return r.call(token, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id+"/records", nil)
+	}
+	if code, body := read(p.web); code != http.StatusOK || !strings.Contains(body, "host one") || !strings.Contains(body, "host two") {
+		t.Fatalf("its person: %d %s", code, body)
+	}
+	for name, token := range map[string]string{"a colleague": other.web, "another organization": foreign.web, "the application": p.app} {
+		if code, body := read(token); code < 400 || strings.Contains(body, "host") {
+			t.Errorf("%s: %d %s", name, code, body)
+		}
+	}
+	if code, body := r.decide(p, id, "deny"); code != http.StatusNoContent {
+		t.Fatalf("refuse: %d %s", code, body)
+	}
+	if code, body := read(p.web); code != http.StatusNotFound {
+		t.Errorf("after the answer: %d %s", code, body)
 	}
 }

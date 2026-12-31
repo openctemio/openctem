@@ -24,6 +24,9 @@ func TestMigrationFindingClosureReason_Backfill(t *testing.T) {
 	// drop resolution_method.
 	closure := testdb.MigrationVersion(t, dir, "finding_closure_columns")
 	validate := testdb.MigrationVersion(t, dir, "finding_closure_drop_resolution_method")
+	// The CVE figure marks trigger reads closure_reason too.
+	marks := testdb.MigrationVersion(t, dir, "cve_figure_marks")
+	testdb.Migrate(t, db, dir, marks, marks, true)
 	// The trigger that ends "Keep open" reads closure_reason too.
 	kept := testdb.MigrationVersion(t, dir, "findings_kept_open")
 	testdb.Migrate(t, db, dir, kept, kept, true)

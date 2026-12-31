@@ -11,7 +11,6 @@ import (
 	"unicode"
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -219,14 +218,6 @@ func (b *builder) place(l *Location, f *vulnerability.Finding, sources Sources) 
 	}
 }
 
-// cleanedCode takes code that codesecret.Mask has passed once and removes its
-// hidden characters, masks again and drops personal data. All of it before any
-// cut: half a number is not recognized any more.
-func cleanedCode(masked, path string) (text string, hidden bool) {
-	seen, hidden := safetext.CleanForModel(masked)
-	return clean(codesecret.Mask(seen, path)), hidden
-}
-
 // noLines: there is no code, or the scanner's word that it kept it back.
 func noLines(code string) bool {
 	code = strings.TrimSpace(code)
@@ -236,8 +227,16 @@ func noLines(code string) bool {
 // around are the recorded lines that hold the reported one, at most
 // MaxAroundLines and MaxAroundBytes of them.
 func (b *builder) around(f *vulnerability.Finding) *Around {
-	masked, first := codesecret.Mask(f.ContextSnippet(), f.FilePath()), f.ContextStartLine()
-	if noLines(masked) || first < 1 || !f.ContextFits() {
+	first := f.ContextStartLine()
+	if first < 1 || !f.ContextFits() {
+		return nil
+	}
+	if !b.read.Checked() {
+		b.leave("around", ReasonNotChecked)
+		return nil
+	}
+	masked := b.read.Context()
+	if noLines(masked) {
 		return nil
 	}
 	text, hidden := cleanedCode(masked, f.FilePath())

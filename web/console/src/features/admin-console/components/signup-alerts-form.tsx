@@ -23,6 +23,7 @@ import { AdminApiError } from '@console/lib/admin-api/client'
 import type { SignupAlertThresholds } from '../api/use-signup-events'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { MailText } from './mail-text'
+import { RoleRequiredNotice } from './role-required-notice'
 
 const MAX_THRESHOLD = 100_000
 const MIN_WINDOW = 5
@@ -147,7 +148,7 @@ export function SignupAlertsForm({ thresholds, canEdit, onSave }: SignupAlertsFo
               onDiscard={reset}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">{t('admin.scanPolicy.superOnly')}</p>
+            <RoleRequiredNotice permission="platform.settings.signup.write" />
           )}
         </CardContent>
       </Card>

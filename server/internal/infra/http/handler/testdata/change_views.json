@@ -293,7 +293,7 @@
  },
  {
   "name": "eleven assets by id",
-  "shown": false,
+  "shown": true,
   "view": {
    "act": "asset.update",
    "kind": "asset",

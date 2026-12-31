@@ -9,6 +9,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 )
 
@@ -16,6 +17,7 @@ import (
 // names: every name goes through the regular expressions.
 const hostWithoutShortcut = `lower(rtrim(trim(both '[]' from CASE
 	WHEN a.name ~ '://' THEN substring(a.name from '://(?:[^@/]*@)?(\[[^\]]+\]|[^/:?#]+)')
+	WHEN a.name ~ '^[A-Za-z0-9.-]+#' THEN split_part(a.name, '#', 1)
 	WHEN a.name ~ '^\[[^\]]+\]' THEN substring(a.name from '^(\[[^\]]+\])')
 	WHEN a.name ~ ':[0-9]{1,5}[:/](tcp|udp|sctp)$' THEN regexp_replace(a.name, ':[0-9]{1,5}[:/](tcp|udp|sctp)$', '')
 	WHEN a.name ~ '^[^:/]+:[0-9]+$' THEN split_part(a.name, ':', 1)
@@ -31,6 +33,7 @@ func TestHostSQL_ShortcutChangesNothing(t *testing.T) {
 		"", " ", ".", "[", "]", "[]", ":", "://", "a", "A.Example.COM.", "a.example.com..", "a.example.com]", "x[1].example.com",
 		"[2001:db8::1]", "[2001:db8::1]:443", "2001:db8::1", "[a.example.com]", "a.example.com:443", "a.example.com:443:tcp", "a.example.com:53/udp",
 		"https://user@a.example.com:8443/x?y#z", "https://[2001:db8::1]/", "192.0.2.0/24", "192.0.2.1-192.0.2.9", "github.com/example/api", "a.example.com/x",
+		"localhost#10.0.0.6", "Ubuntu#10.0.0.6", "ubuntu#2001:db8::6", "#10.0.0.6",
 	}
 	parts := []string{"a", "B", "9", "443", ".", ":", "/", "[", "]", "@", "-", "?", "#", " ", "tcp", "udp", "://"}
 	r := rand.New(rand.NewPCG(723, 1)) //nolint:gosec // G404: repeatable test input
@@ -40,6 +43,17 @@ func TestHostSQL_ShortcutChangesNothing(t *testing.T) {
 			b.WriteString(parts[r.IntN(len(parts))])
 		}
 		names = append(names, b.String())
+	}
+	// A machine with a generic name and its address has the host of that name
+	// (asset.HostOf), so what excludes the name excludes it.
+	for _, name := range []string{"localhost#10.0.0.6", "Ubuntu#10.0.0.6", "ubuntu#2001:db8::6"} {
+		var host string
+		if err := db.QueryRowContext(context.Background(), `SELECT `+assetlist.HostSQL("a")+` FROM (SELECT $1::text AS name) a`, name).Scan(&host); err != nil {
+			t.Fatal(err)
+		}
+		if want := asset.HostOf(name); host != want {
+			t.Errorf("%s reads host %q, want %q", name, host, want)
+		}
 	}
 	var differ int
 	var sample string

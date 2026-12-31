@@ -93,7 +93,7 @@ export const ACTIVITY_REASONS: Record<string, string> = {
   version_changed: 'The installed version changed',
   vex_not_affected: 'The supplier says it is not affected',
   vex_statement: 'A supplier statement decides it',
-  vex_statement_withdrawn: 'The supplier took the statement back',
+  vex_statement_withdrawn: 'The VEX statement was withdrawn',
 }
 
 /** Two or more lower-case words joined by underscores: written by the server. */

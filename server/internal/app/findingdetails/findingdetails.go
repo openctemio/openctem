@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -58,6 +59,8 @@ const (
 	ReasonNone      Reason = "none"
 	// ReasonOtherPage: the recorded request is for another page.
 	ReasonOtherPage Reason = "other_page"
+	// ReasonNotChecked: the code could not be checked for leaked secrets.
+	ReasonNotChecked Reason = "code_not_checked"
 )
 
 // LeftOut names a part, or a text of the evidence, that is not there or not whole.
@@ -156,7 +159,12 @@ type Service struct {
 	steps    Steps
 	flows    Flows
 	log      *logger.Logger
+	// places says where the leaked secrets are. nil: no code goes.
+	places codeview.Places
 }
+
+// SetSecretPlaces wires the look-up of where the leaked secrets are.
+func (s *Service) SetSecretPlaces(p codeview.Places) { s.places = p }
 
 // NewService builds the service.
 func NewService(store aievidence.Store, comments Comments, steps Steps) *Service {
@@ -169,33 +177,42 @@ func NewService(store aievidence.Store, comments Comments, steps Steps) *Service
 // caller has checked that the person may read each finding and that its
 // details may leave. sources are the assets of the findings that could be read.
 func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part, connection shared.ID, sources Sources) (map[shared.ID]Details, error) {
+	// The data flows are read first: their files are checked with the others.
+	flows, flowsUnread := s.readFlows(ctx, findings, parts)
 	recorded := map[shared.ID]aievidence.Evidence{}
+	var leaks codeview.Hidden
 	if slices.Contains(parts, PartEvidence) {
+		// The code is checked against the leaked secrets of its files. When that
+		// fails, no code goes out and left_out says so.
+		places := s.places
+		var err error
+		if leaks, err = codeview.Load(ctx, places, withFlows(findings, flows)); err != nil {
+			places = nil
+		}
 		var open []*vulnerability.Finding
 		for _, f := range findings {
 			if Shared(f) && !leakedSecret(f) {
 				open = append(open, f)
 			}
 		}
-		var err error
-		if recorded, err = aievidence.ForOutside(ctx, s.store, open); err != nil {
+		if recorded, err = aievidence.ForOutside(ctx, s.store, places, open); err != nil {
 			return nil, fmt.Errorf("finding details: %w", err)
 		}
 	}
-	flows, flowsUnread := s.readFlows(ctx, findings, parts)
 	said, err := s.readTalk(ctx, findings, connection, slices.Contains(parts, PartComments), slices.Contains(parts, PartHistory))
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[shared.ID]Details, len(findings))
 	for _, f := range findings {
-		out[f.ID()] = build(f, parts, recorded[f.ID()], flows[f.ID()], flowsUnread, said, sources)
+		out[f.ID()] = build(f, parts, recorded[f.ID()], flows[f.ID()], flowsUnread, said, sources, leaks)
 	}
 	return out, nil
 }
 
-func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, flows []vulnerability.DataFlow, flowsUnread bool, said talk, sources Sources) Details {
+func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, flows []vulnerability.DataFlow, flowsUnread bool, said talk, sources Sources, leaks codeview.Hidden) Details {
 	b := newBuilder(f)
+	b.read, b.leaks = codeview.For(f, leaks), leaks
 	for _, p := range parts {
 		switch {
 		case !Shared(f):
@@ -311,6 +328,9 @@ type builder struct {
 	// about is the finding when it is a leaked secret: words that could be its
 	// value go from every text (secretWords).
 	about *vulnerability.Finding
+	// read is the code of the finding as a reader may see it.
+	read codeview.Reader
+	leaks codeview.Hidden
 }
 
 func newBuilder(f *vulnerability.Finding) *builder {
@@ -493,8 +513,20 @@ func reasonOf(r aievidence.Reason) Reason {
 	return ReasonUnsafe
 }
 
+// cleanedCode takes code as codeview gave it, removes its hidden characters,
+// masks again what they split and drops personal data. All of it before any
+// cut: half a number is not recognized any more.
+func cleanedCode(read, path string) (text string, hidden bool) {
+	seen, hidden := safetext.CleanForModel(read)
+	return clean(codesecret.Mask(seen, path)), hidden
+}
+
 func (b *builder) code(f *vulnerability.Finding) string {
-	masked := codesecret.Mask(f.Snippet(), f.FilePath())
+	if f.Snippet() != "" && !b.read.Checked() {
+		b.leave("code", ReasonNotChecked)
+		return ""
+	}
+	masked := b.read.Snippet()
 	if noLines(masked) {
 		return ""
 	}

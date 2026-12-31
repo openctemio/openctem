@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -54,7 +56,7 @@ var (
 
 func readFlow(t *testing.T, f *vulnerability.Finding, flows *flowStore) Details {
 	t.Helper()
-	svc := NewService(&store{rec: evidencedom.ForAI{}}, said{}, said{})
+	svc := seeing(&store{rec: evidencedom.ForAI{}}, said{}, said{})
 	svc.SetFlows(flows, nil)
 	all, err := svc.Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartEvidence}, connection, Sources{f.AssetID(): fromRepository})
 	if err != nil {
@@ -154,6 +156,45 @@ func TestDetails_FlowIsMaskedAndChecked(t *testing.T) {
 	}
 	if !slices.Contains(d.Suspicious, "flow") {
 		t.Errorf("%v", d.Suspicious)
+	}
+}
+
+// Code along a flow goes out through codeview: the files of the flow are
+// checked too, and unchecked code stays.
+func TestDetails_FlowCodeGoesThroughCodeview(t *testing.T) {
+	f := codeFinding(t)
+	flows := &flowStore{}
+	flows.add(f, commit, readParam, runQuery)
+	read := func(places codeview.Places) Details {
+		t.Helper()
+		svc := NewService(&store{}, said{}, said{})
+		svc.SetSecretPlaces(places)
+		svc.SetFlows(flows, nil)
+		all, err := svc.Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartEvidence}, connection, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all[f.ID()]
+	}
+	code := func(d Details) string {
+		var out strings.Builder
+		if d.Evidence != nil && d.Evidence.Flow != nil {
+			for _, c := range d.Evidence.Flow.Code {
+				out.WriteString(c.Text)
+			}
+		}
+		return out.String()
+	}
+	// A leaked secret reported in a file only the flow goes through.
+	d := read(codeviewtest.Places{List: []codeview.Place{
+		{FindingID: shared.NewID(), AssetID: f.AssetID(), Path: readParam.path, Start: 3, End: 3},
+	}})
+	if got := code(d); strings.Contains(got, "request.args") || !strings.Contains(got, "db.execute") || *d.CodeAccess().Complete && got == "" {
+		t.Errorf("%q, %+v", got, d.LeftOut)
+	}
+	d = read(nil)
+	if code(d) != "" || !slices.Contains(d.LeftOut, LeftOut{Part: RecordedFlow, Reason: ReasonNotChecked}) || d.CodeAccess().Recorded == RecordedFlow {
+		t.Errorf("unchecked: %q, %+v, %+v", code(d), d.LeftOut, d.CodeAccess())
 	}
 }
 

@@ -132,6 +132,11 @@ export function skipReasonLabel(t: Translate, reason: string): string {
       return t('findings.bulkDismiss.skip.cannot_move', 'their status cannot change to this')
     case 'pending_request':
       return t('findings.bulkDismiss.skip.pending_request', 'already waiting for approval')
+    case 'needs_own_request':
+      return t(
+        'findings.bulkDismiss.skip.needs_own_request',
+        'need an approver: ask on the finding itself'
+      )
     case 'note_required':
       return t('findings.bulkDismiss.skip.note_required', 'they now need a note for the approver')
     case 'changed':

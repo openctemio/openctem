@@ -36,6 +36,8 @@ type SAMLProvider struct {
 	// A new configuration never has it, and the next save of a configuration
 	// clears it (the repository writes false on every update).
 	legacyEmailMatch bool
+	// enabledUnchanged: see EnabledUnchanged.
+	enabledUnchanged bool
 }
 
 // New creates a SAML provider config (disabled-state controlled by Enabled).
@@ -111,6 +113,13 @@ func (p *SAMLProvider) AutoProvision() bool      { return p.autoProvision }
 func (p *SAMLProvider) Enabled() bool            { return p.enabled }
 func (p *SAMLProvider) CreatedAt() time.Time     { return p.createdAt }
 func (p *SAMLProvider) UpdatedAt() time.Time     { return p.updatedAt }
+
+// EnabledUnchanged reports whether the change that built p leaves the connection on
+// or off as it was read. Saving it then keeps what is stored.
+func (p *SAMLProvider) EnabledUnchanged() bool { return p.enabledUnchanged }
+
+// WithEnabledUnchanged marks p so (EnabledUnchanged).
+func (p *SAMLProvider) WithEnabledUnchanged(b bool) *SAMLProvider { p.enabledUnchanged = b; return p }
 
 func (p *SAMLProvider) SetAllowedDomains(d []string) { p.allowedDomains = d }
 func (p *SAMLProvider) SetDefaultRole(r string)      { p.defaultRole = r }

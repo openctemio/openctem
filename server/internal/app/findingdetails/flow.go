@@ -93,6 +93,19 @@ func (s *Service) readFlows(ctx context.Context, findings []*vulnerability.Findi
 	return out, false
 }
 
+// withFlows are the findings as they quote code: copies that hold their flows.
+func withFlows(findings []*vulnerability.Finding, flows map[shared.ID][]vulnerability.DataFlow) []*vulnerability.Finding {
+	out := slices.Clone(findings)
+	for i, f := range out {
+		if d := flows[f.ID()]; len(d) > 0 {
+			with := *f
+			with.SetDataFlows(d)
+			out[i] = &with
+		}
+	}
+	return out
+}
+
 // flow chooses what goes out of the data flows of f: the same choice and limits
 // as a question to the platform's own AI (aiquestion.FlowOf), then the cleaning
 // of every text that leaves. whole: every step of every flow is there with its
@@ -111,7 +124,7 @@ func (b *builder) flow(f *vulnerability.Finding, flows []vulnerability.DataFlow)
 	}
 	with := *f
 	with.SetDataFlows(flows)
-	chosen := aiquestion.FlowOf(&with)
+	chosen := aiquestion.FlowOf(&with, b.leaks)
 	if chosen.Older {
 		b.leave(RecordedFlow, ReasonOtherCommit)
 	}
@@ -124,8 +137,12 @@ func (b *builder) flow(f *vulnerability.Finding, flows []vulnerability.DataFlow)
 	steps := clean(InText(chosen.Steps, false))
 	b.suspect(RecordedFlow, aiprompt.Clean(steps).Suspicious)
 	out = &DataFlow{Steps: steps, Notes: chosen.Notes}
+	if !b.read.Checked() {
+		b.leave(RecordedFlow, ReasonNotChecked)
+		return out, false
+	}
 	for _, c := range chosen.Code {
-		// FlowOf has masked the text once.
+		// FlowOf read the text through codeview.
 		text, hidden := cleanedCode(c.Text, c.File)
 		stored := aiprompt.CleanStored(text, c.File)
 		if strings.Count(stored.Text, "\n") != strings.Count(c.Text, "\n") {

@@ -29,6 +29,43 @@ const ZipRoot = "openctem-skills"
 
 const skillFile = "SKILL.md"
 
+// commonFiles are read by every run of a job, so the guide holds them, where
+// the skill has them. Small models open a file they are only sent to in about
+// one run of four, so what decides the next step is here and not left out.
+var commonFiles = []string{
+	"references/working-rules.md", "references/openctem-tools.md", "references/openctem.md", "references/next-step.md",
+}
+
+const (
+	// kindSkill is the one skill with a file for each kind of finding.
+	kindSkill = "openctem-verify-findings"
+	// MaxKinds is the most kinds a call names; one that wants more names none
+	// and gets the files of all of them.
+	MaxKinds = 4
+)
+
+// kindFiles are those files, by the name of the kind.
+var kindFiles = []struct{ kind, file string }{
+	{"web", "references/web-and-network.md"},
+	{"port", "references/open-port.md"},
+	{"package", "references/package.md"},
+	{"code", "references/code.md"},
+	{"secret", "references/secret.md"},
+	{"configuration", "references/configuration.md"},
+	{"pentest", "references/pentest.md"},
+	{"reported_fixed", "references/reported-fixed.md"},
+	{"requests", "references/waiting-requests.md"},
+}
+
+// Kinds are the kinds of finding Bundle takes.
+func Kinds() []string {
+	out := make([]string, len(kindFiles))
+	for i, k := range kindFiles {
+		out[i] = k.kind
+	}
+	return out
+}
+
 // Text is text that was compiled into the server. Its content cannot be set
 // from outside this package, so a value of this type never holds data of an
 // organization or of a scanned system.
@@ -47,9 +84,9 @@ type Skill struct {
 	Summary string `json:"description"`
 	// Files are the files the instructions point to, for Pack.File.
 	Files []string `json:"files"`
-	// Guide is the skill to read without installing it: the instructions, and
-	// how to get the files they point to. Many are needed for some work only,
-	// so they are not part of it.
+	// Guide is the skill to read without installing it: the instructions, the
+	// files the job reads, and how to get the others. Those are needed for
+	// some work only.
 	Guide Text `json:"-"`
 }
 
@@ -103,7 +140,14 @@ func load(src fs.FS) (*Pack, error) {
 				s.Files = append(s.Files, ref)
 			}
 		}
-		guide, err := p.guide(*s)
+		// Without kinds named, the guide holds the files of all of them.
+		var extra []string
+		for _, k := range kindFiles {
+			if s.Name == kindSkill && slices.Contains(s.Files, k.file) {
+				extra = append(extra, k.file)
+			}
+		}
+		guide, err := p.guide(*s, extra...)
 		if err != nil {
 			return nil, err
 		}
@@ -112,19 +156,57 @@ func load(src fs.FS) (*Pack, error) {
 	return p, nil
 }
 
-// guide is SKILL.md without its header, then how to get its files.
-func (p *Pack) guide(s Skill) (string, error) {
+// guide is SKILL.md without its header, then the common files and those in
+// extra, each under its name, then how to get the rest.
+func (p *Pack) guide(s Skill, extra ...string) (string, error) {
 	rest, ok := strings.CutPrefix(string(p.files["skills/"+s.Name+"/"+skillFile]), "---\n")
 	_, body, end := strings.Cut(rest, "\n---\n")
 	if !ok || !end {
 		return "", fmt.Errorf("%s: %s has no header", s.Name, skillFile)
 	}
 	guide := strings.TrimSpace(body) + "\n"
-	if len(s.Files) > 0 {
-		guide += fmt.Sprintf("\n---\n\nWithout the folder of this skill, read a file it names with the tool get_guide, only when the text "+
-			"above sends you there: {\"name\": %q, \"file\": %q}. The files: %s.\n", s.Name, s.Files[0], strings.Join(s.Files, ", "))
+	var others []string
+	for _, f := range s.Files {
+		if !slices.Contains(commonFiles, f) && !slices.Contains(extra, f) {
+			others = append(others, f)
+		}
+	}
+	for _, f := range slices.Concat(commonFiles, extra) {
+		if slices.Contains(s.Files, f) {
+			guide += "\n# File: " + f + "\n\n" + strings.TrimSpace(string(p.files["skills/"+s.Name+"/"+f])) + "\n"
+		}
+	}
+	if len(others) > 0 {
+		guide += fmt.Sprintf("\n---\n\nFiles not included here: %s. Ask for one with file only when you need it: "+
+			"{\"name\": %q, \"file\": %q}.\n", strings.Join(others, ", "), s.Name, others[0])
 	}
 	return guide, nil
+}
+
+// Bundle is the guide of a skill with, of the files for each kind of finding,
+// only those of kinds. Without kinds it is the whole guide. Only one skill has
+// such files; the others give their guide. A kind outside Kinds, or more than
+// MaxKinds, gives nothing.
+func (p *Pack) Bundle(skill string, kinds []string) (Text, bool) {
+	s, ok := p.Find(skill)
+	if !ok {
+		return Text{}, false
+	}
+	if skill != kindSkill || len(kinds) == 0 {
+		return s.Guide, true
+	}
+	var extra []string
+	for _, k := range kindFiles {
+		if slices.Contains(kinds, k.kind) && slices.Contains(s.Files, k.file) {
+			extra = append(extra, k.file)
+		}
+	}
+	// Every kind asked for found its file, and none was asked twice.
+	if len(extra) != len(kinds) || len(extra) > MaxKinds {
+		return Text{}, false
+	}
+	guide, err := p.guide(s, extra...)
+	return Text{guide}, err == nil
 }
 
 // File is one of the files of a skill.

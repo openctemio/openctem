@@ -46,7 +46,7 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 		"finding.is_kev":        ticketmapdom.Bool(f.IsInKEV()),
 		"finding.tags":          ticketmapdom.List(ticketing.OutboundTags(f)...),
 		"finding.cwe_ids":       ticketmapdom.List(f.CWEIDs()...),
-		"finding.sla_status":    ticketmapdom.Text(string(f.SLAStatus())),
+		"finding.sla_status":    ticketmapdom.Text(string(f.ReportedSLAStatus())),
 		"finding.first_seen_at": ticketmapdom.Date(f.FirstDetectedAt()),
 	}
 	if pc := f.PriorityClass(); pc != nil {

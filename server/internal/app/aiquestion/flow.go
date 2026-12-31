@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -77,11 +77,11 @@ type Flow struct {
 
 // FlowOf chooses from the data flows the finding carries, by a fixed rule: the same
 // stored data gives the same text. The code of a leaked secret is in no question.
-func FlowOf(f *vulnerability.Finding) Flow { return flowOf(f, false) }
+func FlowOf(f *vulnerability.Finding, h codeview.Hidden) Flow { return flowOf(f, h, false) }
 
 // flowOf leaves out code that stands around the finding when beside says that the
 // question holds those lines already.
-func flowOf(f *vulnerability.Finding, beside bool) Flow {
+func flowOf(f *vulnerability.Finding, h codeview.Hidden, beside bool) Flow {
 	if f == nil || carriesSecret(f) {
 		return Flow{}
 	}
@@ -103,9 +103,9 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	if len(flows) == 0 {
 		return out
 	}
-	p := &flowPicker{files: map[string]*flowFile{}}
+	p := &flowPicker{read: codeview.For(f, h), files: map[string]*flowFile{}}
 	if f.ContextFits() && f.ContextStartLine() > 0 {
-		stored, around := f.ContextSnippet(), codesecret.Mask(f.ContextSnippet(), f.FilePath())
+		stored, around := f.ContextSnippet(), p.read.Context()
 		p.ownFile, p.ownFrom, p.own = f.FilePath(), f.ContextStartLine(), codeLines(stored, around)
 		p.beside = beside && len(around) <= maxContext // the question cuts the masked text
 	}
@@ -171,6 +171,8 @@ type flowFile struct {
 }
 
 type flowPicker struct {
+	// read is the code of the finding as a reader may see it.
+	read  codeview.Reader
 	steps []*flowStep
 	files map[string]*flowFile
 	paths []string
@@ -209,7 +211,7 @@ func (p *flowPicker) list(flows [][]vulnerability.DataFlowStep) (text string, mi
 			if len(flows) > 1 {
 				s.name = fmt.Sprintf("%d.%d", i+1, order[rank]+1)
 			}
-			line := s.describe()
+			line := s.describe(p.read)
 			if size+len(line)+1 > maxFlowSteps {
 				continue
 			}
@@ -249,7 +251,7 @@ func stepOrder(steps []vulnerability.DataFlowStep) []int {
 }
 
 // describe is one line: number, role, place, and what the scanner says.
-func (s *flowStep) describe() string {
+func (s *flowStep) describe(code codeview.Reader) string {
 	role, ok := flowRoles[s.LocationType]
 	if !ok {
 		role = flowRoles[vulnerability.LocationTypeIntermediate]
@@ -273,13 +275,13 @@ func (s *flowStep) describe() string {
 	}
 	// SECURITY: secrets go before the cut: half of one is not recognized.
 	seen, _ := safetext.CleanForModel(s.Message)
-	if m := safetext.SingleLine(safetext.RedactSecrets(codesecret.Mask(seen, path)), maxFlowMessage); m != "" {
+	if m := safetext.SingleLine(safetext.RedactSecrets(code.Text(path, 0, seen)), maxFlowMessage); m != "" {
 		out += ": " + m
 	}
 	return out
 }
 
-// codeLines are the lines of masked, which is codesecret.Mask of the whole stored text:
+// codeLines are the lines of masked, which is codeview's text of the whole stored text:
 // a value over several lines is known before one is taken. SECURITY: text only tells
 // which lines were masked and which numbers they have; without it a value that is
 // known here is not hidden in another text that holds the line.
@@ -317,18 +319,18 @@ func codeLines(text, masked string) []flowLine {
 }
 
 // read fills in the lines of a step.
-func (s *flowStep) read() {
+func (s *flowStep) read(code codeview.Reader) {
 	l := s.Location
 	if l == nil {
 		return
 	}
-	if s.lines = codeLines(l.ContextSnippet, codesecret.Mask(l.ContextSnippet, l.Path)); len(s.lines) > 0 && l.ContextStartLine > 0 && l.StartLine >= l.ContextStartLine && l.StartLine < l.ContextStartLine+len(s.lines) {
+	if s.lines = codeLines(l.ContextSnippet, code.Text(l.Path, l.ContextStartLine, l.ContextSnippet)); len(s.lines) > 0 && l.ContextStartLine > 0 && l.StartLine >= l.ContextStartLine && l.StartLine < l.ContextStartLine+len(s.lines) {
 		s.from = l.ContextStartLine
 		s.own = l.StartLine - s.from
 		s.ownEnd = min(max(l.EndLine, l.StartLine)-s.from+1, s.own+maxStepLines, len(s.lines))
 		return
 	}
-	s.lines, s.from = codeLines(l.Snippet, codesecret.Mask(l.Snippet, l.Path)), l.StartLine
+	s.lines, s.from = codeLines(l.Snippet, code.Text(l.Path, l.StartLine, l.Snippet)), l.StartLine
 	s.own, s.ownEnd = 0, min(len(s.lines), maxStepLines)
 }
 
@@ -338,7 +340,7 @@ func (s *flowStep) read() {
 func (p *flowPicker) pick(room int) {
 	var steps []*flowStep
 	for _, s := range p.steps {
-		if s.read(); len(s.lines) > 0 && !p.inQuestion(s) {
+		if s.read(p.read); len(s.lines) > 0 && !p.inQuestion(s) {
 			steps = append(steps, s)
 			file := p.file(s)
 			file.steps = append(file.steps, s)
