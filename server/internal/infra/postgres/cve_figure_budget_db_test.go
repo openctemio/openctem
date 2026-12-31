@@ -1,3 +1,5 @@
+//go:build measure
+
 package postgres
 
 import (
@@ -27,11 +29,8 @@ import (
 // A measurement, not part of the normal run: it changes a function of the
 // database it is pointed at (and puts it back), so give it its own.
 //
-//	OPENCTEM_MEASURE=1 go test -run CVEFigureMarks_WriteCost ./internal/infra/postgres/
+//	go test -tags measure -run CVEFigureMarks_WriteCost ./internal/infra/postgres/
 func TestCVEFigureMarks_WriteCost_DB(t *testing.T) {
-	if os.Getenv("OPENCTEM_MEASURE") != "1" {
-		t.Skip("set OPENCTEM_MEASURE=1 to measure")
-	}
 	ctx := context.Background()
 	db := openGroupsDB(t)
 	owner, err := sql.Open("postgres", os.Getenv("DATABASE_MIGRATE_URL"))
