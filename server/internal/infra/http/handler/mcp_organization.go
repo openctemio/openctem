@@ -29,9 +29,6 @@ type mcpNamedPolicyReader interface {
 	MCPPolicyAndName(ctx context.Context, tenantID shared.ID) (tenant.MCPSettings, string, error)
 }
 
-// mcpBlockText is the type of a text block, and the key that holds its text.
-const mcpBlockText = "text"
-
 type mcpOrganizationNameKey struct{}
 
 // readPolicy reads the organization's policy, and its name, for one request.
@@ -85,7 +82,8 @@ func nameOrganization(ctx context.Context, result map[string]any) map[string]any
 	if err != nil {
 		return result
 	}
-	result["content"] = append(content, map[string]any{"type": mcpBlockText, mcpBlockText: string(block)})
+	blocks, _ := toolResult(string(block), false)["content"].([]map[string]any)
+	result["content"] = append(content, blocks...)
 	return result
 }
 
