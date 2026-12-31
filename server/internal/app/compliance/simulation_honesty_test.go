@@ -8,9 +8,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// RFC-012 Phase 0: the synthetic BAS path must never present its outcome as a
-// verified/live control validation. Every run is flagged simulated+unverified,
-// and the detection text must not claim a real "Validated against X".
 func newSim(t *testing.T, typ simulation.SimulationType, cfg map[string]any) *simulation.Simulation {
 	t.Helper()
 	sim, err := simulation.NewSimulation(shared.NewID(), "test-sim", typ)
@@ -25,6 +22,8 @@ func newSim(t *testing.T, typ simulation.SimulationType, cfg map[string]any) *si
 	return sim
 }
 
+// A run that sends nothing says what the controls should do ("expected"), never
+// that something was detected or got through, and is flagged as not verified.
 func TestExecuteSimulation_AlwaysFlaggedUnverified(t *testing.T) {
 	svc := &SimulationService{logger: logger.NewNop()}
 
@@ -37,10 +36,24 @@ func TestExecuteSimulation_AlwaysFlaggedUnverified(t *testing.T) {
 		{"atomic_no_source", simulation.SimulationTypeAtomic, nil},
 		{"campaign", simulation.SimulationTypeCampaign, nil},
 		{"control_test", simulation.SimulationTypeControlTest, nil},
+		{"dry_run", simulation.SimulationTypeAtomic, map[string]any{"dry_run": true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, detection, _, output := svc.executeSimulationTechnique(newSim(t, tc.typ, tc.cfg))
+			result, detection, prevention, output := svc.executeSimulationTechnique(newSim(t, tc.typ, tc.cfg))
+			if result != simulation.RunResultExpected {
+				t.Errorf("result = %q, want expected: nothing was sent", result)
+			}
+			for _, word := range []string{detection, prevention} {
+				if word == "" || len(word) > 20 {
+					t.Errorf("%q does not fit its column", word)
+				}
+			}
+			for _, key := range []string{simulation.OutputDetectionDetail, simulation.OutputPreventionDetail} {
+				if s, _ := output[key].(string); s == "" {
+					t.Errorf("output has no %s", key)
+				}
+			}
 
 			if output["verified"] != false {
 				t.Errorf("output.verified = %v, want false (no live execution)", output["verified"])
@@ -50,11 +63,6 @@ func TestExecuteSimulation_AlwaysFlaggedUnverified(t *testing.T) {
 			}
 			if output["disclaimer"] == nil || output["disclaimer"] == "" {
 				t.Error("output must carry a disclaimer that no live execution occurred")
-			}
-			// The old code claimed "Validated against <source>" — a false
-			// assurance of a real control test. It must be gone.
-			if detection == "Validated against Splunk" {
-				t.Errorf("detection still claims real validation: %q", detection)
 			}
 		})
 	}

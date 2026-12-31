@@ -245,7 +245,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <AlertDialogHeader className="text-start">
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div>
+            {/* Full width: a list that measures its own room gets none in a header that shrinks to its text. */}
+            <div className="w-full">
               {desc}
               {consequences && consequences.length > 0 && (
                 <ul data-testid="confirm-consequences" className="mt-2 list-disc space-y-0.5 ps-5">

@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/safego"
+	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -658,6 +659,29 @@ func (s *EmailService) NotifyScanApprovalHold(ctx context.Context, ownerEmail, o
 	day := emaildom.FormatDate(loc, until.UTC())
 	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
 		emaildom.Text(loc, subject, orgName, day), emaildom.Text(loc, message, orgName, day))
+}
+
+// NotifySSOConnectionChanged tells an organization owner that a sign-in
+// connection was added, changed, turned on or off, or removed.
+func (s *EmailService) NotifySSOConnectionChanged(ctx context.Context, ownerEmail, ownerName, orgName string, c ConnectionChange) {
+	loc := s.localeForEmail(ctx, ownerEmail, "")
+	target := "SAML"
+	if c.Provider != ConnectionProviderSAML {
+		target = c.Name
+		if label := identityproviderdom.Provider(c.Provider).Label(); label != "" {
+			target += " (" + label + ")"
+		}
+	}
+	who := c.ActorEmail
+	if c.ByPlatform {
+		who = emaildom.Text(loc, "notice.ssoConnection.platformAdmin")
+	} else if who == "" {
+		who = emaildom.Text(loc, "notice.ssoConnection.member")
+	}
+	s.sendSecurityNotice(ctx, loc, ownerEmail, ownerName, "",
+		emaildom.Text(loc, "notice.ssoConnection.subject", orgName),
+		emaildom.Text(loc, "notice.ssoConnection."+string(c.Action), target)+" "+
+			emaildom.Text(loc, "notice.ssoConnection.suffix", who))
 }
 
 // NotifySAMLCertificateExpiry tells an organization owner that the SAML

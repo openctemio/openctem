@@ -38,6 +38,7 @@ func TestDecideToolVerdict(t *testing.T) {
 		{"no verdict code", v("unverifiable", `,"code":"no_verdict","detail":"the tool stopped"`), OutcomeInconclusive, ReasonNoVerdict},
 		{"target unreachable code", v("unverifiable", `,"code":"target_unreachable"`), OutcomeInconclusive, ReasonUnreachable},
 		{"egress refused code", v("unverifiable", `,"code":"egress_refused"`), OutcomeInconclusive, ReasonBlocked},
+		{"not sent code", v("unverifiable", `,"code":"not_sent","detail":"this sensor could not send the check"`), OutcomeInconclusive, ReasonNotSent},
 		{"unknown code is a tool error", v("unverifiable", `,"code":"made_up","detail":"x"`), OutcomeInconclusive, ReasonError},
 		// A code never turns a conclusive verdict into another one.
 		{"code on fixed ignored", v("fixed", `,"code":"template_not_found"`), OutcomeNotReproduced, ReasonNoEndpointProof},

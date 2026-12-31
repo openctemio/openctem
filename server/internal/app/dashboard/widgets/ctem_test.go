@@ -189,6 +189,14 @@ func (f *ctemFacts) ActiveCampaigns(_ context.Context, s dashboard.ReadScope) ([
 	return f.campaigns, nil
 }
 
+func (f *ctemFacts) ActiveCampaignIDs(context.Context, dashboard.ReadScope) ([]shared.ID, error) {
+	ids := make([]shared.ID, 0, len(f.campaigns))
+	for _, c := range f.campaigns {
+		ids = append(ids, c.ID)
+	}
+	return ids, nil
+}
+
 func (f *ctemFacts) ClosedByTool(_ context.Context, s dashboard.ReadScope, from time.Time) ([]dashboard.ToolClosedRow, error) {
 	f.scopes = append(f.scopes, s)
 	f.since = from

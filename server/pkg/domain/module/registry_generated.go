@@ -501,7 +501,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
-		MCP:        []string{"get_guide", "about_connection", "find_tools", "read_with", "change_with", "openctem-check-cve", "openctem-my-work-today"},
+		MCP:        []string{"get_guide", "about_connection", "find_tools", "read_with", "change_with", "openctem-check-assets", "openctem-check-cve", "openctem-fix-findings", "openctem-my-work-today", "openctem-setup", "openctem-verify-findings", "openctem-weekly-report", "openctem-write-findings"},
 		Jobs:       []string{"AIAgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{

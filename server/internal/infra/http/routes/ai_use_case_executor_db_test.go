@@ -206,8 +206,12 @@ func TestAIUseCase_RestrictedOnlyWhereItWasChosen_DB(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			set := aidom.DefaultUseCaseSetting()
 			set.Ceiling, set.RestrictedFor = aidom.DataClassRestricted, tc.chosen
-			if err := h.useCases.SaveUseCase(context.Background(), tid, aidom.UseCaseSummary, set); err != nil {
+			pol, err := h.useCases.GetUseCases(context.Background(), tid)
+			if err != nil {
 				t.Fatal(err)
+			}
+			if ok, err := h.useCases.SaveUseCase(context.Background(), tid, aidom.UseCaseSummary, pol.For(aidom.UseCaseSummary), set); err != nil || !ok {
+				t.Fatal(ok, err)
 			}
 			h.connection, h.model.prompt = tc.now, ""
 			f := h.findingFor(a, "high")

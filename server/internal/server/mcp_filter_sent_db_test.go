@@ -227,22 +227,46 @@ var sentTexts = []string{
 	strings.Repeat("long ", 60) + "behind the end",
 }
 
-// sentPlace is the place of a finding as an application with details is sent it.
-func sentPlace(t *testing.T, path string) string {
+// leakTexts are titles and places of a leaked secret with the value, or
+// something like it, in them.
+var leakTexts = []string{
+	"Leaked key Zq7xK2mP9wLt4vNb8R in config", "Zq7xK2mP9wLt4vNb8R", "key:Zq7xK2mP9wLt4vNb8R", "src/Zq7xK2mP9wLt4vNb8R/app.go",
+	"backup/zq7xk2mp9wlt4vnb8r.txt", "a/QwErTyUiOpAsDfGh/b", "out/qwertyuiopasdfghjklzxcvbnmqwertyuiopasdfgh.txt",
+	"Found hunter42 in app.env", "deadbeefdeadbeefdeadbeefdeadbeef seen", "8d1f0c1e-2b3a-4c5d-9e8f-0a1b2c3d4e5f in main.tf",
+	"value QUJDREVGR0hJSktMTU5PUFFSU1RVVg== here", "SG" + ".abcdefghijklmnopqrstuv.wxyz0123456789 in mail.go",
+	"a%2Fb%3DZq7xK2mP9wLt4v", "Xk9~fj3.dk2~fj4.sl5 in vault.yml", "Zq7xK2mP9\u200bwLt4vNb8R split", "migrations/20261229190000_finding_checks.up.sql",
+}
+
+func sentFinding(t *testing.T, source vulnerability.FindingSource) *vulnerability.Finding {
 	t.Helper()
-	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSAST, "tool", vulnerability.SeverityHigh, "m")
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), source, "tool", vulnerability.SeverityHigh, "m")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return f
+}
+
+// sentPlace is the place of a finding as an application with details is sent it.
+func sentPlace(t *testing.T, source vulnerability.FindingSource, path string) string {
+	t.Helper()
+	f := sentFinding(t, source)
 	f.SetLocation(path, 1, 1, 0, 0)
-	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, []findingdetails.Part{findingdetails.PartLocation}, shared.ID{})
+	parts := []findingdetails.Part{findingdetails.PartLocation}
+	if source == vulnerability.FindingSourceSecret { // its evidence names the file again, and reads nothing stored apart
+		parts = append(parts, findingdetails.PartEvidence)
+	}
+	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, parts, shared.ID{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if at := sent[f.ID()].Location; at != nil {
-		return at.Address + at.File
+	d, out := sent[f.ID()], ""
+	if at := d.Location; at != nil {
+		out = at.Address + at.File
 	}
-	return ""
+	if d.Secret != nil {
+		out += "\n" + d.Secret.File
+	}
+	return out
 }
 
 // The conditions in SQL never match what the application is not sent: every
@@ -250,15 +274,15 @@ func sentPlace(t *testing.T, path string) string {
 // text as Go cleans it.
 func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 	r := newMCPPermRig(t)
-	matched := func(text, clause string, needles []string) []string {
+	matched := func(source vulnerability.FindingSource, text, clause string, needles []string) []string {
 		t.Helper()
 		patterns := make([]string, len(needles))
 		for i, n := range needles {
 			patterns[i] = "%" + filterspec.EscapeLike(n) + "%"
 		}
 		var out []string
-		rows, err := r.db.QueryContext(t.Context(), `SELECT n.i FROM (SELECT $1::text AS title, $1::text AS file_path) findings,
-			unnest($2::text[]) WITH ORDINALITY AS n(needle, i) WHERE `+clause+` ORDER BY n.i`, text, pq.Array(patterns))
+		rows, err := r.db.QueryContext(t.Context(), `SELECT n.i FROM (SELECT $1::text AS title, $1::text AS file_path, $3::text AS source, 'vulnerability' AS finding_type, NULL::text AS secret_type) findings,
+			unnest($2::text[]) WITH ORDINALITY AS n(needle, i) WHERE `+clause+` ORDER BY n.i`, text, pq.Array(patterns), source.String())
 		if err != nil {
 			t.Fatalf("%v\n%s", err, clause)
 		}
@@ -277,32 +301,34 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		clause string
-		sent   func(string) string
+		sent   func(vulnerability.FindingSource, string) string
 	}{
-		"title": {findingdetails.SentTitleSQL(), func(s string) string {
-			seen, _ := safetext.CleanForModel(findingdetails.InText(s, false))
+		"title": {findingdetails.SentTitleSQL(), func(source vulnerability.FindingSource, s string) string {
+			seen, _ := safetext.CleanForModel(findingdetails.Title(sentFinding(t, source), s, false))
 			return safetext.Truncate(safetext.RedactSecrets(seen), safetext.MaxTitleRunes)
 		}},
-		"file": {findingdetails.SentPlaceSQL(), func(s string) string { return sentPlace(t, s) }},
+		"file": {findingdetails.SentPlaceSQL(), func(source vulnerability.FindingSource, s string) string { return sentPlace(t, source, s) }},
 	} {
 		clause := strings.ReplaceAll(tc.clause, "{arg}", "n.needle")
-		for _, text := range sentTexts {
-			var needles []string
-			for from := range text {
-				if part := []rune(text[from:]); len(part) >= 3 {
-					needles = append(needles, string(part[:3]))
+		for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSAST, vulnerability.FindingSourceSecret} {
+			for _, text := range slices.Concat(sentTexts, leakTexts) {
+				var needles []string
+				for from := range text {
+					if part := []rune(text[from:]); len(part) >= 3 {
+						needles = append(needles, string(part[:3]))
+					}
 				}
-			}
-			sent := strings.ToLower(tc.sent(text))
-			for _, n := range matched(text, clause, needles) {
-				if !strings.Contains(sent, strings.ToLower(n)) {
-					t.Errorf("%s: %q is found in %q, which is sent as %q", name, n, text, sent)
+				sent := strings.ToLower(tc.sent(source, text))
+				for _, n := range matched(source, text, clause, needles) {
+					if !strings.Contains(sent, strings.ToLower(n)) {
+						t.Errorf("%s of %s: %q is found in %q, which is sent as %q", name, source, n, text, sent)
+					}
 				}
 			}
 		}
 		// A title is found by the text in front of an address. A place with an address is sent as an address, without that text.
 		const addressed = "Seen at https://shop.example.com/a/b"
-		if got := len(matched(addressed, clause, []string{"seen at"})); (got == 1) != (name == "title") {
+		if got := len(matched(vulnerability.FindingSourceSAST, addressed, clause, []string{"seen at"})); (got == 1) != (name == "title") {
 			t.Errorf("%s: %q is found %d times", name, addressed, got)
 		}
 		// Most texts have nothing to hide and are found as before.
@@ -314,9 +340,16 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 			"Server key is weak (1024 bits)":         "key is",
 			"Open port: 8443 = admin page":           "= ADMIN",
 			"Default password: change it":            "default pass",
+			`C:\src\shop\app.env`:                    `shop\app`,
 		} {
-			if len(matched(text, clause, []string{needle})) != 1 {
-				t.Errorf("%s: %q is not found in %q", name, needle, text)
+			for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSAST, vulnerability.FindingSourceSecret} {
+				want := 1
+				if source == vulnerability.FindingSourceSecret && (strings.ContainsAny(text, "=%") || name == "file" && strings.Contains(text[2:], ":")) {
+					want = 0 // a value can be written with or behind these, so such a text of a leaked secret is not searched; the ":" of a drive hides nothing
+				}
+				if got := len(matched(source, text, clause, []string{needle})); got != want {
+					t.Errorf("%s of %s: %q is found %d times in %q, want %d", name, source, needle, got, text, want)
+				}
 			}
 		}
 	}

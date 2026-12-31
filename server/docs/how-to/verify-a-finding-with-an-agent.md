@@ -6,6 +6,10 @@ works as you: it sees what you see, and it closes nothing.
 This is the detailed form of the first of three ways to [work with your own AI agent](https://docs.openctem.io/user-guide/work-with-your-ai-agent/):
 OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira, and Jira without OpenCTEM.
 
+For a whole list, say "check every finding assigned to me until none is left". The skill `openctem-verify-findings` tells
+the agent how: which evidence each kind of finding needs, how to go on after an interruption, and what to leave to you.
+Install it from **Settings › Outside AI apps (MCP)**, or let the agent read it with `get_guide`.
+
 ```mermaid
 sequenceDiagram
     actor P as Person
@@ -33,7 +37,7 @@ sequenceDiagram
     Note over P,A: 5 Send the result
     alt Real, or not enough evidence
         A->>O: Comment
-        O-->>A: Held, link for the person (5 minutes)
+        O-->>A: Held, link for the person (15 minutes)
     else Not real
         A->>O: Proposal
         O-->>A: Request filed, finding unchanged
@@ -113,7 +117,7 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 
 ## 6. A person decides
 
-- **Comment:** open the link, read the exact text and confirm within 5 minutes. The agent then sends the same comment again, it is added once, and the status stays.
+- **Comment:** open the link within 15 minutes, read the exact text and confirm. Within 5 minutes of that, the agent sends the same comment again, it is added once, and the status stays.
 - **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
   organization, reject the proposal and change the status yourself.
 

@@ -121,10 +121,10 @@ export function ExposureFlowViz({
       summary={summary}
       lead={
         <span className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-          <span className="rounded border px-1.5 py-0.5 tabular-nums">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 tabular-nums">
             {t('dashboardKit.flow.period', '{days} days', { days: result.days })}
           </span>
-          <span className="rounded border px-1.5 py-0.5">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5">
             {scope === 'organization'
               ? t('dashboardKit.flow.scopeOrgChip', 'Organization')
               : t('dashboardKit.flow.scopeMineChip', 'Your scope')}
@@ -972,20 +972,25 @@ function FunnelFigure({
 }
 
 /**
- * Where the floating flag sits on its stage so it stays inside the card: a
- * stage in the first column of a row aligns it to the left, one in the last
- * column to the right, the others centre it. The columns are three below 420 px
- * (two rows) and five from there.
+ * Where the flag hangs over its stage. In the wide layout (container 900px,
+ * FLOW_WIDE) the strip has a column on each side, so the flag is centred on
+ * its stage; the last one from 990px, below that it would run into the
+ * outcomes column. Narrower, the first and last stage flags line up with the
+ * edge of the tinted surface.
  */
 function flagSide(i: number): string {
-  const three = i % 3 === 0 ? 'left-0' : i % 3 === 2 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+  const three = i % 3 === 0 ? 'left-1' : i % 3 === 2 ? 'right-1' : 'left-1/2 -translate-x-1/2'
   const five =
     i === 0
-      ? '@min-[420px]:left-0 @min-[420px]:right-auto @min-[420px]:translate-x-0'
+      ? '@min-[420px]:left-1 @min-[420px]:right-auto @min-[420px]:translate-x-0'
       : i === 4
-        ? '@min-[420px]:left-auto @min-[420px]:right-0 @min-[420px]:translate-x-0'
+        ? '@min-[420px]:left-auto @min-[420px]:right-1 @min-[420px]:translate-x-0'
         : '@min-[420px]:left-1/2 @min-[420px]:right-auto @min-[420px]:-translate-x-1/2'
-  return `${three} ${five}`
+  const wide =
+    i === 4
+      ? '@min-[990px]:left-1/2 @min-[990px]:right-auto @min-[990px]:-translate-x-1/2'
+      : '@min-[900px]:left-1/2 @min-[900px]:right-auto @min-[900px]:-translate-x-1/2'
+  return `${three} ${five} ${wide}`
 }
 
 /**
@@ -1098,7 +1103,7 @@ function StageRow({
             <span
               aria-hidden
               data-testid="stage-surface"
-              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg border bg-muted"
+              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg bg-muted"
             />
           )}
           <span
