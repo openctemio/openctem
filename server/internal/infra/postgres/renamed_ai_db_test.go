@@ -401,7 +401,7 @@ func TestRenamedAI_Wording_DB(t *testing.T) {
 	ctx := context.Background()
 	read := func(suffix string) string {
 		t.Helper()
-		b, err := os.ReadFile("../../../migrations/20261231090000_ai_permission_wording." + suffix + ".sql")
+		b, err := os.ReadFile("../../../migrations/20261231100000_ai_permission_wording." + suffix + ".sql")
 		if err != nil {
 			t.Fatal(err)
 		}

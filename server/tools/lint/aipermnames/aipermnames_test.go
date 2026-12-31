@@ -24,7 +24,7 @@ func TestFindsAPlantedName(t *testing.T) {
 		"a/sql.go":                        "const q = `WHERE permission_id = 'ai_work:take'`",
 		"a/x_test.go":                     `const p = "ai_triage:trigger"`,
 		"a/fine.go":                       `const k = "ai_triage:tenant:"; const e = "trigger_ai_triage"; const n = "ai:runs:read"`,
-		"a/20261231090000_old.up.sql":     "SELECT 'ai_triage:read';",
+		"a/20261231100000_old.up.sql":     "SELECT 'ai_triage:read';",
 		"a/20270101000000_new.up.sql":     "SELECT 'ai_triage:read';",
 		"a/modules.yaml":                  `permission: "ai_knowledge:read"`,
 		"pkg/domain/aiperm/aiperm.go":     `var p = "ai_settings:limit"`,
