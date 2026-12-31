@@ -540,7 +540,7 @@
   "findings.assigneeSelect.unknown": "Unknown",
   "findings.autoAssign.assigned": "{count, plural, one {# finding} other {# findings}} assigned",
   "findings.autoAssign.assigning": "Assigning...",
-  "findings.autoAssign.description": "Each unassigned finding goes to the primary owner of its asset, else the secondary owner, else the owning team. Assigned findings stay as they are. Findings with no owner are left in the No owner list.",
+  "findings.autoAssign.description": "Each finding goes to the primary owner of its asset, else the secondary owner, else the owning team. Work starts on confirmed findings given to a person: linked tickets and automations follow. Findings with no owner stay in the No owner list.",
   "findings.autoAssign.failed": "Failed to auto-assign",
   "findings.autoAssign.noOwner": "{count, plural, one {# finding has} other {# findings have}} no asset owner",
   "findings.autoAssign.none": "No findings were assigned",

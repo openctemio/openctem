@@ -231,7 +231,15 @@ func TestMCP_AssignStartsWorkAsTheConsole(t *testing.T) {
 	mine, theirs := r.ownedFinding(p, "confirmed", of), r.ownedFinding(p, "confirmed", of)
 	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, mine, p.id.String())
 	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, theirs, other.id.String())
+	r.services.Vulnerability.EnableTicketStatusSync()
+	r.exec(`UPDATE findings SET work_item_uris = ARRAY['https://tracker.example.com/browse/X-1'] WHERE id = ANY($1::uuid[])`, "{"+fresh+","+confirmed+","+theirs+"}")
 	got, text := r.outcomes(p, assignArgs("asset_owner", fresh, confirmed, closed, mine, theirs))
+	// Only the start tells the linked ticket.
+	for id, want := range map[string]string{fresh: "0", confirmed: "1", theirs: "0"} {
+		if have := r.ticketJobs(id); have != want {
+			t.Errorf("%s: %s ticket pushes, want %s", got[id], have, want)
+		}
+	}
 	for id, want := range map[string][3]string{
 		fresh:     {"owner", "new", of.id},
 		confirmed: {"owner, work started", "in_progress", of.id},

@@ -1089,6 +1089,11 @@ func (s *FindingActionsService) AutoAssignToOwners(
 	// The organization's lifecycle decides whether assigning starts work.
 	cands, candsErr := s.lifecycleCandidates(ctx, tid)
 
+	// Each person hears once about all the work that started, as for a bulk
+	// move.
+	ctx, sendNotices := GatherStatusNotices(ctx)
+	defer sendNotices()
+
 	const batchSize = 100
 	// pagination.New is (page, perPage) — page is 1-based. Iterate by page;
 	// the prior (batchSize, offset) call clamped perPage and pinned OFFSET to
@@ -1107,6 +1112,7 @@ func (s *FindingActionsService) AutoAssignToOwners(
 		}
 
 		teams := make([]*accesscontrol.FindingGroupAssignment, 0)
+		var moves []vulnerability.StatusMove
 		for _, f := range findings.Data {
 			// Skip already assigned, and closed findings (the filter
 			// excludes them; a row that closed meanwhile is skipped too).
@@ -1128,6 +1134,7 @@ func (s *FindingActionsService) AutoAssignToOwners(
 				}
 				if started {
 					result.Started++
+					moves = append(moves, workStarted(f))
 				}
 			case groupID != nil:
 				fga, err := accesscontrol.NewFindingGroupAssignment(tid, f.ID(), *groupID, nil)
@@ -1140,6 +1147,8 @@ func (s *FindingActionsService) AutoAssignToOwners(
 				result.Unassigned++
 			}
 		}
+		// The page's moves together, like one bulk status change.
+		s.afterMoves(ctx, tid, assignerID, moves)
 		if len(teams) > 0 {
 			// A finding already routed to that team is left as it is
 			// (ON CONFLICT DO NOTHING) and still counts: it is with the team.
@@ -1188,7 +1197,8 @@ func (s *FindingActionsService) loadAssigneeChains(ctx context.Context, tenantID
 
 // assignToOwner gives the finding to a user owner (the primary or, without
 // one, the secondary), starts work where that is due, and writes the timeline
-// entry. An error means nothing was saved.
+// entry. An error means nothing was saved. The write queues the finding's own
+// ticket pushes; the caller hands the move of started work to afterMoves.
 func (s *FindingActionsService) assignToOwner(
 	ctx context.Context, f *vulnerability.Finding, userID, assignerID shared.ID, level string,
 	cands []lc.Candidate, candsErr error,
@@ -1219,6 +1229,10 @@ func (s *FindingActionsService) assignToOwner(
 	if started {
 		msg += ": work started"
 	}
+	// Per finding: a write queues every push its context carries.
+	if started && len(f.WorkItemURIs()) > 0 {
+		ctx = s.ticketSyncCtx(ctx, f.TenantID(), []shared.ID{f.ID()})
+	}
 	moveCtx := vulnerability.WithStatusTransition(ctx, vulnerability.StatusTransition{
 		Source: "auto_assign", Reason: reason, ActorType: "user", ActorID: assignerID.String(),
 		Message: msg,
@@ -1228,6 +1242,11 @@ func (s *FindingActionsService) assignToOwner(
 		return false, err
 	}
 	return started, nil
+}
+
+// workStarted is the move assignToOwner makes when it starts work on f.
+func workStarted(f *vulnerability.Finding) vulnerability.StatusMove {
+	return vulnerability.StatusMove{FindingID: f.ID(), Old: vulnerability.FindingStatusConfirmed, New: vulnerability.FindingStatusInProgress}
 }
 
 // assigningStartsWork reports whether giving f to a person starts work on it.
