@@ -196,6 +196,8 @@ type WidgetValue struct {
 	// this viewer may open; totals are still the organization's. It is set by
 	// who the viewer is, not by whether anything was left out.
 	NamesLimited bool `json:"names_limited,omitempty"`
+	// GroupBy is what Category or Matrix is grouped by.
+	GroupBy []dashboard.Dimension `json:"group_by,omitempty"`
 }
 
 // ScalarValue is one count, with the previous period and a sparkline when
@@ -250,6 +252,12 @@ type CategoryRow struct {
 type CategoryValue struct {
 	Rows  []CategoryRow `json:"rows"`
 	Total float64       `json:"total"`
+	// Unsplit: the groups are too small to show this viewer, so only Total
+	// is given.
+	Unsplit bool `json:"unsplit,omitempty"`
+	// RowsLeftOut: rows built on too few items are not shown. It never says
+	// how many.
+	RowsLeftOut bool `json:"rows_left_out,omitempty"`
 }
 
 // SeriesLine is one key of a time series.
@@ -270,9 +278,19 @@ type SeriesValue struct {
 
 // MatrixValue is a count per row and column key.
 type MatrixValue struct {
-	Rows  []string  `json:"rows"`
-	Cols  []string  `json:"cols"`
-	Cells [][]int64 `json:"cells"`
+	Rows []string `json:"rows"`
+	Cols []string `json:"cols"`
+	// Cells[row][col]; null is a cell of a line sent to a restricted viewer
+	// without its split.
+	Cells [][]*int64 `json:"cells"`
+	// Unsplit: the counts are too small to split for this viewer, so only
+	// Total is given.
+	Unsplit bool  `json:"unsplit,omitempty"`
+	Total   int64 `json:"total,omitempty"`
+	// RowTotals and ColTotals: the total of a line sent without its split
+	// (null for the others).
+	RowTotals []*int64 `json:"row_totals,omitempty"`
+	ColTotals []*int64 `json:"col_totals,omitempty"`
 }
 
 // ItemRow is one finding of a list.
@@ -724,6 +742,7 @@ func (s *Service) countRows(ctx context.Context, v *WidgetValue, rowsNow []dashb
 	if compare && (!traceable || len(gb) > 1) {
 		v.PreviousReason = ReasonNoHistoryForBy
 	}
+	v.GroupBy = gb
 	switch len(gb) {
 	case 0:
 		var n int64
@@ -825,6 +844,7 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 	for _, r := range cur {
 		med, n := histQuantile(r.Hist, 0.5)
 		if n < minFixedForDuration {
+			cv.RowsLeftOut = true
 			continue // a key with too few fixes has no median
 		}
 		p90, _ := histQuantile(r.Hist, 0.9)
@@ -1035,12 +1055,15 @@ func matrix(rows []dashboard.CountRow, gb []dashboard.Dimension) *MatrixValue {
 	sortKeys(rk, gb[0])
 	sortKeys(ck, gb[1])
 	ri, ci := index(rk), index(ck)
-	cells := make([][]int64, len(rk))
+	cells := make([][]*int64, len(rk))
 	for i := range cells {
-		cells[i] = make([]int64, len(ck))
+		cells[i] = make([]*int64, len(ck))
+		for j := range cells[i] {
+			cells[i][j] = new(int64)
+		}
 	}
 	for _, r := range rows {
-		cells[ri[r.Keys[0]]][ci[r.Keys[1]]] += r.Count
+		*cells[ri[r.Keys[0]]][ci[r.Keys[1]]] += r.Count
 	}
 	return &MatrixValue{Rows: rk, Cols: ck, Cells: cells}
 }

@@ -46,7 +46,7 @@ import {
   isRequestId,
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
-import { runsChangesAtOnce, useMcpLabels } from '../lib/use-mcp-labels'
+import { useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { AccessChoice, requestAtLevel } from './access-choice'
@@ -81,6 +81,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [reload, setReload] = useState(0)
   const [findingDetails, setDetails] = useState(false)
   const [wideRead, setWideRead] = useState(false)
+  const [askEach, setAskEach] = useState(false)
   const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
@@ -105,6 +106,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setError(null)
     // The choice never carries over to another organization or request.
     setDetails(false)
+    setAskEach(false)
     fetchConsentRequest(requestId)
       .then((r) => {
         if (cancelled) return
@@ -137,6 +139,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                 findingDetails,
                 ...(asksWideRead ? { wideRead } : {}),
                 ...(level ? { accessLevel: level } : {}),
+                ...(askEach ? { askBeforeChanges: true } : {}),
               })
             : await denyConsent(requestId)
         if (to === '') {
@@ -154,7 +157,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, findingDetails, asksWideRead, wideRead, level, t]
+    [requestId, validId, findingDetails, asksWideRead, wideRead, level, askEach, t]
   )
 
   const ask = async () => {
@@ -189,7 +192,6 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const chosen = useMemo(() => request && requestAtLevel(request, level), [request, level])
   const grantable = useMemo(() => chosen?.scopes.filter((s) => s.granted) ?? [], [chosen])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
-  const changesAtOnce = useMemo(() => runsChangesAtOnce(grantable.map((s) => s.scope)), [grantable])
 
   if (!validId) {
     return (
@@ -514,17 +516,44 @@ export function ConsentView({ requestId }: ConsentViewProps) {
               {t('mcp.consent.writeTitle', 'This application can change data')}
             </AlertTitle>
             <AlertDescription>
-              {changesAtOnce
+              {request.changes === 'ask'
                 ? t(
-                    'mcp.consent.changesAtOnce',
-                    'You confirm each change in {product}, except those your organization allows at once.'
-                  )
-                : t(
                     'mcp.consent.confirmEach',
-                    'Each change still asks you to confirm it in {product}.'
-                  )}
+                    'Your organization requires your approval in {product} for each change.'
+                  )
+                : request.changes === 'at_once'
+                  ? t('mcp.consent.changesAtOnce', 'It makes changes at once, in your name.')
+                  : t(
+                      'mcp.consent.changesOff',
+                      'Your organization lets AI applications only read for now.'
+                    )}
             </AlertDescription>
           </Alert>
+        )}
+        {hasWrite && request.changes === 'at_once' && (
+          <div className="flex items-start gap-3 rounded-md border p-3">
+            <Checkbox
+              id="consent-ask-each"
+              checked={request.asks_already || askEach}
+              onCheckedChange={(v) => setAskEach(v === true)}
+              disabled={deciding !== null || request.asks_already}
+              className="mt-0.5"
+              aria-describedby={request.asks_already ? 'consent-ask-each-desc' : undefined}
+            />
+            <div className="space-y-1">
+              <label htmlFor="consent-ask-each" className="text-sm font-medium">
+                {t('mcp.consent.askEach', 'Ask me before each change')}
+              </label>
+              {request.asks_already && (
+                <p id="consent-ask-each-desc" className="text-xs text-muted-foreground">
+                  {t(
+                    'mcp.consent.asksAlready',
+                    'You switched this on before. Change it under Connected applications.'
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
         )}
         {grantable.length === 0 && (
           <Alert>
