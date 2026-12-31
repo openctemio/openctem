@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -31,13 +32,13 @@ func TestAdminAIBudget_Routes_DB(t *testing.T) {
 	otherID, _ := shared.IDFromString(other)
 	path := "/api/v1/admin/tenants/" + org + "/ai-budget"
 	fits := func(id shared.ID, tokens int) bool {
-		return budget.Check(context.Background(), id, tokens, true) == nil
+		return budget.Check(context.Background(), id, tenant.AIPayerPlatform, tokens, true) == nil
 	}
 
 	if !fits(orgID, 500) || fits(orgID, 5000) {
 		t.Fatal("the default holds before anything is set")
 	}
-	if err := budget.Record(context.Background(), orgID, 300); err != nil {
+	if err := budget.Record(context.Background(), orgID, tenant.AIPayerPlatform, 300); err != nil {
 		t.Fatal(err)
 	}
 
@@ -76,6 +77,16 @@ func TestAdminAIBudget_Routes_DB(t *testing.T) {
 	if found, row := h.auditRow("organization.ai_budget_set", org); !found || !strings.Contains(row, "100000") {
 		t.Fatalf("audit: %v %s", found, row)
 	}
+
+	// On its own key the number does not apply, and the console is told so.
+	h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source) VALUES ($1, 'own')`, org)
+	if _, body = reader.do(http.MethodGet, path, nil, true); !jsonHasBool(body, "own_provider", true) {
+		t.Fatalf("own key: %s", body)
+	}
+	if _, body = reader.do(http.MethodGet, "/api/v1/admin/tenants/"+other+"/ai-budget", nil, true); !jsonHasBool(body, "own_provider", false) {
+		t.Fatalf("the other organization: %s", body)
+	}
+	h.exec(`DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, org)
 
 	// 0 = no limit. Taken away: the default again.
 	if code, body = ops.do(http.MethodPut, path, map[string]any{"monthly_tokens": 0}, true); code != http.StatusOK || !fits(orgID, 1_000_000_000) {

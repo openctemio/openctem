@@ -276,6 +276,7 @@
   "aiWork.short.month": "Không đủ cho tất cả: tháng này còn thiếu {count} token.",
   "aiWork.short.nextMonth": "Nếu không, AI dừng khi dùng hết và tự làm tiếp vào tháng sau.",
   "aiWork.short.raise": "Quản trị viên nền tảng có thể nâng ngân sách.",
+  "aiWork.short.raiseOwn": "Đây là hạn mức do tổ chức của bạn đặt. Có thể đổi trong Cài đặt > AI.",
   "aiWork.short.until": "Nếu không, AI dừng khi dùng hết và tự làm tiếp vào {date}.",
   "aiWork.stands.automatic": "Tự động",
   "aiWork.stands.byRule": "Tự động, theo quy tắc {name}",
