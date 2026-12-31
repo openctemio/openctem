@@ -12,6 +12,7 @@
  * it is English.
  */
 
+import { actorDisplayName } from '@/features/shared/components/actor-name'
 import {
   Trash2,
   AlertTriangle,
@@ -115,8 +116,7 @@ function labeledActor(
 ): ActivityActor {
   // Whoever answers for an AI agent that ran by itself did not do this.
   if (via.automatic) return { id: known.id, name: '', kind: 'user', via }
-  const name =
-    known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
+  const name = actorDisplayName(t, known.name || via.person?.name, via.former_member)
   return { id: known.id, name, kind: 'user', via }
 }
 
@@ -147,13 +147,21 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     const known = a.actor.id !== 'unknown'
     return labeledActor(
       a.via,
-      known ? { id: a.actor.id, name: a.actor.name || a.actor.email } : {},
+      known
+        ? { id: a.actor.id, name: a.actor.name || actorDisplayName(tr, undefined, true) }
+        : {},
       tr
     )
   }
   return {
     id: a.actor.id,
-    name: a.actor.name || a.actor.email || tr('findings.activity.actor.someone', 'Someone'),
+    // A person on record whose name is gone is a former member; an entry that
+    // names nobody at all is "Someone".
+    name:
+      a.actor.name ||
+      (a.actor.id && a.actor.id !== 'unknown'
+        ? actorDisplayName(tr, undefined, true)
+        : tr('findings.activity.actor.someone', 'Someone')),
     kind: 'user',
   }
 }
@@ -379,7 +387,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
       }
     }
     case 'assigned': {
-      const who = str(m.assigneeName) ?? str(m.assigneeEmail) ?? str(a.content)
+      const who = str(m.assigneeName) ?? str(a.content)
       return {
         icon: UserPlus,
         summary: who
@@ -759,10 +767,14 @@ export function commentToItem(
     commentId: c.id,
     at: c.created_at,
     actor: via
-      ? labeledActor(via, { id: c.author_id, name: c.author_name || c.author_email }, t)
+      ? labeledActor(
+          via,
+          { id: c.author_id, name: c.author_name || actorDisplayName(t, undefined, true) },
+          t
+        )
       : {
           id: c.author_id,
-          name: c.author_name || c.author_email || t('findings.activity.actor.someone', 'Someone'),
+          name: c.author_name || actorDisplayName(t, undefined, !!c.author_id),
           kind: 'user',
         },
     body: c.content,

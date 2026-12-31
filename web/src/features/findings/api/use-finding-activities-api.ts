@@ -106,8 +106,9 @@ export function mapActivity(api: ApiFindingActivity): Activity {
         ? ('ai' as const)
         : {
             id: api.actor_id || 'unknown',
-            name: api.actor_name || 'Unknown User',
-            email: api.actor_email || '',
+            name: api.actor_name || '',
+            // Addresses are never shown on the timeline, so they are not kept.
+            email: '',
             role: 'analyst' as const,
           }
 
