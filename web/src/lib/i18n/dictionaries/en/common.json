@@ -57,6 +57,7 @@
   "common.bulkBar.selectMenu": "{count} selected: selection options",
   "common.bulkBar.selected": "selected",
   "common.cancel": "Cancel",
+  "common.chipList.none": "None",
   "common.clearAll": "Clear all",
   "common.close": "Close",
   "common.collapse": "Collapse",

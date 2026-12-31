@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ssolock"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -1067,6 +1068,8 @@ func (h *AdminOrganizationHandler) SetSSOEnforcement(w http.ResponseWriter, r *h
 		switch {
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("organization").WriteJSON(w)
+		case errors.Is(err, ssolock.ErrLocked):
+			apierror.FromCode(apierror.CodeSSOLocked).WriteJSON(w)
 		case shared.IsValidation(err):
 			apierror.BadRequest(err.Error()).WriteJSON(w)
 		default:

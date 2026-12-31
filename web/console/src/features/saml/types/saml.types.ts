@@ -1,5 +1,7 @@
 /** SAML 2.0 SP configuration (RFC-009) — mirrors the API samlConfigView. */
 export interface SamlConfig {
+  /** The connection; read-only, absent before the first save. */
+  id?: string
   idp_entity_id: string
   idp_sso_url: string
   idp_certificate: string
@@ -14,6 +16,15 @@ export interface SamlConfig {
    * identity provider sends no persistent NameID; saving it ends that. Read-only.
    */
   legacy_email_match?: boolean
+}
+
+/** What a save sends. */
+export interface SamlConfigSave extends SamlConfig {
+  /**
+   * The person did not turn it on or off: the server ignores `enabled` and keeps what
+   * is stored, which may have changed since this page read it.
+   */
+  enabled_unchanged: boolean
 }
 
 /** A blank config for the "not configured yet" form state. */

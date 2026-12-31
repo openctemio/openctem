@@ -191,7 +191,7 @@ type JoinRequestResponse struct {
 
 // DecideJoinRequestRequest approves a request with a role.
 type DecideJoinRequestRequest struct {
-	// Role: viewer or member. Nobody becomes an administrator by request.
+	// Role: viewer, fixer (Remediator) or member. Nobody becomes an administrator by request.
 	Role string `json:"role"`
 }
 
@@ -225,7 +225,7 @@ func (h *TenantHandler) ListJoinRequests(w http.ResponseWriter, r *http.Request)
 
 // ApproveJoinRequest approves a waiting request and creates the membership.
 // @Summary      Approve a request to join
-// @Description  Owner or admin with members:write. Role viewer or member. A request of another organization is not found.
+// @Description  Owner or admin with members:write. Role viewer, fixer (Remediator) or member. A request of another organization is not found.
 // @Tags         Tenants
 // @Accept       json
 // @Param        request_id  path  string                    true  "Request ID"
@@ -280,7 +280,7 @@ func (h *TenantHandler) decideJoinRequest(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, onboarding.ErrNoLongerJoinable):
 		apierror.Conflict("This person's email domain no longer lets them join; invite them instead").WriteJSON(w)
 	case errors.Is(err, joinrequest.ErrInvalidRole):
-		apierror.BadRequest("role must be viewer or member").WriteJSON(w)
+		apierror.BadRequest("role must be viewer, fixer or member").WriteJSON(w)
 	case errors.Is(err, tenantdom.ErrBreakGlassMembership), errors.Is(err, shared.ErrValidation):
 		apierror.Conflict("The person cannot be added to this organization").WriteJSON(w)
 	default:

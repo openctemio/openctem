@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode"
@@ -51,7 +52,11 @@ func comment(text string) said {
 	return said{comments: vulnerability.NewestComments{Total: 1, Notes: []vulnerability.CommentNote{{Content: text}}}}
 }
 
-// told is the answer as a map, and as text.
+// clockFraction is the part of a second in a time of now: its digits are chance
+// and can be equal to a part of a value.
+var clockFraction = regexp.MustCompile(`(T\d\d:\d\d:\d\d)\.\d+`)
+
+// told is the answer as a map, and as text without parts of a second.
 func told(t *testing.T, f *vulnerability.Finding, s said, parts ...Part) (secret map[string]any, text string, d Details) {
 	t.Helper()
 	if len(parts) == 0 {
@@ -76,7 +81,7 @@ func told(t *testing.T, f *vulnerability.Finding, s said, parts ...Part) (secret
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	return m.Details.Leak, string(raw), d
+	return m.Details.Leak, clockFraction.ReplaceAllString(string(raw), "$1"), d
 }
 
 // holdsPart is a part of 4 characters of value that is in text, or "".

@@ -184,6 +184,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/mcp-access/my-connections/{id}/person-reach": "test: TestMCP_ReadAsMeIsOnlyTheirOwn",
 	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":    "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
 	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first":  "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"GET /api/v1/mcp-access/confirmations/{id}/records":        "test: TestMCP_ConfirmationRecords",
 	// Knowledge files: every route answers 404 for another organization's file.
 	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
 	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
@@ -305,6 +306,13 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/emerging-threats/{id}/response":                        "test: TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB",
 	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
+
+	// Turning a sign-in connection off at once.
+	"GET /api/v1/admin/tenants/{tenantId}/sso/lock":                                  "scope: platform console read under the console's tenant scope middleware; the lock is read by the organization in the path",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/lock":                                 "scope: platform console write under the console's tenant scope middleware; it locks that organization and ends its own sessions only (TestLockByItself)",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/unlock":                               "scope: platform console write under the console's tenant scope middleware; it removes that organization's lock only",
+	"GET /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off":  "test: TestEmergencyOff_CountsAndDefaultsToLocked",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/connections/{connection_id}/turn-off": "test: TestEmergencyOff_CountsAndDefaultsToLocked",
 
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          "test: TestSSOTest_OnlyRequesterInOrganization",

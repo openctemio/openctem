@@ -176,7 +176,10 @@ func (r *TenantRepository) AnotherMemberUsedAccount(ctx context.Context, tenantI
 // activeOwnersQuery lists the organization's active owners (same definition as
 // activeOwnerExistsQuery) whose user account is active.
 const activeOwnersQuery = `
-	SELECT u.id, u.email, u.name
+	SELECT u.id, u.email, u.name,
+	       COALESCE(u.password_hash, '') <> '' AND (
+	           NOT COALESCE((SELECT (t.settings -> 'security' ->> 'sso_enforced')::boolean FROM tenants t WHERE t.id = m.tenant_id), FALSE)
+	           OR EXISTS (SELECT 1 FROM user_mfa f WHERE f.user_id = u.id AND f.enabled))
 	  FROM tenant_members m
 	  JOIN users u ON u.id = m.user_id
 	 WHERE m.tenant_id = $1
@@ -199,7 +202,7 @@ func (r *TenantRepository) ListActiveOwners(ctx context.Context, tenantID shared
 	for rows.Next() {
 		var idStr string
 		var c ssochange.OwnerContact
-		if err := rows.Scan(&idStr, &c.Email, &c.Name); err != nil {
+		if err := rows.Scan(&idStr, &c.Email, &c.Name, &c.CanUsePassword); err != nil {
 			return nil, fmt.Errorf("scan organization owner: %w", err)
 		}
 		id, err := shared.IDFromString(idStr)

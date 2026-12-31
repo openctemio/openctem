@@ -4,6 +4,7 @@ import { HealthStatus } from '@/components/ui/health-status'
 import { useTranslation } from '@/context/i18n-provider'
 import type { HealthState } from '@/lib/health-colors'
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
+import { formatPercent } from '@/lib/format-metric'
 
 /**
  * Canonical label for scan / workflow RUN status: a HealthStatus (icon and
@@ -97,9 +98,9 @@ export function RunStatusBadge({
   const live = key === 'running' || key === 'pending' || key === 'queued'
   const pct =
     live && typeof progress === 'number' && Number.isFinite(progress)
-      ? Math.max(0, Math.min(100, Math.round(progress)))
+      ? Math.max(0, Math.min(100, progress))
       : null
-  const detail = [pct !== null ? `${pct}%` : null, note || null].filter(
+  const detail = [pct !== null ? formatPercent(pct) : null, note || null].filter(
     (d): d is string => d !== null
   )
   return (

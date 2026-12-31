@@ -214,7 +214,7 @@ describe('TenableConnectorView', () => {
     ).toBeTruthy()
     expect(within(panel).getByText('Running')).toBeTruthy()
     expect(within(panel).getByText('After the current batch')).toBeTruthy()
-    expect(within(panel).getByText('75.0%')).toBeTruthy()
+    expect(within(panel).getByText('75%')).toBeTruthy()
   })
 
   it('computes the next batch from Tenable.sc numbers, and says when there is not enough data', () => {

@@ -281,7 +281,6 @@ wrap-err pkg/programfeed/record_v1.go:V1.Parse 1
 wrap-err pkg/programfeed/record_v1.go:V1.ParseChange 1
 wrap-id internal/app/accesscontrol/role.go:RoleService.CreateRole 2
 wrap-id internal/app/accesscontrol/role.go:RoleService.UpdateRole 1
-wrap-id internal/app/aitriage/budget.go:BudgetService.Check 1
 wrap-id internal/app/audit/service.go:AuditService.rebaselineLocked 1
 wrap-id internal/app/contentcatalog/service.go:Service.checkDependents 1
 wrap-id internal/app/contentcatalog/service.go:Service.checkTarget 6

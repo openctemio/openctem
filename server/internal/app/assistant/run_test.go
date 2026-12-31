@@ -228,13 +228,13 @@ type fakeBudget struct {
 	recorded int
 }
 
-func (b *fakeBudget) Check(_ context.Context, _ shared.ID, n int, _ bool) error {
+func (b *fakeBudget) Check(_ context.Context, _ shared.ID, _ tenant.AIPayer, n int, _ bool) error {
 	if n > b.left {
 		return aitriage.ErrBudgetExceeded
 	}
 	return nil
 }
-func (b *fakeBudget) Record(_ context.Context, _ shared.ID, n int) error {
+func (b *fakeBudget) Record(_ context.Context, _ shared.ID, _ tenant.AIPayer, n int) error {
 	b.recorded += n
 	return nil
 }

@@ -20,6 +20,7 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -49,9 +50,9 @@ func (m *slowModel) Complete(ctx context.Context, req llm.CompletionRequest) (*l
 // ctxTokens counts like the database does: not for a request that is over.
 type ctxTokens struct{ used atomic.Int64 }
 
-func (*ctxTokens) Check(context.Context, shared.ID, int, bool) error { return nil }
+func (*ctxTokens) Check(context.Context, shared.ID, tenant.AIPayer, int, bool) error { return nil }
 
-func (c *ctxTokens) Record(ctx context.Context, _ shared.ID, tokens int) error {
+func (c *ctxTokens) Record(ctx context.Context, _ shared.ID, _ tenant.AIPayer, tokens int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
