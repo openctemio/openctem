@@ -139,9 +139,11 @@ func approvalListWhere(tenantID shared.ID, filter vulnerability.ApprovalFilter, 
 // countApprovalQueues counts the pending requests of both personal queues of
 // the caller bound at $callerArg, under where. Review is pending by its own
 // condition; requested counts the caller's pending requests.
-func (r *FindingApprovalRepository) countApprovalQueues(ctx context.Context, where string, args []any, callerArg int, canApprove bool) (map[vulnerability.ApprovalQueue]int64, error) {
-	review := approvalQueueCond(vulnerability.ApprovalQueueReview, callerArg, canApprove)
-	requested := approvalQueueCond(vulnerability.ApprovalQueueRequested, callerArg, canApprove)
+func (r *FindingApprovalRepository) countApprovalQueues(ctx context.Context, where string, args []any, callerArg int,
+	filter vulnerability.ApprovalFilter,
+) (map[vulnerability.ApprovalQueue]int64, error) {
+	review := approvalQueueCond(vulnerability.ApprovalQueueReview, callerArg, filter)
+	requested := approvalQueueCond(vulnerability.ApprovalQueueRequested, callerArg, filter)
 	var nReview, nRequested int64
 	if err := r.db.QueryRowContext(ctx,
 		"SELECT COUNT(*) FILTER (WHERE "+review+"), COUNT(*) FILTER (WHERE a.status = 'pending' AND "+requested+
@@ -164,7 +166,43 @@ func (r *FindingApprovalRepository) CountQueues(ctx context.Context, tenantID sh
 	}
 	where, args := approvalListWhere(tenantID, filter, scope)
 	args = append(args, filter.CallerID.String())
-	return r.countApprovalQueues(ctx, where, args, len(args), filter.CallerCanApprove)
+	return r.countApprovalQueues(ctx, where, args, len(args), filter)
+}
+
+// CountToDecide counts the decisions waiting for filter.CallerID: the single
+// requests of their review queue and the group exceptions they may decide
+// (one each, however many findings). With selfApprove (the sole member of an
+// organization approves their own requests) their own pending requests and
+// groups count too.
+func (r *FindingApprovalRepository) CountToDecide(ctx context.Context, tenantID shared.ID, filter vulnerability.ApprovalFilter,
+	scope *shared.DataScope, selfApprove bool,
+) (int64, error) {
+	if filter.CallerID == nil {
+		return 0, fmt.Errorf("%w: a personal queue needs the caller", shared.ErrValidation)
+	}
+	if !filter.CallerCanApprove {
+		return 0, nil
+	}
+	where, args := approvalListWhere(tenantID, filter, scope)
+	args = append(args, filter.CallerID.String())
+	caller := fmt.Sprintf("$%d::uuid", len(args))
+	cond := approvalQueueCond(vulnerability.ApprovalQueueReview, len(args), filter)
+	if selfApprove {
+		cond = "(" + cond + ` OR (a.status = 'pending' AND a.batch_id IS NULL
+			AND (a.decide_by IS NULL OR a.decide_by > now())
+			AND COALESCE(a.requested_via, '') = ''
+			AND (a.requested_by = ` + caller + ` OR ` + workGiverSQL("a") + ` = ` + caller + `::text)))`
+	}
+	var singles int64
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM finding_status_approvals a WHERE "+where+" AND "+cond,
+		args...).Scan(&singles); err != nil {
+		return 0, fmt.Errorf("failed to count approvals to decide: %w", err)
+	}
+	groups, err := r.countBatchesToDecide(ctx, tenantID, filter, scope, selfApprove)
+	if err != nil {
+		return 0, err
+	}
+	return singles + groups, nil
 }
 
 // List returns a tenant's approvals, newest first, filtered by status (empty
@@ -181,10 +219,10 @@ func (r *FindingApprovalRepository) List(ctx context.Context, tenantID shared.ID
 		args = append(args, filter.CallerID.String())
 		callerArg := len(args)
 		var err error
-		if queueCounts, err = r.countApprovalQueues(ctx, where, args, callerArg, filter.CallerCanApprove); err != nil {
+		if queueCounts, err = r.countApprovalQueues(ctx, where, args, callerArg, filter); err != nil {
 			return vulnerability.ApprovalPage{}, err
 		}
-		where += " AND " + approvalQueueCond(filter.Queue, callerArg, filter.CallerCanApprove)
+		where += " AND " + approvalQueueCond(filter.Queue, callerArg, filter)
 	}
 
 	counts := make(map[vulnerability.ApprovalStatus]int64, len(vulnerability.ApprovalStatuses))
@@ -249,16 +287,24 @@ func (r *FindingApprovalRepository) List(ctx context.Context, tenantID shared.ID
 // approvalQueueCond is the condition of one personal queue for the caller
 // bound at $callerArg ($1 is the tenant). Review mirrors who the approval
 // policy lets sign: not the requester, not someone who signed already, not
-// an owner of the finding's asset; a group exception's request and one past
-// its decide-by time cannot be decided alone, so they are left out. Without
-// the approve permission the caller reviews nothing.
-func approvalQueueCond(q vulnerability.ApprovalQueue, callerArg int, canApprove bool) string {
+// an owner of the finding's asset, not the person who gave an AI agent that
+// work and, under a policy that says so, not the finding's assignee; a group
+// exception's request and one past its decide-by time cannot be decided
+// alone, so they are left out. Without the approve permission the caller
+// reviews nothing.
+func approvalQueueCond(q vulnerability.ApprovalQueue, callerArg int, filter vulnerability.ApprovalFilter) string {
 	caller := fmt.Sprintf("$%d::uuid", callerArg)
 	switch q {
 	case vulnerability.ApprovalQueueReview:
-		if !canApprove {
+		if !filter.CallerCanApprove {
 			// Still names the caller's parameter: the statement binds it.
 			return "(FALSE AND a.requested_by = " + caller + ")"
+		}
+		assignee := ""
+		if filter.ExcludeAssignee {
+			assignee = `
+			AND NOT EXISTS (SELECT 1 FROM findings fa
+				WHERE fa.tenant_id = $1 AND fa.id = a.finding_id AND fa.assigned_to = ` + caller + `)`
 		}
 		return `(a.status = 'pending' AND a.batch_id IS NULL
 			AND (a.decide_by IS NULL OR a.decide_by > now())
@@ -268,7 +314,8 @@ func approvalQueueCond(q vulnerability.ApprovalQueue, callerArg int, canApprove 
 				  AND s.subject_id = a.id AND s.user_id = ` + caller + `)
 			AND NOT EXISTS (SELECT 1 FROM findings fo
 				WHERE fo.tenant_id = $1 AND fo.id = a.finding_id AND fo.asset_id IS NOT NULL
-				  AND ` + caller + ` IN (` + fmt.Sprintf(assetOwnersSQL, "fo.asset_id") + `)))`
+				  AND ` + caller + ` IN (` + fmt.Sprintf(assetOwnersSQL, "fo.asset_id") + `))
+			AND ` + workGiverSQL("a") + ` IS DISTINCT FROM ` + caller + `::text` + assignee + `)`
 	case vulnerability.ApprovalQueueRequested:
 		return "(a.requested_by = " + caller + ")"
 	}
