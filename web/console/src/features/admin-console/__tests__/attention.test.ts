@@ -91,6 +91,14 @@ const all = (): AttentionItem[] =>
 const byId = (id: string) => all().find((i) => i.id === id)
 
 describe('needs attention', () => {
+  it('offers to view the sensor CA certificate, not to renew it', () => {
+    expect(byId('certificate-sensor-ca')).toMatchObject({
+      action: 'View certificate',
+      actionKey: 'admin.attention.seeCertificate',
+      href: '/system/keys-and-trust#sensor_ca',
+    })
+  })
+
   it('every item has a link and a verb that says what the link is for', () => {
     const vi = viAdmin as Record<string, string>
     for (const item of all()) {

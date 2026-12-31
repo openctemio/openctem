@@ -403,7 +403,10 @@ function levelSeverity(level: number): AttentionSeverity {
  * to expiry, and a newer release. Without these the overview could look calm
  * while a volume was at 8% free. Everything links to the page that explains it.
  */
-export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
+export function buildSystemAttention(
+  sys: AdminSystem,
+  platformSensorTotal?: number
+): AttentionItem[] {
   const items: AttentionItem[] = []
 
   for (const svc of sys.services) {
@@ -419,9 +422,19 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
         detailKey: 'admin.attention.sensorsAllOffline.detail',
         detail:
           'Every sensor, of the organizations and of the platform, stopped reporting: scans and feeds wait until one is back.',
-        href: `${PLATFORM_SENSORS_URL}?status=offline`,
-        actionKey: 'admin.attention.seeSensors',
-        action: 'View sensors',
+        // Without platform sensors their list is empty; the stuck work is
+        // what an administrator can act on.
+        ...(platformSensorTotal === 0
+          ? {
+              href: '/health?tab=work',
+              actionKey: 'admin.attention.seeWork',
+              action: 'View stuck work',
+            }
+          : {
+              href: `${PLATFORM_SENSORS_URL}?status=offline`,
+              actionKey: 'admin.attention.seeSensors',
+              action: 'View sensors',
+            }),
       })
       continue
     }
@@ -513,18 +526,6 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
   for (const cert of sys.certificates) {
     if (cert.level >= 1) {
       const days = daysLeft(cert.expires_in_seconds)
-      const action =
-        cert.name === 'sensor-ca'
-          ? {
-              href: '/system/keys-and-trust#sensor_ca',
-              actionKey: 'admin.attention.renew',
-              action: 'Renew',
-            }
-          : {
-              href: '/health#certificates',
-              actionKey: 'admin.attention.seeCertificate',
-              action: 'View certificate',
-            }
       items.push({
         id: `certificate-${cert.name}`,
         severity: levelSeverity(cert.level),
@@ -534,7 +535,10 @@ export function buildSystemAttention(sys: AdminSystem): AttentionItem[] {
         detail: '{name} expires in {days} days.',
         vars: { name: cert.name, days: days ?? '?' },
         named: [{ var: 'name', keyPrefix: 'admin.system.cert.', values: [cert.name] }],
-        ...action,
+        href:
+          cert.name === 'sensor-ca' ? '/system/keys-and-trust#sensor_ca' : '/health#certificates',
+        actionKey: 'admin.attention.seeCertificate',
+        action: 'View certificate',
       })
     }
   }

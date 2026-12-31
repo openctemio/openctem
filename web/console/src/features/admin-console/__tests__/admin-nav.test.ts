@@ -226,3 +226,10 @@ describe('platform sensors navigation', () => {
     expect(urls('readonly')).toContain('/sensors')
   })
 })
+
+describe('words that name a renamed page', () => {
+  it('no longer say Threat intelligence is a place in the menu', () => {
+    const texts = [...Object.values(en), ...Object.values(vi)] as string[]
+    expect(texts.filter((s) => /(Threat intelligence|Tình báo mối đe dọa) >/.test(s))).toEqual([])
+  })
+})
