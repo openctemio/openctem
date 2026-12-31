@@ -287,11 +287,11 @@ func (s *PermissionCacheService) HasAllPermissions(ctx context.Context, tenantID
 
 	permSet := make(map[string]bool, len(userPerms))
 	for _, p := range userPerms {
-		permSet[p] = true
+		permSet[aiperm.Canonical(p)] = true
 	}
 
 	for _, p := range permissions {
-		if !permSet[p] {
+		if !permSet[aiperm.Canonical(p)] {
 			return false, nil
 		}
 	}

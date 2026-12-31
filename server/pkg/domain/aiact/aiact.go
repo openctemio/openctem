@@ -210,6 +210,7 @@ func DecideAct(s Settings, perm string, f Facts, acts ...Group) Way {
 // decide is the one decision: what the organization and the connection allow,
 // and then, only for what would ask on our page, the connection's change mode.
 func (s Settings) decide(perm string, f Facts, kinds []Group) Way {
+	perm = aiperm.Canonical(perm) // the lists below name the current names
 	if len(kinds) == 0 {
 		return WayNever
 	}
@@ -250,6 +251,7 @@ func (s Settings) organizationAsks(kinds []Group) bool {
 // KindsOf are the kinds of work of an act: its permission's own and acts.
 // Empty for a permission nobody placed.
 func KindsOf(perm string, acts ...Group) []Group {
+	perm = aiperm.Canonical(perm)
 	own, ok := GroupOf(perm)
 	if !ok {
 		return nil
@@ -301,6 +303,7 @@ func (s Settings) wayOf(g Group) Way {
 // BlocksReading reports whether the settings keep a kind of reading from an
 // agent. A change is not its answer: there Decide speaks.
 func (s Settings) BlocksReading(perm string) bool {
+	perm = aiperm.Canonical(perm)
 	g, ok := GroupOf(perm)
 	if narrow, carried := carriedFor[perm]; carried {
 		g = narrow

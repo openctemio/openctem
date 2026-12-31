@@ -61,7 +61,8 @@ Each pair is one permission. Nobody gains or loses a right.
 
 ## Permissions and isolation
 
-- Who may do what is unchanged, except R7: an AI agent account no longer has the two permissions that give work to AI.
+- Who may do what is unchanged. AI agent accounts never held the two permissions that give work to AI; R7 now refuses them by rule too.
+- While old and new versions run side by side during an upgrade, or with a new web console in front of an old server, some AI buttons and saves can be refused for a short time; nothing extra is allowed. Upgrade the server before the web console.
 - Data scope: unchanged.
 - Another organization: unchanged. A role of another organization stays unreadable and unchangeable under either name.
 - What could be abused: sending an old name to get past a check written for the new one. R1 closes it; the tests send both names to each door.

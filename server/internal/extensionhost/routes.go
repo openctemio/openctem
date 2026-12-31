@@ -45,6 +45,8 @@ type router struct {
 }
 
 func (r *router) Handle(rt ext.Route) error {
+	// An extension built before a permission was renamed still starts.
+	rt.Permission = aiperm.Canonical(rt.Permission)
 	switch {
 	case !methods[rt.Method]:
 		return fmt.Errorf("route %s %s: method not allowed", rt.Method, rt.Path)
@@ -69,6 +71,6 @@ func (r *router) Handle(rt ext.Route) error {
 		return fmt.Errorf("route %s: registered twice", k)
 	}
 	r.seen[k] = true
-	r.routes = append(r.routes, Route{Method: rt.Method, Path: rt.Path, Permission: permission.Permission(aiperm.Canonical(rt.Permission)), Grant: rt.Grant, Handler: rt.Handler})
+	r.routes = append(r.routes, Route{Method: rt.Method, Path: rt.Path, Permission: permission.Permission(rt.Permission), Grant: rt.Grant, Handler: rt.Handler})
 	return nil
 }
