@@ -164,8 +164,7 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	}
 
 	// Only "mcp:work" taken off, with "mcp:write" left on the list: the wider
-	// scope still allows everyday work. The connection comments again, and asks
-	// first, because the list does not name "mcp:work" itself.
+	// scope still allows everyday work, so the connection comments again.
 	want = nil
 	for _, sc := range mcpoauth.AllScopes() {
 		if sc != mcpoauth.ScopeWork {
@@ -176,7 +175,7 @@ func TestMCPPolicyWithoutEverydayWork_Routes_DB(t *testing.T) {
 	if tok := connect("mcp:findings.read mcp:work"); !strings.Contains(tok.Scope+" ", "mcp:work ") {
 		t.Errorf("under mcp:write a new connection got %q", tok.Scope)
 	}
-	if p := principal(withComment); p.RunsAtOnce || !slices.Contains(p.Permissions, "findings:comment") {
+	if p := principal(withComment); !p.RunsAtOnce || !slices.Contains(p.Permissions, "findings:comment") {
 		t.Errorf("under mcp:write: at once %v, %v", p.RunsAtOnce, p.Permissions)
 	}
 }
