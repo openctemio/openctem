@@ -58,7 +58,7 @@
   "emergingThreats.breakdown.freshness": "Độ mới",
   "emergingThreats.breakdown.meter": "{part}: {n} trên {max}",
   "emergingThreats.breakdown.multiplier": "× {value}",
-  "emergingThreats.breakdown.scaled": "Kết quả khớp phiên bản chưa chắc chắn nên chỉ tính {percent}% số điểm: {sum} × {confidence} = {total}.",
+  "emergingThreats.breakdown.scaled": "Kết quả khớp phiên bản chưa chắc chắn nên chỉ tính {percent} số điểm: {sum} × {confidence} = {total}.",
   "emergingThreats.breakdown.severity": "Mức độ nghiêm trọng",
   "emergingThreats.breakdown.total": "Tổng",
   "emergingThreats.breakdown.unrecorded": "Các phần của điểm này chưa được ghi lại nên không hiển thị. Chúng sẽ xuất hiện ở lần chấm điểm tiếp theo, khi có thông tin mới về mối đe dọa.",

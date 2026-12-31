@@ -47,8 +47,8 @@ rights, and an organization, or a person for one application, switches asking on
   another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked;
   and the ticket of the remediation task a finding is in, which is told the state of the task whatever the connection is set to.
 - **R8b.** Rights and the rules are read when the act runs. Where it waited for the person, the set is fixed when the application asks. If a finding has another status or severity since, is no longer the
-  person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
-  once more when the application carries it out. A request that was answered or has expired says so first, whatever changed.
+  person's, is no longer allowed by the rules, or something more would follow, then nothing is done and the page shows the change as it is now
+  ([agent-press](agent-press.md)). A request that was answered or has expired says so first, whatever changed.
   One whose pentest campaign was closed to AI applications since is refused with that reason. When the platform itself fails, the
   page says that the answer was not saved and offers to try again.
 - **R8c.** At once or after the confirmation, it is the same act as in the console, in the person's name, once. What follows a stored change goes on when the
@@ -67,7 +67,7 @@ rights, and an organization, or a person for one application, switches asking on
   Who reads it is decided from the person's role in the campaign at that moment, not only from what the application sent: where the
   client would read a comment and the application did not say so, it is refused with that reason. Where the comment waits for the
   person, it keeps the audience shown on the page: when the person's role would give it another one by then, in either direction,
-  confirming or carrying it out is refused and the application has to ask again.
+  confirming is refused and nothing is written.
 - **R11a.** A person decides for each application they connected whether it asks before each change: on the consent page ("Ask me
   before each change", not ticked) and later on their page "My connected AI apps", in both directions. Nobody else can change it,
   and an AI cannot either. Switching it off later is protected as connecting an application is: it asks for a recent sign-in only
@@ -86,7 +86,7 @@ rights, and an organization, or a person for one application, switches asking on
   applied where the console would apply it at once: the person holds `findings:approve` and the approval policy gives the single
   tier. It runs at once, at every severity. It counts as a status change too: where the person switched asking on, or the
   organization asks before every change or before status changes, it waits for the person's press on a page that says what the
-  press does, and the server checks both again at the call. Where the organization keeps status changes from AI, or in every
+  press does, and the server checks both again at the press. Where the organization keeps status changes from AI, or in every
   other case, a request is filed. Automations and the platform's own AI are not covered.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
   with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten

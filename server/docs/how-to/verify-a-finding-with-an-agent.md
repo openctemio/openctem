@@ -111,11 +111,11 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 
 ## 6. A person decides
 
-- **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. Within 5 minutes of that, the agent sends the same comment again and it is added once.
+- **Comment:** nothing to do. Where you or your organization asked to be asked first, the agent gives you a link: open it within 15 minutes, read the exact text and confirm. OpenCTEM then adds the comment, once.
 - **Proposal:** where your organization asks for a second person, another person approves or rejects it. Where one person may
   decide and you may approve findings, an agent connected with "Work on findings for you" or "Work for you" applies the decision
-  in your name (where you or your organization asked to be asked first, once you confirm it on the page it links); a request it
-  only filed, you approve yourself on **Findings › Approvals**. The agent never decides a request.
+  in your name (where you or your organization asked to be asked first, once you press Confirm on the page it links); a request
+  it only filed, you approve yourself on **Findings › Approvals**. The agent never decides a request.
 
 ## Disconnect it
 

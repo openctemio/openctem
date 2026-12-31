@@ -16,6 +16,8 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/routes"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -28,7 +30,9 @@ import (
 // are bound to.
 func newMCPRequestRig(t *testing.T) *mcpPermRig {
 	t.Setenv("APP_URL", "http://localhost:3000")
-	return newMCPPermRig(t)
+	r := newMCPPermRig(t)
+	wireStepUpGate(&r.handlers, r.services, routes.NewStepUpPolicyProvider(postgres.NewTenantRepository(&postgres.DB{DB: r.db})))
+	return r
 }
 
 type mcpPerson struct {

@@ -20,6 +20,7 @@ import { SlaStatusBadge } from '@/features/sla/components/sla-status-badge'
 import { formatRelativeTime, formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { Skeleton } from '@/components/ui/skeleton'
+import { formatEpssScore } from '@/lib/epss'
 import type { ApiFinding } from '../../api/finding-api.types'
 import { useFindingEvidenceItems } from '../../api/use-finding-evidence-items'
 import { displayTitle } from '../../lib/finding-display'
@@ -218,8 +219,8 @@ export function TriageFindingView({
             <span className="flex flex-wrap items-center gap-1.5">
               {typeof finding.epss_score === 'number' && (
                 <span className="font-mono tabular-nums">
-                  {t('findings.triageMode.epss', 'EPSS {value}%', {
-                    value: Math.round(finding.epss_score * 1000) / 10,
+                  {t('findings.triageMode.epss', 'EPSS {value}', {
+                    value: formatEpssScore(finding.epss_score),
                   })}
                 </span>
               )}

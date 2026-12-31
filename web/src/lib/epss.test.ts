@@ -14,6 +14,9 @@ describe('formatEpssScore (0–1 probability)', () => {
     expect(formatEpssScore(0.97565)).toBe('97.6%')
     expect(formatEpssScore(0.97443, 2)).toBe('97.44%')
     expect(formatEpssScore(0)).toBe('0.0%')
+    // A small chance is not none, a large one is not certain.
+    expect(formatEpssScore(0.0004)).toBe('<0.1%')
+    expect(formatEpssScore(0.99996)).toBe('>99.9%')
     expect(formatEpssScore(1)).toBe('100.0%')
   })
   it('clamps out-of-range input', () => {

@@ -203,6 +203,11 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		return nil, fmt.Errorf("%w: the findings changed meanwhile; read them again", shared.ErrConflict)
 	}
 	h.tellPerson(ctx, res.Updated, 0)
+	return h.fixReported(tenantID, a.FindingIDs, res), nil
+}
+
+// fixReported is the answer after the fix of ids was reported as res says.
+func (h *MCPHandler) fixReported(tenantID string, ids []string, res *finding.BulkFixAppliedResult) map[string]any {
 	out := map[string]any{
 		argStatus: "done", "reported": res.Updated, fieldFindingStatus: vulnerability.FindingStatusFixApplied.String(),
 		"checks_started": res.ValidationsQueued,
@@ -212,15 +217,23 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		out[answerNext] = fmt.Sprintf("The findings stay open until a check or a person confirms the fix. %d of %d are checked now; "+
 			"tell the user to look after the others in %s.", res.ValidationsQueued, res.Updated, brand.Name())
 	}
-	say := sayDone + fmt.Sprintf("The fix is reported for %d of %d named findings.", res.Updated, len(a.FindingIDs))
-	if left := len(a.FindingIDs) - res.Updated; left > 0 {
-		out["not_reported"] = left
-		out[answerNext] = fmt.Sprint(out[answerNext], " Some findings changed while this ran and were not reported; read them again.")
+	if left := len(ids) - res.Updated; left > 0 {
+		part := ActResult{Outcome: outcomePartly, Counts: map[string]int{outcomeDone: res.Updated}}
+		if failed := min(res.Failed, left); failed > 0 {
+			part.Counts[outcomeFailed] = failed
+		}
+		if same := left - part.Counts[outcomeFailed]; same > 0 {
+			part.Counts[outcomeLeftOut] = same
+		}
+		out[argStatus], out["counts"], out["not_reported"] = outcomePartly, part.Counts, left
+		out[answerNext] = nextAfterPart + " " + fmt.Sprint(out[answerNext])
+		state, say := part.head()
+		return answered(out, state, say)
 	}
-	if len(a.FindingIDs) == 1 {
-		out[fieldURL] = h.consoleURL("/findings/"+a.FindingIDs[0], tenantID)
+	if len(ids) == 1 {
+		out[fieldURL] = h.consoleURL("/findings/"+ids[0], tenantID)
 	}
-	return answered(out, answerDone, say), nil
+	return answered(out, answerDone, sayDone+fmt.Sprintf("Findings reported as fixed: %d.", res.Updated))
 }
 
 // Why a finding is no longer as the page showed it.

@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from '@/components/link'
-import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Loader2, XCircle } from 'lucide-react'
 
 import { EntryActions, EntryBanner, EntryCard, EntryHeader } from '@/components/entry'
 import { Button } from '@/components/ui/button'
@@ -13,31 +13,41 @@ import { hasServerText, messageOf, serverText } from '@/lib/server-text'
 import { toDisplayBlock } from '@/lib/untrusted-text'
 
 import {
+  approveConfirmation,
   type ConfirmationChange,
   type Decision,
-  decideConfirmation,
+  type DecisionError,
+  denyConfirmation,
+  fetchChangeRecords,
   fetchConfirmation,
   type McpConfirmation,
 } from '../api/confirmations'
 import { isRequestId } from '../api/consent'
-import { parseChange } from '../lib/change-view'
+import { type ChangeView, MISSING, parseChange } from '../lib/change-view'
 import { ChangeCard } from './change-card'
 import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 
 /**
  * Confirms a change an AI application asked to make (RFC-062 §10). The
  * page is OpenCTEM's, outside the application: the AI application cannot answer it.
- * It shows the exact action as the server describes it; approving lets the
- * application run it once within five minutes.
+ * It shows the exact action as the server describes it; Confirm carries it
+ * out, and the page then says what became of it.
  */
+
+/** How often the page asks again while a change is being carried out. */
+const RUNNING_MS = 3000
+
 export function ConfirmView({ id }: { id: string | null }) {
   const { t, locale } = useTranslation()
   const { currentTenant } = useTenant()
   const [item, setItem] = useState<McpConfirmation | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<'approved' | 'denied' | null>(null)
-  const [error, setError] = useState<'load' | Exclude<Decision, 'done' | object> | null>(null)
+  const [error, setError] = useState<'load' | DecisionError | null>(null)
   const [changed, setChanged] = useState<ConfirmationChange | null>(null)
+  /** The change as it was before it became another one. */
+  const [before, setBefore] = useState<ChangeView | null>(null)
+  /** Another change stands in its place, also where there is no card to compare. */
+  const [replaced, setReplaced] = useState(false)
   const valid = isRequestId(id)
   const errorText =
     error === 'load'
@@ -49,9 +59,21 @@ export function ConfirmView({ id }: { id: string | null }) {
               'mcp.confirm.restricted',
               'This belongs to a pentest campaign that is closed to AI applications, so nothing was done.'
             )
-          : error === 'failed'
-            ? t('mcp.confirm.failed', 'Your answer was not saved. Try again.')
-            : null
+          : error === 'ended'
+            ? t(
+                'mcp.confirm.ended',
+                'The application is no longer connected, or may not do this any more. Nothing was done.'
+              )
+            : error === 'limited'
+              ? t(
+                  'mcp.confirm.limited',
+                  'The application made too many changes. Nothing was done. Try again later.'
+                )
+              : error === 'sign_in'
+                ? t('mcp.confirm.notSignedIn', 'This needs you to sign in again. Nothing was done.')
+                : error === 'failed'
+                  ? t('mcp.confirm.failed', 'Your answer was not saved. Try again.')
+                  : null
   const tenantId = currentTenant?.id
   const orgName = currentTenant?.name ?? t('mcp.confirm.thisOrganization', 'this organization')
 
@@ -69,15 +91,33 @@ export function ConfirmView({ id }: { id: string | null }) {
     void load()
   }, [load])
 
-  const decide = async (approve: boolean) => {
-    if (!valid) return
+  const running = item?.status === 'running'
+  useEffect(() => {
+    if (!running || !valid) return
+    const timer = setInterval(() => {
+      // A missed answer is asked for again.
+      fetchConfirmation(id).then(
+        (now) => now && setItem(now),
+        () => undefined
+      )
+    }, RUNNING_MS)
+    return () => clearInterval(timer)
+  }, [id, valid, running])
+
+  const decide = async (answering: (shown: McpConfirmation) => Promise<Decision>) => {
+    if (!item) return
     setBusy(true)
     setError(null)
-    const answer = await decideConfirmation(id, approve)
+    const answer = await answering(item).catch((): Decision => ({ error: 'failed' }))
     setBusy(false)
-    if (answer === 'done') setDone(approve ? 'approved' : 'denied')
-    else if (typeof answer === 'string') setError(answer)
-    else setChanged(answer)
+    if ('denied' in answer) setItem({ ...item, status: 'denied' })
+    else if ('made' in answer) setItem(answer.made)
+    else if ('now' in answer) {
+      setBefore(parseChange(item, t))
+      setReplaced(true)
+      setItem(answer.now)
+    } else if ('changed' in answer) setChanged(answer.changed)
+    else setError(answer.error)
   }
 
   if (!valid)
@@ -110,29 +150,7 @@ export function ConfirmView({ id }: { id: string | null }) {
       />
     )
   }
-  if (done) {
-    return (
-      <Message
-        title={
-          done === 'approved'
-            ? t('mcp.confirm.confirmed', 'Confirmed')
-            : t('mcp.confirm.refused', 'Refused')
-        }
-        text={
-          done === 'approved'
-            ? t(
-                'mcp.confirm.confirmedDesc',
-                'Go back to {client}: it can now make this change once, within five minutes.',
-                { client: item.client_name }
-              )
-            : t('mcp.confirm.refusedDesc', '{client} will not make this change.', {
-                client: item.client_name,
-              })
-        }
-        icon={done === 'approved' ? 'ok' : 'no'}
-      />
-    )
-  }
+  if (item.status !== 'pending' && item.status !== 'expired') return <Outcome item={item} />
   const open = item.status === 'pending' && !item.expired
   const fix = describeFix(item)
   const change = parseChange(item, t)
@@ -165,7 +183,11 @@ export function ConfirmView({ id }: { id: string | null }) {
       {fix ? (
         <FixSummary fix={fix} />
       ) : change ? (
-        <ChangeCard view={change} />
+        <ChangeCard
+          view={change}
+          before={before ?? undefined}
+          loadRecords={() => fetchChangeRecords(item.id)}
+        />
       ) : action ? (
         <ActionSummary {...action} />
       ) : (
@@ -188,9 +210,15 @@ export function ConfirmView({ id }: { id: string | null }) {
       )}
       {!open && (
         <EntryBanner tone="danger" role="alert">
-          {item.expired
-            ? t('mcp.confirm.expired', 'This request expired.')
-            : t('mcp.confirm.alreadyDecided', 'This request was already answered.')}
+          {t('mcp.confirm.expired', 'This request expired.')}
+        </EntryBanner>
+      )}
+      {open && replaced && !error && (
+        <EntryBanner tone="warn">
+          {t(
+            'mcp.confirm.changedNow',
+            'This changed since the page opened, so nothing was done. Check it again.'
+          )}
         </EntryBanner>
       )}
       {changed && <FixChanged change={changed} />}
@@ -200,11 +228,19 @@ export function ConfirmView({ id }: { id: string | null }) {
         </EntryBanner>
       )}
       <EntryActions layout="row">
-        <Button variant="outline" disabled={busy || !open} onClick={() => void decide(false)}>
+        <Button
+          variant="outline"
+          disabled={busy || !open}
+          onClick={() => void decide((shown) => denyConfirmation(shown.id))}
+        >
           {t('mcp.confirm.refuse', 'Refuse')}
         </Button>
-        {whole && !changed && (!error || error === 'failed') && (
-          <Button variant="signal" disabled={busy || !open} onClick={() => void decide(true)}>
+        {whole && !changed && (!error || error === 'failed' || error === 'sign_in') && (
+          <Button
+            variant="signal"
+            disabled={busy || !open}
+            onClick={() => void decide((shown) => approveConfirmation(shown.id, shown.digest))}
+          >
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {action?.press ?? t('mcp.confirm.confirm', 'Confirm')}
           </Button>
@@ -214,22 +250,143 @@ export function ConfirmView({ id }: { id: string | null }) {
   )
 }
 
-function Message({ title, text, icon }: { title: string; text: string; icon?: 'ok' | 'no' }) {
+type EndIcon = 'ok' | 'no' | 'warn' | 'busy'
+
+const ICONS: Record<EndIcon, ReactNode> = {
+  ok: <CheckCircle2 className="text-success size-5 shrink-0" aria-hidden />,
+  no: <XCircle className="text-muted-foreground size-5 shrink-0" aria-hidden />,
+  warn: <CircleAlert className="text-warning size-5 shrink-0" aria-hidden />,
+  busy: <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />,
+}
+
+/** The records left as they are, by reason where the page has words for it. */
+function leftOutLines(
+  result: McpConfirmation['result'],
+  t: ReturnType<typeof useTranslation>['t']
+): string[] {
+  const reasons: Record<string, number> = {}
+  let rest = result?.counts?.left_out ?? 0
+  for (const r of result?.records ?? []) {
+    if (
+      r.outcome !== 'left_out' ||
+      !r.code ||
+      t(`mcp.change.counted.${r.code}`, MISSING) === MISSING
+    )
+      continue
+    reasons[r.code] = (reasons[r.code] ?? 0) + 1
+    rest--
+  }
+  const lines = Object.entries(reasons).map(([code, count]) =>
+    t(`mcp.change.counted.${code}`, undefined, { count })
+  )
+  if (rest > 0)
+    lines.push(t('mcp.confirm.counted.leftOut', '{count} left as they are', { count: rest }))
+  return lines
+}
+
+/** What became of a change that was answered. */
+function Outcome({ item }: { item: McpConfirmation }) {
+  const { t } = useTranslation()
+  const client = item.client_name
+  if (item.status === 'denied')
+    return (
+      <Message
+        title={t('mcp.confirm.refused', 'Refused')}
+        text={t('mcp.confirm.refusedDesc', '{client} will not make this change.', { client })}
+        icon="no"
+      />
+    )
+  if (item.status === 'running')
+    return (
+      <Message
+        title={t('mcp.confirm.running', 'In progress')}
+        text={t('mcp.confirm.runningDesc', 'You can close this page; the work goes on.')}
+        icon="busy"
+      />
+    )
+  const outcome = item.status === 'used' ? item.result?.outcome : undefined
+  if (!outcome || outcome === 'unknown')
+    return (
+      <Message
+        title={t('mcp.confirm.unknown', 'Result not known')}
+        text={t(
+          'mcp.confirm.unknownDesc',
+          'The server stopped in the middle; check what was done before you ask again.'
+        )}
+        icon="warn"
+      />
+    )
+  // Refused as a whole: the need came up only while the change was carried out.
+  if (item.result?.records?.some((r) => r.code === 'sign_in_again'))
+    return (
+      <Message
+        title={t('mcp.confirm.notDone', 'It did not work')}
+        text={t(
+          'mcp.confirm.signInAgain',
+          'Nothing was changed, because this needs a new sign-in. Sign in again and ask the application once more.'
+        )}
+        icon="warn"
+      />
+    )
+  const counts = item.result?.counts ?? {}
+  const lines = [
+    counts.done && t('mcp.confirm.counted.done', '{count} done', { count: counts.done }),
+    counts.asked &&
+      t('mcp.confirm.counted.asked', '{count} waiting for another person to decide', {
+        count: counts.asked,
+      }),
+    ...leftOutLines(item.result, t),
+    counts.failed && t('mcp.confirm.counted.failed', '{count} failed', { count: counts.failed }),
+  ].filter(Boolean)
+  return (
+    <Message
+      title={
+        outcome === 'done'
+          ? t('mcp.confirm.done', 'Done')
+          : outcome === 'partly'
+            ? t('mcp.confirm.partly', 'Partly done')
+            : outcome === 'nothing_changed'
+              ? t('mcp.confirm.nothingChanged', 'Nothing changed')
+              : t('mcp.confirm.notDone', 'It did not work')
+      }
+      text={t('mcp.confirm.resultDesc', '{client} can see the result.', { client })}
+      icon={outcome === 'done' ? 'ok' : outcome === 'nothing_changed' ? 'no' : 'warn'}
+    >
+      {lines.length > 0 && (
+        <ul className="space-y-1 text-sm">
+          {lines.map((l) => (
+            <li key={String(l)}>{l}</li>
+          ))}
+        </ul>
+      )}
+    </Message>
+  )
+}
+
+function Message({
+  title,
+  text,
+  icon,
+  children,
+}: {
+  title: string
+  text: string
+  icon?: EndIcon
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   return (
     <EntryCard>
       <EntryHeader
         title={
-          <span className="flex items-center gap-2">
-            {icon === 'ok' && <CheckCircle2 className="text-success size-5 shrink-0" aria-hidden />}
-            {icon === 'no' && (
-              <XCircle className="text-muted-foreground size-5 shrink-0" aria-hidden />
-            )}
+          <span className="flex items-center gap-2" role={icon ? 'status' : undefined}>
+            {icon && ICONS[icon]}
             {title}
           </span>
         }
         description={text}
       />
+      {children}
       {/* Every end state has a way on: nothing is left to do on this page. */}
       <EntryActions>
         <Button asChild variant="outline">
@@ -275,8 +432,6 @@ function pressLabel(code: string, t: Translate): string | undefined {
 }
 
 const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible']
-/** The decision's own values; the content block shows them to the reader. */
-const DECISION_FIELDS = ['status', 'closure_reason', 'note', 'expires_at']
 
 /** The changes this page can show whole; each names what it does in its text. */
 const CODES = new Set([
@@ -310,8 +465,7 @@ function describeAction(
     typeof p.severity !== 'string' ||
     (p.finding_id !== undefined && typeof p.finding_id !== 'string') ||
     (p.client_visible !== undefined && typeof p.client_visible !== 'boolean') ||
-    Object.keys(p).some((k) => !FIELDS.includes(k) && !DECISION_FIELDS.includes(k)) ||
-    DECISION_FIELDS.some((k) => p[k] !== undefined && typeof p[k] !== 'string')
+    Object.keys(p).some((k) => !FIELDS.includes(k))
   )
     return null
   const msg = messageOf(item.summary_code, { finding: p.finding, severity: p.severity })

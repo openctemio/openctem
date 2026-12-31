@@ -85,7 +85,6 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 		Propose:      true,
 		prepare:      h.prepareProposeFindingStatus,
 		alsoActs:     h.decisionActs,
-		changed:      h.decideFindingStatusChanged,
 		call:         h.toolProposeFindingStatus,
 	}}
 }
@@ -177,11 +176,7 @@ func (h *MCPHandler) prepareProposeFindingStatus(ctx context.Context, tenantID s
 		return fmt.Sprintf("Request that the finding %q (%s severity) is marked as %s:\n\n%s", title, f.Severity(), a.Status, content),
 			&mcpoauthapp.SummaryMessage{Code: "mcp.propose_finding_status." + a.Status, Params: params}, nil
 	}
-	params[summaryParamFindingID], params[summaryParamStatus] = a.FindingID, a.Status
-	params[summaryParamClosureReason], params[summaryParamNote] = a.ClosureReason, a.Justification
-	if a.ExpiresAt != nil {
-		params[summaryParamExpiresAt] = *a.ExpiresAt
-	}
+	params[summaryParamFindingID] = a.FindingID
 	return fmt.Sprintf("Mark the finding %q (%s severity) as %s now:\n\n%s", title, f.Severity(), a.Status, content),
 		&mcpoauthapp.SummaryMessage{Code: decideFindingStatusCode + a.Status, Params: params}, nil
 }

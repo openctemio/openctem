@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,60 +36,98 @@ import (
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
-// pageConfirmer is the confirmation page: it keeps what each confirmation
-// showed, and a confirmation the person pressed is used once.
+// pageConfirmer is the confirmation page of the person, safe for calls sent at
+// once. A press acts with the rights of the connection that called last.
 type pageConfirmer struct {
-	mu      sync.Mutex
-	pressed map[string]bool
-	codes   map[string]string
-	shown   map[string]map[string]any
-	digests map[string]string
-	last    string
+	mu     sync.Mutex
+	f      fakeConfirmer
+	pages  int // confirmations a person was asked for
+	caller *mcpoauthapp.Principal
 }
 
-func newPageConfirmer() *pageConfirmer {
-	return &pageConfirmer{pressed: map[string]bool{}, codes: map[string]string{}, shown: map[string]map[string]any{}, digests: map[string]string{}}
-}
-
-func (c *pageConfirmer) RequestConfirmationWith(_ context.Context, _ *mcpoauthapp.Principal, _, digest, _ string, msg *mcpoauthapp.SummaryMessage, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
+func (c *pageConfirmer) RequestConfirmation(ctx context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal, actor mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	id := shared.NewID().String()
-	b, err := json.Marshal(msg.Params)
+	c.pages++
+	return c.f.RequestConfirmation(ctx, o, a, actor)
+}
+
+func (c *pageConfirmer) RecordChange(ctx context.Context, o mcpoauthapp.Origin, a mcpoauthapp.Proposal) (shared.ID, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.RecordChange(ctx, o, a)
+}
+
+func (c *pageConfirmer) GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*mcpoauthapp.ConfirmationView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.GetConfirmation(ctx, tenantID, userID, id)
+}
+
+func (c *pageConfirmer) ConfirmationStatus(ctx context.Context, p *mcpoauthapp.Principal, id string) (*mcpoauthapp.ConfirmationView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.ConfirmationStatus(ctx, p, id)
+}
+
+func (c *pageConfirmer) ConfirmationPage(id string) string { return c.f.ConfirmationPage(id) }
+
+func (c *pageConfirmer) ReplaceConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, a mcpoauthapp.Proposal) (*mcpoauthapp.ConfirmationView, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.ReplaceConfirmation(ctx, v, a)
+}
+
+func (c *pageConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.ClaimConfirmation(ctx, v, actor)
+}
+
+func (c *pageConfirmer) SaveConfirmationResult(ctx context.Context, tenantID, id shared.ID, result json.RawMessage) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.SaveConfirmationResult(ctx, tenantID, id, result)
+}
+
+func (c *pageConfirmer) ConfirmationStopped(ctx context.Context, tenantID, userID, id shared.ID, reason string, actor mcpoauthapp.Actor) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.f.ConfirmationStopped(ctx, tenantID, userID, id, reason, actor)
+}
+
+func (c *pageConfirmer) PrincipalOfConnection(context.Context, shared.ID, shared.ID, shared.ID) (*mcpoauthapp.Principal, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p := *c.caller
+	return &p, nil
+}
+
+// newest is the id of the newest confirmation, code what its page said.
+func (c *pageConfirmer) newest() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.last
+}
+
+func (c *pageConfirmer) code(id string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.rows[id].SummaryCode
+}
+
+// press presses Confirm as the person in the console, with the organization's
+// choice for AI changes.
+func (o *ownFixture) press(p ownPerson, id string) error {
+	ctx := context.WithValue(o.session(p), mcpPolicyKey{}, tenantdom.MCPSettings{ActsMode: p.orgMode, Acts: p.orgActs})
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp-access/confirmations/"+id+"/approve", nil)
+	tenantID, userID, cid := shared.MustIDFromString(p.tenant), shared.MustIDFromString(p.user), shared.MustIDFromString(id)
+	v, err := o.conf.GetConfirmation(ctx, tenantID, userID, cid)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var shown map[string]any
-	if err := json.Unmarshal(b, &shown); err != nil {
-		return nil, err
-	}
-	c.codes[id], c.shown[id], c.digests[id], c.last = msg.Code, shown, digest, id
-	return &mcpoauthapp.PendingConfirmation{ID: id, URL: "https://openctem.example/mcp/confirm/" + id}, nil
-}
-
-func (c *pageConfirmer) UseConfirmation(_ context.Context, _ *mcpoauthapp.Principal, id, _, digest string) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pressed[id] && c.digests[id] == digest {
-		delete(c.pressed, id)
-		return nil
-	}
-	return mcpoauth.ErrConfirmationRequired
-}
-
-func (c *pageConfirmer) GetConfirmation(_ context.Context, _, _, id shared.ID) (*mcpoauthapp.ConfirmationView, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return &mcpoauthapp.ConfirmationView{SummaryParams: c.shown[id.String()]}, nil
-}
-
-func (c *pageConfirmer) ConfirmationStopped(context.Context, shared.ID, shared.ID, shared.ID, string, mcpoauthapp.Actor) {
-}
-
-func (c *pageConfirmer) press(id string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.pressed[id] = true
+	_, err = o.mcp.Press(r, tenantID, userID, cid, v.ViewDigest)
+	return err
 }
 
 // dbApprovalSettings reads the organization's levels as the tenant service does.
@@ -144,7 +183,7 @@ func newOwnFixture(t *testing.T) *ownFixture {
 	f.vuln.SetApprovalRepository(postgres.NewFindingApprovalRepository(db))
 	f.vuln.SetSoloApproval(postgres.NewScopeActorRepository(db), anyCodeTOTP{}, dbApprovalSettings{f.raw})
 	mcp := NewMCPHandler(f.vuln, nil, nil, nil, nil, nil, nil, logger.NewNop())
-	conf := newPageConfirmer()
+	conf := &pageConfirmer{}
 	mcp.SetWriteTools(conf, f.vuln)
 	mcp.SetProposalTools(f.vuln, "https://openctem.example")
 	mcp.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), logger.NewNop()))
@@ -219,8 +258,12 @@ func (o *ownFixture) propose(p ownPerson, args map[string]any) ownAnswer {
 		o.t.Error(err)
 		return ownAnswer{isErr: true}
 	}
+	ctx := o.context(p)
+	o.conf.mu.Lock()
+	o.conf.caller = middleware.GetMCPPrincipal(ctx)
+	o.conf.mu.Unlock()
 	rec := httptest.NewRecorder()
-	o.mcp.ServeHTTP(rec, httptest.NewRequestWithContext(o.context(p), http.MethodPost, "/api/v1/mcp", bytes.NewReader(body)))
+	o.mcp.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", bytes.NewReader(body)))
 	var out map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out["result"] == nil {
 		return ownAnswer{isErr: true, text: rec.Body.String()}
@@ -265,9 +308,11 @@ func (o *ownFixture) decide(p ownPerson, args map[string]any) (ownAnswer, string
 	if a.status() != statusConfirmationRequired {
 		return a, ""
 	}
-	id := o.conf.last
-	o.conf.press(id)
-	return o.propose(p, withConfirmation(args, id)), o.conf.codes[id]
+	id := o.conf.newest()
+	if err := o.press(p, id); err != nil {
+		o.t.Fatalf("press: %v", err)
+	}
+	return o.propose(p, withConfirmation(args, id)), o.conf.code(id)
 }
 
 func (o *ownFixture) statusOf(finding string) string {
@@ -381,10 +426,10 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 		t.Run("asking off, "+severity+": done in one call", func(t *testing.T) {
 			o.t = t
 			fid := o.finding(o.tenantA, o.assetIn, severity, false)
-			pages := len(o.conf.codes)
+			pages := o.conf.pages
 			a := o.propose(o.owner(), fpArgs(fid))
 			o.wantApplied(fid, o.admin, "false_positive", a, "")
-			if len(o.conf.codes) != pages {
+			if o.conf.pages != pages {
 				t.Error("the person was asked although nobody switched asking on")
 			}
 			audited(t, fid)
@@ -407,20 +452,22 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 			if first.status() != statusConfirmationRequired || o.statusOf(fid) == "false_positive" || len(o.requests(fid)) != 0 {
 				t.Fatalf("the first call must only ask the person: %s (finding %s)", first.text, o.statusOf(fid))
 			}
-			id := o.conf.last
+			id := o.conf.newest()
 			// Without the press nothing happens.
-			if a := o.propose(who, withConfirmation(fpArgs(fid), id)); !a.isErr || o.statusOf(fid) == "false_positive" {
+			if a := o.propose(who, withConfirmation(fpArgs(fid), id)); a.status() == "applied" || o.statusOf(fid) == "false_positive" {
 				t.Fatalf("ran without the press: %s", a.text)
 			}
-			if c, err := o.mcp.ConfirmationChanged(o.session(who), o.tenantA, "propose_finding_status", o.conf.shown[id]); err != nil || c != nil {
-				t.Fatalf("the press is refused although nothing changed: %+v %v", c, err)
+			if err := o.press(who, id); err != nil {
+				t.Fatalf("the press is refused although nothing changed: %v", err)
 			}
-			o.conf.press(id)
+			if o.statusOf(fid) != "false_positive" {
+				t.Fatalf("the press did not apply the decision: %s", o.statusOf(fid))
+			}
 			a := o.propose(who, withConfirmation(fpArgs(fid), id))
-			if o.conf.codes[id] == "" {
+			if o.conf.code(id) == "" {
 				t.Fatal("no page")
 			}
-			o.wantApplied(fid, o.admin, "false_positive", a, o.conf.codes[id])
+			o.wantApplied(fid, o.admin, "false_positive", a, o.conf.code(id))
 			audited(t, fid)
 		})
 	}
@@ -560,25 +607,27 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 		}
 	})
 
-	t.Run("two calls with one confirmation make one decision", func(t *testing.T) {
+	t.Run("two presses of one confirmation make one decision", func(t *testing.T) {
 		o.t = t
 		fid := o.finding(o.tenantA, o.assetIn, "critical", false)
 		if a := o.propose(personAsks, fpArgs(fid)); a.status() != statusConfirmationRequired {
 			t.Fatalf("no confirmation asked: %s", a.text)
 		}
-		id := o.conf.last
-		o.conf.press(id)
+		id := o.conf.newest()
 		var wg sync.WaitGroup
+		var pressed atomic.Int32
 		for range 2 {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				o.propose(personAsks, withConfirmation(fpArgs(fid), id))
+				if o.press(personAsks, id) == nil {
+					pressed.Add(1)
+				}
 			}()
 		}
 		wg.Wait()
-		if r := o.requests(fid); len(r) != 1 || r[0].status != "approved" {
-			t.Errorf("decisions: %+v", r)
+		if r := o.requests(fid); pressed.Load() != 1 || len(r) != 1 || r[0].status != "approved" {
+			t.Errorf("%d presses, decisions: %+v", pressed.Load(), r)
 		}
 	})
 
@@ -589,15 +638,54 @@ func TestMCPOwnDecision_DB(t *testing.T) {
 		if a := o.propose(personAsks, fpArgs(fid)); a.status() != statusConfirmationRequired {
 			t.Fatalf("no confirmation asked: %s", a.text)
 		}
-		id := o.conf.last
+		id := o.conf.newest()
 		o.levels(o.tenantA, "all", "all")
-		if c, err := o.mcp.ConfirmationChanged(o.session(personAsks), o.tenantA, "propose_finding_status", o.conf.shown[id]); err != nil || c == nil {
-			t.Errorf("the press of a page that promised a decision is accepted: %+v %v", c, err)
+		if err := o.press(personAsks, id); err == nil {
+			t.Error("the press of a page that promised a decision is accepted")
 		}
-		o.conf.press(id)
-		a := o.propose(personAsks, withConfirmation(fpArgs(fid), id))
-		if a.status() == "applied" || o.statusOf(fid) == "false_positive" {
-			t.Errorf("applied although the organization now asks for a second person: %s", a.text)
+		if o.statusOf(fid) == "false_positive" || len(o.requests(fid)) != 0 {
+			t.Errorf("applied or filed although the page no longer says what happens: %s %+v", o.statusOf(fid), o.requests(fid))
+		}
+	})
+
+	t.Run("an assignee without access to the asset decides their own", func(t *testing.T) {
+		o.t = t
+		defer o.levels(o.tenantA, "off", "off")
+		member := ownPerson{tenant: o.tenantA, user: o.operator, held: []string{ownApprove}, scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}}
+		assigned := func() string {
+			fid := o.finding(o.tenantA, o.assetOut, "high", false)
+			o.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, fid, o.operator)
+			return fid
+		}
+
+		fid := assigned()
+		a, code := o.decide(member, fpArgs(fid))
+		o.wantApplied(fid, o.operator, "false_positive", a, code)
+
+		// And settles one their application filed earlier.
+		o.levels(o.tenantA, "all", "all")
+		fid = assigned()
+		a, code = o.decide(member, fpArgs(fid))
+		o.wantPending(fid, a, code)
+		o.levels(o.tenantA, "off", "off")
+		reqs := o.requests(fid)
+		if len(reqs) != 1 {
+			t.Fatal("no request filed")
+		}
+		// The finding page offers it: without the offer there is no button.
+		r := httptest.NewRequestWithContext(o.session(member), http.MethodGet, "/api/v1/findings/"+fid+"/approvals", nil)
+		r.SetPathValue("id", fid)
+		list := httptest.NewRecorder()
+		o.rest.ListFindingApprovals(list, r)
+		var offered []ApprovalResponse
+		if err := json.Unmarshal(list.Body.Bytes(), &offered); err != nil || len(offered) != 1 || !offered[0].OwnDecisionAvailable {
+			t.Errorf("the assignee is not offered their own decision: %d %s", list.Code, list.Body.String())
+		}
+		if w := o.approveOnWeb(o.session(member), reqs[0].id); w.Code != http.StatusOK {
+			t.Fatalf("assignee cannot settle their own request: %d %s", w.Code, w.Body.String())
+		}
+		if o.statusOf(fid) != "false_positive" {
+			t.Errorf("finding is %s", o.statusOf(fid))
 		}
 	})
 

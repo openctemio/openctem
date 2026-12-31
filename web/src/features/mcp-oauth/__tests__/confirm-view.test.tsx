@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { ConfirmView } from '../components/confirm-view'
+
+const requestStepUp = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api/step-up', async (original) => ({
+  ...(await original<typeof import('@/lib/api/step-up')>()),
+  requestStepUp,
+}))
 
 const ID = '0199b6a0-1c2d-7e3f-8a9b-0c1d2e3f4a5b'
 
@@ -21,6 +27,7 @@ const pending = {
   } as Record<string, unknown>,
   client_name: 'Desk Assistant',
   status: 'pending',
+  digest: 'v1',
   expired: false,
   expires_at: new Date(Date.now() + 300000).toISOString(),
 }
@@ -30,8 +37,12 @@ describe('ConfirmView', () => {
   beforeEach(() => {
     fetchFn = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.endsWith('/approve') || url.endsWith('/deny'))
-        return new Response(null, { status: 204 })
+      if (url.endsWith('/deny')) return new Response(null, { status: 204 })
+      if (url.endsWith('/approve'))
+        return new Response(
+          JSON.stringify({ ...pending, status: 'used', result: { outcome: 'done' } }),
+          { status: 200 }
+        )
       return new Response(JSON.stringify(pending), { status: 200 })
     })
     vi.stubGlobal('fetch', fetchFn)
@@ -46,8 +57,12 @@ describe('ConfirmView', () => {
     expect(screen.getByLabelText('Text')).toHaveTextContent('triage note')
     expect(document.querySelector('script')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    await waitFor(() => expect(screen.getByText('Confirmed')).toBeInTheDocument())
-    expect(String(fetchFn.mock.calls[1][0])).toBe(`/api/v1/mcp-access/confirmations/${ID}/approve`)
+    expect(await screen.findByText('Done')).toBeInTheDocument()
+    expect(screen.getByText('Desk Assistant can see the result.')).toBeInTheDocument()
+    const [url, init] = fetchFn.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe(`/api/v1/mcp-access/confirmations/${ID}/approve`)
+    // The version that was on the page.
+    expect(JSON.parse(String(init.body))).toEqual({ digest: 'v1' })
   })
 
   it('shows a coded summary with the comment and the visibility as separate fields', async () => {
@@ -272,6 +287,32 @@ describe('ConfirmView', () => {
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
   })
 
+  it('shows the change as it is now, and marks it, also without a card', async () => {
+    const request = {
+      ...pending,
+      summary_code: 'mcp.withdraw_request.accepted',
+      summary_params: { finding: 'SQLi', severity: 'high', content: 'a text' },
+    }
+    const now = {
+      ...request,
+      digest: 'v2',
+      summary_params: { ...request.summary_params, finding: 'Another title' },
+    }
+    answers(
+      request,
+      () =>
+        new Response(
+          JSON.stringify({ code: 'CONFIRMATION_CHANGED', details: { confirmation: now } }),
+          { status: 409 }
+        )
+    )
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/Another title/)).toBeInTheDocument()
+    expect(screen.getByText(/changed since the page opened/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
   it('says how many are checked when it is not all of them', async () => {
     const some = { ...fix, summary_params: { ...fix.summary_params, checked: 40 } }
     answers(some, () => new Response(null, { status: 500 }))
@@ -303,7 +344,7 @@ describe('ConfirmView', () => {
     expect(alert).toHaveTextContent('And 10 more')
     expect(alert).toHaveTextContent('New: Updates the linked tickets')
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
-    expect(screen.queryByText('Confirmed')).toBeNull()
+    expect(screen.queryByText('Done')).toBeNull()
   })
 
   it.each([
@@ -314,6 +355,13 @@ describe('ConfirmView', () => {
       'closed to AI applications',
       false,
     ],
+    [
+      'the connection has ended',
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_ENDED' }), { status: 409 }),
+      'no longer connected',
+      false,
+    ],
+    ['too many changes', () => new Response(null, { status: 429 }), 'too many changes', false],
     ['a server error', () => new Response(null, { status: 503 }), 'was not saved. Try again', true],
     [
       'no connection',
@@ -328,7 +376,7 @@ describe('ConfirmView', () => {
     render(<ConfirmView id={ID} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
     expect(await screen.findByText(new RegExp(text))).toBeInTheDocument()
-    expect(screen.queryByText('Confirmed')).toBeNull()
+    expect(screen.queryByText('Done')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Confirm' }) !== null).toBe(again)
   })
 
@@ -349,9 +397,113 @@ describe('ConfirmView', () => {
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
   })
 
+  it.each([
+    [
+      'some records',
+      { status: 'used', result: { outcome: 'partly', counts: { done: 3, asked: 1, failed: 2 } } },
+      ['Partly done', '3 done', '1 waiting for another person to decide', '2 failed'],
+    ],
+    ['none', { status: 'used', result: { outcome: 'failed' } }, ['It did not work']],
+    [
+      'a sign-in it needed meanwhile',
+      {
+        status: 'used',
+        result: {
+          outcome: 'done',
+          counts: { left_out: 1 },
+          records: [{ id: 'f1', outcome: 'left_out', code: 'sign_in_again' }],
+        },
+      },
+      ['It did not work', /Sign in again and ask the application once more/],
+    ],
+    [
+      'every record left out',
+      {
+        status: 'used',
+        result: {
+          outcome: 'nothing_changed',
+          counts: { left_out: 3 },
+          records: [
+            { id: 'f1', outcome: 'left_out', code: 'closed' },
+            { id: 'f2', outcome: 'left_out', code: 'closed' },
+            { id: 'f3', outcome: 'left_out', code: 'a_code_without_words' },
+          ],
+        },
+      },
+      ['Nothing changed', '2 already closed', '1 left as they are'],
+    ],
+    ['it was cut off', { status: 'used', result: { outcome: 'unknown' } }, ['Result not known']],
+    ['nobody knows', { status: 'unknown' }, ['Result not known']],
+    ['refused before', { status: 'denied' }, ['Refused']],
+  ])('says what became of a change that was answered: %s', async (_, state, texts) => {
+    answers({ ...pending, ...state }, () => new Response(null, { status: 500 }))
+    render(<ConfirmView id={ID} />)
+    for (const text of texts) expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
+  it('asks again while the change is carried out', async () => {
+    vi.useFakeTimers()
+    try {
+      let status = { status: 'running' } as Record<string, unknown>
+      fetchFn.mockImplementation(
+        async () => new Response(JSON.stringify({ ...pending, ...status }), { status: 200 })
+      )
+      render(<ConfirmView id={ID} />)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText('In progress')).toBeInTheDocument()
+      status = { status: 'used', result: { outcome: 'done' } }
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+      expect(screen.getByText('Done')).toBeInTheDocument()
+      const asked = fetchFn.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(9000))
+      expect(fetchFn).toHaveBeenCalledTimes(asked)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows what became of it when the answer to the press was lost', async () => {
+    let made = false
+    fetchFn.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/approve')) {
+        made = true
+        throw new TypeError('network')
+      }
+      return new Response(
+        JSON.stringify(made ? { ...pending, status: 'used', result: { outcome: 'done' } } : pending)
+      )
+    })
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('Done')).toBeInTheDocument()
+  })
+
+  it.each([
+    [true, 'Done', 2],
+    [false, 'This needs you to sign in again. Nothing was done.', 1],
+  ])('asks for a new sign-in and presses once more: %s', async (signedIn, text, presses) => {
+    requestStepUp.mockReset()
+    let ready = false
+    requestStepUp.mockImplementation(async () => (ready = signedIn))
+    answers(pending, () =>
+      ready
+        ? new Response(JSON.stringify({ ...pending, status: 'used', result: { outcome: 'done' } }))
+        : new Response(JSON.stringify({ code: 'STEP_UP_REQUIRED' }), { status: 403 })
+    )
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(requestStepUp).toHaveBeenCalledTimes(1)
+    expect(fetchFn.mock.calls.filter(([u]) => String(u).endsWith('/approve'))).toHaveLength(presses)
+  })
+
   it('cannot confirm an expired request', async () => {
     fetchFn.mockImplementationOnce(
-      async () => new Response(JSON.stringify({ ...pending, expired: true }), { status: 200 })
+      async () =>
+        new Response(JSON.stringify({ ...pending, status: 'expired', expired: true }), {
+          status: 200,
+        })
     )
     render(<ConfirmView id={ID} />)
     expect(await screen.findByText('This request expired.')).toBeInTheDocument()
@@ -379,9 +531,6 @@ describe('ConfirmView', () => {
       finding: 'SQL injection',
       severity: 'critical',
       content: 'not reachable\n\nReason: not_exploitable',
-      status: 'false_positive',
-      closure_reason: 'not_exploitable',
-      note: 'not reachable',
     },
   })
 

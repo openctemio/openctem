@@ -46,7 +46,7 @@ func (s *VulnerabilityService) OwnDecisionFor(ctx context.Context, tenantID, use
 	if err != nil {
 		return OwnDecisionNone, err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if err := s.assertMayWorkOn(ctx, tenantID, f); err != nil {
 		return OwnDecisionNone, err
 	}
 	d, _, err := s.ownDecisionOf(ctx, a, f, userID)

@@ -21,6 +21,9 @@ import (
 // the home page): the rules of every read (forViewer), then the ones that
 // hold because the figures were computed for the whole organization and not
 // for this viewer. It never changes what is stored.
+//
+// A viewer is restricted, for a widget, when their data scope is narrower
+// than the organization or they may not read what the metric names.
 func (s *Service) orgForViewer(ctx context.Context, d *DashboardData, c dashboardapp.Caller) (*DashboardData, error) {
 	out, err := s.forViewer(ctx, d, c, s.campaignViewer(ctx, c))
 	if err != nil {
@@ -30,10 +33,25 @@ func (s *Service) orgForViewer(ctx context.Context, d *DashboardData, c dashboar
 	if c.Has != nil && !c.Has(permission.FindingsRead.String()) {
 		out.OutOfScope = nil
 	}
-	if err := s.limitNames(ctx, out, c); err != nil {
+	scope, err := s.dataScope.ResolveStrict(ctx, c.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	if err := s.limitNames(ctx, out, c, scope); err != nil {
 		return nil, err
 	}
+	// After the names, so that a row the viewer may not see says nothing.
+	for i := range out.Widgets {
+		if m, ok := dashboard.LookupMetric(out.Widgets[i].Metric); ok {
+			foldWidget(&out.Widgets[i], m, scope.Restricted() || !mayRead(c, m))
+		}
+	}
 	return out, nil
+}
+
+// mayRead: the caller may read the entity the metric is about.
+func mayRead(c dashboardapp.Caller, m dashboard.Metric) bool {
+	return c.Has == nil || c.Has(metricPermission(m).String())
 }
 
 // refusedOnOrganization: a figure about a named person is never part of an
@@ -79,15 +97,10 @@ type namedRead struct {
 }
 
 // limitNames removes, from every widget that carries names, the rows and
-// titles this viewer may not open. A viewer is restricted when their data
-// scope is narrower than the organization or they may not read what the
-// metric names; NamesLimited then says so, whether or not anything was
+// titles this viewer may not open. For a restricted viewer (orgForViewer)
+// NamesLimited says so, whether or not anything was
 // removed, so it tells nothing about what was removed. Totals are kept.
-func (s *Service) limitNames(ctx context.Context, d *DashboardData, c dashboardapp.Caller) error {
-	scope, err := s.dataScope.ResolveStrict(ctx, c.TenantID)
-	if err != nil {
-		return fmt.Errorf("resolve data scope: %w", err)
-	}
+func (s *Service) limitNames(ctx context.Context, d *DashboardData, c dashboardapp.Caller, scope *shared.DataScope) error {
 	// The widgets to limit, each with whether the viewer may read its entity.
 	limited := map[int]bool{}
 	var assetIDs []shared.ID
@@ -98,7 +111,7 @@ func (s *Service) limitNames(ctx context.Context, d *DashboardData, c dashboarda
 		if !ok || !carriesNames(m) {
 			continue
 		}
-		may := c.Has == nil || c.Has(metricPermission(m).String())
+		may := mayRead(c, m)
 		if may && !scope.Restricted() {
 			continue
 		}

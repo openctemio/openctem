@@ -739,7 +739,7 @@ func EndOf(code string) End {
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldAway, Doubt: true}
 	case aitriage.FailNotSupported, aitriage.FailAccessDenied: // a filter in front of the model can refuse one text
 		return End{Outcome: aicheckdom.Refused, Doubt: true}
-	case aitriage.FailBudgetExhausted, aitriage.FailTokenLimit, aitriage.FailBudgetUnavailable:
+	case aitriage.FailBudgetExhausted, aitriage.FailOwnLimit, aitriage.FailTokenLimit, aitriage.FailBudgetUnavailable:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldBudget}
 	case aitriage.FailAIDisabled, aitriage.FailUseCaseOff, aitriage.FailNotConfigured:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldNotAllowed}
