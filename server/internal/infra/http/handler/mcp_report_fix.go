@@ -212,6 +212,7 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		out[answerNext] = fmt.Sprintf("The findings stay open until a check or a person confirms the fix. %d of %d are checked now; "+
 			"tell the user to look after the others in %s.", res.ValidationsQueued, res.Updated, brand.Name())
 	}
+	say := sayDone + fmt.Sprintf("The fix is reported for %d of %d named findings.", res.Updated, len(a.FindingIDs))
 	if left := len(a.FindingIDs) - res.Updated; left > 0 {
 		out["not_reported"] = left
 		out[answerNext] = fmt.Sprint(out[answerNext], " Some findings changed while this ran and were not reported; read them again.")
@@ -219,7 +220,7 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 	if len(a.FindingIDs) == 1 {
 		out[fieldURL] = h.consoleURL("/findings/"+a.FindingIDs[0], tenantID)
 	}
-	return out, nil
+	return answered(out, answerDone, say), nil
 }
 
 // Why a finding is no longer as the page showed it.

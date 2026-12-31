@@ -130,8 +130,12 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 				t.Errorf("tool %q uses %s, which no connection carries", tool.Name, p)
 			}
 		}
-		if g, _ := aiact.GroupOf(tool.RequiredPerm); g != aiact.GroupComment && g != aiact.GroupRequest && g != aiact.GroupPentestDraft && g != aiact.GroupAssign &&
-			aiact.DecideAct(everything, tool.actPerm(), aiact.Facts{}, tool.Acts...) == aiact.WayRun {
+		// Changes run at once; what cannot be undone, or is never an AI's,
+		// does not, whatever an organization set.
+		kept := slices.ContainsFunc(aiact.KindsOf(tool.actPerm(), tool.Acts...), func(g aiact.Group) bool {
+			return g == aiact.GroupDelete || g == aiact.GroupDecide || g == aiact.GroupSecrets || g == aiact.GroupAdmin
+		})
+		if kept && aiact.DecideAct(everything, tool.actPerm(), aiact.Facts{}, tool.Acts...) == aiact.WayRun {
 			t.Errorf("tool %q can run without its person", tool.Name)
 		}
 	}

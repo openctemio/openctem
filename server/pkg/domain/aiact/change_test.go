@@ -67,7 +67,8 @@ func decideBefore(s Settings, perm string, acts ...Group) Way {
 	for _, g := range kinds {
 		way = stricterBefore(way, wayOfBefore(s, g))
 	}
-	if perm == "attack_surface:programs:write" || perm == "attack_surface:scope:write" {
+	// Both can widen the scan scope; no connection carries the third.
+	if perm == "attack_surface:programs:write" || perm == "attack_surface:scope:write" || perm == "ai_triage:trigger" {
 		way = stricterBefore(way, WayAsk)
 	}
 	return way

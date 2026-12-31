@@ -101,6 +101,7 @@ func TestMCP_StatusOfARequest(t *testing.T) {
 func TestMCP_StatusOfAConfirmationIsForItsConnection(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsComment)
+	r.asking(p)
 	_, body := r.appCall(p, "add_finding_comment", map[string]any{"finding_id": r.findingIn, "content": "looks real"})
 	var asked struct {
 		ID string `json:"confirmation_id"`

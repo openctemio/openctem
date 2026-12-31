@@ -216,8 +216,9 @@ func (s Settings) decide(perm string, f Facts, kinds []Group) Way {
 	for _, g := range kinds {
 		way = stricter(way, s.wayOf(g))
 	}
-	// These can widen what is scanned, so no setting lets them run.
-	if fixedList.permissions[perm] {
+	// These can widen what is scanned, or are a kind no connection carries, so
+	// no setting lets them run.
+	if fixedList.permissions[perm] || notCarried[perm] {
 		way = stricter(way, WayAsk)
 	}
 	if way != WayAsk {

@@ -17,7 +17,7 @@ var writeScopes = []mcpoauth.Scope{mcpoauth.ScopeRead, mcpoauth.ScopeWrite}
 
 func TestMCP_AChangeRunsAtOnce(t *testing.T) {
 	r := newMCPRequestRig(t)
-	p := r.person(r.tenantA, r.slugA, "fixer", writeScopes...)
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
 	id := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET severity = 'critical', status = 'new', assigned_to = $2 WHERE id = $1`, id, p.id.String())
 	waiting := func() string {
@@ -76,7 +76,9 @@ func TestMCP_AChangeAtOnceKeepsTheRules(t *testing.T) {
 	r.fixNeedsNote(20)
 	mine := r.inProgress(r.assetIn, p.id.String())
 	theirs := r.inProgress(r.assetIn, r.userA.String())
-	hidden := r.inProgress(r.assetOut, p.id.String())
+	hidden := r.inProgress(r.assetOut, r.userA.String())
+	// Theirs, on an asset outside their scope: its assignee may act on it.
+	assigned := r.inProgress(r.assetOut, p.id.String())
 	for name, c := range map[string]struct{ id, note, want string }{
 		"a note too short":     {mine, "short", "at least 20 characters"},
 		"somebody else's":      {theirs, "upgraded the library to 2.4.1", "forbidden"},
@@ -92,12 +94,16 @@ func TestMCP_AChangeAtOnceKeepsTheRules(t *testing.T) {
 			t.Errorf("a refused call moved %s", id)
 		}
 	}
+	out := r.act(p, "report_fix", map[string]any{"finding_ids": []string{assigned}, "note": "upgraded the library to 2.4.1"})
+	if r.statusOf(assigned) != "fix_applied" {
+		t.Errorf("assigned to them outside their assets: %s: %.600s", r.statusOf(assigned), out)
+	}
 }
 
 // The person's switch and the organization's choice bring the question back.
 func TestMCP_AskingIsSwitchedOn(t *testing.T) {
 	r := newMCPRequestRig(t)
-	p := r.person(r.tenantA, r.slugA, "fixer", writeScopes...)
+	p := r.person(r.tenantA, r.slugA, "member", writeScopes...)
 	id := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'new', assigned_to = $2 WHERE id = $1`, id, p.id.String())
 	fixed := r.inProgress(r.assetIn, p.id.String())

@@ -131,7 +131,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 	out := map[string]any{"approval_id": req.ID.String(), aiCheckFindingID: f.ID().String(), fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)}
 	if req.Status == vulnerability.ApprovalStatusCanceled {
 		out["status"] = "already_withdrawn"
-		return out, nil
+		return answered(out, answerNothingChanged, sayNotDone+"The request was already withdrawn."), nil
 	}
 	done, err := h.acts.Requests.CancelApproval(ctx, finding.CancelApprovalInput{
 		TenantID: tenantID, ApprovalID: req.ID.String(), CanceledBy: actingUser(ctx),
@@ -148,7 +148,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 	}
 	h.tellPerson(ctx, 0, 1)
 	out["status"] = "withdrawn"
-	return out, nil
+	return answered(out, answerDone, sayDone+"The request is withdrawn."), nil
 }
 
 // afterAct is the context of what follows a stored change: an application

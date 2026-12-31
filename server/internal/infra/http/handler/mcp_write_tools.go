@@ -86,6 +86,13 @@ const (
 // summaryParamFinding names the finding title in a confirmation summary's values.
 const summaryParamFinding = "finding"
 
+// Fields of the answer about a comment.
+const (
+	fieldCommentID         = "comment_id"
+	fieldCommentVisibility = "visibility"
+	fieldCommentFinding    = "finding_id"
+)
+
 // summaryParamSeverity names the finding severity in a confirmation summary's values.
 const summaryParamSeverity = "severity"
 
@@ -266,8 +273,8 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "done", "comment_id": c.ID().String(), "finding_id": a.FindingID,
-		"visibility": string(c.Visibility())}, nil
+	return answered(map[string]any{argStatus: answerDone, fieldCommentID: c.ID().String(), fieldCommentFinding: a.FindingID,
+		fieldCommentVisibility: string(c.Visibility())}, answerDone, sayDone+"The comment is on the finding."), nil
 }
 
 // confirmAct is the confirmation step in front of a tool's executor. It returns the result to send, or nil when the tool should run.

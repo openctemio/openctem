@@ -651,7 +651,9 @@ const mcpFindingStatsNote = "open and open_by_severity count open findings only,
 	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
 	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
 	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
-	"In both severity splits info means informational, severity none included. "
+	"In both severity splits info means informational, severity none included. " +
+	"With no filter list_findings lists the open ones: left_out, where present, counts the open findings both " +
+	"leave out, which no other figure includes. "
 
 // severityCounts is a split by severity under the names the answers use.
 func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
@@ -662,8 +664,24 @@ func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
 	return out
 }
 
-func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
-	return h.findingStats(ctx, tenantID, findingListArgs{})
+// toolFindingStats counts what list_findings lists: a connected person gets
+// the Findings page's defaults and what they leave out, a key every finding,
+// as each gets from the list.
+func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	if middleware.GetMCPPrincipal(ctx) == nil {
+		return h.findingStats(ctx, tenantID, findingListArgs{})
+	}
+	res, err := h.sessionFindingStats(ctx, tenantID, raw)
+	if err != nil {
+		return nil, err
+	}
+	out, ok := res.(map[string]any)
+	if !ok {
+		return res, nil
+	}
+	delete(out, consoleListField)
+	out[fieldSay] = statsSay(out)
+	return out, nil
 }
 
 func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {

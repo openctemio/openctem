@@ -20,7 +20,7 @@ func TestEveryChangeRunsAtOnceByDefault(t *testing.T) {
 			switch {
 			case g == GroupDecide || g == GroupSecrets || g == GroupAdmin:
 				want = WayNever
-			case g == GroupDelete || slices.Contains(scopeWideners, perm):
+			case g == GroupDelete || slices.Contains(scopeWideners, perm) || perm == "ai_triage:trigger":
 				want = WayAsk
 			}
 			if got := Decide(Settings{Mode: mode}, perm); got != want {
@@ -48,10 +48,7 @@ var shippedBefore = map[Group]Way{
 // change, read only, never and an unknown value, cell by cell.
 func TestAStoredChoiceKeepsItsMeaning(t *testing.T) {
 	before := func(s Settings, g Group) Way {
-		way, change := shippedBefore[g]
-		if !change {
-			return WayRun
-		}
+		way := shippedBefore[g]
 		switch s.Mode {
 		case "", ModeNormal:
 		case ModeAskAll:
@@ -63,7 +60,8 @@ func TestAStoredChoiceKeepsItsMeaning(t *testing.T) {
 		}
 		if set, ok := s.Groups[g]; ok {
 			way = set
-			if g == GroupTakeWork && way == WayAsk {
+			// A value nobody knows, and asking before taking work, stop it.
+			if (way != WayRun && way != WayAsk && way != WayNever) || (g == GroupTakeWork && way == WayAsk) {
 				way = WayNever
 			}
 		}
@@ -79,6 +77,10 @@ func TestAStoredChoiceKeepsItsMeaning(t *testing.T) {
 	cells := 0
 	for _, perm := range slices.Sorted(maps.Keys(groupOf)) {
 		g := groupOf[perm]
+		// Reading is no change: nothing here moved for it.
+		if _, change := shippedBefore[g]; !change {
+			continue
+		}
 		var stored []map[Group]Way
 		for _, w := range []Way{WayAsk, WayNever, "later"} {
 			stored = append(stored, map[Group]Way{g: w})
@@ -92,7 +94,13 @@ func TestAStoredChoiceKeepsItsMeaning(t *testing.T) {
 			for _, set := range sets {
 				s := Settings{Mode: mode, Groups: set}
 				cells++
-				if got, want := Decide(s, perm), before(s, g); got != want {
+				want := before(s, g)
+				// The two that can widen the scope ask as they always did, and
+				// what no connection carries too.
+				if slices.Contains(scopeWideners, perm) || perm == "ai_triage:trigger" {
+					want = stricter(want, WayAsk)
+				}
+				if got := Decide(s, perm); got != want {
 					t.Errorf("mode %q %v, %s: %s, want %s", mode, set, perm, got, want)
 				}
 			}

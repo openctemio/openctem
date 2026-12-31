@@ -295,7 +295,7 @@ func TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled(t *testing.T) {
 		asked := confirmationID(out)
 		// Not before the person said yes, and then exactly this one.
 		args := map[string]any{"approval_id": id, "confirmation_id": asked}
-		if out := r.act(p, "withdraw_request", args); !strings.Contains(out, "not_confirmed") || state(id) != "pending" {
+		if out := r.act(p, "withdraw_request", args); !strings.Contains(out, `"code":"waiting"`) || state(id) != "pending" {
 			t.Errorf("%s, not confirmed: %.600s", name, out)
 		}
 		if code, body := r.decide(p, asked, "approve"); code >= 300 {
@@ -323,7 +323,7 @@ func TestMCP_HostileTextCannotHideAFinding(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
 	foreign := r.inProgress(r.assetIn, r.userA.String())
-	hidden := r.inProgress(r.assetOut, p.id.String())
+	hidden := r.inProgress(r.assetOut, r.userA.String())
 	ids := make([]string, 0, 5)
 	for range 5 {
 		id := r.inProgress(r.assetIn, p.id.String())
@@ -345,9 +345,11 @@ func TestMCP_HostileTextCannotHideAFinding(t *testing.T) {
 	if r.statusOf(foreign) != "in_progress" || r.statusOf(hidden) != "in_progress" || r.statusOf(r.findingB) != outside {
 		t.Errorf("not theirs: %s, out of their assets: %s, another organization: %s", r.statusOf(foreign), r.statusOf(hidden), r.statusOf(r.findingB))
 	}
-	_ = r.proposeBy(p, ids[0])
-	if r.statusOf(ids[0]) != "fix_applied" {
-		t.Errorf("a status request changed the finding: %s", r.statusOf(ids[0]))
+	open := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, open)
+	_ = r.proposeBy(p, open)
+	if r.statusOf(open) != "confirmed" {
+		t.Errorf("a status request changed the finding: %s", r.statusOf(open))
 	}
 	limited, last := 0, ""
 	for i := range handler.MCPActsPerHour + 5 {
@@ -391,7 +393,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 			t.Errorf("the page lacks %s: %.1500s", want, page)
 		}
 	}
-	if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, "not_confirmed") {
+	if out := r.act(p, "report_fix", withConfirmation(args, id)); !strings.Contains(out, `"code":"waiting"`) {
 		t.Errorf("before the answer: %.600s", out)
 	}
 	untouched("not answered")
@@ -402,7 +404,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	r.decide(p, expired, "approve")
 	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
 	for name, no := range map[string]string{"refused": refused, "expired": expired} {
-		if out := r.act(p, "report_fix", withConfirmation(args, no)); !strings.Contains(out, "not_confirmed") {
+		if out := r.act(p, "report_fix", withConfirmation(args, no)); !strings.Contains(out, `"code":"`+name+`"`) {
 			t.Errorf("%s: %.600s", name, out)
 		}
 		untouched(name)
@@ -863,7 +865,7 @@ func TestMCP_TheChoiceIsForAdministrators(t *testing.T) {
 	r.setActs("read_only", "{}")
 	for name, bad := range map[string]map[string]any{
 		"no mode": {}, "groups without a mode": {"groups": map[string]string{"comment": "ask"}}, "empty mode": {"mode": ""},
-		"mode": {"mode": "anything"}, "floor": {"mode": "normal", "groups": map[string]string{"scans": "run"}}, "never settable": {"mode": "normal", "groups": map[string]string{"decide": "ask"}},
+		"mode": {"mode": "anything"}, "floor": {"mode": "normal", "groups": map[string]string{"delete": "run"}}, "never settable": {"mode": "normal", "groups": map[string]string{"decide": "ask"}},
 	} {
 		if code, body := r.call(admin.web, http.MethodPut, url, bad); code != http.StatusBadRequest {
 			t.Errorf("%s: %d %.300s", name, code, body)

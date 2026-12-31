@@ -92,8 +92,15 @@ func TestARemovedScopeKeepsWhatThePersonDecidedAboutAsking(t *testing.T) {
 			e.policies[e.tenant] = policyWithout(c.removed)
 			check("removed, the person says ask", false)
 			decide(false)
-			if ev := e.audit.find(auditdom.ActionMCPAskFirstChanged); ev == nil || ev.Metadata["asked_before"] != true {
-				t.Errorf("audit does not say it asked before: %+v", ev)
+			// The last such entry is the one of the line above.
+			last := -1
+			for i := range e.audit.events {
+				if e.audit.events[i].Action == auditdom.ActionMCPAskFirstChanged {
+					last = i
+				}
+			}
+			if last < 0 || e.audit.events[last].Metadata["asked_before"] != true || e.audit.events[last].Metadata["ask_first"] != false {
+				t.Errorf("audit does not say it asked before and no longer does")
 			}
 			check("removed, the person says do not ask", true)
 
