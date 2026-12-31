@@ -106,6 +106,8 @@ const refuse = async (code: string) => {
 const noAllow = () => {
   expect(screen.queryByRole('button', { name: /^Allow/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  // Nothing is allowed here, so there is no address to bring to another machine.
+  expect(screen.queryByText('Is the application on another machine?')).not.toBeInTheDocument()
   // The chooser names the organization that was refused.
   expect(screen.getByRole('button', { name: 'Organization' })).toHaveTextContent('Nova')
 }
@@ -152,6 +154,7 @@ describe('an organization that refuses to open', () => {
     await screen.findByText('Nova needs you to sign in through it')
     choose(/Acme/)
     expect(await screen.findByRole('button', { name: /^Allow/ })).toBeInTheDocument()
+    expect(screen.getByText('Is the application on another machine?')).toBeInTheDocument()
     expect(screen.queryByText('Nova needs you to sign in through it')).not.toBeInTheDocument()
   })
 })

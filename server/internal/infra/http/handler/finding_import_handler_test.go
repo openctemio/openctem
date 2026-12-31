@@ -52,7 +52,7 @@ func (f *importVEXRepo) MatchVEXDocument(context.Context, shared.ID, vulnerabili
 	return nil, nil
 }
 
-func (f *importVEXRepo) ApplyVEXDocument(context.Context, shared.ID, []shared.ID, vulnerability.InteropVEX, bool, string) ([]shared.ID, []shared.ID, error) {
+func (f *importVEXRepo) ApplyVEXDocument(context.Context, shared.ID, []shared.ID, vulnerability.InteropVEX, []shared.ID, string) ([]shared.ID, []shared.ID, error) {
 	f.applies++
 	return nil, nil, nil
 }

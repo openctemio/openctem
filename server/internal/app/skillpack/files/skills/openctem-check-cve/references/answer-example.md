@@ -4,7 +4,7 @@ All names and numbers here are made up. Translate headings and sentences into th
 
 ---
 
-**CVE-2026-0001 was found: 3 open findings on 3 assets. Start with vpn.example.com.**
+**CVE-2026-0001 was found in Example Shop: 3 open findings on 3 assets. Start with vpn.example.com.**
 
 | Asset | How urgent | Link |
 |---|---|---|
@@ -24,7 +24,7 @@ Asked at 09:10, 30 January. Shall I check whether these three are real?
 
 # Example: nothing was found
 
-**Nothing found for CVE-2026-0002 that this connection can see. That does not prove that you do not have it.**
+**Nothing found for CVE-2026-0002 in Example Shop that this connection can see. That does not prove that you do not have it.**
 
 **The product is in your inventory:** nginx runs on 2 assets, and no scan reported this CVE on them.
 

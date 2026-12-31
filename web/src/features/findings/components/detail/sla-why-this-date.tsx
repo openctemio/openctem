@@ -32,44 +32,51 @@ export function slaWhyLines(
     return lines
   }
   lines.push(
-    b.basis === 'priority'
-      ? t('findings.slaWhy.windowPriority', '{days} days for priority {class}, from {policy}.', {
-          days: b.days,
-          class: ctx.priorityClass ?? '',
-          policy,
-        })
-      : t('findings.slaWhy.windowSeverity', '{days} days for {severity} severity, from {policy}.', {
-          days: b.days,
-          severity: ctx.severity ?? '',
-          policy,
-        })
+    b.later
+      ? t('findings.slaWhy.recounted', 'This date was set again after a change.')
+      : b.basis === 'priority'
+        ? t('findings.slaWhy.windowPriority', '{days} days for priority {class}, from {policy}.', {
+            days: b.days,
+            class: ctx.priorityClass ?? '',
+            policy,
+          })
+        : t(
+            'findings.slaWhy.windowSeverity',
+            '{days} days for {severity} severity, from {policy}.',
+            {
+              days: b.days,
+              severity: ctx.severity ?? '',
+              policy,
+            }
+          )
   )
   const start = fmt(b.clock_started_at)
-  lines.push(
-    b.clock_reason === 'reopened'
-      ? b.last_restart_trigger === 'retest'
-        ? t(
-            'findings.slaWhy.clockReopenedRetest',
-            'The clock restarted on {date}, when a retest found it again.',
-            { date: start }
-          )
-        : t(
-            'findings.slaWhy.clockReopened',
-            'The clock restarted on {date}, when a scan found it again.',
-            { date: start }
-          )
-      : b.clock_reason === 'recalculated'
-        ? t(
-            'findings.slaWhy.clockRecalculated',
-            'The clock counts from {date}, when its priority went up.',
-            { date: start }
-          )
-        : t(
-            'findings.slaWhy.clockFirst',
-            'The clock started on {date}, when it was first detected.',
-            { date: start }
-          )
-  )
+  if (!(b.later && b.clock_reason === 'recalculated'))
+    lines.push(
+      b.clock_reason === 'reopened'
+        ? b.last_restart_trigger === 'retest'
+          ? t(
+              'findings.slaWhy.clockReopenedRetest',
+              'The clock restarted on {date}, when a retest found it again.',
+              { date: start }
+            )
+          : t(
+              'findings.slaWhy.clockReopened',
+              'The clock restarted on {date}, when a scan found it again.',
+              { date: start }
+            )
+        : b.clock_reason === 'recalculated'
+          ? t(
+              'findings.slaWhy.clockRecalculated',
+              'The clock counts from {date}, when its priority went up.',
+              { date: start }
+            )
+          : t(
+              'findings.slaWhy.clockFirst',
+              'The clock started on {date}, when it was first detected.',
+              { date: start }
+            )
+    )
   if (b.restarts > 1) {
     lines.push(
       t('findings.slaWhy.restarts', 'Restarted {count} times by regressions.', {

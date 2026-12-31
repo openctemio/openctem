@@ -259,6 +259,8 @@ export interface AffectedAsset {
 
 /** The package an SCA finding is about (detail page only). */
 export interface FindingComponent {
+  /** The package's page: /components/{packageId}. */
+  packageId?: string
   name: string
   version: string
   ecosystem: string

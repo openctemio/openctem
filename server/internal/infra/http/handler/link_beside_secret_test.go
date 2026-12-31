@@ -26,7 +26,8 @@ func TestAnswers_LinkBesideASecret(t *testing.T) {
 	})
 	linksample.Check(t, func(s string) string { return scannerOutputResponse(s, &time.Time{}).Text })
 	linksample.Check(t, func(s string) string {
+		_, _, code := placeless(t)
 		return asText(toFindingSourcesResponse([]vulnerability.SourceRecord{{Values: vulnerability.SourceRecordValues{
-			Title: s, Description: s, Snippet: s, Recommendation: s, Message: s}}}, false))
+			Title: s, Description: s, Snippet: s, Recommendation: s, Message: s}}}, false, code))
 	})
 }

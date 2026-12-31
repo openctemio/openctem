@@ -58,7 +58,7 @@ export function ComponentPhoneCard({
         ) : (
           <p className="text-meta">
             <span className="text-muted-foreground">
-              {t('components.cell.noVulns', 'No open vulnerabilities')}
+              {t('components.vulns.none', 'No open findings')}
             </span>
           </p>
         )}
@@ -82,11 +82,16 @@ export function ComponentPhoneCard({
                 ? t('components.fix.available', 'Fix available')
                 : t('components.mobile.noFix', 'Fix not known')}
             </span>,
-            <span key="risk" className="tabular-nums">
-              {t('components.mobile.risk', 'Risk {score}', {
-                score: Math.round(item.risk_score ?? 0),
-              })}
-            </span>,
+            // A 0 comes from no findings, which can also mean that nothing checked it.
+            ...(Math.round(item.risk_score ?? 0) > 0
+              ? [
+                  <span key="risk" className="tabular-nums">
+                    {t('components.mobile.risk', 'Risk {score}', {
+                      score: Math.round(item.risk_score ?? 0),
+                    })}
+                  </span>,
+                ]
+              : []),
           ]}
         />
       </div>

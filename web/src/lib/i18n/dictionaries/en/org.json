@@ -1081,7 +1081,6 @@
   "org.sso.authLink": "Sign-in settings",
   "org.sso.managedText": "{what} is set up for your organization in the platform administration console. To add or change it, contact your platform administrator.",
   "org.sso.managedTitle": "SSO is configured by your platform administrator",
-  "org.sso.noticeText": "Single sign-on (SAML or OIDC), with verified domains, is set up for your organization in the platform administration console. To add or change it, contact your platform administrator.",
   "org.sso.title": "Single sign-on",
   "org.storage.accessKey": "Access key",
   "org.storage.bucket": "Bucket name",
