@@ -11,6 +11,8 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // rightsKind is one kind of change an application can ask for.
@@ -59,9 +61,9 @@ var rightsKinds = map[string]func(r *mcpPermRig, p mcpPerson, asset string) righ
 	},
 }
 
-// lowerBehindTheCache makes p a viewer in the database only: the cache of
-// permissions still has what they could do before.
-func (r *mcpPermRig) lowerBehindTheCache(p mcpPerson) {
+// lowerBehindTheCache runs lower, which leaves p with less in the database
+// only: the cache of permissions still has what they could do before.
+func (r *mcpPermRig) lowerBehindTheCache(p mcpPerson, lower func()) {
 	r.t.Helper()
 	read := func() []string {
 		held, err := r.services.PermCache.GetPermissionsWithFallback(r.t.Context(), r.tenantA.String(), p.id.String())
@@ -71,38 +73,78 @@ func (r *mcpPermRig) lowerBehindTheCache(p mcpPerson) {
 		return held
 	}
 	read()
-	r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+	lower()
 	if held := read(); !slices.Contains(held, "findings:comment") {
 		r.t.Fatalf("the old rights are not cached: %v", held)
 	}
 }
 
+func (r *mcpPermRig) viewerInTheDatabase(p mcpPerson) {
+	r.exec(`UPDATE tenant_members SET role = 'viewer' WHERE user_id = $1 AND tenant_id = $2`, p.id.String(), r.tenantA.String())
+}
+
+// inTeamOfMembers puts p in a team that gives its people what the member role
+// has. A built-in role is not bound to a team, so the team gets a copy.
+func (r *mcpPermRig) inTeamOfMembers(p mcpPerson) (team string) {
+	r.t.Helper()
+	team, copied := shared.NewID().String(), shared.NewID().String()
+	roles := permission.SystemRoles()
+	i := slices.IndexFunc(roles, func(s permission.SystemRole) bool { return s.Slug == "member" })
+	r.exec(`INSERT INTO groups (id, tenant_id, name, slug) VALUES ($1, $2, $3, $3)`, team, r.tenantA.String(), "team-"+team)
+	r.exec(`INSERT INTO roles (id, tenant_id, slug, name) VALUES ($1, $2, $3, $3)`, copied, r.tenantA.String(), "r"+copied)
+	r.exec(`INSERT INTO role_permissions (role_id, permission_id) SELECT $1, permission_id FROM role_permissions WHERE role_id = $2`, copied, roles[i].ID)
+	r.exec(`INSERT INTO group_role_bindings (tenant_id, group_id, role_id) VALUES ($1, $2, $3)`, r.tenantA.String(), team, copied)
+	r.exec(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'member')`, team, p.id.String())
+	return team
+}
+
 // A change that runs at once has the rights of its person at that moment, not
-// the ones in the cache, whatever the kind of change.
+// the ones in the cache, whatever the kind of change, and also when the
+// application calls it through change_with.
 func TestMCP_AChangeAtOnceReadsTheRightsOfNow(t *testing.T) {
 	r := newMCPRequestRig(t)
 	r.exec(`UPDATE pentest_campaigns SET status = 'in_progress' WHERE id = $1`, r.campaign)
-	for tool, kind := range rightsKinds {
-		for _, lowered := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s lowered %t", tool, lowered), func(t *testing.T) {
-				p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
-				asset := r.seedAsset(r.tenantA)
-				r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
-				r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
-				k := kind(r, p, asset)
-				was := k.state()
-				if lowered {
-					r.lowerBehindTheCache(p)
+	try := func(t *testing.T, tool string, viaTeam, lowered, wrapped bool) {
+		role := "member"
+		if viaTeam {
+			role = "viewer"
+		}
+		p := r.person(r.tenantA, r.slugA, role, mcpoauth.ScopeRead, mcpoauth.ScopeWrite)
+		lower := func() { r.viewerInTheDatabase(p) }
+		if viaTeam {
+			team := r.inTeamOfMembers(p)
+			lower = func() {
+				r.exec(`UPDATE group_members SET expires_at = now() - interval '1 second' WHERE group_id = $1 AND user_id = $2`, team, p.id.String())
+			}
+		}
+		asset := r.seedAsset(r.tenantA)
+		r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, p.id.String(), r.tenantA.String(), asset)
+		r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
+		k := rightsKinds[tool](r, p, asset)
+		was := k.state()
+		if lowered {
+			r.lowerBehindTheCache(p, lower)
+		}
+		name, args := tool, k.args
+		if wrapped {
+			name, args = "change_with", map[string]any{"tool": tool, "arguments": k.args}
+		}
+		_, out := r.appCall(p, name, args)
+		asked, changed := strings.Contains(out, "confirmation_url"), k.state() != was
+		if lowered && (asked || changed) {
+			t.Errorf("a change the person may not make, asked %t, changed %t: %.600s", asked, changed, out)
+		}
+		if !lowered && asked == changed {
+			t.Errorf("their own change, asked %t, changed %t: %.600s", asked, changed, out)
+		}
+	}
+	for tool := range rightsKinds {
+		for from, viaTeam := range map[string]bool{"their role": false, "a team": true} {
+			for now, lowered := range map[string]bool{"still held": false, "ended": true} {
+				for way, wrapped := range map[string]bool{"called": false, "through change_with": true} {
+					t.Run(fmt.Sprintf("%s %s, rights of %s %s", tool, way, from, now), func(t *testing.T) { try(t, tool, viaTeam, lowered, wrapped) })
 				}
-				_, out := r.appCall(p, tool, k.args)
-				asked, changed := strings.Contains(out, "confirmation_url"), k.state() != was
-				if lowered && (asked || changed) {
-					t.Errorf("a change the person may not make, asked %t, changed %t: %.600s", asked, changed, out)
-				}
-				if !lowered && asked == changed {
-					t.Errorf("their own change, asked %t, changed %t: %.600s", asked, changed, out)
-				}
-			})
+			}
 		}
 	}
 }
@@ -132,8 +174,10 @@ func TestMCP_APressAfterTheRightsShrankChangesNothing(t *testing.T) {
 		"role": func(p mcpPerson, _ string) { becomes(p, "viewer") },
 		// The same change behind the server's back: the cache of permissions
 		// still has the old role, and a press does not ask it.
-		"role, with the old rights cached": func(p mcpPerson, _ string) { r.lowerBehindTheCache(p) },
-		"sight":                            unsee,
+		"role, with the old rights cached": func(p mcpPerson, _ string) {
+			r.lowerBehindTheCache(p, func() { r.viewerInTheDatabase(p) })
+		},
+		"sight": unsee,
 		// The asset is not given to them: only their role reads it, and the
 		// connection follows it.
 		asAdmin: func(p mcpPerson, asset string) {
