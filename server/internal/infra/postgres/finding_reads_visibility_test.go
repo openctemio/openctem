@@ -606,6 +606,7 @@ var findingReadsReviewed = map[string]string{
 	"branchPresenceCTE":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"cappedFacetsSQL":                  "rule: compiled findings registry (data scope and MemberVisibility)",
 	"findingCountSQL":                  "rule: compiled findings registry (data scope and MemberVisibility)",
+	"findingWindowWhere":               "rule: only narrows: the compiled filter (data scope and MemberVisibility) is applied in full; the read without the data scope, same tenant, only picks which ids to try first",
 	"buildFindingPageQuery":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"closedFindingsInTx":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"findingIsPentestTx":               "by-id read of one column (source) of the finding an approval already names, tenant-scoped, inside the decision transaction, to pick the write statement; nothing is returned to the caller",

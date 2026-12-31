@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 
-import { EntryHeader } from '@/components/entry'
+import { EntryBanner, EntryHeader } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -34,7 +34,9 @@ import {
   authErrorText,
   lockedUntilVars,
   retryAfterVars,
+  UNREACHABLE,
 } from '@/features/auth/lib/auth-error-codes'
+import { answerOrUnreachable } from '@/features/auth/lib/answer-or-unreachable'
 import type { Translate } from '@/lib/api/error-message'
 
 import {
@@ -44,6 +46,7 @@ import {
   startMfaEnrollmentAction,
   verifyMfaAction,
   type LoginResult,
+  type MfaEnrollmentStart,
   type MfaPurpose,
 } from '../actions/local-auth-actions'
 
@@ -159,7 +162,11 @@ function BackButton({ onCancel, label }: { onCancel: () => void; label?: string 
       type="button"
       variant="ghost"
       onClick={async () => {
-        await cancelMfaAction()
+        try {
+          await cancelMfaAction()
+        } catch {
+          // No connection: go back all the same. The next sign-in replaces the challenge.
+        }
         onCancel()
       }}
     >
@@ -190,7 +197,9 @@ function VerifyStep({
     if (!complete(code) || isPending) return
     setError(null)
     startTransition(async () => {
-      const result = await verifyMfaAction(useRecovery ? { recoveryCode: code } : { code })
+      const result: LoginResult = await answerOrUnreachable(
+        verifyMfaAction(useRecovery ? { recoveryCode: code } : { code })
+      )
       if (isCompleted(result)) {
         onDone(result)
         return
@@ -314,7 +323,7 @@ function EnrollStep({
   useEffect(() => {
     if (started.current) return
     started.current = true
-    startMfaEnrollmentAction().then((res) => {
+    answerOrUnreachable(startMfaEnrollmentAction()).then((res: MfaEnrollmentStart) => {
       if (res.success && res.secret && res.otpauthUri) {
         setSetup({ secret: res.secret, uri: res.otpauthUri })
       } else {
@@ -334,7 +343,7 @@ function EnrollStep({
     if (value.length !== TOTP_CODE_LENGTH || !setup || isPending) return
     setError(null)
     startTransition(async () => {
-      const result = await confirmMfaEnrollmentAction(value)
+      const result: LoginResult = await answerOrUnreachable(confirmMfaEnrollmentAction(value))
       if (result.success) {
         setFinished(result)
         return
@@ -384,15 +393,20 @@ function EnrollStep({
             {t('auth.mfa.codesSaved', 'I have saved my backup codes')}
           </Label>
         </div>
+        {error && <EntryBanner tone="danger">{error}</EntryBanner>}
         <Button
           type="button"
           variant="signal"
           disabled={!saved || isPending}
           onClick={() =>
             startTransition(async () => {
-              const result = await finishMfaEnrollmentAction()
+              setError(null)
+              const result: LoginResult = await answerOrUnreachable(finishMfaEnrollmentAction())
               if (isCompleted(result)) {
                 onDone(result)
+              } else if (result.code === UNREACHABLE) {
+                // The codes are shown only here: stay, and try again.
+                setError(authErrorText(result.code, t, ''))
               } else {
                 onCancel(
                   authErrorText(
