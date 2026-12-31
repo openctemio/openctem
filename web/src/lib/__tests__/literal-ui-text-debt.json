@@ -95,7 +95,6 @@
   "features/notifications/components/edit-notification-dialog.tsx": 4,
   "features/notifications/lib/notification-filters.ts": 2,
   "features/organization/api/export-audit-logs.ts": 1,
-  "features/organization/components/member-access-report.tsx": 1,
   "features/organization/components/personal-accounts-card.tsx": 6,
   "features/organization/lib/external-access.ts": 13,
   "features/organization/lib/member-lifecycle.ts": 3,
