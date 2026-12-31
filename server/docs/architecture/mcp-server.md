@@ -586,7 +586,7 @@ Pentest, red team, bug bounty, incident and threat intelligence findings give no
 the switch is off by default.
 
 Changes: work on findings that can be put back is not counted by the 100 an hour and 500 a day of other changes; every change
-counts its records, at most 50,000 a day for an application and person. A refusal over a limit carries `retry_after_seconds`.
+counts its records, at most 50,000 a day for an application and person. A refusal over a limit carries `retry_after_seconds`. A list of `update_findings` stops starting changes after 20 seconds, or two thirds of the time the request has left, so that it answers before the request times out; findings not reached are `not_reached`.
 One list of `update_findings` tells each person concerned once. See [MCP authorization](mcp-authorization.md).
 
 A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).

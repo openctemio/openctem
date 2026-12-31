@@ -305,6 +305,10 @@ type MCPHandler struct {
 	// mover and moveFollows back update_findings (SetFindingStatusTool).
 	mover       MCPFindingMover
 	moveFollows finding.MoveFollowers
+	// listClock and gatherNotices stand in for time.Now and
+	// finding.GatherStatusNotices in tests of a list (nil = those).
+	listClock     func() time.Time
+	gatherNotices func(context.Context) (context.Context, func())
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader

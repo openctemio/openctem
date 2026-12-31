@@ -63,7 +63,7 @@ rights, and an organization, or a person for one application, switches asking on
 - **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. It is taken only where the change
   is made at once. A list of two or more also needs `findings:bulk_update` and counts as the kind "many at once": where the person
   is asked, or the organization asks for or forbids that kind, the whole call is refused, nothing changes, and the answer says to
-  send one finding in each call (a single finding is then handled as before). Each finding is read and checked on its own, with the
+  send one finding in each call (a single finding is then handled as before). A list stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
   same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
   leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.

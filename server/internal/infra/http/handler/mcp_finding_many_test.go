@@ -43,6 +43,8 @@ type manyBench struct {
 	fails  map[string]error
 	policy tenant.MCPSettings
 	asks   bool // the person switched asking on
+	now    time.Time
+	takes  time.Duration // what one change takes, on the fake clock
 }
 
 // moverOf records which findings were moved, with what.
@@ -56,6 +58,7 @@ func (m moverOf) UpdateFindingStatus(ctx context.Context, id, tenantID string, i
 		return nil, err
 	}
 	m.b.moved = append(m.b.moved, id+" "+in.Status+" "+in.Resolution)
+	m.b.now = m.b.now.Add(m.b.takes)
 	return m.fakeMover.UpdateFindingStatus(ctx, id, tenantID, in)
 }
 
@@ -277,5 +280,57 @@ func TestUpdateFindings_ConfirmedCallRuns(t *testing.T) {
 	b.conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("update_findings", args)
 	if _, text, isErr := b.call(t, bulkPerms, raw); isErr || len(b.moved) != 1 {
 		t.Fatalf("%s, moved %v", text, b.moved)
+	}
+}
+
+// A list stops starting changes well before the request times out, names what
+// it did not reach, and still tells people about what it changed.
+func TestUpdateFindings_StopsBeforeTheRequestTimesOut(t *testing.T) {
+	for name, c := range map[string]struct {
+		timeout time.Duration // of the request, 0 = none set
+		reached int
+	}{
+		"the budget":              {0, 3},
+		"a shorter request limit": {15 * time.Second, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newManyBench(t, 5)
+			b.now, b.takes = time.Now(), 8*time.Second
+			b.h.listClock = func() time.Time { return b.now }
+			var timed, sent bool
+			b.h.gatherNotices = func(ctx context.Context) (context.Context, func()) {
+				_, timed = ctx.Deadline()
+				return ctx, func() { sent = true }
+			}
+			ctx := b.ctx(bulkPerms)
+			if c.timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, c.timeout)
+				defer cancel()
+			}
+			res, err := b.h.toolFindingStatus(ctx, wtTenant, json.RawMessage(b.args(b.ids...)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			blob, err := json.Marshal(res)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := string(blob)
+			if len(b.moved) != c.reached || strings.Count(out, `"why":"not_reached"`) != 5-c.reached {
+				t.Fatalf("moved %d: %s", len(b.moved), out)
+			}
+			for _, id := range b.ids {
+				if strings.Count(out, id) != 1 {
+					t.Errorf("%s is not named exactly once: %s", id, out)
+				}
+			}
+			if !strings.Contains(out, `partly_done`) || !strings.Contains(out, "not reached in time; send it again") || !strings.Contains(out, "Send those again") {
+				t.Errorf("answer: %s", out)
+			}
+			if timed || !sent {
+				t.Errorf("notices: gathered on a context with a limit = %t, sent = %t", timed, sent)
+			}
+		})
 	}
 }

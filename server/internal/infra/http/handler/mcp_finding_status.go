@@ -51,9 +51,14 @@ const (
 	// maxChangesArgs is what the confirmations table takes, and far above
 	// what 200 short reasons need: a call above it is refused with what to do.
 	maxChangesArgs = 128 * 1024
-	// statusListTimeout is how long one list may take; it is finished even
-	// when the application hangs up, so that no half is left unsaid.
+	// statusListBudget is how long a list goes on starting changes: clearly
+	// less than a request may take, so that the answer says what happened.
+	statusListBudget = 20 * time.Second
+	// statusListTimeout bounds the changes themselves; a started one is
+	// finished even when the application hangs up, so that no half is left
+	// unsaid.
 	statusListTimeout = time.Minute
+	leftNotReached    = "not_reached"
 
 	argChanges    = "changes"
 	argFindingIDs = "finding_ids"
@@ -459,13 +464,31 @@ type statusUnchanged struct {
 // applyStatusList makes each change of a list on its own: one that cannot be
 // made leaves the others, and every finding named is in the answer.
 func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, changes []findingChange) map[string]any {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusListTimeout)
-	defer cancel()
-	// People hear once about the list, not once about each finding.
-	ctx, send := finding.GatherStatusNotices(ctx)
+	now, gather := h.listClock, h.gatherNotices
+	if now == nil {
+		now = time.Now
+	}
+	if gather == nil {
+		gather = finding.GatherStatusNotices
+	}
+	budget := statusListBudget
+	if end, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(end)*2/3)
+	}
+	// People hear once about the list, not once about each finding. The
+	// notices go out after the changes, on a context without their limit.
+	ctx, send := gather(context.WithoutCancel(ctx))
 	defer send()
+	ctx, cancel := context.WithTimeout(ctx, statusListTimeout)
+	defer cancel()
 	done, left := []statusChanged{}, []statusUnchanged{}
+	start, notReached := now(), 0
 	for _, c := range changes {
+		if now().Sub(start) >= budget {
+			notReached++
+			left = append(left, statusUnchanged{c.FindingID, leftNotReached, "not reached in time; send it again"})
+			continue
+		}
 		f, code, err := h.applyFindingStatus(ctx, tenantID, c)
 		if err == nil {
 			done = append(done, statusChanged{c.FindingID, f.Status().String()})
@@ -485,6 +508,9 @@ func (h *MCPHandler) applyStatusList(ctx context.Context, tenantID string, chang
 	case len(left) > 0:
 		state, say = answerPartly, fmt.Sprintf(sayPartly+"%d of %d findings changed and %d stay as they were; unchanged says why for each.",
 			len(done), len(changes), len(left))
+	}
+	if notReached > 0 {
+		say += fmt.Sprintf(" %d were not reached in time. Send those again.", notReached)
 	}
 	return answered(map[string]any{"done": len(done), fieldListChanged: done, "unchanged": left}, state, say)
 }
