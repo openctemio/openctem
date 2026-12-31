@@ -1089,8 +1089,7 @@ func (s *FindingActionsService) AutoAssignToOwners(
 	// The organization's lifecycle decides whether assigning starts work.
 	cands, candsErr := s.lifecycleCandidates(ctx, tid)
 
-	// Each person hears once about all the work that started, as for a bulk
-	// move.
+	// Each person hears once about everything this gives them.
 	ctx, sendNotices := GatherStatusNotices(ctx)
 	defer sendNotices()
 
@@ -1113,6 +1112,7 @@ func (s *FindingActionsService) AutoAssignToOwners(
 
 		teams := make([]*accesscontrol.FindingGroupAssignment, 0)
 		var moves []vulnerability.StatusMove
+		var given []*vulnerability.Finding
 		for _, f := range findings.Data {
 			// Skip already assigned, and closed findings (the filter
 			// excludes them; a row that closed meanwhile is skipped too).
@@ -1127,6 +1127,7 @@ func (s *FindingActionsService) AutoAssignToOwners(
 					s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
 					continue
 				}
+				given = append(given, f)
 				result.ByOwner[userID.String()]++
 				result.Assigned++
 				if level == accesscontrol.AssigneeSecondary {
@@ -1149,6 +1150,7 @@ func (s *FindingActionsService) AutoAssignToOwners(
 		}
 		// The page's moves together, like one bulk status change.
 		s.afterMoves(ctx, tid, assignerID, moves)
+		s.afterAssigned(ctx, assignerID, given)
 		if len(teams) > 0 {
 			// A finding already routed to that team is left as it is
 			// (ON CONFLICT DO NOTHING) and still counts: it is with the team.
@@ -1242,6 +1244,13 @@ func (s *FindingActionsService) assignToOwner(
 		return false, err
 	}
 	return started, nil
+}
+
+// afterAssigned tells the people findings were given to.
+func (s *FindingActionsService) afterAssigned(ctx context.Context, assignerID string, given []*vulnerability.Finding) {
+	if s.statusEffects != nil && len(given) > 0 {
+		s.statusEffects.AfterAssigned(ctx, assignerID, given)
+	}
 }
 
 // workStarted is the move assignToOwner makes when it starts work on f.
