@@ -69,7 +69,7 @@ func TestMCP_UpdateFindingsStaysInItsLimits(t *testing.T) {
 	id := r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, id)
 	conf := confirmationID(r.act(p, "update_findings", args(id)))
-	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, "not_confirmed") || r.statusOf(id) != "confirmed" {
+	if out := r.act(p, "update_findings", withConfirmation(args(id), conf)); !strings.Contains(out, `"code":"waiting"`) || r.statusOf(id) != "confirmed" {
 		t.Errorf("without the press: %.500s", out)
 	}
 	if code, body := r.decide(p, conf, "approve"); code >= 300 {
