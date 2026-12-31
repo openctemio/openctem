@@ -75,7 +75,7 @@ type ActResult struct {
 
 // ConfirmationPresser carries a confirmed change out (*MCPHandler).
 type ConfirmationPresser interface {
-	Press(r *http.Request, tenantID, userID, id shared.ID, digest string) (*mcpoauthapp.ConfirmationView, error)
+	Press(r *http.Request, tenantID, userID, id shared.ID, digest string, records ...string) (*mcpoauthapp.ConfirmationView, error)
 }
 
 // SetPresser makes Confirm carry the change out.
@@ -107,8 +107,9 @@ func (e *noLongerAsShownError) Error() string { return "the change is no longer 
 
 // Press carries out the confirmation id of the person who presses, in the
 // version digest that they saw, and returns it with its result. Nothing runs
-// on an error.
-func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, digest string) (*mcpoauthapp.ConfirmationView, error) {
+// on an error. records, when given, are the ones the person chose: the others
+// stay as they are (only a tool with byRecord takes less than all).
+func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, digest string, records ...string) (*mcpoauthapp.ConfirmationView, error) {
 	session := r.Context()
 	v, err := h.confirmer.GetConfirmation(session, tenantID, userID, id)
 	if err != nil {
@@ -125,6 +126,10 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if digest != v.ViewDigest {
 		return nil, &noLongerAsShownError{View: v}
 	}
+	pick, err := chosenItems(v, tool, records)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel, err := h.pressContext(session, v)
 	if err != nil {
 		return nil, h.pressStopped(r, v, err)
@@ -133,7 +138,7 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if ctx, err = h.mayPress(ctx, v, tool); err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
-	tier, err := h.pressCheck(ctx, v, tool)
+	tier, err := h.pressChosen(ctx, v, tool, &pick)
 	if err != nil {
 		return nil, h.pressStopped(r, v, err)
 	}
@@ -146,20 +151,20 @@ func (h *MCPHandler) Press(r *http.Request, tenantID, userID, id shared.ID, dige
 	if terr := h.spendAct(ctx, tenantID.String(), userID.String()); terr != nil {
 		return nil, pressLimitedError{*terr}
 	}
-	if err := h.claim(session, v, oauthActor(r)); err != nil {
+	if err := h.claim(session, v, oauthActor(r), pick.chosen...); err != nil {
 		return nil, err
 	}
 	v.Status = mcpoauth.ConfirmationUsed
-	h.runAct(ctx, r, v, tool)
+	h.runAct(ctx, r, v, tool, pick)
 	return v, nil
 }
 
 // claim makes this press the one that carries v out. A browser that closes
 // meanwhile must not leave a change that counts as made and never ran.
-func (h *MCPHandler) claim(session context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor) error {
+func (h *MCPHandler) claim(session context.Context, v *mcpoauthapp.ConfirmationView, actor mcpoauthapp.Actor, chosen ...string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(session), claimTimeout)
 	defer cancel()
-	return h.confirmer.ClaimConfirmation(ctx, v, actor)
+	return h.confirmer.ClaimConfirmation(ctx, v, actor, chosen...)
 }
 
 // pressContext is the context of a call of the connection that asked, with
@@ -282,7 +287,7 @@ func (h *MCPHandler) pressStopped(r *http.Request, v *mcpoauthapp.ConfirmationVi
 
 // runAct runs the claimed change v and keeps its result, in v too. It has the
 // whole pressTimeout, whatever the checks took.
-func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool) {
+func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp.ConfirmationView, tool *mcpTool, pick pressPick) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pressTimeout)
 	defer cancel()
 	var res *ActResult
@@ -299,10 +304,13 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 		res.Answer = text
 	} else {
 		items, err := storedItems(v.Items)
+		if pick.run != nil {
+			items = pick.run
+		}
 		if err != nil { // pressCheck read them
 			res = &ActResult{Outcome: outcomeFailed, Code: mcpErrInternal}
 		} else {
-			res = h.carryOut(ctx, v.TenantID.String(), tool, v.Args, items, v.ID.String())
+			res = h.carryOut(ctx, v.TenantID.String(), tool, v.Args, items, v.ID.String(), pick.skipped...)
 		}
 	}
 	v.Result = h.keepResult(ctx, v.TenantID, v.ID, res)
@@ -315,8 +323,10 @@ func (h *MCPHandler) runAct(ctx context.Context, r *http.Request, v *mcpoauthapp
 }
 
 // carryOut makes the change for exactly items. A record the tool does not
-// answer for counts as failed, and one it was not given is ignored.
-func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage, items []ChangeItem, id string) *ActResult {
+// answer for counts as failed, and one it was not given is ignored. skipped
+// are records that stay as they are without the tool being asked; they are in
+// the result with their reason.
+func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage, items []ChangeItem, id string, skipped ...ChangeResult) *ActResult {
 	got, err := h.carrySafely(ctx, tenantID, tool, args, items)
 	res := &ActResult{Counts: map[string]int{}, Records: make([]ChangeResult, 0, len(items))}
 	missing := resultNoAnswer
@@ -342,6 +352,14 @@ func (h *MCPHandler) carryOut(ctx context.Context, tenantID string, tool *mcpToo
 		res.Outcome = outcomeFailed
 	default:
 		res.Outcome = outcomePartly
+	}
+	for _, c := range skipped {
+		res.Counts[c.Outcome]++
+		res.Records = append(res.Records, c)
+		// what the person did not choose was not asked of the change
+		if c.Code != leftNotChosen && res.Outcome == outcomeDone {
+			res.Outcome = outcomePartly
+		}
 	}
 	res.Answer = carriedAnswer(res, id)
 	return res
@@ -390,13 +408,19 @@ func carriedAnswer(res *ActResult, id string) json.RawMessage {
 
 // shownLeftOut are the records the card counted as left out.
 func shownLeftOut(params map[string]any) ([]ChangeCount, error) {
+	view, err := shownView(params)
+	return view.LeftOut, err
+}
+
+// shownView is the card of a stored change.
+func shownView(params map[string]any) (ChangeView, error) {
+	var view ChangeView
 	raw, err := json.Marshal(params[changeViewParam])
 	if err != nil {
-		return nil, err
+		return view, err
 	}
-	var view ChangeView
 	err = json.Unmarshal(raw, &view)
-	return view.LeftOut, err
+	return view, err
 }
 
 // keepResult stores what became of a change and returns it. The change ran
@@ -492,7 +516,7 @@ func (h *MCPHandler) runAtOnce(ctx context.Context, p *mcpoauthapp.Principal, te
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pressTimeout)
 	defer cancel()
-	res := h.carryOut(ctx, tenantID, tool, canonical, a.Items, id.String())
+	res := h.carryOut(ctx, tenantID, tool, canonical, a.Items, id.String(), a.Left...)
 	h.keepResult(ctx, o.TenantID, id, res)
 	if res.Outcome == outcomeFailed {
 		return nil, failedChange(res)

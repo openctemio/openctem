@@ -26,6 +26,10 @@ than your role and your organization allow.
 Deleting, scanning, sending data out and changing many at once still wait for you. Administration, decisions on other people's
 requests and secrets stay on the pages.
 
+When a change to many findings waits for you, the page lists them with a tick box each, and the button says how many it
+confirms. Findings that are critical or known to be exploited, and would close without a fix, start unticked. A finding you
+leave unticked is not changed, and the result says it was not chosen.
+
 An application whose settings name nothing asks for reading only, and shows no tool that changes something. This is also true
 for Claude Code when it was added with an earlier command of this page. A connection never gets more by itself. To change that,
 remove the connection and add it again:

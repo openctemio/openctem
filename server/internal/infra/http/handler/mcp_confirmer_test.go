@@ -29,6 +29,8 @@ type fakeConfirmer struct {
 	stopped []string
 	// perms are what the connection may do at the press; nil: all of them.
 	perms []string
+	// scopes are those the connection was allowed, when the tool needs one.
+	scopes []mcpoauth.Scope
 	// held are what the person holds at the press, connection aside.
 	held []string
 	// ended: the connection is gone.
@@ -37,6 +39,8 @@ type fakeConfirmer struct {
 	unread bool
 	// maxResult is what the table takes for a result, 0 for its real limit.
 	maxResult int
+	// chosen are the records of the last claim.
+	chosen []string
 	// beforeClaim runs just before a claim.
 	beforeClaim func()
 }
@@ -109,7 +113,8 @@ func (f *fakeConfirmer) ReplaceConfirmation(_ context.Context, v *mcpoauthapp.Co
 	return &c, nil
 }
 
-func (f *fakeConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, _ mcpoauthapp.Actor) error {
+func (f *fakeConfirmer) ClaimConfirmation(ctx context.Context, v *mcpoauthapp.ConfirmationView, _ mcpoauthapp.Actor, chosen ...string) error {
+	f.chosen = chosen
 	if f.beforeClaim != nil {
 		f.beforeClaim()
 	}
@@ -157,7 +162,7 @@ func (f *fakeConfirmer) PrincipalOfConnection(ctx context.Context, tenantID, use
 	if perms == nil {
 		perms = []string{"findings:read", "findings:comment", "findings:write", "findings:request", "findings:assign", "findings:status"}
 	}
-	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk", Permissions: perms, Held: f.held}, nil
+	return &mcpoauthapp.Principal{GrantID: grantID.String(), TenantID: tenantID.String(), UserID: userID.String(), ClientID: "c1", ClientName: "Desk", Permissions: perms, Scopes: f.scopes, HeldAll: f.scopes != nil, Held: f.held}, nil
 }
 
 // webSession is a request of the person's browser: an administrator, whose

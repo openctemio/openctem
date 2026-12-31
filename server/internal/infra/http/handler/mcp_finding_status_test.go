@@ -74,8 +74,17 @@ func working(scope mcpoauth.Scope) *mcpoauthapp.Principal {
 }
 
 func statusArgs(id, status, reason string) json.RawMessage {
-	b, _ := json.Marshal(updateFindingsArgs{FindingIDs: []string{id}, Status: status, Reason: reason})
+	b, _ := json.Marshal(updateFindingsArgs{Changes: []findingChange{{FindingID: id, Status: status, Reason: reason}}})
 	return b
+}
+
+// runStatus plans and carries out, as a change nobody has to confirm does.
+func runStatus(ctx context.Context, h *MCPHandler, raw json.RawMessage) ([]ChangeResult, error) {
+	c, err := h.planFindingStatus(ctx, wtTenant, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	return h.carryFindingStatus(ctx, wtTenant, raw, c.Items)
 }
 
 // The page shows the finding, its status before and after, what follows and
@@ -106,7 +115,7 @@ func TestUpdateFindings_ShowsTheChange(t *testing.T) {
 func TestUpdateFindings_RunsTheConsolesFunction(t *testing.T) {
 	h, m, id := statusTool(t, moveTo(vulnerability.FindingStatusConfirmed))
 	ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:status")
-	if _, err := h.toolFindingStatus(ctx, wtTenant, statusArgs(id, "confirmed", "why")); err != nil {
+	if _, err := runStatus(ctx, h, statusArgs(id, "confirmed", "why")); err != nil {
 		t.Fatal(err)
 	}
 	if in := m.in; m.calls != 1 || in.Status != "confirmed" || in.Resolution != "why" || in.ActorID != wtUser || in.OnlyFrom != vulnerability.FindingStatusNew ||
@@ -114,7 +123,7 @@ func TestUpdateFindings_RunsTheConsolesFunction(t *testing.T) {
 		t.Errorf("%+v", in)
 	}
 	fixer := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:fix_apply")
-	if _, err := h.toolFindingStatus(fixer, wtTenant, statusArgs(id, "confirmed", "")); err != nil || !m.in.WithoutStatusPermission || !m.in.HasFixApplyPermission {
+	if _, err := runStatus(fixer, h, statusArgs(id, "confirmed", "")); err != nil || !m.in.WithoutStatusPermission || !m.in.HasFixApplyPermission {
 		t.Errorf("somebody who only fixes: %+v %v", m.in, err)
 	}
 }
@@ -148,17 +157,30 @@ func TestUpdateFindings_Refuses(t *testing.T) {
 		if _, err := h.planFindingStatus(ctx, wtTenant, statusArgs(id, c.status, "short"), nil); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s, asked: %v", name, err)
 		}
-		if _, err := h.toolFindingStatus(ctx, wtTenant, statusArgs(id, c.status, "short")); err == nil || m.calls != 0 {
+		if _, err := runStatus(ctx, h, statusArgs(id, c.status, "short")); err == nil || m.calls != 0 {
 			t.Errorf("%s, run: %v, %d moves", name, err, m.calls)
 		}
 	}
 	h, _, id := statusTool(t, ok...)
 	ctx := connectionWith(t, working(mcpoauth.ScopeWrite), nil, "findings:status")
+	ch := func(entries ...string) string { return `{"changes":[` + strings.Join(entries, ",") + `]}` }
+	one2 := `{"finding_id":"` + id + `","status":"confirmed"}`
 	for name, raw := range map[string]string{
-		"none": `{"status":"confirmed"}`, "two": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`, "no id": `{"status":"confirmed","finding_ids":["x"]}`,
-		"hidden text": `{"status":"confirmed","finding_ids":["` + id + `"],"reason":"a\u202eb"}`,
+		"none": ch(), "twice": ch(one2, one2), "no id": ch(`{"finding_id":"x","status":"confirmed"}`),
+		"hidden text":   ch(`{"finding_id":"` + id + `","status":"confirmed","reason":"a\u202eb"}`),
+		"unknown field": ch(`{"finding_id":"` + id + `","status":"confirmed","severity":"low"}`),
+		"long reason":   ch(`{"finding_id":"` + id + `","status":"confirmed","reason":"` + strings.Repeat("a", maxStatusReason+1) + `"}`),
 	} {
 		if _, err := h.planFindingStatus(ctx, wtTenant, json.RawMessage(raw), nil); err == nil {
+			t.Errorf("%s is accepted", name)
+		}
+	}
+	tool := h.toolNamed("update_findings")
+	for name, raw := range map[string]string{
+		"two of the old shape": `{"status":"confirmed","finding_ids":["` + id + `","` + wtFinding + `"]}`,
+		"both shapes":          `{"status":"confirmed","finding_ids":["` + id + `"],"changes":[` + one2 + `]}`,
+	} {
+		if _, _, err := strictArgs(tool, json.RawMessage(raw)); err == nil {
 			t.Errorf("%s is accepted", name)
 		}
 	}

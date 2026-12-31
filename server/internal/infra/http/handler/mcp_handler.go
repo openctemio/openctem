@@ -198,6 +198,16 @@ type mcpTool struct {
 	// records are named.
 	Also []string
 	more func(args json.RawMessage) []string
+	// moreHint is added to the refusal of more: what works without it.
+	moreHint string
+	// oldArgs are argument names of an earlier shape that are still taken;
+	// normalize turns a call into the one shape, before its digest.
+	oldArgs   []string
+	normalize func(args map[string]any) error
+	// byRecord: the person may confirm some records of a change and leave the
+	// rest. Only a tool whose carry changes exactly the items it is given may
+	// set it; never a permanent deletion or a wider scope.
+	byRecord bool
 	// plan checks a change and describes it for the person as a card
 	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
 	// first time; later, when the platform looks again, it holds the records
