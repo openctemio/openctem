@@ -23,10 +23,10 @@ A person who installs an AI agent in their own network cannot connect it from wh
 ## Requirements
 
 **Connect**
-- R1 The page first asks "Where does your AI run?": a known application, your own AI agent, a job without a person. Nothing else shows until one is chosen. "Generate key" moves from the page header into the third way.
+- R1 The page first asks "What do you want to connect?": a known application, your own AI agent, a job without a person. Nothing else shows until one is chosen. "Generate key" moves from the page header into the third way.
 - R2 Each way is 3 to 5 numbered steps, one open at a time. The first open step is the first one the server does not know as done. A tick shows only what the server knows (registered, assets above 0, key made, connection seen), never a guess. The steps are the shared `GuidedStep`, extended with folding.
 - R3 Values are real and have a copy button right behind them: address, return addresses, client id once known.
-- R4 Own AI agent: register, settings, data, sign in, check. Sign in asks where the browser is; for another machine it offers SSH, pasting the address back (within 1 minute), an https address, a code.
+- R4 Own AI agent: register, settings, data, sign in, check. Sign in asks where the AI agent runs; for another machine it offers SSH, pasting the address back (within 1 minute), an https address, a code.
 - R5 Who may not register sees whom to ask and a message to copy. Who may not make keys sees whom to ask.
 - R6 The "not tried" note stays on every way or application we have not run to the end.
 

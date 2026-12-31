@@ -65,5 +65,5 @@ func (h *VulnerabilityHandler) AddFindingDuplicate(w http.ResponseWriter, r *htt
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toFindingResponse(f))
+	_ = json.NewEncoder(w).Encode(toFindingResponse(f, h.codeHidden(r.Context(), f)))
 }

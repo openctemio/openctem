@@ -4,7 +4,7 @@ All names and numbers here are made up. Translate headings and sentences into th
 
 ---
 
-**8 of your 11 findings are dealt with: 5 reported as fixed, 2 wait for delivery, 1 handed over. 3 are left.**
+**Example Shop: 8 of your 11 findings are dealt with: 5 reported as fixed, 2 wait for delivery, 1 handed over. 3 are left.**
 
 | Group | Findings | State |
 |---|---|---|

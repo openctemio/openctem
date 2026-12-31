@@ -32,13 +32,10 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 })
 
-/** Opens a sheet tab, through the More menu where the tab row overflows (phone). */
+/** Opens a sheet tab; on a phone it may sit past the edge of the swipe row (a click scrolls it in). */
 async function openTab(page: Page, name: string) {
   await expect(page.getByRole('tab', { name: /^Members/ })).toBeVisible({ timeout: 30_000 })
-  const tab = page.getByRole('tab', { name })
-  if (await tab.isVisible()) return tab.click()
-  await page.locator('[data-slot="tabs-more"]').click()
-  await page.getByRole('menuitem', { name }).click()
+  await page.getByRole('tab', { name }).click()
 }
 
 async function stub(page: Page, writes: string[]) {

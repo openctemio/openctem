@@ -149,7 +149,7 @@ func (h *MCPHandler) answerAgain(ctx context.Context, p *mcpoauthapp.Principal, 
 		h.logger.Warn("mcp confirmation status failed", "error", logger.SanitizeError(err))
 		return toolErrorResult(e)
 	}
-	page := h.confirmer.ConfirmationPage(v.ID.String())
+	page := h.confirmer.ConfirmationPage(v.TenantID.String(), v.ID.String())
 	if v.Tool != tool.Name || v.ArgsDigest != digest {
 		return otherArguments.result(page)
 	}

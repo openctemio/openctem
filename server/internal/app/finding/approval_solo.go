@@ -218,7 +218,7 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 	if err != nil {
 		return nil, err
 	}
-	if err := s.decisionMoveError(ctx, cands, f, uid, status); err != nil {
+	if err := s.decisionMoveError(ctx, cands, f, uid, a); err != nil {
 		return nil, err
 	}
 	if status == vulnerability.FindingStatusAccepted && a.ExpiresAt == nil {
