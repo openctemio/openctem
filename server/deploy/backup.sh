@@ -183,7 +183,9 @@ metrics() { # metrics <exit code>: the series deploy/observability alerts on
 	# the status directory the API container mounts read-only: its Health page
 	# reads the last success time from there (SYSTEM_BACKUP_STATUS_FILE).
 	local dir f last=""
-	mkdir -p "$STATUS_DIR" && chmod 0755 "$STATUS_DIR" || true
+	unwritten=""
+	mkdir -p "$STATUS_DIR" || true
+	[ ! -O "$STATUS_DIR" ] || chmod 0755 "$STATUS_DIR" || true
 	for dir in "${METRICS_TEXTFILE_DIR:-}" "$STATUS_DIR"; do
 		[ -n "$dir" ] || continue
 		f="${dir}/openctem_backup.prom"
@@ -198,8 +200,9 @@ metrics() { # metrics <exit code>: the series deploy/observability alerts on
 				echo "# TYPE openctem_backup_last_success_timestamp_seconds gauge"
 				echo "openctem_backup_last_success_timestamp_seconds ${last}"
 			fi
-		} >"${f}.tmp" && chmod 0644 "${f}.tmp" && mv "${f}.tmp" "$f"
+		} >"${f}.tmp" && chmod 0644 "${f}.tmp" && mv "${f}.tmp" "$f" || unwritten="${unwritten} ${dir}"
 	done
+	[ -z "$unwritten" ]
 }
 
 volume_tar() { # volume_tar <volume> <out.tar.gz>
@@ -268,7 +271,13 @@ do_backup() {
 		log "retention: removing ${old}"
 		find "$old" -mindepth 1 -delete && rmdir "$old"
 	done
-	metrics 0
+	local d
+	if ! metrics 0; then
+		log "WARNING: the backup is good, only its status could not be written, so the Health page and the backup alerts do not see this run. Fix once:"
+		for d in $unwritten; do
+			log "    sudo chown -R $(id -u):$(id -g) '${d}'"
+		done
+	fi
 	trap - EXIT
 	log "OK ${dir} ($(du -sh "$dir" | cut -f1), ${how})"
 }
