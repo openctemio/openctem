@@ -1,8 +1,10 @@
 package mcpoauth
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -50,5 +52,29 @@ func TestPermissions_DropsWhatIsNeverCarried(t *testing.T) {
 	t.Cleanup(func() { delete(catalog, bad) })
 	if got := Permissions([]Scope{bad}); len(got) != 1 || got[0] != string(permission.FindingsRead) {
 		t.Fatalf("Permissions = %v, want findings:read only", got)
+	}
+}
+
+// The title of the wide scope for changes names what waits for the person
+// whatever they and their organization chose: that and nothing else.
+func TestScopeWrite_TitleSaysWhatAlwaysAsks(t *testing.T) {
+	if title := Title(ScopeWrite); !strings.HasSuffix(title, ". Deleting for good and widening what may be scanned always wait for you") {
+		t.Errorf("title: %s", title)
+	}
+	named := map[string]bool{string(permission.ScopeWrite): true, "attack_surface:programs:write": true}
+	asks := 0
+	for _, p := range Permissions([]Scope{ScopeWrite}) {
+		g, _ := aiact.GroupOf(p)
+		want := aiact.WayRun
+		if g == aiact.GroupDelete || named[p] {
+			want = aiact.WayAsk
+			asks++
+		}
+		if got := aiact.Decide(aiact.Settings{}, p); got != want {
+			t.Errorf("%s: %s, the title says %s", p, got, want)
+		}
+	}
+	if asks == 0 {
+		t.Error("nothing the scope carries asks")
 	}
 }
