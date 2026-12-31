@@ -570,6 +570,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	sent := report
 	report, findingsHeld, findingsLost, holds, mismatched := s.bindOutputTypesFlagged(ctx, agt, tenantID, binding, report, opts)
 	outOfContract := sentFindings - len(report.Findings)
+	packagesHeld := len(report.Dependencies) < len(sent.Dependencies)
 	// Which channel reported the findings is the platform's to say, from
 	// the principal: a sensor's metadata.source_type is ignored, so it can
 	// never file its findings as a person's or an integration's.
@@ -641,8 +642,12 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		// A trusted collector reports the tenant's own inventory systems.
 		sourceKind = asset.SourceKindIntegration
 	}
+	packagesSeenAt := statedPackageTime(report, binding, time.Now())
 	clampReportTimestamp(report, binding, time.Now())
 	observedAt := reportObservedAt(report, time.Now())
+	if opts.RanAgain {
+		ctx = vulnerability.WithOldReport(ctx, observedAt)
+	}
 	sourceRun := binding.Run()
 	if binding.Kind == BindingTrusted {
 		sourceRun = opts.SourceRun
@@ -751,12 +756,13 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	inventory := s.inventoryModes(ctx, agt, binding, report, assetMap, tenantRules, output)
 
 	// Step 1d: the software the assets run (RFC-066). Best-effort.
-	s.recordSoftware(ctx, tenantID, scope, report, assetMap, inventory)
+	s.recordSoftware(ctx, tenantID, scope, report, assetMap, inventory, packagesSeenAt)
 
 	// Step 2: Process dependencies/components (SBOM)
 	if s.compRepo != nil && s.componentProcessor != nil && len(report.Dependencies) > 0 {
 		if err := s.componentProcessor.ProcessBatch(ctx, tenantID, report, assetMap,
-			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), packageRules{modes: inventory, addOnly: opts.AddPackagesOnly}, output); err != nil {
+			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), packageRules{modes: inventory, addOnly: opts.AddPackagesOnly || opts.RanAgain,
+				observedAt: packagesSeenAt, complete: completePackageLists(report, binding, packagesHeld, inventory)}, output); err != nil {
 			s.logger.Error("failed to process components batch", "error", err)
 			// Continue with partial results
 		}
@@ -958,15 +964,16 @@ func (s *Service) projectAssetExposures(ctx context.Context, tenantID shared.ID,
 		return
 	}
 
-	assets := make([]*asset.Asset, 0, len(ids))
+	found, err := asset.LoadByIDs(ctx, s.assetRepo, tenantID, ids)
+	if err != nil {
+		s.logger.Warn("failed to load assets for exposure projection", "error", logger.SanitizeError(err))
+		return
+	}
+	assets := make([]*asset.Asset, 0, len(found))
 	for _, id := range ids {
-		a, err := s.assetRepo.GetByID(ctx, tenantID, id)
-		if err != nil {
-			s.logger.Warn("failed to load asset for exposure projection",
-				"asset_id", id.String(), "error", err)
-			continue
+		if a := found[id]; a != nil {
+			assets = append(assets, a)
 		}
-		assets = append(assets, a)
 	}
 	if len(assets) == 0 {
 		return

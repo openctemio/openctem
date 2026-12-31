@@ -1,25 +1,19 @@
 # Example of the answer
 
-All names and numbers here are made up. Translate headings and sentences into the person's language; keep ids, CVE ids and asset names as they are.
+All names and numbers here are made up. Translate headings and sentences into the language of the person; keep ids, CVE ids and asset names as they are.
 
 ---
 
-**Start with the VPN gateway: it is known to be exploited and past its deadline.**
+**Five things need you today. Start with the VPN gateway: the hole is being exploited and the deadline was yesterday.**
 
-1. OpenSSL buffer overflow on vpn.example.com. Known to be exploited, past the deadline. The asset is reachable from the internet. Finding 018f5a1e-0000-7000-8000-000000000001
-2. Outdated mail server on mail.example.com. Past the deadline, P1. Finding 018f5a1e-0000-7000-8000-000000000002
-3. SQL injection on shop.example.com. P0, deadline close. Finding 018f5a1e-0000-7000-8000-000000000003
+1. **OpenSSL on vpn.example.com** (CVE-2026-0001). Known to be exploited, deadline 29 January. https://openctem.example.com/...
+2. **SQL injection on shop.example.com**. Past the deadline since 27 January. https://openctem.example.com/...
+3. **Decide a request**: "accepted risk" for an old printer server, asked on 26 January. https://openctem.example.com/...
+4. **Pentest "Web shop, winter"**: two findings wait for your review.
+5. **Weak TLS on mail.example.com**. Deadline 2 February. https://openctem.example.com/...
 
-**Pentest:** "Shop spring test": finish your 2 drafts and submit for review.
+In total 14 open findings are assigned to you, 2 of them past the deadline. Three more wait for somebody else.
 
-**Behind this list:** 2 past the deadline, 1 known to be exploited, 3 at P0 or P1, 1 with a close deadline. One finding can count in several of these.
+Not checked: compliance checks and informational findings. You can see 40 of 112 assets with this connection.
 
-**Not included:** compliance checks and informational findings. You can see 40 of 112 assets with this connection; the rest are not assigned to a group you belong to.
-
-Asked at 09:10, 30 January. Shall I look closer at the first one?
-
----
-
-# When there is nothing
-
-Nothing open is past its deadline, known to be exploited, at P0 or P1, or close to its deadline among the findings assigned to you that this connection can see. Compliance checks and informational findings were not included. Asked at 09:10, 30 January.
+Asked on 30 January, 09:10. Shall I check the first one with its evidence?

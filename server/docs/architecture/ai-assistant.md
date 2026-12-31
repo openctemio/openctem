@@ -5,8 +5,9 @@ Status: shipped, off by default for every organization.
 In the web console a round button in the lower right corner opens a window that
 floats above the page (a sheet from below on a phone). `/me/bootstrap` says
 whether the person may ask, so a page load sends no request for the assistant.
-While AI or the assistant is not set up, a member gets no button; `offer_setup`
-gives it to an administrator who may set it up, unless one saved it as off.
+While the assistant is not switched on, or no AI provider is set up, nobody gets
+a button, administrators included: it is set up in **Settings > AI**. A used up
+budget keeps the button, which says when it starts again.
 Who is not on [the list of who can use AI](../specs/ai-access-list.md) gets no
 button either (`no_ai_access`), administrators included. The list is read again
 before each call of the model, and one that cannot be read refuses.
@@ -109,13 +110,16 @@ and an unchecked link or citation must never appear, not even for a moment.
 ### What the model is sent
 
 - Only tools whose data class is within the organization's ceiling. `restricted`
-  counts as `internal` while the provider is not the organization's own.
+  counts only for the AI connection it was chosen for
+  ([where it may go](ai-use-cases.md#where-restricted-may-go)); at another one it is `internal`.
 - Results without raw evidence, requests and responses, code and the pentest
   write-up, unless the ceiling is `restricted`; never a secret.
 - Findings as the Findings page shows them by default (open, no compliance
   checks, informational ones by the page's rule), with the count of what that
   default left out. Nothing outside the person's data scope is counted.
 - The question with any secret in it masked, before it is stored as well.
+- While `restricted` data is sent, results, tool arguments and earlier exchanges
+  are masked in full, whatever the masking policy leaves out.
 - Names, hosts, addresses and e-mail addresses masked under the organization's
   masking policy with a key made for this answer; the real values go back in
   on the platform. The policy is the organization's and applies to every AI
@@ -126,6 +130,17 @@ and an unchecked link or citation must never appear, not even for a moment.
   without typed text. It is stored with the question (`ai_assistant_messages.page`),
   and an earlier question goes to the model with its own, so "and this one?" is
   understood after the person moved on.
+- Earlier questions and answers of the conversation, up to the class of data in
+  force now. Each answer keeps the most sensitive class it could be written from
+  (`ai_assistant_messages.data_class`). When an administrator lowers the class, or
+  the organization goes to a model that gets less, the last answer above the class
+  and everything before it stay readable for the person and are not sent.
+  `not_sent_up_to` in the conversation, and in the `answer` event, is the id of that
+  answer. It follows from the settings alone. An answer from before the class was
+  kept counts as `restricted`. If the class is raised again, all of it is sent
+  again.
+- The same inside one answer: the class is read again before each model call, and a
+  tool result read while more was allowed is left out of the calls after a change.
 - Every result, and every earlier answer, inside a tag whose name is random for
   this answer. `<` cannot appear in the data, so no stored text can close it.
 
@@ -170,7 +185,7 @@ and an unchecked link or citation must never appear, not even for a moment.
 | Questions of one person | the organization's hourly and daily limits; a question the provider failed is given back |
 | Answers of one conversation | one at a time (409 `ASSISTANT_ANSWER_RUNNING`) |
 | Answers open on one API instance | 3 a person, 100 in all |
-| Tokens of the organization | the monthly AI budget, checked before each call |
+| Tokens of the organization | the monthly tokens of whoever pays (the platform's budget, or the organization's own stop for its own key), checked before each call |
 
 The question counter and the running answers live in Redis (memory without
 Redis). If the counter cannot be read the question is refused (503).

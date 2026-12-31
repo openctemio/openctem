@@ -63,7 +63,7 @@ func TestSAMLACS_ParsesPostedSignedResponse(t *testing.T) {
 	if errors.Is(err, ErrSAMLResponseInvalid) {
 		t.Fatalf("a valid signed response was rejected (form not parsed?): %v", err)
 	}
-	if !errors.Is(err, ErrSSOFederatedTakeover) {
+	if !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("expected the takeover guard after successful validation, got %v", err)
 	}
 }
@@ -136,12 +136,12 @@ func newSAMLACSFixture(t *testing.T) *samlACSFixture {
 func (f *samlACSFixture) respond(t *testing.T, forceAuthn bool, authnAt time.Time,
 	mutate func(*saml.IdpAuthnRequest)) (*saml.IdpAuthnRequest, string) {
 	t.Helper()
-	redirect, requestID, err := f.svc.Login(context.Background(), f.key, samlACSBase, forceAuthn)
+	login, err := f.svc.Login(context.Background(), f.key, samlACSBase, forceAuthn, LeavingInput{})
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	f.requestID, f.forced = requestID, forceAuthn
-	authnHTTP, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, redirect, nil)
+	f.requestID, f.forced = login.RequestID, forceAuthn
+	authnHTTP, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, login.RedirectURL, nil)
 	authn, err := saml.NewIdpAuthnRequest(f.idp, authnHTTP)
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestSAMLForceAuthn(t *testing.T) {
 	if authn.Request.ForceAuthn == nil || !*authn.Request.ForceAuthn {
 		t.Fatal("the re-authentication AuthnRequest must carry ForceAuthn")
 	}
-	if !errors.Is(err, ErrSSOFederatedTakeover) {
+	if !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("a fresh forced authentication must pass validation, got %v", err)
 	}
 	if _, err := runSAMLACS(t, true, time.Now().Add(-time.Hour)); !errors.Is(err, ErrSAMLResponseInvalid) {
@@ -193,7 +193,7 @@ func TestSAMLForceAuthn(t *testing.T) {
 	if plain.Request.ForceAuthn != nil && *plain.Request.ForceAuthn {
 		t.Fatal("an ordinary sign-in must not force re-authentication")
 	}
-	if !errors.Is(err, ErrSSOFederatedTakeover) {
+	if !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("an ordinary sign-in with an old AuthnInstant must pass validation, got %v", err)
 	}
 }
@@ -230,7 +230,7 @@ func TestSAMLACS_SeveralSigningCertificates(t *testing.T) {
 	// The IdP's key is the SECOND configured certificate.
 	setCerts(other + idpCert)
 	_, resp := f.respond(t, false, time.Now(), nil)
-	if err := f.post(resp); !errors.Is(err, ErrSSOFederatedTakeover) {
+	if err := f.post(resp); !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("assertion signed by the second certificate must verify (then stop at the takeover guard), got %v", err)
 	}
 
@@ -272,7 +272,7 @@ func TestSAMLACS_NoEmbeddedCertificateTriesEveryStoredCertificate(t *testing.T) 
 
 	setCerts(other + idpCert + other2)
 	_, resp := f.respond(t, false, time.Now(), nil)
-	if err := f.post(bare(resp)); !errors.Is(err, ErrSSOFederatedTakeover) {
+	if err := f.post(bare(resp)); !errors.Is(err, ErrSSOSignInRefused) {
 		t.Fatalf("a signature without an embedded certificate must verify against the matching stored one, got %v", err)
 	}
 

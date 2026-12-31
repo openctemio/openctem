@@ -6,6 +6,7 @@ package postgres
 // Every query is scoped by tenant_id, except ListAutoApply (a system job).
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 var _ aidom.UseCaseRepository = (*TenantAISettingsRepository)(nil)
@@ -31,6 +33,8 @@ type useCaseJSON struct {
 	DowngradeOverrides int        `json:"downgrade_overrides,omitempty"`
 	UpdatedAt          *time.Time `json:"updated_at,omitempty"`
 	UpdatedBy          string     `json:"updated_by,omitempty"`
+
+	RestrictedFor *tenant.AITopLevel `json:"restricted_for,omitempty"`
 }
 
 func toUseCaseJSON(s aidom.UseCaseSetting) useCaseJSON {
@@ -38,7 +42,7 @@ func toUseCaseJSON(s aidom.UseCaseSetting) useCaseJSON {
 		Mode: string(s.Mode), Ceiling: string(s.Ceiling), MinConfidence: s.MinConfidence,
 		AutoApplySince: s.AutoApplySince, DowngradedAt: s.DowngradedAt, DowngradeReason: s.DowngradeReason,
 		DowngradeDecisions: s.DowngradeDecisions, DowngradeOverrides: s.DowngradeOverrides,
-		UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy,
+		UpdatedAt: s.UpdatedAt, UpdatedBy: s.UpdatedBy, RestrictedFor: s.RestrictedFor,
 	}
 }
 
@@ -47,7 +51,7 @@ func (j useCaseJSON) setting() aidom.UseCaseSetting {
 		Mode: aidom.UseCaseMode(j.Mode), Ceiling: aidom.DataClass(j.Ceiling), MinConfidence: j.MinConfidence,
 		AutoApplySince: j.AutoApplySince, DowngradedAt: j.DowngradedAt, DowngradeReason: j.DowngradeReason,
 		DowngradeDecisions: j.DowngradeDecisions, DowngradeOverrides: j.DowngradeOverrides,
-		UpdatedAt: j.UpdatedAt, UpdatedBy: j.UpdatedBy,
+		UpdatedAt: j.UpdatedAt, UpdatedBy: j.UpdatedBy, RestrictedFor: j.RestrictedFor,
 	}
 }
 
@@ -68,6 +72,10 @@ func (r *TenantAISettingsRepository) GetUseCases(ctx context.Context, tenantID s
 	if err != nil {
 		return nil, fmt.Errorf("read AI use cases: %w", err)
 	}
+	return decodeUseCases(raw)
+}
+
+func decodeUseCases(raw []byte) (aidom.UseCasePolicy, error) {
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return nil, fmt.Errorf("decode AI use cases: %w", err)
@@ -94,20 +102,32 @@ func (r *TenantAISettingsRepository) GetUseCases(ctx context.Context, tenantID s
 
 // SaveUseCase writes one use case's setting (the other keys are kept). A
 // missing settings row is created with the column defaults (AI stays off
-// until an administrator consents); the row's updated_at is left alone.
-func (r *TenantAISettingsRepository) SaveUseCase(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, s aidom.UseCaseSetting) error {
-	raw, err := json.Marshal(toUseCaseJSON(s))
+// until an administrator consents); the row's updated_at is left alone. It is
+// written only while the setting in force is still before.
+func (r *TenantAISettingsRepository) SaveUseCase(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, before, next aidom.UseCaseSetting) (bool, error) {
+	raw, err := json.Marshal(toUseCaseJSON(next))
 	if err != nil {
-		return fmt.Errorf("encode AI use case: %w", err)
+		return false, fmt.Errorf("encode AI use case: %w", err)
 	}
-	const q = `
-		INSERT INTO tenant_ai_settings (tenant_id, use_cases) VALUES ($1, jsonb_build_object($2::text, $3::jsonb))
-		ON CONFLICT (tenant_id) DO UPDATE
-		SET use_cases = tenant_ai_settings.use_cases || jsonb_build_object($2::text, $3::jsonb)`
-	if _, err := r.db.ExecContext(ctx, q, tenantID.String(), string(uc), raw); err != nil {
-		return fmt.Errorf("save AI use case: %w", err)
-	}
-	return nil
+	return r.inLockedSettings(ctx, tenantID, func(tx *sql.Tx) (bool, error) {
+		var stored []byte
+		if err := tx.QueryRowContext(ctx, `SELECT use_cases FROM tenant_ai_settings WHERE tenant_id = $1`, tenantID.String()).Scan(&stored); err != nil {
+			return false, fmt.Errorf("read AI use cases: %w", err)
+		}
+		pol, err := decodeUseCases(stored)
+		if err != nil {
+			return false, err
+		}
+		if same, err := sameJSON(toUseCaseJSON(pol.For(uc)), toUseCaseJSON(before)); err != nil || !same {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tenant_ai_settings SET use_cases = use_cases || jsonb_build_object($2::text, $3::jsonb)
+			WHERE tenant_id = $1`, tenantID.String(), string(uc), raw); err != nil {
+			return false, fmt.Errorf("save AI use case: %w", err)
+		}
+		return true, nil
+	})
 }
 
 // DowngradeUseCase writes next only while the stored value still equals
@@ -216,4 +236,42 @@ func (r *TenantAISettingsRepository) OverrideStats(ctx context.Context, tenantID
 		return aidom.OverrideStats{}, fmt.Errorf("count AI override decisions: %w", err)
 	}
 	return st, nil
+}
+
+// inLockedSettings runs write while no other request changes the settings row of
+// the organization, which is created with the column defaults when it is missing
+// (AI stays off). Nothing is kept unless write answers true.
+func (r *TenantAISettingsRepository) inLockedSettings(ctx context.Context, tenantID shared.ID, write func(*sql.Tx) (bool, error)) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO tenant_ai_settings (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING`, tenantID.String()); err != nil {
+		return false, fmt.Errorf("create AI settings: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM tenant_ai_settings WHERE tenant_id = $1 FOR UPDATE`, tenantID.String()); err != nil {
+		return false, fmt.Errorf("lock AI settings: %w", err)
+	}
+	ok, err := write(tx)
+	if err != nil || !ok {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	return true, nil
+}
+
+// sameJSON compares two values by what would be stored.
+func sameJSON(a, b any) (bool, error) {
+	x, err := json.Marshal(a)
+	if err != nil {
+		return false, fmt.Errorf("encode AI settings: %w", err)
+	}
+	y, err := json.Marshal(b)
+	if err != nil {
+		return false, fmt.Errorf("encode AI settings: %w", err)
+	}
+	return bytes.Equal(x, y), nil
 }

@@ -110,14 +110,20 @@ type AISettings struct {
 	// may take (0: the default).
 	PerMinute     int
 	AnswerSeconds int
-	UpdatedAt     *time.Time
-	UpdatedBy     string
+	// OwnMonthlyTokens is the organization's own stopping point for calls with
+	// its own key; 0: none. The platform's monthly limit does not apply to them.
+	OwnMonthlyTokens int64
+	UpdatedAt        *time.Time
+	UpdatedBy        string
 
 	// Auto-triage policy.
 	AutoTriageEnabled      bool     // auto-triage new findings
 	AutoTriageSeverities   []string // critical, high, ...
 	AutoTriageDelaySeconds int      // delay before auto-triage (for dedup)
 	AutoTriageBy           string   // the person it counts by (a user id)
+	// StoredPolicy is the policy as it is stored, for a write that must not go
+	// over another one. Empty: the organization has no settings yet.
+	StoredPolicy string
 
 	// Consent. Finding content goes to an AI provider only after an
 	// organization administrator turned AI triage on: EnabledAt is when,
@@ -161,6 +167,27 @@ func (s AISettings) EffectiveMode() AIMode {
 		return AIModePlatform
 	}
 	return s.Mode
+}
+
+// AIPayer is whose key pays for an AI call. It decides which monthly count a
+// call adds to and which limit can stop it, and comes from the very settings or
+// connection the provider of that call was built from.
+type AIPayer string
+
+const (
+	// AIPayerPlatform is a call with the platform's key.
+	AIPayerPlatform AIPayer = "platform"
+	// AIPayerOrganization is a call with the organization's own key, or on its
+	// own AI worker.
+	AIPayerOrganization AIPayer = "organization"
+)
+
+// Payer is who pays for calls to the provider built from these settings.
+func (s AISettings) Payer() AIPayer {
+	if s.Mode == AIModeBYOK {
+		return AIPayerOrganization
+	}
+	return AIPayerPlatform
 }
 
 // SetOptIn records the organization's consent (on) or withdraws it (off).

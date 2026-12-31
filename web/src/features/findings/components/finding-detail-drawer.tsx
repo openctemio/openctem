@@ -388,7 +388,11 @@ export function FindingDetailDrawer({
                 />
                 {listNav && !taskNav && <DrawerListNav nav={listNav} />}
                 {triage.status === detail.status && (
-                  <FindingTurnLine turn={detail.turn} className="basis-full" />
+                  <FindingTurnLine
+                    turn={detail.turn}
+                    reviewer={detail.reviewer}
+                    className="basis-full"
+                  />
                 )}
                 {locked && <TriageLockedNote className="basis-full" />}
               </>

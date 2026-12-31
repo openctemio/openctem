@@ -81,7 +81,9 @@ func TestUseCaseLoosened(t *testing.T) {
 	}{
 		{"auto-apply on", sug, auto, []string{LoosenAutoApplyOn}},
 		{"ceiling above internal", sug, restricted, []string{LoosenCeilingRaised}},
-		{"ceiling public to internal is not above internal", public, sug, nil},
+		{"ceiling public to internal", public, sug, []string{LoosenCeilingRaised}},
+		{"ceiling raised while off", off, func() UseCaseSetting { x := off; x.Ceiling = DataClassRestricted; return x }(), []string{LoosenCeilingRaised}},
+		{"lowering the ceiling and turning off", restricted, off, nil},
 		{"lower confidence while auto", auto, lowerConf, []string{LoosenConfidenceLower}},
 		{"turning off", auto, off, nil},
 		{"auto to suggest", auto, sug, nil},

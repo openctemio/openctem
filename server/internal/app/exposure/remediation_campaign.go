@@ -190,6 +190,20 @@ func (s *RemediationCampaignService) viewer(ctx context.Context, tenantID shared
 	return v, nil
 }
 
+// summaryViewerCtx records the request's caller as the finding viewer, as
+// the task list does (TaskService.viewerCtx), so a summary applies the same
+// pentest member rule. A context without a caller (jobs, tests) is left as
+// it is.
+func (s *RemediationCampaignService) summaryViewerCtx(ctx context.Context) context.Context {
+	if s.dataScope == nil {
+		return ctx
+	}
+	if c := s.dataScope.CallerOf(ctx); c.UserID == "" && !c.APIKey {
+		return ctx
+	}
+	return s.dataScope.WithFindingViewer(ctx)
+}
+
 func isOwnCampaign(c *remediation.Campaign, v remediation.CampaignViewer) bool {
 	return v.UserID != nil && c.AssignedTo() != nil && *c.AssignedTo() == *v.UserID
 }
@@ -223,7 +237,7 @@ func (s *RemediationCampaignService) canEdit(ctx context.Context, c *remediation
 	if !v.Restricted() {
 		return true, nil
 	}
-	outside, err := s.repo.HasTaskOutsideScope(ctx, c.TenantID(), c.ID(), v.Scope)
+	outside, err := s.repo.HasTaskOutsideScope(s.summaryViewerCtx(ctx), c.TenantID(), c.ID(), v.Scope)
 	if err != nil {
 		return false, err
 	}
@@ -263,13 +277,16 @@ func (s *RemediationCampaignService) views(ctx context.Context, campaigns []*rem
 			others = append(others, c.ID())
 		}
 	}
-	sums, err := s.repo.Summaries(ctx, tenantID, others, v.Scope)
+	// The summaries count what the campaign's task list shows the same
+	// reader: their data scope and the pentest member rule.
+	vctx := s.summaryViewerCtx(ctx)
+	sums, err := s.repo.Summaries(vctx, tenantID, others, v.Scope)
 	if err != nil {
 		return nil, err
 	}
 	if len(mine) > 0 {
 		whole := &shared.DataScope{TenantID: tenantID, UserID: v.Scope.UserID, Unrestricted: true}
-		own, err := s.repo.Summaries(ctx, tenantID, mine, whole)
+		own, err := s.repo.Summaries(vctx, tenantID, mine, whole)
 		if err != nil {
 			return nil, err
 		}
@@ -990,6 +1007,8 @@ func (s *RemediationCampaignService) UpdateCampaignStatus(ctx context.Context, t
 // wholeSummary is the campaign's summary over every task (what completion
 // and the reconcile decide on).
 func (s *RemediationCampaignService) wholeSummary(ctx context.Context, c *remediation.Campaign) (remediation.CampaignSummary, error) {
+	// Every task, whoever triggered the decision.
+	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
 	sums, err := s.repo.Summaries(ctx, c.TenantID(), []shared.ID{c.ID()}, nil)
 	if err != nil {
 		return remediation.CampaignSummary{}, err

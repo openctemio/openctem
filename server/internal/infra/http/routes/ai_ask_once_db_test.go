@@ -39,6 +39,7 @@ func newAskOnce(t *testing.T) *askOnce {
 		o.q, o.checks = postgres.NewAIWorkQueue(db), postgres.NewAIChecks(db)
 		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
 			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		svc.SetDataScope(reachScopes(db))
 		svc.SetAISettingsRepository(postgres.NewTenantAISettingsRepository(db))
 		svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		svc.SetQueue(o.q, func() {})

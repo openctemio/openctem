@@ -61,6 +61,7 @@ const (
 	codeAssistantOff      apierror.Code = "ASSISTANT_OFF"
 	codeAssistantNoModel  apierror.Code = "ASSISTANT_NO_MODEL"
 	codeAssistantBudget   apierror.Code = "ASSISTANT_BUDGET_USED"
+	codeAssistantOwnLimit apierror.Code = "ASSISTANT_OWN_LIMIT_USED"
 	codeAssistantRunning  apierror.Code = "ASSISTANT_ANSWER_RUNNING"
 	codeAssistantLimit    apierror.Code = "ASSISTANT_LIMIT_REACHED"
 	codeAssistantBusy     apierror.Code = "ASSISTANT_BUSY"
@@ -106,11 +107,11 @@ type AssistantStatusResponse struct {
 	Reason string `json:"reason,omitempty"`
 	// CanConfigure: the person may change the organization's AI settings.
 	CanConfigure bool `json:"can_configure"`
-	// OfferSetup: AI or the assistant is not set up, nobody chose to leave it
-	// off, and the person may set it up.
-	OfferSetup bool `json:"offer_setup,omitempty"`
 	// ResetsAt is when the used up monthly AI budget starts again.
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
+	// OwnLimit: with reason budget, the stop reached is the one the
+	// organization set for its own AI key.
+	OwnLimit bool `json:"own_limit,omitempty"`
 }
 
 // AssistantStartRequest starts a conversation; its title comes from the
@@ -204,6 +205,9 @@ type AssistantMessageResponse struct {
 	AI        bool      `json:"ai"`
 	Model     string    `json:"model,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// NotSentUpTo: this new answer was written without the messages up to that
+	// one, as in AssistantConversationDetailResponse. In the answer event only.
+	NotSentUpTo string `json:"not_sent_up_to,omitempty"`
 }
 
 // AssistantConversationDetailResponse is a conversation with its messages,
@@ -211,12 +215,16 @@ type AssistantMessageResponse struct {
 type AssistantConversationDetailResponse struct {
 	AssistantConversationResponse
 	Messages []AssistantMessageResponse `json:"messages"`
+	// NotSentUpTo is the id of the last message that does not go to the AI model
+	// with the next question; nothing above it does either. Absent when all of it
+	// goes. It follows from the settings alone, and changes with them.
+	NotSentUpTo string `json:"not_sent_up_to,omitempty"`
 }
 
 func toAssistantMessage(m assistantapp.Message) AssistantMessageResponse {
 	out := AssistantMessageResponse{
 		ID: m.ID, Role: string(m.Role), Content: m.Content, Status: string(m.Status), UncheckedNumbers: m.UncheckedNumbers,
-		PartOfData: m.PartOfData, LeftOut: m.LeftOut, EarlierNumbers: m.EarlierNumbers, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
+		PartOfData: m.PartOfData, LeftOut: m.LeftOut, EarlierNumbers: m.EarlierNumbers, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt, NotSentUpTo: m.NotSentUpTo,
 		Citations: make([]AssistantCitationResponse, 0, len(m.Citations)), Steps: make([]AssistantStepResponse, 0, len(m.Steps)),
 	}
 	for _, c := range m.Citations {
@@ -263,6 +271,8 @@ func (h *AssistantHandler) failAsk(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusConflict, codeAssistantNoModel, "No AI model is set up for your organization.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrNoAccess):
 		apierror.New(http.StatusForbidden, aiErrAccessRequired, "You are not on the list of people who can use AI in this organization.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrOwnBudget):
+		apierror.New(http.StatusConflict, codeAssistantOwnLimit, "The monthly stopping point your organization set for its own AI key is reached. An administrator of your organization can change it under Settings, AI, Limits.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrBudget):
 		apierror.New(http.StatusConflict, codeAssistantBudget, "Your organization's monthly AI budget is used up.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrStoreDown):
@@ -302,8 +312,7 @@ func (h *AssistantHandler) StatusOf(ctx context.Context, tenantID string) (Assis
 		return AssistantStatusResponse{}, err
 	}
 	can := middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))
-	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, CanConfigure: can,
-		OfferSetup: can && !st.Enabled && !st.Declined && st.Reason != assistantapp.ReasonBudget && st.Reason != assistantapp.ReasonNoAccess}, nil
+	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, OwnLimit: st.OwnLimit, CanConfigure: can}, nil
 }
 
 // Answering reports whether questions can be answered at all (SetAnswers).
@@ -340,7 +349,7 @@ func (h *AssistantHandler) StartConversation(w http.ResponseWriter, r *http.Requ
 
 // GetConversation handles GET /api/v1/assistant/conversations/{id}
 // @Summary      Read one of my assistant conversations
-// @Description  The conversation's messages, oldest first. Each record an answer used is checked again with your current access: an answer that used something you can no longer open comes back with hidden true and no text. Another person's conversation answers 404.
+// @Description  The conversation's messages, oldest first. Each record an answer used is checked again with your current access: an answer that used something you can no longer open comes back with hidden true and no text. not_sent_up_to names the last message that does not go to the AI model again, because it was written from more sensitive data than your organization sends now. Another person's conversation answers 404.
 // @Tags         Assistant
 // @Produce      json
 // @Security     BearerAuth
@@ -359,7 +368,7 @@ func (h *AssistantHandler) GetConversation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	out := AssistantConversationDetailResponse{AssistantConversationResponse: toAssistantConversation(view.Conversation),
-		Messages: make([]AssistantMessageResponse, 0, len(view.Messages))}
+		Messages: make([]AssistantMessageResponse, 0, len(view.Messages)), NotSentUpTo: view.NotSentUpTo}
 	for _, m := range view.Messages {
 		out.Messages = append(out.Messages, toAssistantMessage(m))
 	}

@@ -152,11 +152,11 @@ describe('What the finding page says', () => {
   it('keeps every property, with its value beside its label', async () => {
     renderAll()
     await waitFor(() => expect(value('Tickets')).toHaveTextContent('OPS-12'))
-    expect(value('Status')).toHaveTextContent(/Confirmed.*Fixer's turn/)
+    expect(value('Status')).toHaveTextContent(/Confirmed.*Waiting for a fix/)
     expect(value('Severity')).toHaveTextContent(/Critical.*9\.8/)
     expect(value('Priority')).toHaveTextContent('P0')
     expect(value('SLA due')).toHaveTextContent(/Jan 15, 2020.*overdue.*Why this date/)
-    expect(value('Fixer')).toHaveTextContent('Sam Rivera')
+    expect(value('Assignee')).toHaveTextContent('Sam Rivera')
     expect(value('Watchers')).toHaveTextContent('2')
     expect(within(value('Watchers') as HTMLElement).getAllByRole('button')).toHaveLength(2)
     expect(value('Asset owners')).toHaveTextContent('Ola Berg')

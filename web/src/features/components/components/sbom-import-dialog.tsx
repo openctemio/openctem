@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { FilePicker } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { formatLocalized } from '@/lib/format-date'
 import { importSbom } from '../api/hooks'
 import type { SbomImportResult } from '../api/types'
 import { AssetChooser, type ChosenAsset } from './asset-chooser'
@@ -280,6 +281,53 @@ function Stat({ label, value }: { label: string; value: number | string }) {
   )
 }
 
+/** When the list was made, whether a newer one was kept, and what it can prove. */
+function ListFacts({ result }: { result: SbomImportResult }) {
+  const { t, locale } = useTranslation()
+  const known = result.older?.known_list_at
+  const older = {
+    date: formatLocalized(known, locale, { time: true }),
+    count: result.older?.older_lists_skipped ?? 0,
+  }
+  return (
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <p>
+        {result.observed_at
+          ? t('components.import.madeAt', 'This list was made on {date}.', {
+              date: formatLocalized(result.observed_at, locale, { time: true }),
+            })
+          : t(
+              'components.import.noTime',
+              'This file does not say when it was made. Only the time of the import is known.'
+            )}
+      </p>
+      {known && (
+        <p className="text-foreground">
+          {result.dry_run
+            ? t(
+                'components.import.olderPreview',
+                'This list is older than the one from {date}. {count, plural, one {# file will be left as it is} other {# files will be left as they are}}.',
+                older
+              )
+            : t(
+                'components.import.older',
+                'This list is older than the one from {date}. {count, plural, one {# file was left as it was} other {# files were left as they were}}.',
+                older
+              )}
+        </p>
+      )}
+      {!result.complete && (
+        <p>
+          {t(
+            'components.import.notComplete',
+            'This file does not say that it is complete, so it cannot prove that something is gone.'
+          )}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function ImportSummary({
   result,
   assetName,
@@ -350,6 +398,7 @@ export function ImportSummary({
           )}
         </p>
       )}
+      <ListFacts result={result} />
       {result.ecosystems.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {result.ecosystems.map((e) => (

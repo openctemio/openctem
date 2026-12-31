@@ -26,8 +26,9 @@ import (
 // --- fakes implementing the exported scim interfaces ---
 
 type scimUserStore struct {
-	byEmail map[string]*userdom.User
-	byID    map[shared.ID]*userdom.User
+	byEmail    map[string]*userdom.User
+	byID       map[shared.ID]*userdom.User
+	batchReads int
 }
 
 func (f *scimUserStore) GetByEmail(_ context.Context, email string) (*userdom.User, error) {
@@ -41,6 +42,16 @@ func (f *scimUserStore) GetByID(_ context.Context, id shared.ID) (*userdom.User,
 		return u, nil
 	}
 	return nil, shared.ErrNotFound
+}
+func (f *scimUserStore) GetByIDs(_ context.Context, ids []shared.ID) ([]*userdom.User, error) {
+	f.batchReads++
+	out := make([]*userdom.User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := f.byID[id]; ok {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 func (f *scimUserStore) Create(_ context.Context, u *userdom.User) error {
 	f.byEmail[u.Email()] = u

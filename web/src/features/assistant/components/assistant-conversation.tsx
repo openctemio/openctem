@@ -55,14 +55,6 @@ export const FIRST_TEXT: Record<PageKey, string> = {
   default: 'What do you want to know?',
 }
 
-/** What is missing, for somebody who can set it up. */
-const SETUP: Record<string, string> = {
-  no_model: 'ASSISTANT_NO_MODEL',
-  ai_off: 'setup_ai',
-  assistant_off: 'setup_assistant',
-  no_ai_access: 'no_ai_access',
-}
-
 const IS_END_VISIBLE = 48 // px: this close to the end still counts as being there
 
 /** The element that scrolls around `el`. */
@@ -123,8 +115,8 @@ export function AssistantConversation({
     />
   )
 
-  if (status && !status.enabled && !budget)
-    return card({ code: SETUP[status.reason ?? ''] ?? SETUP.no_model })
+  // Open and not enabled: the person was taken off the list meanwhile.
+  if (status && !status.enabled && !budget) return card({ code: 'no_ai_access' })
 
   if (loading) {
     return (
@@ -136,7 +128,10 @@ export function AssistantConversation({
   }
 
   if (messages.length === 0 && !running && !problem) {
-    if (budget) return card({ code: 'ASSISTANT_BUDGET_USED' })
+    if (budget)
+      return card({
+        code: status?.own_limit ? 'ASSISTANT_OWN_LIMIT_USED' : 'ASSISTANT_BUDGET_USED',
+      })
     return (
       <div className="space-y-4" data-testid="assistant-first">
         <div className="space-y-1">

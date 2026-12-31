@@ -39,9 +39,42 @@ function setup(value: TeamAccessValue, canSetAllAssets: boolean) {
 }
 
 describe('TeamAccessFields', () => {
+  it('asks first what the team sees; the presets are folded under it', async () => {
+    const user = userEvent.setup()
+    setup({ presets: [], scopeMode: 'specific' }, true)
+    expect(screen.getByText('Triages findings.')).not.toBeVisible()
+    const sees = screen.getByRole('radio', { name: /Specific assets/ })
+    const more = screen.getByText(/Let the team do more/, { selector: 'summary *' })
+    expect(sees.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    await user.click(more)
+    expect(screen.getByText('Triages findings.')).toBeVisible()
+  })
+
+  it('a team that has presets shows them, with how many', () => {
+    setup({ presets: ['security-analyst'], scopeMode: 'specific' }, true)
+    expect(screen.getByText('1 chosen')).toBeVisible()
+    expect(screen.getByRole('checkbox', { name: /Security analyst/ })).toBeChecked()
+  })
+
+  it('keeps the list open when the last preset is unticked', () => {
+    const fields = (presets: string[]) => (
+      <TeamAccessFields
+        idPrefix="t"
+        templates={templates}
+        value={{ presets, scopeMode: 'specific' }}
+        onChange={vi.fn()}
+        canSetAllAssets
+      />
+    )
+    const { rerender } = render(fields(['security-analyst']))
+    rerender(fields([]))
+    expect(screen.getByText('Triages findings.')).toBeVisible()
+  })
+
   it('lists the presets with their descriptions and toggles one', async () => {
     const user = userEvent.setup()
     const onChange = setup({ presets: [], scopeMode: 'specific' }, true)
+    await user.click(screen.getByText(/Let the team do more/, { selector: 'summary *' }))
     expect(screen.getByText('Triages findings.')).toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: /Security analyst/ }))
     expect(onChange).toHaveBeenCalledWith({ presets: ['security-analyst'], scopeMode: 'specific' })

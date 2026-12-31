@@ -5,6 +5,7 @@ import useSWRMutation from 'swr/mutation'
 import type { SWRConfiguration } from 'swr'
 
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { SWR_REFERENCE } from '@/lib/swr-config'
 import { handleApiError } from '@/lib/api/error-handler'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
@@ -233,13 +234,24 @@ export function useReadsAIAnswers(): boolean {
  * Note: Returns null data (not error) when no triage exists yet (404).
  * This is expected behavior - first triage hasn't been run.
  */
-export function useTriageResult(findingId: string | null, config?: SWRConfiguration) {
+export function useTriageResult(
+  findingId: string | null,
+  {
+    follow,
+    refreshInterval,
+    ...config
+  }: Omit<SWRConfiguration, 'refreshInterval'> & {
+    refreshInterval?: number
+    /** How long until the next read, from the last answer; 0: no more. */
+    follow?: (answer: TriageRead) => number
+  } = {}
+) {
   const { currentTenant } = useTenant()
   // Not sent for a person who may not read it: no error toast then.
   const canRead = useReadsAIAnswers()
   const key = canRead && currentTenant && findingId ? buildTriageEndpoint(findingId) : null
 
-  const read = useSWR<TriageRead>(key, fetchTriageResult, {
+  const read = useFollow<TriageRead>(key, fetchTriageResult, follow ?? refreshInterval ?? 0, {
     ...defaultConfig,
     // Don't show error toast for 404 (no triage exists yet - expected)
     onError: (error: { statusCode?: number }) => {

@@ -29,6 +29,8 @@ type RunFilter struct {
 	TenantID     *shared.ID
 	SimulationID *shared.ID
 	Status       *RunStatus
+	// Sent keeps the completed runs that sent a check (not RunResultExpected).
+	Sent bool
 }
 
 // RunRepository defines persistence for simulation runs.

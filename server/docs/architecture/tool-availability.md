@@ -148,6 +148,9 @@ saving a scan never refuses it for a missing tool or sensor.
   trigger refused with `NO_RUNNABLE_STEPS` (400) naming each missing step
   and why: a member's "Run now" creates nothing, an automatic trigger
   (schedule, retry, automation) is recorded as a blocked run.
+  A step is skipped the same way when sensors have its tool but none of them
+  reports a capability its job requires; one that reports it and is offline
+  keeps the step.
 - **Single scan.** Its scanner is the scan's one step: a trigger is refused
   with `NO_SENSOR_FOR_TOOL` (400) when the scanner has no online sensor that
   may run it, instead of queueing jobs that nobody claims and that sit

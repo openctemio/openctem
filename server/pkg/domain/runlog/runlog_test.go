@@ -123,3 +123,18 @@ func TestTargetSet(t *testing.T) {
 		t.Error("no targets: marked outside")
 	}
 }
+
+// The checks that could not leave the sensor have no host; the others got no
+// answer from some hosts and are not counted.
+func TestParse_CountsTheChecksThatWereNotSent(t *testing.T) {
+	w := Window{From: time.Now().Add(-time.Hour), To: time.Now()}
+	for in, want := range map[string]int{
+		`[{"check":"ftp"},{"check":"ftp"},{"check":"redis","hosts":[]},{"check":"web","hosts":["a.example.com"]},{"check":"<b>"}]`: 2,
+		`[]`: 0, `"x"`: 0, `null`: 0,
+	} {
+		l, ok := Parse(json.RawMessage(`{"v":1,"tool":"nuclei","checks_not_run":`+in+`}`), nil, w)
+		if !ok || l.ChecksNotSent != want {
+			t.Errorf("%s: %d (read %v), want %d", in, l.ChecksNotSent, ok, want)
+		}
+	}
+}

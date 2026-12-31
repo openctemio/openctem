@@ -12,10 +12,10 @@ import (
 // question, a changed one makes another question, one of another commit is not sent,
 // and another organization's finding is not there.
 func TestAIQuestion_HoldsTheStoredDataFlow_DB(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "test-only")
 	h := newXOStack(t)
-	h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, enabled_at, enabled_by, use_cases)
-		VALUES ($1, 'platform', now(), 'admin', '{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8}}')`, h.tenantA.String())
+	h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by, use_cases)
+		VALUES ($1, 'own', 'openai_compatible', 'https://ai.example.com/v1', 'm1', now(), 'admin', '{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8,
+			"restricted_for": {"connection": "own", "provider": "openai_compatible", "base_url": "https://ai.example.com/v1", "model": "m1"}}}')`, h.tenantA.String())
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 	asset := shared.NewID().String()
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`, asset, h.tenantA.String(), "example.com/"+asset)

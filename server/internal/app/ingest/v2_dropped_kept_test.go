@@ -23,14 +23,16 @@ type failingReports struct {
 	ingestreport.Repository
 	rep    *ingestreport.Report
 	failed int
+	reason ingestreport.FailReason
 }
 
 func (r *failingReports) GetByID(context.Context, shared.ID) (*ingestreport.Report, error) {
 	return r.rep, nil
 }
 
-func (r *failingReports) MarkFailed(context.Context, shared.ID) error {
+func (r *failingReports) MarkFailed(_ context.Context, _ shared.ID, f ingestreport.Failure) error {
 	r.failed++
+	r.reason = f.Reason
 	return nil
 }
 
@@ -58,5 +60,14 @@ func TestV2Process_DroppedReportKeepsItsPayload(t *testing.T) {
 	}
 	if reports.failed != 1 {
 		t.Fatalf("report marked failed %d times, want 1", reports.failed)
+	}
+	if reports.reason != ingestreport.FailRunNotCurrent {
+		t.Errorf("reason %q, want %q", reports.reason, ingestreport.FailRunNotCurrent)
+	}
+	for _, reason := range []string{"the sensor was revoked", "the sensor no longer exists", "the sensor is disabled", "anything new"} {
+		p.sensors = droppingSensors{reason: reason}
+		if _, err := p.Process(context.Background(), job); err == nil || reports.reason != ingestreport.FailSensorNotTrusted {
+			t.Errorf("%s: reason %q, want %q", reason, reports.reason, ingestreport.FailSensorNotTrusted)
+		}
 	}
 }

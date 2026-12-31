@@ -184,6 +184,9 @@ type AICheckEstimate struct {
 	BudgetShort    int64      `json:"budget_short"`
 	BudgetRaisedBy string     `json:"budget_raised_by,omitempty" enums:"platform_administrator"`
 	BudgetRenewsAt *time.Time `json:"budget_renews_at,omitempty"`
+	// BudgetOwn: budget_left is what is left of the stop the organization set
+	// for its own AI key.
+	BudgetOwn bool `json:"budget_own,omitempty"`
 	// LimitShort is how many the check's own limit lacks; the person raises it.
 	LimitShort int64 `json:"limit_short"`
 	Fits       bool  `json:"fits"`
@@ -839,11 +842,13 @@ func (h *AICheckHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 		if cost.Month != nil {
 			v.Estimate.BudgetLeft = &cost.Month.Left
+			v.Estimate.BudgetOwn = cost.Month.Own
 			if !cost.Month.RenewsAt.IsZero() {
 				v.Estimate.BudgetRenewsAt = &cost.Month.RenewsAt
 			}
 		}
-		if cost.BudgetShort > 0 {
+		// Nobody raises an organization's own stop for it: it changes it itself.
+		if cost.BudgetShort > 0 && !v.Estimate.BudgetOwn {
 			v.Estimate.BudgetRaisedBy = "platform_administrator"
 		}
 	}
@@ -1643,6 +1648,7 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 		out = csv.NewWriter(w)
 		return out.Write(aiCheckExportColumns)
 	}
+	middleware.WholeOrBroken(ctx)
 	n, err := h.checks.Export(ctx, c, id, func(e aicheck.Exported) error {
 		if out == nil {
 			if err := start(); err != nil {
@@ -1677,6 +1683,7 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Export-Complete", strconv.FormatBool(err == nil))
 	if err != nil {
 		h.logger.Warn("export of an AI check ended early", "rows", n, "error", logger.SanitizeError(err))
+		middleware.AbortResponse(ctx)
 	}
 	h.record(r, auditdom.ActionDataExported, id, map[string]any{"rows": n, "held_back": held, metaFormat: exportFormatCSV, "complete": err == nil})
 }

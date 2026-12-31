@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslation } from '@/context/i18n-provider'
 import { useFormatList } from '@/lib/format-list'
+import { cn } from '@/lib/utils'
 
 import type { ConsentRequest } from '../api/consent'
 import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
@@ -26,8 +27,7 @@ interface ConsentScopesProps {
 export function ConsentScopes({ request, wideRead, onWideRead, disabled }: ConsentScopesProps) {
   const { t } = useTranslation()
   const formatList = useFormatList()
-  const { scopeTitle, scopeTitleAmong, scopePart, scopeLimits } = useMcpLabels()
-  const allowed = request.scopes.filter((s) => s.granted).map((s) => s.scope)
+  const { scopeTitle, scopePart, scopeLimits } = useMcpLabels()
   const asks = request.wide_read_available === true
   const wide = request.scopes.filter((s) => s.scope === MCP_READ_SCOPE)
   const others = request.scopes.filter((s) => s.scope !== MCP_READ_SCOPE)
@@ -69,11 +69,13 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
             ) : (
               <X className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
             )}
-            <span className={s.granted ? undefined : 'text-muted-foreground line-through'}>
+            <span className={s.granted ? undefined : 'text-muted-foreground'}>
               {/* The space is on the title: a tag on its own line starts at the edge. */}
-              <span className="mr-2">{scopeTitleAmong(s.scope, allowed, s.title)}</span>
+              <span className={cn('mr-2', !s.granted && 'line-through')}>
+                {scopeTitle(s.scope, s.title)}
+              </span>
               {s.not_allowed && (
-                <span className="text-xs no-underline">
+                <span className="text-xs">
                   {t('mcp.consent.notAllowed', '(not allowed by your organization)')}
                 </span>
               )}

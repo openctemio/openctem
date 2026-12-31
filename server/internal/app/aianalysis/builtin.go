@@ -40,6 +40,9 @@ const (
 	// (docs/architecture/ai-use-cases.md).
 	RunErrUseCaseOff      = "use_case_off"
 	RunErrBudgetExhausted = "budget_exhausted"
+	// RunErrOwnLimit: the organization's own monthly stop for its own key or
+	// its own AI workers.
+	RunErrOwnLimit = "own_limit_reached"
 	// RunErrBudgetUnread: nobody asked for the run and the token counter could
 	// not be read.
 	RunErrBudgetUnread  = "budget_unavailable"
@@ -112,15 +115,16 @@ type MaskMaps interface {
 }
 
 // UseCaseSettings reads an organization's setting of one AI use case
-// (tenantai.Service): mode, data class ceiling, minimum confidence.
+// for the connection its data goes to (tenantai.Service): mode, data class ceiling,
+// minimum confidence.
 type UseCaseSettings interface {
-	UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error)
+	UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error)
 }
 
 // TokenBudget is the organization's monthly AI token budget.
 type TokenBudget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
-	Record(ctx context.Context, tenantID shared.ID, tokens int) error
+	Check(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, estimatedTokens int, asked bool) error
+	Record(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, tokens int) error
 }
 
 // AutonomyGate is the organization's switch and limits on changes AI agents
@@ -200,11 +204,11 @@ func (e *BuiltinExecutor) SetUseCases(u UseCaseSettings) { e.useCases = u }
 
 // useCase reads the run's use case setting; without a source every use case
 // is at its default (suggest: nothing applies on its own).
-func (e *BuiltinExecutor) useCase(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error) {
+func (e *BuiltinExecutor) useCase(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	if e.useCases == nil {
 		return aidom.DefaultUseCaseSetting(), nil
 	}
-	return e.useCases.UseCaseSetting(ctx, tenantID, uc)
+	return e.useCases.UseCaseSetting(ctx, tenantID, uc, conn)
 }
 
 // SetOwnProviderPolicy wires the platform policy on organizations' own providers.
@@ -341,7 +345,7 @@ func (e *BuiltinExecutor) readyToApply(ctx context.Context, run *aidom.Run) (*Pr
 	if settings.EffectiveMode() == tenant.AIModeDisabled {
 		return nil, none, &runError{code: RunErrNotConfigured, status: aidom.RunRefused}
 	}
-	uc, err := e.useCase(ctx, run.TenantID, run.UseCase)
+	uc, err := e.useCase(ctx, run.TenantID, run.UseCase, settings.Connection())
 	if err != nil {
 		return nil, none, unread("AI use case", err)
 	}
@@ -458,6 +462,7 @@ func (e *BuiltinExecutor) finish(ctx context.Context, run *aidom.Run, status aid
 // settings, the masked bundle (its mapping already saved on the platform) and
 // the knowledge it retrieved.
 type prepared struct {
+	payer    tenant.AIPayer
 	settings tenant.AISettings
 	bundle   *aibundle.Bundle
 	ret      *retrieval
@@ -488,7 +493,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		SystemPrompt: tpl.Text, UserPrompt: bundle.Text, MaxTokens: e.cfg.MaxTokens,
 		Temperature: e.cfg.Temperature, JSONMode: true,
 	})
-	e.spend(ctx, run, resp)
+	e.spend(ctx, run, prep.payer, resp)
 	if code := noAnswer(resp, err, prep.settings.Mode); code != "" {
 		e.logger.Warn("AI model call gave no answer", "run_id", run.ID.String(), "provider", provider.Name(), "code", code, "error", logger.SanitizeError(err))
 		return nil, failed(code)
@@ -507,7 +512,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 			}
 			ctx, limit := e.asking(ctx, run.Trigger, provider)
 			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: limit},
-				aisecond.Request{TenantID: run.TenantID, Finding: finding, Ceiling: prep.ceiling, Masker: again,
+				aisecond.Request{TenantID: run.TenantID, Payer: prep.payer, Finding: finding, Ceiling: prep.ceiling, Masker: again,
 					Asset: now.Asset, Ransomware: now.Ransomware, FalsePositive: falsePositive, Severity: severity})
 			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
 			if r.Err != nil {
@@ -570,7 +575,7 @@ func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *
 const scheduledPlaceWait = 2 * time.Minute
 
 // spend records what a call cost, whether or not its answer can be used.
-func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.CompletionResponse) {
+func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, payer tenant.AIPayer, resp *llm.CompletionResponse) {
 	if resp == nil {
 		return
 	}
@@ -578,7 +583,7 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 	if e.budget == nil || resp.TotalTokens <= 0 {
 		return
 	}
-	if err := e.budget.Record(context.WithoutCancel(ctx), run.TenantID, resp.TotalTokens); err != nil {
+	if err := e.budget.Record(context.WithoutCancel(ctx), run.TenantID, payer, resp.TotalTokens); err != nil {
 		e.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 	}
 }
@@ -627,10 +632,17 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	if executor == aidom.ExecutorBuiltin && settings.Mode == tenant.AIModeBYOK && e.ownProviderAllowed != nil && !e.ownProviderAllowed(ctx) {
 		return nil, refused(RunErrNotConfigured)
 	}
+	// The connection the bundle goes to: the one of the settings read above, which
+	// the provider is built from, or the AI workers. The data class and the masking
+	// are its settings.
+	conn := settings.Connection()
+	if executor != aidom.ExecutorBuiltin {
+		conn = tenant.AIWorkerConnection()
+	}
 	// The organization's setting of this use case: off refuses the run; the
 	// data class sent is the lower of the use case's and the AI agent's
 	// ceilings. An unreadable setting fails the run (fail closed).
-	uc, err := e.useCase(ctx, run.TenantID, run.UseCase)
+	uc, err := e.useCase(ctx, run.TenantID, run.UseCase, conn)
 	if err != nil {
 		return nil, err
 	}
@@ -652,13 +664,6 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
-	}
-	// Masking is the setting of the connection the bundle goes to: the one of
-	// the settings read above, which the provider is built from, or the AI
-	// workers.
-	conn := settings.Connection()
-	if executor != aidom.ExecutorBuiltin {
-		conn = tenant.AIWorkerConnection()
 	}
 	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, conn, key)
 	if err != nil {
@@ -701,16 +706,25 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	// still shows it; the cited flags follow once the output is read.
 	e.record(ctx, run, ret, bundle, nil)
 
+	// Who pays comes from the settings the provider is built from; a run on the
+	// organization's own AI worker is the organization's.
+	payer := settings.Payer()
+	if executor == aidom.ExecutorTenantWorker {
+		payer = tenant.AIPayerOrganization
+	}
 	if e.budget != nil {
 		estimate := (len(tpl.Text)+len(bundle.Text))/4 + e.cfg.MaxTokens
-		if err := e.budget.Check(ctx, run.TenantID, estimate, run.Trigger.PersonWaits()); err != nil {
+		if err := e.budget.Check(ctx, run.TenantID, payer, estimate, run.Trigger.PersonWaits()); err != nil {
 			if errors.Is(err, aitriage.ErrBudgetUnavailable) {
 				return nil, refused(RunErrBudgetUnread)
+			}
+			if errors.Is(err, aitriage.ErrOwnLimitReached) {
+				return nil, refused(RunErrOwnLimit)
 			}
 			return nil, refused(RunErrBudgetExhausted)
 		}
 	}
-	return &prepared{settings: settings, bundle: bundle, ret: ret, ceiling: ceiling}, nil
+	return &prepared{settings: settings, payer: payer, bundle: bundle, ret: ret, ceiling: ceiling}, nil
 }
 
 // unmaskPayload puts real values back into every string of a validated

@@ -91,7 +91,7 @@ func (g *googleStub) client(t *testing.T) *http.Client {
 				"access_token": "at", "token_type": "Bearer", "expires_in": 3600, "id_token": signIDToken(t, g.key, claims),
 			})
 		case "www.googleapis.com/oauth2/v3/userinfo":
-			_ = json.NewEncoder(w).Encode(map[string]any{"email": g.userInfoEmail, "email_verified": true, "name": "Person"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"sub": "google-sub-1", "email": g.userInfoEmail, "email_verified": true, "name": "Person"})
 		case "www.googleapis.com/oauth2/v3/certs":
 			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
 				"kty": "RSA", "kid": testKID, "use": "sig",

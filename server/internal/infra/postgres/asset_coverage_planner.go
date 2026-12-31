@@ -84,7 +84,8 @@ const noInfoChangeSQL = "(1 = 0)"
 // a target-side outcome past its recheck. When at
 // least one is due now, pairs due within lookahead are taken as well (one
 // run instead of several one-target runs); when none is due now, nothing.
-// Each pair says how long it has been due (the planner's batch rule).
+// Each pair says how long it has been due and whether this is its first run
+// (the planner's batch rule).
 func (r *AssetCoverageRepository) DueBatch(ctx context.Context, tenantID shared.ID, capability string, limit int, lookahead time.Duration) ([]coverage.DueTarget, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -106,7 +107,8 @@ func (r *AssetCoverageRepository) DueBatch(ctx context.Context, tenantID shared.
 		SELECT a.id, a.name, a.asset_type, COALESCE(a.sub_type, ''), c.fail_streak,
 		       c.platform_fail_streak, c.last_success_at IS NULL,
 		       (c.next_due_at IS NULL OR c.next_due_at <= now() OR `+changed+`),
-		       COALESCE(greatest(extract(epoch FROM now() - c.next_due_at), 0), 1e9)::float8
+		       COALESCE(greatest(extract(epoch FROM now() - c.next_due_at), 0), 1e9)::float8,
+		       (c.state = 'due' AND c.last_attempt_at IS NULL AND (c.next_due_at IS NULL OR c.next_due_at <= now()))
 		FROM asset_coverage c
 		JOIN assets a ON a.tenant_id = c.tenant_id AND a.id = c.asset_id
 		WHERE c.tenant_id = $1 AND c.capability = $2 AND c.vantage = ''
@@ -130,7 +132,7 @@ func (r *AssetCoverageRepository) DueBatch(ctx context.Context, tenantID shared.
 			dueNow  bool
 			waited  float64
 		)
-		if err := rows.Scan(&id, &d.Name, &typ, &d.SubType, &d.FailStreak, &d.PlatformFailStreak, &d.NeverCovered, &dueNow, &waited); err != nil {
+		if err := rows.Scan(&id, &d.Name, &typ, &d.SubType, &d.FailStreak, &d.PlatformFailStreak, &d.NeverCovered, &dueNow, &waited, &d.NeverTried); err != nil {
 			return nil, err
 		}
 		if d.AssetID, err = shared.IDFromString(id); err != nil {
@@ -437,6 +439,30 @@ func (r *AssetCoverageRepository) SettleFailed(ctx context.Context, tenantID, ru
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+// MarkNotStarted records that no run could be started for the pairs. The
+// back-off is SettleFailed's for a platform-side failure.
+func (r *AssetCoverageRepository) MarkNotStarted(ctx context.Context, tenantID shared.ID, capability string, assetIDs []shared.ID, message string, every time.Duration) error {
+	if len(assetIDs) == 0 {
+		return nil
+	}
+	if every <= 0 || every > 24*time.Hour {
+		every = 24 * time.Hour
+	}
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE asset_coverage c SET state = 'failed', reason = '', last_outcome = $4, last_error = $5,
+		       platform_fail_streak = least(c.platform_fail_streak + 1, 32767),
+		       next_due_at = now() + least(make_interval(secs => $6), make_interval(secs => 3600 * power(2, least(c.platform_fail_streak, 5)))),
+		       updated_at = now()
+		WHERE c.tenant_id = $1 AND c.capability = $2 AND c.vantage = '' AND c.asset_id = ANY($3::uuid[])
+		  AND c.state <> 'queued'`,
+		tenantID.String(), capability, pq.Array(coverageIDStrings(assetIDs)), coverage.OutcomeNotDispatched,
+		coverage.Clip(message, coverage.MaxErrorLen), every.Seconds())
+	if err != nil {
+		return fmt.Errorf("mark coverage not started: %w", err)
+	}
+	return nil
 }
 
 // targetSideStreakSQL is the pair's consecutive target-side observations

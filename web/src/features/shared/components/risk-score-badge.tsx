@@ -93,6 +93,12 @@ export function useZeroRiskText(): (scan: RiskScan) => {
           title: t('riskScore.zero.pendingHint', 'Checking which assets were scanned.'),
           calm: false,
         }
+      case 'uncounted':
+        return {
+          text: t('riskScore.zero.pending', 'Not known yet'),
+          title: t('riskScore.zero.uncountedHint', 'The open findings are not counted yet.'),
+          calm: false,
+        }
       case 'unknown':
         return {
           text: t('riskScore.zero.unknown', 'None known'),

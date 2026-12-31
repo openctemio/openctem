@@ -200,7 +200,7 @@ var mcpToolArgs = map[string]any{
 	"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
 	"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
 	"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
-	"report_fix": reportFixArgs{},
+	"report_fix": reportFixArgs{}, "update_findings": updateFindingsArgs{},
 }
 
 // A schema names every argument its tool reads: a missing one would be
@@ -267,7 +267,13 @@ func TestMCPUnknownNamesAreAuditedAndBounded(t *testing.T) {
 		repo := withAuditRepo(h)
 		call := func(user, name string) {
 			_, resp := doRPCScoped(t, h, testTenantUUID, user, allReadScopes, `{"jsonrpc":"2.0","id":1,"method":"`+m+`","params":{"name":"`+name+`"}}`)
-			if resp.Error == nil || resp.Error.Code != rpcInvalidParams {
+			// An unknown tool is a failed tool result; an unknown prompt is a
+			// protocol error.
+			if m == "tools/call" {
+				if resp.Error != nil || !strings.Contains(string(resp.Result), `"isError":true`) {
+					t.Fatalf("%s: answer %+v", m, resp)
+				}
+			} else if resp.Error == nil || resp.Error.Code != rpcInvalidParams {
 				t.Fatalf("%s: answer %+v", m, resp)
 			}
 		}

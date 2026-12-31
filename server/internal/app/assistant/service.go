@@ -17,6 +17,7 @@ import (
 	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -62,11 +63,14 @@ const (
 
 // Reasons a question is refused before anything is read or sent.
 var (
-	ErrOff       = errors.New("assistant: turned off for the organization")
-	ErrAIOff     = errors.New("assistant: AI is off for the organization")
-	ErrNoModel   = errors.New("assistant: no AI model is set up")
-	ErrNoAccess  = errors.New("assistant: the person is not on the list of who can use AI")
-	ErrBudget    = errors.New("assistant: the organization's monthly AI budget is used up")
+	ErrOff      = errors.New("assistant: turned off for the organization")
+	ErrAIOff    = errors.New("assistant: AI is off for the organization")
+	ErrNoModel  = errors.New("assistant: no AI model is set up")
+	ErrNoAccess = errors.New("assistant: the person is not on the list of who can use AI")
+	ErrBudget   = errors.New("assistant: the organization's monthly AI budget is used up")
+	// ErrOwnBudget is ErrBudget for the monthly stop the organization set for
+	// its own key.
+	ErrOwnBudget = fmt.Errorf("%w: the organization's own stop", ErrBudget)
 	ErrRunning   = errors.New("assistant: an answer is already being written in this conversation")
 	ErrBusy      = errors.New("assistant: too many answers are being written")
 	ErrStoreDown = errors.New("assistant: the question limit could not be checked")
@@ -89,9 +93,9 @@ type AIConfigReader interface {
 }
 
 // ProviderSource builds the organization's AI provider from its settings.
-// own reports the organization's own provider rather than the platform's.
+// conn is where its requests go: the organization's own provider or the platform's.
 type ProviderSource interface {
-	AssistantProvider(ctx context.Context, tenantID string) (p llm.Provider, own bool, err error)
+	AssistantProvider(ctx context.Context, tenantID string) (p llm.Provider, conn tenant.AIConnection, err error)
 }
 
 // MaskerSource builds the masker of one run under the organization's masking
@@ -102,8 +106,8 @@ type MaskerSource interface {
 
 // Budget is the organization's monthly token budget (*aitriage.BudgetService).
 type Budget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
-	Record(ctx context.Context, tenantID shared.ID, tokens int) error
+	Check(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, estimatedTokens int, asked bool) error
+	Record(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, tokens int) error
 }
 
 // Access is the list of who can use AI (*aiaccess.Service).
@@ -177,9 +181,8 @@ type Status struct {
 	Reason string
 	// ResetsAt is when the used up budget starts again (reason budget).
 	ResetsAt *time.Time
-	// Declined: an administrator saved the assistant as off, so setting it up
-	// is not offered again.
-	Declined bool
+	// OwnLimit: with ReasonBudget, the limit reached is the organization's own.
+	OwnLimit bool
 }
 
 // Reasons of a status.
@@ -199,31 +202,21 @@ func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
 	case err == nil:
 		return Status{Enabled: true}, nil
 	case errors.Is(err, ErrOff):
-		return s.declined(ctx, tenantID, Status{Reason: ReasonOff})
+		return Status{Reason: ReasonOff}, nil
 	case errors.Is(err, ErrAIOff):
-		return s.declined(ctx, tenantID, Status{Reason: ReasonAIOff})
+		return Status{Reason: ReasonAIOff}, nil
 	case errors.Is(err, ErrNoModel):
 		return Status{Reason: ReasonNoModel}, nil
 	case errors.Is(err, ErrNoAccess):
 		return Status{Reason: ReasonNoAccess}, nil
 	case errors.Is(err, ErrBudget):
-		st := Status{Reason: ReasonBudget}
+		st := Status{Reason: ReasonBudget, OwnLimit: errors.Is(err, ErrOwnBudget)}
 		if cfg, cerr := s.d.Config.GetAIConfig(ctx, tenantID); cerr == nil {
 			st.ResetsAt = cfg.BudgetResetsAt
 		}
 		return st, nil
 	}
 	return Status{}, err
-}
-
-// declined says whether an administrator chose off, or nobody chose yet.
-func (s *Service) declined(ctx context.Context, tenantID string, st Status) (Status, error) {
-	set, err := s.d.Settings.Assistant(ctx, tenantID)
-	if err != nil {
-		return Status{}, err
-	}
-	st.Declined = !set.Enabled && set.UpdatedAt != nil
-	return st, nil
 }
 
 // allowed refuses who is not on the list of who can use AI now (ErrNoAccess).
@@ -263,28 +256,28 @@ func (s *Service) ready(ctx context.Context, c Caller) (assistantdom.Settings, e
 	if !set.Enabled {
 		return assistantdom.Settings{}, ErrOff
 	}
-	if cfg.Reason != "" && cfg.Reason != aitriage.ConfigReasonBudgetExhausted {
+	spent := cfg.Reason == aitriage.ConfigReasonBudgetExhausted || cfg.Reason == aitriage.ConfigReasonOwnLimit
+	if cfg.Reason != "" && !spent {
 		return assistantdom.Settings{}, ErrNoModel
 	}
 	if err := s.allowed(ctx, c); err != nil {
 		return assistantdom.Settings{}, err
 	}
-	if cfg.Reason != "" {
+	if cfg.Reason == aitriage.ConfigReasonOwnLimit {
+		return assistantdom.Settings{}, ErrOwnBudget
+	}
+	if spent {
 		return assistantdom.Settings{}, ErrBudget
 	}
 	return set, nil
 }
 
-// ceiling is the most sensitive class this run may send. Restricted data goes
-// only to the organization's own provider, whatever was stored: the
-// organization may have changed provider since it chose the ceiling.
-func ceiling(set assistantdom.Settings, own bool) aipolicy.Class {
-	c, err := aipolicy.ParseClass(string(set.Ceiling))
+// ceiling is the most sensitive class a run on conn may send: the organization may
+// have changed its provider since it chose the ceiling (assistantdom.Settings.At).
+func ceiling(set assistantdom.Settings, conn tenant.AIConnection) aipolicy.Class {
+	c, err := aipolicy.ParseClass(string(set.At(conn).Ceiling))
 	if err != nil {
 		return aipolicy.ClassPublic
-	}
-	if c == aipolicy.ClassRestricted && !own {
-		return aipolicy.ClassInternal
 	}
 	return c
 }

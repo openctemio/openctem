@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/licensepolicy"
 
@@ -52,6 +53,8 @@ func (s *SBOMImportService) SetSoftwareChangeSink(sink SBOMChangeSink) { s.sink 
 type SBOMStore interface {
 	software.PackageWriter
 	ListSBOMEntries(ctx context.Context, tenantID shared.ID, assetID *shared.ID, scope *shared.DataScope, limit int) ([]componentdom.SBOMEntry, error)
+	// PreviewPackageLists says which files a write would leave out as older.
+	PreviewPackageLists(ctx context.Context, tenantID shared.ID, snap software.PackageSnapshot) (software.OlderPackageLists, error)
 }
 
 // SBOMImportService imports CycloneDX and SPDX documents.
@@ -97,6 +100,15 @@ type SBOMImportResult struct {
 	Issues             []SBOMIssue                  `json:"issues"`
 	Diff               *SBOMDiff                    `json:"diff,omitempty"`
 	Written            *software.PackageWriteResult `json:"written,omitempty"`
+	// ObservedAt is the time the document states, null when it states none
+	// that can be true: then only the time of the import is known.
+	ObservedAt *time.Time `json:"observed_at"`
+	// Complete: the document says that it names every package. Without it the
+	// list cannot prove that a package is gone.
+	Complete bool `json:"complete"`
+	// Older: the files whose known list is newer. The import leaves them as
+	// they are; the preview says so before anything is written.
+	Older *software.OlderPackageLists `json:"older,omitempty"`
 }
 
 // ImportSBOM parses the document and, unless dryRun, replaces the asset's
@@ -134,22 +146,35 @@ func (s *SBOMImportService) ImportSBOM(ctx context.Context, tenantID, assetID st
 	}
 	res := summarizeSBOM(parsed)
 	res.DryRun = dryRun
+	observedAt := software.ListTime(parsed.StatedAt, time.Now())
+	if !observedAt.IsZero() {
+		res.ObservedAt = &observedAt
+	}
+	res.Complete = parsed.Complete
 
 	current, err := s.store.ListSBOMEntries(ctx, tid, &aid, nil, software.MaxSnapshotPackages+1)
 	if err != nil {
 		return nil, err
 	}
 	res.Diff = diffSBOM(parsed.Nodes, current)
+	snap := software.PackageSnapshot{
+		AssetID: aid, Channel: software.ChannelSBOMUpload, Packages: parsed.Nodes, Replace: true,
+		ObservedAt: observedAt, Complete: parsed.Complete,
+	}
 	if dryRun {
+		older, err := s.store.PreviewPackageLists(ctx, tid, snap)
+		if err != nil {
+			return nil, err
+		}
+		res.setOlder(older)
 		return res, nil
 	}
-	written, err := s.store.WritePackages(ctx, tid, software.PackageSnapshot{
-		AssetID: aid, Channel: software.ChannelSBOMUpload, Packages: parsed.Nodes, Replace: true,
-	})
+	written, err := s.store.WritePackages(ctx, tid, snap)
 	if err != nil {
 		return nil, err
 	}
 	res.Written = &written
+	res.setOlder(written.OlderPackageLists)
 	if s.sink != nil && (written.Links > 0 || written.Removed > 0 || written.Superseded > 0) {
 		s.sink.SoftwareChanged(tid, []shared.ID{aid})
 	}
@@ -162,6 +187,12 @@ func (s *SBOMImportService) ImportSBOM(ctx context.Context, tenantID, assetID st
 	s.logger.Info("sbom imported", "tenant_id", tid.String(), "asset_id", aid.String(),
 		"format", parsed.Format, "packages", len(parsed.Nodes), "links", written.Links, "removed", written.Removed)
 	return res, nil
+}
+
+func (r *SBOMImportResult) setOlder(o software.OlderPackageLists) {
+	if o.OlderLists > 0 {
+		r.Older = &o
+	}
 }
 
 func summarizeSBOM(p *ParsedSBOM) *SBOMImportResult {

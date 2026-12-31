@@ -36,7 +36,7 @@ var registry = map[Code]Spec{
 	CodeValidationFailed:        {http.StatusUnprocessableEntity, "Some values are not valid."},
 	CodeRateLimitExceeded:       {http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."},
 	CodeUpstreamError:           {http.StatusBadGateway, "A service this depends on did not answer correctly. Try again later."},
-	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Sign in again to set it up."},
+	CodeMFAEnrollmentRequired:   {http.StatusForbidden, "Your organization requires two-factor authentication. Set it up to continue."},
 	CodeReauthRequired:          {http.StatusForbidden, "For your security, sign in again to set up two-factor authentication."},
 	CodeTenantRequired:          {http.StatusUnauthorized, "This needs an organization. Accept an invitation or create one first."},
 	CodeMFARequiredByPolicy:     {http.StatusConflict, "Two-factor authentication is required for your account, so it cannot be turned off. Replace your authenticator to move to a new device."},
@@ -52,6 +52,7 @@ var registry = map[Code]Spec{
 	CodeConfirmCriticalRequired: {http.StatusConflict, "Critical or known-exploited findings would be archived. Review them and confirm them separately."},
 	CodeFullDataAccessRequired:  {http.StatusForbidden, "This changes findings of the whole organization, so it needs a role with access to all data."},
 	CodeSourceNotRestorable:     {http.StatusConflict, "This source is not retired any more. Reload to see its current state."},
+	CodeLastSSOConnection:       {http.StatusConflict, "This is the last connection. Without it, members could not get in. Turn off \"Require single sign-on\" first. Nothing changed."},
 	CodeAssetGroupInUse:         {http.StatusConflict, "Scans use this asset group. Remove the group from those scans, or delete them, then delete the group."},
 	CodeScanProfileInUse:        {http.StatusConflict, "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile."},
 	CodeScanWorkflowInUse:       {http.StatusConflict, "Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow."},
@@ -60,8 +61,12 @@ var registry = map[Code]Spec{
 	CodeBulkNotAllowed:          {http.StatusBadRequest, "This change cannot be made in bulk. Change each item on its own."},
 	CodeOperationRunning:        {http.StatusConflict, "You already have an operation running. Wait for it to finish."},
 	CodeIdempotencyKeyReused:    {http.StatusUnprocessableEntity, "This idempotency key was already used for a different request."},
+	// The saver of a stricter two-factor rule has no second factor.
+	CodeTwoFactorSetUpYoursFirst: {http.StatusConflict, "You have no second factor yet. Set yours up first, then save this rule."},
+
 	// Bulk dismiss of findings (details.count, details.max).
-	CodeBulkDismissTooLarge: {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
+	CodeBulkReviewerTooLarge: {http.StatusBadRequest, "Changing the reviewer takes at most 1,000 chosen findings at a time. Select all that match a filter to change more."},
+	CodeBulkDismissTooLarge:  {http.StatusBadRequest, "Dismiss takes at most 500 findings at a time. Narrow the selection, or create a rule for a repeating pattern."},
 
 	// Integrations (test connection and calls to a connected service).
 	CodeIntegrationNoCredentials:         {http.StatusUnprocessableEntity, "This connection has no credentials. Add them to use it."},
@@ -89,16 +94,19 @@ var registry = map[Code]Spec{
 	CodeReleaseFeedTooLarge:       {http.StatusRequestEntityTooLarge, "The file is larger than the release feed limit."},
 
 	// Step-up re-authentication and the team membership refusals.
-	CodeStepUpRequired:            {http.StatusForbidden, "Confirm your identity to continue."},
-	CodeStepUpUnavailable:         {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
-	CodeTeamPrivilegedOwnerOnly:   {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
-	CodeTeamExternalFullData:      {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
-	CodeTeamSelfJoin:              {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
-	CodeDiscoveryFullDataRequired: {http.StatusForbidden, "Discovery management needs access to all of the organization's assets."},
-	CodeDiscoveryLoopOff:          {http.StatusConflict, "Automatic coverage does not run on this server. Ask the instance administrator."},
-	CodeDiscoveryCoverageOff:      {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
-	CodeDiscoveryBudgetSpent:      {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
-	CodeDiscoveryRunTooSoon:       {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
+	CodeStepUpRequired:             {http.StatusForbidden, "Confirm your identity to continue."},
+	CodeStepUpUnavailable:          {http.StatusForbidden, "This action needs a signed-in user session that can re-authenticate."},
+	CodeTeamPrivilegedOwnerOnly:    {http.StatusForbidden, "Only the organization owner can change the members of a team that carries a privileged role."},
+	CodeRoleTemplateNotOffered:     {http.StatusBadRequest, "This template is no longer offered for a new role or team."},
+	CodeTeamExternalFullData:       {http.StatusForbidden, "Someone outside your organization gets full data access only through a role given to them directly, never through a team."},
+	CodeTeamNewPrivilegedOwnerOnly: {http.StatusForbidden, "Only the organization owner can give a new team this access."},
+	CodeTeamSelfJoin:               {http.StatusForbidden, "You cannot add yourself to a team that carries roles. Ask the organization owner."},
+	CodeTeamRulesUnfinished:        {http.StatusServiceUnavailable, "The rules are saved, but who can see which assets may not match them yet. Try again, or wait up to 30 minutes."},
+	CodeDiscoveryFullDataRequired:  {http.StatusForbidden, "Discovery management needs access to all of the organization's assets."},
+	CodeDiscoveryLoopOff:           {http.StatusConflict, "Automatic coverage does not run on this server. Ask the instance administrator."},
+	CodeDiscoveryCoverageOff:       {http.StatusConflict, "Automatic coverage is off for your organization. Turn it on in the scope settings first."},
+	CodeDiscoveryBudgetSpent:       {http.StatusConflict, "Today's coverage budget is used up. Try again tomorrow."},
+	CodeDiscoveryRunTooSoon:        {http.StatusTooManyRequests, "This stage was run less than a minute ago. Try again shortly."},
 
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
@@ -128,6 +136,9 @@ const (
 	// CodeBulkDismissTooLarge: a bulk dismiss selects more than 500 findings
 	// (details.count, details.max).
 	CodeBulkDismissTooLarge Code = "BULK_DISMISS_TOO_LARGE"
+	// CodeBulkReviewerTooLarge: a change of the reviewer names more findings
+	// than one request takes (details.max).
+	CodeBulkReviewerTooLarge Code = "BULK_REVIEWER_TOO_LARGE"
 )
 
 // SAML metadata import codes, registered above.
@@ -178,9 +189,18 @@ const (
 	// CodeTeamPrivilegedOwnerOnly: a non-owner changed a team that carries a
 	// privileged role.
 	CodeTeamPrivilegedOwnerOnly Code = "TEAM_PRIVILEGED_OWNER_ONLY"
+	// CodeRoleTemplateNotOffered: a role template that only existing roles and
+	// teams keep was used for something new.
+	CodeRoleTemplateNotOffered Code = "ROLE_TEMPLATE_NOT_OFFERED"
+	// CodeTeamNewPrivilegedOwnerOnly: a non-owner created a team with access
+	// only the owner gives.
+	CodeTeamNewPrivilegedOwnerOnly Code = "TEAM_NEW_PRIVILEGED_OWNER_ONLY"
 	// CodeTeamExternalFullData: an outside member would get full data access
 	// through a team.
 	CodeTeamExternalFullData Code = "TEAM_EXTERNAL_FULL_DATA"
+	// CodeTeamRulesUnfinished: a team's rules were changed or run by hand, and not all
+	// of them could be applied.
+	CodeTeamRulesUnfinished Code = "TEAM_RULES_UNFINISHED"
 	// CodeTeamSelfJoin: someone added themselves to a team that carries roles.
 	CodeTeamSelfJoin Code = "TEAM_SELF_JOIN"
 	// Discovery management (attack surface): the caller is not unrestricted,

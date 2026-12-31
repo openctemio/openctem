@@ -12,30 +12,17 @@ import { RemovableFilterChip } from '@/features/shared/components/removable-filt
  * awaiting review are decided. This chip is not dismissible, because it states
  * what the list leaves out.
  *
- * It renders only when something is hidden: with no count (unknown while other
- * filters apply, or still loading) or a count of 0 there is nothing to state,
- * and a chip claiming otherwise would be false.
+ * It states the rule and no figure: the list's answer does not say how many it
+ * leaves out, and a difference of totals is not that number.
  */
-export function InventoryHiddenChip({
-  count,
-  onShowAll,
-}: {
-  /** How many it hides; the chip is absent unless this is above 0. */
-  count?: number
-  onShowAll: () => void
-}) {
+export function InventoryHiddenChip({ onShowAll }: { onShowAll: () => void }) {
   const { t } = useTranslation()
-  if (count === undefined || count <= 0) return null
   // The shared filter token, as the provider addresses beside it: the hint
   // on its lock mark, Show and Review after the text.
   return (
     <RemovableFilterChip
       data-testid="inventory-hidden-chip"
-      text={t(
-        'assets.hidden.chipCount',
-        '{count, plural, one {# name hidden} other {# names hidden}}',
-        { count }
-      )}
+      text={t('assets.hidden.chip', 'Confirmed assets only')}
       locked
       lockedHint={t(
         'assets.hidden.hint',

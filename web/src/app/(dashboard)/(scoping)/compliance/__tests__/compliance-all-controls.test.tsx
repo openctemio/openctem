@@ -41,12 +41,13 @@ const controls = Array.from({ length: COUNT }, (_, i) => ({
   sort_order: i,
   created_at: '2026-01-01T00:00:00Z',
 }))
-// Every control is assessed as implemented.
-const assessments = controls.map((c) => ({
+// Every control is assessed as implemented; one has a priority somebody chose.
+const assessments = controls.map((c, i) => ({
   id: `a-${c.id}`,
   framework_id: 'fw1',
   control_id: c.id,
   status: 'implemented',
+  priority: i === 0 ? 'medium' : undefined,
   evidence_count: 0,
   finding_count: 0,
 }))

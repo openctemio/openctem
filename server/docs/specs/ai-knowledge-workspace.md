@@ -42,7 +42,9 @@ Server
   when the request names that draft's revision.
 - **R11.** Trying a question may include drafts the person wrote in, ranked with the approved text. The draft stands
   in for its file's version in use. No model is called and nothing is stored.
-- **R12.** With `ai_knowledge:read` alone a person reads text in use, in folders for everybody or for their teams.
+- **R12.** With `ai_knowledge:read` alone a person reads text in use, in folders for everybody or for their teams. A
+  restricted folder is read only by the teams it names: one open to everybody stays with `ai_knowledge:manage`. Folders
+  that are not approved, texts not in use, and their names and numbers are not told. Members hold this permission.
 - **R13.** The answer to "who reads this" is worked out from the same rules as retrieval.
 - **R14.** Limits count drafts: 256 KB a file, 50 MB and 2,000 files an organization.
 - **R15.** Each change has an audit entry with ids, version and size, never text. Autosaving writes one entry when a
@@ -105,7 +107,8 @@ Page
 10. **Rejected** (R7). The reason stands beside the text; the version in use still serves; other waiting files in the
     folder are untouched. Approving in a folder that is off is refused.
 11. **Changed under the approver** (R7). A version sent after the approver opened the file is not approved.
-12. **Reader** (R12). Gets text in use of an organization folder; a team folder's text only as a member; never a
+12. **Reader** (R12). Gets text in use of an organization folder; a team folder's text only as a member; a restricted
+    folder for everybody answers like one that does not exist, and is absent from lists and search; never a
     draft, a waiting or a rejected text. Every change answers 403.
 13. **Another organization** (all). Every route answers 404 for its files, folders, versions and drafts, also as a
     target of a move.

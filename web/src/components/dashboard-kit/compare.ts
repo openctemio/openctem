@@ -94,7 +94,7 @@ export function isStale(
 /** The widget state for a failed read: a refusal is not a failure. */
 export function stateFromError(error: unknown): WidgetState | undefined {
   const access = accessStateOf(error)
-  if (access === 'no_access') return 'no_access'
+  if (access === 'no_access' || access === 'two_factor') return 'no_access'
   if (access === 'module_off') return 'module_off'
   if (access === 'failed') return 'error'
   return undefined

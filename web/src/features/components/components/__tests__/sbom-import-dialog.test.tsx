@@ -14,7 +14,13 @@ vi.mock('@/features/assets/hooks/use-assets', () => ({
   }),
 }))
 
-import { MAX_SBOM_BYTES, readSbomFile, SbomImportDialog } from '../sbom-import-dialog'
+import { I18nProvider } from '@/context/i18n-provider'
+import {
+  ImportSummary,
+  MAX_SBOM_BYTES,
+  readSbomFile,
+  SbomImportDialog,
+} from '../sbom-import-dialog'
 
 const formats = JSON.parse(
   readFileSync(
@@ -118,5 +124,42 @@ describe('SBOM import wizard', () => {
     const big = { size: MAX_SBOM_BYTES + 1, text } as unknown as File
     await expect(readSbomFile(big)).rejects.toThrow('too_large')
     expect(text).not.toHaveBeenCalled()
+  })
+})
+
+describe('what the import says about the list', () => {
+  const show = (over: Partial<SbomImportResult>) =>
+    render(
+      <I18nProvider locale="en">
+        <ImportSummary result={{ ...preview, ...over }} assetName="shop-repo" />
+      </I18nProvider>
+    )
+  const older = { older_lists_skipped: 1, known_list_at: '2026-03-04T05:06:07Z' }
+
+  it('says when the list was made, and nothing more for a complete one', () => {
+    show({ observed_at: '2026-03-04T05:06:07Z', complete: true })
+    expect(screen.getByText(/^This list was made on Mar 4, 2026/)).toBeTruthy()
+    expect(screen.queryByText(/does not say/)).toBeNull()
+    expect(screen.queryByText(/is older than/)).toBeNull()
+  })
+
+  it('says that the file gives no time and cannot prove a removal', () => {
+    show({ observed_at: null, complete: false })
+    expect(screen.getByText(/does not say when it was made/)).toBeTruthy()
+    expect(screen.getAllByText(/cannot prove that something is gone/)).toHaveLength(1)
+  })
+
+  it('says before the import that the list is older', () => {
+    show({ observed_at: '2026-03-01T05:06:07Z', older })
+    expect(
+      screen.getByText(/older than the one from Mar 4, 2026.*1 file will be left as it is\./)
+    ).toBeTruthy()
+  })
+
+  it('says that an older list changed nothing', () => {
+    show({ dry_run: false, observed_at: '2026-03-01T05:06:07Z', older })
+    expect(
+      screen.getByText(/older than the one from Mar 4, 2026.*1 file was left as it was\./)
+    ).toBeTruthy()
   })
 })

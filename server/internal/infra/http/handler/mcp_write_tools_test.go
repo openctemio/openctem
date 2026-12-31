@@ -90,14 +90,27 @@ const (
 	wtConfirmation = "44444444-4444-4444-4444-444444444444"
 )
 
+// wtRequest calls as an API key, or as a connection nobody switched asking on
+// for.
 func wtRequest(t *testing.T, h *MCPHandler, principal bool, perms []string, body string) map[string]any {
+	t.Helper()
+	return wtRequestAs(t, h, principal, false, perms, body)
+}
+
+// wtAsking calls as a connection whose person asks to be asked.
+func wtAsking(t *testing.T, h *MCPHandler, perms []string, body string) map[string]any {
+	t.Helper()
+	return wtRequestAs(t, h, true, true, perms, body)
+}
+
+func wtRequestAs(t *testing.T, h *MCPHandler, principal, asks bool, perms []string, body string) map[string]any {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
 	ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
 	if principal {
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser, Permissions: perms})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser, Permissions: perms, Scopes: []mcpoauth.Scope{mcpoauth.ScopeWrite}, RunsAtOnce: !asks})
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body)).WithContext(ctx)
 	rec := httptest.NewRecorder()
@@ -145,7 +158,7 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	}
 
 	call := func(principal bool, args string) (string, bool) {
-		return resultText(wtRequest(t, h, principal, perms,
+		return resultText(wtRequestAs(t, h, principal, true, perms,
 			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":`+args+`}}`))
 	}
 	args := `{"finding_id":"` + wtFinding + `","content":"triage note"}`
@@ -158,6 +171,9 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	text, isErr := call(true, args)
 	if isErr || !strings.Contains(text, `"status":"confirmation_required"`) || !strings.Contains(text, "/mcp/confirm/"+wtConfirmation) || len(comments.added) != 0 {
 		t.Fatalf("first call: %v %s (written %d)", isErr, text, len(comments.added))
+	}
+	if !strings.Contains(text, `"expires_in_seconds":900`) {
+		t.Errorf("the answer does not say the request waits 15 minutes: %s", text)
 	}
 	// Second call before approval: refused.
 	withID := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`
@@ -219,7 +235,7 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 	h.SetWriteTools(conf, comments)
 	perms := []string{"findings:read", "findings:comment"}
 	call := func(args string) (string, bool) {
-		return resultText(wtRequest(t, h, true, perms,
+		return resultText(wtAsking(t, h, perms,
 			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":`+args+`}}`))
 	}
 
