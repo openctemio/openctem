@@ -160,7 +160,10 @@ export function OrganizationModulesPanel({ tenantId, canManage }: OrganizationMo
         </div>
         {!canManage && (
           <p className="mt-3 text-sm text-muted-foreground">
-            {t('admin.modules.needsOps', 'Denying a module needs an operations admin.')}
+            {t(
+              'admin.modules.needsOps',
+              'Denying a module needs a role that includes limits. Elevate first.'
+            )}
           </p>
         )}
       </CardContent>
@@ -230,6 +233,7 @@ function ModuleActionDialog({
 
   return (
     <AdminConfirmDialog
+      organizationSees
       reasonPlaceholder={
         kind === 'deny'
           ? t('admin.modules.reasonDeny', 'Not in their contract, ticket 2231')

@@ -5,11 +5,13 @@ import useSWRMutation from 'swr/mutation'
 import type { SWRConfiguration } from 'swr'
 
 import { get, post } from '@/lib/api/client'
+import { useFollow } from '@/lib/api/use-follow'
 import { SWR_REFERENCE } from '@/lib/swr-config'
 import { handleApiError } from '@/lib/api/error-handler'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { usePermissionsSafe } from '@/context/permission-provider'
+import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { Permission } from '@/lib/permissions/constants'
 import type {
   AITriageResult,
@@ -86,7 +88,18 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     severityNeedsPerson: api.severity_needs_person,
     olderInformation: api.older_information,
     answer: api.answer,
-    waitSeconds: api.waiting?.about_seconds,
+    waiting: api.waiting && {
+      mine: api.waiting.mine,
+      ahead: api.waiting.ahead,
+      aboutSeconds: api.waiting.about_seconds,
+      reason: api.waiting.wait_reason,
+    },
+    needsLook: api.needs_look,
+    look: api.look,
+    givenBy: api.given_by,
+    automatic: api.automatic,
+    rule: api.rule,
+    settings: api.settings,
     lastAnswer: api.last_answer && transformTriageResult(api.last_answer),
   }
 }
@@ -97,8 +110,9 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
 function transformRequestTriageResponse(api: ApiRequestTriageResponse): RequestTriageResponse {
   return {
     jobId: api.job_id,
-    status: api.status as TriageStatus,
+    status: api.status as RequestTriageResponse['status'],
     unchanged: Boolean(api.result),
+    onHold: api.on_hold,
   }
 }
 
@@ -137,18 +151,43 @@ function buildTriageHistoryEndpoint(findingId: string, limit?: number, offset?: 
 // FETCHERS
 // ============================================
 
-async function fetchTriageResult(url: string): Promise<AITriageResult | null> {
+/**
+ * Where a large AI work stands with a finding, as GET /findings/{id}/ai-check
+ * answers it (docs/specs/ai-check-findings.md). The read of the finding's AI
+ * triage carries it, also for a finding that was never triaged.
+ */
+export interface FindingInCheck {
+  at_it: boolean
+  state?: 'waiting' | 'working' | 'on_hold'
+  /** Why it is on hold, as the work names it. */
+  reason?: string
+  since?: string
+  /** Only for who may open the work. */
+  check_id?: string
+}
+
+interface TriageRead {
+  result: AITriageResult | null
+  inWork?: FindingInCheck
+}
+
+async function fetchTriageResult(url: string): Promise<TriageRead> {
   try {
-    const response = await get<ApiTriageResult | { data: null }>(url)
+    const response = await get<(ApiTriageResult | { data: null }) & { in_work?: FindingInCheck }>(
+      url
+    )
     // Backend returns {data: null} when no triage exists yet
     if (!response || ('data' in response && response.data === null)) {
-      return null
+      return { result: null, inWork: response?.in_work }
     }
-    return transformTriageResult(response as ApiTriageResult)
+    return {
+      result: transformTriageResult(response as ApiTriageResult),
+      inWork: response.in_work,
+    }
   } catch (error: unknown) {
     // 404 fallback for backward compatibility
     if (error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 404) {
-      return null
+      return { result: null }
     }
     throw error
   }
@@ -176,20 +215,43 @@ async function postTriage(
 // ============================================
 
 /**
+ * Whether this person reads what the AI wrote on a finding. Whoever opens the
+ * finding does, as they read the comment of a colleague; ai_triage:read adds
+ * what was sent and what it cost.
+ */
+export function useReadsAIAnswers(): boolean {
+  const { hasPermission } = usePermissionsSafe()
+  // Without the module the API refuses the read: no request then.
+  const moduleOn = useModuleEnabled('ai_triage')
+  return (
+    hasPermission(Permission.AITriageRead) || (moduleOn && hasPermission(Permission.FindingsRead))
+  )
+}
+
+/**
  * Hook to get the latest triage result for a finding
  *
  * Note: Returns null data (not error) when no triage exists yet (404).
  * This is expected behavior - first triage hasn't been run.
  */
-export function useTriageResult(findingId: string | null, config?: SWRConfiguration) {
+export function useTriageResult(
+  findingId: string | null,
+  {
+    follow,
+    refreshInterval,
+    ...config
+  }: Omit<SWRConfiguration, 'refreshInterval'> & {
+    refreshInterval?: number
+    /** How long until the next read, from the last answer; 0: no more. */
+    follow?: (answer: TriageRead) => number
+  } = {}
+) {
   const { currentTenant } = useTenant()
-  // The read endpoints answer 403 without ai_triage:read: do not send the
-  // request (and so raise no error toast) for a user who cannot read.
-  const { hasPermission } = usePermissionsSafe()
-  const canRead = hasPermission(Permission.AITriageRead)
+  // Not sent for a person who may not read it: no error toast then.
+  const canRead = useReadsAIAnswers()
   const key = canRead && currentTenant && findingId ? buildTriageEndpoint(findingId) : null
 
-  return useSWR<AITriageResult | null>(key, fetchTriageResult, {
+  const read = useFollow<TriageRead>(key, fetchTriageResult, follow ?? refreshInterval ?? 0, {
     ...defaultConfig,
     // Don't show error toast for 404 (no triage exists yet - expected)
     onError: (error: { statusCode?: number }) => {
@@ -199,6 +261,14 @@ export function useTriageResult(findingId: string | null, config?: SWRConfigurat
     },
     ...config,
   })
+  return {
+    data: read.data?.result,
+    inWork: read.data?.inWork,
+    error: read.error,
+    isLoading: read.isLoading,
+    isValidating: read.isValidating,
+    mutate: read.mutate,
+  }
 }
 
 /**
@@ -210,8 +280,7 @@ export function useTriageHistory(
   config?: SWRConfiguration
 ) {
   const { currentTenant } = useTenant()
-  const { hasPermission } = usePermissionsSafe()
-  const canRead = hasPermission(Permission.AITriageRead)
+  const canRead = useReadsAIAnswers()
   const key =
     canRead && currentTenant && findingId
       ? buildTriageHistoryEndpoint(findingId, options?.limit, options?.offset)

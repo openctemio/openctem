@@ -278,16 +278,12 @@ func (m *mockAssetGroupRepo) Create(_ context.Context, g *assetgroup.AssetGroup)
 	return nil
 }
 
-func (m *mockAssetGroupRepo) GetByID(_ context.Context, id shared.ID) (*assetgroup.AssetGroup, error) {
+func (m *mockAssetGroupRepo) GetByTenantAndID(_ context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
 	g, ok := m.groups[id.String()]
-	if !ok {
+	if !ok || g.TenantID() != tenantID {
 		return nil, shared.ErrNotFound
 	}
 	return g, nil
-}
-
-func (m *mockAssetGroupRepo) GetByTenantAndID(ctx context.Context, _, id shared.ID) (*assetgroup.AssetGroup, error) {
-	return m.GetByID(ctx, id)
 }
 
 func (m *mockAssetGroupRepo) Update(_ context.Context, _ shared.ID, _ *assetgroup.AssetGroup) error {
@@ -308,6 +304,13 @@ func (m *mockAssetGroupRepo) GetStats(_ context.Context, _ shared.ID, _ *shared.
 }
 func (m *mockAssetGroupRepo) AddAssets(_ context.Context, _ shared.ID, ids []shared.ID) (int, error) {
 	return len(ids), nil
+}
+func (m *mockAssetGroupRepo) UnitLinks(_ context.Context, _, _ shared.ID, _ string, _ *shared.DataScope) (current, named *shared.ID, err error) {
+	return nil, nil, nil
+}
+
+func (m *mockAssetGroupRepo) UnitVisible(_ context.Context, _, _ shared.ID, _ *shared.DataScope) (bool, error) {
+	return true, nil
 }
 func (m *mockAssetGroupRepo) FilterTenantAssetIDs(_ context.Context, _ shared.ID, ids []shared.ID) ([]shared.ID, error) {
 	return ids, nil

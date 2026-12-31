@@ -13,6 +13,8 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useCanMutate } from '@/lib/permissions'
 import { PropertyGroup, PropertyRow } from '@/features/shared/components/detail'
 import { WatchersControl } from '@/features/shared/components/watchers/watchers-control'
+import { ActorName } from '@/features/shared/components/actor-name'
+import type { FindingDetail } from '../../types'
 import { useAssignableMembers } from '../../api/use-assignable-members'
 import { useSearchQuery } from '@/hooks/use-search-query'
 
@@ -20,9 +22,12 @@ export interface FindingPeopleProps {
   findingId: string
   /** The assignee control (page) or the read-only assignee (drawer). */
   assignee: ReactNode
+  /** Campaign findings have no reviewer. */
+  showReviewer?: boolean
+  reviewer?: FindingDetail['reviewer']
 }
 
-export function FindingPeople({ findingId, assignee }: FindingPeopleProps) {
+export function FindingPeople({ findingId, assignee, showReviewer, reviewer }: FindingPeopleProps) {
   const { t } = useTranslation()
   // Adding and removing others is the assignment permission; the API refuses
   // anyone else, this only decides what to show.
@@ -38,7 +43,27 @@ export function FindingPeople({ findingId, assignee }: FindingPeopleProps) {
 
   return (
     <PropertyGroup caption={t('findings.people.title', 'People')}>
-      <PropertyRow label={t('findings.properties.assignee', 'Assignee')}>{assignee}</PropertyRow>
+      {showReviewer && (
+        <PropertyRow label={t('findings.reviewer.label', 'Reviewer')}>
+          {reviewer ? (
+            <span className="block min-w-0">
+              <ActorName name={reviewer.name} avatar />
+              {!reviewer.able && (
+                <span className="block text-xs text-muted-foreground">
+                  {t('findings.reviewer.notAble', 'Can no longer check')}
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {t('findings.reviewer.nobody', 'Nobody yet')}
+            </span>
+          )}
+        </PropertyRow>
+      )}
+      <PropertyRow label={t('findings.properties.assignee', 'Assignee')} cut>
+        {assignee}
+      </PropertyRow>
       <WatchersControl
         kind="finding"
         itemId={findingId}

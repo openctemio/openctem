@@ -28,7 +28,7 @@ that filter.
 
 A scan command's result lists coverage gaps per host (`pkg/domain/scanrun/coverage_gaps.go`). The reasons
 `throttled`, `blocked`, `edge_protected`, `rate_floor` and `catch_all` hold findings
-(`vulnerability.HoldGapReasons`); `breaker_open`, `proxy_unavailable` and `slots_full` do not (the host did not answer, the
+(`vulnerability.HoldGapReasons`); `breaker_open`, `proxy_unavailable`, `slots_full` and `checks_unanswered` do not (the host did not answer, the
 sensor's path failed, or the sensor's own per-host connection limit stayed full: nothing was matched on them).
 
 ## When a finding is held
@@ -89,10 +89,24 @@ A later run that sights a held finding again releases it (`unchecked`, `hold_rea
 - **On the insert path's conflict**, a clean sighting releases a held finding
   (`findingVerificationConflictSQL`).
 
+When two findings are merged, the one that remains is held only when neither of the two counted as open.
+
 A released finding sends its created side effects then, once: notifications, automation rules and automatic
 tickets (`announceReleased`, through the same side-effect queue as new findings; a finding decided, closed,
 branch-only or already reported meanwhile sends none). The release re-enters it in risk inputs and SLA escalation
 (the queries filter on the state), and the asset risk trigger queues its asset for a rescore.
+
+## After a close
+
+Closing a finding leaves the mark in place: a finding opened again was still never checked, so it is held again.
+A closed finding waits for nothing, though, so everything that says "held" asks for held **and** open
+(`Finding.HeldNow`, `vulnerability.HeldNowSQL`): the API answer, the export and the `verification_state` filter. A
+finding closed while held reads `unchecked` there, which is true, and keeps its
+`hold_reasons`, so what happened is not lost.
+
+What decides whether a message or a ticket goes out (`IsHeld`: the automation ticket step, priority notices, work
+e-mail) still reads the mark alone: a finding that was never announced stays silent after its close. The preview of
+a ticket rule counts the same way, since that finding never got a ticket.
 
 ## What a held finding is kept out of
 

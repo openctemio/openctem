@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -153,5 +154,47 @@ func TestRunService_DispatchSimulationCheck_GateOpen_Dispatches(t *testing.T) {
 	}
 	if disp.got.SimulationRunID.IsZero() {
 		t.Error("dispatcher should be invoked with the simulation run id")
+	}
+}
+
+// What is said before a run (CanCheckSimulation) is what the run then does
+// (DispatchSimulationCheck), in every case that decides it; asking sends
+// nothing.
+func TestCanCheckSimulation_SaysWhatTheRunDoes(t *testing.T) {
+	site := newTestAsset(t, "example.com")
+	repo, err := asset.NewAsset("github.com/example/app", asset.AssetTypeRepository, asset.CriticalityHigh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, away := errors.New("outside the scan window"), errors.New("registry down")
+	for name, tc := range map[string]struct {
+		asset     *asset.Asset
+		lookup    error
+		sensor    fakeAvailability
+		technique string
+		gate      error
+		sends     bool
+	}{
+		"all given":                  {asset: site, sensor: fakeAvailability{has: true}, technique: "T1046", sends: true},
+		"asset not found":            {lookup: shared.ErrNotFound, sensor: fakeAvailability{has: true}, technique: "T1046"},
+		"no network address":         {asset: repo, sensor: fakeAvailability{has: true}, technique: "T1046"},
+		"no sensor":                  {asset: site, technique: "T1046"},
+		"sensors cannot be read":     {asset: site, sensor: fakeAvailability{err: away}, technique: "T1046"},
+		"technique no check covers":  {asset: site, sensor: fakeAvailability{has: true}, technique: "T1055"},
+		"target refused by the gate": {asset: site, sensor: fakeAvailability{has: true}, technique: "T1046", gate: refused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			disp := &fakeJobDispatcher{id: shared.NewID(), refuse: tc.gate}
+			svc := newGatedRunService(disp, &tc.sensor, &fakeFindingLookup{}, &fakeAssetLookup{a: tc.asset, err: tc.lookup})
+			said := svc.CanCheckSimulation(t.Context(), shared.NewID(), shared.NewID(), tc.technique)
+			if !disp.got.JobID.IsZero() {
+				t.Fatal("asking sent a check")
+			}
+			_, did := svc.DispatchSimulationCheck(t.Context(), shared.NewID(), shared.NewID(), shared.NewID(), tc.technique)
+			sent := !disp.got.JobID.IsZero()
+			if (said == nil) != tc.sends || sent != tc.sends || (did == nil) != tc.sends {
+				t.Errorf("said %v, sent %v (%v); want sends %v", said, sent, did, tc.sends)
+			}
+		})
 	}
 }

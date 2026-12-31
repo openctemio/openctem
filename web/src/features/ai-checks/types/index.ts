@@ -104,6 +104,9 @@ export interface AICheck {
     answered: number
     failed: number
     in_queue: number
+    /** Of those in the queue: at the model now, and waiting for their turn there. */
+    asking?: number
+    in_line?: number
     waiting: number
     left_out: number
     left_out_reasons: Record<string, number> | null
@@ -123,6 +126,8 @@ export interface AICheck {
     /** Tokens the month lacks for this work; 0 or absent: enough. */
     budget_short?: number
     budget_raised_by?: 'platform_administrator'
+    /** budget_left is what is left of the organization's own limit for its own AI key. */
+    budget_own?: boolean
     budget_renews_at?: string
     /** Tokens the work's own limit lacks. */
     limit_short?: number
@@ -132,11 +137,26 @@ export interface AICheck {
   }
   /** Working time still needed; the hours of the day are not counted in. */
   time?: { seconds_left: number | null; basis: 'last_hour' | 'trial' | 'earlier_check' | null }
+  /** Answers a minute of work gave in the last hour; absent: not measured. */
+  per_minute?: number
+  last_answer_at?: string
+  /** It waits for its hours and asks again then. */
+  hours_open_at?: string
+  /** At most 5 findings this reader may open that are at the model. */
+  now?: AskedNow[]
   /** Findings this reader has to decide one by one, in all groups. */
   one_by_one_waiting?: number
   looked_at?: LookedAt[]
   /** What this reader may do now. */
   actions?: CheckAction[]
+}
+
+export interface AskedNow {
+  finding_id: string
+  title: string
+  severity: string
+  location?: string
+  since: string
 }
 
 export interface NoFalsePositive {

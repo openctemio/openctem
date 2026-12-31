@@ -8,7 +8,7 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
 
 - Priority, the title (a real link to `/findings/{id}`: a plain click opens the drawer, Ctrl/Cmd/Shift or a
   middle click opens the page in a new tab; the shared `RowNameLink`), Severity, Status, Due / SLA and Why
-  show by default in every view; Location (the asset), Signals and EPSS, Source and Created are under
+  show by default in every view; Location (the asset), Signals and EPSS, Whose turn, Source and Created are under
   Display (`src/features/findings/lib/list-columns.ts`). Why is the first part of the priority reason the
   server wrote, worded from the reason catalog; the whole reason is its tooltip and accessible name
   (`FindingWhyCell`). While Location is hidden, the line under the title names the asset, then the place in
@@ -18,7 +18,7 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
   not gain Why; a choice saved since always says which (`readSavedColumns`).
 - Column widths: select 40, Priority 76 (its header word and sort arrow in English and Vietnamese), title
   at least 280 (it takes the rest), Location 112 to 160, Severity 88, Signals and EPSS 140, Status 120,
-  Due / SLA 112, Why up to 320, Source 130, Created 120, actions 48.
+  Due / SLA 112, Why up to 320, Whose turn 160, Source 130, Created 120, actions 48.
 - Every row is one line, so rows are the table's density heights: 40, 32 compact, 52 comfortable. The
   title cell is the title then its id (the CVE, linked to its vulnerability page, else the rule id); the
   title gives way first and its whole text is the link's tooltip and name. Location is the asset name with
@@ -29,10 +29,20 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
   deadline, and a shield marks a deadline the known-exploited cap shortened. The scanner is in the drawer.
   The drawer, opened by a click or tap on the row, shows everything a cell cuts.
 - Column priority keeps the title at 280 or more: on a narrow frame the table drops Signals and EPSS first,
-  then Why, then Due / SLA, then Severity (`FINDINGS_DROP_ORDER`). Turning a dropped column on under Display
+  then Why, then Whose turn, then Due / SLA, then Severity (`FINDINGS_DROP_ORDER`). Turning a dropped column on under Display
   shows it again while the list is open; the saved columns are not changed by the width.
-- With no `sort` in the URL the list is in the server's order (priority first), and the Priority header
+- With no `sort` in the URL the list is in the server's order (priority, severity, then the
+  nearest due date of an open finding, then newest), and the Priority header
   says so (`aria-sort`). The footer counts "findings".
+
+## Whose turn it is
+
+- The server says who a finding waits for (`turn`): somebody to check it, somebody to fix it, an approver, a retest that
+  runs, or nobody. The rule is in `server/docs/architecture/finding-status-lifecycle.md`; the page only words it
+  (`lib/finding-turn.ts`, `components/finding-turn.tsx`), and a value it does not know shows nothing.
+- The Whose turn column (off by default, under Display) and the last line of a phone card name the assignee when it is their
+  turn ("Sam Rivera, fix"), "No assignee yet" when nobody has it, and else whose turn it is.
+- The filter group Whose turn (Check, Fix, Approve, Being retested) is the `turn` param, sent as it is.
 
 ## Sensitive values in rows
 
@@ -82,7 +92,7 @@ Nothing is discarded: the list shows the value masked, and "Show" exists only on
   end of their line and the checkbox (its own 44 target) at its start in select mode; the title on up to two
   lines, a link named by the whole title; the asset and the place on it on one line; the id (the CVE, else
   the rule id, the same `FindingRowId` as the table row), the status and one exploit mark, then the
-  branch-only and duplicates marks when set. A narrow phone wraps the first and the last line, nothing is
+  branch-only and duplicates marks when set; last, whose turn it is. A narrow phone wraps the first and the last line, nothing is
   cut away. A tap anywhere else on the card opens the finding.
 - A phone has no numbered pager. The list's footer (the shared `DataTable`, for every list drawn as cards) is
   one full-width "Show 25 more" button and a line "50 of 418" ("50 shown" when the total is capped or could
@@ -203,20 +213,31 @@ missing from either catalog. Table columns carry a translated `meta.label`, so t
 
 ## Quick views
 
-The sidebar lists seven built-in views under Findings, each with a live count: Active, Needs triage, My queue,
-SLA breached, Pending approval, Accepted · expiring, Closed. They replace the metric strip and the state tabs;
-the dashboard owns the KPI tiles.
+The list's title is the button that changes the view (`ViewPicker`, the `picker` form of `SavedViewsMenu`). Its
+panel, a bottom sheet on a phone, lists the built-in views with a live count each (Active, Needs triage, My queue,
+SLA breached, Accepted, expiring soon, Closed), then the person's own views, the ones shared with them, and "Save
+current filters as a view". Saved views carry no count. The sidebar does not list the views; a pinned one shows there.
+
+- Each row is one button that opens the view, with its own buttons beside it: Pin, and Delete (the view's owner,
+  after a confirmation) or Duplicate (everyone else). They show on hover and while the row holds the focus, and always
+  on a phone. Up and Down move between views, Left and Right along one view's buttons, Home and End to the ends; Tab
+  reaches every button too. Closing the picker, or a dialog opened from it, gives the focus back to the title.
+- A long name wraps in the picker; the title cuts it, whole in its tooltip.
+- The counts follow the practice the list shows, and choosing a view keeps that practice. In a practice other than the
+  default they load when the picker opens; Triage always counts what it opens, in the default practice.
 
 - The API defines the views (`GET /findings/quick-views`). Each view carries the exact `GET /findings` query
   string, so a view's count equals the total of the list it opens, in the viewer's own data scope. The web keeps
   no second definition (`src/features/findings/lib/quick-views.ts`).
-- A view is a plain link: `/findings?<params>`. Pending approval is the exception: it links to the approvals inbox
-  (`/findings/approvals`), where the requests are approved, rejected, reminded or cancelled; the sidebar, a pinned
-  view and the command palette all use that link (`quickViewLink`), and its row is never marked as the current view. A view with no `state` of its own is opened with `state=all`,
+- A view is a plain link: `/findings?<params>`. Pending approval is the exception: it is a page of
+  its own (`/findings/approvals`), where the requests are approved, rejected, reminded or cancelled, so the picker
+  leaves it out; a pinned view and the command palette use that link (`quickViewLink`). An older link to the list
+  with `pending_approval=true` still works. A view with no `state` of its own is opened with `state=all`,
   because the page's default is the Open lens and the count counted every state.
-- A row is active when the URL is exactly that view (page, sort, search and grouping do not count).
-- The views show, and their counts are requested, only on the list page. Other pages pay nothing.
-- A zero count shows nothing. SLA breached is in the error colour when above zero. Awaiting verification, which
+- The picker marks the view the list is, or was derived from.
+- The counts are requested only on the list page. A pin's count comes with the pins.
+- A zero count shows nothing. SLA breached is in the error colour when above zero, in the picker and as a pin
+  (`quickViewIsDanger`). Awaiting verification, which
   was a metric card, is a button in the list's first row while something waits and the viewer can verify.
 - The first row (the shared `ListTitleRow`) names the view and its total, and the name is always a real view's:
   the open saved view's own name; else the quick view the URL is exactly; else the base view the URL was derived
@@ -226,7 +247,7 @@ the dashboard owns the KPI tiles.
   is changed when it is a saved view with unsaved changes (filters, search, sort, grouping, columns, density), or a
   quick view or All findings with a filter or search text on top. The practice is the list's scope and the search
   mode is presentation: neither marks the view changed.
-  - Save view opens the save dialog of the Views menu. On a saved view the viewer owns it is a menu: Save changes
+  - Save view opens the save dialog of the picker. The picker itself does not repeat Save changes or Reset. On a saved view the viewer owns it is a menu: Save changes
     (updates the view) or Save as new view. The API decides whether a save is allowed.
   - Reset returns to exactly the base view: the saved view as stored, the quick view's link, or every state with
     no filter for All findings. The practice is kept.
@@ -288,15 +309,15 @@ active filter is a chip in the row under it. Code: `src/features/findings/filter
   filters pinned at the row's end (going back to the view is the title row's Reset). The count is said once, beside the view name in the first row,
   never on the chips row. The row shows only when it holds something: the list moves down once when it
   appears, and never again while filters change.
-- Nothing in the list's header moves while it is used: Practice, State, Group and Views keep one width per
-  language (a value or a view's own name is cut, in full in the tooltip and the accessible name; the
-  unsaved-changes dot has its room kept), so the search field beside them takes one width per toolbar width
+- Nothing in the list's header moves while it is used: Practice, State and Group keep one width per
+  language (wide enough for "Set by the view"; a longer value is cut, in full in the tooltip and the accessible
+  name), so the search field beside them takes one width per toolbar width
   (and holds it in Query mode), and Export and Task from filters stay in the title row while grouped. `e2e/specs/62-list-toolbar-stability`
   checks every toolbar and title-row box (0 px) through filters, grouping, views, the mode switch and typing on
   Findings, Assets and Scans at 1440, 1024, 768 and 390 px in both languages.
 - On a phone every list toolbar (the shared `ListToolbar`) is two lines, never more: the search field alone on
   the first; on the second the chips (the locked chip first) own the start, the filter tokens are anchored to
-  the end, and the icon actions (saved views, group, refresh) are pinned after them, all 36 tall on one centre
+  the end, and the icon actions (group, refresh) are pinned after them, all 36 tall on one centre
   line. The chips and the tokens each scroll sideways in their strip, with a fade on an edge that has more past
   it. With no chip the start of the line is empty room, so the first chip moves nothing. Nothing folds into "+N
   more" and nothing wraps.
@@ -354,8 +375,9 @@ practice!=compliance`). The client never builds query text itself.
 
 ## Request budget
 
-A cold load of `/findings` sends at most 6 API requests: the session bootstrap, one stats response (the organization
-total, for the empty state), one quick-views response, the list, the number of findings the list leaves out because
+A cold load of `/findings` sends at most 7 API requests: the session bootstrap, one stats response (the organization
+total, for the empty state), one quick-views response, the list, then which practices hold findings (after the rows,
+which never wait for it), the number of findings the list leaves out because
 their asset is out of scope, and whether a scope change is still being applied. The source catalog loads when the
 Source filter opens (or a source is already picked). Refresh sends each request once. `e2e/request-budget.json` holds
 the number.

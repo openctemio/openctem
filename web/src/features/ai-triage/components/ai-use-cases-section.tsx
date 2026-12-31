@@ -20,7 +20,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { RelativeTime } from '@/features/shared'
+import { ErrorState, RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -40,6 +40,7 @@ import {
   type AIUseCaseMode,
   type AIUseCaseSetting,
 } from '../api/use-ai-use-cases'
+import { ceilingHint, ceilingName } from '../lib/setting-words'
 
 const USE_CASE_FALLBACK: Record<AIUseCase, { name: string; produces: string }> = {
   triage: {
@@ -60,15 +61,6 @@ const MODE_FALLBACK: Record<AIUseCaseMode, { label: string; hint: string }> = {
     label: 'Auto-apply',
     hint: 'Results that only add information apply at once. Anything else still waits for a person.',
   },
-}
-
-const CEILING_FALLBACK: Record<AIDataCeiling, { label: string; hint: string }> = {
-  public: { label: 'Public', hint: 'Public ids only: CVE, CWE, OWASP, KEV and EPSS.' },
-  internal: {
-    label: 'Internal',
-    hint: 'Also the finding’s title, description, severity, source, file and line, and asset facts.',
-  },
-  restricted: { label: 'Restricted', hint: 'Also the code snippet.' },
 }
 
 type Drafts = Partial<Record<AIUseCase, AIUseCaseInput>>
@@ -188,8 +180,12 @@ export function AIUseCasesSection({
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
           </div>
-        ) : error ? (
-          <p className="text-sm text-destructive">{getErrorMessage(error)}</p>
+        ) : error && !data ? (
+          <ErrorState
+            title={t('settings.ai.useCases.title', 'Use cases')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
         ) : (
           <ul className="divide-y rounded-md border">
             {items.map((it) => {
@@ -237,6 +233,14 @@ export function AIUseCasesSection({
                       <p className="text-sm text-muted-foreground">
                         {t(`settings.ai.useCases.modeHint.${d.mode}`, MODE_FALLBACK[d.mode].hint)}
                       </p>
+                      {auto && it.use_case === 'triage' && data?.confirm_is_followed && (
+                        <p className="text-sm">
+                          {t(
+                            'settings.ai.useCases.follows',
+                            'This can also update tickets and start your automations.'
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -256,18 +260,41 @@ export function AIUseCasesSection({
                           </SelectTrigger>
                           <SelectContent>
                             {AI_DATA_CEILINGS.map((c) => (
-                              <SelectItem key={c} value={c}>
-                                {t(`settings.ai.useCases.class.${c}`, CEILING_FALLBACK[c].label)}
+                              <SelectItem
+                                key={c}
+                                value={c}
+                                disabled={
+                                  c === 'restricted' &&
+                                  it.restricted_offered === false &&
+                                  it.ceiling !== 'restricted'
+                                }
+                              >
+                                {ceilingName(t, c)}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
-                        <p className="text-sm text-muted-foreground">
-                          {t(
-                            `settings.ai.useCases.classHint.${d.ceiling}`,
-                            CEILING_FALLBACK[d.ceiling].hint
-                          )}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
+                        {it.restricted_offered === false && (
+                          <p className="text-sm text-muted-foreground">
+                            {t(
+                              'settings.ai.useCases.restrictedNotOffered',
+                              '{level} needs your own AI provider, or a platform AI marked as internal.',
+                              { level: ceilingName(t, 'restricted') }
+                            )}
+                          </p>
+                        )}
+                        {it.restricted_ended && (
+                          <Alert role="status">
+                            <AlertDescription>
+                              {t(
+                                'settings.ai.useCases.restrictedEnded',
+                                '{level} is off: it has not been chosen for this AI connection.',
+                                { level: ceilingName(t, 'restricted') }
+                              )}
+                            </AlertDescription>
+                          </Alert>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">

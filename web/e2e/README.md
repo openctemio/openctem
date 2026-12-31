@@ -39,6 +39,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `07-sensor-row-actions.spec.ts` | Sensor list row actions |
 | `08-finding-detail-header.spec.ts` | Finding detail page header |
 | `08-finding-proof-of-fix.spec.ts` | Finding page, Proof of fix: one row per way to prove the fix, each with its own state and actions |
+| `08-finding-property-rows-phone.spec.ts` | Label and value rows on a phone: a value too long for its line stands under its label, from the left |
 | `09-landmarks-and-names.spec.ts` | Page landmarks and accessible names |
 | `10-scan-detail-runs.spec.ts` | Scan detail and its runs |
 | `11-settings-access.spec.ts` | Settings pages respect permissions |
@@ -56,7 +57,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `21-remediation-task-from-findings.spec.ts` | Create a task from findings, open it, hold and resume it |
 | `22-dashboard-home.spec.ts` | Dashboard at phone and desktop width, light and dark: widgets render, axe, no sideways scroll |
 | `23-findings-selection.spec.ts` | Findings list selection resets; phone card checkbox and menu |
-| `25-findings-quick-views.spec.ts` | Sidebar quick views under Findings, counts, links |
+| `25-findings-quick-views.spec.ts` | View picker in the Findings title, keyboard, pins   |
 | `26-findings-filters.spec.ts` | Add filter, chips, unknown filter, pass-through filters |
 | `26-flat-shell.spec.ts` | The page area reaches the edges of the window: no floating card around it |
 | `26-query-apply-explicit.spec.ts` | Query mode sends nothing while the person types; Enter applies |
@@ -72,6 +73,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `30-findings-triage-and-views.spec.ts` | Triage button opens triage mode, always-on Priority, columns in the URL |
 | `31-finding-drawer-evidence.spec.ts` | Finding drawer: request and response of the newest detection, match marked, secrets masked |
 | `31-page-rhythm.spec.ts` | Page block gaps are the spacing tokens; metric strip rules |
+| `read-error-is-not-empty-*.spec.ts` | Every page and tab with every read answering 500: no empty state, no tick, no 0 |
 | `32-assets-filters.spec.ts` | Asset Add filter, chips, no eager tag or business-unit load |
 | `32-assets-view-switcher.spec.ts` | List and category switcher on /assets stays at the far right of the title row |
 | `33-ticketing-connection-errors.spec.ts` | A failed ticketing connection is worded from its code, offers the fix, shows no id |
@@ -142,9 +144,11 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `57-header-right-group.spec.ts` | Top bar, right group: order, size and contrast of its controls |
 | `57-invitation-accept.spec.ts` | Accept lands in the joined organization (own one, none, 390px); accepted link offers Open |
 | `58-phone-bar.spec.ts` | Phone bar and drawer: sizes, order and contrast |
-| `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained (known failures in `sign-in-journeys.known-failures.txt`) |
+| `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained; an authenticator setup keeps its QR code (known failures in `sign-in-journeys.known-failures.txt`) |
+| `sign-in-keeps-typing.spec.ts` | A refused sign-in keeps the focus and selects the password: typing on loses no letter, Enter pressed three times sends one request |
 | `59-table-sticky-header.spec.ts` | Every shared table keeps its column header in view |
 | `60-popup-edge-gutter.spec.ts` | /findings popups at 375-1440px: 16px gutter, by trigger; header More = sheet below 768px |
+| `81-popup-motion.spec.ts` | Time and curve of every kind of popup and its backdrop, no tooltip after closing, reduced motion, a sheet under the finger |
 | `61-picker-touch-keyboard.spec.ts` | A picker does not open the on-screen keyboard by itself |
 | `61-row-and-bulk-menus.spec.ts` | Row menus and the bulk bar's More: a bottom sheet on a phone when long |
 | `62-list-toolbar-stability.spec.ts` | List header holds still: Findings |
@@ -156,6 +160,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `63-findings-phone-cards.spec.ts` | Findings on a phone: card order and "Show 25 more" |
 | `64-findings-masked-rows.spec.ts` | A findings row and a phone card never show a secret or an e-mail address in clear |
 | `66-first-sign-in.spec.ts` | First Google sign-in (fake provider): closed sign-up, invitation, member, 2FA organization, password 2FA |
+| `67-organization-sign-in.spec.ts` | Sign-in through the organization's own provider (Google stand-in): first and later, return page, older session, signing in again, several organizations |
 | `66-phone-card-bounds.spec.ts` | Phone cards stay compact whatever the data holds |
 | `72-attack-surface-page-changes.spec.ts` | Page changes: change list, diff sheet with hostile text, watches; desktop and phone |
 | `72-paths-node-lists-count.spec.ts` | Web tab path tree: a node that counts open findings lists them |
@@ -169,6 +174,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75-layout-matrix-chip-overflow.spec.ts` | Detector self-test: a chip list that shows only "+4" though there is room |
 | `75-layout-matrix-controls.spec.ts` | Detector self-test: shapes of controls (dead space, floating actions) |
 | `75-layout-matrix-detector.spec.ts` | Detector self-test: the layout matrix detectors flag their defect and stay quiet otherwise |
+| `75-layout-matrix-header-gap.spec.ts` | Detector self-test: neighbouring table header targets that overlap or sit under 2 px apart |
 | `75-layout-matrix-hollow-card.spec.ts` | Detector self-test: a card with a large empty area at its bottom |
 | `75-layout-matrix-placeholder-phone-table.spec.ts` | Detector self-test: unfilled `{name}` placeholders and tables on a phone |
 | `75-layout-matrix-repeated-rows.spec.ts` | Detector self-test: a list that repeats the same line |
@@ -188,10 +194,19 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75f-layout-breaks-sensors.spec.ts` | /sensors and its drawer: every tab and folded section at 390px and 1440px |
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
-| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
+| `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
+| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager, out of the way while a phone scrolls; the filter behind an answer opens the same list |
+| `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
+| `sibling-holds-still-*.spec.ts` | One file per section. Switching between its pages moves nothing they share: title, main button, tabs, view switch, search row |
+| `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
+| `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
 | `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
+| `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item, a dialog and a drawer |
+| `lost-page-files.spec.ts` | A page whose files are lost, late or replaced by an upgrade works again or says so. `LOST_FILES=all` tries every file instead of a sample (the nightly run does) |
+| `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
+| `92-name-column-while-loading.spec.ts` | The Name column of the Needs attention lists has a readable width while the rows are held back, at 1440 and 768 |
 
 <!-- prettier-ignore-end -->
 
@@ -359,6 +374,14 @@ Do not use `getByRole('row').nth(1)` for "the first row": an empty table
 renders one full-width "No ... yet" row, which is visible and is not data.
 `dataRows()` / `firstDataRow()` in `helpers/table.ts` match rows with at
 least two cells.
+
+In CI a skip counts as a hole in the suite: `e2e/ci/check-skips.mjs` runs after
+the tests of each job and fails it when a test was skipped that
+`e2e/ci/skips.txt` does not name with an owner and a reason.
+
+For data `e2e/ci/seed.sh` always creates, use `needsSeeded(!!row, 'an asset')`
+from `helpers/seed.ts` instead: it skips locally and fails in CI, where a
+missing row means the test looked at the wrong thing.
 
 This keeps the suite useful as a smoke test on a fresh tenant while
 giving teams with seed data the full coverage.

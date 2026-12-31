@@ -182,7 +182,12 @@ function stagesResult(st: NonNullable<WidgetValue['stages']>): StagesResult {
   }
 }
 
+/** The group the server folds small ones into. */
+const OTHER_KEY = 'other'
+const OTHER_LABEL_KEY = 'dashboardKit.other'
+
 function seriesLabel(dim: Dimension | undefined, key: string) {
+  if (key === OTHER_KEY) return { key, label_key: OTHER_LABEL_KEY, label: 'Other' }
   return { key, label_key: dimensionValueKey(dim, key), label: key }
 }
 
@@ -230,6 +235,7 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
       // A duration grouped by one dimension also arrives as category rows.
       const c = v.category
       if (!c) return undefined
+      if (c.unsplit) return { shape: 'scalar', value: c.total }
       const dim = groupBy[0]
       // A breakdown (no group-by) names its keys with its own prefix.
       const meta = dim ? undefined : metricMeta(v.metric)
@@ -240,9 +246,11 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
           // A server-given label (a campaign name) is shown as is.
           label_key: r.label
             ? undefined
-            : meta?.keyPrefix
-              ? `${meta.keyPrefix}.${r.key.replace(/[^a-zA-Z0-9_]/g, '_')}${meta.keySuffix ?? ''}`
-              : dimensionValueKey(dim, r.key),
+            : r.key === OTHER_KEY
+              ? OTHER_LABEL_KEY
+              : meta?.keyPrefix
+                ? `${meta.keyPrefix}.${r.key.replace(/[^a-zA-Z0-9_]/g, '_')}${meta.keySuffix ?? ''}`
+                : dimensionValueKey(dim, r.key),
           label: r.label || r.key,
           value: r.value,
           previous: r.previous ?? null,
@@ -262,6 +270,9 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
         bucket: s.bucket === 'week' || s.bucket === 'month' ? s.bucket : 'day',
         kind: flow ? 'flow' : 'stock',
         net: flow ? s.totals?.net : undefined,
+        reopened: flow ? s.totals?.reopened : undefined,
+        held: flow ? s.totals?.held : undefined,
+        released: flow ? s.totals?.released : undefined,
         series: s.series.map((line) => ({
           ...(flow
             ? { key: line.key, label_key: `dashboards.flow.${line.key}`, label: line.key }
@@ -274,12 +285,15 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
     case 'matrix': {
       const m = v.matrix
       if (!m) return undefined
+      if (m.unsplit) return { shape: 'scalar', value: m.total ?? 0 }
       const [rowDim, colDim] = groupBy
       const out: MatrixResult = {
         shape: 'matrix',
         rows: m.rows.map((k) => seriesLabel(rowDim, k)),
         cols: m.cols.map((k) => seriesLabel(colDim, k)),
         cells: m.cells,
+        row_totals: m.row_totals,
+        col_totals: m.col_totals,
       }
       return out
     }
@@ -414,6 +428,11 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
           unit: k.unit,
           polarity: kitPolarity(k.polarity),
           href: safeInternalHref(k.drill) ?? null,
+          parts: k.parts?.map((p) => ({
+            key: p.key,
+            value: p.value,
+            href: safeInternalHref(p.drill) ?? null,
+          })),
         })),
       }
       return out
@@ -472,7 +491,8 @@ export function isNothingYet(model: Pick<WidgetModel, 'state'>): boolean {
 /**
  * The frame state and figures of one widget. `stale` is the dashboard's
  * freshness (the snapshot is older than twice its schedule, or its last
- * refresh failed): the last good figures stay, marked stale.
+ * refresh failed): the last good figures stay, marked stale. So does a widget
+ * that kept an older figure of its own (`figures_at`).
  */
 export function widgetModel(
   v: WidgetValue | undefined,
@@ -500,9 +520,10 @@ export function widgetModel(
     case 'ready': {
       const result = toResult(v, spec)
       if (!result) return { state: 'error', reasonKey: reasonKeyOf('failed') }
-      if (isEmpty(result))
+      // Rows left out are not "nothing to show": the widget says so.
+      if (isEmpty(result) && !v.category?.rows_left_out)
         return { state: 'no_data_yet', reasonKey: 'dashboards.reason.empty', viz, drill }
-      return { state: stale ? 'stale' : 'ready', result, viz, drill }
+      return { state: stale || v.figures_at ? 'stale' : 'ready', result, viz, drill }
     }
     default:
       return { state: 'error', reasonKey: reasonKeyOf(v.reason) }

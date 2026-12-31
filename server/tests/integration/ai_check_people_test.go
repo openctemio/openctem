@@ -20,6 +20,10 @@ func (allOpen) FilterFindings(context.Context, *shared.DataScope, []shared.ID) (
 	return func(shared.ID) bool { return true }, nil
 }
 
+func (allOpen) FilterFindingCampaigns(context.Context, shared.ID, []shared.ID) (func(shared.ID) bool, error) {
+	return func(shared.ID) bool { return true }, nil
+}
+
 func (g *groupRig) people() *aicheckapp.Checks {
 	return aicheckapp.NewChecks(g.checks, g.checks, allOpen{}, func() {})
 }
@@ -201,9 +205,9 @@ func TestAICheckPeople_TheAIIsAtIt(t *testing.T) {
 	g.world.same[f[0]], g.world.same[f[1]] = "k", "k"
 	check := g.made(f...)
 	atIt := func(tenant, finding shared.ID, scope *shared.DataScope) bool {
-		since, err := g.checks.AtIt(g.ctx, tenant, finding, scope)
+		at, err := g.checks.AtIt(g.ctx, tenant, finding, scope)
 		require.NoError(t, err)
-		return since != nil
+		return at.Since != nil
 	}
 	require.False(t, atIt(g.tenant, f[0], nil))
 	_, err := g.checks.Start(g.ctx, g.tenant, check)

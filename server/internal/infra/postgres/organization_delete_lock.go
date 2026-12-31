@@ -169,6 +169,24 @@ var organizationReferrers = []organizationReferrer{
 		WHERE w.tenant_id = $1 AND s.scan_workflow_id = w.id AND s.tool_id IS NOT NULL`},
 }
 
+// endOrganizationSignIns revokes the sessions the organization's identity
+// provider issued. Their issuer is cleared with the organization, and a
+// federated session without one is the account's own social sign-in, which
+// these never were. The organization's row is locked first, as the deletion
+// that follows does, so a sign-in in progress is committed and seen, or
+// refused by the row being gone.
+func endOrganizationSignIns(ctx context.Context, tx *sql.Tx, tenantID string) error {
+	for _, q := range []string{
+		`SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE`,
+		`UPDATE sessions SET status = 'revoked', updated_at = NOW() WHERE idp_tenant_id = $1 AND status = 'active'`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, tenantID); err != nil {
+			return fmt.Errorf("end the organization's sign-ins: %w", err)
+		}
+	}
+	return nil
+}
+
 // releaseOrganizationReferrers runs the statements of organizationReferrers.
 func releaseOrganizationReferrers(ctx context.Context, tx *sql.Tx, tenantID string) error {
 	for _, r := range organizationReferrers {

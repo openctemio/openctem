@@ -46,7 +46,6 @@ function renderQueue(selectedId?: string, reasons = REASONS) {
   return render(
     <DecisionQueue
       listLabel="Reasons"
-      summary="2 reasons need work"
       reasons={reasons}
       selectedId={selectedId}
       backHref="/q"
@@ -89,7 +88,7 @@ describe('DecisionQueue, wide screen', () => {
     const queue = screen.getByTestId('decision-queue')
     expect(queue).toHaveAttribute('data-layout', 'split')
     const nav = screen.getByRole('navigation', { name: 'Reasons' })
-    expect(within(nav).getByText('2 reasons need work')).toBeInTheDocument()
+    expect(within(nav).getAllByRole('link').length).toBeGreaterThan(1)
     expect(screen.getByTestId('decision-reason-decide')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByTestId('decision-reason-decide')).toHaveAttribute('href', '/q/decide')
     expect(screen.getByTestId('body')).toHaveTextContent('decide')
@@ -135,6 +134,33 @@ describe('DecisionQueue, wide screen', () => {
     expect(screen.queryByTestId('body')).toBeNull()
     expect(body).not.toHaveBeenCalled()
     expect(screen.queryByTestId('decision-queue-all-clear')).toBeNull()
+  })
+})
+
+describe('DecisionQueue with nothing to check yet', () => {
+  it.each([true, false])('says so instead of "All clear" (wide: %s)', (wide) => {
+    vp.wide = wide
+    const { container } = render(
+      <DecisionQueue
+        listLabel="Reasons"
+        reasons={REASONS.map((r) => ({ ...r, count: 0 }))}
+        selectedId="owner"
+        backHref="/q"
+        backLabel="All reasons"
+        firstRun={{
+          title: 'No assets to check yet',
+          action: <button type="button">Add asset</button>,
+        }}
+      >
+        {body}
+      </DecisionQueue>
+    )
+    expect(container.querySelector('[data-kind="first-run"]')).toHaveTextContent(
+      'No assets to check yet'
+    )
+    expect(screen.getByRole('button', { name: 'Add asset' })).toBeInTheDocument()
+    expect(screen.queryByTestId('decision-queue-all-clear')).toBeNull()
+    expect(body).not.toHaveBeenCalled()
   })
 })
 

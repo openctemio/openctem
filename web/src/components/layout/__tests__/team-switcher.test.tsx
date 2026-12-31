@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { holdUnsaved } from '@/lib/unsaved-input'
 
 // Radix Popover measures its content; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
@@ -64,6 +65,12 @@ vi.mock('@/features/organization/api/use-members', () => ({
 
 vi.mock('@/hooks/use-display-user', () => ({
   useDisplayUser: () => ({ id: 'u1', name: 'Jane', email: 'jane@example.com' }),
+}))
+
+const leaveFor = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/session-navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-navigation')>()),
+  navigateAfterSessionChange: leaveFor,
 }))
 
 const copy = vi.fn(async (_value: string) => true)
@@ -241,6 +248,42 @@ describe('TeamSwitcher', () => {
     expect(items[1]).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(tenantState.switchTeam).toHaveBeenCalledWith('t2')
+  })
+
+  it('leads to the set-up page of an organization that asks for two-factor', async () => {
+    tenantState.tenants = [org(ORG_ID, 'ORG tenant', 'owner'), org('t2', 'Second org')]
+    tenantState.switchTeam.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'MFA_ENROLLMENT_REQUIRED' })
+    )
+    renderSwitcher()
+    const { user, card } = await openCard()
+    await user.click(within(card).getAllByTestId('org-card-switch-item')[1])
+    expect(leaveFor).toHaveBeenCalledWith('/two-factor-setup?next=%2F&org=t2')
+  })
+
+  it('stays on the page when a switch fails for another reason', async () => {
+    leaveFor.mockClear()
+    tenantState.tenants = [org(ORG_ID, 'ORG tenant', 'owner'), org('t2', 'Second org')]
+    tenantState.switchTeam.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'SSO_REQUIRED' })
+    )
+    renderSwitcher()
+    const { user, card } = await openCard()
+    await user.click(within(card).getAllByTestId('org-card-switch-item')[1])
+    expect(leaveFor).not.toHaveBeenCalled()
+  })
+
+  it('asks first when the page has unsaved changes', async () => {
+    tenantState.tenants = [org(ORG_ID, 'ORG tenant', 'owner'), org('t2', 'Second org')]
+    const release = holdUnsaved()
+    renderSwitcher()
+    const user = userEvent.setup()
+    await user.keyboard('{Control>}{Shift>}2{/Shift}{/Control}')
+    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    expect(tenantState.switchTeam).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Leave and discard' }))
+    expect(tenantState.switchTeam).toHaveBeenCalledWith('t2')
+    release()
   })
 
   it('does not switch when the current organization is clicked', async () => {

@@ -84,8 +84,9 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Threat Intel
 		ThreatIntelRead, ThreatIntelWrite,
 		// AI Triage
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
+		AISettingsRead, AISettingsLimit, AIAccessManage, AIConnectionsManage,
 		// Retire import sources
 		FindingsSourcesRetire,
 		// CTEM (RFC-004 + RFC-005)
@@ -169,8 +170,9 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Threat Intel
 		ThreatIntelRead, ThreatIntelWrite,
 		// AI Triage
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
+		AISettingsRead, AISettingsLimit, AIAccessManage, AIConnectionsManage,
 		// Retire import sources
 		FindingsSourcesRetire,
 		// CTEM (RFC-004 + RFC-005)
@@ -204,6 +206,8 @@ var RolePermissions = map[tenant.Role][]Permission{
 		SuppressionsRead,
 		VulnerabilitiesRead,
 		RemediationRead, RemediationWrite,
+		// Knowledge text in use and open to them; managing it is owner/admin only.
+		AIKnowledgeRead,
 		AutomationsRead,
 		// Scans (read + write, no delete)
 		ScansRead, ScansWrite, ScansExecute,
@@ -256,7 +260,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Threat Intel (read only)
 		ThreatIntelRead,
 		// AI Triage
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		// CTEM — Members can read/write cycles but cannot manage rules or
 		// compensating controls (a control lowers priorities and SLAs)
 		CTEMCyclesRead, CTEMCyclesWrite,

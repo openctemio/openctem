@@ -27,7 +27,7 @@ import { CAMPAIGN_TLPS, type CampaignTLP } from '@/features/pentest/types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { type McpPolicy, type McpPolicyUpdate, patchMcpPolicy } from '../api/connections'
-import { useMcpLabels } from '../lib/use-mcp-labels'
+import { coveringScope, useMcpLabels } from '../lib/use-mcp-labels'
 
 interface McpPolicyCardProps {
   policy: McpPolicy
@@ -49,6 +49,9 @@ function draftOf(p: McpPolicy): PolicyDraft {
   }
 }
 
+/** The longest a connection may last, and how long it lasts when no number is set (0). */
+const MAX_DAYS = 90
+
 /** An empty scope list on the server means every scope, write scopes included. */
 export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'>): string[] {
   return p.scopes.length ? p.scopes : p.available_scopes.map((s) => s.scope)
@@ -56,8 +59,7 @@ export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'
 
 /**
  * What AI assistants may do in the organization and within which limits
- * (RFC-062 §8): on or off, the access members may grant (read, and the
- * write scope that adds person-confirmed comments), connection lifetime,
+ * (RFC-062 §8): on or off, the access members may grant, connection lifetime,
  * proof of possession, API keys and the TLP ceiling. Which applications may
  * connect lives on the Applications tab. Saving needs a recent sign-in (the
  * shared client asks for it).
@@ -65,7 +67,7 @@ export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'
 export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   const { t } = useTranslation()
   const { tlpLabel } = useProfileLabels()
-  const { scopeTitle } = useMcpLabels()
+  const { scopeTitle, scopeLimits } = useMcpLabels()
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -77,6 +79,23 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   const readScopes = policy.available_scopes.filter((s) => !s.write)
   const writeScopes = policy.available_scopes.filter((s) => s.write)
   const selected = new Set(draft.scopes)
+  // A box under a ticked wide right shows ticked and locked. Only what is shown:
+  // the draft keeps the box's own state, so saving never adds a scope to the list.
+  const coveredBy = (s: McpPolicy['available_scopes'][number]) => coveringScope(s, selected)
+  const coveredHint = (scopes: McpPolicy['available_scopes'], id: string) => {
+    const wide = scopes.map(coveredBy).find(Boolean)
+    return (
+      wide && (
+        <p id={id} className="text-muted-foreground text-xs">
+          {t(
+            'mcp.policy.coveredHint',
+            '“{scope}” already includes the locked choices; untick it to choose them one by one.',
+            { scope: scopeTitle(wide) }
+          )}
+        </p>
+      )
+    )
+  }
   const readCount = readScopes.filter((s) => selected.has(s.scope)).length
   const set = (patch: Partial<PolicyDraft>) => setDraft((d) => ({ ...d, ...patch }))
   const toggleScope = (scope: string, on: boolean) => {
@@ -119,11 +138,13 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
         'Members can sign a terminal in with a code typed into their browser.'
       )
     )
-  if (draft.refresh_days > was.refresh_days)
+  const days = draft.refresh_days || MAX_DAYS
+  const wasDays = policy.effective_refresh_days
+  if (days > wasDays)
     widened.push(
       t('confirm.mcpPolicy.refresh', 'Connections last {days} days instead of {was}.', {
-        days: draft.refresh_days,
-        was: was.refresh_days,
+        days,
+        was: wasDays,
       })
     )
   if (CAMPAIGN_TLPS.indexOf(draft.max_tlp) > CAMPAIGN_TLPS.indexOf(was.max_tlp))
@@ -138,8 +159,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   if (draft.enabled !== was.enabled) changes.push(t('mcp.policy.enabled', 'AI assistants'))
   if ([...draft.scopes].sort().join() !== [...was.scopes].sort().join())
     changes.push(t('mcp.policy.capabilities', 'What assistants may do'))
-  if (draft.refresh_days !== was.refresh_days)
-    changes.push(t('mcp.policy.days', 'Connections last (days)'))
+  if (days !== wasDays) changes.push(t('mcp.policy.days', 'Connections last (days)'))
   if (draft.max_tlp !== was.max_tlp)
     changes.push(t('mcp.policy.maxTlp', 'Highest TLP sent to AI applications'))
   if (draft.require_dpop !== was.require_dpop)
@@ -222,15 +242,24 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
               <legend className="text-muted-foreground mb-1 text-xs font-medium">
                 {t('mcp.policy.read', 'Read')}
               </legend>
+              {coveredHint(readScopes, 'mcp-read-covered')}
               {readScopes.map((s) => (
                 <label key={s.scope} className="flex items-start gap-2 text-sm">
                   <Checkbox
                     className="mt-0.5"
-                    checked={selected.has(s.scope)}
+                    checked={selected.has(s.scope) || Boolean(coveredBy(s))}
                     onCheckedChange={(v) => toggleScope(s.scope, v === true)}
-                    disabled={disabled}
+                    disabled={disabled || Boolean(coveredBy(s))}
+                    aria-describedby={coveredBy(s) && 'mcp-read-covered'}
                   />
-                  {scopeTitle(s.scope, s.title)}
+                  <span className="space-y-1">
+                    <span className="block">{scopeTitle(s.scope, s.title)}</span>
+                    {scopeLimits(s.scope).map((line) => (
+                      <span key={line} className="text-muted-foreground block text-xs">
+                        {line}
+                      </span>
+                    ))}
+                  </span>
                 </label>
               ))}
             </fieldset>
@@ -239,13 +268,15 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                 <legend className="text-muted-foreground mb-1 text-xs font-medium">
                   {t('mcp.policy.change', 'Change')}
                 </legend>
+                {coveredHint(writeScopes, 'mcp-write-covered')}
                 {writeScopes.map((s) => (
                   <label key={s.scope} className="flex items-start gap-2 text-sm">
                     <Checkbox
                       className="mt-0.5"
-                      checked={selected.has(s.scope)}
+                      checked={selected.has(s.scope) || Boolean(coveredBy(s))}
                       onCheckedChange={(v) => toggleScope(s.scope, v === true)}
-                      disabled={disabled}
+                      disabled={disabled || Boolean(coveredBy(s))}
+                      aria-describedby={coveredBy(s) && 'mcp-write-covered'}
                     />
                     <span className="space-y-1">
                       <span className="flex flex-wrap items-center gap-2">
@@ -258,9 +289,14 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                       <span className="text-muted-foreground block text-xs">
                         {t(
                           'mcp.policy.writeHint',
-                          "On by default; untick it to keep assistants from asking. The application asks for it only when it needs it, the member approves it, it acts only within that member's own permissions, and nothing it writes is saved until a person confirms it in {product}."
+                          "Each member allows it when connecting, and it never exceeds that member's own rights."
                         )}
                       </span>
+                      {scopeLimits(s.scope).map((line) => (
+                        <span key={line} className="text-muted-foreground block text-xs">
+                          {line}
+                        </span>
+                      ))}
                     </span>
                   </label>
                 ))}
@@ -286,9 +322,9 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                   id="mcp-days"
                   type="number"
                   min={1}
-                  max={90}
+                  max={MAX_DAYS}
                   className="w-32"
-                  value={draft.refresh_days || policy.effective_refresh_days}
+                  value={days}
                   onChange={(e) => set({ refresh_days: Number(e.target.value) || 0 })}
                   disabled={disabled}
                   aria-describedby="mcp-days-hint"

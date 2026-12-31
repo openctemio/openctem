@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -216,22 +217,66 @@ func (s *Service) UpdateSource(ctx context.Context, a Actor, id shared.ID, name,
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
-// GetSource reads a source with its documents.
-func (s *Service) GetSource(ctx context.Context, tenantID, id shared.ID) (*kdom.Source, []*kdom.Document, error) {
-	src, err := s.repo.GetSource(ctx, tenantID, id)
+// GetSource reads a source with its documents. Without Manage it is not found
+// unless it is approved and open to the person, and only documents in use are named.
+func (s *Service) GetSource(ctx context.Context, v Viewer, id shared.ID) (*kdom.Source, []*kdom.Document, error) {
+	if err := v.valid(); err != nil {
+		return nil, nil, err
+	}
+	src, err := s.repo.GetSource(ctx, v.TenantID, id)
 	if err != nil {
 		return nil, nil, err
 	}
-	docs, err := s.repo.ListDocuments(ctx, tenantID, id)
+	if !v.Manage {
+		f, err := s.folders(ctx, v.Actor)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !f.readable(v.Actor, id) {
+			return nil, nil, kdom.ErrSourceNotFound
+		}
+	}
+	docs, err := s.repo.ListDocuments(ctx, v.TenantID, id)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !v.Manage {
+		docs = slices.DeleteFunc(docs, func(d *kdom.Document) bool { return d.Status != kdom.DocumentApproved })
+		src = src.ForReaders(docs)
 	}
 	return src, docs, nil
 }
 
-// ListSources lists the organization's sources.
-func (s *Service) ListSources(ctx context.Context, tenantID shared.ID) ([]*kdom.Source, error) {
-	return s.repo.ListSources(ctx, tenantID)
+// ListSources lists the organization's sources; without Manage, those approved and
+// open to the person, with nothing said about texts not in use.
+func (s *Service) ListSources(ctx context.Context, v Viewer) ([]*kdom.Source, error) {
+	if err := v.valid(); err != nil {
+		return nil, err
+	}
+	if v.Manage {
+		return s.repo.ListSources(ctx, v.TenantID)
+	}
+	f, err := s.folders(ctx, v.Actor)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := s.repo.ListFileVersions(ctx, v.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	inUse := map[shared.ID][]*kdom.Document{}
+	for _, d := range docs {
+		if d.Status == kdom.DocumentApproved {
+			inUse[d.SourceID] = append(inUse[d.SourceID], d)
+		}
+	}
+	out := make([]*kdom.Source, 0, len(f.list))
+	for _, src := range f.list {
+		if f.readable(v.Actor, src.ID) {
+			out = append(out, src.ForReaders(inUse[src.ID]))
+		}
+	}
+	return out, nil
 }
 
 // AddDocumentInput is a document version. Replaces names any version of an
@@ -312,57 +357,32 @@ func injected(title string, chunks []kdom.Chunk) bool {
 	return false
 }
 
-// Approve approves a source and its pending document versions. When the
-// organization asks a second person (HighRiskSecondApprover), the approver
-// must not be the author of the source or of a pending version unless they
-// are the organization owner; otherwise the author may approve. Either way
-// an author's own approval is recorded as a self-approval.
-// Quarantined versions need ackQuarantine.
-func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarantine bool, actx auditapp.AuditContext) (*kdom.Source, error) {
+// Approve lets AI agents read a source's approved texts, for a new source or
+// one that was off. It approves no text: each waiting version is approved on
+// its own, by the digest of what was read (ApproveFile). When the organization
+// asks a second person, the author of a new source cannot approve it unless
+// they are the organization owner; an author's own approval is recorded as one.
+func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, actx auditapp.AuditContext) (*kdom.Source, error) {
 	if err := a.valid(); err != nil {
 		return nil, err
 	}
-	src, docs, err := s.GetSource(ctx, a.TenantID, id)
+	src, err := s.repo.GetSource(ctx, a.TenantID, id)
 	if err != nil {
 		return nil, err
 	}
-	self := src.Status == kdom.SourcePending && src.CreatedBy != nil && *src.CreatedBy == a.UserID
-	quarantined, pending := 0, 0
-	// The versions the four-eyes check below looked at: the decision is
-	// limited to exactly these, so a version added after this read (even by
-	// the approver) is never approved by this call.
-	seen := make([]shared.ID, 0, len(docs))
-	for _, d := range docs {
-		if d.Status != kdom.DocumentPending {
-			continue
-		}
-		seen = append(seen, d.ID)
-		pending++
-		if d.WrittenBy(a.UserID) {
-			self = true
-		}
-		if d.Quarantined {
-			quarantined++
-		}
-	}
-	// The author approves their own knowledge only as the owner, or when the
-	// organization does not ask a second person (the default). The approval
-	// is recorded as self_approved either way.
-	if self && !a.Owner && s.secondPersonRequired(ctx, a.TenantID) {
-		return nil, ErrSelfApproval
-	}
-	if quarantined > 0 && !ackQuarantine {
-		return nil, ErrQuarantineAck
-	}
-	if src.Status == kdom.SourceApproved && pending == 0 {
+	if src.Status == kdom.SourceApproved {
 		return nil, kdom.ErrNotPending
 	}
-	from := []kdom.SourceStatus{kdom.SourcePending, kdom.SourceApproved, kdom.SourceDisabled}
-	if err := s.repo.Decide(ctx, a.TenantID, id, from, kdom.SourceApproved, a.UserID, self, "", ackQuarantine, seen); err != nil {
+	self := src.Status == kdom.SourcePending && src.CreatedBy != nil && *src.CreatedBy == a.UserID
+	if self && !s.allowSelf(ctx, a) {
+		return nil, ErrSelfApproval
+	}
+	from := []kdom.SourceStatus{kdom.SourcePending, kdom.SourceDisabled}
+	if err := s.repo.Decide(ctx, a.TenantID, id, from, kdom.SourceApproved, a.UserID, self, ""); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceApproved, id, src.Name, "Knowledge source approved for AI agents",
-		map[string]any{"versions": pending, "quarantined_acknowledged": quarantined, "self_approved": self})
+		map[string]any{"self_approved": self, "waiting": src.PendingDocuments})
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
@@ -396,7 +416,7 @@ func (s *Service) Reject(ctx context.Context, a Actor, id shared.ID, reason stri
 		to = kdom.SourceApproved
 		err = s.repo.RejectPending(ctx, a.TenantID, id, a.UserID, reason)
 	} else {
-		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason, false, nil)
+		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason)
 	}
 	if err != nil {
 		return nil, err
@@ -417,7 +437,7 @@ func (s *Service) Disable(ctx context.Context, a Actor, id shared.ID, actx audit
 		return nil, err
 	}
 	if err := s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourceApproved, kdom.SourcePending},
-		kdom.SourceDisabled, a.UserID, false, "", false, nil); err != nil {
+		kdom.SourceDisabled, a.UserID, false, ""); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceDisabled, id, src.Name, "Knowledge source disabled", nil)
@@ -502,6 +522,27 @@ func (s *Service) previewAIAgent(ctx context.Context, tenantID, id shared.ID) (*
 		return nil, fmt.Errorf("%w: AI agent", shared.ErrNotFound)
 	}
 	return aiAgent, err
+}
+
+// MaxPersonQuery bounds a person's search, in characters.
+const MaxPersonQuery = 200
+
+// maxPersonHits is how many passages one search answers.
+const maxPersonHits = 8
+
+// SearchForPerson finds passages for the AI application of a person: from
+// folders of the whole organization and of teams the person is in. SECURITY:
+// the search takes the person where it takes an AI agent, so the teams are
+// theirs, and folders marked restricted are never searched, whoever asks.
+func (s *Service) SearchForPerson(ctx context.Context, tenantID, person shared.ID, query string) ([]kdom.Hit, error) {
+	query = strings.TrimSpace(query)
+	if len(kdom.Terms(query)) == 0 || utf8.RuneCountInString(query) > MaxPersonQuery {
+		return nil, fmt.Errorf("%w: query needs 1 to %d characters with at least one word", shared.ErrValidation, MaxPersonQuery)
+	}
+	if person.IsZero() {
+		return nil, fmt.Errorf("%w: a person is needed", shared.ErrForbidden)
+	}
+	return s.repo.Search(ctx, kdom.Retriever{TenantID: tenantID, AIAgentID: person, MaxClass: kdom.ClassInternal}, query, maxPersonHits)
 }
 
 // Record stores what a run retrieved.

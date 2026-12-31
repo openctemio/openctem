@@ -78,6 +78,20 @@ export interface DataTableColumnMeta {
    * time on a list of sessions): the automatic phone card shows it first.
    */
   cardFigure?: boolean
+  /**
+   * A fact the automatic phone card always keeps: a labelled field even past
+   * the card's two field places (the card grows a line), so a value the
+   * desktop row shows is never dropped on a phone. Facts take the field
+   * places first; the other columns fill what is left of the two.
+   */
+  cardFact?: boolean
+  /**
+   * The automatic phone card gives this column a line of its own under the two
+   * fields, so it is never the figure that finds no place. For one column
+   * whose value changes how the others read (asset groups: "0 findings" says
+   * little while assets were never scanned).
+   */
+  cardLine?: boolean
 }
 
 interface KindLayout {

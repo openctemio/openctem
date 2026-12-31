@@ -147,6 +147,54 @@ validate population) are allow-listed there with their reason, and
 status. The API refuses an unknown status with a 400, in a status change and in
 a list filter; it never maps one to another.
 
+## Whose turn it is
+
+`turn` on the rows of a list, on a single finding and in the MCP tools says who a finding waits for. It is computed when it is
+read (`Finding.Turn`, `pkg/domain/vulnerability/finding_turn.go`); nothing stores or sets it. The first row that matches counts:
+
+| The finding | `turn` |
+|---|---|
+| is closed, a draft, or its asset is out of scope | `none` |
+| has a status request waiting for a decision | `approver` |
+| is `new` or `in_review` | `check` |
+| is `confirmed` or `in_progress` | `fix` |
+| is `fix_applied` and a retest waits or runs within its time | `platform` |
+| is `fix_applied` | `check` |
+
+A comment, a question to an AI, a severity request, a held finding, a closure proposal and "Keep open" do not change it; an asset
+that only must not be scanned is in scope here. The filter `turn=check,fix,approver,platform` selects the same findings, in the
+list, its filter language, the exports and `list_findings`. No list filters by it on its own.
+Spec: [reviewer-and-fixer.md](../specs/reviewer-and-fixer.md).
+
+## Who checks it, and who decided last
+
+`assigned_to` is the person who fixes a finding. `reviewer` is the person who decides whether it is real and whether the fix holds,
+or nobody. It is a responsibility, not a lock and not a right: everybody who may decide still may, and the reviewer sees nothing
+they could not see before.
+
+- Taking a free place needs `findings:verify`. Giving it to somebody else needs `findings:assign` as well. Everybody can let go of
+  their own. Freeing somebody else's place or taking it from them needs `findings:verify`, and `findings:assign` as well while that
+  person can still check the finding. Without `replace: true` such a taken place answers 409 `REVIEWER_TAKEN` with the name. When the place changed at the very moment, `REVIEWER_MOVED`: try again.
+- The person must be an active member who holds `findings:verify` and can open the finding without being its assignee. A refusal says
+  one sentence for all these cases.
+- An empty place is filled by the first decision of a person who holds `findings:verify`: confirming, asking for or making a false
+  positive, an accepted risk or a duplicate, accepting or refusing the answer of an AI, accepting or rejecting a fix, "Keep open".
+  What an application or API key decides by a standing permission is its person's decision and fills nothing, because nobody looked; a
+  press by the person does. Asking an AI fills nothing; `reviewer_ai` names the person whose AI works on the finding now.
+- `able: false` marks a reviewer who left or may no longer verify; on the single finding also one who can no longer open it. Their
+  place is free to take.
+- Pentest findings have their tester and reviewer in the campaign and take none here.
+- Routes: `PUT` and `DELETE /findings/{id}/reviewer`, `GET /findings/{id}/possible-reviewers`, `POST /findings/bulk/reviewer`,
+  `POST /findings/bulk/by-filter/reviewer`. A bulk change sends the new reviewer one notice.
+- Each change is on the timeline (`reviewer_set`, `reviewer_cleared`) and in the audit log (`finding.reviewer_set`,
+  `finding.reviewer_cleared`). It does not change `row_version`, so an open page is not refused because of it.
+
+`triaged_by`, `triaged_at` and `triage_decision` say who made the last triage decision, which can be another person than the reviewer;
+`triage_via` names the AI or API key that made it for them. They are read from the timeline, so decisions from before the upgrade count
+where the history names a person and the decision. Two limits: an AI answer refused before the upgrade is not recognised as a
+decision, and the upgrade makes nobody a reviewer. A finding with the status New sends none of them, also when it was decided before
+and came back: the timeline keeps the old decision. The filters and the count follow the same rule.
+
 ## Flow
 
 Checked against the code of v0.19.1 and develop on 2026-11-05. Person moves
@@ -417,7 +465,11 @@ not an audit row. A batch of more than one finding
 adds one `finding.bulk_updated` summary row. Closing or dispositioning a
 critical-tier finding is audited at high severity, other moves at medium.
 Assignments write `finding.assigned` / `finding.unassigned` with the previous
-and new assignee (single and bulk). The end of a risk acceptance writes its
+and new assignee (single and bulk). A change of tags writes `finding.tags_changed`
+with the old and new tags, and a `metadata_updated` timeline entry (`field: tags`,
+`added`, `removed`) that names the person, or the automation
+(`source_metadata.workflow_id`); a write that leaves the tags as they were writes
+neither (`internal/app/finding/tags_history.go`). The end of a risk acceptance writes its
 audit row in the same transaction as the reopen. Audit rows carry the
 finding's tenant. Writes are best effort (a failed audit never undoes a move)
 except the acceptance end, which is transactional.
@@ -752,7 +804,9 @@ instead).
   notifies the members who may decide it, in-app (`finding_approval`) and by
   email: owners, admins and roles holding `findings:approve`
   (`ScopeActorRepository.FindingApprovers`), filtered to those whose data scope
-  holds the finding (`datascope.AssertFindingForUser`), never the requester
+  holds the finding (`datascope.AssertFindingForUser`) and, for a pentest
+  finding, who may see it by its campaign
+  (`datascope.AssertFindingCampaignForUser`), never the requester
   (`internal/app/finding/approval_notify.go`). The email carries the finding
   title, requested status and dates, never the justification; the link opens
   the inbox, sign-in required. `POST /api/v1/approvals/{id}/remind`
@@ -862,7 +916,8 @@ instead).
   approver, at most once per 23 hours and organization
   (`finding_approval_digest_sent`), one in-app notice
   (`finding_approval_digest`) and one email: the requests they may decide
-  (never their own, the finding in their data scope), how many expire within
+  (never their own, the finding in their data scope, a pentest finding only by
+  its campaign), how many expire within
   two days, and up to five titles they can see
   (`internal/app/finding/approval_digest.go`). Muting the digest type in the
   notification preferences opts out of both.

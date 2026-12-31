@@ -20,11 +20,16 @@ import (
 // BusinessUnitRepository implements businessunit.Repository.
 type BusinessUnitRepository struct {
 	db *DB
+	// maxLiveFindings is how many findings an organization may have for its
+	// units to be counted live while the dashboard facts are not built.
+	maxLiveFindings int
 }
+
+const maxLiveUnitFindings = 50_000
 
 // NewBusinessUnitRepository creates a new repository.
 func NewBusinessUnitRepository(db *DB) *BusinessUnitRepository {
-	return &BusinessUnitRepository{db: db}
+	return &BusinessUnitRepository{db: db, maxLiveFindings: maxLiveUnitFindings}
 }
 
 const buSelectCols = `id, tenant_id, name, description, owner_name, owner_email,
@@ -32,7 +37,8 @@ const buSelectCols = `id, tenant_id, name, description, owner_name, owner_email,
 	asset_count, finding_count, avg_risk_score, critical_finding_count,
 	tags, created_at, updated_at`
 
-func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*businessunit.BusinessUnit, error) {
+// scanBU reads one row of buSelectCols, and the columns after them into extra.
+func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error, extra ...any) (*businessunit.BusinessUnit, error) {
 	var (
 		id, tenantID                        string
 		name, desc                          string
@@ -44,10 +50,10 @@ func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*business
 		tags                                pq.StringArray
 		createdAt, updatedAt                time.Time
 	)
-	err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
+	err := scanNullAsZero(scanFunc(scan), append([]any{&id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
 		&criticality, &riskTolerance, &parentID,
 		&assetCount, &findingCount, &avgRisk, &critCount,
-		&tags, &createdAt, &updatedAt)
+		&tags, &createdAt, &updatedAt}, extra...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -158,11 +164,9 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 		where += " AND " + cond
 		args = append(args, scopeArgs...)
 	}
+	// The page carries the total, so what the reader may see is worked out once.
 	var total int
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM business_units "+where, args...).Scan(&total); err != nil {
-		return pagination.Result[*businessunit.BusinessUnit]{}, fmt.Errorf("failed to count: %w", err)
-	}
-	query := "SELECT " + buSelectCols + " FROM business_units " + where +
+	query := "SELECT " + buSelectCols + ", COUNT(*) OVER () FROM business_units " + where +
 		" ORDER BY name" + fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, (page.Page-1)*page.PerPage)
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -171,7 +175,7 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	defer rows.Close()
 	items := make([]*businessunit.BusinessUnit, 0)
 	for rows.Next() {
-		bu, err := r.scanBU(rows.Scan)
+		bu, err := r.scanBU(rows.Scan, &total)
 		if err != nil {
 			return pagination.Result[*businessunit.BusinessUnit]{}, err
 		}
@@ -179,6 +183,12 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	}
 	if err := rows.Err(); err != nil {
 		return pagination.Result[*businessunit.BusinessUnit]{}, err
+	}
+	// A page past the last one has no row to carry the total.
+	if len(items) == 0 && page.Page > 1 {
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM business_units "+where, args...).Scan(&total); err != nil {
+			return pagination.Result[*businessunit.BusinessUnit]{}, fmt.Errorf("failed to count: %w", err)
+		}
 	}
 	return pagination.NewResult(items, int64(total), page), nil
 }
@@ -193,6 +203,35 @@ func (r *BusinessUnitRepository) AddAsset(ctx context.Context, tenantID, buID, a
 		ON CONFLICT DO NOTHING`
 	_, err := r.db.ExecContext(ctx, query, shared.NewID().String(), tenantID.String(), buID.String(), assetID.String())
 	return err
+}
+
+// unitMembersSQL is every asset a unit reaches, each once per unit: those
+// added to it and those of the asset groups linked to it. $1 is the tenant,
+// cond a further condition on the member row bua. To take the members of some
+// assets only, put memberOfSQL there instead of joining: a join condition does
+// not reach the group half of the view, which is then built once per asset
+// when the planner expects few of them.
+func unitMembersSQL(cond string) string {
+	return `(SELECT DISTINCT bua.tenant_id, bua.business_unit_id, bua.asset_id FROM business_unit_members bua WHERE bua.tenant_id = $1` + cond + `)`
+}
+
+// memberOfSQL limits unitMembersSQL to the assets of a query returning ids.
+func memberOfSQL(assetIDs string) string {
+	return ` AND bua.asset_id = ANY(ARRAY(` + assetIDs + `))`
+}
+
+// scopedMemberSQL limits unitMembersSQL to the assets in scope, with
+// placeholders from $first (nil scope: no limit).
+func scopedMemberSQL(scope *shared.DataScope, first int) (string, []any) {
+	switch {
+	case scope == nil:
+		return "", nil
+	case !scope.Restricted(): // nearly every asset: a list would be long
+		cond, args := dataScopeCondAt("bua.asset_id", scope, first)
+		return " AND " + cond, args
+	}
+	cond, args := dataScopeCondAt("v.id", scope, first)
+	return memberOfSQL(`SELECT v.id FROM assets v WHERE v.tenant_id = $1 AND ` + cond), args
 }
 
 // RecalculateCounts refreshes the cached rollup counters for a business unit
@@ -231,46 +270,26 @@ func (r *BusinessUnitRepository) RecalculateCounts(ctx context.Context, tenantID
 	return nil
 }
 
-// ScopedStats computes the rollup counters of the given units live, over the
-// assets in scope (nil scope: every asset of the unit). Every reader gets
-// these: the stored counters are refreshed only when an asset joins or leaves
-// the unit, so they miss every finding opened or fixed since. The findings
-// are the dashboard population (open, not held, findingExcl: no program-only
-// asset, the viewer's pentest visibility, no compliance check), so a unit's
-// critical count adds up with the dashboard's.
+// ScopedStats counts the assets of the given units and averages their risk
+// now, over the assets in scope (nil scope: every asset of the unit, those of
+// its asset groups included). The counters stored on business_units are never
+// shown: they cover the assets added directly only.
 func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (map[shared.ID]businessunit.Stats, error) {
 	out := make(map[shared.ID]businessunit.Stats, len(buIDs))
 	if len(buIDs) == 0 {
 		return out, nil
 	}
-	ids := make([]string, len(buIDs))
-	for i, id := range buIDs {
-		ids[i] = id.String()
+	for _, id := range buIDs {
 		out[id] = businessunit.Stats{}
 	}
-	cond, scopeArgs := sqlTrue, []any(nil)
-	if scope != nil {
-		cond, scopeArgs = dataScopeCondAt("bua.asset_id", scope, 3)
-	}
-	args := append([]any{tenantID.String(), pq.Array(ids)}, scopeArgs...)
-	query := `
-		SELECT bua.business_unit_id,
-		       COUNT(DISTINCT bua.asset_id),
-		       COALESCE(AVG(a.risk_score), 0),
-		       COALESCE(SUM(fc.open_count), 0),
-		       COALESCE(SUM(fc.critical_count), 0)
-		  FROM business_unit_assets bua
-		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL` + programAssetExcl(ctx, "a.") + `
-		  LEFT JOIN LATERAL (
-		        SELECT COUNT(*) AS open_count,
-		               COUNT(*) FILTER (WHERE f.severity = 'critical') AS critical_count
-		          FROM findings f
-		         WHERE f.asset_id = bua.asset_id AND f.tenant_id = $1 AND NOT f.branch_only
-		           AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + findingExcl(ctx, "f.asset_id") + `
-		  ) fc ON TRUE
-		 WHERE bua.tenant_id = $1 AND bua.business_unit_id = ANY($2::uuid[]) AND ` + cond + `
-		 GROUP BY bua.business_unit_id`
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	cond, scopeArgs := scopedMemberSQL(scope, 3)
+	args := append([]any{tenantID.String(), pq.Array(sharedIDStrings(buIDs))}, scopeArgs...)
+	//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT bua.business_unit_id, COUNT(*), COALESCE(AVG(a.risk_score), 0)
+		  FROM `+unitMembersSQL(` AND bua.business_unit_id = ANY($2::uuid[])`+cond)+` bua
+		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL`+programAssetExcl(ctx, "a.")+`
+		 GROUP BY bua.business_unit_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("scoped business unit stats: %w", err)
 	}
@@ -278,7 +297,7 @@ func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID share
 	for rows.Next() {
 		var raw string
 		var st businessunit.Stats
-		if err := rows.Scan(&raw, &st.AssetCount, &st.AvgRiskScore, &st.FindingCount, &st.CriticalFindingCount); err != nil {
+		if err := rows.Scan(&raw, &st.AssetCount, &st.AvgRiskScore); err != nil {
 			return nil, err
 		}
 		id, perr := shared.IDFromString(raw)
@@ -290,6 +309,67 @@ func (r *BusinessUnitRepository) ScopedStats(ctx context.Context, tenantID share
 	return out, rows.Err()
 }
 
+// ScopedFindingCounts counts the open findings of the given units over the
+// assets in scope, from the dashboard facts: per asset and not per finding, so
+// a unit with millions of findings costs what its assets cost, and the numbers
+// are the dashboards'. Before the facts are built a small organization is
+// counted live by the same rules; for a larger one counted is false.
+func (r *BusinessUnitRepository) ScopedFindingCounts(ctx context.Context, tenantID shared.ID, buIDs []shared.ID, scope *shared.DataScope) (counts map[shared.ID]businessunit.FindingCounts, counted bool, err error) {
+	out := make(map[shared.ID]businessunit.FindingCounts, len(buIDs))
+	if len(buIDs) == 0 {
+		return out, true, nil
+	}
+	var built, small bool
+	if err := r.db.QueryRowContext(ctx, `SELECT s.built, CASE WHEN s.built THEN false
+		ELSE NOT EXISTS (SELECT 1 FROM findings WHERE tenant_id = $1 OFFSET $2) END
+		FROM (SELECT `+factsBuiltSQL+` AS built) s`,
+		tenantID.String(), r.maxLiveFindings).Scan(&built, &small); err != nil {
+		return nil, false, fmt.Errorf("read dashboard fact status: %w", err)
+	}
+	if !built && !small {
+		return out, false, nil
+	}
+	for _, id := range buIDs {
+		out[id] = businessunit.FindingCounts{}
+	}
+	cond, scopeArgs := scopedMemberSQL(scope, 3)
+	args := append([]any{tenantID.String(), pq.Array(sharedIDStrings(buIDs))}, scopeArgs...)
+	members := unitMembersSQL(` AND bua.business_unit_id = ANY($2::uuid[])`+cond) + ` bua
+		  JOIN assets a ON a.id = bua.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL` + programAssetExcl(ctx, "a.")
+	query := `
+		SELECT bua.business_unit_id, SUM(s.finding_count), COALESCE(SUM(s.finding_count) FILTER (WHERE s.severity = 'critical'), 0)
+		  FROM ` + members + `
+		  JOIN dash_asset_state s ON s.tenant_id = $1 AND s.asset_id = bua.asset_id AND s.lens = 'open' AND ` + factViewerCond(ctx, "s", "$1", scope) + `
+		 GROUP BY 1`
+	if !built {
+		query = `
+		SELECT bua.business_unit_id, COUNT(*), COUNT(*) FILTER (WHERE f.severity = 'critical')
+		  FROM ` + members + `
+		  JOIN findings f ON f.asset_id = bua.asset_id AND f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope
+		   AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + notComplianceExcl("f") + `
+		   AND ` + findingViewerCond(ctx, "f", "$1", scope) + `
+		 GROUP BY 1`
+	}
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("count the findings of business units: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var raw string
+		var c businessunit.FindingCounts
+		if err := rows.Scan(&raw, &c.Open, &c.Critical); err != nil {
+			return nil, false, fmt.Errorf("count the findings of business units: %w", err)
+		}
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			return nil, false, fmt.Errorf("count the findings of business units: %w", err)
+		}
+		out[id] = c
+	}
+	return out, true, rows.Err()
+}
+
 func (r *BusinessUnitRepository) RemoveAsset(ctx context.Context, tenantID, buID, assetID shared.ID) error {
 	_, err := r.db.ExecContext(ctx,
 		"DELETE FROM business_unit_assets WHERE tenant_id = $1 AND business_unit_id = $2 AND asset_id = $3",
@@ -297,9 +377,12 @@ func (r *BusinessUnitRepository) RemoveAsset(ctx context.Context, tenantID, buID
 	return err
 }
 
+// ListAssetIDs returns every asset the unit reaches, each once: those added to
+// it and those of the asset groups linked to it. Who may change the unit is
+// decided on this list.
 func (r *BusinessUnitRepository) ListAssetIDs(ctx context.Context, tenantID, buID shared.ID) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx,
-		"SELECT asset_id FROM business_unit_assets WHERE tenant_id = $1 AND business_unit_id = $2",
+		"SELECT DISTINCT asset_id FROM business_unit_members WHERE tenant_id = $1 AND business_unit_id = $2",
 		tenantID.String(), buID.String())
 	if err != nil {
 		return nil, err

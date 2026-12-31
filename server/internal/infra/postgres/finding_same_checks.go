@@ -24,6 +24,10 @@ const (
 	keptChecksChanged = "checks_changed"    // the job was told to run something else
 	keptChecksUnknown = "checks_unknown"    // one of the two jobs does not say
 	keptPlaceNotSeen  = "place_not_covered" // the run did not look where it was found
+	// The run sent the check, and the host gave it no answer.
+	keptCheckUnanswered = "check_unanswered"
+	// The check could not leave the sensor.
+	keptCheckNotSent = "check_not_sent"
 )
 
 // Of the run's context a job carries, only its intensity and its depth are
@@ -34,7 +38,7 @@ const (
 //     rollover members: ids and bookkeeping;
 //   - targets, target_types, selectors, cidr_mode, skipped, uncovered and
 //     resolved targets, and every *_target_count: which targets, judged by
-//     PlaceCovered from the job's own list;
+//     RunPlaces from the job's own list;
 //   - scan_zone_id, zone_split, zone_routing, sensor_routing, routing_tags:
 //     where it runs;
 //   - step_params, scanner_config, rule_sources: already written into the
@@ -46,7 +50,7 @@ const (
 // member of the job itself, and those are compared.
 
 // jobNotCheckKeys are the members of a job that do not say what it checks:
-// ids, targets (judged by PlaceCovered), limits, and what only the platform
+// ids, targets (judged by RunPlaces), limits, and what only the platform
 // reads. Every other member is compared, one added later included, so a
 // member missing here keeps findings open and never closes one.
 var jobNotCheckKeys = strings.Fields(`
@@ -155,13 +159,16 @@ func sameChecksSQL(prevReport, run string) string {
 
 // coverageCandidate is a finding a run did not report, with where it was seen.
 type coverageCandidate struct {
-	id    shared.ID
-	scan  string
-	place ingestreport.FindingPlace
+	id   shared.ID
+	scan string
+	rule string
+	// template is the path of the check's file in its pack.
+	template string
+	place    ingestreport.FindingPlace
 }
 
 // splitByPlace returns the candidates whose place the run looked at again
-// (ingestreport.PlaceCovered), on the same network path (pathJudge), and the
+// (ingestreport.RunPlaces), on the same network path (pathJudge), and the
 // others.
 func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, in []coverageCandidate) (same, other []shared.ID, err error) {
 	if len(in) == 0 {
@@ -235,9 +242,10 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	if err != nil {
 		return nil, nil, err
 	}
+	places := ingestreport.NewRunPlaces(earlier, q.CoveredTargets, excluded)
 	for _, c := range in {
 		// An internal address in another zone, or over another path, is another machine.
-		if (sameWay(c) || where[c.id] == hostPublic) && ingestreport.PlaceCovered(c.place, earlier[c.scan], q.CoveredTargets, excluded) {
+		if (sameWay(c) || where[c.id] == hostPublic) && places.Covered(c.place, c.scan) {
 			same = append(same, c.id)
 		} else {
 			other = append(other, c.id)
@@ -270,7 +278,7 @@ func (r *FindingRepository) commandPlace(ctx context.Context, tenantID, commandI
 // times a day. Nothing else changes: the finding was
 // not looked at, so it is not "no longer seen" either.
 func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID shared.ID, kept map[string][]shared.ID) error {
-	for _, why := range []string{keptChecksChanged, keptChecksUnknown, keptPlaceNotSeen, keptRulesChanged, keptRulesUnknown} {
+	for _, why := range []string{keptChecksChanged, keptChecksUnknown, keptCheckUnanswered, keptCheckNotSent, keptPlaceNotSeen, keptRulesChanged, keptRulesUnknown} {
 		if len(kept[why]) == 0 {
 			continue
 		}
@@ -280,6 +288,10 @@ func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID share
 			msg = "A scan covered this asset with another version of the tool or its rules. The finding stays open: the scan does not show that it is fixed"
 		case keptChecksUnknown, keptRulesUnknown:
 			msg = "A scan covered this asset, but it is not known whether it ran the same check. The finding stays open"
+		case keptCheckUnanswered:
+			msg = "A scan covered this asset, but the check that found this got no answer. The finding stays open: it was not checked again"
+		case keptCheckNotSent:
+			msg = "A scan covered this asset, but its sensor could not send the check that found this. The finding stays open: it was not checked again"
 		case keptPlaceNotSeen:
 			msg = "A scan covered this asset but not the address, port or network path of this finding. The finding stays open: it was not checked again"
 		}

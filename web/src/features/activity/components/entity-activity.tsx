@@ -14,7 +14,7 @@
  *   />
  */
 
-import { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo } from 'react'
 import { useDisplayUser } from '@/hooks/use-display-user'
 import { countUnread } from '../lib/activity-feed'
 import {
@@ -23,6 +23,7 @@ import {
   type UseActivityPanelOptions,
 } from '../hooks/use-activity-panel'
 import { ActivityPanel, type ActivityPanelProps } from './activity-panel'
+import { useTranslation } from '@/context/i18n-provider'
 import { ActivityTrigger } from './activity-trigger'
 
 export interface EntityActivityProps extends Omit<
@@ -38,6 +39,8 @@ export interface EntityActivityProps extends Omit<
   triggerVariant?: 'card' | 'plain'
   /** Replaces the trigger's "N comments" / "N events". */
   triggerHeadline?: string
+  /** The panel was opened or closed (opening reads the newest state). */
+  onPanelOpen?: (open: boolean) => void
 }
 
 /** Lets a host open the panel (a drawer's own keyboard shortcut). */
@@ -47,9 +50,19 @@ export interface EntityActivityHandle {
 
 export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityProps>(
   function EntityActivity(
-    { urlParam, legacyTab, shortcut, triggerClassName, triggerVariant, triggerHeadline, ...panel },
+    {
+      urlParam,
+      legacyTab,
+      shortcut,
+      triggerClassName,
+      triggerVariant,
+      triggerHeadline,
+      onPanelOpen,
+      ...panel
+    },
     ref
   ) {
+    const { t } = useTranslation()
     const user = useDisplayUser()
     const viewer = useMemo(
       () => (user ? { id: user.id, name: user.name || user.email } : undefined),
@@ -59,6 +72,7 @@ export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityPro
       urlParam,
       legacyTab,
     })
+    useEffect(() => onPanelOpen?.(open), [open, onPanelOpen])
     useImperativeHandle(ref, () => ({ open: openPanel }), [openPanel])
     const { lastSeen, markSeen } = useActivitySeen(viewer?.id, panel.entityKey)
     const unread = open ? 0 : countUnread(panel.items, lastSeen, viewer?.id)
@@ -76,7 +90,11 @@ export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityPro
           onOpen={openPanel}
           shortcut={shortcut && !!panel.composer}
           panelOpen={open}
-          emptyText={panel.composer ? 'Nothing yet. Open to comment.' : 'Nothing yet.'}
+          emptyText={
+            panel.composer
+              ? t('activity.trigger.emptyComment', 'Nothing yet. Open to comment.')
+              : undefined
+          }
           className={triggerClassName}
           variant={triggerVariant}
           headline={triggerHeadline}

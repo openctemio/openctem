@@ -328,6 +328,10 @@ func (m *mockVulnerabilityRepository) UpsertByCVE(_ context.Context, _ *vulnerab
 func (m *mockVulnerabilityRepository) UpsertBatchByCVE(_ context.Context, _ []*vulnerability.Vulnerability) error {
 	return nil
 }
+func (m *mockVulnerabilityRepository) GetFeedRecord(_ context.Context, cveID string) (*vulnerability.Vulnerability, error) {
+	return nil, vulnerability.VulnerabilityNotFoundByCVEError(cveID)
+}
+
 func (m *mockVulnerabilityRepository) ExistsByCVE(_ context.Context, _ string) (bool, error) {
 	return false, nil
 }
@@ -427,6 +431,31 @@ func TestFindingApprovalService_RequestApproval_RejectsNonApprovalStatus(t *test
 			assert.True(t, errors.Is(err, shared.ErrValidation), "want validation error, got %v", err)
 			assert.Empty(t, approvalRepo.approvals, "no approval should be stored")
 		})
+	}
+}
+
+// A finding that already is a false positive needs no second decision. An
+// accepted risk may be asked for again: that is how its end moves.
+func TestFindingApprovalService_RequestApproval_AlreadyFalsePositive(t *testing.T) {
+	for status, refused := range map[vulnerability.FindingStatus]bool{
+		vulnerability.FindingStatusFalsePositive: true, vulnerability.FindingStatusAccepted: false,
+	} {
+		findingID, by := shared.NewID(), shared.NewID()
+		f := newApprovalTestFinding(t)
+		require.NoError(t, f.TransitionStatus(status, "decided", &by))
+		findingRepo, approvalRepo := newMockFindingRepository(), newMockApprovalRepository()
+		findingRepo.findings[findingID] = f
+		_, err := newApprovalTestService(findingRepo, approvalRepo).RequestApproval(context.Background(), finding.RequestApprovalInput{
+			TenantID: shared.NewID().String(), FindingID: findingID.String(), RequestedStatus: string(status),
+			ClosureReason: testClosureReason(string(status)), Justification: "Test: the input is a fixed constant", RequestedBy: by.String(),
+		})
+		if refused {
+			require.ErrorIs(t, err, vulnerability.ErrAlreadyFalsePositive)
+			require.ErrorIs(t, err, shared.ErrConflict)
+			assert.Empty(t, approvalRepo.approvals)
+		} else {
+			require.NoError(t, err)
+		}
 	}
 }
 

@@ -61,9 +61,16 @@ var ErrManagedRole = fmt.Errorf("%w: this role belongs to a team's access settin
 // privileged managed team by someone without team:members:write.
 var ErrPrivilegedTeamNeedsMembersManage = fmt.Errorf("%w: adding or removing people in a team with elevated access needs the members:write permission", ErrGrantForbidden)
 
-// refuseManaged rejects a managed role on the paths that change a role by hand
-// or hand it to a person.
+// ErrAIAccessRole refuses a hand change to a role behind the list of who can use
+// AI.
+var ErrAIAccessRole = fmt.Errorf("%w: who can use AI is chosen in the AI settings", shared.ErrValidation)
+
+// refuseManaged rejects a managed role, or one of the list of who can use AI, on
+// the paths that change a role by hand or hand it to a person or a team.
 func refuseManaged(r *roledom.Role) error {
+	if r.IsAIAccess() {
+		return ErrAIAccessRole
+	}
 	if r.IsManaged() {
 		return ErrManagedRole
 	}
@@ -80,6 +87,10 @@ type TeamPresetView struct {
 	UpdateAvailable   bool
 	Privileged        bool
 	HasFullDataAccess bool
+	// Offered: the template may be given to another team; ReplacedBy says what
+	// to use instead when it may not.
+	Offered    bool
+	ReplacedBy string
 }
 
 // TeamAccessView is the access a team carries.
@@ -123,6 +134,7 @@ func (s *GroupService) teamAccessView(roles []*roledom.Role) TeamAccessView {
 		if st := TemplateStatusOf(r); st != nil {
 			p.CurrentVersion = st.CurrentVersion
 			p.UpdateAvailable = st.UpdateAvailable
+			p.Offered, p.ReplacedBy = st.Offered, st.ReplacedBy
 		}
 		v.Presets = append(v.Presets, p)
 	}
@@ -236,6 +248,25 @@ func presetSpec(templateID string) (managedRoleSpec, error) {
 
 // createManagedRole creates the managed role of team g from spec.
 func (s *RoleService) createManagedRole(ctx context.Context, g *groupdom.Group, spec managedRoleSpec, createdBy roledom.ID) (*roledom.Role, error) {
+	r, err := s.newManagedRole(ctx, g, spec, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.roleRepo.Create(ctx, r); err != nil {
+		return nil, fmt.Errorf("create managed role: %w", err)
+	}
+	return r, nil
+}
+
+// managedRoleSlug names a team's managed role. It takes the last part of the
+// team id, which is random; the first part is the time the team was made.
+func managedRoleSlug(groupID shared.ID, templateID string) string {
+	return "team-" + strings.ReplaceAll(groupID.String(), "-", "")[20:] + "-" + templateID
+}
+
+// newManagedRole builds and validates a managed role of team g without
+// writing it.
+func (s *RoleService) newManagedRole(ctx context.Context, g *groupdom.Group, spec managedRoleSpec, createdBy roledom.ID) (*roledom.Role, error) {
 	if err := rejectAdminOnlyPermissions(spec.permissions); err != nil {
 		return nil, err
 	}
@@ -249,14 +280,11 @@ func (s *RoleService) createManagedRole(ctx context.Context, g *groupdom.Group, 
 		}
 	}
 	tenantID := asRoleID(g.TenantID())
-	slug := "team-" + strings.ReplaceAll(g.ID().String(), "-", "")[:8] + "-" + spec.templateID
+	slug := managedRoleSlug(g.ID(), spec.templateID)
 	r := roledom.New(tenantID, slug, spec.name, spec.description, 0, spec.fullData, spec.permissions, createdBy)
 	r.SetTemplate(&roledom.TemplateOrigin{ID: spec.templateID, Version: spec.version, Permissions: spec.permissions})
 	gid := asRoleID(g.ID())
 	r.SetManagedGroup(&gid)
-	if err := s.roleRepo.Create(ctx, r); err != nil {
-		return nil, fmt.Errorf("create managed role: %w", err)
-	}
 	return r, nil
 }
 
@@ -299,6 +327,18 @@ func wantedPresets(in SetTeamAccessInput) (map[string]managedRoleSpec, error) {
 type accessChange struct {
 	add    []managedRoleSpec
 	remove []*roledom.Role
+}
+
+// requireOffered refuses a change that adds a template which is no longer
+// offered. Such a template stays on a team that carries it and is new to no
+// other, a team being created included.
+func (ch accessChange) requireOffered() error {
+	for _, spec := range ch.add {
+		if err := requireOffered(spec.templateID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // diffAccess compares the wanted managed roles with the team's current roles.
@@ -444,6 +484,9 @@ func (s *GroupService) SetTeamAccess(ctx context.Context, in SetTeamAccessInput,
 		return nil, err
 	}
 	ch, handBound := diffAccess(want, current)
+	if err := ch.requireOffered(); err != nil {
+		return nil, err
+	}
 	if handBound+len(want) > groupdom.MaxRoleBindingsPerGroup {
 		return nil, groupdom.ErrTooManyBindings
 	}

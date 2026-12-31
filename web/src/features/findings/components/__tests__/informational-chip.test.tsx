@@ -5,11 +5,14 @@ import { InformationalChip } from '../informational-chip'
 const countState: { total: number | undefined; lastFilters?: unknown; enabled?: boolean } = {
   total: 7,
 }
+const capped = { value: false }
 vi.mock('../../api/use-findings-count', () => ({
-  useFindingsCount: (filters: unknown, enabled: boolean) => {
+  useCappedFindingsCount: (filters: unknown, enabled: boolean) => {
     countState.lastFilters = filters
     countState.enabled = enabled
-    return enabled ? countState.total : undefined
+    return enabled && countState.total !== undefined
+      ? { total: countState.total, capped: capped.value }
+      : undefined
   },
 }))
 const updatePreferences = vi.fn(async () => ({}))
@@ -40,6 +43,16 @@ describe('InformationalChip', () => {
     expect(countState.lastFilters).toMatchObject({ state: 'open', informational: true })
     fireEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(onChange).toHaveBeenCalledWith(false)
+  })
+
+  it('says 10,000+ when the count stopped', () => {
+    countState.total = 10000
+    capped.value = true
+    render(<InformationalChip filters={{}} hidden shownForView={false} onChange={vi.fn()} />)
+    capped.value = false
+    expect(screen.getByTestId('informational-chip')).toHaveTextContent(
+      'Informational hidden (10,000+)'
+    )
   })
 
   it("uses the open view's own count and sends no request", () => {

@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -123,6 +125,68 @@ func TestMCP_ListFindingsFilters(t *testing.T) {
 	fr = &fakeFindingReader{}
 	if _, refused := toolPayload(t, newTestMCP(fr), "list_findings", `{"search":"tên miền ñ 漢字"}`); refused != "" || fr.gotListSpec.Q != "tên miền ñ 漢字" {
 		t.Errorf("non-ASCII search: refused %q, q %q", refused, fr.gotListSpec.Q)
+	}
+}
+
+// A sort the list does not have is answered with the ones it has, and the
+// tool's schema names the same ones before the call.
+func TestMCP_ListFindingsNamesItsSorts(t *testing.T) {
+	choices := strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ")
+	if !strings.Contains(choices, "severity") {
+		t.Fatalf("sortable fields: %q", choices)
+	}
+	_, refused := toolPayload(t, newTestMCP(&fakeFindingReader{}), "list_findings", `{"sort":"-secret_column"}`)
+	if !strings.Contains(refused, "sort: not a sortable field; choose from "+choices) {
+		t.Errorf("refusal %q does not name the choices", refused)
+	}
+	if strings.Contains(refused, "secret_column") {
+		t.Errorf("refusal %q repeats what was sent", refused)
+	}
+	if !json.Valid([]byte(mcpFindingListSchema)) || !strings.Contains(mcpFindingListSchema, "fields: "+choices) {
+		t.Error("the tool's schema does not name the fields to sort by")
+	}
+}
+
+// A sort named after the filter or the row works: an AI application that asks
+// for sla_status gets the most overdue open findings first, not a refusal.
+func TestMCP_ListFindingsSortsByTheNamesItShows(t *testing.T) {
+	for sent, want := range map[string]string{
+		"-sla_status":      "open_sla_deadline",
+		"sla_status":       "open_sla_deadline",
+		"SLA, -cvss":       "open_sla_deadline,-cvss_score",
+		"-epss":            "-epss_score",
+		"-kev,last_seen":   "-is_in_kev,last_seen_at",
+		"-severity":        "-severity",
+		"":                 "",
+		"-secret_column":   "-secret_column",
+		"priority,created": "priority_class,created_at",
+	} {
+		if got := findingSortWords(sent); got != want {
+			t.Errorf("sort %q = %q, want %q", sent, got, want)
+		}
+	}
+	for _, own := range []string{"cvss", "epss", "kev", "priority", "first_seen", "last_seen", "created", "updated"} {
+		if name := findingSortColumn(own); !slices.Contains(vulnerability.FindingFields.SortableFields(nil), name) {
+			t.Errorf("%q leads to %q, which the list cannot sort by", own, name)
+		}
+	}
+	fr := &fakeFindingReader{}
+	_, refused := toolPayload(t, newTestMCP(fr), "list_findings", `{"severity":"critical","state":"open","sort":"-sla_status"}`)
+	if refused != "" || len(fr.gotListSpec.Sort) == 0 || fr.gotListSpec.Sort[0].Field != "open_sla_deadline" || fr.gotListSpec.Sort[0].Desc {
+		t.Errorf("refused %q, sort %v", refused, fr.gotListSpec)
+	}
+}
+
+// A total that stopped counting is never handed over as if it were exact.
+func TestMCP_ListFindingsCappedTotal(t *testing.T) {
+	out, _ := toolPayload(t, newTestMCP(&fakeFindingReader{listTotal: 10000, listCapped: true}), "list_findings", `{}`)
+	note, _ := out["total_note"].(string)
+	if out["total"] != float64(10000) || out["total_capped"] != true || !strings.Contains(note, "more than 10,000") {
+		t.Errorf("capped total: total %v, total_capped %v, note %q", out["total"], out["total_capped"], note)
+	}
+	out, _ = toolPayload(t, newTestMCP(&fakeFindingReader{listTotal: 10000}), "list_findings", `{}`)
+	if out["total_capped"] != nil || out["total_note"] != nil {
+		t.Errorf("an exact 10,000 is marked as capped: %v", out)
 	}
 }
 
@@ -238,6 +302,7 @@ func TestMCPExposureChains_DescribedAsPossible(t *testing.T) {
 // calls it anyway.
 func TestMCP_ExposureChainsNeedPathsRead(t *testing.T) {
 	h := NewMCPHandler(&fakeFindingReader{}, nil, fakeSurface{}, nil, nil, nil, nil, logger.NewNop())
+	h.ListEveryTool()
 	assetsOnly := []string{"findings:read", "assets:read"}
 	resp := doRPCAs(t, h, middleware.AuthProviderAPIKey, false, assetsOnly,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)

@@ -432,6 +432,8 @@ export type ActivityType =
   | 'severity_changed'
   | 'assigned'
   | 'unassigned'
+  | 'reviewer_set'
+  | 'reviewer_cleared'
   | 'comment'
   | 'internal_note'
   | 'evidence_added'
@@ -525,6 +527,16 @@ export const ACTIVITY_TYPE_CONFIG: Record<
     label: 'Unassigned',
     icon: 'user-minus',
     color: 'text-gray-400',
+  },
+  reviewer_set: {
+    label: 'Reviewer set',
+    icon: 'user-plus',
+    color: 'text-success',
+  },
+  reviewer_cleared: {
+    label: 'Reviewer cleared',
+    icon: 'user-minus',
+    color: 'text-muted-foreground',
   },
   comment: {
     label: 'Comment',
@@ -713,6 +725,12 @@ export interface Finding {
   discoveredAt: string
   /** When it was closed (any closed status, not only resolved). */
   resolvedAt?: string
+  /** The person who closed it, by id: never shown; empty for a machine. */
+  resolvedBy?: string
+  /** Who checks it; absent when nobody does (or for a reader who may not know). */
+  reviewer?: { id: string; name: string; able: boolean }
+  /** The last triage decision a person made; absent while the finding is new. */
+  triage?: { id: string; name: string; at?: string; decision?: string; via?: ApiVia }
   /** When an accepted risk ends and the finding reopens (accepted only). */
   acceptanceExpiresAt?: string
   /** Why it is closed (lib/closure.ts); absent while open. */
@@ -741,6 +759,8 @@ export interface Finding {
   impact?: string // high/medium/low
   likelihood?: string // high/medium/low
   rank?: number // priority score
+  /** Who it waits for: check, fix, approver, platform or none (lib/finding-turn.ts). */
+  turn?: string
   slaStatus?: string // on_track | warning | overdue | exceeded | not_applicable
   slaDeadline?: string // ISO timestamp of the remediation deadline (nullable)
   /** The deadline was shortened by the SLA policy's known exploited (KEV) cap. */
@@ -1320,6 +1340,8 @@ export interface ApiApproval {
    * show it as plain text only.
    */
   requested_via?: string
+  /** The AI agent, application or API key that made the request, and for whom. */
+  via?: ApiVia
   justification: string
   /** The closure reason the request applies (absent on older requests). */
   closure_reason?: string

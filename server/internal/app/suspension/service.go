@@ -190,7 +190,7 @@ func (s *Service) audit(ctx context.Context, actor *admin.AdminUser, tenantID sh
 			WithResourceName(name).
 			WithMessage("A platform administrator " + verb + " this organization").
 			WithSeverity(auditdom.SeverityCritical)
-		actx := auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: "platform-admin"}
+		actx := auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: auditapp.PlatformActor}
 		if err := s.tenantAudit.LogEvent(ctx, actx, event); err != nil {
 			s.log.Error("audit organization suspension", "tenant_id", tenantID.String(), "error", err)
 		}

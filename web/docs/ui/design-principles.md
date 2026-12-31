@@ -31,7 +31,13 @@ it starts and ends there: a field, a table. Room on a wide screen is used by col
 (the heading beside its fields, two fields in halves), never by an empty strip at the
 end, a yard-long field, larger text or extra cards.
 
-_Ask: what can go one step away without anybody missing it? Do all fields end at one edge?_
+The width is there to be used. A figure stands next to its label, and figures that
+belong together stand side by side, never one per row with the number at the far
+edge. A list takes the whole width of its section. Choices that need a line of
+explanation stand in a grid.
+
+_Ask: what can go one step away without anybody missing it? Is one side of the
+section empty while the other is squeezed? Do all fields end at one edge?_
 
 ### 3. What stays the same stays still
 
@@ -89,13 +95,17 @@ _Ask: what happens to a person who clicks the wrong thing here?_
 One pattern, one shared component, one word for one thing. A fault found on one page
 is fixed in the shared part and looked for on every other page.
 
+Things also have one place. Pages in the menu are for work. Whatever decides how
+something behaves, or who may do it, is in Settings.
+
 _Ask: does this exist already? If it is nearly right, improve it for everybody._
 
 ### 10. Calm, not decorated
 
 One accent colour, used where to act. No coloured stripes on cards, no gradients, no
 ornament, no separators made of dots. A frame, a colour or an icon has to carry a
-meaning. Pleasure comes from things that work without friction and from seeing
+meaning (the frames and the light that do are listed in
+[visual style](visual-style.md)). Pleasure comes from things that work without friction and from seeing
 progress.
 
 _Ask: remove it. Does the page say less? If not, leave it out._

@@ -228,6 +228,7 @@ func (h *TenantHandler) SetAssetService(svc *assetapp.AssetService) {
 // PriorityImpactPreviewer previews a change of the settings that feed finding
 // priority over the tenant's open findings (read-only).
 type PriorityImpactPreviewer interface {
+	LastModelChange(ctx context.Context, tenantID shared.ID, r findingapp.ModelChangeReader) (*scoring.LastModelChange, error)
 	PreviewOwnershipFloor(ctx context.Context, tenantID shared.ID, enabled bool, deadline findingapp.DeadlineFor) (*findingapp.PriorityImpact, error)
 }
 
@@ -236,8 +237,10 @@ type SLADeadlineSource interface {
 	SLADeadlineFunc(ctx context.Context, tenantID string) (slaapp.DeadlineFunc, error)
 }
 
-// ScoringVersionReader reads a tenant's current scoring version.
+// ScoringVersionReader reads a tenant's current scoring version and what the
+// newest priority model changed.
 type ScoringVersionReader interface {
+	findingapp.ModelChangeReader
 	CurrentVersion(ctx context.Context, tenantID shared.ID, kind scoring.Kind) (int64, error)
 }
 
@@ -669,6 +672,10 @@ func (h *TenantHandler) handleServiceError(w http.ResponseWriter, err error) {
 			"Critical actions ask every time or once per 10 minutes. They cannot be turned off or given a longer window.").WriteJSON(w)
 		return
 	}
+	if errors.Is(err, tenantapp.ErrSetUpYourTwoFactorFirst) {
+		apierror.New(http.StatusConflict, apierror.CodeTwoFactorSetUpYoursFirst, "").WriteJSON(w)
+		return
+	}
 	if errors.Is(err, tenantapp.ErrMFABelowPlatformFloor) {
 		apierror.New(http.StatusUnprocessableEntity, apierror.Code("MFA_BELOW_PLATFORM_FLOOR"),
 			"The platform requires two-factor authentication at least for administrators. An organization can require more, not less.").WriteJSON(w)
@@ -968,6 +975,11 @@ func (h *TenantHandler) Delete(w http.ResponseWriter, r *http.Request) {
 //     are members of this organization are returned. Used by the people chip.
 //   - account: person | service (who the member is); empty = both. The
 //     member directory asks for people: service accounts have their own page.
+//   - two_factor: to_do lists only the people who have to set up two-factor
+//     under the rule named by rule (everyone, the default, or admins); with
+//     sso_require_mfa_evidence it is judged as if the organization's identity
+//     provider had to prove it. Owners and administrators only: anybody else
+//     gets 403, never an unfiltered list.
 //   - page: 1-based page (default 1)
 //   - per_page: page size (default 100, max 500)
 //   - status: active | suspended | offboarded | all. Default: active and
@@ -1000,11 +1012,8 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 
 	// The list is always paged (page, per_page): the default page protects
 	// the API from returning every member of a 50k-member organization in
-	// one response. per_page goes up to 500 (pickers of the whole set).
-	const (
-		defaultMemberPage = 100
-		maxMemberPage     = 500
-	)
+	// one response. per_page goes up to tenant.MaxMemberSearchLimit.
+	const defaultMemberPage = 100
 	search := r.URL.Query().Get("search")
 	statusFilter := r.URL.Query().Get("status")
 	switch statusFilter {
@@ -1014,7 +1023,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("status must be active, suspended, offboarded or all").WriteJSON(w)
 		return
 	}
-	paging, ok := listPageMax(w, r, defaultMemberPage, maxMemberPage)
+	paging, ok := listPageMax(w, r, defaultMemberPage, tenant.MaxMemberSearchLimit)
 	if !ok {
 		return
 	}
@@ -1032,6 +1041,21 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	twoFactor, rule := r.URL.Query().Get("two_factor"), r.URL.Query().Get("rule")
+	if twoFactor != "" && !showDirectory {
+		apierror.Forbidden("Only owners and administrators can see who has two-factor set up").WriteJSON(w)
+		return
+	}
+	switch {
+	case twoFactor != "" && twoFactor != tenant.MemberTwoFactorToDo:
+		apierror.BadRequest("two_factor must be to_do").WriteJSON(w)
+		return
+	case rule != "" && rule != tenant.TwoFactorRuleEveryone && rule != tenant.TwoFactorRuleAdmins:
+		apierror.BadRequest("rule must be everyone or admins").WriteJSON(w)
+		return
+	}
+	providerProof := parseQueryBool(r.URL.Query().Get("sso_require_mfa_evidence"))
+
 	if includeUser {
 		// Always paginate when include=user. The legacy unpaginated
 		// path was a memory hazard for large tenants.
@@ -1045,6 +1069,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 			Kind:           memberKindFilter(r.URL.Query().Get("kind")),
 			Account:        account,
 			UserIDs:        userIDs,
+			TwoFactor:      twoFactor, TwoFactorRule: rule, TwoFactorProviderProof: providerProof,
 		}
 		result, err := h.service.SearchMembersWithUserInfo(r.Context(), tenantID.String(), filters)
 		if err != nil {
@@ -1102,7 +1127,8 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	// Basic member list. Paginated like the include=user path: it used to
 	// return every member of the organization in one response.
 	result, err := h.service.SearchMembersWithUserInfo(r.Context(), tenantID.String(),
-		tenant.MemberSearchFilters{Search: search, SearchNameOnly: !showDirectory, Limit: limit, Offset: offset, Status: statusFilter, Account: account, UserIDs: userIDs})
+		tenant.MemberSearchFilters{Search: search, SearchNameOnly: !showDirectory, Limit: limit, Offset: offset, Status: statusFilter, Account: account, UserIDs: userIDs,
+			TwoFactor: twoFactor, TwoFactorRule: rule, TwoFactorProviderProof: providerProof})
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -2578,19 +2604,23 @@ type UpdateSecuritySettingsRequest struct {
 	RevokeAPIKeysWithoutFactor bool `json:"revoke_api_keys_without_factor"`
 }
 
-// TwoFactorImpactResponse is what turning on a two-factor rule ends.
+// TwoFactorImpactResponse is what turning on a two-factor rule ends, and whom
+// it touches.
 type TwoFactorImpactResponse struct {
 	// Connections of members without a second factor end with the rule.
 	Connections int `json:"connections"`
 	// APIKeys of the same members stay unless the change asks for them too.
 	APIKeys int `json:"api_keys"`
+	// People the rule covers. Left out when this server has no two-factor
+	// sign-in, so the numbers are not known.
+	People *tenant.TwoFactorPeople `json:"people,omitempty"`
 }
 
 // GetTwoFactorImpact handles GET /api/v1/organization/settings/security/two-factor-impact.
 // A flag left out keeps its stored value.
 //
 // @Summary      What a two-factor rule would end
-// @Description  Counts the connected applications of members without a second factor that end when the rule in the query is saved, and the API keys of the same members, which stay unless the change asks for them too. Nothing is changed. Owner only.
+// @Description  Counts the connected applications of members without a second factor that end when the rule in the query is saved, and the API keys of the same members, which stay unless the change asks for them too. people counts whom the rule covers: set_up, by_provider and to_do add up to covered, cannot is a part of to_do, and you_to_do says that the caller has to act first. Nothing is changed. Owner only.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -2609,16 +2639,23 @@ func (h *TenantHandler) GetTwoFactorImpact(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	q := r.URL.Query()
-	conns, keys, err := h.service.TwoFactorImpact(r.Context(), tenantID, tenantapp.UpdateSecuritySettingsInput{
+	input := tenantapp.UpdateSecuritySettingsInput{
 		MFARequired:           parseQueryBool(q.Get("mfa_required")),
 		MFARequiredForAdmins:  parseQueryBool(q.Get("mfa_required_for_admins")),
 		SSORequireMFAEvidence: parseQueryBool(q.Get("sso_require_mfa_evidence")),
-	})
+		RequesterSessionID:    middleware.GetSessionID(r.Context()),
+	}
+	conns, keys, err := h.service.TwoFactorImpact(r.Context(), tenantID, input)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, TwoFactorImpactResponse{Connections: conns, APIKeys: keys})
+	people, err := h.service.TwoFactorPeople(r.Context(), tenantID, input)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, TwoFactorImpactResponse{Connections: conns, APIKeys: keys, People: people})
 }
 
 // UpdateSecuritySettings handles PATCH /api/v1/tenants/{tenant}/settings/security
@@ -3677,6 +3714,70 @@ func (h *TenantHandler) RecalculateRiskScores(w http.ResponseWriter, r *http.Req
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"assets_queued": queued,
 	})
+}
+
+// ModelChangeAsset is one asset behind the change of the priority model.
+type ModelChangeAsset struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Class        string `json:"priority_class"`
+	OpenFindings int    `json:"open_findings"`
+	Exposure     string `json:"exposure"`
+}
+
+// ModelChange is what the newest priority model did to the open findings of
+// the organization. Limited: the reader does not see every asset.
+type ModelChange struct {
+	ID                 int64              `json:"id"`
+	Limited            bool               `json:"limited"`
+	At                 time.Time          `json:"at"`
+	Finished           bool               `json:"finished"`
+	Checked            int                `json:"findings_checked"`
+	Raised             int                `json:"findings_raised"`
+	RaisedToP0         int                `json:"raised_to_p0"`
+	Lowered            int                `json:"findings_lowered"`
+	DeadlinesTightened int                `json:"deadlines_tightened"`
+	Assets             []ModelChangeAsset `json:"assets"`
+	AssetsTotal        int                `json:"assets_total"`
+}
+
+// LastModelChangeResponse has a null change when no finding moved.
+type LastModelChangeResponse struct {
+	Change *ModelChange `json:"change"`
+}
+
+// GetLastModelChange handles GET /api/v1/organization/settings/risk-scoring/last-model-change
+//
+//	@Summary	What the newest priority model did to the open findings
+//	@Tags		Tenants
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{object}	LastModelChangeResponse
+//	@Router		/organization/settings/risk-scoring/last-model-change [get]
+func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Request) {
+	tenantID, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
+	if err != nil || tenantID.IsZero() {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	var resp LastModelChangeResponse
+	if h.priorityPreview != nil && h.scoringVersions != nil {
+		c, err := h.priorityPreview.LastModelChange(r.Context(), tenantID, h.scoringVersions)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		if c != nil {
+			resp.Change = &ModelChange{ID: c.ChangeID, Limited: c.Limited, At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
+				RaisedToP0: c.RaisedToP0, Lowered: c.Lowered, DeadlinesTightened: c.DeadlinesTightened,
+				Assets: make([]ModelChangeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
+			for _, a := range c.Assets {
+				resp.Change.Assets = append(resp.Change.Assets, ModelChangeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings, Exposure: a.Exposure})
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetRiskScoringPresets handles GET /api/v1/tenants/{tenant}/settings/risk-scoring/presets

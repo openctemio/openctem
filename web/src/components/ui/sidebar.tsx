@@ -326,7 +326,7 @@ function SidebarSheetContent({
       data-mobile={mobile ? 'true' : undefined}
       data-sheet="true"
       // overflow-hidden: the inner column is the sheet's only scroller (see below).
-      className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) gap-0 overflow-hidden p-0 data-[state=open]:duration-300 data-[state=closed]:duration-200 [&>button]:hidden"
+      className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) gap-0 overflow-hidden p-0 [&>button]:hidden"
       style={
         {
           '--sidebar-width': width,

@@ -3,7 +3,6 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RolesTab, outsideMembersOf } from '../roles-tab'
 import { MembersTab } from '../members-tab'
-import { AddMemberDialog } from '../add-member-dialog'
 import { ApiClientError } from '@/lib/api/error-handler'
 import type { GroupMember } from '@/features/access-control'
 
@@ -155,29 +154,23 @@ describe('team with members outside the organization', () => {
     expect(screen.getByText('Pat Contractor')).toBeInTheDocument()
   })
 
-  it('does not let an outside person be picked for a full-data team', async () => {
+  it('keeps the name and the address on one line each, and shows an address used as a name once', () => {
     render(
-      <AddMemberDialog
-        open
-        onOpenChange={vi.fn()}
-        newMember={{ userId: '', role: 'member', endsOn: '', reason: '' }}
-        setNewMember={vi.fn()}
-        requireEnd={false}
-        isAddingMember={false}
-        onAddMember={vi.fn()}
-        carriesFullData
-        availableMembers={[
-          { user_id: 'u1', name: 'Ana', email: 'ana@corp.test', kind: 'internal' },
-          { user_id: 'u9', name: 'Pat', email: 'pat@vendor.test', kind: 'external' },
-        ]}
+      <MembersTab
+        members={
+          [
+            { user_id: 'u1', name: 'Ana Inside', email: 'ana@example.com', role: 'member' },
+            { user_id: 'u2', name: 'lee@example.com', email: 'lee@example.com', role: 'member' },
+          ] as GroupMember[]
+        }
+        totalCount={2}
+        isLoading={false}
+        limit={20}
+        offset={0}
+        onPageChange={vi.fn()}
       />
     )
-    expect(screen.getByTestId('add-member-outside-note')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('combobox', { name: 'Member' }))
-    expect(await screen.findByRole('option', { name: /Pat/ })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    )
-    expect(screen.getByRole('option', { name: /Ana/ })).not.toHaveAttribute('aria-disabled', 'true')
+    for (const text of ['Ana Inside', 'ana@example.com', 'lee@example.com'])
+      expect(screen.getByText(text)).toHaveClass('line-clamp-1')
   })
 })

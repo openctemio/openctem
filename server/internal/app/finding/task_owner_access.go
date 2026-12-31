@@ -11,20 +11,19 @@ import (
 )
 
 // AssertFindingForFixWork is AssertFindingAccess for a route of the fix
-// workflow: a finding outside the caller's data scope is admitted too when
-// the caller owns a live remediation task holding it (viaTask). A pentest
-// finding is never admitted through the relation: its campaign membership
-// rule decides.
+// workflow: a finding that rule refuses is admitted too when the caller owns a
+// live remediation task holding it (viaTask), and for no other reason. A
+// pentest finding is never admitted through the relation: its campaign
+// membership rule decides.
 func (s *VulnerabilityService) AssertFindingForFixWork(ctx context.Context, tenantID, findingID shared.ID) (bool, error) {
 	if err := s.AssertFindingAccess(ctx, tenantID, findingID); err == nil {
 		return false, nil
 	}
-	if s.dataScope == nil {
-		return false, shared.ErrNotFound
+	// The relation query leaves pentest findings out.
+	if s.dataScope != nil && s.dataScope.TaskOwnerMay(shared.WithTaskOwnerView(ctx), tenantID, findingID) {
+		return true, nil
 	}
-	// The relation query leaves pentest findings out; the by-id guard has
-	// already refused this one on its own rule.
-	return s.dataScope.AssertFindingForFixWork(ctx, tenantID, findingID)
+	return false, shared.ErrNotFound
 }
 
 // viaTaskOwner reports whether the request reaches finding f through the

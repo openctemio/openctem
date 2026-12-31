@@ -84,9 +84,10 @@ async function settledRect(popup: Locator) {
         const b = el.getBoundingClientRect()
         return [b.left, b.right, b.top, b.bottom].map(Math.round).join(',')
       })
-      const same = now === last
+      // Without a box it is not laid out yet, however long that lasts.
+      const settled = now === last && now !== '0,0,0,0'
       last = now
-      return same
+      return settled
     })
     .toBe(true)
   const [left, right, top, bottom] = last.split(',').map(Number)

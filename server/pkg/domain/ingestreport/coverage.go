@@ -34,6 +34,9 @@ type CoverageReport struct {
 	Header          json.RawMessage
 	SegmentOutcomes map[string]SegmentOutcome
 	TouchedAssetIDs []shared.ID
+	// RanAgain: the report failed once and ran again later, so newer scans may
+	// have looked since. What it does not list proves nothing.
+	RanAgain bool
 	// Integrity is how the report proved it is complete
 	// (protov2.Integrity*).
 	Integrity string
@@ -59,7 +62,7 @@ type CoverageQuery struct {
 	CommandID shared.ID
 	// CoveredTargets are the command's targets the run covered. A finding
 	// closes only when they show that its own place was looked at again
-	// (PlaceCovered); none closes nothing.
+	// (RunPlaces); none closes nothing.
 	CoveredTargets []string
 	// TemplatesDigest is the template release digest every report of the
 	// run scanned with (tool.properties.content, nuclei-templates); "" when

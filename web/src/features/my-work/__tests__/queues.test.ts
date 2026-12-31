@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  FINDING_QUEUE_VIEW,
+  FALLBACK_VIEW_PARAMS,
+  DUE_SOON_VIEW,
+  FINDING_QUEUE_SORT,
   acceptanceDays,
   approvalQueueEndpoint,
   findingsQueueEndpoint,
@@ -32,6 +36,10 @@ describe('My Work queues', () => {
     )
   })
 
+  it("orders a team's findings as the findings list does: nearest due date within a priority", () => {
+    expect(FINDING_QUEUE_SORT.team).toBe('priority_class,severity,open_sla_deadline,-created_at')
+  })
+
   it('asks the approvals API for one pending personal queue', () => {
     expect(approvalQueueEndpoint('review', 25)).toBe(
       '/api/v1/approvals?queue=review&status=pending&page=1&per_page=25'
@@ -43,5 +51,13 @@ describe('My Work queues', () => {
     expect(acceptanceDays('2026-01-01T00:00:00Z', '2026-04-01T00:00:00Z')).toBe(90)
     expect(acceptanceDays('2026-01-01T00:00:00Z', undefined)).toBeNull()
     expect(acceptanceDays('2026-02-01T00:00:00Z', '2026-01-01T00:00:00Z')).toBeNull()
+  })
+})
+
+describe('the fallback params', () => {
+  it('cover every finding queue of the page', () => {
+    for (const key of [...Object.values(FINDING_QUEUE_VIEW), DUE_SOON_VIEW]) {
+      expect(FALLBACK_VIEW_PARAMS[key], key).toBeTruthy()
+    }
   })
 })

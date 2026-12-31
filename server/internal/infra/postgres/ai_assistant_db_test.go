@@ -78,13 +78,14 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 
 	t.Run("owner appends and reads messages", func(t *testing.T) {
 		m := msg(aliceConv, alice, "how many open criticals?", now)
+		m.Page = "finding " + shared.NewID().String()
 		if err := repo.AppendMessage(ctx, m, now.Add(30*24*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 		a := &assistant.Message{ID: shared.NewID(), ConversationID: aliceConv.ID, TenantID: tenantA, UserID: alice,
 			Role: assistant.RoleAssistant, Content: "3", Status: assistant.StatusComplete, CreatedAt: now.Add(time.Second),
 			Citations: []assistant.Citation{{Type: "finding", ID: shared.NewID().String()}},
-			Steps:     []assistant.Step{{Tool: "finding_stats"}}}
+			Steps:     []assistant.Step{{Tool: "finding_stats"}}, DataClass: aidom.DataClassRestricted}
 		if err := repo.AppendMessage(ctx, a, now.Add(30*24*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -92,8 +93,11 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != 2 || got[0].Content != m.Content || got[1].Citations[0].Type != "finding" || got[1].Steps[0].Tool != "finding_stats" {
+		if len(got) != 2 || got[0].Content != m.Content || got[0].Page != m.Page || got[1].Page != "" || got[1].Citations[0].Type != "finding" || got[1].Steps[0].Tool != "finding_stats" {
 			t.Fatalf("messages = %+v", got)
+		}
+		if got[0].DataClass != "" || got[1].DataClass != aidom.DataClassRestricted {
+			t.Fatalf("data class: question %q, answer %q", got[0].DataClass, got[1].DataClass)
 		}
 		if got[0].SentPrompt != nil {
 			t.Fatal("no prompt was kept")
@@ -194,7 +198,7 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 		}
 		s := assistant.DefaultSettings()
 		s.Enabled, s.RetentionDays = true, 1
-		if err := settings.SaveAssistant(ctx, tenantA, s); err != nil {
+		if ok, err := settings.SaveAssistant(ctx, tenantA, got, s); err != nil || !ok {
 			t.Fatal(err)
 		}
 		got, err = settings.GetAssistant(ctx, tenantA)

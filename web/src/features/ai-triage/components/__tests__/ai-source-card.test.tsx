@@ -206,7 +206,8 @@ describe('AI source', () => {
     await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('AI source saved', {
-        description: 'Real data and scanner evidence are off for the changed connection.',
+        description:
+          'What you allowed for the old connection is off. Choose again for the new one.',
       })
     )
   })
@@ -532,6 +533,22 @@ describe('AI source', () => {
     await userEvent.type(field, 'mine')
     expect(field).toHaveValue('mine')
     expect(testProvider).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that the key may not list the models, at the field and after a test', async () => {
+    testProvider.mockResolvedValue({
+      ok: false,
+      code: 'choose_model',
+      models: [],
+      list_denied: true,
+    })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(await screen.findByText(/This key may not list the models/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    await waitFor(() =>
+      expect(screen.getAllByText(/This key may not list the models/)).toHaveLength(2)
+    )
   })
 
   it('a removed key is not used to test or to read the names', async () => {

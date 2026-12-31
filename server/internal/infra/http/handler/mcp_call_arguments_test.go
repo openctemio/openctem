@@ -6,6 +6,7 @@ package handler
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -156,7 +157,7 @@ func TestMCPUnknownArgumentIsRefused(t *testing.T) {
 	for i := range h.tools {
 		tool := h.tools[i]
 		text, isErr := callTool(t, h, wtUser, allToolPerms(h), tool.Name, `{"no_such_argument":"critical"}`)
-		if tool.Write || tool.Propose {
+		if tool.Write || tool.Propose || tool.OwnConnection {
 			continue // these need a connection; their arguments are read by the same function
 		}
 		if !isErr || !strings.Contains(text, mcpErrInvalidArgument) || !strings.Contains(text, "no_such_argument") {
@@ -193,16 +194,20 @@ func TestMCPNoArguments(t *testing.T) {
 	}
 }
 
+// mcpToolArgs is the struct a tool reads its arguments into.
+var mcpToolArgs = map[string]any{
+	"list_findings": findingListArgs{}, "list_active_cves": activeCVEArgs{}, "list_assets": assetListArgs{},
+	"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
+	"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
+	"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
+	"report_fix": reportFixArgs{}, "update_findings": updateFindingsArgs{},
+}
+
 // A schema names every argument its tool reads: a missing one would be
 // refused.
 func TestMCPSchemasNameEveryArgument(t *testing.T) {
 	h := newFullMCP()
-	args := map[string]any{
-		"list_findings": findingListArgs{}, "list_active_cves": activeCVEArgs{}, "list_assets": assetListArgs{},
-		"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
-		"list_campaign_findings": campaignFindingsArgs{}, "my_work": pageArgs{}, "list_retests": pageArgs{},
-		"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
-	}
+	args := maps.Clone(mcpToolArgs)
 	for _, tool := range h.tools {
 		a, ok := args[tool.Name]
 		if !ok {
@@ -262,7 +267,13 @@ func TestMCPUnknownNamesAreAuditedAndBounded(t *testing.T) {
 		repo := withAuditRepo(h)
 		call := func(user, name string) {
 			_, resp := doRPCScoped(t, h, testTenantUUID, user, allReadScopes, `{"jsonrpc":"2.0","id":1,"method":"`+m+`","params":{"name":"`+name+`"}}`)
-			if resp.Error == nil || resp.Error.Code != rpcInvalidParams {
+			// An unknown tool is a failed tool result; an unknown prompt is a
+			// protocol error.
+			if m == "tools/call" {
+				if resp.Error != nil || !strings.Contains(string(resp.Result), `"isError":true`) {
+					t.Fatalf("%s: answer %+v", m, resp)
+				}
+			} else if resp.Error == nil || resp.Error.Code != rpcInvalidParams {
 				t.Fatalf("%s: answer %+v", m, resp)
 			}
 		}

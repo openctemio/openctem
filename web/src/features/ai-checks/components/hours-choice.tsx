@@ -2,6 +2,7 @@
 
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { useTranslation } from '@/context/i18n-provider'
+import { zoneName } from '../lib/zone-name'
 import type { CheckHours } from '../types'
 
 export type HoursValue = 'always' | 'night'
@@ -35,7 +36,11 @@ export function HoursChoice({
           {
             value: 'night',
             label: t('aiWork.hours.night', 'Only at night'),
-            hint: t('aiWork.hours.nightHint', '{from} to {to}, {zone}', { from, to, zone }),
+            hint: t('aiWork.hours.nightHint', '{from} to {to}, {zone}', {
+              from,
+              to,
+              zone: zoneName(zone),
+            }),
           },
         ]}
       />

@@ -8,6 +8,8 @@
  */
 
 import { nameOrUntitled } from '@/lib/display-name'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { useCallback, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -385,6 +387,17 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
   return (
     <PageStack>
       {canQueryCreate && <CreateTaskFromQueryDialog open={queryOpen} onOpenChange={setQueryOpen} />}
+      <PageLead
+        title={t('nav.item.tasks', 'Tasks')}
+        count={
+          <ListCount
+            failed={error && !data && 'said-below'}
+            total={data?.total ?? 0}
+            loading={isLoading && !data}
+          />
+        }
+        help={t('remediationHub.tasks.description')}
+      />
       <FromLink />
 
       {layout === 'table' ? (

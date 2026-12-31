@@ -15,6 +15,20 @@ const (
 	KPICoverage     = "coverage"
 )
 
+// Keys of the parts a tile splits into (the priority tile's parts are keyed
+// by priority class).
+const (
+	KPIPartBreached  = "breached"
+	KPIPartUncovered = "uncovered"
+)
+
+// KPIPart is one part of a tile's figure, with the list it counts.
+type KPIPart struct {
+	Key   string `json:"key" enums:"P0,P1,breached,uncovered"`
+	Value int64  `json:"value"`
+	Drill string `json:"drill,omitempty"`
+}
+
 // KPITile is one figure of the KPI strip, computed exactly as the
 // single-figure widget of its metric. Value is nil when not measured.
 type KPITile struct {
@@ -30,6 +44,10 @@ type KPITile struct {
 	N      *int64  `json:"n,omitempty"`
 	Series []Point `json:"series,omitempty"`
 	Drill  string  `json:"drill,omitempty"`
+	// Parts come from the read that gave the tile its figure: the open P0
+	// and P1 that add up to it, the findings past their SLA, the assets
+	// not covered.
+	Parts []KPIPart `json:"parts,omitempty"`
 }
 
 // KPIsValue is the KPI strip.
@@ -46,9 +64,14 @@ func i2f(n int64) *float64 {
 func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Window, compare bool) (*KPIsValue, error) {
 	out := &KPIsValue{Tiles: make([]KPITile, 0, 5)}
 
-	countTile := func(key, metric string, f dashboard.WidgetFilter) error {
+	// readBy groups the tile's one read, for a tile that shows its parts.
+	countTile := func(key, metric string, f dashboard.WidgetFilter, readBy ...dashboard.Dimension) error {
 		tmp := &WidgetValue{}
-		if err := s.count(ctx, tmp, f, nil, win, compare, 0, scope); err != nil {
+		rows, err := s.facts.CountOpen(ctx, scope, f, readBy)
+		if err != nil {
+			return err
+		}
+		if err := s.countRows(ctx, tmp, rows, f, nil, win, compare, 0, scope); err != nil {
 			return err
 		}
 		t := KPITile{Key: key, Metric: metric, State: StateReady, Unit: UnitCount, Polarity: dashboard.PolarityLowerBetter, Drill: drillHref(f)}
@@ -59,10 +82,21 @@ func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Windo
 			}
 			t.Series = sv.Series
 		}
+		if len(readBy) == 1 {
+			by := map[string]int64{}
+			for _, r := range rows {
+				if len(r.Keys) == 1 {
+					by[r.Keys[0]] += r.Count
+				}
+			}
+			for _, class := range f.PriorityClass {
+				t.Parts = append(t.Parts, KPIPart{Key: class, Value: by[class], Drill: drillHref(withKey(f, readBy[0], class))})
+			}
+		}
 		out.Tiles = append(out.Tiles, t)
 		return nil
 	}
-	if err := countTile(KPIPriorityOpen, "exposure.priority_open", dashboard.WidgetFilter{PriorityClass: []string{"P0", "P1"}}); err != nil {
+	if err := countTile(KPIPriorityOpen, "exposure.priority_open", dashboard.WidgetFilter{PriorityClass: []string{"P0", "P1"}}, dashboard.DimPriorityClass); err != nil {
 		return nil, err
 	}
 	if err := countTile(KPIKEVOpen, "intel.kev_open", dashboard.WidgetFilter{KEV: boolp(true)}); err != nil {
@@ -82,6 +116,8 @@ func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Windo
 	} else {
 		v := pct(num, den)
 		sla.Value = &v
+		sla.Parts = []KPIPart{{Key: KPIPartBreached, Value: den - num,
+			Drill: drillHref(dashboard.WidgetFilter{SLAState: []string{slaStateBreached}})}}
 	}
 	out.Tiles = append(out.Tiles, sla)
 
@@ -106,6 +142,9 @@ func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Windo
 		Polarity: dashboard.PolarityHigherBetter, Drill: cov.Drill}
 	if cov.Ratio != nil {
 		ct.Value = cov.Ratio.ValuePct
+		if ct.Value != nil {
+			ct.Parts = []KPIPart{{Key: KPIPartUncovered, Value: cov.Ratio.Den - cov.Ratio.Num, Drill: drillUncovered}}
+		}
 	}
 	out.Tiles = append(out.Tiles, ct)
 
@@ -129,6 +168,9 @@ func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Windo
 
 // kpisMetric fills the exposure.kpis widget.
 func (s *Service) kpisMetric(ctx context.Context, v *WidgetValue, win Window, compare bool, scope dashboard.ReadScope) error {
+	if compare {
+		v.changesFrom = win.from
+	}
 	k, err := s.kpis(ctx, scope, win, compare)
 	if err != nil {
 		return err

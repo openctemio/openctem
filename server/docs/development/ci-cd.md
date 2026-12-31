@@ -40,7 +40,7 @@ which stay on `develop`.
 | Release (`release.yml`) | Tag `v*`; dispatch on a tag | GitHub Release with the release archives (via Release archives), their SBOMs, the signed `checksums-sha256.txt`, build provenance, and the image pull lines | — |
 | Release archives (`release-dist.yml`) | Called by Release; PRs touching its inputs (`paths:`) | Builds the archives with `.github/scripts/release/build-dist.sh`; on a PR builds linux/amd64 only and runs `smoke-dist.sh` (versions, `-check-config` of the example settings, `systemd-analyze verify`/`security`, gateway Caddyfile, web/console health, the image kit's Dockerfiles), publishing nothing | — |
 | Docs path e2e (`docs-path-e2e.yml`) | Called by Release on every tag (a gate: Create Release needs it); nightly 01:23 UTC on `develop`; PRs touching `server/deploy/**`, `server/configs/sensor-products/**`, `server/cmd/render-snippets/**` (report only); manual (`mode: release` tests a published release) | The first-day path of the public docs on two Docker-in-Docker hosts: the one-command install from the docs snippets, first administrator, organization and owner, scope, a sensor paired with the console command, approval and trust, a Web scan; publishes `first-day-<ref>.json` ([docs-path-e2e.md](docs-path-e2e.md)) | — |
-| API PostgreSQL Compatibility (`api-pg-compat.yml`) | Nightly 02:17 UTC (tests `develop`), a PR that changes the workflow or the role script (`server/deploy/postgres/`), manual. No push trigger: API CI applies every migration on PostgreSQL 18 in the merge queue | The least-privilege method (roles bootstrapped by a superuser, every migration applied as the migrator, the suite run as the app role) on PostgreSQL **16 and 18**, the three `pkgs` shards each; it fails if the server is not the major under test and if a DB test skipped. Not required (see [Supported PostgreSQL](#supported-postgresql)) | — |
+| API PostgreSQL Compatibility (`api-pg-compat.yml`) | Nightly 02:17 UTC (tests `develop`), a PR that changes the workflow or the role script (`server/deploy/postgres/`), manual. No push or merge group trigger: API CI applies every migration on PostgreSQL 18 in the merge queue | The least-privilege method (roles bootstrapped by a superuser, every migration applied as the migrator, the suite run as the app role) on PostgreSQL **16 and 18**, 12 shards each (`SHARDS` in the workflow), at most 12 jobs at once; the `split` job proves every top-level test runs in exactly one shard; it fails if the server is not the major under test and if a DB test skipped. Not required (see [Supported PostgreSQL](#supported-postgresql)) | — |
 | Tool Pin Freshness (`tool-pins.yml`) | Mondays 02:00 UTC (from `main`), manual | Compares the inline tool pins in `.github/tool-pins.tsv` with the newest stable releases and opens, updates or closes one issue "Tool pins to bump" (see [Tool pin freshness](#tool-pin-freshness)); `issues: write` only, no pull request | — |
 | API Upgrade Test (`api-upgrade-test.yml`) | Nightly 03:30 UTC (default branch), push to `release/**`, a PR into `main`, manual (optionally from an older release) | Builds the previous release's database, loads representative rows, applies this tree's migrations and asserts the result (see [Upgrade test](#upgrade-test)). Not required; a failure on a release branch means do not merge the release PR | — |
 | No AI attribution (`attribution.yml`) | PR (opened, pushed, reopened, title or body edited); merge queue | Server-side twin of the `commit-msg` hook, which only runs in clones with hooks enabled. Fails when a commit message in `base..head` (merge queue: the group range), the pull request title or its body holds AI attribution: `Generated with Claude Code`, a `Co-Authored-By` trailer naming Claude or Anthropic, `Claude-Session:` or a `claude.ai/code/session` link. One pattern in `.github/scripts/check-attribution.sh`, used by the hook and the job (self-test: `check-attribution.test.sh`, run by Workflow Lint). Read-only token, `pull_request` (not `pull_request_target`), the script comes from the base commit, text is fetched by the API into files and read by `grep` as data, never put in a shell command. Make it required with the stable job name | **No AI attribution** (not yet required) |
@@ -59,7 +59,7 @@ which stay on `develop`.
 | Release Tooling (`release-tooling.yml`) | PR / push touching `versions.yaml`, the release scripts or a versioned default | **Release scripts** (shellcheck + shell tests) and **Version consistency** (`sync-versions.sh --check`; on `release/vX.Y.Z` and on `main` right after it merges, `--release vX.Y.Z`: `server/deploy/VERSION` must be that version) | — |
 | CI image mirror (`ci-image-mirror.yml`) | Push to `develop` changing the list or the scripts; daily (04:23 UTC); manual | Copies the third-party images CI pulls, and the digest-pinned base images of the sensor's Dockerfiles, to `ghcr.io/openctemio/mirror` (see [CI image mirror](#ci-image-mirror)) | — |
 
-Scheduled runs use the default branch's (`main`'s) copy of each workflow file. The nightly test workflows (fuzz, authorization matrix, ingest load, PostgreSQL compatibility, upgrade test, visual regression, Console E2E) and the daily CodeQL run check out `develop` on a schedule (`ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}`), because changes land there first; a change to that line takes effect once it reaches `main` with a release. The weekly security scans upload results for `main` and keep scanning it.
+Scheduled runs use the default branch's (`main`'s) copy of each workflow file. The nightly test workflows (fuzz, authorization matrix, ingest load, PostgreSQL compatibility, upgrade test, visual regression, Console E2E, tool pins) and the daily CodeQL run check out `develop` on a schedule (`ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}`), because changes land there first; a change to that line takes effect once it reaches `main` with a release. The weekly security scans upload results for `main` and keep scanning it.
 
 ### Required checks
 
@@ -102,7 +102,8 @@ most, and stays out of the way for everything else.
 **What counts as security-sensitive.** A pull request that changes a file
 matched by [`.github/security-paths.yml`](../../../.github/security-paths.yml):
 authentication, sessions and authorization gates (middleware, auth routes and
-handlers, the permission model), tenant isolation and data scope (and the
+handlers, the permission model), organization sign-in (SSO, SAML, SCIM,
+linked accounts, proved domains and the web callbacks), tenant isolation and data scope (and the
 `tenantsql`/`getbyid`/`routeperm` guards), encryption, keys and signatures, the
 sensor protocol (transports, mTLS, ALPN routing in the gateway, pairing), the
 scope gate, web session/CSRF/proxy/header code, upload and download handlers,
@@ -1464,6 +1465,11 @@ the job (`.github/scripts/check_test_skips.py`) unless
 A test whose precondition is missing calls `testneed.Skipf` (or
 `testdb.Skipf` for PostgreSQL and Redis): it skips on your machine and fails
 in CI. See `server/docs/specs/skipped-tests.md`.
+The e2e suite has the same rule: each Web E2E job checks its own results with
+`web/e2e/ci/check-skips.mjs` and fails on a skipped test that
+`web/e2e/ci/skips.txt` does not name with an owner and a reason, and on a
+missing or empty result file. A listed test that ran is a warning: remove its
+line.
 
 **API shard balance.** The full runs record each package's run time
 (`go-durations-*` artifacts merged into `go-durations`, kept 14 days). The next
@@ -1848,8 +1854,9 @@ gives each run its own `TMPDIR`, so parallel lint runs do not share a lock file
 (`.github/scripts/pre-push-worktree.test.sh` is the self-test).
 
 `make precheck` runs every step on its own (gofmt, `lint-ci`, and for web prettier,
-eslint, `tsc`, the separator and copy gates, the sorted catalogs) and records its exit
-status: one failing step prints `precheck: FAILED: <step>`, the other steps still run,
+eslint, `tsc`, the palette, page anatomy, separator and copy gates, the sorted catalogs and, when a file under
+`web/e2e/` changed, the area tags of the browser tests) and records its exit status:
+one failing step prints `precheck: FAILED: <step>`, the other steps still run,
 and the run ends with `precheck: failed` and a non-zero exit, never `precheck: ok`
 (`.github/scripts/precheck.test.sh` is the self-test). A step skipped on purpose, such
 as web checks for a change with no web files, still skips quietly.

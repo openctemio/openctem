@@ -67,9 +67,11 @@ type RunLogTask struct {
 	SeenAddress string `json:"seen_address,omitempty"`
 	// ExitAddresses are the verified exit addresses of the proxy endpoints
 	// the traffic went through.
-	ExitAddresses []string   `json:"exit_addresses"`
-	Checks        []string   `json:"checks"`
-	ChecksTotal   int        `json:"checks_total"`
+	ExitAddresses []string `json:"exit_addresses"`
+	Checks        []string `json:"checks"`
+	ChecksTotal   int      `json:"checks_total"`
+	// ChecksNotSent counts the checks that could not leave the sensor.
+	ChecksNotSent int        `json:"checks_not_sent"`
 	HostsTotal    int        `json:"hosts_total"`
 	StartedAt     *time.Time `json:"started_at,omitempty"`
 	CompletedAt   time.Time  `json:"completed_at,omitzero"`
@@ -164,7 +166,7 @@ type RunLogLookupResponse struct {
 func toRunLogTask(t runlogdom.Task) RunLogTask {
 	out := RunLogTask{TaskID: t.CommandID.String(), StepKey: t.StepKey, SensorName: t.SensorName, Tool: t.Tool,
 		ToolVersion: t.ToolVersion, Via: t.Via, SeenAddress: t.SeenIP, ExitAddresses: t.ExitAddrs, Checks: t.Checks,
-		ChecksTotal: t.ChecksTotal, HostsTotal: t.HostsTotal, StartedAt: t.StartedAt, CompletedAt: t.CompletedAt}
+		ChecksTotal: t.ChecksTotal, ChecksNotSent: t.ChecksNotSent, HostsTotal: t.HostsTotal, StartedAt: t.StartedAt, CompletedAt: t.CompletedAt}
 	if t.ScanRunID != nil {
 		s := t.ScanRunID.String()
 		out.RunID = &s
@@ -273,6 +275,7 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	in.IncludeFindingTasks = !h.listHidesFindingRuns(ctx, tenantID)
+	in.CampaignReader = h.runCampaignReader(ctx)
 	resp := RunLogLookupResponse{Answer: runlog.AnswerNotRecorded, Matches: []RunLogMatch{}}
 	if h.runLog != nil {
 		res, err := h.runLog.Lookup(ctx, tenantID, in)

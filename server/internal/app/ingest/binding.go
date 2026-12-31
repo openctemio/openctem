@@ -77,6 +77,9 @@ type Binding struct {
 	// payload names none). The platform sets the source of the report's web
 	// endpoints from it (webendpoint.BindSource), never from the report.
 	Capability string
+	// StepCapability is the capability the bound command serves when its
+	// tool runs it as another one ("" otherwise): what the report answers.
+	StepCapability string
 	// StepRunID is the workflow step run the bound command belongs to (nil
 	// for a command outside a scan run): the scan run its results came from.
 	StepRunID *shared.ID
@@ -121,7 +124,7 @@ func CommandBinding(cmd *command.Command) Binding {
 	ports, top := command.PayloadPortSettings(cmd.Payload)
 	return Binding{Kind: BindingCommand, CommandID: &id, Targets: CommandTargets(cmd), Tool: commandTool(cmd),
 		CommandType: cmd.Type, Capability: command.PayloadCapability(cmd.Payload), StepRunID: cmd.StepRunID, ScanZoneID: cmd.ScanZoneID,
-		DispatchedAt: dispatched, JobPorts: ports, JobTopPorts: top}
+		StepCapability: command.PayloadStepCapability(cmd.Payload), DispatchedAt: dispatched, JobPorts: ports, JobTopPorts: top}
 }
 
 // TrustedBinding is the binding of a server-side ingest.
@@ -309,7 +312,8 @@ type alterScope struct {
 	commandType command.CommandType
 	// commandID is the bound command (BindingCommand only).
 	commandID *shared.ID
-	targets   []coverTarget
+	targets   []coverTarget // set by setTargets, with places
+	places    *coverPlaces  // the same targets, found by host or range
 	// addrChunk: the bound scan command's targets are all addresses and
 	// ranges, so the report may only name those addresses
 	// (outsideAddressChunk).
@@ -450,13 +454,13 @@ func newAlterScope(b Binding) *alterScope {
 	case BindingTrusted:
 		s.all = true
 	case BindingCommand:
-		s.targets = newCoverTargets(b.Targets)
+		s.setTargets(b.Targets)
 		s.commandBound = true
 		s.addrChunk = b.CommandType == command.CommandTypeScan && addressChunk(s.targets)
 		s.hostBound = jobBoundCommand(b.CommandType) && !s.addrChunk && hostTarget(s.targets)
 		s.commandTool, s.commandType, s.commandID = b.Tool, b.CommandType, b.CommandID
 	case BindingCIRun:
-		s.targets = newCoverTargets(b.Targets)
+		s.setTargets(b.Targets)
 	case BindingEdge, BindingLate:
 		// A late report's targets bound what it may carry (late_apply.go,
 		// held before ingest), never what existing assets it may change.
@@ -534,20 +538,21 @@ func (s *alterScope) coversLocated(name string, properties map[string]any) bool 
 	if s == nil || len(s.targets) == 0 {
 		return false
 	}
-	locators := [][2]string{}
-	host, path := parseLocator(name)
-	locators = append(locators, [2]string{host, path})
-	for _, ip := range ExtractAllIPs(properties, name) {
-		locators = append(locators, [2]string{strings.ToLower(ip), ""})
+	if s.places.covers(parseLocator(name)) {
+		return true
 	}
-	for _, t := range s.targets {
-		for _, l := range locators {
-			if t.coversLocator(l[0], l[1]) {
-				return true
-			}
+	for _, ip := range ExtractAllIPs(properties, name) {
+		if s.places.covers(strings.ToLower(ip), "") {
+			return true
 		}
 	}
 	return false
+}
+
+// setTargets sets what the scope covers.
+func (s *alterScope) setTargets(targets []string) {
+	s.targets = newCoverTargets(targets)
+	s.places = newCoverPlaces(s.targets)
 }
 
 func (s *alterScope) allow(id shared.ID) {

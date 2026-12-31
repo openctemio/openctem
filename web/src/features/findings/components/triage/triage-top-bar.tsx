@@ -3,6 +3,7 @@
 import { Keyboard, ListOrdered, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import type { TriageProgress } from '../../lib/triage-session'
 import { Kbd } from './kbd'
 
@@ -19,6 +20,7 @@ export function TriageHeaderActions({
   busy,
   queueOpen,
   hasQueue,
+  queueFailed,
   onUndo,
   onQueue,
   onHelp,
@@ -30,6 +32,8 @@ export function TriageHeaderActions({
   queueOpen: boolean
   /** There is a queue to show. */
   hasQueue: boolean
+  /** The queue could not be read: no counts are drawn. */
+  queueFailed: boolean
   onUndo: () => void
   onQueue: () => void
   onHelp: () => void
@@ -49,11 +53,15 @@ export function TriageHeaderActions({
         {/* A phone has no keys: the short form keeps the three actions on one line. */}
         <span className="max-sm:hidden">{t('findings.triageMode.action.undo', 'Undo last')}</span>
         <Kbd className="max-sm:hidden">u</Kbd>
-        <span className="font-normal text-muted-foreground tabular-nums max-sm:hidden">
-          {t('findings.triageMode.action.undoHint', '{count} to undo', { count: undoCount })}
-        </span>
+        {!queueFailed && (
+          <span className="font-normal text-muted-foreground tabular-nums max-sm:hidden">
+            {t('findings.triageMode.action.undoHint', '{count} to undo', { count: undoCount })}
+          </span>
+        )}
         <span className="tabular-nums sm:hidden">
-          {t('findings.triageMode.action.undoShort', 'Undo ({count})', { count: undoCount })}
+          {queueFailed
+            ? t('findings.triageMode.action.undo', 'Undo last')
+            : t('findings.triageMode.action.undoShort', 'Undo ({count})', { count: undoCount })}
         </span>
       </Button>
       <Button
@@ -123,7 +131,9 @@ export function TriageStatusLine({
               : progress.position > 0
                 ? t('findings.triageMode.position', '{position} of {total}', {
                     position: progress.position,
-                    total: progress.total,
+                    total: progress.totalCapped
+                      ? formatTotal(progress.total, true, t)
+                      : progress.total,
                   })
                 : t('findings.triageMode.positionDone', '{total} in the queue', {
                     total: progress.total,

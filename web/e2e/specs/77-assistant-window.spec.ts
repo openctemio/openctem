@@ -12,7 +12,7 @@ import { openFindingsPhoneSelect } from '../helpers/table'
 const CONVERSATION = '01a12aa1-8071-74f1-999a-9de298f5b787'
 const FINDING = '01a12aa1-8071-74f1-999a-9de298f5b788'
 
-async function withAssistant(page: Page) {
+async function withAssistant(page: Page, step: object = {}) {
   await page.route('**/api/v1/me/bootstrap*', async (route) => {
     const res = await route.fetch()
     const body = await res.json()
@@ -33,7 +33,7 @@ async function withAssistant(page: Page) {
         citations: [
           { type: 'finding', id: FINDING, label: 'Outdated TLS', href: `/findings/${FINDING}` },
         ],
-        steps: [{ tool: 'list_findings' }],
+        steps: [{ tool: 'list_findings', ...step }],
         status: 'complete',
         unchecked_numbers: false,
         part_of_data: false,
@@ -87,8 +87,9 @@ for (const width of [1440, 1280, 768, 390]) {
     const panel = phone ? page.getByRole('dialog') : page.getByRole('region', { name: 'Ask' })
     await expect(panel).toBeVisible()
     if (!phone) {
+      // Its size once it has opened.
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(400)
       const box = (await panel.boundingBox())!
-      expect(box.width).toBe(400)
       // The page may keep room for its scrollbar: the window ends where the button did.
       expect(Math.round(box.x + box.width)).toBe(Math.round(button.x + button.width))
       expect(box.y).toBeGreaterThanOrEqual(48 + 16)
@@ -112,6 +113,71 @@ for (const width of [1440, 1280, 768, 390]) {
   })
 }
 
+// server/docs/specs/assistant-window-motion.md, R9.
+test(
+  'its label is never over the window, nor back when it closes',
+  { tag: ['@shell'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    const button = askButton(page)
+    await expect(button).toBeVisible()
+    const label = page.locator('[data-slot="tooltip-content"]')
+    const at = (await button.boundingBox())!
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2]
+    const comeBack = async () => {
+      await page.mouse.move(x - 200, y - 100)
+      await page.mouse.move(x, y, { steps: 8 })
+    }
+    // Twice: the window's file loads with the first press only.
+    for (const _ of [1, 2]) {
+      await comeBack()
+      await expect(label).toBeVisible()
+      await page.evaluate(() => {
+        const w = window as unknown as { __both: number; __stop?: boolean }
+        w.__both = 0
+        w.__stop = false
+        const look = () => {
+          if (
+            document.querySelector('[data-slot="assistant-window"]') &&
+            document.querySelector('[data-slot="tooltip-content"]')
+          )
+            w.__both++
+          if (!w.__stop) requestAnimationFrame(look)
+        }
+        look()
+      })
+      await page.mouse.down()
+      await page.mouse.up()
+      const panel = page.getByRole('region', { name: 'Ask' })
+      await expect.poll(async () => (await panel.boundingBox())?.width).toBe(400)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-slot="assistant-window"]')).toHaveCount(0)
+      await expect(button).toBeFocused()
+      // The pointer still rests on the button; a small move on it changes nothing.
+      await page.mouse.move(x + 3, y + 3, { steps: 3 })
+      await page.waitForTimeout(900)
+      await expect(label).toHaveCount(0)
+      const both = await page.evaluate(() => {
+        const w = window as unknown as { __both: number; __stop?: boolean }
+        w.__stop = true
+        return w.__both
+      })
+      expect(both, 'frames with the label and the window').toBe(0)
+    }
+    await comeBack()
+    await expect(label).toBeVisible()
+    // In steps, as a hand does: the label waits to see where the pointer goes.
+    await page.mouse.move(x - 200, y - 100, { steps: 8 })
+    await expect(label).toHaveCount(0)
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await expect(label).toBeVisible()
+  }
+)
+
 test('nothing of it is asked for before it is opened', { tag: ['@shell'] }, async ({ page }) => {
   const asked: string[] = []
   page.on('request', (r) => {
@@ -123,6 +189,44 @@ test('nothing of it is asked for before it is opened', { tag: ['@shell'] }, asyn
   await page.waitForLoadState('networkidle')
   expect(asked).toEqual([])
 })
+
+test(
+  'the window keeps the focus from a drawer that is slow to leave',
+  { tag: ['@findings', '@shell'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    await page.waitForLoadState('networkidle')
+    await page
+      .getByRole('link', { name: /E2E finding.*, view details$/ })
+      .first()
+      .click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer).toBeVisible()
+    // A busy computer: the drawer is still there when the window opens. It stays
+    // until the test lets it go.
+    const hold = await page.addStyleTag({
+      content: '[role=dialog][data-state=closed] { animation-play-state: paused !important }',
+    })
+    await drawer
+      .getByRole('button', { name: /more|actions/i })
+      .first()
+      .click()
+    await page.getByRole('menuitem', { name: 'Ask about this' }).click()
+    const question = page.getByRole('region', { name: 'Ask' }).getByRole('textbox')
+    await expect(question).toBeFocused()
+    await expect(drawer).toHaveCount(1)
+    await question.pressSequentially('Is it')
+    await hold.evaluate((style) => (style as Element).remove())
+    await expect(drawer).toHaveCount(0)
+    // The focus is given back in a task after the drawer has gone.
+    await page.waitForTimeout(300)
+    await expect(question).toBeFocused()
+    await page.keyboard.type(' open?')
+    await expect(question).toHaveValue('Is it open?')
+  }
+)
 
 for (const width of [1440, 390]) {
   test(
@@ -139,6 +243,10 @@ for (const width of [1440, 390]) {
         .click()
       const drawer = page.getByRole('dialog')
       await expect(drawer).toBeVisible()
+      const sent: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET' && r.url().includes('/assistant/')) sent.push(r.url())
+      })
       await drawer
         .getByRole('button', { name: /more|actions/i })
         .first()
@@ -158,6 +266,10 @@ for (const width of [1440, 390]) {
         await expect(drawer).toBeHidden()
         await expect(panel.getByRole('textbox')).toBeFocused()
       }
+      // It only opens the window: the person writes and sends the question.
+      await page.waitForLoadState('networkidle')
+      await expect(panel.getByRole('textbox')).toHaveValue('')
+      expect(sent).toEqual([])
     }
   )
 
@@ -273,3 +385,158 @@ for (const width of [1440, 768, 390]) {
     }
   )
 }
+
+// Scenarios 55 to 57: the answer is a stand-in, the list and its numbers are real.
+for (const width of [1440, 390]) {
+  test(
+    `the filter behind an answer opens the same list at ${width}`,
+    { tag: ['@findings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const total = async (query: string) =>
+        (
+          (await (await page.request.get(`/api/v1/findings?per_page=1&${query}`)).json()) as {
+            total: number
+          }
+        ).total
+      const base = 'practice_not=compliance&state=open'
+      await withAssistant(page, {
+        list: `/findings?informational=false&${base}&severity=critical`,
+        total: await total(`${base}&severity=critical`),
+        empty: false,
+      })
+      const models: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/messages')) models.push(r.url())
+      })
+      await page.goto('/findings')
+      await askButton(page).click()
+      const panel =
+        width < 768 ? page.getByRole('dialog') : page.getByRole('region', { name: 'Ask' })
+      await panel.getByRole('button', { name: 'What should I fix first?' }).click()
+      const filter = panel.getByTestId('assistant-filter')
+      await expect(filter).toContainText('Severity: Critical')
+      await expect(filter).toContainText('State: Open')
+      expect(await sideways(page), 'nothing scrolls sideways').toBeLessThanOrEqual(0)
+
+      await filter.getByRole('button', { name: 'Remove filter Severity: Critical' }).click()
+      const found = panel.getByTestId('assistant-found')
+      await expect(found.getByRole('status')).toHaveText(/^[\d,.]+ findings? now$/)
+      const said = (await found.getByRole('status').textContent())!.replace(/\D/g, '')
+      expect(Number(said)).toBeGreaterThan(0)
+      await expect(found.getByRole('button', { name: 'Put back' })).toBeFocused()
+      expect(models, 'questions to the model').toHaveLength(1)
+
+      await found.getByRole('link', { name: /in the list/ }).click()
+      await expect(page).toHaveURL(/\/findings\?/)
+      await expect
+        .poll(async () =>
+          // The visible number; its sentence for assistive technology is beside it.
+          (
+            await page
+              .locator('[data-slot="list-count"] [aria-hidden="true"]')
+              .first()
+              .textContent()
+          )?.replace(/\D/g, '')
+        )
+        .toBe(said)
+    }
+  )
+}
+
+// Scenario 60.
+const questions = Array.from({ length: 8 }, (_, i) => ({
+  kind: 'triage',
+  id: `01a12aa1-8071-74f1-999a-9de298f5b7a${i}`,
+  state: 'completed',
+  needs_look: true,
+  findings: 1,
+  finding: { id: FINDING, title: `Outdated TLS ${i}`, severity: 'high', location: 'web-01' },
+  asked_at: '2026-12-27T08:00:00Z',
+}))
+
+for (const [name, path, control] of [
+  ['the menu of a row', '/findings', /^Actions for/],
+  ['the button of an AI question', '/ai-work', 'Keep it as it is'],
+  ['adding files', '/settings/ai/knowledge', 'Add .md or .txt files'],
+] as const) {
+  test(
+    `on a phone the button leaves ${name} free`,
+    { tag: ['@findings', '@settings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await withAssistant(page)
+      await page.route('**/api/v1/findings/ai-triage/requests*', (route) =>
+        route.fulfill({
+          json: {
+            data: questions,
+            counts: { needs_look: 8, working: 0, finished: 0 },
+            total: 8,
+            page: 1,
+            per_page: 20,
+          },
+        })
+      )
+      await page.goto(path)
+      await page.waitForLoadState('networkidle')
+      const button = page.locator('[data-slot="ask-button"]')
+      await expect(button).toBeVisible()
+      const last = page.locator('main').getByRole('button', { name: control }).last()
+      await expect(last).toBeAttached()
+      const content = page.locator('#content')
+      await content.evaluate((m) => m.scrollTo(0, m.scrollHeight))
+      // At the end the button is there, and beside the last control.
+      await expect(button).not.toHaveAttribute('data-aside')
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await expectApart(button, last)
+    }
+  )
+}
+
+test(
+  'on a phone the button steps aside while the page is read',
+  { tag: ['@findings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    await page.waitForLoadState('networkidle')
+    const button = page.locator('[data-slot="ask-button"]')
+    await expect(button).toBeVisible()
+    const at = (await button.boundingBox())!
+    const content = page.locator('#content')
+    const under = () =>
+      page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-slot="ask-button"]'),
+        [at.x + at.width / 2, at.y + at.height / 2]
+      )
+    await content.evaluate((m) => m.scrollBy(0, 120))
+    await expect(button).toHaveAttribute('data-aside', 'true')
+    // What lies there is the page's own again.
+    expect(await under()).toBe(false)
+    // A screen reader and the keyboard still find it.
+    await expect(askButton(page)).toBeAttached()
+    await page.keyboard.press('Tab')
+    await button.focus()
+    await expect(button).toHaveCSS('opacity', '1')
+    await button.blur()
+    await content.evaluate((m) => m.scrollBy(0, -60))
+    await expect(button).not.toHaveAttribute('data-aside')
+    await expect.poll(under).toBe(true)
+  }
+)
+
+test('on a wide screen the button holds still', { tag: ['@findings'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await withAssistant(page)
+  await page.goto('/findings')
+  await page.waitForLoadState('networkidle')
+  const button = page.locator('[data-slot="ask-button"]')
+  await expect(button).toBeVisible()
+  const content = page.locator('#content')
+  await content.evaluate((m) => m.scrollBy(0, 120))
+  expect(await content.evaluate((m) => m.scrollTop), 'the page scrolled').toBeGreaterThan(0)
+  await page.waitForTimeout(300)
+  await expect(button).not.toHaveAttribute('data-aside')
+  await expect(button).toHaveCSS('opacity', '1')
+})

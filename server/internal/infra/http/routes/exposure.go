@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -292,6 +293,7 @@ func registerVulnerabilityRoutes(
 		// Stats endpoint (must be before /{id} to avoid route conflicts)
 		r.GET("/stats", h.GetFindingStats, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 		// The list's quick views with the caller's counts (one scoped statement).
+		r.GET("/reviewer-counts", h.GetFindingReviewerCounts, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 		r.GET("/quick-views", h.FindingQuickViews, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 
 		// The FilterDocument form of the list (RFC-048): read-only, same
@@ -321,6 +323,11 @@ func registerVulnerabilityRoutes(
 			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsStatus), requireStepUpWhenClosing())
 		r.POST("/bulk/by-filter/assignee", h.BulkAssignFindingsByFilter,
 			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsAssign))
+		// Who checks them. Giving or taking from somebody needs
+		// findings:assign as well: the service asks, for each finding.
+		r.POST("/bulk/reviewer", h.BulkSetFindingReviewer, middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsVerify))
+		r.POST("/bulk/by-filter/reviewer", h.BulkSetFindingReviewerByFilter,
+			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsVerify))
 		// Bulk "Dismiss" (false positive / accepted risk): each finding under
 		// the single-request approval policy, a group for the rest, step-up
 		// above 25 decided alone in the service; undo by its creator.
@@ -389,6 +396,12 @@ func registerVulnerabilityRoutes(
 		r.GET("/{id}/assignable", h.ListAssignableMembers, middleware.Require(permission.FindingsAssign))
 		r.POST("/{id}/assign", h.AssignFinding, middleware.Require(permission.FindingsAssign), handler.FindingIfMatch)
 		r.POST("/{id}/unassign", h.UnassignFinding, middleware.Require(permission.FindingsAssign), handler.FindingIfMatch)
+
+		// Who checks the finding. Letting go of one's own place needs no more
+		// than reading it; the service asks for the rest.
+		r.GET("/{id}/possible-reviewers", h.ListPossibleReviewers, middleware.RequireAll(permission.FindingsVerify, permission.FindingsAssign))
+		r.PUT("/{id}/reviewer", h.SetFindingReviewer, middleware.Require(permission.FindingsVerify))
+		r.DELETE("/{id}/reviewer", h.ClearFindingReviewer, middleware.Require(permission.FindingsRead))
 
 		// Classification and severity
 		// Re-scoring is its own permission (findings:severity), so the person
@@ -638,19 +651,21 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 		// A dismissal also needs findings:write, a confirmation findings:status.
 		decide := middleware.RequireAll(permission.FindingsRead, permission.AITriageRead, permission.FindingsBulkUpdate)
 		r.GET("/", h.List, read)
-		r.POST("/", h.Create, ask)
+		// Work of the AI also needs its person on the list of who can use AI.
+		use := requireAI(aiaccess.Use)
+		r.POST("/", h.Create, ask, use)
 		r.GET("/{id}", h.Get, read)
-		r.PATCH("/{id}", h.Update, ask)
-		r.POST("/{id}/start", h.Start, ask)
-		r.POST("/{id}/run", h.Run, ask)
+		r.PATCH("/{id}", h.Update, ask, use)
+		r.POST("/{id}/start", h.Start, ask, use)
+		r.POST("/{id}/run", h.Run, ask, use)
 		r.POST("/{id}/suspend", h.Pause, ask)
-		r.POST("/{id}/reactivate", h.Continue, ask)
+		r.POST("/{id}/reactivate", h.Continue, ask, use)
 		r.POST("/{id}/cancel", h.Stop, ask)
 		r.POST("/{id}/visits", h.Opened, read)
-		r.POST("/{id}/claim", h.TakeOver, middleware.RequireAdmin(), ask)
+		r.POST("/{id}/claim", h.TakeOver, middleware.RequireAdmin(), ask, use)
 		r.GET("/{id}/trial", h.Trial, read)
 		r.GET("/{id}/trial/summary", h.Summary, read)
-		r.POST("/{id}/trial/additions", h.Enlarge, ask)
+		r.POST("/{id}/trial/additions", h.Enlarge, ask, use)
 		r.POST("/{id}/judgements/{finding_id}", h.Judge, ask)
 		r.GET("/{id}/unanswered", h.Unanswered, read)
 		r.GET("/{id}/answer-groups", h.Groups, read)
@@ -681,7 +696,7 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 // - PUT /api/v1/findings/{id}/ai-triage/look - Looked at an answer, the finding stays as it is
 // - DELETE /api/v1/findings/ai-triage/requests - Take all of one's own back
 // - DELETE /api/v1/findings/{id}/ai-triage/waiting - Cancel a waiting run (administrators)
-// - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause (administrators)
+// - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause
 // - GET /api/v1/findings/{id}/ai-triage - Get latest triage result
 // - GET /api/v1/findings/{id}/ai-triage/history - Get triage history
 // - GET /api/v1/findings/{id}/ai-triage/{triageId} - Get specific triage result
@@ -718,19 +733,20 @@ func registerAITriageRoutes(
 
 	with := func(checks ...Middleware) []Middleware { return append(slices.Clone(tenantMiddlewares), checks...) }
 	router.POST("/api/v1/findings/{id}/ai-triage", h.RequestTriage,
-		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
+		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger), requireAI(aiaccess.Use))...)
 	router.POST("/api/v1/findings/ai-triage", h.RequestBulkTriage,
-		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger), requireAI(aiaccess.Use))...)
 	router.GET("/api/v1/findings/ai-triage/requests", h.ListOwnQuestions,
 		with(middleware.Require(permission.FindingsRead))...)
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// The queue, for owners and administrators.
+	// The queue. ai_settings:limit pauses it, in one press and without a code;
+	// the service leaves continuing to owners and administrators.
 	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
-		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))...)
+		with(middleware.RequireAny(permission.AISettingsRead, permission.AISettingsLimit))...)
 	router.PUT("/api/v1/organization/settings/ai/queue", h.UpdateQueue,
-		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))...)
+		with(middleware.Require(permission.AISettingsLimit))...)
 
 	// Several findings under the retired path: documented publicly, so it
 	// carries Deprecation/Sunset headers until it is removed.
@@ -743,7 +759,7 @@ func registerAITriageRoutes(
 	})
 	router.POST("/api/v1/findings/ai-triage/bulk", h.RequestBulkTriage,
 		append([]Middleware{bulkTriageDeprecated},
-			with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)...)
+			with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger), requireAI(aiaccess.Use))...)...)
 
 	// AI triage config endpoint - returns current AI mode, provider, model
 	router.GET("/api/v1/findings/ai-triage/config", h.GetConfig,

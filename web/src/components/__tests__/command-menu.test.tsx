@@ -30,7 +30,13 @@ vi.mock('@/lib/permissions', async (orig) => ({
     data: { navGroups: [{ title: 'Overview', items: sidebarItems }] },
   }),
 }))
-vi.mock('@/hooks/use-settings-nav', () => ({ useSettingsNav: () => [] }))
+// One page, as the hook hands it over.
+let settingsGroups: unknown[] = []
+
+vi.mock('@/hooks/use-settings-nav', () => ({
+  useSettingsNav: () => settingsGroups,
+  useSettingsHome: () => '/settings/general',
+}))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))
@@ -126,6 +132,18 @@ describe('CommandMenu', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(push).toHaveBeenCalledWith('/findings/f1')
   })
+
+  it.each(['settings', 'organization settings'])(
+    '"%s" finds the Settings entry, apart from Account settings',
+    (query) => {
+      render(<CommandMenu />)
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: query } })
+      const entry = screen.getByRole('option', { name: 'Settings' })
+      expect(screen.queryByRole('option', { name: 'Organization settings' })).toBeNull()
+      fireEvent.click(entry)
+      expect(push).toHaveBeenCalledWith('/settings/general')
+    }
+  )
 
   it('says no results only when nothing matches and nothing was found', () => {
     perms = new Set(['findings:read'])
@@ -227,5 +245,33 @@ describe('CommandMenu', () => {
     expect(
       screen.getByPlaceholderText('Search pages, findings, assets… or type > for commands')
     ).toBeTruthy()
+  })
+})
+
+describe('CommandMenu settings pages', () => {
+  it('shows the full name and finds it by its menu name too', async () => {
+    settingsGroups = [
+      {
+        id: 'scanning',
+        label: 'Scanning',
+        title: 'Scanning',
+        items: [
+          {
+            id: 'scan-windows',
+            title: 'Scan windows',
+            label: 'Scan windows',
+            menuLabel: 'Time windows',
+            searchWords: ['Time windows'],
+            url: '/settings/scanning/scan-windows',
+            icon: () => null,
+            searchAnchors: [],
+          },
+        ],
+      },
+    ]
+    render(<CommandMenu />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'time windows' } })
+    expect(await screen.findByRole('option', { name: /Scan windows/ })).toBeInTheDocument()
+    settingsGroups = []
   })
 })

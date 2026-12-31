@@ -137,7 +137,7 @@ func (h *CommandHandler) SetResolutionRecorder(r resolutionRecorder) { h.resolut
 // keeps it out of active probes; passive stages still take it, so it comes
 // back by itself). Sensor-supplied: parsed defensively and bounded; only
 // names of the command's own tenant can match an asset.
-func (h *CommandHandler) recordUnresolvableNames(cmd *commanddom.Command) {
+func (h *CommandHandler) recordUnresolvableNames(ctx context.Context, cmd *commanddom.Command) {
 	if h.resolution == nil || cmd == nil || len(cmd.Result) == 0 {
 		return
 	}
@@ -169,9 +169,9 @@ func (h *CommandHandler) recordUnresolvableNames(cmd *commanddom.Command) {
 		at = *cmd.CompletedAt
 	}
 	safego.Go(h.logger, "command:failed-names", func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		if err := h.resolution.RecordFailedNames(ctx, tenantID, names, at, assetresolution.SourceSensorRefusal); err != nil {
+		if err := h.resolution.RecordFailedNames(bgCtx, tenantID, names, at, assetresolution.SourceSensorRefusal); err != nil {
 			h.logger.Warn("failed to record names the sensor could not resolve", "command_id", cmd.ID.String(), "error", logger.SanitizeError(err))
 		}
 	})
@@ -206,7 +206,7 @@ func (h *CommandHandler) SetValidationRuns(s validationRunSettler) { h.validatio
 
 // settleValidationRun ends the run of a finding validation (not a retest's:
 // the retest service settles those) when its command ends.
-func (h *CommandHandler) settleValidationRun(cmd *commanddom.Command, succeeded bool, message, code string) {
+func (h *CommandHandler) settleValidationRun(ctx context.Context, cmd *commanddom.Command, succeeded bool, message, code string) {
 	if h.validationRuns == nil || cmd == nil || cmd.Type != commanddom.CommandTypeValidate {
 		return
 	}
@@ -220,7 +220,7 @@ func (h *CommandHandler) settleValidationRun(cmd *commanddom.Command, succeeded 
 	}
 	tenantID := cmd.TenantID
 	safego.Go(h.logger, "command:validation-run", func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if err := h.validationRuns.FinishValidationRun(bgCtx, tenantID, runID, succeeded, message, code); err != nil {
 			h.logger.Warn("failed to settle the validation run", "run_id", runID.String(), "error", err)
@@ -237,8 +237,8 @@ func (h *CommandHandler) OnCommandFailed(ctx context.Context, cmd *commanddom.Co
 		return
 	}
 	h.triggerScanRunFailed(ctx, cmd, message, code)
-	h.triggerRetestSettle(cmd)
-	h.settleValidationRun(cmd, false, sensordom.RedactPlatformText(message), code)
+	h.triggerRetestSettle(ctx, cmd)
+	h.settleValidationRun(ctx, cmd, false, sensordom.RedactPlatformText(message), code)
 }
 
 // proxyTestObserver records a finished proxy test (the audit log).
@@ -293,15 +293,15 @@ func (h *CommandHandler) SetCoverageEvaluator(svc commandCoverageEvaluator) {
 
 // triggerCoverageAutoResolve evaluates a completed scan command's coverage in
 // the background; it never delays the sensor's completion response.
-func (h *CommandHandler) triggerCoverageAutoResolve(cmd *commanddom.Command) {
+func (h *CommandHandler) triggerCoverageAutoResolve(ctx context.Context, cmd *commanddom.Command) {
 	if h.coverage == nil || cmd == nil || !ingest.IsCoverageCommandType(string(cmd.Type)) {
 		return
 	}
 	tenantID, commandID := cmd.TenantID, cmd.ID
 	safego.Go(h.logger, "command:coverage", func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
-		h.coverage.EvaluateCommandCoverage(ctx, tenantID, commandID)
+		h.coverage.EvaluateCommandCoverage(bgCtx, tenantID, commandID)
 	})
 }
 
@@ -733,6 +733,10 @@ func (h *CommandHandler) List(w http.ResponseWriter, r *http.Request) {
 		Page:     paging.Page,
 		PerPage:  paging.PerPage,
 	}
+	input.CampaignReader = onNoCampaign()
+	if h.findingScope != nil {
+		input.CampaignReader = h.findingScope.CampaignReader(r.Context())
+	}
 
 	result, err := h.service.List(r.Context(), input)
 	if err != nil {
@@ -779,7 +783,7 @@ func (h *CommandHandler) List(w http.ResponseWriter, r *http.Request) {
 // The tenant is taken from the command (authoritative). Best-effort and
 // asynchronous; leaves the finding-evidence path (triggerValidationEvidence)
 // entirely untouched.
-func (h *CommandHandler) triggerSimulationFinalize(cmd *commanddom.Command) {
+func (h *CommandHandler) triggerSimulationFinalize(ctx context.Context, cmd *commanddom.Command) {
 	if h.simFinalizer == nil || cmd == nil || cmd.Type != commanddom.CommandTypeValidate {
 		return
 	}
@@ -814,7 +818,7 @@ func (h *CommandHandler) triggerSimulationFinalize(cmd *commanddom.Command) {
 
 	tenantID := cmd.TenantID
 	safego.Go(h.logger, "command:simulation-finalize", func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if err := h.simFinalizer.FinalizeRun(bgCtx, tenantID, runID, verdict.Outcome, verdict.Summary); err != nil {
 			h.logger.Error("failed to finalize simulation run from safe-check",
@@ -828,14 +832,14 @@ func (h *CommandHandler) triggerSimulationFinalize(cmd *commanddom.Command) {
 // from the command itself (authoritative), never from the reporting sensor.
 // Best-effort and asynchronous — a mapping failure never blocks the sensor's
 // completion response.
-func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
-	if h.finishProxyTest(context.Background(), cmd) {
+func (h *CommandHandler) triggerValidationEvidence(ctx context.Context, cmd *commanddom.Command) {
+	if h.finishProxyTest(ctx, cmd) {
 		return
 	}
 	// A tool retest (RFC-039) has no validation evidence: its verdict is read
 	// by the retest service, which settles the retest.
 	if cmd != nil && cmd.Type == commanddom.CommandTypeRetest {
-		h.triggerRetestSettle(cmd)
+		h.triggerRetestSettle(ctx, cmd)
 		return
 	}
 	if h.validationIngest == nil || cmd == nil || cmd.Type != commanddom.CommandTypeValidate {
@@ -872,12 +876,12 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 		// check counts as a missing result, so the retest ends unknown).
 		h.logger.Warn("validate command completed without an outcome",
 			"command_id", cmd.ID.String(), "finding_id", payload.FindingID)
-		h.triggerRetestSettle(cmd)
-		h.settleValidationRun(cmd, false, "the sensor reported no verdict", "NO_RESULT")
+		h.triggerRetestSettle(ctx, cmd)
+		h.settleValidationRun(ctx, cmd, false, "the sensor reported no verdict", "NO_RESULT")
 		return
 	}
 	// The validation produced its answer: its run is done.
-	h.settleValidationRun(cmd, true, "", "")
+	h.settleValidationRun(ctx, cmd, true, "", "")
 
 	ev := validation.Evidence{
 		ExecutorKind: payload.ExecutorKind,
@@ -937,7 +941,7 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 		}
 		commandID := cmd.ID
 		safego.Go(h.logger, "command:retest-evidence", func() {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 			defer cancel()
 			if _, err := h.retestEvidence.IngestAdvisory(bgCtx, tenantID, findingID, nil, ev); err != nil {
 				h.logger.Warn("failed to record retest evidence", "command_id", commandID.String(),
@@ -949,7 +953,7 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 	}
 
 	safego.Go(h.logger, "command:validation-evidence", func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if _, err := h.validationIngest.Ingest(bgCtx, tenantID, findingID, simRunID, ev); err != nil {
 			h.logger.Error("failed to record validation evidence",
@@ -967,7 +971,7 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 // service looks the retest up by the command, in the command's tenant.
 // Asynchronous and best-effort: the scheduler's sweep settles anything this
 // misses.
-func (h *CommandHandler) triggerRetestSettle(cmd *commanddom.Command) {
+func (h *CommandHandler) triggerRetestSettle(ctx context.Context, cmd *commanddom.Command) {
 	if h.retestSettler == nil || cmd == nil {
 		return
 	}
@@ -983,7 +987,7 @@ func (h *CommandHandler) triggerRetestSettle(cmd *commanddom.Command) {
 	}
 	tenantID, commandID := cmd.TenantID, cmd.ID
 	safego.Go(h.logger, "command:retest-settle", func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		h.retestSettler.OnCommandFinished(bgCtx, tenantID, commandID)
 	})
@@ -1104,10 +1108,11 @@ func (h *CommandHandler) triggerScanRunProgression(ctx context.Context, cmd *com
 		partial.Unfinished = mergeTargets(partial.Unfinished, cut)
 	}
 
-	// Trigger scan workflow progression asynchronously with independent context
-	// Use background context since the HTTP request context will be canceled after response
+	// Trigger scan workflow progression asynchronously. The request context is
+	// canceled once the sensor has its answer, so the work keeps its values
+	// (request id, logger fields) but not its cancellation, under its own timeout.
 	safego.Go(h.logger, "command:step-completed", func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 
 		if err := h.scanRunService.OnStepCompletedPartial(bgCtx, cmd.TenantID, payload.ScanRunID, payload.StepKey, result.FindingsCount, result.Output, partial); err != nil {
@@ -1179,7 +1184,7 @@ func (h *CommandHandler) triggerScanRunFailed(ctx context.Context, cmd *commandd
 
 	// Trigger scan workflow failure asynchronously with independent context
 	safego.Go(h.logger, "command:step-failed", func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 
 		if err := h.scanRunService.OnStepFailed(bgCtx, cmd.TenantID, payload.ScanRunID, payload.StepKey, errorMessage, errorCode); err != nil {

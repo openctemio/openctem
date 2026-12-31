@@ -53,3 +53,69 @@ describe('WidgetView items', () => {
     expect(screen.queryByTestId('widget-count')).toBeNull()
   })
 })
+
+describe('WidgetView change of the open count', () => {
+  const net = (since?: string): WidgetValue =>
+    ({
+      id: 'w1',
+      index: 0,
+      widget_type: 'metric',
+      metric: 'flow.new_vs_fixed',
+      state: 'ready',
+      shape: 'time_series',
+      change_known_since: since,
+      series: {
+        bucket: 'day',
+        series: [{ key: 'opened', points: [{ t: '2026-12-26', v: 3 }] }],
+        totals: { opened: 3, fixed: 0, net: 3 },
+      },
+    }) as unknown as WidgetValue
+
+  it('says from when it is complete when the period began earlier', () => {
+    render(
+      <WidgetView
+        widget={widget('flow.new_vs_fixed', 'diverging')}
+        value={net('2026-12-26T12:00:00Z')}
+      />
+    )
+    expect(screen.getByText(/Complete from Dec 26, 2026/)).toBeInTheDocument()
+  })
+
+  it('says nothing when the whole period is known', () => {
+    render(<WidgetView widget={widget('flow.new_vs_fixed', 'diverging')} value={net()} />)
+    expect(screen.queryByText(/Complete from/)).toBeNull()
+  })
+})
+
+describe('WidgetView with an older figure of its own', () => {
+  const HOUR = 3_600_000
+  const at = (h: number) => new Date(Date.now() - h * HOUR).toISOString()
+
+  it('keeps the figure and says when it is from', () => {
+    const now = at(0)
+    render(
+      <WidgetView
+        widget={widget('fix.next', 'table')}
+        value={{ ...items(2, 791), figures_at: at(3) } as WidgetValue}
+        asOf={now}
+        pageAsOf={now}
+      />
+    )
+    expect(screen.getByTestId('items-table')).toBeInTheDocument()
+    expect(screen.getByText(/Updated 3 hours ago/)).toBeInTheDocument()
+    expect(screen.getByText(/Stale for 3/)).toBeInTheDocument()
+  })
+
+  it('says nothing about a figure as new as the dashboard', () => {
+    const now = at(0)
+    render(
+      <WidgetView
+        widget={widget('fix.next', 'table')}
+        value={items(2, 791)}
+        asOf={now}
+        pageAsOf={now}
+      />
+    )
+    expect(screen.queryByText(/Updated/)).toBeNull()
+  })
+})

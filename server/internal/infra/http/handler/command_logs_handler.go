@@ -35,6 +35,9 @@ type findingScope interface {
 	// AssertFindingCampaign: the caller is in the finding's pentest campaign,
 	// or it has none.
 	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
+	// CampaignReader is the person whose campaigns limit a list; nil for an
+	// administrator.
+	CampaignReader(ctx context.Context) *shared.ID
 }
 
 // SetFindingScope makes the logs of a command about a finding readable only
@@ -153,14 +156,11 @@ func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*com
 }
 
 // mayReadFinding: findings:read, and the finding in the caller's data
-// scope and pentest campaigns (no enforcer wired: the permission alone). A zero id (an unreadable
-// subject) is never readable.
+// scope and pentest campaigns. A zero id (an unreadable subject) is never
+// readable, and nothing is without the means to check.
 func (h *CommandHandler) mayReadFinding(ctx context.Context, tenantID, findingID shared.ID) bool {
-	if findingID.IsZero() || !middleware.HasPermission(ctx, permission.FindingsRead.String()) {
+	if h.findingScope == nil || findingID.IsZero() || !middleware.HasPermission(ctx, permission.FindingsRead.String()) {
 		return false
-	}
-	if h.findingScope == nil {
-		return true
 	}
 	return h.findingScope.AssertFinding(ctx, tenantID, findingID) == nil &&
 		h.findingScope.AssertFindingCampaign(ctx, tenantID, findingID) == nil

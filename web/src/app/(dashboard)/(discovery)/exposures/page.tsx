@@ -74,6 +74,11 @@ import { exposureHistoryItems } from '@/features/exposures/lib/history'
 import { useTenant } from '@/context/tenant-provider'
 import { exportToCsv, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { fetchAllPages } from '@/lib/api/fetch-all-pages'
+import {
+  exportFailedText,
+  exportFileName,
+  exportLimitedText,
+} from '@/features/shared/lib/export-result'
 import { exposureEndpoints } from '@/lib/api/endpoints'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { isContextId } from '@/lib/context-link'
@@ -123,6 +128,8 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
 import { formatNumber } from '@/lib/app-locale'
 import { ListSettle } from '@/features/shared/components/settle-group'
+import { formatPercent } from '@/lib/format-metric'
+import { useDataReach, useScopedEmptyText } from '@/features/shared/hooks/use-scoped-empty'
 
 type ActionType = ExposureActionType
 
@@ -305,22 +312,21 @@ export default function ExposuresPage() {
     if (isExporting) return
     setIsExporting(true)
     try {
+      let limited = false
       const all = await fetchAllPages<ExposureEvent>(
         (p, per_page) => exposureEndpoints.list({ ...apiFilters, page: p, per_page }),
         {
-          onTruncated: (loaded) =>
-            toast.warning(
-              t(
-                'exposures.export.truncated',
-                'Export limited to the first {count} exposures. Refine the filters to export the rest.',
-                { count: formatNumber(loaded) }
-              )
-            ),
+          onTruncated: (loaded) => {
+            limited = true
+            toast.warning(exportLimitedText(t, loaded))
+          },
         }
       )
-      exportToCsv(all, exposureExportFields(t), 'exposures')
-    } catch {
-      toast.error(t('exposures.export.failed', 'Could not export the exposures'))
+      exportToCsv(all, exposureExportFields(t), exportFileName('exposures', all.length, limited), t)
+    } catch (e) {
+      toast.error(
+        exportFailedText(t, e, t('exposures.export.failed', 'Could not export the exposures'))
+      )
     } finally {
       setIsExporting(false)
     }
@@ -672,6 +678,7 @@ export default function ExposuresPage() {
         <ListCount
           total={total}
           loading={exposuresLoading && exposures.length === 0}
+          failed={!!exposuresError && 'said-below'}
           label={t(
             'exposures.list.total',
             '{count, plural, one {# exposure} other {# exposures}}',
@@ -738,6 +745,8 @@ export default function ExposuresPage() {
   const noAccess = canReadExposures === false || accessStateOf(exposuresError) === 'no_access'
   const readError = exposuresError && exposures.length === 0 ? exposuresError : undefined
   const firstRun = !exposuresLoading && !exposuresError && total === 0 && !hasActiveFilters
+  // Asked only when the list is empty and unfiltered: a page with rows never reads the roles.
+  const scopedEmpty = useScopedEmptyText('exposures', useDataReach(firstRun))
 
   return (
     <Main>
@@ -854,7 +863,9 @@ export default function ExposuresPage() {
                           title={
                             stats?.scanned === false
                               ? t('exposures.list.neverScanned', 'Nothing scanned yet')
-                              : t('exposures.list.empty', 'No exposures')
+                              : scopedEmpty
+                                ? scopedEmpty.title
+                                : t('exposures.list.empty', 'No exposures')
                           }
                           description={
                             stats?.scanned === false
@@ -862,15 +873,17 @@ export default function ExposuresPage() {
                                   'exposures.list.neverScannedHint',
                                   'Exposures appear here after the first scan of your scope.'
                                 )
-                              : stats?.scanned
-                                ? t(
-                                    'exposures.list.emptyHint',
-                                    'Your attack surface has no open exposure events.'
-                                  )
-                                : t(
-                                    'exposures.list.emptyUnknownHint',
-                                    'No exposure is recorded, and the last scan could not be read.'
-                                  )
+                              : scopedEmpty
+                                ? scopedEmpty.description
+                                : stats?.scanned
+                                  ? t(
+                                      'exposures.list.emptyHint',
+                                      'Your attack surface has no open exposure events.'
+                                    )
+                                  : t(
+                                      'exposures.list.emptyUnknownHint',
+                                      'No exposure is recorded, and the last scan could not be read.'
+                                    )
                           }
                         />
                       ),
@@ -996,7 +1009,7 @@ function EventTypeDistribution({ byEventType }: EventTypeDistributionProps) {
   return (
     <div className="space-y-2">
       {entries.slice(0, 10).map(([type, count]) => {
-        const percentage = ((count / total) * 100).toFixed(1)
+        const percentage = (count / total) * 100
         const label = exposureEventTypeLabel(t, type)
         return (
           <div key={type} className="flex items-center gap-3">
@@ -1008,7 +1021,7 @@ function EventTypeDistribution({ byEventType }: EventTypeDistributionProps) {
               />
             </div>
             <div className="w-24 text-end text-sm text-muted-foreground tabular-nums">
-              {formatNumber(count)} ({percentage}%)
+              {formatNumber(count)} ({formatPercent(percentage)})
             </div>
           </div>
         )
@@ -1166,7 +1179,7 @@ function ExposureDetailSheet({
             error={historyError}
             onRetry={() => void retryHistory()}
             urlParam={false}
-            emptyTitle="No state changes recorded"
+            emptyTitle={t('exposures.detail.noHistory', 'No state changes recorded')}
           />
         </DetailSection>
       </DetailSections>

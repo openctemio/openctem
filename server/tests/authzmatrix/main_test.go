@@ -50,7 +50,9 @@ func getWorld(t *testing.T) *world {
 	t.Helper()
 	base, dsn := os.Getenv("MATRIX_API"), os.Getenv("MATRIX_DATABASE_URL")
 	if base == "" || dsn == "" {
-		t.Skip("MATRIX_API and MATRIX_DATABASE_URL not set (run server/tests/authzmatrix/ci/run.sh)")
+		// The build tag asks for this suite: without a stack nothing is
+		// checked, which must not read as a pass.
+		t.Fatal("MATRIX_API and MATRIX_DATABASE_URL not set (run server/tests/authzmatrix/ci/run.sh, or make authz-matrix)")
 	}
 	worldOnce.Do(func() {
 		db, err := sql.Open("postgres", dsn)
@@ -112,8 +114,8 @@ func (w *world) seedPlatformAdmin(t *testing.T) {
 
 // TestAuthz runs the passes in an order that keeps the seeded world usable:
 // reads, then the scenario tests (which change roles and memberships of
-// their own throw-away accounts), then writes with fresh ids, then writes
-// with the other organization's ids.
+// their own throw-away accounts), then the routes that need AI while nobody
+// may use it, then, with everybody on that list, the writes.
 func TestAuthz(t *testing.T) {
 	w := getWorld(t)
 	routes := loadRoutes(t)
@@ -143,14 +145,27 @@ func TestAuthz(t *testing.T) {
 		m.run(t, routes, append([]*principal(nil), w.order...), false)
 		markUnreachable(m.results)
 		writeReport(t, "reads", m.results)
+		for _, p := range unreachableProblems(m.results, loadUnreachable(t)) {
+			t.Error(p)
+		}
 		failOnMismatches(t, m.results)
 	})
 	t.Run("scenarios", func(t *testing.T) { w.scenarios(t) })
+	t.Run("ai-gate", func(t *testing.T) {
+		m := newRun()
+		w.proveAIGate(t, routes, m)
+		writeReport(t, "ai-gate", m.results)
+		failOnMismatches(t, m.results)
+	})
+	t.Run("ai-list", w.useAI)
 	t.Run("writes", func(t *testing.T) {
 		m := newRun()
 		m.run(t, routes, append([]*principal(nil), w.order...), true)
 		markUnreachable(m.results)
 		writeReport(t, "writes", m.results)
+		for _, p := range unreachableProblems(m.results, loadUnreachable(t)) {
+			t.Error(p)
+		}
 		failOnMismatches(t, m.results)
 	})
 }

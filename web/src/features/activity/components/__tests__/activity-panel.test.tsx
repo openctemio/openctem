@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ArrowRightLeft } from 'lucide-react'
 
@@ -162,6 +162,18 @@ describe('ActivityPanel', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it('tells its page each time it opens, so the page can read the newest state', async () => {
+    const user = userEvent.setup()
+    const onPanelOpen = vi.fn()
+    renderActivity({ onPanelOpen })
+    expect(onPanelOpen).not.toHaveBeenCalledWith(true)
+    await user.click(screen.getByRole('button', { name: /^Activity, 2 comments/ }))
+    await screen.findByRole('dialog', { name: /Activity/ })
+    expect(onPanelOpen).toHaveBeenLastCalledWith(true)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(onPanelOpen).toHaveBeenLastCalledWith(false))
+  })
+
   it('is open on arrival with ?activity=open', async () => {
     setUrl('?activity=open')
     renderActivity()
@@ -274,6 +286,42 @@ describe('ActivityPanel', () => {
     renderActivity({ composer: undefined })
     const dialog = await screen.findByRole('dialog', { name: /Activity/ })
     expect(within(dialog).queryByRole('textbox', { name: 'Comment' })).not.toBeInTheDocument()
+  })
+})
+
+describe('entries that arrive while the panel is open', () => {
+  const panel = (list: ActivityItem[]) => (
+    <EntityActivity entityKey="finding:f1" subject="cross-spawn ReDoS" items={list} />
+  )
+
+  it('keeps the scroll position of a person who scrolled up and offers the new ones', async () => {
+    setUrl('?activity=open')
+    const list = items().filter((i) => i.kind === 'event')
+    const { rerender } = render(panel(list))
+    const dialog = await screen.findByRole('dialog')
+    let body = within(dialog).getByRole('list', { name: 'Activity' }) as HTMLElement
+    while (!body.className.includes('overflow-y-auto')) body = body.parentElement!
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+    body.scrollTop = 300
+    fireEvent.wheel(body)
+    fireEvent.scroll(body)
+    const late: ActivityItem = { ...list[1], id: 'late', at: ago(1) }
+    rerender(panel([...list, late]))
+    expect(await within(dialog).findByRole('button', { name: '1 new' })).toBeInTheDocument()
+    expect(body.scrollTop).toBe(300)
+  })
+
+  it('stays on the view it opened with when a first comment arrives', async () => {
+    setUrl('?activity=open')
+    const [first] = items()
+    const comment = items().find((i) => i.kind === 'comment')!
+    const { rerender } = render(panel([first]))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('recorded this finding')
+    rerender(panel([first, comment]))
+    expect(dialog).toHaveTextContent('from the edge')
+    expect(dialog).toHaveTextContent('recorded this finding')
   })
 })
 

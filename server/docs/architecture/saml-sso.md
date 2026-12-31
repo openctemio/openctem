@@ -17,7 +17,7 @@
 - **Sign-in page (shipped)** — an enabled, complete connection (IdP entity id,
   SSO URL and certificate set) is listed by `GET /api/v1/auth/sso/providers?org=`
   as `{"id": "<connection key>", "provider": "saml"}`, after the organization's
-  OIDC providers. The sign-in page shows a "Continue with single sign-on"
+  OIDC providers. The sign-in page shows a "Continue with your organization"
   button that visits `/api/v1/auth/saml/<key>/login` (with `?reauth=1` in
   step-up mode). The key is the connection id (or a frozen legacy key), the
   same value the IdP already holds in the SP metadata; listing grants nothing,
@@ -94,10 +94,10 @@ sequenceDiagram
     end
     API->>API: completeFederatedLogin(key) - member, or email match with DNS-verified domain, or JIT (auto_provision, verified domain, AllowedDomains)
     break password account, not a member and no JIT, domain not verified, awaiting approval
-        API-->>B: /login?error=link_required, not_member, domain_not_allowed or awaiting_approval
+        API-->>B: /login?error=saml_ask_admin, or awaiting_approval
     end
-    break email already bound to another subject at this IdP, or no key for an account with a subject in this org (ErrFederatedIdentityConflict, not mapped)
-        API-->>B: /login?error=saml_failed
+    break email already bound to another subject at this IdP, or no key for an account with a subject in this org (ErrFederatedIdentityConflict)
+        API-->>B: /login?error=saml_ask_admin
     end
     API->>API: createSession(auth_method saml, idp_tenant = org), MFA evidence when AuthnContext is multi-factor, audit auth.login
     API-->>B: refresh, access and tenant cookies, 302 into the app

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -54,6 +55,10 @@ type Provenance struct {
 	// Late is the binding of a late report (BindingLate, late_apply.go):
 	// the targets and tool of the run that lost its lease. nil otherwise.
 	Late *Binding
+	// RanAgain: the report failed once and runs again; the server received it
+	// at ReceivedAt (run_again.go).
+	RanAgain   bool
+	ReceivedAt time.Time
 }
 
 // V2Header is the part every segment of a report repeats: the tool and the
@@ -126,6 +131,10 @@ func (s *Service) IngestV2Segment(ctx context.Context, prov Provenance, report *
 		opts.Binding = *prov.Late
 	}
 	opts.Admitted = true
+	if prov.RanAgain {
+		opts.RanAgain = true
+		asOldReport(&filtered, prov.ReceivedAt)
+	}
 	// A finding that names no asset of its segment was refused above; it
 	// still counts as received on the receipt (outcome unresolved_ref).
 	opts.FindingsRefusedBeforeIngest = len(report.Findings) - len(kept)
@@ -519,12 +528,9 @@ func (s *Service) coveredByScope(ctx context.Context, tenantID shared.ID, scope 
 		return nil
 	}
 	out := make([]shared.ID, 0, len(ids))
+	assets := s.judgedAssets(ctx, tenantID, ids)
 	for _, id := range ids {
-		a, err := s.assetRepo.GetByID(ctx, tenantID, id)
-		if err != nil || a == nil {
-			continue
-		}
-		if scope.mayAlter(a) {
+		if a := assets[id]; a != nil && scope.mayAlter(a) {
 			out = append(out, id)
 		}
 	}

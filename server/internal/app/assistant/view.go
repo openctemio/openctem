@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 )
 
@@ -53,8 +54,15 @@ type Message struct {
 	EarlierNumbers bool
 	// Counted: a new answer counts against the person's limit.
 	Counted bool
+	// page is what a question was about, for the next one.
+	page string
 	// used is every record of the answer; Citations is cut for display.
 	used []Citation
+	// level is the most sensitive data an answer could be written from.
+	level aipolicy.Class
+	// NotSentUpTo: a new answer was written without the messages up to this one
+	// ("" = with all of them), see ConversationView.
+	NotSentUpTo string
 }
 
 // show sets the records an answer used and the ones listed under it.
@@ -67,14 +75,20 @@ func (m *Message) show(used []Citation) {
 type ConversationView struct {
 	Conversation *assistantdom.Conversation
 	Messages     []Message
+	// NotSentUpTo is the last message that does not go back to the model with the
+	// next question, and nothing above it does: it was written from more sensitive
+	// data than the organization sends now. The person still reads all of it. ""
+	// when everything goes. It follows from the settings, not from the content.
+	NotSentUpTo string
 }
 
 func toMessage(m *assistantdom.Message) Message {
 	return Message{
-		ID: m.ID.String(), Role: m.Role, Content: m.Content, Steps: m.Steps, Status: m.Status,
+		ID: m.ID.String(), Role: m.Role, Content: m.Content, page: m.Page, Steps: m.Steps, Status: m.Status,
 		UncheckedNumbers: m.UncheckedNumbers, Model: m.Model, CreatedAt: m.CreatedAt,
 		PartOfData: slices.ContainsFunc(m.Steps, func(s assistantdom.Step) bool { return s.Part }),
 		LeftOut:    slices.ContainsFunc(m.Steps, func(s assistantdom.Step) bool { return s.LeftOut }),
+		level:      levelOf(m),
 	}
 }
 
@@ -95,7 +109,13 @@ func (s *Service) Conversation(ctx context.Context, c Caller, id string, sess Se
 	for i := range msgs {
 		msgs[i].EarlierNumbers = msgs[i].statesNumbers()
 	}
-	return ConversationView{Conversation: conv, Messages: msgs}, nil
+	view := ConversationView{Conversation: conv, Messages: msgs}
+	if limit, ok := s.limitNow(ctx, c.TenantID); ok {
+		if i := cutAt(msgs, limit); i >= 0 {
+			view.NotSentUpTo = msgs[i].ID
+		}
+	}
+	return view, nil
 }
 
 // statesNumbers reports an answer that shows a number read from the
@@ -135,7 +155,7 @@ func (s *Service) visible(ctx context.Context, sess Session, stored []*assistant
 				mrefs = append(mrefs, Ref{Type: c.Type, ID: c.ID})
 			}
 			if !allReadable(mrefs, names) || !stepsAllowed(m.Steps, runnable) {
-				out = append(out, Message{ID: v.ID, Role: v.Role, Status: v.Status, CreatedAt: v.CreatedAt, Hidden: true})
+				out = append(out, Message{ID: v.ID, Role: v.Role, Status: v.Status, CreatedAt: v.CreatedAt, level: v.level, Hidden: true})
 				continue
 			}
 			v.show(citations(m.Citations, names))
@@ -231,33 +251,55 @@ func citations(stored []assistantdom.Citation, names map[Ref]Record) []Citation 
 	return out
 }
 
-// history is the earlier exchanges the model is given, and the records they
-// cite. Refused, failed and hidden answers are left out.
-func (r *Run) history(ctx context.Context) ([]exchange, map[Ref]Record, error) {
+// earlier is the conversation up to the question: its messages as the person may
+// see them now, and the exchanges among them that can be given to the model.
+type earlier struct {
+	msgs      []Message
+	exchanges []exchange
+}
+
+// within is what may go to the model with data up to limit: the exchanges after
+// the last answer above it, and that answer's id ("" = everything goes).
+func (e earlier) within(limit aipolicy.Class) ([]exchange, string) {
+	i := cutAt(e.msgs, limit)
+	if i < 0 {
+		return e.exchanges, ""
+	}
+	from := slices.IndexFunc(e.exchanges, func(x exchange) bool { return x.at > i })
+	if from < 0 {
+		from = len(e.exchanges)
+	}
+	return e.exchanges[from:], e.msgs[i].ID
+}
+
+// history is the earlier exchanges, and the records they cite. Refused, failed
+// and hidden answers are left out.
+func (r *Run) history(ctx context.Context) (earlier, map[Ref]Record, error) {
 	stored, err := r.s.d.Repo.ListMessages(ctx, r.conv.TenantID, r.conv.UserID, r.conv.ID, historyMessages)
 	if err != nil || len(stored) == 0 {
-		return nil, nil, err
+		return earlier{}, nil, err
 	}
 	fresh, err := r.sess.Refresh(ctx)
 	if err != nil {
-		return nil, nil, err
+		return earlier{}, nil, err
 	}
 	msgs, names, err := r.s.visible(fresh, r.sess, stored)
 	if err != nil {
-		return nil, nil, err
+		return earlier{}, nil, err
 	}
 	var (
-		out   []exchange
+		out   = earlier{msgs: msgs}
 		known = map[Ref]Record{}
 		ask   string
+		page  string
 	)
-	for _, m := range msgs {
+	for i, m := range msgs {
 		if m.Role == assistantdom.RoleUser {
-			ask = m.Content
+			ask, page = m.Content, m.page
 			continue
 		}
 		if ask != "" && m.Status == assistantdom.StatusComplete && !m.Hidden && m.Content != "" {
-			out = append(out, exchange{question: clipRunes(ask, historyRunes), answer: clipRunes(m.asText(), historyRunes)})
+			out.exchanges = append(out.exchanges, exchange{at: i, page: page, question: clipRunes(ask, historyRunes), answer: clipRunes(m.asText(), historyRunes)})
 			for _, c := range m.used {
 				known[c.Ref] = names[c.Ref]
 			}

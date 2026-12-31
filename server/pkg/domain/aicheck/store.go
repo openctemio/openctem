@@ -22,6 +22,11 @@ const (
 	// wants that.
 	LeftOutNoCode          = "no_code"
 	LeftOutNothingRecorded = "nothing_recorded"
+	// LeftOutWithAI: another work of the organization has the finding.
+	LeftOutWithAI = "already_with_ai"
+	// LeftOutAnswered: the finding got an answer after the work was made, so it
+	// is not asked again.
+	LeftOutAnswered = "answered_since"
 )
 
 // New is a check that is to be made.
@@ -168,7 +173,10 @@ type Counts struct {
 	// finding of the trial with the same question is judged.
 	HeldBack int
 	// InQueue are questions that wait or run now, Waiting those not asked yet.
-	InQueue, Waiting         int
+	InQueue, Waiting int
+	// Of the InQueue, Asking are at the model now and InLine wait for their turn
+	// there.
+	Asking, InLine           int
 	TrialWaiting, TrialAsked int
 	Reasons                  map[string]int
 	// Failures counts the Failed by the code of their last run.

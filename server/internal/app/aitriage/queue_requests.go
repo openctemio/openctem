@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -96,7 +98,7 @@ func (s *AITriageService) lastAnswer(ctx context.Context, tenantID shared.ID, f 
 	if last.Input() == "" || !s.outputValidator.complete(last) {
 		return nil
 	}
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, a.settings.Connection())
 	if err != nil {
 		return nil
 	}
@@ -148,30 +150,23 @@ func (s *AITriageService) inputHash(ctx context.Context, tenantID shared.ID, f *
 	return factsVersion + hex.EncodeToString(sum[:]), nil
 }
 
-// Field names of the messages to the finding's page and of the audit entries.
+// Field names of the audit entries and of a queued answer.
 const (
-	keyType      = "type"
-	keyTriage    = "triage"
 	keyFindingID = "finding_id"
-	keyTenantID  = "tenant_id"
 	keyStatus    = "status"
 	keyResultID  = "triage_result_id"
-	keyErrorCode = "error_code"
 	keyScope     = "scope"
-
-	eventFailed = "triage_failed"
 )
 
-// announceWaiting tells the finding's page that a run waits.
-func (s *AITriageService) announceWaiting(tenantID, findingID, run shared.ID) {
+// announceChanged tells the finding's page that something changed about its AI
+// work. SECURITY: the event carries no state, model or error; the page reads
+// them through the normal route, which checks the reader's rights then.
+func (s *AITriageService) announceChanged(tenantID, findingID shared.ID) {
 	if s.triageBroadcaster == nil {
 		return
 	}
 	s.triageBroadcaster.BroadcastTriage("triage:"+findingID.String(), map[string]any{
-		keyType: "triage_pending",
-		keyTriage: map[string]any{
-			"id": run.String(), keyFindingID: findingID.String(), keyTenantID: tenantID.String(), keyStatus: string(aitriagedom.TriageStatusPending),
-		},
+		"type": "ai.changed", "id": findingID.String(),
 	}, tenantID.String())
 }
 
@@ -456,15 +451,23 @@ func (s *AITriageService) overview(ctx context.Context, connection string, tenan
 	return &QueueOverview{Paused: at != nil, PausedAt: at, Lanes: lanes, Marked: fig.Marked}, nil
 }
 
+// SetLimits wires the guard that refuses, and records, a loosening by somebody who
+// may only tighten.
+func (s *AITriageService) SetLimits(g *ailimitapp.Guard) { s.limits = g }
+
 // PauseQueue stops or continues the AI work of an organization. A run that has
-// begun ends.
-func (s *AITriageService) PauseQueue(ctx context.Context, tenantID string, person shared.ID, on bool) error {
+// begun ends. Whoever may only tighten pauses it and does not continue it.
+func (s *AITriageService) PauseQueue(ctx context.Context, tenantID string, person shared.ID, on bool, may ailimit.Authority) error {
 	t, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	if s.queue == nil {
 		return errNoQueue
+	}
+	actx := auditapp.AuditContext{TenantID: tenantID, ActorID: person.String()}
+	if err := s.limits.Check(ctx, actx, may, ailimitapp.SettingQueue, ailimit.Queue{Paused: !on}, ailimit.Queue{Paused: on}); err != nil {
+		return err
 	}
 	changed, err := s.queue.SetPaused(ctx, aitriagedom.PauseOrg(t), t, person, on)
 	if err != nil || !changed {

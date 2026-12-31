@@ -55,18 +55,23 @@ type FindingSearchPage struct {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        request  body  FindingSearchRequest  true  "Filter document"
+// @Param        count    query  string  false  "capped: stop counting at 10,000 (see GET /findings)"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]interface{}  "INVALID_FILTER with details[].path"
 // @Failure      401  {object}  map[string]string
 // @Router       /findings/search [post]
 func (h *VulnerabilityHandler) SearchFindings(w http.ResponseWriter, r *http.Request) {
+	capped, ok := findingListCount(w, r.URL.Query())
+	if !ok {
+		return
+	}
 	route := h.findingsListRoute()
 	route.Name = "POST /findings/search"
 	spec, ok := route.ParseBody(w, r)
 	if !ok {
 		return
 	}
-	h.writeFindingList(w, r, spec, false)
+	h.writeFindingList(w, r, spec, false, capped)
 }
 
 // FindingFilterMeta handles GET /api/v1/meta/filters/findings
@@ -92,8 +97,8 @@ func (h *VulnerabilityHandler) FindingFilterMeta(w http.ResponseWriter, r *http.
 
 // writeFindingList runs a decoded filter as the caller and writes the list
 // response (shared by GET /findings and POST /findings/search).
-func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.Request, spec *filterspec.Spec, practiceCounts bool) {
-	result, dupCounts, err := h.service.ListFindingsWithDuplicatesBySpec(r.Context(), filterCaller(r), spec)
+func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.Request, spec *filterspec.Spec, practiceCounts, capped bool) {
+	result, facts, err := h.service.ListFindingsWithFactsBySpec(r.Context(), filterCaller(r), spec, capped)
 	if err != nil {
 		if h.specTimedOut(w, spec, err) {
 			return
@@ -108,15 +113,15 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 
 	data := make([]FindingResponse, len(result.Data))
 	for i, f := range result.Data {
+		x := facts[f.ID()]
 		data[i] = toFindingResponse(f)
+		data[i].Turn, data[i].DuplicatesMarked = string(x.Turn), x.Duplicates
+		data[i].FindingPeopleResponse = toFindingPeople(x.People)
 	}
 	// Show the asset name instead of an opaque UUID.
 	h.enrichFindingsWithAssetInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
 	h.enrichFindingsWithAssigneeInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
 	h.enrichFindingsWithKEVRansomware(r.Context(), data)
-	for i, f := range result.Data {
-		data[i].DuplicatesMarked = dupCounts[f.ID()]
-	}
 
 	response := FindingListResponse{ListResponse: ListResponse[FindingResponse]{
 		Data:       data,
@@ -125,9 +130,9 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		PerPage:    result.PerPage,
 		TotalPages: result.TotalPages,
 		Links:      NewPaginationLinks(r, result.Page, result.PerPage, result.TotalPages),
-	}}
+	}, TotalCapped: result.TotalCapped}
 	if practiceCounts {
-		response.PracticeCounts = h.listPracticeCounts(r.Context(), r, spec)
+		response.PracticeCounts = h.listPracticeCounts(r.Context(), r, spec, capped)
 	}
 	if scope.AsksForOutOfScopeOnly(spec) {
 		response.OutOfScopeReasons = outOfScopeReasons(r.Context(), h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {

@@ -29,6 +29,22 @@ interface Rule {
 const RULES: Rule[] = [
   {
     lang: 'en',
+    pattern: /AI (assistants?|access) (\(MCP\)|settings)/i,
+    use: 'the page name: Outside AI apps (MCP)',
+    allowKeys: [],
+    catches: 'Review it in Settings, AI assistants (MCP).',
+    spares: 'Review it in Settings, Outside AI apps (MCP).',
+  },
+  {
+    lang: 'vi',
+    pattern: /trợ lý AI \(MCP\)|cài đặt trợ lý AI/i,
+    use: 'the page name: Ứng dụng AI bên ngoài (MCP)',
+    allowKeys: [],
+    catches: 'Hãy xem xét trong cài đặt trợ lý AI.',
+    spares: 'Hãy xem xét trong Cài đặt, Ứng dụng AI bên ngoài (MCP).',
+  },
+  {
+    lang: 'en',
     pattern: /\btenants?\b/i,
     use: 'organization',
     allowKeys: [
@@ -161,6 +177,14 @@ const RULES: Rule[] = [
     allowKeys: [],
     catches: 'Dùng khóa bảo mật hoặc passkey',
     spares: 'Dùng khóa bảo mật hoặc khóa truy cập',
+  },
+  {
+    lang: 'vi',
+    pattern: /(?<!thông )báo sai|(báo động|cảnh báo) giả/i,
+    use: 'dương tính giả, the word of the status',
+    allowKeys: [],
+    catches: 'Đánh dấu là cảnh báo sai',
+    spares: 'Đánh dấu là dương tính giả, không phải thông báo sai',
   },
 ]
 

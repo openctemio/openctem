@@ -321,7 +321,10 @@ export function useGroupFindings(
 // ============================================
 
 interface UseAssetGroupStatsReturn {
-  data: ReturnType<typeof getMockStats>
+  data: ReturnType<typeof getMockStats> & {
+    /** Set when the finding counts lag: they miss changes after this time. */
+    findingsAsOf?: string
+  }
   isLoading: boolean
   isError: boolean
   mutate: () => void
@@ -349,6 +352,7 @@ export function useAssetGroupStats(): UseAssetGroupStatsReturn {
               totalAssets: apiStats.total_assets ?? 0,
               totalFindings: apiStats.total_findings ?? 0,
               averageRiskScore: apiStats.average_risk_score ?? 0,
+              findingsAsOf: apiStats.findings_as_of,
             }
           : getMockStats(),
         isLoading: apiResult.isLoading,

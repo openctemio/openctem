@@ -31,7 +31,7 @@ var findingExportExcluded = map[string]string{
 	// Embedded objects and single-finding extras (ids are exported).
 	"asset": "embedded (asset_name, asset_type exported)", "locations": "embedded (per-service state; scope-filtered, detail only)", "component": "embedded", "provenance": "embedded",
 	"package_fix": "embedded", "intel": "embedded", "vulnerability": "embedded", "assigned_to_user": "embedded",
-	"severity_override": "embedded", "pending_severity_request": "embedded",
+	"severity_override": "embedded", "reviewer_ai": "changes by the minute", "triage_via": "via names the agents", "pending_severity_request": "embedded",
 	// A bug-bounty report carries the researcher's text and handle: it leaves
 	// the platform only through the UI, like other free text.
 	"bounty_report":    "embedded free text (researcher report)",
@@ -69,11 +69,15 @@ var findingExportExcluded = map[string]string{
 
 // Exported under another name (FindingResponse -> FindingExportRow).
 var findingExportRenamed = map[string]string{"asset_name": "asset", "asset_type": "asset",
-	"via": "the timeline's labels, read per batch"}
+	"via": "the timeline's labels, read per batch", "reviewer_id": "reviewer"}
 
 func jsonNames(t reflect.Type) []string {
 	out := make([]string, 0, t.NumField())
 	for i := 0; i < t.NumField(); i++ {
+		if t.Field(i).Anonymous {
+			out = append(out, jsonNames(t.Field(i).Type)...)
+			continue
+		}
 		name := strings.Split(t.Field(i).Tag.Get("json"), ",")[0]
 		if name != "" && name != "-" {
 			out = append(out, name)
@@ -189,5 +193,22 @@ func TestFindingExportRow_HeldStateAndReasons(t *testing.T) {
 	cells = toFindingExportRow(FindingResponse{ID: "f2", VerificationState: "unchecked"}).csvCells()
 	if at("verification_state") != "unchecked" || at("hold_reasons") != "" {
 		t.Fatalf("unchecked csv state %q reasons %q", at("verification_state"), at("hold_reasons"))
+	}
+}
+
+// Scripts read the CSV by position: the columns that shipped keep their
+// places, and a new one goes after them, in the header and in the rows.
+func TestFindingExport_NewCSVColumnsGoLast(t *testing.T) {
+	shipped := strings.Split("id,title,display_title,severity,status,priority_class,source,finding_type,practice,tool_name,"+
+		"rule_id,rule_name,cve_id,cve_ids,cwe_ids,cvss_score,cvss_vector,epss_score,epss_percentile,is_in_kev,exploit_available,"+
+		"exploit_feed,exploit_feed_source,exploit_feed_at,is_reachable,sla_status,sla_deadline,asset_id,asset_name,asset_type,"+
+		"file_path,start_line,end_line,network_port,network_transport,network_service,family,assigned_to,observation,validation,"+
+		"verification_state,hold_reasons,first_detected_at,last_seen_at,resolved_at,created_at,updated_at,via", ",")
+	if len(findingExportColumns) < len(shipped) || !reflect.DeepEqual(findingExportColumns[:len(shipped)], shipped) {
+		t.Fatalf("columns moved: %v", findingExportColumns)
+	}
+	cells := toFindingExportRow(FindingResponse{Status: "new", PriorityClass: new("P1"), Turn: "check"}).csvCells()
+	if cells[4] != "new" || cells[5] != "P1" || cells[len(shipped)] != "check" {
+		t.Errorf("cells = %q", cells)
 	}
 }

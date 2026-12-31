@@ -31,20 +31,22 @@ func requireFactTenant(tenantID shared.ID) error {
 	return nil
 }
 
-// ProcessDirty claims up to limit of the tenant's dirty rows (parked assets
-// excluded), recomputes the marked assets and deletes exactly the claimed
-// rows, all in one transaction (dash_process_dirty). The statement stops at
+// ProcessDirty claims up to c.Limit dirty rows of one lane of the tenant
+// (parked assets excluded), recomputes the marked assets and deletes exactly
+// the claimed rows of the assets it did, all in one transaction
+// (dash_process_dirty). After two fifths of bound it starts no further asset
+// (DirtyBatch.More), so a full claim keeps what it did. The statement stops at
 // bound and a lock wait at min(bound, maxDashboardLockWait); either one
 // returns a *dashboardfact.BoundError after the rollback, so the caller can
 // shrink the claim or park the asset instead of claiming the same rows
 // again. bound must be shorter than ctx's deadline, so the database stops
 // the statement before the context cancels it.
-func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID shared.ID, limit int, bound time.Duration) (dashboardfact.DirtyBatch, error) {
+func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID shared.ID, c dashboardfact.DirtyClaim, bound time.Duration) (dashboardfact.DirtyBatch, error) {
 	var b dashboardfact.DirtyBatch
 	if err := requireFactTenant(tenantID); err != nil {
 		return b, err
 	}
-	limit = min(max(limit, 1), maxDashboardClaim)
+	limit, lanes := min(max(c.Limit, 1), maxDashboardClaim), max(c.Lanes, 1)
 	var oldest sql.NullTime
 	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {
 		// Nothing is claimed from an organization somebody is deleting
@@ -53,8 +55,10 @@ func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID sh
 			return err
 		}
 		return tx.QueryRowContext(ctx,
-			`SELECT claimed, assets, recomputed, changed, oldest_marked_at FROM dash_process_dirty($1, $2)`,
-			tenantID.String(), limit).Scan(&b.Claimed, &b.Assets, &b.Recomputed, &b.Changed, &oldest)
+			`SELECT claimed, assets, recomputed, changed, oldest_marked_at, more
+			 FROM dash_process_dirty($1, $2, $3, $4, make_interval(secs => $5))`,
+			tenantID.String(), limit, c.Lane, lanes, (bound*2/5).Seconds()).
+			Scan(&b.Claimed, &b.Assets, &b.Recomputed, &b.Changed, &oldest, &b.More)
 	})
 	if err != nil {
 		return dashboardfact.DirtyBatch{}, fmt.Errorf("process dashboard dirty queue: %w", err)
@@ -65,11 +69,36 @@ func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID sh
 	return b, nil
 }
 
-// ParkDirty parks assetID of the tenant's queue, or with a zero assetID the
-// asset of the oldest unparked mark (what a claim of one row takes): its
-// marks wait outside the queue until the returned retry time, which doubles
-// with every attempt (dash_park_dirty). ok is false when there was nothing
-// to park.
+// OldestDirtyAsset is the asset of the oldest unparked mark of a lane: what a
+// claim of one row takes. It can be DashboardNoAssetID, the mark of the findings
+// without an asset; ok alone says whether there is a mark.
+func (r *DashboardFactsRepository) OldestDirtyAsset(ctx context.Context, tenantID shared.ID, c dashboardfact.DirtyClaim) (shared.ID, bool, error) {
+	if err := requireFactTenant(tenantID); err != nil {
+		return shared.ID{}, false, err
+	}
+	var id string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT d.asset_id FROM dash_dirty_assets d
+		WHERE d.tenant_id = $1 AND (hashtextextended(d.asset_id::text, 0) & 1073741823) % $3 = $2
+		  AND NOT EXISTS (SELECT 1 FROM dash_dirty_parked p
+		                  WHERE p.tenant_id = d.tenant_id AND p.asset_id = d.asset_id)
+		ORDER BY d.id
+		LIMIT 1`, tenantID.String(), c.Lane, max(c.Lanes, 1)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return shared.ID{}, false, nil
+	}
+	if err != nil {
+		return shared.ID{}, false, fmt.Errorf("oldest dashboard change: %w", err)
+	}
+	asset, err := shared.IDFromString(id)
+	return asset, err == nil, err
+}
+
+// ParkDirty parks assetID of the tenant's queue: its marks wait outside the
+// queue until the returned retry time, which doubles with every attempt
+// (dash_park_dirty). The asset is always the one named, DashboardNoAssetID
+// included: the caller knows which claim stopped, and the oldest mark of the
+// tenant may be of another lane.
 func (r *DashboardFactsRepository) ParkDirty(ctx context.Context, tenantID, assetID shared.ID, reason string) (p dashboardfact.ParkedAsset, ok bool, err error) {
 	if err := requireFactTenant(tenantID); err != nil {
 		return p, false, err
@@ -77,14 +106,10 @@ func (r *DashboardFactsRepository) ParkDirty(ctx context.Context, tenantID, asse
 	if reason != dashboardfact.BoundStatementTimeout && reason != dashboardfact.BoundLockTimeout {
 		return p, false, fmt.Errorf("%w: unknown park reason", shared.ErrValidation)
 	}
-	var asset any
-	if !assetID.IsZero() {
-		asset = assetID.String()
-	}
 	var id string
 	err = r.db.QueryRowContext(ctx,
 		`SELECT asset_id, attempts, retry_after FROM dash_park_dirty($1, $2, $3)`,
-		tenantID.String(), asset, reason).Scan(&id, &p.Attempts, &p.RetryAfter)
+		tenantID.String(), assetID.String(), reason).Scan(&id, &p.Attempts, &p.RetryAfter)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
 	}
@@ -128,15 +153,13 @@ func (r *DashboardFactsRepository) ParkedDueForPlatform(ctx context.Context, lim
 	return out, rows.Err()
 }
 
-// ProcessParked processes every mark of one parked asset and unparks it in
+// ProcessParked processes every mark of one parked asset (DashboardNoAssetID:
+// of the findings without one) and unparks it in
 // one transaction (dash_process_parked), bounded like ProcessDirty. It
 // returns the marks processed.
 func (r *DashboardFactsRepository) ProcessParked(ctx context.Context, tenantID, assetID shared.ID, bound time.Duration) (int, error) {
 	if err := requireFactTenant(tenantID); err != nil {
 		return 0, err
-	}
-	if assetID.IsZero() {
-		return 0, fmt.Errorf("%w: asset id is required", shared.ErrValidation)
 	}
 	var claimed, changed int
 	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {

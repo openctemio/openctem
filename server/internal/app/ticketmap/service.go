@@ -64,11 +64,16 @@ type TrackerResolver interface {
 	ForIntegration(ctx context.Context, tenantID, integrationID shared.ID) (Tracker, error)
 }
 
-// ScopeChecker enforces the caller's data scope on a finding (404 outside).
+// ScopeChecker enforces what the caller may see of a finding: their data scope
+// and the finding's pentest campaign (404 outside).
 type ScopeChecker interface {
 	AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error
+	// AsReader records the caller as the person who reads, so a list and its
+	// total hold only the pentest findings of their campaigns.
+	AsReader(ctx context.Context) context.Context
 	// FilterFindings reports which of the findings the caller can see, and
-	// whether the caller is restricted to a data scope at all.
+	// whether the caller is restricted to a data scope at all or one of the
+	// findings was left out.
 	FilterFindings(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (keep func(shared.ID) bool, restricted bool, err error)
 }
 
@@ -125,6 +130,10 @@ type ProfileView struct {
 	Profile   *ticketmapdom.Profile `json:"profile"`
 	Published *ticketmapdom.Version `json:"published,omitempty"`
 	Draft     *ticketmapdom.Version `json:"draft,omitempty"`
+	// MissingVersions lists the published or draft version numbers the
+	// profile points at whose rows are missing. The profile is still
+	// returned; saving a draft writes the draft row again.
+	MissingVersions []int `json:"missing_versions,omitempty"`
 }
 
 // CatalogView is everything the editor needs that does not depend on the
@@ -319,22 +328,31 @@ func fitNote(preset string, notes []ticketmapdom.Issue) string {
 	return n
 }
 
-// GetProfile returns a profile with its published and draft versions.
+// GetProfile returns a profile with its published and draft versions. A
+// version row that is missing does not hide the profile: it is listed in
+// MissingVersions and left out.
 func (s *Service) GetProfile(ctx context.Context, tenantID, id shared.ID) (*ProfileView, error) {
 	p, err := s.repo.GetProfile(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
 	view := &ProfileView{Profile: p}
-	if p.PublishedVersion > 0 {
-		if view.Published, err = s.repo.GetVersion(ctx, tenantID, id, p.PublishedVersion); err != nil {
-			return nil, err
+	load := func(version int) (*ticketmapdom.Version, error) {
+		if version <= 0 {
+			return nil, nil
 		}
+		v, err := s.repo.GetVersion(ctx, tenantID, id, version)
+		if errors.Is(err, shared.ErrNotFound) {
+			view.MissingVersions = append(view.MissingVersions, version)
+			return nil, nil
+		}
+		return v, err
 	}
-	if p.DraftVersion > 0 {
-		if view.Draft, err = s.repo.GetVersion(ctx, tenantID, id, p.DraftVersion); err != nil {
-			return nil, err
-		}
+	if view.Published, err = load(p.PublishedVersion); err != nil {
+		return nil, err
+	}
+	if view.Draft, err = load(p.DraftVersion); err != nil {
+		return nil, err
 	}
 	return view, nil
 }
@@ -767,13 +785,14 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 	if err != nil {
 		return nil, "", err
 	}
-	members, total, err := s.objects.TaskMembers(ctx, tenantID, objectID, maxTableRows)
+	members, total, err := s.objects.TaskMembers(s.scope.AsReader(ctx), tenantID, objectID, maxTableRows)
 	if err != nil {
 		return nil, "", err
 	}
-	// The task's members go through the caller's data scope again here, so
-	// the preview never depends on the lister alone: a restricted member sees
-	// only the findings in scope, and a task with none of them is not found.
+	// The task's members go through the caller's data scope and campaigns
+	// again here, so the preview never depends on the lister alone: a member
+	// sees only the findings they may open, and a task with none of them is
+	// not found.
 	ids := make([]shared.ID, 0, len(members))
 	for _, m := range members {
 		ids = append(ids, m.ID())

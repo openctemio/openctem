@@ -20,7 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// paramCount is the message parameter of a count.
+// paramCount is the parameter of a count, in a message and in a list request.
 const paramCount = "count"
 
 // paramMax is the message parameter of a cap.

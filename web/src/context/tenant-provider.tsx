@@ -27,6 +27,9 @@ import {
   onTenantChangedElsewhere,
   setActiveTenantId,
 } from '@/lib/tenant-epoch'
+import { announceSession } from '@/lib/auth-refresh-lock'
+import { snapshotFromSummary } from '@/lib/auth/session-claims'
+import { useAuthStore } from '@/stores/auth-store'
 import { useTranslation } from '@/context/i18n-provider'
 
 // ============================================
@@ -279,6 +282,14 @@ export function TenantProvider({ children }: TenantProviderProps) {
           }),
           { path: '/', maxAge: 7 * 24 * 60 * 60 }
         )
+
+        // The session is the new organization's now, and so is the role in it,
+        // in this tab and in the others (an older server sends none).
+        const session = snapshotFromSummary(data.data.session)
+        if (session) {
+          useAuthStore.getState().applySession(session)
+          announceSession(session)
+        }
 
         // A new epoch: the dashboard remounts with a fresh data cache and the
         // address goes to the section's list root (TenantEpochBoundary).

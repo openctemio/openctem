@@ -765,6 +765,9 @@ type StepRunResponse struct {
 	// findings not stored (FindingsCount is what the sensor reported).
 	FindingsHeld    int `json:"findings_held"`
 	FindingsRefused int `json:"findings_refused"`
+	// ReportsNotSaved: reports of the step the platform accepted and could
+	// not save, so results are missing.
+	ReportsNotSaved int `json:"reports_not_saved"`
 }
 
 // --- Template Handlers ---
@@ -1514,7 +1517,8 @@ func (h *ScanWorkflowHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 		hideFindingRuns = true
 	}
 
-	result, err := h.service.ListRunsBySpec(r.Context(), tenantID, spec, r.URL.Query().Get("include_system") == queryParamTrue, hideFindingRuns)
+	result, err := h.service.ListRunsBySpec(r.Context(), tenantID, spec, r.URL.Query().Get("include_system") == queryParamTrue, hideFindingRuns,
+		h.runCampaignReader(r.Context()))
 	if err != nil {
 		if _, isFilter := filterspec.AsError(err); isFilter {
 			route.WriteError(w, err)
@@ -2070,6 +2074,7 @@ func toStepRunResponse(sr *scanrundom.StepRun) StepRunResponse {
 		InfoObservations: sr.InfoObservations,
 		FindingsHeld:     sr.FindingsHeld,
 		FindingsRefused:  sr.FindingsRefused,
+		ReportsNotSaved:  sr.ReportsNotSaved,
 
 		EffectiveConfig: sr.EffectiveConfig,
 		SensorSettings:  sr.SensorSettings,

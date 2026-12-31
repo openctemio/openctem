@@ -46,6 +46,8 @@ interface MfaSessionStepProps {
    * with 2FA on is not told to "set it up" and then asked only for a code.
    */
   onPurpose?: (purpose: MfaPurpose) => void
+  /** The person chose Cancel. Without it the step says so in place. */
+  onCancel?: () => void
 }
 
 type Phase =
@@ -53,6 +55,10 @@ type Phase =
   | { kind: 'step'; purpose: MfaPurpose; orgs?: string[] }
   | { kind: 'opening' }
   | { kind: 'reauth' }
+  /** Signed in through the organization, no second factor yet, has a password. */
+  | { kind: 'password' }
+  /** The same without a password: only an administrator can help. */
+  | { kind: 'help' }
   | { kind: 'cancelled' }
   | { kind: 'error'; message: string }
 
@@ -62,6 +68,7 @@ export function MfaSessionStep({
   onSessionExpired,
   onReauthRequired,
   onPurpose,
+  onCancel,
 }: MfaSessionStepProps) {
   const { t } = useTranslation()
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' })
@@ -91,6 +98,11 @@ export function MfaSessionStep({
       if (res.success && res.purpose) {
         purposeRef.current?.(res.purpose)
         setPhase({ kind: 'step', purpose: res.purpose, orgs: res.orgs })
+        return
+      }
+      // Trying again cannot change these two: say the one thing that does.
+      if (res.code === 'MFA_FEDERATED_SESSION' || res.code === 'MFA_NO_OWN_SIGN_IN') {
+        setPhase({ kind: res.code === 'MFA_FEDERATED_SESSION' ? 'password' : 'help' })
         return
       }
       setPhase({
@@ -177,6 +189,45 @@ export function MfaSessionStep({
     )
   }
 
+  if (phase.kind === 'password') {
+    return (
+      <div className="flex flex-col gap-3.5">
+        <EntryBanner
+          tone="info"
+          role="status"
+          title={t('auth.mfaSession.passwordTitle', 'This organization needs a second step')}
+        >
+          {t(
+            'auth.mfaSession.passwordBody',
+            'Your account has none yet. Sign in once with your email and password to set it up.'
+          )}
+        </EntryBanner>
+        <Button type="button" variant="signal" onClick={onReauthRequired}>
+          {t('auth.mfaSession.passwordAction', 'Sign in with email and password')}
+        </Button>
+        {accountLink}
+      </div>
+    )
+  }
+
+  if (phase.kind === 'help') {
+    return (
+      <div className="flex flex-col gap-3.5">
+        <EntryBanner
+          tone="info"
+          role="status"
+          title={t('auth.mfaSession.helpTitle', 'This organization needs a second step')}
+        >
+          {t(
+            'auth.mfaSession.helpBody',
+            'Your sign-in did not confirm one, and your account has no password to set it up with. An administrator of the organization can help you.'
+          )}
+        </EntryBanner>
+        {accountLink}
+      </div>
+    )
+  }
+
   if (phase.kind === 'error') {
     return (
       <div className="flex flex-col gap-3.5">
@@ -226,11 +277,12 @@ export function MfaSessionStep({
       backLabel={t('auth.mfaSession.cancel', 'Cancel')}
       pageTitled
       onDone={(result) => void finish(result)}
-      onCancel={(message) =>
+      onCancel={(message) => {
         // A message means the step ended on its own (the challenge expired);
         // none means the person chose Cancel.
-        setPhase(message ? { kind: 'error', message } : { kind: 'cancelled' })
-      }
+        if (!message && onCancel) onCancel()
+        else setPhase(message ? { kind: 'error', message } : { kind: 'cancelled' })
+      }}
     />
   )
 }

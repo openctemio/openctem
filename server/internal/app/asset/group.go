@@ -10,7 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/scope"
-	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -75,6 +75,9 @@ type CreateAssetGroupInput struct {
 	// Rule is an optional group rule document (assetgroupdom.Rule): the
 	// group then fills itself.
 	Rule json.RawMessage
+	// CanChangeContext: the caller may change what drives finding priority,
+	// so also the unit the group is linked to.
+	CanChangeContext bool
 }
 
 // UpdateAssetGroupInput represents input for updating an asset group.
@@ -89,6 +92,8 @@ type UpdateAssetGroupInput struct {
 	// string is an explicit "clear the owner email" and must be allowed through.
 	OwnerEmail *string  `validate:"omitempty,max=255"`
 	Tags       []string `validate:"omitempty,max=20,dive,max=50"`
+	// CanChangeContext: see CreateAssetGroupInput.
+	CanChangeContext bool
 }
 
 // ListAssetGroupsInput represents input for listing asset groups.
@@ -174,6 +179,9 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 		return nil, err
 	}
 
+	if err := s.limitUnitLink(ctx, tenantID, group, input.CanChangeContext, group.BusinessUnit() != ""); err != nil {
+		return nil, err
+	}
 	if err := s.repo.Create(ctx, group); err != nil {
 		return nil, err
 	}
@@ -188,7 +196,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 			s.logger.Error("failed to recalculate counts", "group_id", group.ID(), "error", err)
 		}
 		// Refresh group from database
-		if refreshed, err := s.repo.GetByTenantAndID(ctx, tenantID, group.ID()); err == nil && refreshed != nil {
+		if refreshed, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, group.ID()); err == nil && refreshed != nil {
 			group = refreshed
 		}
 	}
@@ -201,7 +209,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 			}
 			return nil, err
 		}
-		if refreshed, err := s.repo.GetByTenantAndID(ctx, tenantID, group.ID()); err == nil && refreshed != nil {
+		if refreshed, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, group.ID()); err == nil && refreshed != nil {
 			group = refreshed
 		}
 	}
@@ -233,7 +241,7 @@ func (s *AssetGroupService) GetAssetGroup(ctx context.Context, tenantIDStr strin
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-	group, err := s.repo.GetByTenantAndID(ctx, tenantID, id)
+	group, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -255,6 +263,15 @@ func (s *AssetGroupService) readerView(ctx context.Context, tenantID shared.ID, 
 	return s.viewAs(ctx, tenantID, group, scope)
 }
 
+// asViewer records on ctx whose campaigns the finding counts of a group
+// follow: pentest findings count only for the members of their campaign.
+func (s *AssetGroupService) asViewer(ctx context.Context) context.Context {
+	if s.dataScope == nil {
+		return ctx
+	}
+	return s.dataScope.WithFindingViewer(ctx)
+}
+
 // viewAs is readerView for a resolved scope.
 func (s *AssetGroupService) viewAs(ctx context.Context, tenantID shared.ID, group *assetgroupdom.AssetGroup, scope *shared.DataScope) (*assetgroupdom.AssetGroup, error) {
 	if scope == nil {
@@ -263,7 +280,7 @@ func (s *AssetGroupService) viewAs(ctx context.Context, tenantID shared.ID, grou
 	filter := assetgroupdom.NewFilter().WithTenantID(tenantID.String())
 	filter.IDs = []shared.ID{group.ID()}
 	filter.DataScope = scope
-	res, err := s.repo.List(ctx, filter, assetgroupdom.NewListOptions(), pagination.New(1, 1))
+	res, err := s.repo.List(s.asViewer(ctx), filter, assetgroupdom.NewListOptions(), pagination.New(1, 1))
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +303,7 @@ func (s *AssetGroupService) visibleGroup(ctx context.Context, tenantIDStr string
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
 	}
-	group, err := s.repo.GetByTenantAndID(ctx, tenantID, groupID)
+	group, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -309,13 +326,61 @@ func (s *AssetGroupService) RequireReadable(ctx context.Context, tenantID string
 	return err
 }
 
+// limitUnitLink binds the group's business-unit label to what the caller may
+// see before a save (see LimitUnitLink). A group without a label links nothing.
+//
+// The link sets the effective criticality of the group's assets, so a caller
+// who may not change that (canChange) never writes it: a changed label is
+// refused when a link they can see would appear, change or go, and is stored
+// as text otherwise, which tells them nothing about a unit they cannot see.
+func (s *AssetGroupService) limitUnitLink(ctx context.Context, tenantID shared.ID, group *assetgroupdom.AssetGroup, canChange, relabelled bool) error {
+	if !canChange {
+		group.KeepUnitLink()
+		if !relabelled {
+			return nil
+		}
+		return s.requireSameUnit(ctx, tenantID, group.ID(), group.BusinessUnit())
+	}
+	if group.BusinessUnit() == "" {
+		return nil
+	}
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+	group.LimitUnitLink(scope)
+	return nil
+}
+
+// ErrGroupUnitForbidden refuses a change of the business unit of a group to a
+// caller who may not change what drives finding priority.
+var ErrGroupUnitForbidden = fmt.Errorf("%w: changing the business unit of an asset group needs the permission to manage priority rules", shared.ErrForbidden)
+
+// requireSameUnit refuses (ErrGroupUnitForbidden) when label names another
+// unit than the group's, counting only units the caller can see. An empty
+// label names none.
+func (s *AssetGroupService) requireSameUnit(ctx context.Context, tenantID, groupID shared.ID, label string) error {
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+	current, named, err := s.repo.UnitLinks(ctx, tenantID, groupID, label, scope)
+	if err != nil {
+		return err
+	}
+	if (current == nil && named == nil) || (current != nil && named != nil && *current == *named) {
+		return nil
+	}
+	return ErrGroupUnitForbidden
+}
+
 // writableGroup loads the group of the tenant for a change by the caller. A
 // restricted caller may change a group visible to them, or an empty one (a
 // group they just created holds none of their assets yet); any other group
 // answers shared.ErrNotFound, as a read does. It also reports whether the
 // caller is restricted, so an update keeps the owner email they cannot see.
 func (s *AssetGroupService) writableGroup(ctx context.Context, tenantID, groupID shared.ID) (*assetgroupdom.AssetGroup, bool, error) {
-	group, err := s.repo.GetByTenantAndID(ctx, tenantID, groupID)
+	group, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, groupID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -440,6 +505,10 @@ func (s *AssetGroupService) updateAssetGroup(ctx context.Context, tenantIDStr st
 		group.SetTags(input.Tags)
 	}
 
+	relabelled := !strings.EqualFold(group.BusinessUnit(), before.BusinessUnit)
+	if err := s.limitUnitLink(ctx, tenantID, group, input.CanChangeContext, relabelled); err != nil {
+		return nil, err
+	}
 	if err := s.repo.Update(ctx, tenantID, group); err != nil {
 		return nil, err
 	}
@@ -462,7 +531,10 @@ func (s *AssetGroupService) updateAssetGroup(ctx context.Context, tenantIDStr st
 // returns the stored name of the deleted group (loaded in the tenant, for the
 // audit entry).
 // Security: tenantID required so the SQL DELETE is tenant-scoped (S-1 audit).
-func (s *AssetGroupService) DeleteAssetGroup(ctx context.Context, tenantIDStr string, id shared.ID) (string, error) {
+//
+// Deleting a group takes its assets out of its business unit, so it needs
+// canChangeContext when the caller sees that the group has one.
+func (s *AssetGroupService) DeleteAssetGroup(ctx context.Context, tenantIDStr string, id shared.ID, canChangeContext bool) (string, error) {
 	tenantID, err := shared.IDFromString(tenantIDStr)
 	if err != nil {
 		return "", fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
@@ -470,6 +542,11 @@ func (s *AssetGroupService) DeleteAssetGroup(ctx context.Context, tenantIDStr st
 	group, _, err := s.writableGroup(ctx, tenantID, id)
 	if err != nil {
 		return "", err
+	}
+	if !canChangeContext {
+		if err := s.requireSameUnit(ctx, tenantID, id, ""); err != nil {
+			return "", err
+		}
 	}
 	if err := s.repo.Delete(ctx, tenantID, id); err != nil {
 		return "", err
@@ -552,7 +629,7 @@ func (s *AssetGroupService) ListAssetGroups(ctx context.Context, input ListAsset
 		filter.DataScope = scope
 	}
 
-	result, err := s.repo.List(ctx, filter, opts, page)
+	result, err := s.repo.List(s.asViewer(ctx), filter, opts, page)
 	if err != nil {
 		return nil, err
 	}
@@ -580,7 +657,7 @@ func (s *AssetGroupService) GetAssetGroupStats(ctx context.Context, tenantID str
 	if err != nil {
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
-	return s.repo.GetStats(ctx, tid, scope)
+	return s.repo.GetStats(s.asViewer(ctx), tid, scope)
 }
 
 // errAssetsNotFound is the one answer for any member id the caller may not
@@ -694,15 +771,9 @@ func (s *AssetGroupService) AddAssetsToGroup(ctx context.Context, tenantID strin
 	// Trigger scope rule reconciliation for asset group membership change (async)
 	if s.scopeRuleReconciler != nil {
 		gid := groupID
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					metrics.RecordPanic("scope_reconcile")
-					s.logger.Error("panic in scope rule reconciliation", "group_id", gid.String(), "recover", r)
-				}
-			}()
+		safego.Go(safego.With(s.logger, "group_id", gid.String()), "scope_reconcile", func() {
 			s.scopeRuleReconciler(context.Background(), tid, gid)
-		}()
+		})
 	}
 
 	return nil
@@ -762,15 +833,9 @@ func (s *AssetGroupService) RemoveAssetsFromGroup(ctx context.Context, tenantID 
 	// Trigger scope rule reconciliation for asset group membership change (async)
 	if s.scopeRuleReconciler != nil {
 		gid := groupID
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					metrics.RecordPanic("scope_reconcile")
-					s.logger.Error("panic in scope rule reconciliation", "group_id", gid.String(), "recover", r)
-				}
-			}()
+		safego.Go(safego.With(s.logger, "group_id", gid.String()), "scope_reconcile", func() {
 			s.scopeRuleReconciler(context.Background(), tid, gid)
-		}()
+		})
 	}
 
 	return nil
@@ -783,9 +848,7 @@ func (s *AssetGroupService) GetGroupAssets(ctx context.Context, tenantID string,
 	if err != nil {
 		return pagination.Result[*assetgroupdom.GroupAsset]{}, err
 	}
-	if s.dataScope != nil {
-		ctx = s.dataScope.WithFindingViewer(ctx)
-	}
+	ctx = s.asViewer(ctx)
 	page := pagination.New(pageNum, perPage)
 	return s.repo.GetGroupAssets(ctx, groupID, page, scope)
 }
@@ -797,9 +860,7 @@ func (s *AssetGroupService) GetGroupFindings(ctx context.Context, tenantID strin
 	if err != nil {
 		return pagination.Result[*assetgroupdom.GroupFinding]{}, err
 	}
-	if s.dataScope != nil {
-		ctx = s.dataScope.WithFindingViewer(ctx)
-	}
+	ctx = s.asViewer(ctx)
 	page := pagination.New(pageNum, perPage)
 	return s.repo.GetGroupFindings(ctx, groupID, page, scope)
 }
@@ -839,7 +900,7 @@ func (s *AssetGroupService) BulkUpdateAssetGroups(ctx context.Context, tenantID 
 }
 
 // BulkDeleteAssetGroups deletes multiple asset groups.
-func (s *AssetGroupService) BulkDeleteAssetGroups(ctx context.Context, tenantIDStr string, groupIDs []string) *BulkGroupResult {
+func (s *AssetGroupService) BulkDeleteAssetGroups(ctx context.Context, tenantIDStr string, groupIDs []string, canChangeContext bool) *BulkGroupResult {
 	res := &BulkGroupResult{}
 	for _, idStr := range groupIDs {
 		id, err := shared.IDFromString(idStr)
@@ -848,7 +909,7 @@ func (s *AssetGroupService) BulkDeleteAssetGroups(ctx context.Context, tenantIDS
 			continue
 		}
 
-		name, err := s.DeleteAssetGroup(ctx, tenantIDStr, id)
+		name, err := s.DeleteAssetGroup(ctx, tenantIDStr, id, canChangeContext)
 		if err != nil {
 			s.logger.Warn("bulk delete failed for group", "id", idStr, "error", err)
 			res.fail(idStr, err.Error())

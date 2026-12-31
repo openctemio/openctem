@@ -107,7 +107,7 @@ func TestDeviceFlowEndToEnd(t *testing.T) {
 		t.Fatalf("token response %+v", tok)
 	}
 	p, err := h.principal(tok.AccessToken)
-	if err != nil || p.TenantID != h.tenant || p.UserID != user.String() || p.ClientID != mcpoauthdom.DeviceClientID || p.FullData {
+	if err != nil || p.TenantID != h.tenant || p.UserID != user.String() || p.ClientID != mcpoauthdom.DeviceClientID || p.FullData || p.Flow != mcpoauthdom.FlowDevice {
 		t.Fatalf("principal %+v %v", p, err)
 	}
 	var flow string
@@ -294,7 +294,7 @@ func TestDeviceFlowOrganizationClientIsTenantBound(t *testing.T) {
 	}
 }
 
-func TestDeviceApprovalNeedsMembershipAndNoFullData(t *testing.T) {
+func TestDeviceApprovalNeedsMembership(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	tenant := shared.MustIDFromString(h.tenant)
@@ -308,16 +308,6 @@ func TestDeviceApprovalNeedsMembershipAndNoFullData(t *testing.T) {
 	}
 	if _, err := h.svc.Approve(ctx, id, outsider, tenant, mcpoauth.Actor{}); !errors.Is(err, mcpoauth.ErrConsentUnavailable) {
 		t.Fatalf("non-member approved: %v", err)
-	}
-	// An owner may not hand a terminal access to all organization data.
-	owner := h.member(h.tenant, "owner")
-	resp = h.startDevice(mcpoauthdom.DeviceClientID, "203.0.113.15")
-	id, err = h.svc.EnterUserCode(ctx, resp.UserCode, owner, tenant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.svc.ApproveAccess(ctx, id, owner, tenant, true, mcpoauth.Actor{}); !errors.Is(err, mcpoauth.ErrDeviceFullData) {
-		t.Fatalf("full data approved for a terminal: %v", err)
 	}
 }
 

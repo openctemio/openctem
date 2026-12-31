@@ -89,7 +89,8 @@ describe('OpenSourceLicenses', () => {
     expect(await screen.findByTestId('licenses-missing-web')).toHaveTextContent(
       'The Web app list could not be loaded.'
     )
-    expect(await screen.findByText('No components listed')).toBeInTheDocument()
+    // Neither list was read, so nothing says that no component exists.
+    expect(screen.queryByText('No components listed')).not.toBeInTheDocument()
   })
 
   it('offers Reload for a list that failed, and loads it again', async () => {
@@ -163,5 +164,17 @@ describe('OpenSourceLicenses', () => {
     const columns = document.querySelector('[data-slot="licenses-columns"]')
     expect(columns).toHaveAttribute('aria-hidden', 'true')
     expect(columns).toHaveTextContent('Component')
+  })
+
+  it('wraps a long license expression instead of cutting it off', async () => {
+    const license = 'MIT AND ISC AND BSD-3-Clause'
+    renderPage(
+      async () => apiDoc,
+      async () => ({ ...webDoc, packages: [{ ...webDoc.packages[0], license }] })
+    )
+    const text = within(await screen.findByTestId('licenses-list')).getByText(license)
+    expect(text).not.toHaveClass('truncate')
+    // A chip stays on one line, so an expression is plain text.
+    expect(text.closest('[data-slot="badge"]')).toBeNull()
   })
 })

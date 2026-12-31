@@ -24,12 +24,10 @@ const (
 	// outlive it.
 	GrantMaxTTL = 90 * 24 * time.Hour
 
-	// A grant that may read all organization data (Grant.FullData) lives
-	// shorter than a scoped one: a leaked token is worth more, so every
-	// window is smaller.
+	// A grant that was given all organization data by the older separate
+	// choice (Grant.FullData) keeps the shorter life it was given.
 	FullDataAccessTokenTTL = 5 * time.Minute
 	FullDataRefreshIdleTTL = 24 * time.Hour
-	FullDataGrantMaxTTL    = 7 * 24 * time.Hour
 )
 
 // Token prefixes. The prefix tells the MCP endpoint which authenticator a
@@ -87,6 +85,21 @@ const (
 	FlowDevice Flow = "device"
 )
 
+// DocumentSource is where the description of a metadata-document client came
+// from when a person was asked to connect it.
+type DocumentSource string
+
+const (
+	// DocumentPublished: read from the publisher, or still fresh.
+	DocumentPublished DocumentSource = "published"
+	// DocumentStored: the publisher could not be read; what it said when it
+	// was last read.
+	DocumentStored DocumentSource = "stored"
+	// DocumentShipped: the publisher could not be read; the copy that came
+	// with the release.
+	DocumentShipped DocumentSource = "shipped"
+)
+
 // AuthRequest is one authorization transaction.
 type AuthRequest struct {
 	ID     shared.ID
@@ -95,6 +108,9 @@ type AuthRequest struct {
 	// ClientPending: Client is a metadata document fetched for this request
 	// and not stored yet. It is stored when a signed-in person approves.
 	ClientPending bool
+	// Document is where that document came from; empty for a client without
+	// one.
+	Document      DocumentSource
 	RedirectURI   string
 	State         string
 	CodeChallenge string
@@ -106,9 +122,18 @@ type AuthRequest struct {
 	GrantedScopes []Scope
 	CodeExpiresAt *time.Time
 	GrantID       *shared.ID
-	// FullData: the person chose, at consent, to let the connection read
-	// all organization data (needs a full-data role and a fresh step-up).
+	// FollowsPerson is Grant.FollowsPerson, set by the approval. A request
+	// approved by a server that does not know it stays false.
+	FollowsPerson bool
+	// FullData is what an earlier version stored for "all organization
+	// data" (column full_data). Read only; see Grant.FullData.
 	FullData bool
+	// FindingDetails is the choice of the same name (Grant.FindingDetails).
+	FindingDetails time.Time
+	// WideRead is the choice of the same name (Grant.WideRead).
+	WideRead *bool
+	// AskFirst: the person asked at consent to be asked before each change.
+	AskFirst bool
 	// Device flow only: the hashes of the device code (polled by the client)
 	// and of the user code (typed by the person), the polling interval, and
 	// the address and user agent the request came from.
@@ -145,15 +170,42 @@ type Grant struct {
 	// DPoPJKT is the thumbprint of the client key the grant is bound to
 	// (RFC 9449), or "" for a bearer grant.
 	DPoPJKT string
-	// FullData: the connection may read all organization data while its
-	// user still holds a full-data role (re-checked on every request).
+	// FollowsPerson: the connection reads what its person may read, decided
+	// by their role at every request. False only for a connection made
+	// before that rule (column reach_follows_person).
+	FollowsPerson bool
+	// ReachWideSeen: the person could read all organization data when the
+	// grant was last used to get tokens. Only for the audit of its loss.
+	ReachWideSeen bool
+	// FullData is the older column full_data: the person ticked "all
+	// organization data". Such a connection follows its person too. Never
+	// set by this version: an older server would read it as wider than a
+	// connection it does not know.
 	FullData bool
+	// FindingDetails: when the organization's switch was turned on under
+	// which the person let the connection read the details of findings; zero
+	// when they did not. The switch is checked on every request.
+	FindingDetails time.Time
+	// WideRead is what the person answered about "Read for you" when it was
+	// a choice; nil when it was not. Scopes says what the grant carries.
+	WideRead *bool
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
+	// AskFirst is what the person decided about being asked before each
+	// change; nil when they did not decide.
+	AskFirst *bool
 }
 
-// AccessTTL is the life of an access token of the grant: shorter when the
-// grant may read all organization data.
+// AsksFirst reports whether the application asks its person before each
+// change. Only the person switching that on makes it ask; the organization's
+// own choice is separate (aiact).
+func (g *Grant) AsksFirst() bool { return g.AskFirst != nil && *g.AskFirst }
+
+// ReadsAsPerson reports whether the connection reads what its person may
+// read; otherwise only the data given to them directly.
+func (g *Grant) ReadsAsPerson() bool { return g.FollowsPerson || g.FullData }
+
+// AccessTTL is the life of an access token of the grant.
 func (g *Grant) AccessTTL() time.Duration {
 	if g.FullData {
 		return FullDataAccessTokenTTL
@@ -167,14 +219,6 @@ func (g *Grant) RefreshIdleTTL() time.Duration {
 		return FullDataRefreshIdleTTL
 	}
 	return RefreshIdleTTL
-}
-
-// MaxLifetime is the longest a new grant may last.
-func MaxLifetime(fullData bool) time.Duration {
-	if fullData {
-		return FullDataGrantMaxTTL
-	}
-	return GrantMaxTTL
 }
 
 // Active reports whether the grant can still be used at now.
@@ -211,6 +255,8 @@ const (
 	// and the approving session had none.
 	RevokedNoSecondFactor = "no_second_factor"
 	RevokedCredentials    = "credentials"
+	// RevokedReplaced: the application connected again with the same key.
+	RevokedReplaced = "replaced"
 )
 
 // Errors of the repository and the service.
@@ -240,11 +286,26 @@ const (
 	DeviceReused DevicePoll = "reused"
 )
 
+// Allowed is what a person chose at consent beyond the scopes; the fields are
+// those of Grant.
+type Allowed struct {
+	FollowsPerson  bool
+	FindingDetails time.Time
+	WideRead       *bool
+	// AskFirst: ask the person before each change (Grant.AskFirst). False
+	// leaves what an earlier connection of the application was set to.
+	AskFirst bool
+}
+
 // Repository persists clients, authorization requests, grants and tokens.
 // Every token and code argument is a hash.
 type Repository interface {
+	// MemberNames lists the names of the organization's active members and AI
+	// agents, for the check that an application does not pass for one of them.
+	MemberNames(ctx context.Context, tenantID shared.ID) ([]string, error)
 	// UpsertClient creates the client or, when client_id exists, refreshes
-	// its name, redirect URIs and metadata times. It returns the stored row.
+	// its name, redirect URIs and metadata times, unless the stored document
+	// was read later than c. It returns the stored row.
 	UpsertClient(ctx context.Context, c *Client) (*Client, error)
 	GetClientByClientID(ctx context.Context, clientID string) (*Client, error)
 
@@ -258,10 +319,10 @@ type Repository interface {
 	// ApproveRequest moves a pending request claimed by userID to approved
 	// and stores the code hash. clientRef is the stored client the request
 	// now points to (a pending metadata-document client is stored first).
-	// fullData records the person's choice to let the grant read all
-	// organization data. A device request has no code: codeHash is "" and
-	// the device code redeems the approval instead.
-	ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []Scope, fullData bool, secondFactor, codeHash string, codeExpiresAt, now time.Time) error
+	// allowed records what the person chose beyond the scopes. A device
+	// request has no code: codeHash is "" and the device code redeems the
+	// approval instead.
+	ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []Scope, allowed Allowed, secondFactor, codeHash string, codeExpiresAt, now time.Time) error
 	// ClaimDeviceRequest binds the pending, unexpired device request whose
 	// user code hashes to userCodeHash to userID and returns it. A request
 	// claimed by someone else, or none, is ErrNotFound. A device request
@@ -273,6 +334,13 @@ type Repository interface {
 	// stays approved until RedeemRequest. The request is returned with every outcome. A code
 	// unknown, or issued to another client than clientID, is ErrNotFound.
 	PollDeviceCode(ctx context.Context, deviceCodeHash, clientID string, now time.Time) (*AuthRequest, DevicePoll, error)
+	// LastWideRead is the last answer of the person about "Read for you" for
+	// the application, over ended connections too; nil without one.
+	LastWideRead(ctx context.Context, tenantID, userID shared.ID, clientID string) (*bool, error)
+	// AsksFirstAlready reports whether a new connection of the application
+	// would ask before each change because an earlier one was set to: its
+	// last connection, ended or not, or any live one.
+	AsksFirstAlready(ctx context.Context, tenantID, userID shared.ID, clientID string, now time.Time) (bool, error)
 	// DenyRequest moves a pending request claimed by userID to denied.
 	DenyRequest(ctx context.Context, id, userID shared.ID, now time.Time) error
 	// GetApprovedCode returns the approved request holding codeHash while
@@ -282,8 +350,11 @@ type Repository interface {
 	// RedeemRequest marks the approved request redeemed and stores the grant
 	// it gives with its first tokens, in one transaction. A request that is
 	// no longer approved, or was approved before the person's credentials
-	// last changed, is ErrCodeReused, and nothing is stored.
-	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) error
+	// last changed, is ErrCodeReused, and nothing is stored. The scope for
+	// work follows what the person agrees to now; g.Scopes is what was stored.
+	// Earlier connections of the same person, organization and application
+	// that are bound to the same key end with it, and are returned.
+	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) (replaced []shared.ID, err error)
 	// SpendRequest marks an approved request redeemed without a grant: a
 	// refused exchange uses the code up.
 	SpendRequest(ctx context.Context, tenantID *shared.ID, requestID shared.ID) error
@@ -294,8 +365,9 @@ type Repository interface {
 	GetGrantByToken(ctx context.Context, tokenHash string, kind TokenKind, now time.Time) (*Grant, error)
 	// RotateRefresh marks the refresh token used and stores the new tokens,
 	// in one transaction; the token must be unused (else ErrRefreshReused).
-	// scopes, when non-nil, narrows the grant.
-	RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []Scope, now time.Time, tokens ...Token) error
+	// scopes, when non-nil, narrows the grant; the scope for work follows what
+	// the person agrees to now, and stored is the outcome.
+	RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []Scope, now time.Time, tokens ...Token) (stored []Scope, err error)
 	// RevokeGrant revokes the grant and deletes its tokens.
 	RevokeGrant(ctx context.Context, tenantID, grantID shared.ID, reason string, now time.Time) error
 	// RevokeGrantsByUser revokes every live grant of the user in EVERY
@@ -305,9 +377,21 @@ type Repository interface {
 	// a redemption under way is refused. It touches only that user. It
 	// returns the number of grants revoked.
 	RevokeGrantsByUser(ctx context.Context, userID shared.ID, reason string, now time.Time) (int, error)
-	// SetGrantScoped turns a live grant that may read all organization
-	// data back into a scoped one and reports whether a grant changed.
+	// SetGrantScoped turns a live grant that reads what its person may read
+	// back into one that reads only the data given to them directly, and
+	// reports whether a grant changed.
 	SetGrantScoped(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
+	// SetGrantReachWideSeen records Grant.ReachWideSeen.
+	SetGrantReachWideSeen(ctx context.Context, tenantID, grantID shared.ID, wide bool) error
+	// SetGrantFollowsPerson is the reverse, for a live grant.
+	SetGrantFollowsPerson(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
+	// StopGrantDetails takes the details of findings from a live grant and
+	// reports whether a grant changed.
+	StopGrantDetails(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
+	// SetGrantAskFirst stores what the person of a live grant decided about
+	// being asked and reports whether that changed something. Another
+	// person's grant is left alone.
+	SetGrantAskFirst(ctx context.Context, tenantID, userID, grantID shared.ID, ask bool, now time.Time) (bool, error)
 	// TouchGrant records the last use of a grant.
 	TouchGrant(ctx context.Context, tenantID, grantID shared.ID, ip string, now time.Time) error
 }

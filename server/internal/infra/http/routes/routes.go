@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
@@ -65,6 +66,9 @@ type Handlers struct {
 	// MCPOAuth is the authorization server of the MCP endpoint (RFC-062);
 	// nil without discovery or a database.
 	MCPOAuth *handler.MCPOAuthHandler
+	// AIAgentWork is the work people give to the AI agents they connected; nil
+	// without MCPOAuth.
+	AIAgentWork *handler.AIAgentWorkHandler
 	// MCPSettings is the organization MCP policy (RFC-062 §8).
 	MCPSettings *handler.MCPSettingsHandler
 	// AISettings is the organization's AI settings (consent, source, own provider).
@@ -87,7 +91,9 @@ type Handlers struct {
 	APIKeyAuth      *middleware.APIKeyAuthMiddleware
 	FindingActivity *handler.FindingActivityHandler // nil if not initialized (no database)
 	// Note: Real-time updates moved to WebSocket (see WebSocket field below)
-	AICheck       *handler.AICheckHandler       // AI checks of many findings
+	AICheck *handler.AICheckHandler // AI checks of many findings
+	// AIAccess is the list of who can use AI; without it nobody can.
+	AIAccess      *handler.AIAccessHandler
 	AITriage      *handler.AITriageHandler      // Always initialized - handles nil service gracefully
 	AIAnalysis    *handler.AIAnalysisHandler    // AI agents and runs; nil = not wired
 	AIKnowledge   *handler.AIKnowledgeHandler   // knowledge for AI agents; nil = not wired
@@ -541,6 +547,7 @@ func Register(
 	authTokenExchangePerMin = cfg.RateLimit.TokenExchangePerMin
 	// Step-up re-authentication for sensitive routes. Reset on every Register
 	// so a previous router's checker cannot leak into this one.
+	aiAccess = h.AIAccess.Gate()
 	stepUpChecker = h.StepUp
 	if stepUpChecker == nil && h.LocalAuth != nil {
 		stepUpChecker = h.LocalAuth.RecentAuthChecker()
@@ -835,6 +842,7 @@ func Register(
 	registerVulnMatchingSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerEmergingThreatSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerAPIKeySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerAIAccessRoutes(router, h.AIAccess, authMiddleware, userSync)
 	registerAISettingsRoutes(router, h.AISettings, h.AIMasking, authMiddleware, userSync)
 	registerEmergingThreatRoutes(router, h.EmergingThreat, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleThreatIntel))
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -853,6 +861,7 @@ func Register(
 	registerWorkEmailSettingsRoutes(router, h.WorkEmailSettings, authMiddleware, userSync)
 	registerSharedSensorsSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingCorrelationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerLastModelChangeRoute(router, h.Tenant, authMiddleware, userSync)
 	registerFindingViewSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerOrganizationMemberRoutes(router, h.LocalAuth, h.Tenant, authMiddleware, userSync)
 	registerOrganizationTrustRoutes(router, h.OrgTrust, authMiddleware, userSync)
@@ -975,6 +984,9 @@ func Register(
 	// Connected AI applications (RFC-062 §12).
 	if h.MCPConnections != nil {
 		registerMCPConnectionRoutes(router, h.MCPConnections, authMiddleware, userSync)
+	}
+	if h.AIAgentWork != nil {
+		registerAIAgentWorkRoutes(router, h.AIAgentWork, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	}
 	if h.MCPSkills != nil {
 		registerMCPSkillRoutes(router, h.MCPSkills, authMiddleware, userSync)
@@ -1652,13 +1664,11 @@ func requireStepUpWhenClosing() Middleware {
 			}
 			if json.NewDecoder(bytes.NewReader(body)).Decode(&req) == nil {
 				if st, err := vulnerability.ParseFindingStatus(req.Status); err == nil {
-					switch {
-					case !st.IsClosed():
+					switch tier, needed := finding.StatusStepUp(st, len(req.FindingIDs)); {
+					case !needed:
 						next.ServeHTTP(w, r)
 						return
-					case len(req.FindingIDs) == 1:
-						// One finding: the same decision as its own status
-						// change, a routine action.
+					case tier == stepup.TierRoutine:
 						gatedRoutine.ServeHTTP(w, r)
 						return
 					}
@@ -1689,9 +1699,11 @@ func requireStepUpWhenClosingOne() Middleware {
 				Status string `json:"status"`
 			}
 			if json.NewDecoder(bytes.NewReader(body)).Decode(&req) == nil {
-				if st, err := vulnerability.ParseFindingStatus(req.Status); err == nil && !st.IsClosed() {
-					next.ServeHTTP(w, r)
-					return
+				if st, err := vulnerability.ParseFindingStatus(req.Status); err == nil {
+					if _, needed := finding.StatusStepUp(st, 1); !needed {
+						next.ServeHTTP(w, r)
+						return
+					}
 				}
 			}
 			gated.ServeHTTP(w, r)

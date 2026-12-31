@@ -35,8 +35,19 @@ import {
 import { useCrownJewels } from '@/features/crown-jewels/api/use-crown-jewels'
 import { CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
 import { ASSET_CRITICALITY_LEVELS, CRITICALITY_LABELS } from '@/lib/criticality'
+import { formatPercent } from '@/lib/format-metric'
 
 type TFn = ReturnType<typeof useTranslation>['t']
+
+/** A count nobody made yet: never shown as 0. */
+function NotCounted() {
+  const { t } = useTranslation()
+  return (
+    <span className="text-sm text-muted-foreground">
+      {t('prioritization.businessImpact.notCounted', 'Not counted yet')}
+    </span>
+  )
+}
 
 function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
   return [
@@ -77,7 +88,10 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       cell: ({ row }) => <span className="tabular-nums">{row.original.asset_count}</span>,
     },
     {
-      accessorKey: 'critical_finding_count',
+      id: 'critical_finding_count',
+      // Not counted sorts last, in both directions.
+      accessorFn: (u) => u.critical_finding_count ?? undefined,
+      sortUndefined: 'last',
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -86,6 +100,7 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       ),
       cell: ({ row }) => {
         const n = row.original.critical_finding_count
+        if (n === null) return <NotCounted />
         return (
           <span className={n > 0 ? 'font-medium tabular-nums text-destructive' : 'tabular-nums'}>
             {n}
@@ -94,14 +109,21 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       },
     },
     {
-      accessorKey: 'finding_count',
+      id: 'finding_count',
+      accessorFn: (u) => u.finding_count ?? undefined,
+      sortUndefined: 'last',
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
           title={t('prioritization.businessImpact.col.findings', 'Findings')}
         />
       ),
-      cell: ({ row }) => <span className="tabular-nums">{row.original.finding_count}</span>,
+      cell: ({ row }) =>
+        row.original.finding_count === null ? (
+          <NotCounted />
+        ) : (
+          <span className="tabular-nums">{row.original.finding_count}</span>
+        ),
     },
     {
       accessorKey: 'avg_risk_score',
@@ -191,7 +213,7 @@ export default function BusinessImpactPage() {
     const total = assetStats.total || 1
     return ASSET_CRITICALITY_LEVELS.map((level) => {
       const count = assetStats.byCriticality[level] || 0
-      return { level, count, percentage: Math.round((count / total) * 100) }
+      return { level, count, percentage: (count / total) * 100 }
     })
   }, [assetStats])
 
@@ -312,7 +334,7 @@ export default function BusinessImpactPage() {
                       <span className="text-sm font-semibold tabular-nums">
                         {count}{' '}
                         <span className="text-xs font-normal text-muted-foreground">
-                          ({percentage}%)
+                          ({formatPercent(percentage)})
                         </span>
                       </span>
                     </div>

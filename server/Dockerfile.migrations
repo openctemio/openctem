@@ -21,6 +21,7 @@
 #   force V  - Clear the dirty flag and record V as applied (-1: only clear it)
 #   version  - Show the highest applied version
 #   status   - Show the pending migrations
+#   check    - Refuse a database a newer release migrated; changes nothing
 #
 # checkov:skip=CKV_DOCKER_2: One-time migration container, no healthcheck needed
 # =============================================================================
@@ -33,8 +34,8 @@ ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY cmd/openctem-migrate ./cmd/openctem-migrate
-COPY internal/migrate ./internal/migrate
-COPY pkg/version ./pkg/version
+COPY internal ./internal
+COPY pkg ./pkg
 RUN CGO_ENABLED=0 go build -trimpath \
       -ldflags="-s -w -X github.com/openctemio/openctem/server/pkg/version.Version=${VERSION}" \
       -o /usr/local/bin/openctem-migrate ./cmd/openctem-migrate

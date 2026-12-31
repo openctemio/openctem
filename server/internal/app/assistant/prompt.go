@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 )
 
 // The prompt. Rules sit in the system prompt; everything read from the
@@ -47,11 +49,18 @@ const repairStep = "Your last reply was not one JSON object with \"tool\" or \"a
 // notClosedStep follows a reply that called an open area closed.
 const notClosedStep = "That area is not closed to this person. Read it with a tool, or answer from what you have read."
 
-// exchange is one earlier question and its answer.
-type exchange struct{ question, answer string }
+// exchange is one earlier question, the page it was about, and its answer.
+type exchange struct {
+	page, question, answer string
+	at                     int // the answer's place in earlier.msgs
+}
 
-// call is one tool call of this run and what the model saw of its result.
-type call struct{ name, args, result string }
+// call is one tool call of this run and what the model saw of its result, read
+// while data up to level was allowed.
+type call struct {
+	name, args, result string
+	level              aipolicy.Class
+}
 
 // promptInput is everything one model call is built from. All text in it is
 // already masked.
@@ -96,6 +105,9 @@ func (p promptInput) user() string {
 		b.WriteString("\nEarlier in this conversation:\n")
 		for _, e := range p.history {
 			// An earlier answer quotes the organization's data: data again.
+			if e.page != "" {
+				fmt.Fprintf(&b, "Open then: %s\n", e.page)
+			}
 			fmt.Fprintf(&b, "Question: %s\nAnswer: %s\n", e.question, p.fenced(e.answer))
 		}
 	}

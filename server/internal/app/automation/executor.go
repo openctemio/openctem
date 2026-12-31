@@ -12,6 +12,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -203,11 +204,11 @@ func NewWorkflowExecutor(
 func (e *WorkflowExecutor) registerDefaultHandlers() {
 	// Notification-based actions will use the notification service
 	if e.notificationService != nil {
-		e.notificationHandler = &DefaultNotificationHandler{
-			notificationService: e.notificationService,
-			integrationService:  e.integrationService,
-			logger:              e.logger,
+		h := &DefaultNotificationHandler{notificationService: e.notificationService, logger: e.logger}
+		if e.integrationService != nil { // a nil pointer in the interface would not read as none
+			h.integrationService = e.integrationService
 		}
+		e.notificationHandler = h
 	}
 }
 
@@ -814,7 +815,7 @@ func (e *WorkflowExecutor) executeActionNode(ctx context.Context, execCtx *Execu
 	if actionType == automationdom.ActionTypeCreateTicket || actionType == automationdom.ActionTypeUpdateTicket {
 		e.recordLiveTicket(ctx, execCtx, node, out, err)
 	}
-	if held := heldTicketReason(out); err == nil && held != "" && actionType == automationdom.ActionTypeTriggerAITriage {
+	if held := heldReason(out); err == nil && held != "" && actionType == automationdom.ActionTypeTriggerAITriage {
 		t := automationdom.StepTrace{In: 1}
 		t.Skip(automationdom.SkipHeld(held), 1)
 		execCtx.setTrace(node.NodeKey, t)
@@ -889,8 +890,14 @@ func (e *WorkflowExecutor) executeNotificationNode(ctx context.Context, execCtx 
 	out, sendErr := e.notificationHandler.Send(WithAutomationCause(stepCtx, stepCause(execCtx.Run, node.NodeKey)), input)
 	d := notificationDelivery(input)
 	d.Status, d.Attempts = automationdom.DeliverySent, 1
-	if sendErr != nil {
+	switch held := heldReason(out); {
+	case sendErr != nil:
 		d.Status, d.Error = automationdom.DeliveryFailed, sendErr.Error()
+	case held != "":
+		d.Status, d.Attempts, d.Payload["held_reason"] = automationdom.DeliveryHeld, 0, held
+		t := automationdom.StepTrace{In: 1}
+		t.Skip(automationdom.SkipHeld(held), 1)
+		execCtx.setTrace(node.NodeKey, t)
 	}
 	e.recordDelivery(ctx, execCtx, node, d)
 	return out, sendErr
@@ -933,7 +940,7 @@ func (e *WorkflowExecutor) recordLiveTicket(ctx context.Context, execCtx *Execut
 	if project, ok := node.Config.ActionConfig["project_key"].(string); ok {
 		d.Target = project
 	}
-	switch held := heldTicketReason(out); {
+	switch held := heldReason(out); {
 	case err != nil:
 		d.Status, d.Error = automationdom.DeliveryFailed, err.Error()
 	case held != "":
@@ -948,10 +955,10 @@ func (e *WorkflowExecutor) recordLiveTicket(ctx context.Context, execCtx *Execut
 	e.recordDelivery(ctx, execCtx, node, d)
 }
 
-// heldTicketReason is why a create_ticket step filed nothing: the create
-// policy held the finding back, or the finding waits for verification.
-// Empty when it was filed.
-func heldTicketReason(out map[string]any) string {
+// heldReason is why a step sent or filed nothing without failing: the create
+// policy held the finding back, the finding waits for verification, or the
+// channel does not want the severity. Empty when it did.
+func heldReason(out map[string]any) string {
 	key := ""
 	switch {
 	case out["held"] == true:
@@ -1137,7 +1144,7 @@ func (e *WorkflowExecutor) ExecuteAsync(runID shared.ID) {
 func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shared.ID) {
 	tenantKey := tenantID.String()
 
-	go func() {
+	safego.Go(safego.With(e.logger, "run_id", runID), "workflow_run", func() {
 		// SEC-WF12: Track acquired resources for cleanup
 		var tenantSlot chan struct{}
 		var globalSlotAcquired bool
@@ -1145,12 +1152,7 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 		// SEC-WF12: Panic recovery - ensure resources are always released
 		defer func() {
 			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_run")
-				e.logger.Error("panic recovered in workflow execution",
-					"run_id", runID,
-					"tenant_id", tenantKey,
-					"panic", r,
-				)
+				_ = safego.Recovered(safego.With(e.logger, "run_id", runID, "tenant_id", tenantKey), "workflow_run", r)
 				e.failRun(runID, "execution failed: internal error")
 			}
 			if globalSlotAcquired {
@@ -1195,7 +1197,7 @@ func (e *WorkflowExecutor) ExecuteAsyncWithTenant(runID shared.ID, tenantID shar
 		if err := e.ExecuteWithTenant(ctx, runID, tenantID); err != nil {
 			e.logger.Error("async workflow execution failed", "run_id", runID, "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // tenantSlot returns the run-slot channel of a tenant (created on first use).

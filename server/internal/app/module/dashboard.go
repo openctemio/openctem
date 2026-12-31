@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -124,14 +125,17 @@ type DashboardStatsRepository interface {
 	GetProgramMetrics(ctx context.Context, tenantID shared.ID, days int) (*ProgramMetrics, error)
 }
 
-// DataQualityScorecard holds data quality metrics (RFC-005 Gap 5).
+// DataQualityScorecard holds the data quality figures. A share or a median is
+// nil when there is nothing to measure it on (no assets, no findings, no
+// internet-exposed asset): "not measured", never 0, which would read as on
+// target.
 type DataQualityScorecard struct {
-	AssetOwnershipPct  float64 `json:"asset_ownership_pct"`
-	FindingEvidencePct float64 `json:"finding_evidence_pct"`
-	MedianLastSeenDays float64 `json:"median_last_seen_days"`
-	DeduplicationRate  float64 `json:"deduplication_rate"`
-	TotalAssets        int     `json:"total_assets"`
-	TotalFindings      int     `json:"total_findings"`
+	AssetOwnershipPct  *float64 `json:"asset_ownership_pct"`
+	FindingEvidencePct *float64 `json:"finding_evidence_pct"`
+	MedianLastSeenDays *float64 `json:"median_last_seen_days"`
+	DeduplicationRate  *float64 `json:"deduplication_rate"`
+	TotalAssets        int      `json:"total_assets"`
+	TotalFindings      int      `json:"total_findings"`
 
 	// Freshness (CTEM Discovery data-quality). MedianLastSeenAgeHours is the
 	// median age, in hours, of the most recent observation across ALL assets
@@ -139,8 +143,8 @@ type DataQualityScorecard struct {
 	// is the percentage of assets not re-observed in the last 30 days — a
 	// coverage-decay signal distinct from MedianLastSeenDays (which is scoped to
 	// internet-exposed assets only).
-	MedianLastSeenAgeHours float64 `json:"median_last_seen_age_hours"`
-	StaleAssetPct          float64 `json:"stale_asset_pct"`
+	MedianLastSeenAgeHours *float64 `json:"median_last_seen_age_hours"`
+	StaleAssetPct          *float64 `json:"stale_asset_pct"`
 }
 
 // AssetStatsData holds raw asset statistics from repository.
@@ -178,29 +182,13 @@ type DashboardService struct {
 	logger    *logger.Logger
 }
 
-// dashboardKFloor: in organization totals shown to a restricted viewer, a
-// breakdown bucket counting fewer than this many items is left out, so a
-// total does not single out an asset the viewer cannot see.
-const dashboardKFloor = 5
-
 // countScope decides whose data the dashboard counts through the
 // enforcer's ViewerScope: nil (the whole organization) for an unrestricted
 // viewer or a restricted viewer holding dashboards:org:view, else the
-// viewer's scope. aggregated is true in the second case (apply the k-floor).
+// viewer's scope. aggregated is true in the second case (fold small groups).
 // An unwired enforcer fails closed (datascope.ErrNotConfigured).
 func (s *DashboardService) countScope(ctx context.Context, tenantID shared.ID) (scope *shared.DataScope, aggregated bool, err error) {
 	return s.dataScope.ViewerScope(ctx, tenantID)
-}
-
-// kFloor drops breakdown buckets under dashboardKFloor.
-func kFloor(m map[string]int) map[string]int {
-	out := make(map[string]int, len(m))
-	for k, v := range m {
-		if v >= dashboardKFloor {
-			out[k] = v
-		}
-	}
-	return out
 }
 
 // withFindingViewer records who reads the findings behind the dashboard
@@ -230,7 +218,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 	ctx = s.withFindingViewer(ctx)
 	// Owner decision D6: the counts follow the viewer. A restricted viewer
 	// counts their own scope, unless they hold dashboards:org:view (then
-	// organization totals with the k-floor on breakdowns).
+	// organization totals with small breakdown groups folded).
 	countScope, aggregated, err := s.countScope(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve data scope: %w", err)
@@ -275,11 +263,8 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		unavailable = append(unavailable, PartFindingTrend)
 	}
 	if aggregated {
-		all.Assets.ByType = kFloor(all.Assets.ByType)
-		all.Assets.BySubType = kFloor(all.Assets.BySubType)
-		all.Assets.ByStatus = kFloor(all.Assets.ByStatus)
-		all.Findings.BySeverity = kFloor(all.Findings.BySeverity)
-		all.Findings.ByStatus = kFloor(all.Findings.ByStatus)
+		all.Assets.ByType = dashboard.FoldSmallGroups(all.Assets.ByType)
+		all.Assets.BySubType = dashboard.FoldSmallGroups(all.Assets.BySubType)
 	}
 
 	return &DashboardStats{
@@ -351,6 +336,16 @@ func (s *DashboardService) orgWideOnly(ctx context.Context, tenantID shared.ID) 
 	return nil
 }
 
+// CoversOrganization reports whether the figures count the whole organization
+// for this viewer, or only what they may see.
+func (s *DashboardService) CoversOrganization(ctx context.Context, tenantID shared.ID) (bool, error) {
+	scope, _, err := s.countScope(ctx, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return !scope.Restricted(), nil
+}
+
 // GetDataQualityScorecard returns data quality metrics (RFC-005 Gap 5).
 // It follows the viewer like the other dashboard numbers (countScope).
 func (s *DashboardService) GetDataQualityScorecard(ctx context.Context, tenantID shared.ID) (*DataQualityScorecard, error) {
@@ -410,9 +405,14 @@ type ScoringChangeMarker struct {
 
 // ExecutiveSummary holds executive-level metrics for a time period.
 type ExecutiveSummary struct {
-	Period           string  `json:"period"`
-	RiskScoreCurrent float64 `json:"risk_score_current"`
-	RiskScoreChange  float64 `json:"risk_score_change"`
+	Period string `json:"period"`
+	// RiskScoreCurrent is the average over the scored assets: 0 when none of
+	// the scanned assets carries risk, nil when no asset was scanned yet.
+	RiskScoreCurrent *float64 `json:"risk_score_current"`
+	// RiskScoreChange is nil when either end is not known: no current score,
+	// no snapshot in the period, or a scoped viewer (the snapshots are
+	// organization-wide).
+	RiskScoreChange *float64 `json:"risk_score_change"`
 	// FindingsTotal is the open findings (the open lens), the same population
 	// as the other figures of the summary.
 	FindingsTotal int `json:"findings_total"`
@@ -420,13 +420,16 @@ type ExecutiveSummary struct {
 	// than when the period began, from the daily facts the dashboard's own net
 	// change is read from. Nil when the facts are not built yet, or when the
 	// read includes program assets (the facts leave them out).
-	OpenChange       *int `json:"open_change"`
-	FindingsResolved int  `json:"findings_resolved_period"`
-	FindingsNew      int  `json:"findings_new_period"`
-	P0Open           int  `json:"p0_open"`
-	P0Resolved       int  `json:"p0_resolved_period"`
-	P1Open           int  `json:"p1_open"`
-	P1Resolved       int  `json:"p1_resolved_period"`
+	OpenChange *int `json:"open_change"`
+	// OpenChangeKnownSince is set when the period began before reopened and
+	// held findings were recorded: the change is complete from this time on.
+	OpenChangeKnownSince *time.Time `json:"open_change_known_since,omitempty"`
+	FindingsResolved     int        `json:"findings_resolved_period"`
+	FindingsNew          int        `json:"findings_new_period"`
+	P0Open               int        `json:"p0_open"`
+	P0Resolved           int        `json:"p0_resolved_period"`
+	P1Open               int        `json:"p1_open"`
+	P1Resolved           int        `json:"p1_resolved_period"`
 	// P2Open and P3Open complete the live open counts by priority class
 	// (P0Open..P3Open), over the same population as FindingsTotal.
 	P2Open int `json:"p2_open"`
@@ -459,10 +462,11 @@ type ExecutiveSummary struct {
 	CrownJewelsAtRisk     int      `json:"crown_jewels_at_risk"`
 	// CrownJewelsDesignated is the assets marked as crown jewels in the
 	// viewer's scope. With none, CrownJewelsAtRisk 0 is not an all-clear.
-	CrownJewelsDesignated int       `json:"crown_jewels_designated"`
-	RegressionCount       int       `json:"regression_count"`
-	RegressionRatePct     float64   `json:"regression_rate_pct"`
-	TopRisks              []TopRisk `json:"top_risks"`
+	CrownJewelsDesignated int `json:"crown_jewels_designated"`
+	RegressionCount       int `json:"regression_count"`
+	// RegressionRatePct is nil when no finding was remediated yet.
+	RegressionRatePct *float64  `json:"regression_rate_pct"`
+	TopRisks          []TopRisk `json:"top_risks"`
 }
 
 // TopRisk represents a high-priority open finding for executive view.
@@ -491,16 +495,17 @@ type MTTRAnalytics struct {
 	SampleSize    int      `json:"sample_size"`
 }
 
-// ProcessMetrics holds process efficiency metrics.
+// ProcessMetrics holds process efficiency metrics. An average or a share is
+// nil when nothing was measured (its count is 0), never 0.
 type ProcessMetrics struct {
-	ApprovalAvgHours     float64 `json:"approval_avg_hours"`
-	ApprovalCount        int     `json:"approval_count"`
-	RetestAvgHours       float64 `json:"retest_avg_hours"`
-	RetestCount          int     `json:"retest_count"`
-	StaleAssets          int     `json:"stale_assets"`
-	StaleAssetsPct       float64 `json:"stale_assets_pct"`
-	FindingsWithoutOwner int     `json:"findings_without_owner"`
-	AvgTimeToAssignHours float64 `json:"avg_time_to_assign_hours"`
+	ApprovalAvgHours     *float64 `json:"approval_avg_hours"`
+	ApprovalCount        int      `json:"approval_count"`
+	RetestAvgHours       *float64 `json:"retest_avg_hours"`
+	RetestCount          int      `json:"retest_count"`
+	StaleAssets          int      `json:"stale_assets"`
+	StaleAssetsPct       *float64 `json:"stale_assets_pct"`
+	FindingsWithoutOwner int      `json:"findings_without_owner"`
+	AvgTimeToAssignHours *float64 `json:"avg_time_to_assign_hours"`
 }
 
 // ProgramMetrics holds the CTEM program metrics ctem.org asks a program to

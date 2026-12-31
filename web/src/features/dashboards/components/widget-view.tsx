@@ -40,6 +40,7 @@ import { usePermissionsSafe } from '@/context/permission-provider'
 import { openFormHref } from '@/lib/open-form'
 import { safeInternalHref } from '@/lib/safe-href'
 import type { WidgetValue } from '../api/widget-data'
+import { ChangeKnownNote } from '@/components/dashboard-kit/change-known-note'
 import type { VizType, WidgetSpec } from '../api/widget-spec'
 import {
   legacyTileTitle,
@@ -99,6 +100,17 @@ function RatioCauses({ value }: { value: WidgetValue | undefined }): ReactNode {
         drill={({ key }) => safeInternalHref(causes.find((c) => c.key === key)?.drill)}
       />
     </div>
+  )
+}
+
+/** Says that thin rows were left out, never how many. */
+function RowsLeftOutNote({ value }: { value: WidgetValue | undefined }): ReactNode {
+  const { t } = useTranslation()
+  if (!value?.category?.rows_left_out) return null
+  return (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {t('dashboards.widget.rowsLeftOut', 'Rows with too few items are not shown')}
+    </p>
   )
 }
 
@@ -232,7 +244,7 @@ export function WidgetView({
   if (spec?.data.kind === 'note') {
     return (
       <WidgetFrame title={title} state="ready" actions={actions} className={className} menu={menu}>
-        <MarkdownPreview content={spec.data.text ?? ''} className="text-sm" />
+        <MarkdownPreview content={spec.data.text ?? ''} size="body" />
       </WidgetFrame>
     )
   }
@@ -265,12 +277,18 @@ export function WidgetView({
       ? model.result.total
       : undefined
   if (bare)
-    return <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+    return (
+      <>
+        <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+        <RowsLeftOutNote value={value} />
+        <ChangeKnownNote since={value?.change_known_since} />
+      </>
+    )
   return (
     <WidgetFrame
       title={title}
       definition={metric ? t(metricDefinitionKey(metric), '') || undefined : undefined}
-      asOf={model.state === 'loading' ? null : asOf}
+      asOf={model.state === 'loading' ? null : (value?.figures_at ?? asOf)}
       pageAsOf={pageAsOf}
       state={model.state}
       skeleton={skeletonFor(value?.shape)}
@@ -285,6 +303,8 @@ export function WidgetView({
       className={className}
     >
       <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+      <RowsLeftOutNote value={value} />
+      <ChangeKnownNote since={value?.change_known_since} />
     </WidgetFrame>
   )
 }

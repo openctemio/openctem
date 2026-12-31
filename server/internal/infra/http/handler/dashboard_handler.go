@@ -246,8 +246,8 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		_ = cw.Write([]string{"metric", "value"})
 		rows := [][2]string{
 			{"period", summary.Period},
-			{"risk_score_current", formatFloat(summary.RiskScoreCurrent)},
-			{"risk_score_change", formatFloat(summary.RiskScoreChange)},
+			{"risk_score_current", formatOptFloat(summary.RiskScoreCurrent)},
+			{"risk_score_change", formatOptFloat(summary.RiskScoreChange)},
 			{"findings_total", strconv.Itoa(summary.FindingsTotal)},
 			{"findings_resolved_period", strconv.Itoa(summary.FindingsResolved)},
 			{"findings_new_period", strconv.Itoa(summary.FindingsNew)},
@@ -266,13 +266,16 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 			{"crown_jewels_at_risk", strconv.Itoa(summary.CrownJewelsAtRisk)},
 			{"crown_jewels_designated", strconv.Itoa(summary.CrownJewelsDesignated)},
 			{"regression_count", strconv.Itoa(summary.RegressionCount)},
-			{"regression_rate_pct", formatFloat(summary.RegressionRatePct)},
+			{"regression_rate_pct", formatOptFloat(summary.RegressionRatePct)},
 		}
 		// User-controlled values (period string, asset/finding text in
 		// top_risks) flow through sanitizeCSVRow to defuse
 		// =/+/-/@/TAB/CR formula-injection payloads before Excel sees them.
 		for _, row := range rows {
 			_ = cw.Write(sanitizeCSVRow([]string{row[0], row[1]}))
+		}
+		for _, row := range openChangeCSV(summary) {
+			_ = cw.Write(row)
 		}
 		for i, tr := range summary.TopRisks {
 			prefix := fmt.Sprintf("top_risk_%d_", i+1)
@@ -311,6 +314,20 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		fmt.Sprintf(`attachment; filename="executive-summary-%s.json"`, filenameDate))
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(summary)
+}
+
+// openChangeCSV is the change of the open count: empty when it cannot be told,
+// and the time from which it is complete when the period began earlier. Written
+// as numbers and not through sanitizeCSVRow, which turns a fall ("-3") into text.
+func openChangeCSV(s *module.ExecutiveSummary) [][]string {
+	change, since := "", ""
+	if s.OpenChange != nil {
+		change = strconv.Itoa(*s.OpenChange)
+	}
+	if s.OpenChangeKnownSince != nil {
+		since = s.OpenChangeKnownSince.UTC().Format(time.RFC3339)
+	}
+	return [][]string{{"open_change", change}, {"open_change_known_since", since}}
 }
 
 // formatOptFloat is formatFloat for a figure that may not be measured: nil is

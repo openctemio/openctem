@@ -35,6 +35,19 @@ func findingVisibleCond(ctx context.Context, alias, tenantExpr string, scope *sh
 	return "(" + cond + " AND " + findingViewerCond(ctx, alias, tenantExpr, scope) + ")", args
 }
 
+// findingVisibleSetCond is findingVisibleCond for a read that collects from
+// all of the tenant's findings at once (filterspec.AssigneeScopeSetSQL): the
+// same rows, read another way.
+func findingVisibleSetCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope, args []any) (string, []any) {
+	cond := sqlTrue
+	if scope != nil {
+		var scopeArgs []any
+		cond, scopeArgs = filterspec.AssigneeScopeSetSQL(alias+".asset_id", alias+".assigned_to", scope, len(args)+1)
+		args = append(args, scopeArgs...)
+	}
+	return "(" + cond + " AND " + findingViewerCond(ctx, alias, tenantExpr, scope) + ")", args
+}
+
 // findingViewerCond is the pentest member rule of findingVisibleCond for the
 // viewer the service recorded on ctx (datascope.Enforcer.WithFindingViewer):
 // nothing for an administrator; the campaign rule for anyone else. With no
@@ -50,6 +63,19 @@ func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *sha
 		return findingMemberCond(alias, tenantExpr, id)
 	}
 	return sqlTrue
+}
+
+// factViewerCond is findingViewerCond for a row of the dashboard facts
+// (dash_asset_state): a pentest count only for the members of its campaign.
+// An open pentest finding is always published, so a campaign's client reads
+// the same count as its team.
+func factViewerCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
+	id, narrowed := findingViewer(ctx, scope)
+	if !narrowed {
+		return sqlTrue
+	}
+	return "(" + alias + ".source <> 'pentest' OR " + alias + ".pentest_campaign_id IN (" +
+		campaignaccess.MemberCampaignsSQL(tenantExpr, "'"+id.String()+"'::uuid") + "))"
 }
 
 // findingViewer is the person the pentest member rule is applied for; narrowed is

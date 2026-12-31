@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -207,6 +209,26 @@ func TestCrossOrg_Matrix_Detail(t *testing.T) {
 		{name: "api key get", method: "GET", path: "/api/v1/api-keys/$1", setup: key},
 		{name: "api key revoke", method: "POST", path: "/api/v1/api-keys/$1/revoke", setup: key},
 		{name: "api key delete", method: "DELETE", path: "/api/v1/api-keys/$1", setup: key},
+		{name: "sensor of a private range", method: "POST", path: "/api/v1/scope/targets/$1/sensor", body: `{"sensor_id":"$2"}`,
+			setup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.41.0.0/16"), h.seedSensor(h.tenantA)}
+			}},
+		// B's own sensor, A's entry.
+		{name: "own sensor for a private range of another organization", method: "POST", path: "/api/v1/scope/targets/$1/sensor", body: `{"sensor_id":"$2"}`,
+			setup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.42.0.0/16"), h.seedSensor(h.tenantB)}
+			},
+			controlSetup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.43.0.0/16"), h.seedSensor(h.tenantA)}
+			}, foreign: []int{1}},
+		// B's own entry, A's sensor.
+		{name: "sensor of another organization for an own private range", method: "POST", path: "/api/v1/scope/targets/$1/sensor", body: `{"sensor_id":"$2"}`,
+			setup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantB, "10.44.0.0/16"), h.seedSensor(h.tenantA)}
+			},
+			controlSetup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.45.0.0/16"), h.seedSensor(h.tenantA)}
+			}, foreign: []int{2}},
 	}
 	for i := range cases {
 		cases[i].area = "detail"
@@ -363,7 +385,12 @@ func TestCrossOrg_Matrix_FindingBulkByFilter(t *testing.T) {
 		{name: "findings bulk assignee by filter", method: "POST", path: "/api/v1/findings/bulk/by-filter/assignee",
 			body: `{"filter":{"asset_id":"$1"},"expected_count":1,"user_id":"@self"}`, setup: asset, controlStatus: []int{200, 202}},
 		{name: "findings ai triage bulk", method: "POST", path: "/api/v1/findings/ai-triage/bulk", body: `{"finding_ids":["$1"]}`,
-			setup:         func(h *xoStack) []string { h.enableAITriage(h.tenantA, h.tenantB); return []string{h.findingA()} },
+			setup: func(h *xoStack) []string {
+				h.enableAITriage(h.tenantA, h.tenantB)
+				h.useAI(h.tenantA, h.userA, aiaccessdom.Use, h.userA)
+				h.useAI(h.tenantB, h.userB, aiaccessdom.Use, h.userB)
+				return []string{h.findingA()}
+			},
 			controlStatus: []int{200, 202, 400, 409, 422, 503}, controlMayMissRow: true},
 	}
 	for i := range cases {
@@ -407,4 +434,33 @@ func TestCrossOrg_Matrix_Branches(t *testing.T) {
 		cases[i].area = "detail"
 	}
 	xoRunMatrix(t, cases)
+}
+
+// What a new priority model changed names assets: the answer is
+// about the organization of the session, and no address names another one.
+func TestCrossOrg_LastModelChange(t *testing.T) {
+	h := newXOStack(t)
+	asset := h.assetA()
+	h.seedFinding(h.tenantA, asset)
+	h.exec(`UPDATE assets SET exposure = 'private', is_internet_accessible = true WHERE id = $1`, asset)
+	h.exec(`INSERT INTO scoring_changes (kind, source, model_version, summary) SELECT 'finding_priority', 'platform_model', $1::int, 'xo'
+		WHERE NOT EXISTS (SELECT 1 FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $1::int)`,
+		scoring.PriorityModelVersion)
+	h.exec(`INSERT INTO scoring_change_impacts (scoring_change_id, tenant_id, findings_changed)
+		SELECT id, $1, 1 FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $2`,
+		h.tenantA.String(), scoring.PriorityModelVersion)
+	const path = "/api/v1/organization/settings/risk-scoring/last-model-change"
+
+	as, ab := h.call(h.tokenA, http.MethodGet, path, nil)
+	if as != http.StatusOK || !strings.Contains(ab, asset) {
+		t.Fatalf("control: A reads its own change: %d %.300s", as, ab)
+	}
+	if bs, bb := h.call(h.tokenB, http.MethodGet, path, nil); bs != http.StatusOK || strings.Contains(bb, asset) || strings.Contains(bb, xoMarker) {
+		t.Errorf("B reads its own: %d %.300s", bs, bb)
+	}
+	// The organization's figures are for its administrators.
+	member := h.mintAs("member", h.userB, h.tenantB, h.slugB, h.sessionB)
+	if ms, mb := h.call(member, http.MethodGet, path, nil); ms != http.StatusForbidden {
+		t.Errorf("a member reads it: %d %.300s, want 403", ms, mb)
+	}
 }

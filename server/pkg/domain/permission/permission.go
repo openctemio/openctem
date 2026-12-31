@@ -504,6 +504,9 @@ const (
 	// AI Triage permissions (ai_triage:*)
 	AITriageRead    Permission = "ai_triage:read"
 	AITriageTrigger Permission = "ai_triage:trigger"
+	// AIWorkTake lets an AI agent the person connected take the work that person
+	// gives it. The person agrees to the kinds of work on the connection first.
+	AIWorkTake Permission = "ai_work:take"
 
 	// AIKnowledgeRead views the knowledge sources AI agents may retrieve
 	// (names, state, counts; never the text).
@@ -512,6 +515,18 @@ const (
 	// knowledge, and previews what an AI agent would retrieve. AI agents
 	// never hold it.
 	AIKnowledgeManage Permission = "ai_knowledge:manage"
+
+	// Managing AI (docs/specs/ai-rights.md). Only people hold these (PersonOnly).
+	// AISettingsRead sees how AI is set up, never the key of the provider.
+	AISettingsRead Permission = "ai_settings:read"
+	// AISettingsLimit pauses AI, turns parts of it off and lowers limits. What
+	// loosens stays with owners and administrators.
+	AISettingsLimit Permission = "ai_settings:limit"
+	// AIAccessManage changes the list of who can use AI, up to the level its
+	// holder has on it, never for themselves.
+	AIAccessManage Permission = "ai_access:manage"
+	// AIConnectionsManage sees, ends and narrows the AI connections of everyone.
+	AIConnectionsManage Permission = "ai_connections:manage"
 )
 
 // AllPermissions returns all defined permissions.
@@ -605,8 +620,9 @@ func AllPermissions() []Permission {
 		ThreatIntelRead, ThreatIntelWrite,
 
 		// AI Triage module
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
+		AISettingsRead, AISettingsLimit, AIAccessManage, AIConnectionsManage,
 
 		// CTEM module (RFC-004 + RFC-005)
 		CTEMCyclesRead, CTEMCyclesWrite,

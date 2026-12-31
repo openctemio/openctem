@@ -62,7 +62,10 @@ export default defineConfig({
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
 
-  reporter: isCI ? [['list'], ['blob'], ['github']] : [['list'], ['html', { open: 'never' }]],
+  // e2e-results.json is what e2e/ci/check-skips.mjs reads.
+  reporter: isCI
+    ? [['list'], ['blob'], ['github'], ['json', { outputFile: 'e2e-results.json' }]]
+    : [['list'], ['html', { open: 'never' }]],
 
   use: {
     baseURL,

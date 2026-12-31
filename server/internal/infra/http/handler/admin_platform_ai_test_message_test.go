@@ -203,11 +203,11 @@ func TestPlatformAITest_ModelsOnly(t *testing.T) {
 	var got platformai.Platform
 	h.AI.SetTester(func(_ context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
 		got = p
-		return platformai.TestAnswer{ChooseModel: true, Models: []string{"a", "b"}}, nil
+		return platformai.TestAnswer{ChooseModel: true, ListDenied: true, Models: []string{"a", "b"}}, nil
 	})
 	rec := httptest.NewRecorder()
 	h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test", `{"provider":"claude","api_key":"sk-fake-0123456789","models_only":true}`))
-	if rec.Code != http.StatusOK || !got.ModelsOnly || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) {
+	if rec.Code != http.StatusOK || !got.ModelsOnly || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) || !strings.Contains(rec.Body.String(), `"list_denied":true`) {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 	if rec := aiPut(t, h, `{"provider":"claude","models_only":true,"reason":"x","version":0}`); rec.Code != http.StatusBadRequest {

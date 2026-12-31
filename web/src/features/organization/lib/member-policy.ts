@@ -9,7 +9,7 @@
  */
 
 export const PEER_ADMIN_LOCK_REASON =
-  'Only the organization owner can change, disable or offboard an administrator.'
+  'Only the organization owner can change, disable or remove an administrator.'
 
 interface MemberLike {
   /** Membership role: owner | admin | member | viewer. */

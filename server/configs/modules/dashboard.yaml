@@ -12,4 +12,5 @@
   jobs:
     - DashboardFactsController
     - DashboardFactReconcileController
+    - DashboardDaySnapshotController
     - DashboardSnapshotsController

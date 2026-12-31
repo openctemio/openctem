@@ -228,7 +228,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     try {
       const res = await testAIProvider({ ...connection(), models_only: true })
       return res.code === 'choose_model'
-        ? { models: res.models ?? [] }
+        ? { models: res.models ?? [], denied: res.list_denied }
         : { problem: testText(res.code) }
     } catch (err) {
       return { problem: getErrorMessage(err) }
@@ -258,7 +258,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         toast.success(done, {
           description: t(
             'settings.ai.source.permissions_ended',
-            'Real data and scanner evidence are off for the changed connection.'
+            'What you allowed for the old connection is off. Choose again for the new one.'
           ),
         })
       else toast.success(done)

@@ -6,7 +6,7 @@ import { ListCount, ListTitleRow, ListViewChanged } from '../list-title-row'
 
 describe('ListCount', () => {
   it('is one polite, atomic region read as the sentence the page gives', () => {
-    render(<ListCount total={1234} label="1,234 findings" />)
+    render(<ListCount total={1234} label="1,234 findings" failed={false} />)
     const count = screen.getByRole('status')
     expect(count).toHaveAttribute('data-slot', 'list-count')
     expect(count).toHaveAttribute('aria-live', 'polite')
@@ -16,27 +16,33 @@ describe('ListCount', () => {
   })
 
   it('shows a partial count with "+" and says so in its tooltip', () => {
-    render(<ListCount total={1000} capped />)
+    render(<ListCount total={1000} capped failed={false} />)
     const count = screen.getByRole('status')
     expect(count).toHaveTextContent('1,000+')
     expect(count).toHaveAttribute('title', 'Counted in your data scope. Counted up to this number.')
   })
 
   it('is a 20 px pill on the raised surface that says what was counted', () => {
-    render(<ListCount total={418} label="418 findings" />)
+    render(<ListCount total={418} label="418 findings" failed={false} />)
     const count = screen.getByRole('status')
     expect(count).toHaveAttribute('title', 'Counted in your data scope')
     expect(count).toHaveClass('h-5', 'rounded-full', 'bg-surface-raised', 'text-cap-m')
     expect(count).toHaveClass('text-muted-foreground')
   })
 
-  it('keeps its place, empty, while the count is not known', () => {
-    render(<ListCount total={0} loading label="0 findings" />)
+  it('keeps its place with a grey bar and no number while the count is not known', () => {
+    render(<ListCount total={0} loading label="0 findings" failed={false} />)
     const count = screen.getByRole('status')
-    expect(count).toBeEmptyDOMElement()
+    expect(count).toHaveTextContent(/^$/)
+    expect(count.querySelector('[aria-hidden="true"]')).toHaveClass('bg-muted')
     // No empty pill and no tooltip before there is a number.
     expect(count).not.toHaveClass('bg-surface-raised')
     expect(count).not.toHaveAttribute('title')
+  })
+
+  it("shows no number and says nothing twice when the message stands in the rows' place", () => {
+    const { container } = render(<ListCount total={0} loading failed="said-below" />)
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('a total that could not be counted says so, never a number, with Retry', () => {
@@ -89,7 +95,7 @@ describe('ListTitleRow', () => {
   })
   it('puts the name and the count first, the list actions at the end', () => {
     render(
-      <ListTitleRow title="All assets" count={<ListCount total={3} />}>
+      <ListTitleRow title="All assets" count={<ListCount total={3} failed={false} />}>
         <button type="button">Refresh</button>
       </ListTitleRow>
     )

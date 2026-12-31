@@ -24,12 +24,12 @@ import { PasswordInput } from '@/components/password-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   ACCOUNT_RECOVERY_CODE,
+  AuthenticatorSetup,
   RecoveryCodesPanel,
-  SecretKey,
   StepUpDialog,
   TOTP_CODE_LENGTH,
-  TotpQrCode,
   VerificationCodeInput,
+  wrongSetupCodeText,
 } from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -44,6 +44,7 @@ import {
   useTwoFactorStatus,
 } from '../api/use-security'
 import type { TwoFactorStatus } from '../types/account.types'
+import { isWrongCode } from '../lib/wrong-code'
 import { ReplaceAuthenticatorDialog } from './replace-authenticator-dialog'
 
 interface TwoFactorCardProps {
@@ -332,7 +333,8 @@ function SaveCodesConfirm({
   )
 }
 
-function EnableTwoFactorDialog({
+/** Set-up for an account with a password. This session stays signed in. */
+export function EnableTwoFactorDialog({
   open,
   email,
   onClose,
@@ -359,8 +361,8 @@ function EnableTwoFactorDialog({
     t('settings.twoFactor.startFailed', 'Could not start two-factor setup')
   )
 
-  // A setup call issues a new secret and replaces the previous one: call it
-  // once per opening (React StrictMode runs effects twice in development).
+  // One setup call per opening (React StrictMode runs effects twice in
+  // development). This browser gets the same secret again for 15 minutes.
   const requested = useRef(false)
   useEffect(() => {
     if (!open) {
@@ -390,7 +392,9 @@ function EnableTwoFactorDialog({
       toast.success(t('settings.twoFactor.enabled', 'Two-factor authentication is on'))
     } catch (err) {
       setError(
-        getErrorMessage(err, t('settings.twoFactor.invalidCode', 'Invalid verification code'))
+        isWrongCode(err)
+          ? wrongSetupCodeText(t, setup.uri)
+          : getErrorMessage(err, t('settings.twoFactor.invalidCode', 'Invalid verification code'))
       )
       setCode('')
     }
@@ -449,10 +453,7 @@ function EnableTwoFactorDialog({
             <DialogBody className="space-y-4">
               <div className="flex flex-col items-center gap-3">
                 {setup ? (
-                  <>
-                    <TotpQrCode uri={setup.uri} size={176} />
-                    <SecretKey secret={setup.secret} />
-                  </>
+                  <AuthenticatorSetup uri={setup.uri} secret={setup.secret} />
                 ) : isSettingUp || !error ? (
                   <Skeleton className="h-44 w-44" />
                 ) : null}

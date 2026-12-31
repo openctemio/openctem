@@ -2,9 +2,10 @@
 
 "Select all N matching" on the findings list applies a change to every
 finding the list's filter selects, on the server. Selected ids stay per page
-(at most 100, `POST /findings/bulk/{status,assign}`).
+(at most 100, `POST /findings/bulk/{status,assign}`; at most 1,000 for
+`POST /findings/bulk/reviewer`, above that 400 `BULK_REVIEWER_TOO_LARGE`).
 
-Status: shipped (API). Verbs: status and assign. Add to task, retest and
+Status: shipped (API). Verbs: status, assign and reviewer. Whoever findings are assigned to gets one notice for the whole change, with the number that was assigned, also when it stops early. Add to task, retest and
 export by filter are planned. Dismiss (false positive or accepted risk, by ids
 or by filter, at most 500) has its own flow: [Bulk dismiss](#bulk-dismiss).
 
@@ -13,6 +14,7 @@ or by filter, at most 500) has its own flow: [Bulk dismiss](#bulk-dismiss).
 ```
 POST /api/v1/findings/bulk/by-filter/status   findings:bulk_update + findings:status (+ step-up when closing)
 POST /api/v1/findings/bulk/by-filter/assignee   findings:bulk_update + findings:assign
+POST /api/v1/findings/bulk/by-filter/reviewer   findings:bulk_update + findings:verify   (user_id or free: true; replace)
 ```
 
 ```json
@@ -72,6 +74,24 @@ POST /api/v1/findings/bulk/by-filter/assignee   findings:bulk_update + findings:
    ids: per-finding transition and lifecycle rules, the data scope check,
    pentest findings left to the pentest module, and one audit row per changed
    finding.
+
+## Codes
+
+Each finding a bulk change leaves alone comes with a sentence (`reason`) and a `code`. Go by the code; the sentence may change. The
+rows of a change by ids (`rows`), of "mark fixed" and the `items` of an operation use the same list (`finding.BulkRowCodes`):
+
+| Code | Meaning |
+|---|---|
+| `not_found` | no such finding, outside what the person can see, or it no longer matches the filter; never which |
+| `changed` | it changed, or somebody else took it, while the change ran |
+| `nothing_to_change` | it is as asked for already |
+| `missing_permission` | the person may not make this change |
+| `reviewer_taken` | somebody else checks it already; `person` has the name |
+| `person_not_possible` | the person chosen cannot have it; never why |
+| `pentest_managed` | a pentest finding is changed in its campaign |
+| `lifecycle_refused`, `not_allowed` | the status does not allow it |
+| `note_required`, `approval_required`, `evidence_required`, `checklist_required`, `not_fix_applied`, `fix_claimer` | what a closing or a decision on a fix still needs |
+| `unavailable` | it could not be read or stored; try again |
 
 ## Threat model
 
@@ -241,11 +261,30 @@ agent, skips and isolation, size and selection, idempotency, step-up and
 budget, raised-level race, undo, note rule; `BULK_DISMISS_PERF=1` for the
 10,000-finding measurement), `server/internal/infra/http/handler/finding_bulk_dismiss_handler_test.go`.
 
+The service writes the audit rows of a dismissal and of its undo
+(`bulk_dismiss_audit.go`), so every caller leaves the same trail.
+
+## A change by ids: limits and sign-in
+
+`POST /findings/bulk/status`, `POST /findings/bulk/assign`,
+`POST /findings/bulk/reviewer` and the exception on selected vulnerabilities count against one guard per organization: 500
+findings per request unless the person confirms more, and 10,000 an hour
+(per server process). `VulnerabilityService` checks it (`BulkLimit`), not the
+route, so another way to the same change has the same limits. A caller that
+says nothing is counted; one that was counted before (a remediation group or
+task, a selection by filter) or that the platform makes itself (a ticket that
+moved) says so.
+
+Which sign-in a change of status needs is one rule, `finding.StatusStepUp`:
+none between open statuses, the organization's routine rule for closing one
+finding, its sensitive rule for closing several.
+
 ## Key files
 
 - `server/internal/app/finding/bulk_by_filter.go`
 - `server/internal/infra/http/handler/finding_bulk_filter_handler.go`
 - `server/internal/infra/postgres/finding_spec_repository.go` (`IDsWhere`)
+- `server/internal/app/finding/bulk_action_guard.go`, `status_step_up.go`, `bulk_dismiss_audit.go`
 - `server/internal/app/finding/bulk_dismiss.go`, `approval_memo.go`, `approval_note.go`
 - `server/internal/infra/http/handler/finding_bulk_dismiss_handler.go`
 - `server/internal/infra/postgres/finding_bulk_dismiss_repository.go`, `finding_approval_policy_many.go`

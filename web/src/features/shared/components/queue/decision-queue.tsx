@@ -19,6 +19,8 @@
  *   reload and Back keep it. With no reason in the address, a wide screen
  *   shows the first reason with work once every count is known.
  *
+ * The page says how many reasons have work in its `PageLead`, over the queue.
+ *
  * Counts come from the caller, from the same read the reason's rows use, so
  * they are the reader's own data scope.
  */
@@ -34,6 +36,7 @@ import { formatNumber } from '@/lib/app-locale'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { ListCount } from '../list-title-row'
+import { QueueEmpty } from './queue-empty'
 
 export interface DecisionQueueReason {
   id: string
@@ -102,14 +105,18 @@ function useOnePane(): boolean {
 export interface DecisionQueueProps {
   /** Accessible name of the reasons list ("Reasons"). */
   listLabel: string
-  /** One line over the list that says what the tab's count means ("3 reasons need work"). */
-  summary?: ReactNode
   reasons: readonly DecisionQueueReason[]
   /** The reason in the address, if any. */
   selectedId?: string
   /** Where Back goes below 1440 px: the list itself. */
   backHref: string
   backLabel: string
+  /**
+   * Set when there is nothing the queue could check yet (the organization has
+   * no assets): shown instead of the reasons, so counts at 0 never read as
+   * work that is done.
+   */
+  firstRun?: { title: string; hint?: string; action?: ReactNode }
   /**
    * The selected reason's rows (table, bulk actions, dialogs). Called only for
    * the reason on screen, so nothing else is requested. Starts with
@@ -121,22 +128,28 @@ export interface DecisionQueueProps {
 
 export function DecisionQueue({
   listLabel,
-  summary,
   reasons,
   selectedId,
   backHref,
   backLabel,
+  firstRun,
   children,
   'data-testid': testId = 'decision-queue',
 }: DecisionQueueProps) {
   const onePane = useOnePane()
+  if (firstRun) {
+    return (
+      <div data-testid={testId} data-layout="first-run">
+        <QueueEmpty kind="first-run" {...firstRun} />
+      </div>
+    )
+  }
   const explicit = selectedId ? reasons.find((r) => r.id === selectedId) : undefined
   const current = onePane ? (explicit ?? null) : pickReason(reasons, selectedId)
 
   const list = (
     <ReasonList
       label={listLabel}
-      summary={summary}
       reasons={reasons}
       selectedId={onePane ? undefined : current?.id}
     />
@@ -188,12 +201,10 @@ export function DecisionQueue({
 
 function ReasonList({
   label,
-  summary,
   reasons,
   selectedId,
 }: {
   label: string
-  summary?: ReactNode
   reasons: readonly DecisionQueueReason[]
   selectedId?: string
 }) {
@@ -207,7 +218,6 @@ function ReasonList({
   const views = listed.filter((r) => r.kind === 'view')
   return (
     <nav aria-label={label} className="flex min-w-0 flex-col gap-2" data-slot="decision-queue-list">
-      {summary && <p className="text-body font-medium text-muted-foreground">{summary}</p>}
       <ul className="divide-y overflow-hidden rounded-lg border bg-card">
         {[...work, ...views].map((r) => (
           <ReasonRow key={r.id} reason={r} selected={r.id === selectedId} />
@@ -284,12 +294,15 @@ export function DecisionQueueHeader({
   count,
   capped,
   loading,
+  failed = false,
   countLabel,
   actions,
 }: {
   count?: number
   capped?: boolean
   loading?: boolean
+  /** The queue could not be read: the message below says so, no number stands here. */
+  failed?: boolean
   countLabel?: string
   actions?: ReactNode
 }) {
@@ -314,6 +327,7 @@ export function DecisionQueueHeader({
           total={n ?? 0}
           capped={capped ?? reason.capped}
           loading={loading || n === undefined}
+          failed={failed && 'said-below'}
           label={countLabel ?? reason.countLabel}
         />
         {actions && <div className="ms-auto flex shrink-0 items-center gap-2">{actions}</div>}

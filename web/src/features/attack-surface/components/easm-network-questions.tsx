@@ -280,6 +280,7 @@ export function NetworkQuestionTable({
             count={
               <ListCount
                 total={groups.length}
+                failed={!!error && 'said-below'}
                 label={plural(
                   t,
                   `${K}.networkCount`,

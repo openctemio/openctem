@@ -49,7 +49,7 @@ interface TokenClaims {
   roles?: string[]
   realm_access?: { roles?: string[] }
   permissions?: string[]
-  tenant_id?: string
+  tenant?: string
   tenant_role?: string
   role?: string
 }
@@ -83,7 +83,7 @@ function userFromClaims(claims: TokenClaims): AuthUser {
     avatar: claims.picture,
     roles: stringList(claims.roles) || stringList(claims.realm_access?.roles) || [],
     permissions: stringList(claims.permissions) || [],
-    tenantId: claims.tenant_id,
+    tenantId: claims.tenant,
     tenantRole: claims.tenant_role || claims.role,
   }
 }

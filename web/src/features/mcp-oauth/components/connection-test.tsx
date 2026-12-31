@@ -8,21 +8,38 @@ import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
 
 import { fetchMyConnections, type McpConnection } from '../api/connections'
+import type { TroubleId } from './trouble-list'
 
 type CheckState = 'ok' | 'fail' | 'idle'
 
 interface Result {
   discovery: CheckState
   device: CheckState
+  /** The address the server publishes, when it is not the one in use. */
+  published?: string
 }
 
 /**
  * "Test connection": checks from this browser that the server's sign-in
  * discovery answers (what every client reads first) and that terminal
  * sign-in with a code is offered, then shows the newest connection the
- * person has, so after setting a client up they see it arrive.
+ * person has, so after setting a client up they see it arrive. It also says
+ * when the server publishes another address than the one in use. A check that
+ * fails leads to its entry in the list of what to do.
  */
-export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
+export function ConnectionTest({
+  endpoint,
+  mcpOff = false,
+  onRead,
+  onTrouble,
+}: {
+  /** The address applications are told to use. */
+  endpoint?: string
+  mcpOff?: boolean
+  /** The person's connections, as just read. */
+  onRead?: (mine: McpConnection[]) => void
+  onTrouble?: (id: TroubleId) => void
+} = {}) {
   const { t } = useTranslation()
   const [mine, setMine] = useState<McpConnection[]>([])
   const [running, setRunning] = useState(false)
@@ -38,6 +55,8 @@ export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
       const as = await fetch('/.well-known/oauth-authorization-server', { credentials: 'omit' })
       if (prm.ok && as.ok) {
         next.discovery = 'ok'
+        const { resource } = (await prm.json()) as { resource?: string }
+        if (endpoint && resource && resource !== endpoint) next.published = resource
         const doc = (await as.json()) as { device_authorization_endpoint?: string }
         next.device = doc.device_authorization_endpoint ? 'ok' : 'fail'
       }
@@ -45,7 +64,9 @@ export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
       // Network failure: both checks stay failed.
     }
     try {
-      setMine((await fetchMyConnections()).data ?? [])
+      const list = (await fetchMyConnections()).data ?? []
+      setMine(list)
+      onRead?.(list)
     } catch {
       // The connection row stays empty; the two checks above still show.
     }
@@ -90,7 +111,21 @@ export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
                     'The sign-in discovery did not answer from this browser. Check the address and any proxy in between.'
                   )
             }
+            onFix={
+              result.discovery === 'fail' && onTrouble ? () => onTrouble('address') : undefined
+            }
           />
+          {result.published && (
+            <Row
+              state="fail"
+              text={t(
+                'mcp.test.otherAddress',
+                'The server accepts only {published}, not the address on this page.',
+                { published: result.published }
+              )}
+              onFix={onTrouble ? () => onTrouble('address') : undefined}
+            />
+          )}
           <Row
             state={result.device}
             text={
@@ -107,10 +142,7 @@ export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
                     client: newest.client_name,
                     when: formatRelative(newest.created_at),
                   })
-                : t(
-                    'mcp.test.none',
-                    'No assistant is connected yet. Set one up, sign in, then test again.'
-                  )
+                : t('mcp.test.none', 'Nothing is connected yet. Sign in, then test again.')
             }
           />
         </ul>
@@ -119,7 +151,8 @@ export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
   )
 }
 
-function Row({ state, text }: { state: CheckState; text: string }) {
+function Row({ state, text, onFix }: { state: CheckState; text: string; onFix?: () => void }) {
+  const { t } = useTranslation()
   const Icon = state === 'ok' ? CheckCircle2 : state === 'fail' ? XCircle : CircleDashed
   const tone =
     state === 'ok'
@@ -130,7 +163,14 @@ function Row({ state, text }: { state: CheckState; text: string }) {
   return (
     <li className="flex items-start gap-2">
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone}`} aria-hidden />
-      <span>{text}</span>
+      <span>
+        {text}
+        {onFix && (
+          <Button type="button" variant="link" size="inline" className="ms-1.5" onClick={onFix}>
+            {t('mcp.trouble.show', 'See what to do')}
+          </Button>
+        )}
+      </span>
     </li>
   )
 }

@@ -51,6 +51,8 @@ func (f fakeAsserter) AssertFinding(ctx context.Context, t, id shared.ID) error 
 	return f.AssertAsset(ctx, t, id)
 }
 
+func (fakeAsserter) AssertFindingCampaign(context.Context, shared.ID, shared.ID) error { return nil }
+
 func TestDataScopeGuard(t *testing.T) {
 	hidden, visible := shared.NewID(), shared.NewID()
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })

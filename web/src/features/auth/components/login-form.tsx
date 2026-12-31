@@ -8,16 +8,15 @@
 
 'use client'
 
-import { useEffect, useId, useState, useTransition } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { KeyRound, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -27,9 +26,10 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { EntryBanner, EntryDivider } from '@/components/entry'
+import { EntryBanner, EntryDivider, EntrySubmit } from '@/components/entry'
 import { TextLink } from '@/components/ui/text-link'
 import { PasswordInput } from '@/components/password-input'
+import { OrganizationProviderButtons } from './organization-provider-buttons'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
@@ -55,6 +55,7 @@ import {
   endCurrentSessionAction,
 } from '../actions/local-auth-actions'
 import { PendingDeletionDialog } from './pending-deletion-dialog'
+import { LeavingNotice } from './leaving-notice'
 import { MfaStep } from './mfa-step'
 import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth-actions'
 
@@ -62,10 +63,18 @@ import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth
 import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
+import { useAttempt } from '../hooks/use-attempt'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
-import { type SSOLoginProviderType, type SSOProviderType } from '@/features/sso/types/sso.types'
+import {
+  type SSOLeavingPage,
+  type SSOLoginProviderType,
+  type SSOProviderInfo,
+  type SSOProviderType,
+} from '@/features/sso/types/sso.types'
 import { identityProviderLabel } from '@/lib/identity-provider-label'
+import { organizationProviderName } from '../lib/organization-provider'
 
 // ============================================
 // TYPES
@@ -128,12 +137,18 @@ export function LoginForm({
   defaultEmail,
   ...props
 }: LoginFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const { sending, attempt, whenIdle } = useAttempt()
+  const [refusals, setRefusals] = useState(0)
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
   const [mfaPurpose, setMfaPurpose] = useState<MfaPurpose | null>(null)
   const [mfaOrgs, setMfaOrgs] = useState<string[] | undefined>(undefined)
+  // The page before a sign-in page the organization entered itself.
+  const [leaving, setLeaving] = useState<{
+    provider: SSOProviderType
+    page: SSOLeavingPage
+  } | null>(null)
   // An owner of an organization scheduled for deletion is offered to cancel
   // before the sign-in goes on.
   const [pendingDeletion, setPendingDeletion] = useState<{
@@ -227,6 +242,12 @@ export function LoginForm({
     },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof LoginInput, el.value, { shouldDirty: true })
+  })
+
   // A tab left open during an upgrade reloads by itself when it signs in: keep
   // the address over that reload, never the password, and say what happened.
   const [updated, setUpdated] = useState(false)
@@ -267,12 +288,20 @@ export function LoginForm({
   // Fetch the organization's SSO providers (?org= or discovered)
   const { data: ssoProviders } = useTenantSSOProviders(ssoOrg ?? null)
 
+  // An unknown organization and one without single sign-on look the same: the
+  // ordinary page.
+  const hasOrgProviders = !!ssoOrg && !!ssoProviders && ssoProviders.length > 0
+  // The way out of an organization's own link; it keeps the page to return to.
+  const ordinaryPage = new URLSearchParams(searchParams.toString())
+  for (const name of ['org', 'error', 'reason']) ordinaryPage.delete(name)
+  const ordinaryQuery = ordinaryPage.toString()
+
   /**
    * Handle form submission for local auth
    */
   function onSubmit(data: LoginInput) {
     startAttempt()
-    startTransition(async () => {
+    attempt(async () => {
       const result = await loginAction({
         email: data.email,
         password: data.password,
@@ -288,8 +317,18 @@ export function LoginForm({
       }
 
       handleLoginResult(result)
+      if (result.pendingDeletion?.length) return
+      // Closed to a further Enter while the next page loads.
+      if (result.success) return 'leaving'
+      setRefusals((n) => n + 1)
     })
   }
+
+  // The refused password is selected in the same frame that shows the refusal:
+  // what the person types next replaces it, and no letter is lost.
+  useLayoutEffect(() => {
+    if (refusals > 0) form.setFocus('password', { shouldSelect: true })
+  }, [refusals, form])
 
   /**
    * Route a finished login (password only, or after the second factor).
@@ -398,20 +437,26 @@ export function LoginForm({
   /**
    * Handle SSO login (Entra ID, Okta, Google Workspace)
    */
-  async function handleSSOLogin(provider: SSOProviderType) {
+  async function handleSSOLogin(provider: SSOProviderType, confirmed = false) {
     if (!ssoOrg) return
     startAttempt()
     setLoadingSSOProvider(provider)
     try {
-      const res = await initiateSSOLogin(provider, ssoOrg, safeRedirectTo, reauth)
+      const res = await initiateSSOLogin(provider, ssoOrg, safeRedirectTo, reauth, confirmed)
+      if (res.ok && 'leave' in res) {
+        setLoadingSSOProvider(null)
+        setLeaving({ provider, page: res.leave })
+        return
+      }
       if (!res.ok || !isHttpsUrl(res.url)) throw new Error('start_failed')
       window.location.assign(res.url)
     } catch (error) {
       setLoadingSSOProvider(null)
+      setLeaving(null)
       console.error(`SSO login error (${provider}):`, error)
       setFailure(
         t('auth.login.providerFailed', 'Could not sign in with {provider}. Try again.', {
-          provider: identityProviderLabel(provider, t),
+          provider: organizationProviderName(provider, t),
         })
       )
     }
@@ -429,7 +474,12 @@ export function LoginForm({
     // confirmed ends here, before leaving.
     if (reauth) await endCurrentSessionAction().catch(() => undefined)
     // A backend address (not a Next.js page): a full-page visit is required.
-    const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
+    const query = [
+      reauth && 'reauth=1',
+      viaInvitation && 'return=invitation',
+      // What the person typed or the link held, never what the e-mail lookup found.
+      orgSlug && `org=${encodeURIComponent(orgSlug)}`,
+    ]
       .filter(Boolean)
       .join('&')
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -438,7 +488,10 @@ export function LoginForm({
     )
   }
 
-  const isLoading = isPending || loadingProvider !== null || loadingSSOProvider !== null
+  const startOrgSignIn = (provider: SSOProviderInfo) =>
+    provider.provider === 'saml' ? handleSAMLLogin(provider.id) : handleSSOLogin(provider.provider)
+
+  const isLoading = sending || loadingProvider !== null || loadingSSOProvider !== null
 
   const pendingDeletionDialog = pendingDeletion && (
     <PendingDeletionDialog
@@ -482,14 +535,29 @@ export function LoginForm({
     )
   }
 
+  if (leaving) {
+    return (
+      <div data-entry-step className={cn('flex flex-col gap-3.5', className)}>
+        <LeavingNotice
+          page={leaving.page}
+          busy={loadingSSOProvider !== null}
+          onContinue={() => void handleSSOLogin(leaving.provider, true)}
+          onBack={() => setLeaving(null)}
+        />
+      </div>
+    )
+  }
+
   return (
     <Form {...form}>
       {pendingDeletionDialog}
       <form
+        ref={formRef}
         method="post"
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={whenIdle(form.handleSubmit(onSubmit))}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
+        aria-busy={sending || undefined}
         noValidate
         {...props}
       >
@@ -553,7 +621,8 @@ export function LoginForm({
                   placeholder="name@example.com"
                   type="email"
                   autoComplete="username"
-                  disabled={isLoading}
+                  // Read-only, not disabled: a disabled field drops the focus.
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -574,7 +643,7 @@ export function LoginForm({
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
                   autoComplete="current-password"
                   refused={passwordRefused}
-                  disabled={isLoading}
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -619,10 +688,10 @@ export function LoginForm({
         {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
         {/* Submit Button */}
-        <Button variant="signal" disabled={isLoading} type="submit">
-          {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+        <EntrySubmit disabled={isLoading}>
+          {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
-        </Button>
+        </EntrySubmit>
 
         {/* Social sign-in: only providers the backend has configured; the
             block keeps its place while that answer loads. */}
@@ -637,46 +706,26 @@ export function LoginForm({
           />
         )}
 
-        {/* SSO Providers (when ?org= parameter is present) */}
-        {ssoOrg && ssoProviders && ssoProviders.length > 0 && (
+        {/* The organization's sign-in (?org= or the typed email's domain) */}
+        {hasOrgProviders && (
           <>
             <EntryDivider>{t('auth.login.ssoSection', 'Organization SSO')}</EntryDivider>
-
-            <div className="grid gap-2">
-              {ssoProviders.map((provider) => {
-                const isSAML = provider.provider === 'saml'
-                const label = isSAML
-                  ? t('auth.login.continueWithSSO', 'Continue with single sign-on')
-                  : t('auth.login.signInWith', 'Sign in with {provider}', {
-                      provider: provider.display_name,
-                    })
-                // min-w-0 + truncate: an identity provider's long display name
-                // ends in an ellipsis instead of widening the card past its edge.
-                return (
-                  <Button
-                    key={provider.id}
-                    variant="outline"
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() =>
-                      provider.provider === 'saml'
-                        ? handleSAMLLogin(provider.id)
-                        : handleSSOLogin(provider.provider)
-                    }
-                    className="w-full min-w-0"
-                    title={label}
-                  >
-                    {loadingSSOProvider === provider.provider ? (
-                      <Loader2 aria-hidden className="size-4 animate-spin" />
-                    ) : (
-                      <KeyRound aria-hidden className="size-4" />
-                    )}
-                    <span className="truncate">{label}</span>
-                  </Button>
-                )
-              })}
-            </div>
+            <OrganizationProviderButtons
+              providers={ssoProviders}
+              disabled={isLoading}
+              loadingProvider={loadingSSOProvider}
+              onSelect={startOrgSignIn}
+            />
           </>
+        )}
+
+        {orgSlug && hasOrgProviders && !reauth && (
+          <TextLink
+            href={`/login${ordinaryQuery && `?${ordinaryQuery}`}`}
+            className="self-center text-body font-medium max-sm:inline-flex max-sm:min-h-9 max-sm:items-center"
+          >
+            {t('auth.login.notThisOrganization', 'Not this organization')}
+          </TextLink>
         )}
       </form>
     </Form>

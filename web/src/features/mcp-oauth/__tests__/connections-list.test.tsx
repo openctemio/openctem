@@ -42,6 +42,28 @@ describe('ConnectionsList', () => {
     expect(onRetry).toHaveBeenCalled()
   })
 
+  it('says whether a connection reads for its person or only some parts', () => {
+    const list = (scopes: string[]) => (
+      <ConnectionsList
+        connections={[{ ...conn, scopes }]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    )
+    const { rerender } = render(list(['mcp:findings.read', 'mcp:read', 'mcp:findings.comment']))
+    expect(screen.getByText('Read for you')).toBeInTheDocument()
+    expect(screen.getByText('Comments')).toBeInTheDocument()
+    expect(screen.queryByText('Findings')).toBeNull()
+    expect(screen.queryByText('Reads only:')).toBeNull()
+
+    rerender(list(['mcp:findings.read', 'mcp:findings.comment']))
+    expect(screen.getByText('Reads only:')).toBeInTheDocument()
+    expect(screen.getByText('Findings')).toBeInTheDocument()
+    expect(screen.queryByText('Read for you')).toBeNull()
+  })
+
   it('shows the application, its host and the access, and disconnects after confirmation', async () => {
     const onRevoke = vi.fn(async () => {})
     render(
@@ -83,13 +105,15 @@ describe('ConnectionsList', () => {
     expect(screen.getByText('Unverified')).toBeInTheDocument()
   })
 
-  it('badges a connection that reads all organization data and can limit it', async () => {
+  it('badges a connection that reads what its person reads, and can limit a wide one', async () => {
     const onScope = vi.fn(async () => {})
     render(
       <ConnectionsList
         connections={[
-          { ...conn, full_data: true },
-          { ...conn, id: 'g2', full_data: false },
+          { ...conn, follows_person: true, full_data: true },
+          { ...conn, id: 'g2', follows_person: false, full_data: false },
+          // A member's own connection follows them without reading everything.
+          { ...conn, id: 'g3', follows_person: true, full_data: false },
         ]}
         isLoading={false}
         onRevoke={vi.fn()}
@@ -98,8 +122,9 @@ describe('ConnectionsList', () => {
         emptyDescription="none"
       />
     )
-    // One badge and one menu item: the scoped connection has neither.
-    expect(screen.getAllByText('All organization data')).toHaveLength(1)
+    // The narrow connection has no badge; only the wide one can be limited.
+    expect(screen.getAllByText('Reads what its person reads')).toHaveLength(2)
+    expect(screen.queryByText('All organization data')).toBeNull()
     const menus = screen.getAllByRole('button', { name: 'Actions for Desk Assistant' })
     await userEvent.click(menus[1])
     expect(screen.queryByRole('menuitem', { name: 'Limit to own data' })).toBeNull()
@@ -107,6 +132,124 @@ describe('ConnectionsList', () => {
     await userEvent.click(menus[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Limit to own data' }))
     await waitFor(() => expect(onScope).toHaveBeenCalledWith('g1'))
+  })
+
+  it('says a connection is narrow and widens it with one button, only where the person reads more', async () => {
+    const onReadAsMe = vi.fn(async () => {})
+    const list = (more: Partial<Parameters<typeof ConnectionsList>[0]>) => (
+      <ConnectionsList
+        connections={[
+          { ...conn, follows_person: false },
+          { ...conn, id: 'g2', follows_person: true, full_data: true },
+          // A server that does not say: nothing is offered.
+          { ...conn, id: 'g3' },
+        ]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        emptyTitle="none"
+        emptyDescription="none"
+        {...more}
+      />
+    )
+    const widen = { name: /Read everything I may read/ }
+    const { rerender } = render(list({ onReadAsMe }))
+    expect(screen.queryByRole('button', widen)).toBeNull()
+    expect(screen.queryByText('Reads only your own data')).toBeNull()
+
+    rerender(list({ onReadAsMe, readsAll: true }))
+    expect(screen.getAllByText('Reads only your own data')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', widen))
+    await waitFor(() => expect(onReadAsMe).toHaveBeenCalledWith('g1'))
+
+    // The organization view offers nothing for another person's connection.
+    rerender(list({ readsAll: true }))
+    expect(screen.queryByRole('button', widen)).toBeNull()
+  })
+
+  it('says which connection reads details of findings and can stop that', async () => {
+    const onStopDetails = vi.fn(async () => {})
+    render(
+      <ConnectionsList
+        connections={[
+          { ...conn, finding_details: true },
+          { ...conn, id: 'g2' },
+        ]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        onStopDetails={onStopDetails}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    )
+    expect(screen.getAllByText('Details of findings')).toHaveLength(1)
+    const menus = screen.getAllByRole('button', { name: 'Actions for Desk Assistant' })
+    await userEvent.click(menus[1])
+    expect(screen.queryByRole('menuitem', { name: 'Stop details of findings' })).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(menus[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Stop details of findings' }))
+    await waitFor(() => expect(onStopDetails).toHaveBeenCalledWith('g1'))
+  })
+
+  const comments = { ...conn, scopes: ['mcp:findings.read', 'mcp:work'], asks_first: false }
+  const mine = (c: McpConnection, more: Partial<Parameters<typeof ConnectionsList>[0]> = {}) =>
+    render(
+      <ConnectionsList
+        connections={[c]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        emptyTitle="none"
+        emptyDescription="none"
+        {...more}
+      />
+    )
+
+  it('switches "Ask before each change" on and off for one application', async () => {
+    const onAskFirst = vi.fn(async () => {})
+    const { unmount } = mine(comments, { onAskFirst })
+    const off = screen.getByRole('switch', { name: 'Ask before each change, Desk Assistant' })
+    expect(off).not.toBeChecked()
+    await userEvent.click(off)
+    expect(onAskFirst).toHaveBeenCalledWith('g1', true)
+    unmount()
+    mine({ ...comments, asks_first: true }, { onAskFirst })
+    const on = screen.getByRole('switch', { name: /Ask before each change/ })
+    expect(on).toBeChecked()
+    await userEvent.click(on)
+    expect(onAskFirst).toHaveBeenLastCalledWith('g1', false)
+  })
+
+  it("shows the person's own answer, whatever the scopes would do", () => {
+    const { unmount } = mine({ ...comments, asks_first: true }, { onAskFirst: vi.fn() })
+    expect(screen.getByRole('switch')).toBeChecked()
+    unmount()
+    mine({ ...conn, scopes: ['mcp:findings.comment'], asks_first: false }, { onAskFirst: vi.fn() })
+    expect(screen.getByRole('switch')).not.toBeChecked()
+    expect(screen.queryByText(/confirmed by you/)).toBeNull()
+  })
+
+  it('offers the switch for any application that may change something', () => {
+    mine(
+      { ...conn, scopes: ['mcp:findings.read', 'mcp:findings.work'], asks_first: false },
+      { onAskFirst: vi.fn() }
+    )
+    expect(screen.getByRole('switch')).not.toBeChecked()
+  })
+
+  it('has nothing to switch where the organization asks or the application only reads', () => {
+    const onAskFirst = vi.fn()
+    const { unmount } = mine(comments, { onAskFirst, organizationChanges: 'ask' })
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText('Your organization asks before each change')).toBeInTheDocument()
+    unmount()
+    mine({ ...conn, asks_first: true }, { onAskFirst })
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('only tells the organization which applications ask', () => {
+    mine({ ...comments, asks_first: true }, { showUser: true })
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText('Asks before each change')).toBeInTheDocument()
   })
 
   it('shows 20 rows, then more on request', async () => {

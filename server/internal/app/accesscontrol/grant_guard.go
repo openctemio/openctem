@@ -2,7 +2,9 @@ package accesscontrol
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 
 	groupdom "github.com/openctemio/openctem/server/pkg/domain/group"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -48,6 +50,7 @@ type grantActor struct {
 	id       string // the acting user; empty for a system path
 	system   bool
 	owner    bool
+	admin    bool
 	fullData bool
 	perms    map[string]bool
 }
@@ -69,6 +72,7 @@ func (s *RoleService) loadGrantActor(ctx context.Context, tid roledom.ID, actorI
 		if r.ID() == roledom.OwnerRoleID {
 			a.owner = true
 		}
+		a.admin = a.admin || r.ID() == roledom.AdminRoleID
 	}
 	// Full data access may also come through a team's role binding.
 	if a.fullData, err = s.roleRepo.HasFullDataAccess(ctx, tid, uid); err != nil {
@@ -179,15 +183,8 @@ func (s *RoleService) capExternalTarget(ctx context.Context, actorID string, tid
 	}
 	privileged := r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID ||
 		permission.IsAboveMember(r.Permissions(), r.HasFullDataAccess())
-	// A service account is held to its own ceiling.
-	if (r.ID() == roledom.OwnerRoleID || r.ID() == roledom.AdminRoleID || r.HasFullDataAccess()) && s.serviceAccounts != nil {
-		svc, err := s.serviceAccounts.IsServiceAccount(ctx, asSharedID(uid))
-		if err != nil {
-			return fmt.Errorf("check service account: %w", err)
-		}
-		if svc {
-			return ErrServiceAccountRoleCeiling
-		}
+	if err := s.capServiceAccount(ctx, uid, r); err != nil {
+		return err
 	}
 	if s.membershipReader == nil {
 		return nil
@@ -235,9 +232,26 @@ func (s *RoleService) capExternalTarget(ctx context.Context, actorID string, tid
 	return nil
 }
 
+// capServiceAccount holds a service account to its own ceiling.
+func (s *RoleService) capServiceAccount(ctx context.Context, uid roledom.ID, r *roledom.Role) error {
+	if s.serviceAccounts == nil || (r.ID() != roledom.OwnerRoleID && r.ID() != roledom.AdminRoleID && !r.HasFullDataAccess() &&
+		!slices.ContainsFunc(r.Permissions(), permission.PersonOnly)) {
+		return nil
+	}
+	svc, err := s.serviceAccounts.IsServiceAccount(ctx, asSharedID(uid))
+	if err != nil {
+		return fmt.Errorf("check service account: %w", err)
+	}
+	if svc {
+		return ErrServiceAccountRoleCeiling
+	}
+	return nil
+}
+
 // ErrServiceAccountRoleCeiling refuses the owner or administrator role, or a
-// role with full data access, for a service account.
-var ErrServiceAccountRoleCeiling = fmt.Errorf("%w: a service account cannot be an owner or administrator or have full data access", ErrGrantForbidden)
+// role with full data access or a permission only a person holds, for a service
+// account.
+var ErrServiceAccountRoleCeiling = fmt.Errorf("%w: a service account cannot be an owner or administrator, have full data access or manage AI", ErrGrantForbidden)
 
 // SetServiceAccountReader wires the check that applies the service-account
 // role ceiling.
@@ -248,6 +262,86 @@ type serviceAccountReader interface {
 	// RoleHasServiceAccountHolder reports whether a service account holds the
 	// role, directly or through a team.
 	RoleHasServiceAccountHolder(ctx context.Context, tenantID, roleID shared.ID) (bool, error)
+	// TakesBuiltInRoles reports whether the user is a service account of the
+	// tenant that is not an AI agent.
+	TakesBuiltInRoles(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+	// GiveBuiltInRole stores one of the system roles a service account may
+	// hold. It answers false, and stores nothing, unless the account is one
+	// TakesBuiltInRoles accepts, read in the same transaction.
+	GiveBuiltInRole(ctx context.Context, tenantID, userID, roleID shared.ID, by *shared.ID) (bool, error)
+	// TakeBuiltInRole is the reverse: account as for GiveBuiltInRole, removed
+	// when the account held the role.
+	TakeBuiltInRole(ctx context.Context, tenantID, userID, roleID shared.ID) (account, removed bool, err error)
+}
+
+// allowSystemRole decides whether system role rid may be changed for user uid
+// here: only the ones a service account may hold, and only for a service
+// account. Everybody else gets the answer of refuseSystemRole, so it does not
+// tell whether the id exists or belongs to another organization. The write
+// asks the same question again in its transaction. builtIn is false for a
+// custom role, which every member may hold.
+func (s *RoleService) allowSystemRole(ctx context.Context, tid, uid, rid roledom.ID) (builtIn bool, err error) {
+	if !roledom.IsSystemRoleID(rid) {
+		return false, nil
+	}
+	if s.serviceAccounts == nil || !roledom.IsServiceAccountRoleID(rid) {
+		return false, refuseSystemRole(rid)
+	}
+	ok, err := s.serviceAccounts.TakesBuiltInRoles(ctx, asSharedID(tid), asSharedID(uid))
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, refuseSystemRole(rid)
+	}
+	return true, nil
+}
+
+// storeRole writes the grant of role rid to user uid.
+func (s *RoleService) storeRole(ctx context.Context, tid, uid, rid roledom.ID, by *roledom.ID, builtIn bool) error {
+	if !builtIn {
+		if err := s.roleRepo.AssignRole(ctx, tid, uid, rid, by); err != nil {
+			return fmt.Errorf("failed to assign role: %w", err)
+		}
+		return nil
+	}
+	var giver *shared.ID
+	if by != nil {
+		id := asSharedID(*by)
+		giver = &id
+	}
+	ok, err := s.serviceAccounts.GiveBuiltInRole(ctx, asSharedID(tid), asSharedID(uid), asSharedID(rid), giver)
+	if err != nil {
+		return fmt.Errorf("failed to assign role: %w", err)
+	}
+	if !ok {
+		return refuseSystemRole(rid)
+	}
+	return nil
+}
+
+// deleteRole takes role rid from user uid.
+func (s *RoleService) deleteRole(ctx context.Context, tid, uid, rid roledom.ID, builtIn bool) error {
+	var err error
+	if builtIn {
+		var account, removed bool
+		account, removed, err = s.serviceAccounts.TakeBuiltInRole(ctx, asSharedID(tid), asSharedID(uid), asSharedID(rid))
+		if err == nil && !account {
+			return refuseSystemRole(rid)
+		}
+		if err == nil && !removed {
+			err = roledom.ErrUserRoleNotFound
+		}
+	} else {
+		err = s.roleRepo.RemoveRole(ctx, tid, uid, rid)
+	}
+	if errors.Is(err, roledom.ErrUserRoleNotFound) {
+		return fmt.Errorf("%w: user does not have this role", shared.ErrValidation)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to remove role: %w", err)
+	}
+	return nil
 }
 
 // ErrExternalViewerCeiling refuses more than viewer for an external member

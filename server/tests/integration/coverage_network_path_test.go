@@ -156,3 +156,51 @@ func TestCoverage_ClosesOnlyOnTheSameNetworkPath(t *testing.T) {
 		})
 	}
 }
+
+// One run judges findings of several earlier scans at once. A finding closes
+// only when the run looked at its place again and, on an internal address,
+// went there the same way: findings at one place, seen last over two paths,
+// are judged each for itself.
+func TestCoverage_PlaceAndNetworkPathTogether(t *testing.T) {
+	const (
+		internal = "https://10.20.30.40"
+		public   = "https://203.0.113.9"
+		direct   = "direct"
+		pool     = "all:11111111-1111-4111-8111-111111111111"
+	)
+	ctx := context.Background()
+	r, _ := newBindingV2Rig(t)
+	r.svc.SetCoverageAutoResolve(ingest.CoverageAutoResolveEnforce, ingest.BlindingGuard{Ratio: 1, MinFindings: 1 << 30})
+	tn := r.newTenant("nuclei")
+	r.mustExec(`INSERT INTO proxy_pools (id, tenant_id, name) VALUES (gen_random_uuid(), $1, 'gone')`, tn.tenant.String())
+	claim := func(cmd shared.ID, path string) {
+		r.mustExec(`UPDATE commands SET lease_epoch = 1, network_path = $2, network_path_epoch = 1 WHERE id = $1`, cmd.String(), path)
+	}
+	found := []struct {
+		rule, at, path string
+		targets        []string
+		closes         bool
+	}{
+		{"internal-direct", internal, direct, []string{internal}, true},
+		{"internal-through-pool", internal, pool, []string{internal}, false},
+		{"internal-other-port", internal + ":8443", direct, []string{internal, internal + ":8443"}, false},
+		{"public-through-pool", public, pool, []string{public}, true},
+		{"public-other-port-through-pool", public + ":8443", pool, []string{public, public + ":8443"}, false},
+	}
+	for _, f := range found {
+		cmd := r.checksCommand(tn, "", nil, nil, nil, f.targets...)
+		claim(cmd, f.path)
+		r.sendChecks(tn, cmd, ctis.CoverageFull, map[string]string{"a": f.at}, map[string]string{f.rule: "a"})
+	}
+	next := r.checksCommand(tn, "", nil, nil, nil, internal, public)
+	claim(next, direct)
+	r.sendChecks(tn, next, ctis.CoverageFull, nil, nil)
+	for range 2 { // the second time changes nothing
+		r.svc.EvaluateCommandCoverage(ctx, tn.tenant, next)
+		for _, f := range found {
+			if status, _ := r.checksStatus(tn, f.rule); (status == "resolved") != f.closes {
+				t.Errorf("%s: status %s, want closed = %v", f.rule, status, f.closes)
+			}
+		}
+	}
+}

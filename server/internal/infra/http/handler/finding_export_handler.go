@@ -93,6 +93,15 @@ type FindingExportRow struct {
 	// Via names the AI agents that worked on the finding
 	// (docs/architecture/via-label.md), the last one first.
 	Via []string `json:"via"`
+	// A new column goes below this line: scripts read the CSV by position.
+	// Turn is who the finding waits for: check, fix, approver, platform, none.
+	Turn string `json:"turn"`
+	// Who checks it, and who made the last triage decision (names).
+	Reviewer       string     `json:"reviewer"`
+	ReviewerID     string     `json:"reviewer_id"`
+	TriagedBy      string     `json:"triaged_by"`
+	TriagedAt      *time.Time `json:"triaged_at"`
+	TriageDecision string     `json:"triage_decision"`
 }
 
 // findingExportColumns are FindingExportRow's json names in field order: the
@@ -124,7 +133,7 @@ func toFindingExportRow(f FindingResponse) FindingExportRow {
 		title = alt
 	}
 	row := FindingExportRow{
-		ID: f.ID, Title: title, DisplayTitle: f.DisplayTitle, Severity: f.Severity, Status: f.Status, PriorityClass: deref(f.PriorityClass),
+		ID: f.ID, Title: title, DisplayTitle: f.DisplayTitle, Severity: f.Severity, Status: f.Status, Turn: f.Turn, PriorityClass: deref(f.PriorityClass),
 		Source: f.Source, FindingType: f.FindingType, Practice: f.Practice, ToolName: f.ToolName, RuleID: f.RuleID, RuleName: f.RuleName,
 		CVEID: f.CVEID, CVEIDs: f.CVEIDs, CWEIDs: f.CWEIDs, CVSSScore: f.CVSSScore, CVSSVector: f.CVSSVector,
 		EPSSScore: f.EPSSScore, EPSSPercentile: f.EPSSPercentile, IsInKEV: f.IsInKEV,
@@ -136,7 +145,13 @@ func toFindingExportRow(f FindingResponse) FindingExportRow {
 		Family: f.Family, AssignedTo: deref(f.AssignedTo), Observation: f.Observation, Validation: f.Validation,
 		VerificationState: f.VerificationState, HoldReasons: f.HoldReasons,
 		FirstDetectedAt: f.FirstDetectedAt, LastSeenAt: f.LastSeenAt, ResolvedAt: f.ResolvedAt,
-		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TriagedAt: f.TriagedAt, TriageDecision: f.TriageDecision,
+	}
+	if f.Reviewer != nil {
+		row.Reviewer, row.ReviewerID = f.Reviewer.Name, f.Reviewer.ID
+	}
+	if f.TriagedBy != nil {
+		row.TriagedBy = f.TriagedBy.Name
 	}
 	if f.Asset != nil {
 		row.AssetName, row.AssetType = f.Asset.Name, f.Asset.Type
@@ -189,7 +204,7 @@ func (row FindingExportRow) csvCells() []string {
 		row.NetworkService, row.Family, row.AssignedTo, row.Observation, row.Validation,
 		row.VerificationState, strings.Join(row.HoldReasons, ";"),
 		ts(row.FirstDetectedAt), ts(row.LastSeenAt), tsp(row.ResolvedAt), ts(row.CreatedAt), ts(row.UpdatedAt),
-		strings.Join(row.Via, ";"),
+		strings.Join(row.Via, ";"), row.Turn, row.Reviewer, row.ReviewerID, row.TriagedBy, tsp(row.TriagedAt), row.TriageDecision,
 	}
 	for i := range cells {
 		cells[i] = csvSafe(cells[i])
@@ -224,7 +239,9 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Description  INVALID_FILTER. Each row has the export allowlist only: no evidence, snippets, stack traces, fix
 // @Description  code, metadata or secret details. Needs findings:export (403 names it). One export per user at a
 // @Description  time across replicas (429 otherwise). Audit-logged without filter values. CSV formula cells are
-// @Description  neutralized.
+// @Description  neutralized. An export that cannot be finished breaks the connection instead of ending the
+// @Description  body: the client gets a transfer error (curl exits with an error), and neither trailer. Use a file
+// @Description  only when the transfer ended without an error; X-Export-Rows then holds its number of rows.
 // @Tags         Findings
 // @Produce      text/csv
 // @Produce      application/x-ndjson
@@ -297,6 +314,7 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  seen_by_scan_id  query  []string  false  "seen by scan id: any of (comma list)"  collectionFormat(csv)
 // @Param  seen_in_run_id  query  []string  false  "seen in run id: any of (comma list)"  collectionFormat(csv)
 // @Param  notification_group_id  query  []string  false  "notification group id: any of (comma list)"  collectionFormat(csv)
+// @Param  p0_by_scoring_change  query  []integer  false  "p0 by scoring change: any of (comma list)"  collectionFormat(csv)
 // @Param  seen_by_tool  query  []string  false  "seen by tool: any of (comma list)"  collectionFormat(csv)
 // @Param  seen_by_channel  query  []string  false  "seen by channel: any of (comma list)"  collectionFormat(csv)  Enums(scan, task, sensor, upload, ci, connector, platform, unknown)
 // @Param  retired_source_only  query  boolean  false  "retired source only equals"
@@ -359,6 +377,11 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  no_owner  query  boolean  false  "no owner equals"
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
+// @Param  turn  query  []string  false  "turn: any of (comma list)"  collectionFormat(csv)  Enums(check, fix, approver, platform)
+// @Param  reviewer  query  string  false  "reviewer equals"  Enums(me, nobody)
+// @Param  reviewer_id  query  []string  false  "reviewer id: any of (comma list)"  collectionFormat(csv)
+// @Param  triaged_by  query  string  false  "triaged by equals"  Enums(me)
+// @Param  triaged_by_id  query  []string  false  "triaged by id: any of (comma list)"  collectionFormat(csv)
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
 // @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -430,6 +453,7 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 	started := false
 	var csvw *csv.Writer
 	enc := json.NewEncoder(w)
+	middleware.WholeOrBroken(ctx)
 	start := func() {
 		started = true
 		hdr := w.Header()
@@ -452,10 +476,13 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 		}
 	}
 	emit := func(batch []*vulnerability.Finding) error {
-		data := make([]FindingResponse, len(batch))
+		data, err := h.toFindingRows(ctx, tenantID, batch, false)
+		if err != nil {
+			return err
+		}
 		ids := make([]shared.ID, len(batch))
 		for i, f := range batch {
-			data[i], ids[i] = toFindingResponse(f), f.ID()
+			ids[i] = f.ID()
 		}
 		workedOn, err := aiAgentNames(ctx, h.labels, tenantID, ids)
 		if err != nil {
@@ -484,9 +511,7 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 				return err
 			}
 		}
-		if fl, ok := w.(http.Flusher); ok {
-			fl.Flush()
-		}
+		_ = http.NewResponseController(w).Flush()
 		return nil
 	}
 
@@ -513,11 +538,13 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 	if csvw != nil {
 		csvw.Flush()
 	}
-	w.Header().Set("X-Export-Rows", strconv.Itoa(res.Rows))
-	w.Header().Set("X-Export-Truncated", strconv.FormatBool(res.Truncated))
 	if err != nil {
 		h.logger.Warn("findings export ended early", "rows", res.Rows, "error", err)
+		middleware.AbortResponse(ctx)
+		return
 	}
+	w.Header().Set("X-Export-Rows", strconv.Itoa(res.Rows))
+	w.Header().Set("X-Export-Truncated", strconv.FormatBool(res.Truncated))
 }
 
 // exportAuditContext is the audit context of an export request.

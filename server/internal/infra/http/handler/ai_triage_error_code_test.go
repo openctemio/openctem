@@ -8,10 +8,35 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
+
+// Somebody on the finding already: the answer names the real cause.
+func TestAIAnalysis_WhoIsOnTheFinding(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		code string
+	}{
+		{fmt.Errorf("start: %w", aidom.ErrRunInFlight), "AI_RUN_IN_FLIGHT"},
+		{fmt.Errorf("start: %w", aidom.ErrAIAgentOnIt), "AI_AGENT_ON_IT"},
+	} {
+		rec := httptest.NewRecorder()
+		if !writeAnalysisTaken(rec, tc.err) {
+			t.Errorf("%v: no answer", tc.err)
+			continue
+		}
+		if code, msg := errorBody(t, rec); rec.Code != http.StatusConflict || code != tc.code || msg == "" {
+			t.Errorf("%v: %d %q %q", tc.err, rec.Code, code, msg)
+		}
+	}
+	rec := httptest.NewRecorder()
+	if writeAnalysisTaken(rec, nil) || writeAnalysisTaken(rec, shared.ErrNotFound) || rec.Body.Len() != 0 {
+		t.Error("answered about something else")
+	}
+}
 
 // "AI is not available here" is never answered as "you have no permission":
 // each reason has its own code, so the web UI can show the reason and where

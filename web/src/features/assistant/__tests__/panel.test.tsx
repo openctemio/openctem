@@ -120,45 +120,39 @@ describe('assistant panel', () => {
     vi.clearAllMocks()
   })
 
-  it('has no button while an administrator chose to leave it off', async () => {
-    show({ enabled: false, reason: 'assistant_off', can_configure: true })
+  // Owner's rule: no AI set up, no button. The way to set it up is in Settings.
+  it.each(
+    (['no_model', 'ai_off', 'assistant_off', 'no_ai_access'] as const).flatMap((reason) => [
+      [reason, false],
+      [reason, true],
+    ])
+  )('has nothing for %s (may configure: %s)', async (reason, can_configure) => {
+    // An older API still offers the setup to an administrator: not followed.
+    const older = { enabled: false, reason, can_configure, offer_setup: can_configure }
+    show(older as AssistantStatus)
     await waitFor(() => expect(get).toHaveBeenCalled())
     await act(async () => {})
     expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
+    fireEvent.keyDown(document, { key: 'j', ctrlKey: true })
+    await act(async () => {})
+    expect(screen.queryByRole('region')).toBeNull()
   })
 
-  it.each(['no_model', 'ai_off', 'assistant_off', 'no_ai_access'] as const)(
-    'shows nothing to a member who cannot ask (%s)',
-    async (reason) => {
-      show({ enabled: false, reason, can_configure: false })
-      await waitFor(() => expect(get).toHaveBeenCalled())
-      await act(async () => {})
-      expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
-    }
-  )
-
-  it.each([
-    ['ai_off', 'AI is not set up yet', 'Set up AI', '/settings/ai'],
-    ['assistant_off', 'Nobody can ask yet', 'Open the settings', '/settings/ai?tab=assistant'],
-  ] as const)(
-    'takes an administrator to the settings in one step (%s)',
-    async (reason, text, link, href) => {
-      show({ enabled: false, reason, can_configure: true, offer_setup: true })
-      const panel = await openPanel()
-      expect(panel.textContent).toContain(text)
-      expect(within(panel).getByRole('link', { name: link }).getAttribute('href')).toBe(href)
-      expect(within(panel).queryByRole('textbox')).toBeNull()
-    }
-  )
-
-  it('says what is missing without a model, and offers the setting to who can change it', async () => {
-    show({ enabled: false, reason: 'no_model', can_configure: true, offer_setup: true })
-    const panel = await openPanel()
-    expect(panel.textContent).toContain('No AI model is set up')
-    expect(within(panel).getByRole('link', { name: 'Set up AI' }).getAttribute('href')).toBe(
-      '/settings/ai'
+  it('has nothing while the status is loading or cannot be read', async () => {
+    get.mockImplementation(async () => {
+      throw new Error('unreachable')
+    })
+    render(
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+        <AssistantProvider>
+          <AssistantCorner />
+        </AssistantProvider>
+      </SWRConfig>
     )
-    expect(within(panel).queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
   })
 
   it('asks a suggested question with the open record, shows each step, then the marked answer', async () => {
@@ -605,6 +599,7 @@ describe('assistant panel', () => {
     ['too_many_steps', true, 'needs too many steps', 'counts against'],
     ['too_many_records', true, 'uses too many records', 'counts against'],
     ['access_changed', false, 'Your access changed', 'does not count'],
+    ['no_ai_access', false, 'You cannot use AI yet', 'does not count'],
     ['session_ended', false, 'You are signed out', 'does not count'],
     ['nobody_knows_this', false, 'Something went wrong', 'does not count'],
   ])('has one card for %s', async (code, counted, title, counts) => {
@@ -626,6 +621,33 @@ describe('assistant panel', () => {
     // Kept until it has an answer.
     expect(sessionStorage.getItem('assistant')).toContain('my question')
   })
+
+  it.each([
+    [false, 'Ask one of them for it: An Example.', null],
+    [true, 'You cannot use AI yet', '/settings/ai/access'],
+  ])(
+    'taken off the list while the window is open (administrator: %s)',
+    async (admin, says, href) => {
+      show({ enabled: true, can_configure: admin })
+      const panel = await openPanel()
+      get.mockImplementation(async (url: string) => {
+        if (url.endsWith('/me/ai-access')) return { role: 'none', ask: ['An Example'] }
+        return { enabled: false, reason: 'no_ai_access', can_configure: admin }
+      })
+      post.mockRejectedValue(
+        Object.assign(new Error('no'), { code: 'AI_ACCESS_REQUIRED', statusCode: 403 })
+      )
+      askQuestion(panel, 'my question')
+      await waitFor(() => expect(panel.textContent).toContain(says))
+      expect(within(panel).getAllByTestId('assistant-card')).toHaveLength(1)
+      const link = within(panel).queryByRole('link', { name: 'Who can use AI' })
+      expect(link?.getAttribute('href') ?? null).toBe(href)
+      // Closed, it is gone with its button.
+      fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Ask' })).toBeNull())
+      expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
+    }
+  )
 
   it('keeps the question when the connection is lost, and asks it again', async () => {
     csrfFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))

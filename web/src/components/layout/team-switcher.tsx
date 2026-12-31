@@ -24,9 +24,14 @@ import {
   useSidebar,
   useSidebarActions,
 } from '@/components/ui/sidebar'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTenant } from '@/context/tenant-provider'
 import { useBootstrapContextSafe } from '@/context/bootstrap-provider'
 import { useTranslation } from '@/context/i18n-provider'
+import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
+import { hasUnsavedInput } from '@/lib/unsaved-input'
+import { twoFactorSetupHref } from '@/lib/auth/refresh-failure'
+import { navigateAfterSessionChange } from '@/lib/session-navigation'
 import { cn } from '@/lib/utils'
 import { DecorativeText } from '@/components/ui/decorative-text'
 import {
@@ -122,7 +127,7 @@ export function TeamSwitcher() {
     if (error) devLog.error('[TeamSwitcher] Error fetching tenants:', error)
   }, [error])
 
-  const handleSelect = React.useCallback(
+  const switchTo = React.useCallback(
     async (tenantId: string) => {
       if (isTransitioning) return
       const target = organizations.find((o) => o.id === tenantId)
@@ -133,16 +138,31 @@ export function TeamSwitcher() {
         setIsOpen(false)
         toast.success(t('org.switched', 'Switched to {name}', { name: target?.name ?? '' }))
       } catch (err) {
-        toast.error(
-          authErrorText(
-            (err as { code?: unknown } | null)?.code as string | undefined,
-            t,
-            t('org.switchFailed', 'Could not switch organization')
-          )
-        )
+        const code = (err as { code?: unknown } | null)?.code as string | undefined
+        // The organization asks for two-factor: set it up there, then go in.
+        // The current organization stays signed in, so Back returns to it.
+        if (code === 'MFA_ENROLLMENT_REQUIRED') {
+          navigateAfterSessionChange(twoFactorSetupHref('/', tenantId))
+          return
+        }
+        toast.error(authErrorText(code, t, t('org.switchFailed', 'Could not switch organization')))
       }
     },
     [switchTeam, isTransitioning, organizations, currentTenant?.id, t]
+  )
+
+  // A switch drops the page of this organization: unsaved work asks first.
+  const [askSwitch, setAskSwitch] = React.useState<string | null>(null)
+  const handleSelect = React.useCallback(
+    (tenantId: string) => {
+      if (tenantId !== currentTenant?.id && hasUnsavedInput({ onScreenOnly: true })) {
+        setIsOpen(false)
+        setAskSwitch(tenantId)
+        return
+      }
+      return switchTo(tenantId)
+    },
+    [switchTo, currentTenant?.id]
   )
 
   // Keyboard shortcuts: ⌘⇧1-9 / Ctrl+Shift+1-9.
@@ -180,6 +200,7 @@ export function TeamSwitcher() {
 
   const goCreate = React.useCallback(() => {
     closeAll()
+    if (heldByUnsavedChanges(CREATE_ORGANIZATION_URL)) return
     router.push(CREATE_ORGANIZATION_URL)
   }, [closeAll, router])
 
@@ -318,6 +339,20 @@ export function TeamSwitcher() {
             />
           </PopoverContent>
         </Popover>
+        <ConfirmDialog
+          open={askSwitch !== null}
+          onOpenChange={(open) => !open && setAskSwitch(null)}
+          destructive
+          title={t('common.leaveGuard.leaveTitle')}
+          desc={t('common.leaveGuard.leaveDesc')}
+          cancelBtnText={t('common.leaveGuard.stay')}
+          confirmText={t('common.leaveGuard.leave')}
+          handleConfirm={() => {
+            const to = askSwitch
+            setAskSwitch(null)
+            if (to) void switchTo(to)
+          }}
+        />
       </SidebarMenuItem>
     </SidebarMenu>
   )

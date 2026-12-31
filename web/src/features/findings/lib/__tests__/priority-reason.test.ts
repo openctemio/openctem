@@ -141,3 +141,29 @@ describe('raisedByCrownJewel', () => {
     expect(raisedByCrownJewel(reason)).toBe(want)
   })
 })
+
+describe('an asset that was reached from the internet', () => {
+  it('is said in the language of the page, and the list keeps the first part', () => {
+    const reason = 'high severity, reachable \u00b7 the asset was reached from the internet'
+    expect(priorityReasonText(reason)).toBe(
+      'High severity, reachable. The asset was reached from the internet.'
+    )
+    expect(priorityReasonText(reason, tVi)).toContain('Tài sản đã được truy cập từ internet.')
+    expect(priorityReasonFirst(reason)).toBe('High severity, reachable')
+  })
+})
+
+describe('a match by version only', () => {
+  // The exact sentences of server/pkg/domain/vulnerability/potential_cap.go.
+  it('is said in the language of the page', () => {
+    const cap =
+      'Version-based match below 80% confidence and not known exploited: capped at P2 until a scan or validation confirms it'
+    expect(priorityReasonText(cap)).toBe(
+      'Matched by version only, not confirmed yet: held at P2 until a scan confirms it.'
+    )
+    expect(priorityReasonText(cap, tVi)).toContain('Chỉ khớp theo phiên bản')
+    const shared =
+      "Version-based match on a host the provider's shared front end serves: attributed to the provider, shown as context"
+    expect(priorityReasonText(shared, tVi)).toContain('nhà cung cấp')
+  })
+})

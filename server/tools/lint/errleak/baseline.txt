@@ -34,7 +34,6 @@ echo internal/infra/http/handler/admin_legal_handler.go:AdminLegalHandler.Update
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Create 2
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 1
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.SetSSOEnforcement 1
-echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestAlertWebhook 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestPlatformAI 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.writeSettingError 5
 echo internal/infra/http/handler/admin_scan_policy_handler.go:AdminScanPolicyHandler.writeErr 1
@@ -168,14 +167,13 @@ echo internal/infra/http/handler/toolcategory_handler.go:ToolCategoryHandler.Upd
 echo internal/infra/http/handler/user_dashboard_handler.go:UserDashboardHandler.handleError 3
 echo internal/infra/http/handler/verification_checklist_handler.go:VerificationChecklistHandler.writeError 1
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.GetFindingStats 1
-echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.checkBulkGuard 3
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.handleServiceError 2
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.writeApprovalRefusal 1
 echo internal/infra/http/handler/workflow_handler.go:WorkflowHandler.handleServiceError 2
 echo internal/infra/http/handler/workflow_version_handler.go:WorkflowHandler.writePublishResult 1
 echo internal/infra/http/middleware/campaign_rbac.go:RequireCampaignWritable 1
 id-message internal/infra/http/handler/tenant_handler.go:TenantHandler.Create 1
-raw-json internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 5
+raw-json internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 3
 raw-json internal/infra/http/handler/tenant_handler.go:writeToggleErrorJSON 1
 status internal/app/automation/executor.go:WorkflowExecutor.executeNode 1
 status internal/app/automation/executor.go:WorkflowExecutor.finalizeRun 1
@@ -192,8 +190,6 @@ wrap-err internal/app/asset/service.go:AssetService.CreateAsset 3
 wrap-err internal/app/asset/service.go:AssetService.CreateRepositoryAssetWithOutcome 3
 wrap-err internal/app/asset/service.go:AssetService.updateAsset 6
 wrap-err internal/app/asset/service.go:withInventoryFilters 1
-wrap-err internal/app/auth/sso.go:SSOService.adoptExistingUser 2
-wrap-err internal/app/auth/sso.go:SSOService.findOrCreateUser 1
 wrap-err internal/app/cirun/preview.go:errPreviewWrap 1
 wrap-err internal/app/command/job_signing.go:Service.signJob 1
 wrap-err internal/app/compliance/pentest.go:PentestService.ChangeCampaignStatus 1
@@ -232,8 +228,6 @@ wrap-err internal/app/ingestqueue/backpressure.go:Admit 1
 wrap-err internal/app/integration/service.go:IntegrationService.CreateIntegration 2
 wrap-err internal/app/integration/service.go:IntegrationService.UpdateIntegration 2
 wrap-err internal/app/integration/service.go:validateNotificationWebhookURL 1
-wrap-err internal/app/mcpoauth/cimd.go:HTTPMetadataFetcher.Fetch 1
-wrap-err internal/app/mcpoauth/cimd.go:HTTPMetadataFetcher.fetchURL 2
 wrap-err internal/app/mcpoauth/cimd.go:parseClientMetadataDocument 1
 wrap-err internal/app/retest/service.go:Service.eligible 1
 wrap-err internal/app/scan/command_gate.go:Service.GateCommandPayload 4
@@ -287,7 +281,6 @@ wrap-err pkg/programfeed/record_v1.go:V1.Parse 1
 wrap-err pkg/programfeed/record_v1.go:V1.ParseChange 1
 wrap-id internal/app/accesscontrol/role.go:RoleService.CreateRole 2
 wrap-id internal/app/accesscontrol/role.go:RoleService.UpdateRole 1
-wrap-id internal/app/aitriage/budget.go:BudgetService.Check 1
 wrap-id internal/app/audit/service.go:AuditService.rebaselineLocked 1
 wrap-id internal/app/contentcatalog/service.go:Service.checkDependents 1
 wrap-id internal/app/contentcatalog/service.go:Service.checkTarget 6

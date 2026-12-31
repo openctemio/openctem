@@ -5,7 +5,6 @@ import { Copy, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import Markdown, { type Components } from 'react-markdown'
 
-import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateTime } from '@/lib/app-locale'
@@ -22,6 +21,7 @@ import {
 import type { AssistantCitation, AssistantMessage } from '../types'
 import { CitationLink } from './citation-link'
 import { Fold } from './fold'
+import { Found, foundSearch } from './found'
 import { Card, ProblemCard } from './problem-card'
 import { RecordRows, SourceFacts } from './record-rows'
 import { howMuch, Steps } from './steps'
@@ -125,8 +125,8 @@ export function Answer({
   const rows = citations.filter((c) => c.row)
   const linked = linkedCitations(message.content, citations)
   const others = citations.filter((c) => !c.row)
-  const listed = steps.findLast((s) => s.list && !s.empty)
-  const listHref = safeInternalHref(listed?.list)
+  const listed = steps.findLast((s) => s.list)
+  const found = message.content ? foundSearch(safeInternalHref(listed?.list)) : undefined
   const emptyOpen = steps.length > 0 && steps.findLast((s) => s.empty)?.list?.includes('state=open')
   // A failed answer has nothing of its own to show: the panel says why while the
   // question is new, and this line does when the conversation is reopened.
@@ -180,7 +180,15 @@ export function Answer({
     <article className="space-y-3" data-testid="assistant-answer" data-status={message.status}>
       {refused && <Steps steps={steps} />}
       {message.content && <AnswerText message={message} />}
-      <RecordRows rows={rows} />
+      {found ? (
+        <Found
+          search={found}
+          total={listed?.capped || listed?.empty ? undefined : listed?.total}
+          rows={rows}
+        />
+      ) : (
+        <RecordRows rows={rows} />
+      )}
       {unfinished && (
         <p className="text-sm text-muted-foreground">
           {message.status === 'canceled'
@@ -189,20 +197,6 @@ export function Answer({
               ? t('assistant.partial', 'Not finished. These records were read:')
               : t('assistant.failed', 'No answer.')}
         </p>
-      )}
-      {listHref && message.content && (
-        <Link
-          href={safeInternalHref(listHref) ?? '/findings'}
-          className="block w-fit text-sm underline underline-offset-2 hover:text-foreground"
-        >
-          {listed?.total && !listed.capped
-            ? t(
-                'assistant.openListed',
-                '{count, plural, one {Open the finding} other {Open all # findings}} in the list',
-                { count: listed.total }
-              )
-            : t('assistant.openList', 'Open the list')}
-        </Link>
       )}
       {others.length > 0 &&
         (others.every((c) => linked.has(c)) ? (

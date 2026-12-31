@@ -1,10 +1,6 @@
 'use client'
 
-import { useState } from 'react'
-import { KeyRound } from 'lucide-react'
-
 import { Main } from '@/components/layout'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -14,13 +10,16 @@ import { useAccessRequests } from '@/features/mcp-oauth/api/access-requests'
 import {
   revokeOrgConnection,
   scopeOrgConnection,
+  stopOrgDetails,
   useMcpPolicy,
+  useMcpStatus,
   useOrgConnections,
 } from '@/features/mcp-oauth/api/connections'
 import { AccessRequestsCard } from '@/features/mcp-oauth/components/access-requests-card'
 import { ApprovedPublishersCard } from '@/features/mcp-oauth/components/approved-publishers-card'
 import { ConnectPanel } from '@/features/mcp-oauth/components/connect-panel'
 import { ConnectionsList } from '@/features/mcp-oauth/components/connections-list'
+import { FindingDetailsCard } from '@/features/mcp-oauth/components/finding-details-card'
 import { McpPolicyCard } from '@/features/mcp-oauth/components/mcp-policy-card'
 import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
@@ -28,12 +27,12 @@ import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
-import { Can, Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
+import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 
 type TabId = 'connect' | 'applications' | 'connections' | 'policy'
 
 /**
- * AI assistants (MCP): how to connect (everyone), which applications the
+ * Outside AI apps (MCP): how to connect (everyone), which applications the
  * organization approves, the members' requests, every connection and the
  * policy (owners and administrators; editing needs settings:write and a
  * recent sign-in). The tab is in the URL.
@@ -41,7 +40,7 @@ type TabId = 'connect' | 'applications' | 'connections' | 'policy'
 export default function MCPSettingsPage() {
   const { t } = useTranslation()
   const [urlTab, setUrlTab] = useUrlFilter('tab', 'connect')
-  const [keyDialogOpen, setKeyDialogOpen] = useState(false)
+  const [, setWay] = useUrlFilter('way', '')
   const canWriteKeys = useHasPermission(Permission.ApiKeysWrite)
   const { currentTenant } = useTenant()
   const isOrgAdmin = currentTenant?.role === 'owner' || currentTenant?.role === 'admin'
@@ -49,9 +48,12 @@ export default function MCPSettingsPage() {
   const hasSettingsRead = useHasPermission(Permission.SettingsRead)
   const canReadPolicy = isOrgAdmin && hasSettingsRead
   const canWritePolicy = useCanMutate('PUT /api/v1/mcp-access/settings')
+  const canRegister = useCanMutate('POST /api/v1/mcp-access/clients') && canReadPolicy
   const policy = useMcpPolicy(canReadPolicy)
+  // For everyone: whether connecting works now, and the address to use.
+  const status = useMcpStatus(true)
+  const mcpOff = (policy.data ?? status.data)?.enabled === false
   const requests = useAccessRequests(canReadPolicy)
-  const orgConnections = useOrgConnections(isOrgAdmin)
 
   const available: TabId[] = [
     'connect',
@@ -60,22 +62,27 @@ export default function MCPSettingsPage() {
     ...(canReadPolicy ? (['policy'] as const) : []),
   ]
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
+  // Read when their tab opens: no other tab shows them.
+  const orgConnections = useOrgConnections(tab === 'connections')
 
   const setTab = setUrlTab
-  // The dialog and the new key (shown once, in the client configuration) are
-  // part of Connect: open that tab with it.
-  const generateKey = () => {
-    if (tab !== 'connect') setTab('connect')
-    setKeyDialogOpen(true)
+  // After registering an application: its next steps.
+  const showSteps = () => {
+    setTab('connect')
+    setWay('own')
   }
 
   const pendingCount = requests.data?.data.length ?? 0
   const connect = (
     <ConnectPanel
-      keyDialogOpen={keyDialogOpen}
-      onKeyDialogOpenChange={setKeyDialogOpen}
+      orgName={currentTenant?.name ?? ''}
       canWriteKeys={canWriteKeys}
-      mcpOff={!!policy.data && !policy.data.enabled}
+      canReadClients={canReadPolicy}
+      canRegister={canRegister}
+      canJoin={isOrgAdmin}
+      status={{ ...status.data, ...policy.data }}
+      statusLoading={status.isLoading}
+      onOpenTab={canReadPolicy ? setTab : undefined}
     />
   )
   const policyLoading = (
@@ -94,22 +101,15 @@ export default function MCPSettingsPage() {
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('mcp.page.title', 'AI assistants (MCP)')}
+          title={t('mcp.page.title', 'Outside AI apps (MCP)')}
           description={t(
             'mcp.page.description',
-            'Let AI assistants work with this organization’s data, as the person who connects them and never beyond what that person can see.'
+            'Connect an AI that never sees more than the person connecting it.'
           )}
-        >
-          <Can route="POST /api/v1/api-keys">
-            <Button size="sm" variant="outline" onClick={generateKey}>
-              <KeyRound className="h-4 w-4" aria-hidden />
-              {t('mcp.key.generate', 'Generate key')}
-            </Button>
-          </Can>
-        </PageHeader>
+        />
 
         {policy.data && <McpStatusStrip policy={policy.data} />}
-        {policy.data && !policy.data.enabled && (
+        {mcpOff && (
           <McpOffNotice canTurnOn={canWritePolicy} onOpenPolicy={() => setTab('policy')} />
         )}
 
@@ -146,7 +146,7 @@ export default function MCPSettingsPage() {
                   ) : (
                     policyLoading
                   )}
-                  <OrgClientsCard canEdit={canWritePolicy} />
+                  <OrgClientsCard canEdit={canRegister} onContinue={showSteps} />
                   {policy.data && (
                     <UnverifiedAppsCard policy={policy.data} canEdit={canWritePolicy} />
                   )}
@@ -175,10 +175,11 @@ export default function MCPSettingsPage() {
                       showUser
                       onRevoke={revokeOrgConnection}
                       onScope={scopeOrgConnection}
+                      onStopDetails={stopOrgDetails}
                       emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
                       emptyDescription={t(
                         'mcp.connections.orgEmpty',
-                        'When a member connects an AI assistant, it appears here.'
+                        'When a member connects an AI application, it appears here.'
                       )}
                     />
                   </CardContent>
@@ -189,7 +190,10 @@ export default function MCPSettingsPage() {
             {available.includes('policy') && (
               <TabsContent value="policy">
                 {policy.data ? (
-                  <McpPolicyCard policy={policy.data} canEdit={canWritePolicy} />
+                  <PageStack>
+                    <McpPolicyCard policy={policy.data} canEdit={canWritePolicy} />
+                    <FindingDetailsCard policy={policy.data} canEdit={canWritePolicy} />
+                  </PageStack>
                 ) : (
                   policyLoading
                 )}

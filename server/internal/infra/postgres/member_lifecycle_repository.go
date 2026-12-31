@@ -129,10 +129,11 @@ func accessReport(ctx context.Context, q lifecycleQueryer, m *tenant.Membership)
 			(SELECT COUNT(*) FROM remediation_tasks WHERE tenant_id = $1 AND assignee_user_id = $2
 			  AND state <> ALL($4)),
 			(SELECT COUNT(*) FROM remediation_campaigns WHERE tenant_id = $1 AND assigned_to = $2
-			  AND status = ANY($5))`,
+			  AND status = ANY($5)),
+			(`+fullDataRoleSQL+`)`,
 		tid, uid, pq.Array(closedFindingStatuses()), pq.Array(closedTaskStates), pq.Array(openCampaignStatuses),
 	).Scan(&rep.DirectGrants, &rep.VisibleAssets, &rep.AssignedFindings, &rep.OwnedAssets,
-		&rep.OwnedTasks, &rep.OwnedCampaigns); err != nil {
+		&rep.OwnedTasks, &rep.OwnedCampaigns, &rep.FullData); err != nil {
 		return nil, fmt.Errorf("access report counts: %w", err)
 	}
 	return rep, nil
@@ -461,9 +462,12 @@ func reassignOwnedWork(ctx context.Context, tx *sql.Tx, tid, uid string, actorAr
 			findingsTo = plan.FindingsTo.String()
 		}
 		n, err := execCount(ctx, tx, `
-			UPDATE findings SET assigned_to = $3, updated_at = NOW()
+			UPDATE findings SET assigned_to = $3,
+				assigned_at = CASE WHEN $3::uuid IS NOT NULL THEN NOW() END,
+				assigned_by = CASE WHEN $3::uuid IS NOT NULL THEN $5::uuid END,
+				updated_at = NOW()
 			WHERE tenant_id = $1 AND assigned_to = $2 AND NOT (status = ANY($4))`,
-			tid, uid, findingsTo, pq.Array(closedFindingStatuses()))
+			tid, uid, findingsTo, pq.Array(closedFindingStatuses()), actorArg)
 		if err != nil {
 			return fmt.Errorf("reassign findings: %w", err)
 		}
@@ -812,6 +816,9 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 		return fmt.Errorf("remove watched items: %w", err)
 	}
 	if err := forgetPersonInDeletedLinks(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := forgetAIGiver(ctx, tx, userID, label); err != nil {
 		return err
 	}
 	// The IdP's ids for the person: personal data, and a later sign-in must

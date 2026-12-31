@@ -13,7 +13,7 @@ import { FINDING_LENSES, lensLabelKey, type FindingLens } from '../lib/state-len
 
 interface FindingsBaseChipsProps {
   practice: PracticeView
-  /** Which practices hold findings (the list's include=practice_counts); never shown as numbers. */
+  /** Which practices hold findings (include=practice_counts); never shown as numbers. */
   practiceCounts?: PracticeCounts
   /** The open saved view sets the practice itself (no `practice` in the URL). */
   practiceFromView?: boolean
@@ -39,7 +39,7 @@ const TOOLBAR_ONLY_WHEN_ROOM = 'max-md:hidden @max-[42rem]/toolbar:hidden'
  * practice that holds findings, and All. While a saved view sets a scope
  * itself, the chip reads "Set by the view" until one is picked. Each chip
  * keeps one width per language whatever its value (`FilterSelect`
- * `sizeLabels`); "Set by the view" is cut to that width, in full in its title.
+ * `sizeLabels`), wide enough for "Set by the view".
  */
 export function FindingsBaseChips({
   practice,
@@ -68,9 +68,12 @@ export function FindingsBaseChips({
         }))}
         // Sized by every practice, not the ones holding findings now: a
         // practice appearing never widens the chip.
-        sizeLabels={(Object.keys(PRACTICE_VIEW_TEXT) as PracticeView[]).map((v) =>
-          t(practiceLabelKey(v), PRACTICE_VIEW_TEXT[v].label)
-        )}
+        sizeLabels={[
+          fromView,
+          ...(Object.keys(PRACTICE_VIEW_TEXT) as PracticeView[]).map((v) =>
+            t(practiceLabelKey(v), PRACTICE_VIEW_TEXT[v].label)
+          ),
+        ]}
         onChange={(v) => v && onPracticeChange(v)}
         className={TOOLBAR_ONLY_WHEN_ROOM}
       />
@@ -85,6 +88,7 @@ export function FindingsBaseChips({
           value: l.value,
           label: t(lensLabelKey(l.value), l.label),
         }))}
+        sizeLabels={[fromView, ...FINDING_LENSES.map((l) => t(lensLabelKey(l.value), l.label))]}
         onChange={(v) => v && onLensChange(v)}
         className={TOOLBAR_ONLY_WHEN_ROOM}
       />

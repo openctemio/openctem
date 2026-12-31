@@ -32,6 +32,8 @@ const EVENTS: Activity[] = [
   act('severity_changed', { previousValue: 'low', newValue: 'medium' }),
   act('assigned', { metadata: { activityType: 'assigned', assigneeName: 'Jamie' } }),
   act('unassigned'),
+  act('reviewer_set', { metadata: { activityType: 'reviewer_set', reviewer_name: 'Jamie' } }),
+  act('reviewer_cleared'),
   act('sla_warning'),
   act('sla_breach'),
   act('linked', { metadata: { activityType: 'linked', ticket_key: 'OPS-1' } }),
@@ -79,6 +81,39 @@ describe('finding activity in Vietnamese', () => {
       actor: { name: 'nuclei' },
       summary: 'đã ghi nhận phát hiện này',
     })
+  })
+
+  it('says that a merge ended a hold or brought one along', () => {
+    const merged = (hold?: string) =>
+      act('duplicate_marked', {
+        metadata: { activityType: 'duplicate_marked', merged_from: 'f-2', hold },
+        reason: 'asset_merge',
+      })
+    expect(describeFindingEvent(merged('ended'))).toMatchObject({
+      summary: 'merged a duplicate into it',
+      detail: 'No longer held for a check: the duplicate already counted as open.',
+    })
+    expect(describeFindingEvent(merged('taken_over'), tVi)?.detail).toBe(
+      'Giữ lại để kiểm tra vì phát hiện trùng lặp đang được giữ.'
+    )
+    expect(describeFindingEvent(merged())?.detail).toBe('Two records of the same asset were merged')
+  })
+
+  it('names the tags that were added and removed', () => {
+    const tags = (m: Record<string, unknown>) =>
+      act('metadata_updated', {
+        metadata: { activityType: 'metadata_updated', field: 'tags', ...m },
+      })
+    const both = tags({ added: ['pci', '<b>'], added_count: 2, removed: ['old'], removed_count: 3 })
+    expect(describeFindingEvent(both)?.summary).toBe(
+      'changed the tags: added pci, <b>; removed old, +2'
+    )
+    expect(describeFindingEvent(both, tVi)?.summary).toBe('đã đổi thẻ: thêm pci, <b>; gỡ old, +2')
+    expect(describeFindingEvent(tags({ added: ['a'], removed: [] }))?.summary).toBe('added tags: a')
+    expect(describeFindingEvent(tags({ added: [], removed: ['a'] }))?.summary).toBe(
+      'removed tags: a'
+    )
+    expect(describeFindingEvent(act('metadata_updated'))?.summary).toBe('updated its details')
   })
 
   it('stays English without a translator', () => {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/module"
 )
@@ -12,8 +13,8 @@ func TestRenderExecutiveSummaryHTML_ContainsHeadlineMetrics(t *testing.T) {
 	epss := 0.87
 	summary := &module.ExecutiveSummary{
 		Period:            "last 30 days",
-		RiskScoreCurrent:  72.4,
-		RiskScoreChange:   -3.1,
+		RiskScoreCurrent:  ptrF(72.4),
+		RiskScoreChange:   ptrF(-3.1),
 		FindingsTotal:     142,
 		FindingsResolved:  35,
 		FindingsNew:       18,
@@ -27,7 +28,7 @@ func TestRenderExecutiveSummaryHTML_ContainsHeadlineMetrics(t *testing.T) {
 		MTTRHighHrs:       ptrF(42.6),
 		CrownJewelsAtRisk: 2,
 		RegressionCount:   1,
-		RegressionRatePct: 0.7,
+		RegressionRatePct: ptrF(0.7),
 		TopRisks: []module.TopRisk{
 			{
 				FindingTitle:  "Log4Shell reachable over the internet",
@@ -70,6 +71,25 @@ func TestRenderExecutiveSummaryHTML_ContainsHeadlineMetrics(t *testing.T) {
 	// save-as-PDF produces a clean layout.
 	if !strings.Contains(out, "@media print") {
 		t.Error("output missing @media print CSS — PDF rendering will include navigation chrome")
+	}
+}
+
+// An organization that measured nothing yet gets no "0.0" and no "0.0%".
+func TestRenderExecutiveSummaryHTML_NothingMeasuredIsNotZero(t *testing.T) {
+	var buf bytes.Buffer
+	if err := renderExecutiveSummaryHTML(&buf, &module.ExecutiveSummary{Period: "30 days"}, "2026-04-20"); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, bad := range []string{">0.0<", "0.0%", "+0.0", "<nil>"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output says %q for a figure that was not measured", bad)
+		}
+	}
+	for _, want := range []string{"Not measured", "no asset was scanned yet"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q", want)
+		}
 	}
 }
 
@@ -134,6 +154,25 @@ func TestRenderExecutiveSummaryHTML_NotMeasuredIsDash(t *testing.T) {
 		card := out[at : at+end]
 		if strings.Contains(card, "0.0") || strings.Contains(card, "100") || !strings.Contains(card, "\u2014") {
 			t.Errorf("not-measured %q card = %q, want a dash", label, card)
+		}
+	}
+}
+
+// The CSV has the change of the open count as a number, also when it fell, and
+// stays empty when it cannot be told.
+func TestOpenChangeCSV(t *testing.T) {
+	fell, since := -3, time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		s             module.ExecutiveSummary
+		change, since string
+	}{
+		{module.ExecutiveSummary{}, "", ""},
+		{module.ExecutiveSummary{OpenChange: &fell}, "-3", ""},
+		{module.ExecutiveSummary{OpenChange: &fell, OpenChangeKnownSince: &since}, "-3", "2026-12-26T12:00:00Z"},
+	} {
+		rows := openChangeCSV(&tc.s)
+		if len(rows) != 2 || rows[0][0] != "open_change" || rows[0][1] != tc.change || rows[1][0] != "open_change_known_since" || rows[1][1] != tc.since {
+			t.Errorf("got %v, want %q and %q", rows, tc.change, tc.since)
 		}
 	}
 }

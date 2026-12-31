@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 
 const signIn = vi.fn()
 const verify = vi.fn()
@@ -89,6 +90,25 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     await signInWith('ops@acme.io', 'Secret-pass-1')
     expect(await screen.findByRole('img', { name: /QR code/ })).toBeInTheDocument()
     expect(screen.getByText('ABCD EFGH IJKL MNOP')).toBeInTheDocument()
+  })
+
+  it('after a wrong first code, says which entry of the app to use', async () => {
+    stubLocation('')
+    signIn.mockResolvedValueOnce({
+      status: 'mfa_enrollment_required',
+      otpauth_uri: 'otpauth://totp/OpenCTEM%20Admin:ops@example.com?secret=ABCDEFGH',
+      secret: 'ABCDEFGHIJKLMNOP',
+    })
+    verify.mockRejectedValueOnce(new AdminApiError('Invalid or expired verification code', 401))
+    const user = await signInWith('ops@example.com', 'Secret-pass-1')
+    expect(await screen.findByRole('link', { name: 'Open in authenticator app' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^otpauth:/)
+    )
+    await user.type(screen.getByLabelText('Code from your authenticator app'), '000000')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'If your app has two entries for "OpenCTEM Admin: ops@example.com", use the newest one'
+    )
   })
 
   it('one answer for a wrong password, and the password is cleared', async () => {
@@ -220,5 +240,43 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
       screen.getAllByRole('button', { name: 'Sign in with Contoso SSO' }).length
     ).toBeGreaterThan(0)
     expect(screen.queryByLabelText('Verification code')).not.toBeInTheDocument()
+  })
+
+  it.each(['Enter', 'the button'])(
+    'after a refusal the next password is typed at once, sent with %s',
+    async (how) => {
+      let refuse: (e: unknown) => void = () => {}
+      signIn.mockReset()
+      signIn.mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+      const user = userEvent.setup()
+      render(<AdminSignInPage />)
+      await user.type(screen.getByLabelText('Email'), 'admin@example.com')
+      const password = screen.getByLabelText('Password')
+      await user.type(password, 'Wrong-Horse-9')
+      if (how === 'Enter') await user.keyboard('{Enter}{Enter}{Enter}')
+      else await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await waitFor(() => expect(signIn).toHaveBeenCalled())
+      fireEvent.submit(password.closest('form')!)
+      // Read-only while it waits: no letter is taken and then thrown away.
+      if (how === 'Enter') await user.keyboard('lost')
+      expect(password).toHaveValue('Wrong-Horse-9')
+      refuse(new AdminApiError('Wrong email or password', 401))
+      await screen.findByRole('alert')
+      await user.keyboard('Next-Horse-10')
+      expect(password).toHaveValue('Next-Horse-10')
+      expect(signIn).toHaveBeenCalledTimes(1)
+      signIn.mockReset()
+    }
+  )
+
+  it('keeps and sends what was typed before the page was live', async () => {
+    signIn.mockResolvedValue({ status: 'mfa_required' })
+    renderTypedEarly(<AdminSignInPage />, (page) => {
+      typeInto(page, 'input[type="email"]', 'admin@example.com')
+      typeInto(page, 'input[type="password"]', 'Correct-Horse-9')
+    })
+    expect(screen.getByLabelText('Email')).toHaveValue('admin@example.com')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Continue' }))
+    expect(signIn).toHaveBeenCalledWith('admin@example.com', 'Correct-Horse-9', undefined)
   })
 })

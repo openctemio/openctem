@@ -276,7 +276,7 @@ describe('a finding kept open', () => {
         entry('a', { event: 'kept_open', reason: 'wrong_asset', note: 'See the ticket' }),
         entry('b', { event: 'kept_open_ended' }),
         entry('c', { event: 'kept_open_out_of_scope' }),
-        entry('d', { event: 'review_kept' }),
+        entry('d', { action: 'kept', note: 'Still a test key' }),
         entry('e', { event: 'kept_open_statement_fixed' }),
       ],
       []
@@ -290,6 +290,9 @@ describe('a finding kept open', () => {
     expect(by.b).toMatchObject({ summary: 'stopped keeping it open' })
     expect(JSON.stringify(by.c)).toContain('taken out of scope')
     expect(JSON.stringify(by.e)).toContain('a person kept it open')
-    expect(by.d).toMatchObject({ summary: 'decision review' })
+    expect(by.d).toMatchObject({
+      summary: 'looked at the decision again and kept it',
+      detail: 'Still a test key',
+    })
   })
 })

@@ -26,12 +26,22 @@ export interface McpConnection {
   expires_at: string
   /** May read all organization data while its person keeps a full-data role. */
   full_data?: boolean
+  /** It reads what its person may read, checked at every call. */
+  follows_person?: boolean
+  /** Reads descriptions, places and evidence of findings now. */
+  finding_details?: boolean
   /** "device": a terminal signed in with a code; "code": through the browser. */
   flow?: 'code' | 'device'
+  /** Its person switched on asking before each change. */
+  asks_first?: boolean
 }
 
 interface McpConnectionList {
   data: McpConnection[]
+  /** What the organization lets AI do with a comment; only in a person's own list. */
+  comments?: 'run' | 'ask' | 'never'
+  /** What the organization does with a change; only in a person's own list. */
+  changes?: 'at_once' | 'ask' | 'read_only'
 }
 
 export interface McpScopeInfo {
@@ -54,6 +64,12 @@ export interface McpPolicy {
   device_flow_allowed: boolean
   /** Highest TLP of a pentest campaign sent to AI applications (default amber). */
   max_tlp: 'clear' | 'green' | 'amber' | 'amber_strict' | 'red'
+  /**
+   * Verified applications may read descriptions, places and evidence of
+   * findings when their person agrees. Changed only with setFindingDetails.
+   */
+  finding_details?: boolean
+  finding_details_since?: string
   platform_client_hosts: string[]
   available_scopes: McpScopeInfo[]
 }
@@ -115,16 +131,97 @@ export async function scopeMyConnection(id: string): Promise<void> {
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 
+/**
+ * Lets one of the person's own narrow connections read everything they may
+ * read. Asks for a fresh sign-in; nobody can do it for another person.
+ */
+export async function readAsMeMyConnection(id: string): Promise<void> {
+  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/person-reach`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Decides whether one of the person's own applications asks before each comment. */
+export async function setAskFirst(id: string, ask: boolean): Promise<void> {
+  const url = `${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/ask-first`
+  await (ask ? post<void>(url) : del<void>(url))
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
 /** Sets any connection of the organization back to its person's data scope. */
 export async function scopeOrgConnection(id: string): Promise<void> {
   await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/scoped`)
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 
+/** Stops one of the person's own connections from reading details of findings. */
+export async function stopMyDetails(id: string): Promise<void> {
+  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/without-details`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** The same for any connection of the organization (owners and administrators). */
+export async function stopOrgDetails(id: string): Promise<void> {
+  await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/without-details`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Turns on or off that verified applications may read details of findings. */
+export async function setFindingDetails(on: boolean): Promise<McpPolicy> {
+  const url = `${MCP_POLICY_URL}/finding-details`
+  const saved = on ? await post<McpPolicy>(url) : await del<McpPolicy>(url)
+  await Promise.all([
+    globalMutate(MCP_POLICY_URL, saved, { revalidate: false }),
+    globalMutate(MY_CONNECTIONS_URL),
+    globalMutate(ORG_CONNECTIONS_URL),
+  ])
+  return saved
+}
+
 export function useMcpPolicy(enabled: boolean) {
   const { currentTenant } = useTenant()
   return useSWR<McpPolicy>(currentTenant && enabled ? MCP_POLICY_URL : null, (url: string) =>
     get<McpPolicy>(url)
+  )
+}
+
+/** Which ways to connect work, and the address to use; readable by every member. */
+export type McpStatus = Pick<
+  McpPolicy,
+  'enabled' | 'api_keys_allowed' | 'device_flow_allowed' | 'require_dpop'
+> & {
+  /** The public address applications must use; an older server sends none. */
+  address?: string
+  /** The internet plainly cannot reach the address. */
+  address_internal?: boolean
+  sign_in?: 'on' | 'no_https_address'
+  /** SHA-256 (hex) of the installation's own certificate authorities. */
+  private_ca?: string[] | null
+  /** Names of the person's own applications that work on findings only once connected again. */
+  to_reconnect?: string[]
+}
+
+export function useMcpStatus(enabled: boolean) {
+  const { currentTenant } = useTenant()
+  return useSWR<McpStatus>(
+    currentTenant && enabled ? '/api/v1/mcp-access/status' : null,
+    (url: string) => get<McpStatus>(url)
+  )
+}
+
+/** What an application the signed-in person connects would read. */
+export interface McpReach {
+  /** Assets of their teams and those they own; absent when not known. */
+  visible_assets?: number
+  /** Their role reads all organization data. */
+  full_data: boolean
+}
+
+/** Read only when a person asks how to connect, not with the page. */
+export function useMyReach(enabled: boolean) {
+  const { currentTenant } = useTenant()
+  return useSWR<McpReach>(
+    currentTenant && enabled ? '/api/v1/mcp-access/my-reach' : null,
+    (url: string) => get<McpReach>(url)
   )
 }
 

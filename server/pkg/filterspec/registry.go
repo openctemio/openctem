@@ -22,7 +22,9 @@ package filterspec
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -549,6 +551,25 @@ func (r *Registry) Extend(extra ...Field) (*Registry, error) {
 	return NewRegistry(cfg, append(fields, extra...)...)
 }
 
+// Without returns a copy of the registry that does not know the named fields:
+// a filter or an order by one of them is refused like any unknown field.
+func (r *Registry) Without(names ...string) *Registry {
+	cp := *r
+	cp.fields = maps.Clone(r.fields)
+	for _, n := range names {
+		delete(cp.fields, n)
+	}
+	cp.order = slices.DeleteFunc(slices.Clone(r.order), func(n string) bool { return slices.Contains(names, n) })
+	return &cp
+}
+
+// WithSearch returns a copy of the registry whose q matches by s.
+func (r *Registry) WithSearch(s Search) *Registry {
+	cp := *r
+	cp.Search = &s
+	return &cp
+}
+
 // Rebase returns a copy of the registry whose SQL qualifies columns with
 // alias instead of table ("findings." becomes "f."), for queries that read
 // the same table under an alias. Only whole-word qualifiers are replaced.
@@ -599,6 +620,31 @@ func (r *Registry) Fields() []*Field {
 		out = append(out, r.fields[n])
 	}
 	return out
+}
+
+// SortableFields returns the names a caller may sort by, in declaration
+// order. A field that needs a permission is named only when has says the
+// caller holds it.
+func (r *Registry) SortableFields(has func(permission string) bool) []string {
+	var out []string
+	for _, n := range r.order {
+		f := r.fields[n]
+		if f.Sortable && (f.Permission == "" || (has != nil && has(f.Permission))) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// notSortable is the refusal of a sort key, with the names the caller may
+// use. It reads the same for a name that does not exist and for one the
+// caller lacks the permission for, and holds nothing the caller sent.
+func (r *Registry) notSortable(has func(permission string) bool) string {
+	names := r.SortableFields(has)
+	if len(names) == 0 {
+		return "not a sortable field"
+	}
+	return "not a sortable field; choose from " + strings.Join(names, ", ")
 }
 
 // Params returns every flat param name the registry accepts: each field
@@ -705,7 +751,8 @@ func (r *Registry) Describe(has func(permission string) bool) Description {
 		if f.Permission != "" && (has == nil || !has(f.Permission)) {
 			continue
 		}
-		fd := FieldDescription{Name: f.Name, Type: f.Type.String(), Ops: append([]Op(nil), f.Ops...),
+		// A field that only sorts has no operators: an empty list, never null.
+		fd := FieldDescription{Name: f.Name, Type: f.Type.String(), Ops: append([]Op{}, f.Ops...), Params: []string{},
 			Enum: append([]string(nil), f.Enum...), Sortable: f.Sortable, Nullable: f.Nullable}
 		if f.allows(OpIn) || f.allows(OpEq) || f.allows(OpContains) {
 			fd.Params = append(fd.Params, f.Name)

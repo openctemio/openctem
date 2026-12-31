@@ -7,12 +7,23 @@ import useSWR from 'swr'
 import { LIMITS_APPLY_KEY } from '@/context/bootstrap-session'
 import { useNavItemAccess } from '@/lib/permissions/use-filtered-sidebar'
 import { subModuleStatus } from '@/lib/permissions/sub-modules'
-import { settingsNav, type SettingsNavGroup, type SettingsNavItem } from '@/config/settings-nav'
+import {
+  settingsHome,
+  settingsNav,
+  type SettingsNavGroup,
+  type SettingsNavItem,
+} from '@/config/settings-nav'
+import { useBootstrapContextSafe } from '@/context/bootstrap-provider'
+import { usePermissions } from '@/lib/permissions/hooks'
 import type { SearchableAnchor } from '@/config/settings-search'
 
 export interface VisibleSettingsItem extends SettingsNavItem {
   /** Translated title. */
   label: string
+  /** The name in the folding menu: the short one where the page has one. */
+  menuLabel: string
+  /** Other words search finds the page by: its menu name, its group's old name. */
+  searchWords: string[]
   /** Translated description. */
   desc: string
   /** Translated group title. */
@@ -36,7 +47,7 @@ export interface VisibleSettingsGroup extends Omit<SettingsNavGroup, 'items'> {
  * An item is hidden when the user lacks its permission, or its module (or
  * integration sub-module) is off for the tenant: the same decision the main
  * sidebar makes (useNavItemAccess, subModuleStatus). A group with no visible
- * item is dropped. "Your membership" items carry no permission, so every signed-in
+ * item is dropped. "You" items carry no permission, so every signed-in
  * user sees at least that group. An item marked onlyWhenLimitsApply (Usage &
  * limits) is listed only while a limit or a module deny applies to the
  * organization: the session bootstrap says so (limits_apply, owners and
@@ -57,6 +68,9 @@ export function useSettingsNav(): VisibleSettingsGroup[] {
       settingsNav
         .map((group) => {
           const label = t(`settings.group.${group.id}`, group.title)
+          const former = group.formerTitle
+            ? [t(`settings.groupFormer.${group.id}`, group.formerTitle), group.formerTitle]
+            : []
           const items = group.items
             .filter(
               (item) =>
@@ -64,25 +78,48 @@ export function useSettingsNav(): VisibleSettingsGroup[] {
                 (!item.onlyWhenLimitsApply || limitsApply) &&
                 subModuleStatus(item.module, item.subModuleKey, subModules) !== false
             )
-            .map((item) => ({
-              ...item,
-              label: t(`settings.item.${item.id}`, item.title),
-              desc: t(`settings.desc.${item.id}`, item.description),
-              groupLabel: label,
-              groupTitle: group.title,
-              sectionLabel: item.section
-                ? t(`settings.section.${item.section}`, item.section)
-                : undefined,
-              searchAnchors: (item.anchors ?? []).map((a) => ({
-                ...a,
-                label: t(`settings.anchor.${item.id}.${a.id}`, a.title),
-              })),
-            }))
+            .map((item) => {
+              const title = t(`settings.item.${item.id}`, item.title)
+              const menuLabel = item.menuTitle
+                ? t(`settings.menu.${item.id}`, item.menuTitle)
+                : title
+              return {
+                ...item,
+                label: title,
+                menuLabel,
+                searchWords: [menuLabel, item.menuTitle ?? item.title, ...former],
+                desc: t(`settings.desc.${item.id}`, item.description),
+                groupLabel: label,
+                groupTitle: group.title,
+                sectionLabel: item.section
+                  ? t(`settings.section.${item.section}`, item.section)
+                  : undefined,
+                searchAnchors: (item.anchors ?? []).map((a) => ({
+                  ...a,
+                  label: t(`settings.anchor.${item.id}.${a.id}`, a.title),
+                })),
+              }
+            })
           return { ...group, label, items }
         })
         .filter((group) => group.items.length > 0),
     [canSee, subModules, t, limitsApply]
   )
+}
+
+/**
+ * The page settings opens on for this person (`settingsHome`), or undefined
+ * until their permissions and modules have arrived: before that every gated
+ * page looks closed, and General would be missed.
+ */
+export function useSettingsHome(): string | undefined {
+  const groups = useSettingsNav()
+  const { isBootstrapped, isLoading, error } = useBootstrapContextSafe()
+  const { isLoading: permissionsLoading } = usePermissions()
+  // They will not arrive: the page that needs no permission still opens.
+  if (error && !isBootstrapped) return settingsHome([])
+  if (!isBootstrapped || isLoading || permissionsLoading) return undefined
+  return settingsHome(groups.flatMap((g) => g.items))
 }
 
 export interface SettingsSectionChunk {

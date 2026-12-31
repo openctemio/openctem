@@ -1,7 +1,8 @@
 # UI style contract
 
 Why the console looks and behaves the way it does is in the
-[design principles](ui/design-principles.md). Read them first.
+[design principles](ui/design-principles.md). Read them first. The visual
+patterns and when to use them are in [visual style](ui/visual-style.md).
 
 One way to build each kind of screen. Every page follows these rules; a
 deviation needs a reason written next to it in code. The Findings page
@@ -53,7 +54,9 @@ disagree. Change both together.
   dense on a desktop only (`DensityScope touch="default"`): below 768 px it is
   a full-width bottom row of two lines with every control 36 (the count is a
   menu: select the page, select all that match, clear), and the page keeps
-  room for it under the last row (`--bulk-bar-space`).
+  room for it under the last row (`--bulk-bar-space`). The fixed save bar of a
+  phone does the same (`--save-bar-space`): never a spacer where the bar's
+  section stands.
 - Pages do not restyle kit controls: add a variant to the kit instead. Page
   and feature code (`src/app`, `src/features`, `console/src`) composes
   `Button`, `Input`, `SelectTrigger`, `ListSearch`, `TabsTrigger` and `Badge`
@@ -106,7 +109,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
 | Context                                                        | Token               | px  |
 | -------------------------------------------------------------- | ------------------- | --- |
 | Row: link, section header, pin, footer, settings rail, console | `--nav-row-h`       | 36  |
-| A group's child row (section items, quick views)               | `--nav-sub-row-h`   | 32  |
+| A group's child row (section items)                            | `--nav-sub-row-h`   | 32  |
 | Phone drawer: every row, child rows included                   | `--nav-row-h-touch` | 44  |
 | Row icon (expanded, icon rail, phone drawer)                   | `--nav-icon`        | 20  |
 | Child row icon                                                 | `--nav-sub-icon`    | 16  |
@@ -139,6 +142,7 @@ text-muted-foreground`), 16 px above, 8 px below; folds away on the rail.
 | Mono (ids, code)                  | `text-code`        | 12/20     | 400    | 12/20        |
 | Cells, rows, sidebar, breadcrumbs | `text-dense`       | 13/20     | 400    | 13/20        |
 | Body, forms, buttons              | `text-body`        | 14/20     | 400    | 14/20        |
+| Sentences and long text to read   | `text-read`        | 16/24     | 400    | 16/24        |
 | Card title                        | `text-card-title`  | 14/20     | 600    | 14/20        |
 | Section title                     | `text-section`     | 16/24     | 600    | 16/24        |
 | Dialog title                      | `text-dialog`      | 20/28     | 600    | 20/28        |
@@ -252,8 +256,8 @@ measures its density height as long as its content is one line.
 
 A table that scrolls sideways freezes its identifying columns at the start: the checkbox and the
 columns marked `pin: 'start'` (else the first data column), within 45 % of the table's frame; a frozen
-column without a fixed width keeps its floor and is capped at 420 px. The header cells freeze with the
-body cells. A soft edge shows after the frozen group only while content is hidden under it. The row
+column without a fixed width keeps its floor and is capped at 420 px. A frozen name has that floor from
+the first frame, also while its rows load. The header cells freeze with the body cells. A soft edge shows after the frozen group only while content is hidden under it. The row
 actions column scrolls with the table as its last column (`pinActions` freezes it, off by default). A
 frozen actions column is as wide as its widest action on the page (one line), never wider than its
 declared width, and has no box while no row of the page has an action.
@@ -331,7 +335,8 @@ wrapper:
 
 - **`EntryFrame`** (the route group's layout): the brand, `<main>` in one
   column of `max-w-entry` (440px; `max-w-entry-wide`, 640px, for a page that
-  lists things), then one footer line with the legal links that are
+  lists things; one page of a group asks for it with
+  `data-entry-width="wide"`), then one footer line with the legal links that are
   configured, the "powered by" notice and the Language menu. It sets
   `data-control-scale="entry"`: every control is 36px.
 - **`EntryCard`**: the surface (border, radius 8, padding 24, 14px between
@@ -381,8 +386,10 @@ Every page, top to bottom:
 
 1. **`<Main>`** — never a hand-rolled wrapper, never `overflow-*` overrides.
 2. **`<PageStack>`** holds every block of the page and owns every gap
-   between them: 16px from the page header to its tabs, 24px between any two
-   other blocks (header, tabs, banner, metric strip, list, card). Blocks carry
+   between them: 16px from the page header to its tabs, 16px from the tabs to
+   the lead row (8px from the header when there are no tabs), 16px from the lead
+   row to what follows it, 24px between any two other blocks (header, tabs,
+   banner, list, card). Blocks carry
    no vertical margin (`mt-*`, `mb-*`, `space-y-*` between blocks); the stack
    zeroes any that remain. A block that renders `null` takes no gap; never wrap
    an optional block in an empty `<div>`. A tab panel or a component that
@@ -391,8 +398,8 @@ Every page, top to bottom:
    `PageHeader` without a `PageStack`.
 3. **`<PageHeader title description>`** — the only `<h1>` on the page.
    - Title: short noun ("Findings", "Scan profiles"), sentence case.
-   - Description: one sentence saying what the page is for. It is a row of
-     its own under the title row (the title and the actions share the row
+   - Description: only on a page that has no lead row (point 5): one sentence
+     saying what the page is for. It is a row of its own under the title row (the title and the actions share the row
      above it), at every width: on a phone it runs the full width instead of
      a narrow column beside the header's button. On a phone the title gives
      way to the actions down to its longest word (it wraps beside a button
@@ -419,9 +426,12 @@ Every page, top to bottom:
      `src/config/section-tabs.ts` and passed as the sidebar item's `sections`
      (the sidebar shows ONE row for the section; the command palette lists
      each tab; never a third sidebar level).
-     Each tab is its own page with its own description; over route tabs the
-     header's description holds two lines from sm (`PageStack`), so the strip
-     stays in place when switching tabs.
+     Each tab is its own page with its own lead row, under the strip. A
+     count on a tab keeps its place on every page of the section: "…" while it
+     loads, "0" for none (`counts` holds a key for the tab), and every page
+     reads it. The strip keeps its sideways place from one page to the next.
+     Pages that still have a description over route tabs hold two lines for it
+     from sm (`PageStack`), so the strip stays in place.
    - **In-page tabs** (`<Tabs>`, underline style only, active tab in the URL)
      on detail pages, drawers and dialogs, or on a page without section tabs.
    - **Never a second tab row**, and never a segmented control under the tabs.
@@ -451,9 +461,54 @@ Every page, top to bottom:
      re-snapping the strip). A tab that grows (its
      count arrives) does not push the active tab out of view either. The user's
      own swipe is left where it is.
-5. **Sidebar**: the main sidebar collapses and its width can be resized
+5. **`<PageLead>`**: the first row under the title and the tabs, on every page
+   of a section. See "Pages hold still" below.
+6. **Sidebar**: the main sidebar collapses and its width can be resized
    (persisted per user, between 13rem and 20rem). Its links are the same in
    every organization. Settings and the admin console keep their own rail.
+
+### Pages hold still
+
+What sibling pages share comes first and keeps its exact place when a person
+switches between them; what differs starts below. Siblings are the tabs of one
+section and the views of one view switch.
+
+| Row        | Holds                                                     | Height (phone) | Gap above                     |
+| ---------- | --------------------------------------------------------- | -------------- | ----------------------------- |
+| Title      | the h1 and the section's main button                      | 32 (36)        | 24                            |
+| Tabs       | the section's tabs, with their counts                     | 40 (40)        | 16                            |
+| Lead       | `PageLead`: this page in one line, its actions at the end | 32 (36)        | 16 under tabs, 8 without tabs |
+| Search row | search, filters, Display                                  | 32 (36)        | 16                            |
+| Content    | figures, notices, rows                                    |                | 16                            |
+
+So the search row starts 176px under the top bar on a page with tabs and 112px on
+one without (184px and 120px on a phone).
+
+- **The lead** is a list's name and its one count, then one short fact ("12
+  without an owner"), or one sentence on a page without a list. A longer
+  explanation goes behind its info button (`help`). The list's actions end the
+  row, a view switch last. Every page of a section has it, or none does.
+- **It never says more than we know.** The figures come from the page's own read,
+  so they are the reader's data scope. Loading: the name at once and a grey bar
+  for the number. Nothing found: "Nothing needs attention", or the name and 0.
+  A failed read: the name without a number, and the message in place of the
+  rows. No true fact: the name alone, never a filler sentence.
+- **View only** takes the sentence's place (`viewOnly`), and late news does too
+  (`status`): no row is added.
+- **On a phone** the fact after a list's name moves behind the info button; a
+  sentence without a name stays. Text the reader enlarged wraps, it is never cut.
+- **Nothing stands between the title and the tabs**: no description, no notice, no
+  "From" link (`FromLink` is drawn in the app bar).
+- **Headline figures go under the search row** (`DataTable` `figures`), because some
+  pages of a section have them and others do not. Notices about the list go there
+  too (`beforeRows`).
+- **The main button belongs to the section**: a view of the same list keeps it.
+
+Checked by `e2e/specs/sibling-holds-still-*.spec.ts`: 0px between siblings from the
+first frame to the last answer, at 1440, 1024 and 390px, in both languages, with
+answers there, late, empty and failed, and when a notice comes late.
+`e2e/specs/news-holds-still.spec.ts` checks the same rows when the open page reads
+its answers again and finds a new record and larger numbers.
 
 **Static reading pages** (legal documents, Open-source licenses) use the
 frame in `src/components/static-page`. A page outside the app shell is one
@@ -512,9 +567,15 @@ reference.
    `PropertyRow` label and value pairs (a `dl`), separated by a rule, no
    card. The value takes text, links, chips or a control (a status or
    assignee picker). The list follows its own width: one column in a rail,
-   two columns when it sits under the header on a narrower page. Below
+   two columns when it sits under the header on a narrower page. From
+   768 px a label stands on the first line of its value and every value
+   starts at the same edge; a ghost control pulls its own side padding out
+   (`-ms-*`) so its content starts there too. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
-   control in it keeps the line at 44 px), and
+   control in it keeps the line at 44 px); a value that does not fit there
+   on one line stands under its label, from the left. A person's name that ends
+   in an ellipsis stays on its label's line (`cut`). The rule stands between
+   rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.
    Read-only facts inside a panel (a source record, a score table) keep
@@ -524,8 +585,9 @@ reference.
    panel: a section named by its `<h2>` (`text-section`), an optional count
    and mark after the title, controls at the end of the title row, one rule
    between blocks. The same title row heads a table or list inside the
-   panel. `DetailFold` is a closed-by-default line ("Show output", "How
-   this was scored") with a short note saying what it holds.
+   panel, and holds the control that opens a long body ("Show output" on
+   Scanner output). `DetailFold` is a closed-by-default line ("How this was
+   scored") with a short note saying what it holds.
 5. A detail opens over its list as a drawer (`DetailSheet`); a page never
    keeps a permanent side panel beside a list. The drawer and the page
    render the same section components.
@@ -600,14 +662,22 @@ reference.
   ICU plural with a `=0` branch ("no default-branch run failing"), in en
   and vi.
 - Every tile is a link or a filter (or `notMeasured`): a fact with nowhere to
-  go opens the tab that holds it, or is not a tile.
+  go opens the tab that holds it, or is not a tile. The one exception is the
+  report of a single change on a settings page (what a new scoring model moved):
+  its figures stand together, and those with a list behind them link to it.
 - No corner icons, no default trend arrows, no `StatsCard` tile walls.
 - **Phone**: compact tiles on a six-track grid, at most two rows (2 and 4
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
   label wraps to a second line; never a sideways scroll. A strip with a label
   of more than 22 characters (a Vietnamese one, often) never uses thirds, and
-  its labels wrap on two lines at every width instead of being cut.
-- **List first on a phone**: every strip above a list takes `listFirst` (one
+  its labels wrap on two lines at every width instead of being cut. A strip
+  with a caption (`hint`: "/ 100", "0 without an owner") or a detail line uses
+  halves too (the first tile the whole row when the count is odd) and shows
+  it: a caption is never only a tooltip on a phone.
+- **Under the search row**: on a page of a section the strip is the table's
+  `figures` ("Pages hold still"), so the search row stands at one height whether
+  a page has figures or not.
+- **List first on a phone**: every strip of a list takes `listFirst` (one
   place on every list page, siblings never differ), so on a
   phone it follows the list (CSS order, nothing moves after hydration) and the
   first row starts within the top 45% of a 390x844 screen. A list page's
@@ -623,6 +693,9 @@ reference.
   a whole of one quiet part never reads as done) and one line of counts whose
   dots are coloured only above zero. A group header's mini bar is
   `ProgressCell`. Never a heavy solid bar.
+- A share is written by `formatPercent` (0 to 100) or `formatRate` (0 to 1) of
+  `lib/format-metric`, never rounded in place: a share next to an end reads
+  "<1%" or ">99%", so "100%" means all of them. A test finds others.
 - Every number on a dashboard opens the list it counts, with the same filter
   (not the unfiltered page).
 - A number that cannot be computed shows "Not enough data" and what is
@@ -706,7 +779,8 @@ reference.
   "View findings" from an asset or a scan run) are `<ContextFilterChips>` from
   `@/features/shared`, placed in `toolbarStart` after the search box, never as
   a row of their own above the table (that row pushed the table down when the
-  page opened with the parameter). Each chip shows a human label (resolved
+  page opened with the parameter). Each chip has the look of
+  `RemovableFilterChip` plus an icon, and shows a human label (resolved
   through the tenant-scoped hook; a fixed-width placeholder while loading;
   "Unknown asset" on 404/403) and its X removes only its own parameter. Render
   the same chips in the page's loading skeleton, so they are there from the
@@ -753,7 +827,8 @@ reference.
     hides a plain select even while it filters
     (`toolbar-tokens-governance.test.ts`: no switch, plain selects only go
     down);
-  - common combinations are saved views or sidebar quick views;
+  - common combinations are views (the title's picker on Findings, the Views
+    menu elsewhere);
   - `ViewSwitcher` (or a segmented control) is only for the view mode of the
     same rows (table, board, analytics) at the end of the toolbar.
   - on a phone (a toolbar under 28rem) the list comes first and no control
@@ -843,8 +918,8 @@ reference.
   draws no toolbar and offers Display at the start of its pager (nowhere when
   the list fits one page or is empty). In a toolbar with other controls it
   stays, so the toolbar holds still whatever the rows.
-- **The list's name and count are never a row of their own**: `ListTitleRow`
-  carries the list's actions; a list without any passes the name and count as
+- **The list's name and count** stand in the page's lead row (`PageLead`, "Pages hold still") on a page of a
+  section. Elsewhere they are never a row of their own: `ListTitleRow` carries the list's actions; a list without any passes the name and count as
   the toolbar's `title` (`DataTable` `toolbarTitle`), before the search box.
   On a phone a title row given no `start` and no actions at all (not even
   ones a page draws only on wide screens) is read to assistive technology only (the footer says "25 of 200").
@@ -863,7 +938,9 @@ reference.
   - one muted subtitle (up to two lines, then a clamp with its whole text as
     its title): the first other column the page marked `asset`,
     `owner`, `id` or `text` (an unmarked column is never the subtitle); kept
-    empty at its height on a row where it says nothing or repeats the title;
+    empty at its height on a row where it says nothing or repeats the title.
+    An `owner` or `text` subtitle carries its column label before the value
+    ("Owner Ana"); an `asset` or `id` says what it is and stands bare;
   - one line of at most two label/value fields: the first other columns that
     say something. A value that draws nothing or only a dash, or repeats the
     title, is left out (never a label over an empty value), so a later column
@@ -883,6 +960,13 @@ reference.
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title
     (`data-cut-tooltip`).
+    A column the desktop row must never lose on a phone is a fact
+    (`cardFact: true`): it is always kept, labelled, when it says something,
+    even past the two places (the fields grow a line); facts take the places
+    first and the other columns fill what is left.
+    One column may ask for a line of its own under the two fields
+    (`cardLine: true`), when its value changes how the others read: the asset
+    groups card keeps "1 not scanned yet" beside "Findings 0".
     A list whose card needs more than that passes its own `mobileRow`. Such a
     card keeps the same rule for its title: the name shares its line only
     with the checkbox, a small mark and the row menu; a state with words
@@ -1062,6 +1146,12 @@ reference.
   the text beside it ends in its ellipsis first. Only when the frame has no
   room left after the drops does the status label end in its own ellipsis,
   its whole text in the cell's title; it is never cut bare.
+- **Chips after a name wrap under it**: a row's name followed by chips or a
+  hint (a list of cards, a widget, a queue card, a name cell) is the shared
+  `NameAndChips`: the chips share the name's line while the whole name fits
+  beside them and move under it otherwise, so a name is never cut to a few
+  letters for a chip. `name-chip-row-ratchet.test.ts` counts the rows still
+  built by hand as one unwrapped line (a cut name, then a whole chip).
 - **A cell with several chips is the shared `ChipList`** (signals, roles,
   scopes, licenses, technologies, names; `LabelChips` for labels): one line,
   as many whole chips as the cell holds (measured), then a "+N" that opens
@@ -1286,22 +1376,6 @@ and no page rebuilds:
   nested card.
 - Section headings outside cards: `text-base font-semibold`, sentence case.
 
-### Index pages
-
-An index page is an overview of links in groups (the settings overview, a
-section's overview). It sits in the same settings column as every other
-settings page (`SettingsPage`; the frame owns the one width), the groups in
-`IndexGroups` and each group's links in `IndexLinkList`
-(`@/features/shared`, `index-grid.tsx`):
-
-- the groups one under the other, and two side by side once the content is
-  80rem wide (the form column on a wide main area, a 1920 px screen with the
-  sidebar), each as tall as its own links;
-- a group's links in as many columns as fit, at least 14rem each: 1 on a
-  phone, 2 to 3 at 1280 and 1440, 3 to 4 per group at 1920 and up, never
-  three narrow columns beside an empty half of the page;
-- search results and other rows of text keep the reading width.
-
 ### Settings pages
 
 Every settings page is built from the same parts (`@/features/shared`):
@@ -1313,7 +1387,9 @@ Every settings page is built from the same parts (`@/features/shared`):
   lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
   (header and skeleton rows), `state="error"` (the failure with Retry; saved
   values are never replaced by defaults) and `readOnly` (the "View only"
-  notice; the page disables its own controls). A settings page that is a list
+  notice; the page disables its own controls). `lead` is the page's lead row (one short sentence):
+  `description` then stands behind its info button and "View only" takes the sentence's place; `tabs` go
+  directly under the title. A settings page that is a list
   uses the list kit unchanged inside the same column. The header, banners and
   notices share the column: its actions end where the sections end.
 - **`SettingsSection framed`** is a section: no card and no fill, a hairline
@@ -1386,6 +1462,9 @@ Every settings page is built from the same parts (`@/features/shared`):
   never colour alone.
 - Every chart has a text alternative: its one-sentence summary as the figure's
   accessible name, and its table one menu item away.
+- **The card is the only frame.** Inside it there is no bordered or dashed box
+  around a group, a chip or a status; [visual style](ui/visual-style.md) says
+  what stays framed.
 - **A widget is as tall as its content.** The dashboard grid sets no row
   floor: a widget's stored height (`h`) only places it, spanning that many
   rows beside its neighbours. Widgets in one row share its height, and a
@@ -1395,7 +1474,7 @@ Every settings page is built from the same parts (`@/features/shared`):
   status chips one baseline.
 - **The editor (Customize) lays widgets out as the dashboard does.** Its grid
   has no row floor either, and a preview spans the rows it will span on the
-  dashboard (one row for the key figures strip and for a full-width widget
+  dashboard (one row for the key figures and for a full-width widget
   with no figure), so a preview is as tall as the widget will be. Its height
   control places a widget: "Span one more row" / "Span one row fewer"
   (Shift+Down / Shift+Up) set how many rows it spans beside its neighbours.
@@ -1459,7 +1538,9 @@ a dash at figure size.
   line height and weight): `text-cap` 12/16 and `text-cap-m` 12/16 500
   (captions, chips, table headers, counts), `text-code` 12/20 with
   `font-mono`, `text-dense` 13/20 (cells, rows, sidebar, breadcrumbs, property
-  values), `text-body` 14/20, `text-card-title` 14/20 600, `text-section` 16/24 600,
+  values), `text-body` 14/20, `text-read` 16/24 (long text a person reads: descriptions,
+  proof of concept, remediation, pentest steps, documents; comments, tables and
+  dashboards stay `text-body`), `text-card-title` 14/20 600, `text-section` 16/24 600,
   `text-dialog` 20/28 600, `text-page` 24/32 600 (20/28 below 768px),
   `text-figure` 24/32 and `text-figure-lead` 32/40 (one step down on a phone),
   `text-hero` 48/56, `text-wall` 56/64. `text-title`, `text-meta`,
@@ -1593,9 +1674,19 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   on why it is empty and the next step, at most one action). It is sized to
   its content (no minimum height, no tall blank box), and inside a card, a
   table or a list frame it drops its own border and background, so it never
-  draws a box in a box. Leave the action out when the page header already
-  shows the same action (one button per job); when the next step is on another
-  page, the action is an outline link to it. `filtered` (with
+  draws a box in a box. Text that names a step offers it: the step is the
+  action, hidden from a person who may not take it or disabled with the reason
+  (`hint-action-ratchet.test.ts` counts an `EmptyState` or a `DataTable`
+  `emptyDescription` whose sentence starts with a step and has no action; its
+  debt only goes down). When the step is the page header's main action, pass it
+  with `headerIconBelow` (`sm`, or `md` for a header button with
+  `iconOnlyBelow="md"`): the empty state shows it with its label only where the
+  header shows an icon, so wider screens keep one button per job and the text
+  never says "above". When the next step is on another page, the action is an
+  outline link to it. A hint line of a page (`PageLead` state) puts its step
+  in the lead's actions. A record that is not there (`ErrorState`, 404) leads
+  back to the page's `back`, else to the level above the record that has a
+  page, named as the breadcrumb names it. `filtered` (with
   `onClearFilters`) switches it to the no-results kind below, and
   `NoResultsState` draws that kind on its own. Every queue and table empty
   body (`QueueEmpty`, the `DataTable` defaults) is drawn by it.
@@ -1606,6 +1697,8 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   "Run a scan"). It reaches a kit `Button` written in the action (also inside
   `Can`); a filled button drawn by a component of its own is reported by a
   warning outside production. The table's empty body follows the same rule.
+  Only the button's variant changes with the look; the action stays mounted, so
+  it may own a dialog or a menu ("New schedule" on Reports).
   Three kinds, each worded for its case:
   - **no data yet** (first use): the setup action;
   - **no results** (filters active): "Clear filters"; a list that wants its
@@ -1833,8 +1926,9 @@ The shared pieces are in `src/features/shared/components/forms/`.
   editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
   `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
   open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
-  `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
-  settings form gets the same from `SettingsSaveBar`.
+  `LeaveGuard`: the browser asks on reload or close, and an in-app link or the browser's Back is held until
+  the person chooses. A settings form gets the same from `SettingsSaveBar`. Code that navigates by itself from
+  outside the page (a palette, a shortcut) calls `heldByUnsavedChanges(href)` first.
 
 ### Floating surfaces
 
@@ -1857,6 +1951,15 @@ sites pass nothing for them.
 | Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
+**How popups move.** The shared parts set it, a page never does
+(`server/docs/specs/popup-motion.md`): menus, popovers, selects and tooltips 150 ms
+in and 100 ms out, dialogs 200 and 140, a side panel from 768 px 280 and 180, any
+other sheet 320 and 200. A backdrop goes with its surface. A closed popup gives the
+focus back without the button's tooltip, and leaves the focus alone when the person
+is on something else by then. Code that moves the focus back itself uses
+`returnFocusTo` from `components/ui/focus-return.ts`, and an `onCloseAutoFocus` of its
+own `giveFocusBack`.
+
 **The lower right corner.** One thing floats there: the assistant's button, and
 its window once opened (`features/assistant/components/assistant-corner.tsx`).
 They lie above the page and its pinned bars, and under the top bar, dialogs,
@@ -1865,6 +1968,8 @@ selected rows) calls `useCornerBar(ref, shown)` from
 `components/ui/corner-clearance.ts`: button and window then rise above it when
 they would touch. No page sets an offset of its own. `Main` keeps room under the
 last row and the toaster stands beside the corner, both from the same module.
+The window grows out of its button and goes back into it; on a phone its sheet
+rises from the lower edge (`server/docs/specs/assistant-window-motion.md`).
 
 #### Action menus: `ActionMenu`
 
@@ -2015,9 +2120,8 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by
   content, §3), card and link grids add columns (`auto-fill` with a minimum
-  track, never a fixed 2 or 3 up), index pages spread their groups (§4,
-  "Index pages"). Only running text keeps the reading measure; a table, a
-  grid or an index is never held in a narrow column with an empty band
+  track, never a fixed 2 or 3 up). Only running text keeps the reading
+  measure; a table or a grid is never held in a narrow column with an empty band
   beside it.
 - Notices take their own room in the page and scroll with it: the shell's
   notices (platform announcement, vulnerability data status, support access)

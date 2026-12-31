@@ -117,7 +117,10 @@ sequenceDiagram
         M->>DB: run the whole up file as one batch
         M->>DB: one tx - insert applied row, reset tracker
     end
-    alt a file fails or the runner dies
+    alt PostgreSQL refuses a file that runs as one transaction
+        M->>DB: rolled back, the mark is cleared
+        M-->>D: exit non-zero, the next up runs the file again
+    else a file that commits on its own fails, or the runner dies
         M-->>D: exit non-zero, dirty stays, the next up refuses until force
     else
         M->>DB: unlock (fresh 5 s context)
@@ -281,22 +284,70 @@ passed (`-path … -database … up`).
   that waits for a table lock behind a long transaction fails fast instead of
   making every later query on that table queue behind it. A file that runs as
   one transaction applied nothing when that happens: the runner tries it again
-  (3 attempts, a short pause between), and after the last one leaves the
-  database **clean, not dirty**, so a later `up` simply runs it again. A file
-  that commits on its own (an explicit `COMMIT`) fails like any other failure
-  and stays dirty. A file that builds or drops an index `CONCURRENTLY` runs
+  for 16 minutes (`-busy-table-wait`; at least 3 tries, with pauses that grow to
+  10 seconds so that a server that still runs gets its turn). That outlasts the
+  longest time limit of the server's own statements (15 minutes): a stopped
+  server leaves its running statement in PostgreSQL, and a migration may have to
+  wait for it. To hear of a busy table sooner, pass a shorter wait to
+  `openctem-migrate` before `up` (`-busy-table-wait 2m`; `0` gives 3 tries). The output says at once which table
+  is busy and which sessions hold it: process id, database user, application and,
+  when the migration role may see it (`pg_read_all_stats`), since when. It never
+  shows their query.
+- After the last try the database is left **clean, not dirty**: a later `up`
+  simply runs the file again, and the release you come from still starts. Let the
+  other work finish, or have its user or a database administrator end the session
+  (`SELECT pg_terminate_backend(PID)`), then run `up` again.
+- The same holds for any other error of a file that runs as one transaction:
+  PostgreSQL rolled all of it back, so the database stays clean and `up` runs the
+  file again once the cause is gone.
+- A file that commits on its own (a `COMMIT` statement, a `CALL` or a `DO` block
+  with a `COMMIT` inside) may leave a part behind: it is not tried again, and its
+  failure marks the database dirty. A file that builds or drops an index `CONCURRENTLY` runs
   without the timeout: it blocks no reads or writes while it waits, and it must
   wait for every older transaction. A file may still set its own
   `lock_timeout`.
+- A `CREATE INDEX CONCURRENTLY` that is cut off, or that meets duplicate rows,
+  leaves its index behind unfinished (PostgreSQL calls it invalid): no query
+  uses it, and `IF NOT EXISTS` takes it for the finished one. A file that only
+  builds an index is therefore recorded only when its index is valid, and an
+  unfinished index of that name is dropped (`DROP INDEX CONCURRENTLY`) and built
+  again. Such a file never needs `force`: whatever stopped it, run `up` again.
+  When the migration container is killed, PostgreSQL goes on with the build:
+  until it has ended, `up` stops after `-lock-timeout` and names the index being
+  built; after that, `up` keeps the finished index and records the migration.
+  The runner stops and says why, without dropping anything, when the name belongs
+  to an index with another definition or on another table, when the index backs a
+  constraint, or when another session is building an index on the same table. For a unique index over duplicate rows it names the index, the
+  table and the columns, never the values.
+- At its end, `up` warns about every unfinished index it finds in the schema,
+  with the statement that repairs it. That does not fail the upgrade. The
+  Migrations line of `server doctor` says the same.
 - The app role can read but never write either table
   (`least-privilege-roles.sql`).
 
 ## Dirty-migration recovery
 
-A migration file runs in one implicit transaction (unless it manages its own,
-for example `CREATE INDEX CONCURRENTLY`). If it fails, the file rolls back, but
-the database is marked **dirty** at its version, and both the runner and the
-app's schema check refuse to proceed.
+The database is marked **dirty** at a version when a part of its file may have
+been applied: the file commits on its own, or the run was killed or lost its
+connection while the file ran and PostgreSQL could not say that the transaction
+was aborted. Both the runner and the app's schema check then
+refuse to proceed. The error of the run that failed says which case it was and
+names the commands below. A file that PostgreSQL refused and rolled back
+completely leaves no mark: correct the cause and run `up` again.
+
+To go back to the release you came from after an upgrade that stopped, start its
+server: it needs its own migrations applied and no dirty mark. Migrations of the
+newer release that did run are no obstacle ("database schema is ahead of this
+binary" in its log).
+
+A runner up to v0.37.0 also left the mark when nothing was applied, for example
+after `canceling statement due to lock timeout`. If the file has no `COMMIT` and
+no `CALL`, that error means that nothing of it is there: run `force -1`, then
+`up` with the new release's migrations image.
+
+A migration that only builds an index with `CREATE INDEX CONCURRENTLY` is the
+exception: run `up` again, it starts that migration over by itself (see the
+runner's rules above). Use the steps below for every other file.
 
 Recover:
 
@@ -350,6 +401,10 @@ still present.
   default rollback. The prior binary passes its schema check (its migrations are
   a subset of what's applied — the check only fails when the DB is *behind*, not
   *ahead*).
+- **Do not run the previous release's compose start-up on the upgraded
+  database.** Its `db-check` job refuses it (and `migrate` would), so the stack
+  does not start and nothing changes: going back there is a restore. See
+  [database-roles.md](database-roles.md).
 - **Never auto-roll a destructive (contract) migration `down`.** A `down` that
   re-drops/re-adds columns is itself a breaking change and can lose data. If you
   must revert schema, do it as a new, forward, expand-contract migration.
@@ -377,8 +432,7 @@ produced, and a fresh database applies it and then the migrations above it.
   migration up to the baseline) and run its migrations, then deploy the new
   release.
 - `down` cannot go below the baseline: its down migration refuses and drops
-  nothing (the database is then dirty at the baseline's version; `force
-  NNNNNN` records it again). Restore a backup instead.
+  nothing; the database stays as it was. Restore a backup instead.
 
 Coming from v0.8.0 (migration 000224): follow
 [Upgrading from v0.8.0 to v0.9.0](../operations/upgrade-v0.8-to-v0.9.md#4-database-migration-path),

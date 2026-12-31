@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -48,6 +49,8 @@ const (
 	mcpErrInternal         = "internal_error"
 	mcpErrResultTooLarge   = "result_too_large"
 	mcpErrConflict         = "conflict"
+	mcpErrRateLimited      = "rate_limited"
+	mcpErrOutcomeUnknown   = "outcome_unknown"
 )
 
 // mcpPolicyDecision ends every refusal that comes from a platform policy
@@ -74,7 +77,17 @@ type mcpError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	// say replaces the sentence of the code, and next is the step to take;
+	// both belong to the head of the answer, not to the error.
+	say, next string
 }
+
+// Fields that several answers have.
+const (
+	fieldTools         = "tools"
+	fieldName          = "name"
+	fieldFindingStatus = "finding_status"
+)
 
 // classifyMCPError maps an executor error to a safe, typed error. Only
 // messages written for people (input checks, domain validation and role
@@ -83,7 +96,12 @@ type mcpError struct {
 func classifyMCPError(err error) mcpError {
 	var ie toolInputError
 	var re mcpRestrictedError
+	var le mcpLimitedError
 	switch {
+	case errors.As(err, &le):
+		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
+	case errors.Is(err, aiagentwork.ErrDescribedTooOften):
+		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):
 		return mcpError{Code: mcpErrInvalidArgument, Message: guardString(ie.msg, mcpMaxShortRunes)}
 	case errors.As(err, &re):
@@ -120,10 +138,19 @@ func domainMessage(err error, fallback string) string {
 	return guardString(msg, mcpMaxShortRunes)
 }
 
-// toolErrorResult is a failed tools/call result: isError with the typed
-// error as JSON text.
+// toolErrorResult is a failed tools/call result: isError with the head of the
+// answer and the typed error as JSON text.
 func toolErrorResult(e mcpError) map[string]any {
-	b, _ := json.Marshal(map[string]any{"error": e})
+	state, say := errorHead(e.Code)
+	if e.say != "" {
+		say = e.say
+	}
+	b, _ := json.Marshal(struct {
+		State string   `json:"state"`
+		Say   string   `json:"say"`
+		Next  string   `json:"next,omitempty"`
+		Error mcpError `json:"error"`
+	}{state, say, e.next, e})
 	return toolResult(string(b), true)
 }
 

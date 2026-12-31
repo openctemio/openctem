@@ -211,7 +211,8 @@ The pentest member rule of the findings list applies on top of the asset scope, 
 no asset scope: a pentest finding is a visible member only for the members of its campaign, and a draft or in-review
 one never for the campaign's client role. Members, counters, `hidden_members` and the task list read through it
 (an administrator sees every pentest finding). A pentest finding is fixed through its pentest campaign, so it cannot
-be the primary member of a task (`400`).
+be the primary member of a task (`400`). The same rule decides which remediation campaigns a restricted person sees
+through their tasks and which they may change.
 
 ### Task owner access
 
@@ -352,7 +353,8 @@ In-app notices (`internal/app/remediation/task_notify.go`, wired with `TaskServi
 - Auto include additions and suspensions (Tasks from a query, below).
 
 A notice names the task and counts, never a finding title; the inbox and the live push show it only to members who
-can read at least one finding of the task (`notificationScopeCond`). The tracker comments
+can read at least one finding of the task (`notificationScopeCond`): in their data scope, and a pentest finding only
+as a member of its campaign (owners and administrators are not narrowed by the campaign). The tracker comments
 (`SetMoveNotifier`, above) are separate.
 
 ## Mark fixed and regressions
@@ -404,7 +406,8 @@ can read at least one finding of the task (`notificationScopeCond`). The tracker
   on an open task whose findings are all visible). The dialog takes the status, the reason code of that status,
   the note (at least the preview's `min_note_length`) and, for an accepted risk, the end (within a year), and
   previews the group as the choices change: the tier and why, who may approve, and every finding with its tier,
-  its end ("shortened to its limit" when its cap is earlier) or why it is left out. While an exception is
+  its end ("shortened to its limit" when its cap is earlier) or why it is left out. When it covers no
+  finding, no approval is named. While an exception is
   pending, the task page shows it (tier, approvals so far, member count, deadline) with a link to the inbox
   instead of the action. The approvals inbox (`/findings/approvals`) has a **Group exceptions** view: one row
   per exception (task, status, tier and approvals, member count, deadline) and a side panel with the members,

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
@@ -55,13 +55,6 @@ export const FIRST_TEXT: Record<PageKey, string> = {
   default: 'What do you want to know?',
 }
 
-/** What is missing, for somebody who can set it up. */
-const SETUP: Record<string, string> = {
-  no_model: 'ASSISTANT_NO_MODEL',
-  ai_off: 'setup_ai',
-  assistant_off: 'setup_assistant',
-}
-
 const IS_END_VISIBLE = 48 // px: this close to the end still counts as being there
 
 /** The element that scrolls around `el`. */
@@ -103,8 +96,9 @@ export function AssistantConversation({
     return () => box.removeEventListener('scroll', see)
   }, [loading, messages.length === 0]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Before the frame is drawn: a conversation that opens stands at its end at once.
   const asked = messages.at(-1)?.role === 'user'
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (asked && running) follows.current = true // one's own question is always shown
     const box = scrollerOf(end.current)
     // The box itself, so the page behind it never moves.
@@ -121,8 +115,8 @@ export function AssistantConversation({
     />
   )
 
-  if (status && !status.enabled && !budget)
-    return card({ code: SETUP[status.reason ?? ''] ?? SETUP.no_model })
+  // Open and not enabled: the person was taken off the list meanwhile.
+  if (status && !status.enabled && !budget) return card({ code: 'no_ai_access' })
 
   if (loading) {
     return (
@@ -134,7 +128,10 @@ export function AssistantConversation({
   }
 
   if (messages.length === 0 && !running && !problem) {
-    if (budget) return card({ code: 'ASSISTANT_BUDGET_USED' })
+    if (budget)
+      return card({
+        code: status?.own_limit ? 'ASSISTANT_OWN_LIMIT_USED' : 'ASSISTANT_BUDGET_USED',
+      })
     return (
       <div className="space-y-4" data-testid="assistant-first">
         <div className="space-y-1">
@@ -168,7 +165,7 @@ export function AssistantConversation({
   const last = messages.at(-1)
   // An unfinished answer says itself what it read; the card says why it ended.
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 duration-(--dur-fast) motion-safe:animate-in motion-safe:fade-in-0">
       {messages.map((m) =>
         m.role === 'user' ? (
           <div key={m.id} className="space-y-6">

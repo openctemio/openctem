@@ -29,7 +29,7 @@ its own (§5).
 
 | Table | Holds |
 |---|---|
-| `remediation_actions` | `action_key` (unique per tenant), `kind` (`upgrade`, `rotate`, `sol`, `manual`), title, `fix_spec`, `origin` (`manual` or `suggestion`) |
+| `remediation_actions` | `action_key` (unique per tenant), `kind` (`upgrade`, `rotate`, `sol`, `control`, `manual`), title, `fix_spec`, `origin` (`manual` or `suggestion`) |
 | `remediation_tasks` | action, campaign, title, description, assignee user and group, manual state (`on_hold`, `canceled`) and note, derived `state`, effective `deadline` and its source, a person's `manual_deadline`, member counters, `risk_points`, `regression_of`, archive mark, `version` |
 | `remediation_task_members` | task, finding, `role` (`primary` or `related`), how it joined, when it left and why; history is never deleted |
 | `remediation_task_events` | the task timeline: one entry per operation |
@@ -105,8 +105,9 @@ Algorithms propose; a person with permission accepts.
   recorded in `remediation_key_exclusions` and not proposed for that key again.
 - **Runs:** every 15 minutes for each tenant with keyed findings and the remediation module on, and on demand
   (at most once a minute per tenant). One run is one transaction under a per-tenant lock: open suggestions with
-  the same identity are updated in place, a snoozed one past its date is proposed again, open suggestions the
-  run no longer produces expire, and held-back proposals are surfaced up to the daily cap.
+  the same identity are updated in place, a snoozed one past its date is proposed again, open suggestions of
+  the run's own algorithm it no longer produces expire (another generator's stay; when it already has the same
+  proposal open, the run stores no second one), and held-back proposals are surfaced up to the daily cap.
 
 ## 6. Accept flows
 
@@ -128,7 +129,8 @@ suggestions and 5000 findings, each on its own. Turning auto-join on needs a cal
 
 A finding is the primary member of at most one active task (`ux_remediation_task_members_primary`). Every path
 that adds primary members (accepting a suggestion, creating a task, adding members) claims the findings in its
-transaction: the tasks to move out of are locked in id order, then the findings in id order; each finding is
+transaction: the tasks to move out of are locked in id order, then the findings in fingerprint order (the lock
+order of every findings writer); each finding is
 closed (an accept drops it and lists it), free, or taken by another active task. A taken finding refuses the
 whole request with 409:
 
@@ -158,7 +160,7 @@ finding rows are locked; the unique index is the backstop) and the other answers
   a warning the person confirms: a different fix action or a different owner.
 - Both tasks are recomputed in the same transaction; a task emptied by moves is archived with a note; every
   finding and both tasks get a timeline entry; the tickets of both tasks get a comment through the ticketing
-  service; the request carries each task's `version` (409 when stale); finding rows are locked in id order.
+  service; the request carries each task's `version` (409 when stale); finding rows are locked in fingerprint order.
 - Shipped: `POST /api/v1/remediation/moves/preview` returns the warnings (`different_fix`, `different_owner`,
   `target_verifying`, `source_verifying`, `empties_source`); `POST /api/v1/remediation/moves` needs
   `confirm: true` when there are any (else 409 `MOVE_NEEDS_CONFIRMATION` with the warnings) and returns both

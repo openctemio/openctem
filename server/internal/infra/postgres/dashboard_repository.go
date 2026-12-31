@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/module"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -659,12 +660,12 @@ func attachScoringChanges(points []module.RiskTrendPoint, changes []module.Scori
 func (r *DashboardRepository) GetDataQualityScorecard(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*module.DataQualityScorecard, error) {
 	// A non-nil scope scores only the viewer's in-scope assets and their
 	// findings; the merge log is not asset-scoped, so a scoped viewer's
-	// deduplication rate is not reported (0).
+	// deduplication rate is not reported (nil).
 	inScope, scopeArgs := dashboardScope(scope, 2)
 	dedupSQL := `SELECT COUNT(*) AS merge_count
 			FROM asset_merge_log WHERE tenant_id = $1`
 	if scope.Restricted() {
-		dedupSQL = `SELECT 0::bigint AS merge_count`
+		dedupSQL = `SELECT NULL::bigint AS merge_count`
 	}
 	query := `
 		WITH asset_stats AS (
@@ -676,12 +677,12 @@ func (r *DashboardRepository) GetDataQualityScorecard(ctx context.Context, tenan
 				-- Internet-exposed = exposure 'public' or flagged internet-accessible,
 				-- the same definition the program metrics use. assets.exposure has no
 				-- 'internet' value; filtering on it made this median a constant 0.
-				COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP(
+				PERCENTILE_CONT(0.5) WITHIN GROUP(
 					ORDER BY EXTRACT(epoch FROM NOW() - last_seen) / 86400.0
-				) FILTER(WHERE (exposure = 'public' OR is_internet_accessible) AND last_seen IS NOT NULL), 0) AS median_last_seen_days,
-				COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP(
+				) FILTER(WHERE (exposure = 'public' OR is_internet_accessible) AND last_seen IS NOT NULL) AS median_last_seen_days,
+				PERCENTILE_CONT(0.5) WITHIN GROUP(
 					ORDER BY EXTRACT(epoch FROM NOW() - last_seen) / 3600.0
-				) FILTER(WHERE last_seen IS NOT NULL), 0) AS median_last_seen_age_hours,
+				) FILTER(WHERE last_seen IS NOT NULL) AS median_last_seen_age_hours,
 				COUNT(*) FILTER(WHERE last_seen IS NOT NULL AND last_seen < NOW() - INTERVAL '30 days') AS stale_count
 			FROM assets WHERE deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind)` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `
 		),
@@ -695,14 +696,15 @@ func (r *DashboardRepository) GetDataQualityScorecard(ctx context.Context, tenan
 			` + dedupSQL + `
 		)
 		SELECT
-			CASE WHEN a.total > 0 THEN a.with_owner * 100.0 / a.total ELSE 0 END,
-			CASE WHEN f.total > 0 THEN f.with_evidence * 100.0 / f.total ELSE 0 END,
+			-- NULLIF: a share of nothing is NULL, not 0.
+			a.with_owner * 100.0 / NULLIF(a.total, 0),
+			f.with_evidence * 100.0 / NULLIF(f.total, 0),
 			a.median_last_seen_days,
-			CASE WHEN a.total > 0 THEN d.merge_count * 100.0 / a.total ELSE 0 END,
+			d.merge_count * 100.0 / NULLIF(a.total, 0),
 			a.total,
 			f.total,
 			a.median_last_seen_age_hours,
-			CASE WHEN a.total > 0 THEN a.stale_count * 100.0 / a.total ELSE 0 END
+			a.stale_count * 100.0 / NULLIF(a.total, 0)
 		FROM asset_stats a, finding_stats f, dedup_stats d
 	`
 
@@ -789,7 +791,13 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			-- risk-trend risk_score_avg (risk_snapshots) so the executive hero
 			-- number equals the trend's latest point. prev_risk below reads that
 			-- same filtered snapshot average, keeping risk_score_change consistent.
-			SELECT COALESCE(AVG(risk_score) FILTER (WHERE risk_score > 0), 0) AS current_score FROM assets WHERE deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind)` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `
+			-- With no scored asset it is 0 when at least one asset was scanned, and
+			-- NULL (not measured) when none was.
+			SELECT COALESCE(
+				(SELECT AVG(risk_score) FROM assets WHERE risk_score > 0 AND deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind)` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `),
+				CASE WHEN EXISTS (SELECT 1 FROM assets a WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND NOT out_of_scope_hides(a.out_of_scope_kind)` + programAssetExcl(ctx, "a.") + ` AND ` + inScope("a.id") + `
+					AND NOT ` + assetlist.NeverScannedSQL("a") + `) THEN 0 END
+			) AS current_score
 		),
 		prev_risk AS (
 			-- Oldest risk_snapshots row within the window; used to compute
@@ -830,7 +838,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		)
 		SELECT
 			rs.current_score,
-			rs.current_score - COALESCE(pr.prev_score, rs.current_score),
+			rs.current_score - pr.prev_score,
 			oa.total,
 			(SELECT COUNT(*) FROM resolved_in_period),
 			(SELECT COUNT(*) FROM new_in_period),
@@ -861,10 +869,10 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	}
 
 	var totalResolved int
-	var sla, mcMean, mcMed, mcP90, mhMean, mhMed, mhP90 sql.NullFloat64
+	var risk, riskChange, sla, mcMean, mcMed, mcP90, mhMean, mhMed, mhP90 sql.NullFloat64
 	err := r.db.QueryRowContext(ctx, query, append([]any{tenantID.String(), days}, scopeArgs...)...).Scan(
-		&summary.RiskScoreCurrent,
-		&summary.RiskScoreChange,
+		&risk,
+		&riskChange,
 		&summary.FindingsTotal,
 		&summary.FindingsResolved,
 		&summary.FindingsNew,
@@ -887,23 +895,25 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		return nil, fmt.Errorf("executive summary: %w", err)
 	}
 
+	summary.RiskScoreCurrent, summary.RiskScoreChange = nullFloatPtr(risk), nullFloatPtr(riskChange)
 	summary.SLACompliancePct = nullFloatPtr(sla)
 	summary.MTTRCriticalHrs, summary.MTTRCriticalMedianHrs, summary.MTTRCriticalP90Hrs = nullFloatPtr(mcMean), nullFloatPtr(mcMed), nullFloatPtr(mcP90)
 	summary.MTTRHighHrs, summary.MTTRHighMedianHrs, summary.MTTRHighP90Hrs = nullFloatPtr(mhMean), nullFloatPtr(mhMed), nullFloatPtr(mhP90)
 
 	// Regression rate: regressions / total_resolved (% of resolved findings that were reopened).
 	if totalResolved > 0 {
-		summary.RegressionRatePct = float64(summary.RegressionCount) * 100.0 / float64(totalResolved)
+		rate := float64(summary.RegressionCount) * 100.0 / float64(totalResolved)
+		summary.RegressionRatePct = &rate
 	}
 
-	if summary.OpenChange, err = r.openChange(ctx, tenantID, scope, days); err != nil {
+	if summary.OpenChange, summary.OpenChangeKnownSince, err = r.openChange(ctx, tenantID, scope, days); err != nil {
 		return nil, err
 	}
 
 	// Top 5 risks: open findings by priority class, then severity, as "Fix
 	// next" ranks them, then EPSS score. A Low finding never comes before a
-	// Critical one of the same class. The first three sort keys are
-	// idx_findings_tenant_priority_sort, so only ties are sorted.
+	// Critical one of the same class. The tenant and the first two sort keys
+	// lead idx_findings_tenant_priority_due, so only ties are sorted.
 	// title is nullable (most scanner findings only carry a message); scanning
 	// a NULL into a string failed the whole summary with a 500.
 	// Top risks are row data: they follow the viewer's own row scope, never
@@ -949,29 +959,37 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 // (today included) began: the sum of the daily net changes, over the same facts,
 // asset rule, data scope and campaign rule as the dashboard's widgets. Nil when
 // the facts cannot answer: not built yet, or the read includes program assets.
-func (r *DashboardRepository) openChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, days int) (*int, error) {
+func (r *DashboardRepository) openChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, days int) (*int, *time.Time, error) {
 	if shared.ProgramAssetsIncluded(ctx) {
-		return nil, nil //nolint:nilnil // nil is "not measured"
+		return nil, nil, nil // nil is "not measured"
 	}
 	facts := NewDashboardWidgetRepository(&DB{DB: r.db})
 	built, err := facts.FactsBuiltAt(ctx, tenantID)
 	if err != nil || built == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	read := dashboard.ReadScope{TenantID: tenantID, Assets: scope}
 	if v, ok := shared.FindingViewerOf(ctx); ok && !v.Admin {
 		read.CampaignViewer = &v.UserID
 	}
 	to := time.Now().UTC()
-	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{}, "", to.AddDate(0, 0, -(days-1)), to)
+	from := to.AddDate(0, 0, -(days - 1))
+	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{}, "", from, to)
 	if err != nil {
-		return nil, fmt.Errorf("open change: %w", err)
+		return nil, nil, fmt.Errorf("open change: %w", err)
 	}
 	net := 0
 	for _, d := range rows {
 		net += int(d.NetDelta)
 	}
-	return &net, nil
+	since, err := facts.ChangeKnownSince(ctx, tenantID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if since != nil && from.Format(time.DateOnly) > since.UTC().Format(time.DateOnly) {
+		since = nil // recorded for the whole period
+	}
+	return &net, since, nil
 }
 
 // GetMTTRAnalytics returns MTTR breakdown by severity, priority class, and overall.
@@ -1064,7 +1082,7 @@ func (r *DashboardRepository) GetProcessMetrics(ctx context.Context, tenantID sh
 	query := `
 		WITH approval_stats AS (
 			SELECT
-				COALESCE(AVG(EXTRACT(epoch FROM COALESCE(approved_at, rejected_at) - created_at) / 3600), 0) AS avg_hours,
+				AVG(EXTRACT(epoch FROM COALESCE(approved_at, rejected_at) - created_at) / 3600) AS avg_hours,
 				COUNT(*) AS total
 			FROM finding_status_approvals
 			WHERE tenant_id = $1 AND status IN ('approved','rejected')
@@ -1080,15 +1098,15 @@ func (r *DashboardRepository) GetProcessMetrics(ctx context.Context, tenantID sh
 		assign_stats AS (
 			SELECT
 				COUNT(*) FILTER(WHERE assigned_to IS NULL AND ` + vulnerability.OpenStatusSQL("status") + `) AS unassigned,
-				COALESCE(AVG(EXTRACT(epoch FROM assigned_at - created_at) / 3600) FILTER(WHERE assigned_at IS NOT NULL), 0) AS avg_assign_hours
+				AVG(EXTRACT(epoch FROM assigned_at - created_at) / 3600) FILTER(WHERE assigned_at IS NOT NULL) AS avg_assign_hours
 			FROM findings WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
 			AND created_at >= NOW() - ($2 || ' days')::interval
 		)
 		SELECT
 			a.avg_hours, a.total,
-			0::float8, 0,
+			NULL::float8, 0,
 			s.stale,
-			CASE WHEN s.total > 0 THEN s.stale * 100.0 / s.total ELSE 0 END,
+			s.stale * 100.0 / NULLIF(s.total, 0),
 			as2.unassigned,
 			as2.avg_assign_hours
 		FROM approval_stats a, stale_stats s, assign_stats as2

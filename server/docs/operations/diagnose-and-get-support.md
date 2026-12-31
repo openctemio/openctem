@@ -87,7 +87,7 @@ Redis settings and nothing else.
 | Keys to keep | (reported) `APP_ENCRYPTION_KEY`, `FINGERPRINT_KEY`, `SENSOR_KEY_PEPPER`: set or not set | never regenerate them on a running installation; back them up with the database |
 | Database | PostgreSQL answers | check that it runs and that the `DB_*` settings match it |
 | Database role | the API's role is not a superuser, may not create objects in the schema and does not own the audit tables | [least-privilege database roles](../deployment/database-roles.md) |
-| Migrations | every migration of this build is applied and the schema is not dirty | run the release's migrations |
+| Migrations | every migration of this build is applied, the schema is not dirty and every index is finished | run the release's migrations; for an unfinished index, the statement the line shows |
 | Clock | this host and the database server agree within 5 seconds (fails from 60) | NTP on both hosts |
 | Redis | Redis answers | check that it runs and that the `REDIS_*` settings match it |
 | Certificate files | the files in `SYSTEM_TLS_CERT_FILES` and the sensor CA are more than 30 days from expiry (fails within 7) | renew the certificate |
@@ -101,6 +101,7 @@ Redis settings and nothing else.
 | Sensor versions | no active sensor is older than the minimum this build supports (counts) | upgrade those sensors |
 | Automations that ask the AI | no live automation asks the AI with an owner who may not (a count) | the page of the automation names the missing permission: give it to the owner, or let a person who has it switch the automation off and on |
 | Audit chain | (reported) entries, chains, known link breaks, rebaselines on record | explain each break with the chain tools ([audit hash chain](../architecture/audit-hash-chain.md)) |
+| Leaked accounts | no leaked account holds extra fields in clear text (counts) | make a backup, then encrypt them in the console: System > Leaked credentials |
 
 Notes on single checks:
 

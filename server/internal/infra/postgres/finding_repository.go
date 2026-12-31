@@ -254,7 +254,8 @@ var findingCreateSQL = `
 			` + findingObservedColumnsSQL + `,
 			` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
-			` + findingExploitFeedColumnsSQL + `
+			` + findingExploitFeedColumnsSQL + `,
+			assigned_to, assigned_at, assigned_by
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
 			$35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
@@ -269,8 +270,15 @@ var findingCreateSQL = `
 	findingObservedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount) +
 	findingPracticePlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount) +
 	findingVerificationPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount) +
-	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) + `)
+	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) +
+	findingAssignmentPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount+findingExploitFeedColumnCount) + `)
 	`
+
+// findingAssignmentPlaceholders are the values of assigned_to, assigned_at and
+// assigned_by.
+func findingAssignmentPlaceholders(first int) string {
+	return ", " + placeholder(first) + ", " + placeholder(first+1) + ", " + placeholder(first+2)
+}
 
 // findingCreateArgs is the argument list for findingCreateSQL. metadata is
 // passed in because Create merges the source metadata into it.
@@ -403,6 +411,9 @@ func findingCreateArgs(finding *vulnerability.Finding, metadata []byte) ([]any, 
 	args = append(args, findingPracticeArgs(finding)...)
 	args = append(args, findingVerificationArgs(finding)...)
 	args = append(args, findingExploitFeedArgs(finding)...)
+	// Who it is assigned to. Left out before, so a pentest finding written with
+	// an assignee was stored without one.
+	args = append(args, nullID(finding.AssignedTo()), nullTime(finding.AssignedAt()), nullID(finding.AssignedBy()))
 	return args, nil
 }
 
@@ -1655,10 +1666,23 @@ const openIDsByAssetAfterSQL = `
 // row that changes class or closes moves no other row between its pages.
 // Security: Requires tenantID to prevent cross-tenant data access.
 func (r *FindingRepository) ListOpenByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, limit int) ([]*vulnerability.Finding, error) {
-	ids := fmt.Sprintf(openIDsByAssetAfterSQL, vulnerability.OpenStatusSQL("status"))
+	return r.listByAssetAfter(ctx, vulnerability.OpenStatusSQL("status"), tenantID.String(), assetID.String(), after.String(), limit)
+}
+
+// ListUnrankedByAssetAfter is ListOpenByAssetAfter without the findings whose
+// priority version is model or newer.
+// Security: Requires tenantID to prevent cross-tenant data access.
+func (r *FindingRepository) ListUnrankedByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, model int64, limit int) ([]*vulnerability.Finding, error) {
+	return r.listByAssetAfter(ctx, vulnerability.OpenStatusSQL("status")+` AND (priority_version IS NULL OR priority_version < $5)`,
+		tenantID.String(), assetID.String(), after.String(), limit, model)
+}
+
+// listByAssetAfter reads one page of an asset's findings that match cond.
+// args: tenant, asset, after, limit, then what cond uses.
+func (r *FindingRepository) listByAssetAfter(ctx context.Context, cond string, args ...any) ([]*vulnerability.Finding, error) {
+	ids := fmt.Sprintf(openIDsByAssetAfterSQL, cond)
 	rows, err := r.db.QueryContext(ctx,
-		r.selectQuery()+` WHERE findings.tenant_id = $1 AND findings.id IN (`+ids+`) ORDER BY findings.id`,
-		tenantID.String(), assetID.String(), after.String(), limit)
+		r.selectQuery()+` WHERE findings.tenant_id = $1 AND findings.id IN (`+ids+`) ORDER BY findings.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list open findings of an asset: %w", err)
 	}
@@ -1692,6 +1716,10 @@ func (r *FindingRepository) ListOpenByAssetAfter(ctx context.Context, tenantID, 
 // isolation and data-scope predicates filter exactly the same rows as before;
 // the outer query can only return ids the subquery produced. The outer ORDER
 // BY re-applies the same sort to the (≤ limit) page rows.
+//
+// ARRAY(...) runs the subquery once, whatever the planner expects. As a join
+// (id IN (subquery)) it could run again for every finding of the table while
+// the statistics are older than the data, and the page ran out of time.
 func buildFindingPageQuery(selectList, whereClause, orderBy string, limit, offset int) string {
 	inner := "SELECT id FROM findings"
 	if whereClause != "" {
@@ -1700,7 +1728,7 @@ func buildFindingPageQuery(selectList, whereClause, orderBy string, limit, offse
 	inner += " ORDER BY " + orderBy
 	inner += fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset)
 
-	return selectList + " WHERE findings.id IN (" + inner + ") ORDER BY " + orderBy
+	return selectList + " WHERE findings.id = ANY(ARRAY(" + inner + ")) ORDER BY " + orderBy
 }
 
 // ListByVulnerabilityID retrieves findings for a vulnerability.
@@ -2020,22 +2048,27 @@ func (r *FindingRepository) UpsertBranchOccurrences(ctx context.Context, tenantI
 	// not the last commit. Nothing is recorded for a closed finding that the
 	// newer run never saw on the branch.
 	ctes, status, skip := "", "'open'", ""
-	args := []any{tenantID.String(), pq.Array(fingerprints), pq.Array(branchIDs), pq.Array(scanIDs), pq.Array(commits)}
+	args := []any{tenantID.String(), pq.Array(fingerprints), pq.Array(branchIDs), pq.Array(scanIDs), pq.Array(commits), oldReportTime(ctx)}
 	if run := items[0].CIRunID; !run.IsZero() {
 		const known = `EXISTS (SELECT 1 FROM finding_branch_occurrences ko WHERE ko.finding_id = f.id AND ko.branch_id = b.id)`
-		ctes = "WITH " + newerScansCTE("$6")
+		ctes = "WITH " + newerScansCTE("$7")
 		status = "CASE WHEN " + known + " AND " + scannedNewerSQL("f") + " THEN 'auto_fixed' ELSE 'open' END"
 		skip = "WHERE NOT (f.status = 'resolved' AND " + scannedNewerSQL("f") + " AND NOT " + known + ")"
 		args = append(args, run.String())
 	}
+	// A report that failed and ran again later never undoes what a newer scan
+	// recorded for the branch: its sighting, or that the finding is gone.
+	const later = `($6::timestamptz IS NOT NULL AND finding_branch_occurrences.last_seen_at > $6
+		AND finding_branch_occurrences.last_seen_scan_id IS DISTINCT FROM EXCLUDED.last_seen_scan_id)`
+	const fixedSince = `($6::timestamptz IS NOT NULL AND finding_branch_occurrences.updated_at > $6)`
 	query := ctes + `
 		INSERT INTO finding_branch_occurrences (
 			tenant_id, finding_id, branch_id, repository_id, status,
-			first_seen_scan_id, first_commit_sha, last_seen_scan_id, last_commit_sha
+			first_seen_scan_id, first_commit_sha, last_seen_scan_id, last_commit_sha, first_seen_at, last_seen_at
 		)
 		SELECT f.tenant_id, f.id, b.id, b.repository_id, ` + status + `,
 			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, ''),
-			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, '')
+			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, ''), COALESCE($6::timestamptz, NOW()), COALESCE($6::timestamptz, NOW())
 		FROM unnest($2::text[], $3::uuid[], $4::text[], $5::text[])
 			AS inp(fingerprint, branch_id, scan_id, commit_sha)
 		JOIN findings f ON f.tenant_id = $1 AND f.fingerprint = inp.fingerprint
@@ -2043,11 +2076,12 @@ func (r *FindingRepository) UpsertBranchOccurrences(ctx context.Context, tenantI
 		` + skip + `
 		ORDER BY inp.fingerprint COLLATE "C", inp.branch_id::text COLLATE "C"
 		ON CONFLICT (finding_id, branch_id) DO UPDATE SET
-			last_seen_at = NOW(),
-			last_seen_scan_id = EXCLUDED.last_seen_scan_id,
-			last_commit_sha = CASE WHEN EXCLUDED.status = 'open' THEN EXCLUDED.last_commit_sha
+			last_seen_at = GREATEST(finding_branch_occurrences.last_seen_at, EXCLUDED.last_seen_at),
+			last_seen_scan_id = CASE WHEN ` + later + ` THEN finding_branch_occurrences.last_seen_scan_id
+			                         ELSE EXCLUDED.last_seen_scan_id END,
+			last_commit_sha = CASE WHEN EXCLUDED.status = 'open' AND NOT ` + later + ` THEN EXCLUDED.last_commit_sha
 			                       ELSE finding_branch_occurrences.last_commit_sha END,
-			status = CASE WHEN finding_branch_occurrences.status = 'auto_fixed' AND EXCLUDED.status = 'open'
+			status = CASE WHEN finding_branch_occurrences.status = 'auto_fixed' AND EXCLUDED.status = 'open' AND NOT ` + fixedSince + `
 			              THEN 'open' ELSE finding_branch_occurrences.status END,
 			updated_at = NOW()
 	`
@@ -2393,9 +2427,10 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 	query := `
 		WITH ` + findingLockCTE("findings f", "f.tenant_id = $2 AND f.fingerprint = ANY($3)") + `
 		UPDATE findings f
-		SET scan_id = COALESCE(NULLIF($1, ''), f.scan_id), updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
+		SET scan_id = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.scan_id ELSE COALESCE(NULLIF($1, ''), f.scan_id) END,
+			updated_at = NOW(), last_seen_at = GREATEST(f.last_seen_at, COALESCE($5::timestamptz, NOW())), observation_state = 'present',
 			occurrence_count = f.occurrence_count + 1,` + decisionSightingSetSQL("f") + `,
-			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
+			last_seen_tool = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.last_seen_tool ELSE COALESCE(NULLIF($4, ''), f.last_seen_tool) END
 		FROM locked l
 		WHERE f.id = l.locked_id AND f.tenant_id = $2
 	`
@@ -2403,7 +2438,7 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 	var result sql.Result
 	err := retryWriteConflict(ctx, func() error {
 		var execErr error
-		result, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName)
+		result, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName, oldReportTime(ctx))
 		return execErr
 	})
 	if err != nil {
@@ -4047,14 +4082,15 @@ func (r *FindingRepository) MarkDuplicateTargetsSeen(ctx context.Context, tenant
 					WHERE d.tenant_id = $2 AND d.fingerprint = ANY($3) AND d.status = 'duplicate'
 						AND d.duplicate_of IS NOT NULL AND d.asset_id = f.asset_id)`) + `
 		UPDATE findings f
-		SET scan_id = $1, updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
-			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
+		SET scan_id = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.scan_id ELSE $1 END,
+			updated_at = NOW(), last_seen_at = GREATEST(f.last_seen_at, COALESCE($5::timestamptz, NOW())), observation_state = 'present',
+			last_seen_tool = CASE WHEN ` + seenLaterSQL("f", "$5") + ` THEN f.last_seen_tool ELSE COALESCE(NULLIF($4, ''), f.last_seen_tool) END
 		FROM locked l
 		WHERE f.id = l.locked_id AND f.tenant_id = $2`
 	var res sql.Result
 	err := retryWriteConflict(ctx, func() error {
 		var execErr error
-		res, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName)
+		res, execErr = r.db.ExecContext(ctx, query, scanID, tenantID.String(), pq.Array(fingerprints), toolName, oldReportTime(ctx))
 		return execErr
 	})
 	if err != nil {
@@ -4549,12 +4585,17 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 
 	allArgs := make([][]interface{}, 0, len(existing))
 	fpByID := make(map[string]string, len(existing))
+	moved := make(map[string]string) // finding id -> package version it is linked to now
 	for _, f := range existing {
 		newData, ok := newByFP[f.Fingerprint()]
 		if !ok {
 			continue
 		}
+		linked := f.ComponentID()
 		f.EnrichFrom(newData)
+		if now := f.ComponentID(); now != nil && (linked == nil || *linked != *now) {
+			moved[f.ID().String()] = now.String()
+		}
 		args, argErr := collectEnrichArgs(f)
 		if argErr != nil {
 			return 0, nil, fmt.Errorf("failed to collect enrich args for %s: %w", f.Fingerprint(), argErr)
@@ -4591,6 +4632,10 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		return 0, nil, err
 	}
 
+	if err := movePackageLinks(ctx, tx, tenantID, moved, landed); err != nil {
+		return 0, nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return 0, nil, fmt.Errorf("failed to commit enrichment transaction: %w", err)
 	}
@@ -4603,6 +4648,30 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 	}
 	sort.Strings(lost)
 	return int64(len(landed)), lost, nil
+}
+
+// movePackageLinks links the findings whose product was reported with another
+// version to that version, for the rows this enrichment wrote and still holds
+// locked. It is a statement of its own because naming component_id in an
+// UPDATE runs its tenant check on every row, and hardly any row moves.
+func movePackageLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, moved map[string]string, landed map[string]bool) error {
+	ids, versions := make([]string, 0, len(moved)), make([]string, 0, len(moved))
+	for id, version := range moved {
+		if landed[id] {
+			ids, versions = append(ids, id), append(versions, version)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE findings f SET component_id = m.version_id
+		FROM unnest($2::uuid[], $3::uuid[]) AS m(id, version_id)
+		WHERE f.tenant_id = $1 AND f.id = m.id`,
+		tenantID.String(), pq.Array(ids), pq.Array(versions)); err != nil {
+		return fmt.Errorf("move package links of enriched findings: %w", err)
+	}
+	return nil
 }
 
 // collectEnrichArgs marshals a single finding into the ordered parameter slice

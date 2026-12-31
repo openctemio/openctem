@@ -83,7 +83,9 @@ func NewSSOHandler(ssoService *auth.SSOService, log *logger.Logger) *SSOHandler 
 
 // === Public endpoints (no auth required) ===
 
-// ListTenantProviders returns active SSO providers for a tenant.
+// ListTenantProviders returns active SSO providers for a tenant. Anyone can ask,
+// so each provider carries its maker's name, never the one an administrator
+// typed: that one can hold the organization's name.
 // GET /api/v1/auth/sso/providers?org={slug}
 func (h *SSOHandler) ListTenantProviders(w http.ResponseWriter, r *http.Request) {
 	orgSlug := r.URL.Query().Get("org")
@@ -99,6 +101,10 @@ func (h *SSOHandler) ListTenantProviders(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		h.handlePublicError(w, err)
 		return
+	}
+
+	for i := range providers {
+		providers[i].DisplayName = identityprovider.Provider(providers[i].Provider).SignInName()
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -135,8 +141,13 @@ func (h *SSOHandler) Discover(w http.ResponseWriter, r *http.Request) {
 }
 
 // Authorize returns the SSO authorization URL for a tenant's provider.
-// GET /api/v1/auth/sso/{provider}/authorize?org={slug}&redirect_uri={uri}[&reauth=true]
+// GET /api/v1/auth/sso/{provider}/authorize?org={slug}&redirect_uri={uri}[&reauth=true][&confirmed=true]
 // reauth=true asks the provider to authenticate the user again (step-up).
+//
+// When the organization entered the provider's address itself, the answer first
+// is {"leave":{"organization","host"}} and no sign-in has started. The web
+// shows that page and asks again with confirmed=true. This answer is JSON for
+// the web's server, so no link can use the parameter to send a browser away.
 func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 	provider := r.PathValue("provider")
 	if provider == "" {
@@ -150,6 +161,8 @@ func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A reference from the e-mail lookup is no short name: it is not shown.
+	given := orgSlug
 	orgSlug = h.ssoService.ResolveOrg(r.Context(), orgSlug)
 
 	redirectURI := r.URL.Query().Get("redirect_uri")
@@ -163,6 +176,11 @@ func (h *SSOHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 		Provider:    provider,
 		RedirectURI: redirectURI,
 		ForceReauth: isTrueParam(r.URL.Query().Get("reauth")),
+		Leaving: auth.LeavingInput{
+			Confirmed: isTrueParam(r.URL.Query().Get("confirmed")),
+			Left:      r.Header.Get(leftHeader),
+			ShortName: given,
+		},
 	})
 	if err != nil {
 		h.handlePublicError(w, err)
@@ -183,16 +201,23 @@ type SSOCallbackRequest struct {
 	// BrowserBinding is the secret the authorize response gave the browser
 	// that started the flow; without it the state is refused.
 	BrowserBinding string `json:"browser_binding" validate:"required"`
+	// Leaving is the authorize response's leaving, when it had one.
+	Leaving string `json:"leaving,omitempty" validate:"max=1024"`
 }
+
+// leftHeader carries the browser's signed list of addresses that need no page
+// before them (cookie sso_left), from the web's server.
+const leftHeader = "X-Sso-Left"
 
 // Callback handles the SSO OAuth callback.
 // POST /api/v1/auth/sso/{provider}/callback
 //
 // A refusal carries a stable `code` from the auth error table
-// (auth_error_codes.go): SSO_AWAITING_APPROVAL, SSO_NOT_A_MEMBER, LIMIT_REACHED,
-// SSO_DOMAIN_NOT_ALLOWED, ACCOUNT_LINK_REQUIRED, SSO_DIFFERENT_METHOD,
-// EMAIL_UNVERIFIED_AT_IDP, USE_ADMIN_CONSOLE and the others. They are 4xx, not
-// server errors.
+// (auth_error_codes.go): SSO_AWAITING_APPROVAL, LIMIT_REACHED,
+// SSO_DOMAIN_NOT_ALLOWED, ACCOUNT_LINK_REQUIRED, EMAIL_UNVERIFIED_AT_IDP,
+// USE_ADMIN_CONSOLE and the others. They are 4xx, not server errors.
+// ACCOUNT_LINK_REQUIRED is the one answer to a person the organization does not
+// let in: it does not say whether an account exists for the address.
 func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	provider := r.PathValue("provider")
 	if provider == "" {
@@ -219,6 +244,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		RedirectURI: req.RedirectURI,
 
 		BrowserBinding: req.BrowserBinding,
+		Leaving:        req.Leaving,
 	})
 	if err != nil {
 		h.handlePublicError(w, err)
@@ -239,6 +265,9 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 			Theme:    result.User.Preferences().Theme,
 			Language: result.User.Preferences().Language,
 		},
+	}
+	if result.Left != "" {
+		resp["left"] = result.Left
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -397,6 +426,7 @@ func (h *SSOHandler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 func (h *SSOHandler) writeProviderCreated(w http.ResponseWriter, r *http.Request, ip *identityprovider.IdentityProvider) {
 	logOrgSSOEvent(r.Context(), h.audit, h.logger, r, providerAuditEvent(audit.ActionSSOIdentityProviderCreated, ip,
 		"Identity provider '"+ip.DisplayName()+"' created"))
+	tellOwners(r, h.changes, auth.ConnectionChange{Action: auth.ConnectionAdded, Provider: string(ip.Provider()), Name: ip.DisplayName()})
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -529,6 +559,9 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 		IsActive:              req.IsActive,
 	}
 
+	// Read it first so the owners are told whether it was turned on or off.
+	before, _ := h.ssoService.GetProvider(r.Context(), tenantID, id)
+
 	var ip *identityprovider.IdentityProvider
 	if by := ssoChangeRequester(r); by != nil {
 		if h.changes == nil {
@@ -555,6 +588,11 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 	logOrgSSOEvent(r.Context(), h.audit, h.logger, r, providerAuditEvent(audit.ActionSSOIdentityProviderUpdated, ip,
 		"Identity provider '"+ip.DisplayName()+"' updated").
 		WithMetadata("client_secret_changed", req.ClientSecret != nil && *req.ClientSecret != ""))
+	action := auth.ConnectionChanged
+	if before != nil {
+		action = auth.ActionOfUpdate(before.IsActive(), ip.IsActive())
+	}
+	tellOwners(r, h.changes, auth.ConnectionChange{Action: action, Provider: string(ip.Provider()), Name: ip.DisplayName()})
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(h.toProviderResponse(ip))
@@ -579,42 +617,48 @@ func (h *SSOHandler) DeleteProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read it first so the audit entry can name what was removed.
+	// Read it first so the audit entry and the notice can name what was removed.
 	existing, _ := h.ssoService.GetProvider(r.Context(), tenantID, id)
 	if err := h.ssoService.DeleteProvider(r.Context(), tenantID, id); err != nil {
 		h.handleAdminError(w, err)
 		return
 	}
+	removed := auth.ConnectionChange{Action: auth.ConnectionRemoved}
 	if existing != nil {
+		removed.Provider, removed.Name = string(existing.Provider()), existing.DisplayName()
 		logOrgSSOEvent(r.Context(), h.audit, h.logger, r, providerAuditEvent(audit.ActionSSOIdentityProviderDeleted, existing,
 			"Identity provider '"+existing.DisplayName()+"' deleted"))
 	} else {
 		logOrgSSOEvent(r.Context(), h.audit, h.logger, r, auditsvc.NewSuccessEvent(audit.ActionSSOIdentityProviderDeleted, audit.ResourceTypeIdentityProvider, id).
 			WithMessage("Identity provider deleted"))
 	}
+	tellOwners(r, h.changes, removed)
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // ProviderDetailResponse is the JSON response for an identity provider.
 type ProviderDetailResponse struct {
-	ID                    string   `json:"id"`
-	TenantID              string   `json:"tenant_id"`
-	Provider              string   `json:"provider"`
-	DisplayName           string   `json:"display_name"`
-	ClientID              string   `json:"client_id"`
-	IssuerURL             string   `json:"issuer_url,omitempty"`
-	TenantIdentifier      string   `json:"tenant_identifier,omitempty"`
-	DirectoryDomain       string   `json:"directory_domain,omitempty"`
-	ClientSecretExpiresOn string   `json:"client_secret_expires_on,omitempty" example:"2027-01-31"`
-	Scopes                []string `json:"scopes"`
-	AllowedDomains        []string `json:"allowed_domains"`
-	AutoProvision         bool     `json:"auto_provision"`
-	DefaultRole           string   `json:"default_role"`
-	IsActive              bool     `json:"is_active"`
-	CreatedAt             string   `json:"created_at"`
-	UpdatedAt             string   `json:"updated_at"`
-	CreatedBy             string   `json:"created_by,omitempty"`
+	ID                    string `json:"id"`
+	TenantID              string `json:"tenant_id"`
+	Provider              string `json:"provider"`
+	DisplayName           string `json:"display_name"`
+	ClientID              string `json:"client_id"`
+	IssuerURL             string `json:"issuer_url,omitempty"`
+	TenantIdentifier      string `json:"tenant_identifier,omitempty"`
+	DirectoryDomain       string `json:"directory_domain,omitempty"`
+	ClientSecretExpiresOn string `json:"client_secret_expires_on,omitempty" example:"2027-01-31"`
+	// ClientSecretUnreadable: the stored secret cannot be decrypted, so sign-in
+	// through the provider is refused until it is entered again.
+	ClientSecretUnreadable bool     `json:"client_secret_unreadable,omitempty"`
+	Scopes                 []string `json:"scopes"`
+	AllowedDomains         []string `json:"allowed_domains"`
+	AutoProvision          bool     `json:"auto_provision"`
+	DefaultRole            string   `json:"default_role"`
+	IsActive               bool     `json:"is_active"`
+	CreatedAt              string   `json:"created_at"`
+	UpdatedAt              string   `json:"updated_at"`
+	CreatedBy              string   `json:"created_by,omitempty"`
 }
 
 // formatDay is a day as YYYY-MM-DD, "" for none.
@@ -636,23 +680,24 @@ func (h *SSOHandler) toProviderResponse(ip *identityprovider.IdentityProvider) P
 	}
 
 	return ProviderDetailResponse{
-		ID:                    ip.ID(),
-		TenantID:              ip.TenantID(),
-		Provider:              string(ip.Provider()),
-		DisplayName:           ip.DisplayName(),
-		ClientID:              ip.ClientID(),
-		IssuerURL:             ip.IssuerURL(),
-		TenantIdentifier:      ip.TenantIdentifier(),
-		DirectoryDomain:       auth.DirectoryDomain(ip),
-		ClientSecretExpiresOn: formatDay(ip.ClientSecretExpiresOn()),
-		Scopes:                scopes,
-		AllowedDomains:        domains,
-		AutoProvision:         ip.AutoProvision(),
-		DefaultRole:           ip.DefaultRole(),
-		IsActive:              ip.IsActive(),
-		CreatedAt:             ip.CreatedAt().Format("2006-01-02T15:04:05Z"),
-		UpdatedAt:             ip.UpdatedAt().Format("2006-01-02T15:04:05Z"),
-		CreatedBy:             ip.CreatedBy(),
+		ID:                     ip.ID(),
+		TenantID:               ip.TenantID(),
+		Provider:               string(ip.Provider()),
+		DisplayName:            ip.DisplayName(),
+		ClientID:               ip.ClientID(),
+		IssuerURL:              ip.IssuerURL(),
+		TenantIdentifier:       ip.TenantIdentifier(),
+		DirectoryDomain:        auth.DirectoryDomain(ip),
+		ClientSecretExpiresOn:  formatDay(ip.ClientSecretExpiresOn()),
+		ClientSecretUnreadable: h.ssoService.ClientSecretUnreadable(ip),
+		Scopes:                 scopes,
+		AllowedDomains:         domains,
+		AutoProvision:          ip.AutoProvision(),
+		DefaultRole:            ip.DefaultRole(),
+		IsActive:               ip.IsActive(),
+		CreatedAt:              ip.CreatedAt().Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:              ip.UpdatedAt().Format("2006-01-02T15:04:05Z"),
+		CreatedBy:              ip.CreatedBy(),
 	}
 }
 
@@ -666,6 +711,8 @@ func (h *SSOHandler) handleAdminError(w http.ResponseWriter, err error) {
 		apierror.NotFound("Identity provider not found").WriteJSON(w)
 	case errors.Is(err, identityprovider.ErrAlreadyExists):
 		apierror.Conflict("Identity provider already configured for this tenant and provider type").WriteJSON(w)
+	case errors.Is(err, identityprovider.ErrLastConnection):
+		apierror.FromCode(apierror.CodeLastSSOConnection).WriteJSON(w)
 	case errors.Is(err, identityprovider.ErrInvalidProvider):
 		apierror.BadRequest("Invalid identity provider type. Supported: entra_id, okta, google_workspace").WriteJSON(w)
 	case errors.Is(err, auth.ErrSecretExpiryInvalid):

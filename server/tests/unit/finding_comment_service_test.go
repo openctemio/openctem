@@ -52,6 +52,10 @@ func (m *mockFindingCommentServiceRepo) Create(_ context.Context, comment *vulne
 	return nil
 }
 
+func (m *mockFindingCommentServiceRepo) CreateOnce(ctx context.Context, comment *vulnerability.FindingComment, _ time.Duration) (*vulnerability.FindingComment, error) {
+	return nil, m.Create(ctx, comment)
+}
+
 func (m *mockFindingCommentServiceRepo) GetByID(_ context.Context, id shared.ID) (*vulnerability.FindingComment, error) {
 	m.getCalls++
 	if m.getErr != nil {

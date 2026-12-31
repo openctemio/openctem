@@ -14,7 +14,8 @@
 #    branch changes. API: gofmt, go vet, staticcheck, golangci-lint on new
 #    code and the guards that read the source (`make -C server
 #    lint-ci`). Web: prettier, eslint on changed files, tsc, the separator
-#    gate, sorted message catalogs and the tests that read the whole tree
+#    gate, sorted message catalogs, the area tags of the browser tests when a
+#    file under web/e2e changed, and the tests that read the whole tree
 #    (scripts/web-tree-tests.sh finds them, e.g. a new audit action without a
 #    label). A server change runs the audit-action-labels
 #    test too, since a new audit action there needs its label in the web.
@@ -163,9 +164,15 @@ if grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json
     step eslint npx --no-install eslint $files
   fi
   step type-check npm run -s type-check
+  step palette bash scripts/check-palette-drift.sh "$base"
+  step "page anatomy" bash scripts/check-page-anatomy.sh "$base"
   step separators bash scripts/check-separators.sh "$base"
   step copy node scripts/check-copy.mjs "$base"
   step i18n-sort node scripts/i18n-json.mjs sort --check
+  # Every browser test names its area. Playwright lists the tests; no browser starts.
+  if grep -q '^web/e2e/' <<<"$changed"; then
+    step "e2e tags" node e2e/ci/select.mjs check
+  fi
   # The tests that read the whole tree (gates, ratchets, governance): any web
   # change can trip one, even in a file the test does not import. They are
   # found by what they do, so a new one is picked up without editing this.

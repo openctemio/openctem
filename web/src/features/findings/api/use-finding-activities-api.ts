@@ -72,6 +72,8 @@ function mapActivityType(apiType: string): ActivityType {
     reopened: 'reopened',
     assigned: 'assigned',
     unassigned: 'unassigned',
+    reviewer_set: 'reviewer_set',
+    reviewer_cleared: 'reviewer_cleared',
     triage_updated: 'status_changed',
     false_positive_marked: 'false_positive_marked',
     duplicate_marked: 'duplicate_marked',
@@ -95,7 +97,7 @@ function mapActivityType(apiType: string): ActivityType {
 /**
  * Map API activity to frontend Activity type
  */
-function mapActivity(api: ApiFindingActivity): Activity {
+export function mapActivity(api: ApiFindingActivity): Activity {
   const actorType = api.actor_type
   const actor =
     actorType === 'system'
@@ -104,8 +106,9 @@ function mapActivity(api: ApiFindingActivity): Activity {
         ? ('ai' as const)
         : {
             id: api.actor_id || 'unknown',
-            name: api.actor_name || 'Unknown User',
-            email: api.actor_email || '',
+            name: api.actor_name || '',
+            // Addresses are never shown on the timeline, so they are not kept.
+            email: '',
             role: 'analyst' as const,
           }
 
@@ -119,15 +122,16 @@ function mapActivity(api: ApiFindingActivity): Activity {
 
   // Extract assignment-related fields
   const assigneeName = changes.assignee_name as string | undefined
-  const assigneeEmail = changes.assignee_email as string | undefined
   const assigneeId = changes.assignee_id as string | undefined
   const previousAssigneeName = changes.previous_assignee_name as string | undefined
 
   // Merge all changes + assignment data into metadata for UI consumption
   // This includes AI triage data (severity, risk_score, ai_recommendation, etc.)
+  // The address recorded with an assignment is never shown, so it is not kept.
+  const { assignee_email: _address, ...details } = changes
   const metadata = {
     ...api.source_metadata,
-    ...changes, // Include all changes data (for ai_triage and other activity types)
+    ...details, // Include all changes data (for ai_triage and other activity types)
     // The API's own type: several map to one ActivityType (sla_breach and
     // auto_resolved are both "status_changed"); the feed words them apart.
     activityType: api.activity_type,
@@ -136,7 +140,6 @@ function mapActivity(api: ApiFindingActivity): Activity {
     actorName: api.actor_name,
     activitySource: api.source,
     assigneeName,
-    assigneeEmail,
     assigneeId,
     previousAssigneeName,
   }
@@ -161,12 +164,22 @@ function mapActivity(api: ApiFindingActivity): Activity {
 // API HOOKS
 // ============================================
 
+/** Entries on one page of the feed. */
+const ACTIVITIES_PAGE_SIZE = 20
+
+const activitiesPageKey = (findingId: string, page: number, pageSize: number) =>
+  `/api/v1/findings/${findingId}/activities?page=${page}&per_page=${pageSize}`
+
+/** The newest page of a finding's activities, as the feed reads it. */
+export const firstActivitiesPageKey = (findingId: string) =>
+  activitiesPageKey(findingId, 1, ACTIVITIES_PAGE_SIZE)
+
 /**
  * Infinite loading hook for activities with "Load More" support
  */
 export function useFindingActivitiesInfinite(
   findingId: string | null,
-  pageSize: number = 20,
+  pageSize: number = ACTIVITIES_PAGE_SIZE,
   config?: SWRInfiniteConfiguration<ApiFindingActivityListResponse>
 ) {
   const { currentTenant } = useTenant()
@@ -181,12 +194,14 @@ export function useFindingActivitiesInfinite(
     if (!currentTenant || !findingId) return null
 
     // Return URL with page param (1-indexed for backend)
-    return `/api/v1/findings/${findingId}/activities?page=${pageIndex + 1}&per_page=${pageSize}`
+    return activitiesPageKey(findingId, pageIndex + 1, pageSize)
   }
 
   const { data, error, isLoading, isValidating, size, setSize, mutate } =
     useSWRInfinite<ApiFindingActivityListResponse>(getKey, fetchActivities, {
-      revalidateFirstPage: false,
+      // Opening the feed again reads the newest entries, never only what an
+      // earlier visit left in the cache.
+      revalidateFirstPage: true,
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       ...config,

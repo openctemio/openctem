@@ -392,3 +392,51 @@ describe('two tabs at once', () => {
     expect(sessionEnded).toBe(false)
   })
 })
+
+describe('two people on one web server', () => {
+  const upload = () =>
+    call('findings/import', {
+      method: 'POST',
+      page: A,
+      body: new ReadableStream({
+        start(c) {
+          c.enqueue(new Uint8Array(8))
+          c.close()
+        },
+      }),
+      type: 'multipart/form-data; boundary=x',
+    })
+
+  it("one person's switch does not hold back another person's renewal", async () => {
+    setOrgCookie(A)
+    jar.set('auth_token', mint(A))
+    expect((await switchTo(B)).status).toBe(200)
+
+    // Another browser, a moment later: its access token has run out.
+    jar = new Map([
+      ['csrf_token', 'd'.repeat(64)],
+      ['refresh_bind', 'e'.repeat(64)],
+      ['refresh_token', 'Bob0'],
+    ])
+    setOrgCookie(A)
+    later(1)
+    expect((await upload()).status).toBe(200)
+    expect(sent.at(-1)).toMatchObject({ path: 'findings/import', org: A })
+    expect(refreshes.at(-1)).toEqual({ path: 'auth/refresh', org: A })
+  })
+
+  it('a request that still carries the token of the switch does not present it again', async () => {
+    setOrgCookie(A)
+    const before = new Map(jar)
+    expect((await switchTo(B)).status).toBe(200)
+    const after = jar
+    jar = before
+    later(1)
+    const asked = refreshes.length
+    await upload()
+    expect(refreshes).toHaveLength(asked)
+    expect(sessionEnded).toBe(false)
+    jar = after
+    expect((await renew(B)).status).toBe(200)
+  })
+})

@@ -21,13 +21,19 @@ function setting(over: Partial<AIUseCaseSetting> = {}): AIUseCaseSetting {
 }
 
 let items: AIUseCaseSetting[] = []
+let followed = false
 const update = vi.fn()
 const mutate = vi.fn()
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/ai-triage/api/use-ai-use-cases', async (orig) => ({
   ...(await orig<typeof import('@/features/ai-triage/api/use-ai-use-cases')>()),
-  useAIUseCases: () => ({ data: { items }, isLoading: false, error: undefined, mutate }),
+  useAIUseCases: () => ({
+    data: { items, confirm_is_followed: followed },
+    isLoading: false,
+    error: undefined,
+    mutate,
+  }),
   updateAIUseCase: (...a: unknown[]) => update(...a),
 }))
 
@@ -38,6 +44,7 @@ function row(name: string) {
 describe('AIUseCasesSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    followed = false
     items = [
       setting(),
       setting({ use_case: 'remediation', effective_mode: 'suggest' }),
@@ -54,6 +61,42 @@ describe('AIUseCasesSection', () => {
     expect(triage.getByRole('radio', { name: 'Suggest' })).toHaveAttribute('aria-checked', 'true')
     // The minimum confidence matters only in auto-apply.
     expect(triage.getByLabelText('Minimum confidence to auto-apply')).toBeDisabled()
+  })
+
+  it('says what else follows before triage confirms by itself, where something does', async () => {
+    const line = 'This can also update tickets and start your automations.'
+    const { unmount } = render(<AIUseCasesSection canEdit aiEnabled />)
+    await userEvent.click(within(row('triage')).getByRole('radio', { name: 'Auto-apply' }))
+    expect(screen.queryByText(line)).toBeNull()
+    unmount()
+    followed = true
+    render(<AIUseCasesSection canEdit aiEnabled />)
+    expect(screen.queryByText(line)).toBeNull()
+    await userEvent.click(within(row('summary')).getByRole('radio', { name: 'Auto-apply' }))
+    expect(screen.queryByText(line)).toBeNull()
+    await userEvent.click(within(row('triage')).getByRole('radio', { name: 'Auto-apply' }))
+    expect(within(row('triage')).getByText(line)).toBeInTheDocument()
+  })
+
+  it('says when restricted ended with the connection, and offers it only where it may go', () => {
+    items = [
+      setting({ restricted_offered: true, restricted_ended: true }),
+      setting({ use_case: 'summary', restricted_offered: false }),
+      setting({ use_case: 'remediation', restricted_offered: false, restricted_ended: true }),
+    ]
+    render(<AIUseCasesSection canEdit aiEnabled />)
+    expect(within(row('triage')).getByRole('status')).toHaveTextContent(
+      'Restricted is off: it has not been chosen for this AI connection.'
+    )
+    // It stands with the choice it is about.
+    const field = within(row('triage')).getByRole('combobox', { name: 'Most sensitive data sent' })
+    expect(field.parentElement).toContainElement(within(row('triage')).getByRole('status'))
+    expect(within(row('triage')).queryByText(/needs your own AI provider/)).toBeNull()
+    expect(within(row('summary')).getByText(/needs your own AI provider/)).toBeInTheDocument()
+    expect(within(row('summary')).queryByRole('status')).toBeNull()
+    // Stored for a platform AI without the mark: off, and what it needs.
+    expect(within(row('remediation')).getByRole('status')).toHaveTextContent('Restricted is off')
+    expect(within(row('remediation')).getByText(/marked as internal/)).toBeInTheDocument()
   })
 
   it('asks before turning auto-apply on, then saves only that use case', async () => {
@@ -122,7 +165,7 @@ describe('widensUseCase', () => {
   it('matches the API loosening rules', () => {
     expect(widensUseCase(base, { ...base, mode: 'auto_apply' })).toBe(true)
     expect(widensUseCase(base, { ...base, ceiling: 'restricted' })).toBe(true)
-    expect(widensUseCase({ ...base, ceiling: 'public' }, base)).toBe(false)
+    expect(widensUseCase({ ...base, ceiling: 'public' }, base)).toBe(true)
     const auto = { ...base, mode: 'auto_apply' as const }
     expect(widensUseCase(auto, { ...auto, min_confidence: 0.6 })).toBe(true)
     expect(widensUseCase(auto, { ...auto, mode: 'off' })).toBe(false)

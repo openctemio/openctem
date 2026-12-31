@@ -17,6 +17,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -53,9 +54,11 @@ func newReadingRig(t *testing.T) *readingRig {
 	r.xoStack = newXOStack(t)
 	r.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by, use_cases, masking)
 		VALUES ($1, 'own', 'openai_compatible', 'https://ai.example.com/v1', 'scripted-1', now(), 'admin',
-			'{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8}}',
+			'{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8,
+				"restricted_for": {"connection": "own", "provider": "openai_compatible", "base_url": "https://ai.example.com/v1", "model": "scripted-1"}}}',
 			'{"connections": {"own": {"provider": "openai_compatible", "base_url": "https://ai.example.com/v1", "model": "scripted-1", "secrets": true}}}')`,
 		r.tenantA.String())
+	r.useAI(r.tenantA, r.userA, aiaccessdom.Use, r.userA)
 	return r
 }
 

@@ -36,6 +36,28 @@ function walk(path: string, out: string[]) {
 const INLINE_INTERVAL =
   /refreshInterval\s*(?::|=\{)\s*(?:\([^)]*\)|\w+)\s*(?::\s*\w+\s*)?=>|refreshInterval\s*(?::|=\{)\s*function\b/
 
+/** Read and found to ask again before the first answer: they wait for something to appear. */
+const ASKS_WITHOUT_DATA = new Set([
+  'seenInterval',
+  'sensorSeenInterval',
+  'firstHeartbeatInterval',
+  'testResultsInterval',
+  'readinessInterval',
+  'expectationRefreshInterval',
+])
+
+/** The names given as `refreshInterval` that are functions, or come from another file in lower case. */
+function intervalFunctions(text: string): string[] {
+  return [...text.matchAll(/refreshInterval:\s*([a-z]\w*)\s*[,}\n]/g)]
+    .map((m) => m[1])
+    .filter(
+      (name) =>
+        new RegExp(`function ${name}\\b`).test(text) ||
+        new RegExp(`(const|let) ${name}\\b[^=\\n]*=\\s*(\\(|\\w+\\s*=>)`).test(text) ||
+        new RegExp(`import[^;'"]*\\b${name}\\b[^;'"]*from`).test(text)
+    )
+}
+
 describe('refreshInterval guard', () => {
   it('finds source files', () => {
     const files: string[] = []
@@ -56,6 +78,39 @@ describe('refreshInterval guard', () => {
       })
     }
     expect(offenders).toEqual([])
+  })
+
+  // SWR asks an interval function once before the first answer. One that says 0
+  // then never polls again when that answer is slow, so a page on running work
+  // stood still. Such a read goes through useFollow (lib/api/use-follow), which
+  // asks its function about answers only.
+  it('no function as an SWR refreshInterval that answers 0 without data', () => {
+    const files: string[] = []
+    for (const root of ROOTS) walk(root, files)
+    const sources = files.map((f) => ({ f, text: readFileSync(f, 'utf8') }))
+    const offenders = sources.flatMap(({ f, text }) =>
+      intervalFunctions(text)
+        .filter((name) => !ASKS_WITHOUT_DATA.has(name))
+        .map((name) => `${relative(WEB, f).split(sep).join('/')}: ${name}`)
+    )
+    expect(offenders).toEqual([])
+  })
+
+  it('finds an interval function by its name', () => {
+    expect(
+      intervalFunctions(
+        'function every(d?: X): number {}\nuseSWR(k, f, { refreshInterval: every })'
+      )
+    ).toEqual(['every'])
+    expect(
+      intervalFunctions('const every = (d?: X) => 0\nuseSWR(k, f, { refreshInterval: every })')
+    ).toEqual(['every'])
+    expect(
+      intervalFunctions("import { every } from './x'\nuseSWR(k, f, { refreshInterval: every })")
+    ).toEqual(['every'])
+    expect(
+      intervalFunctions('const every = 5000\nuseSWR(k, f, { refreshInterval: every })')
+    ).toEqual([])
   })
 
   it('the pattern catches the forms it is meant to', () => {

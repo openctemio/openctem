@@ -103,6 +103,7 @@ export const FindingActivityView = forwardRef<EntityActivityHandle, FindingActiv
         loadingOlder={feed.loadingOlder}
         onLoadOlder={feed.loadOlder}
         live={feed.live}
+        onPanelOpen={feed.onPanelOpen}
         composer={
           canComment
             ? {

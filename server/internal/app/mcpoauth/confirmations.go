@@ -25,7 +25,8 @@ import (
 // application: a compromised or prompt-injected agent can answer an
 // in-client prompt, but it cannot sign in as the person. The confirmation
 // is bound to the connection, the tool and a digest of the arguments, lives
-// five minutes and is used once.
+// the time in ConfirmationTTL for the answer and, once confirmed,
+// ConfirmationUseTTL for its one use.
 
 // ConfirmPagePath is the web page that shows a confirmation.
 const ConfirmPagePath = "/mcp/confirm/"
@@ -92,14 +93,14 @@ func (m *SummaryMessage) check() error {
 		return fmt.Errorf("%w: the change cannot be described to the person who confirms it", shared.ErrValidation)
 	}
 	if b.Len() > maxSummaryParamsBytes {
-		return errSummaryTooLong
+		return ErrSummaryTooLong
 	}
 	return nil
 }
 
-// errSummaryTooLong refuses an action the confirmation page could not show
+// ErrSummaryTooLong refuses an action the confirmation page could not show
 // whole. Nothing is ever cut: the person would approve what they cannot read.
-var errSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
+var ErrSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
 
 // RequestConfirmationWith is RequestConfirmation with the summary also as a
 // message code and values, which the page needs to offer Confirm. An action
@@ -115,7 +116,7 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 	// tag characters can make the page read differently from the text.
 	summary = safetext.Clean(summary)
 	if utf8.RuneCountInString(summary) > maxSummaryChars {
-		return nil, errSummaryTooLong
+		return nil, ErrSummaryTooLong
 	}
 	if msg != nil {
 		if err := msg.check(); err != nil {
@@ -166,7 +167,9 @@ func (s *Service) UseConfirmation(ctx context.Context, p *Principal, id, tool, d
 
 // ConfirmationView is a confirmation as the web page shows it.
 type ConfirmationView struct {
-	ID         string
+	ID string
+	// URL is the page of the confirmation; ConfirmationStatus sets it.
+	URL        string
 	Tool       string
 	Summary    string
 	ClientName string
@@ -199,10 +202,35 @@ func (s *Service) GetConfirmation(ctx context.Context, tenantID, userID, id shar
 	}, nil
 }
 
+// ConfirmationStatus is GetConfirmation for the application that asked for
+// it: another connection's confirmation, also of the same person, is not
+// found.
+func (s *Service) ConfirmationStatus(ctx context.Context, p *Principal, id string) (*ConfirmationView, error) {
+	if s.confirmations == nil {
+		return nil, ErrConfirmationsUnavailable
+	}
+	cid, err := shared.IDFromString(id)
+	if p == nil || err != nil {
+		return nil, shared.ErrNotFound
+	}
+	c, err := s.confirmations.GetConfirmation(ctx, shared.MustIDFromString(p.TenantID), shared.MustIDFromString(p.UserID), cid)
+	if err != nil {
+		return nil, err
+	}
+	if c.GrantID.String() != p.GrantID {
+		return nil, shared.ErrNotFound
+	}
+	return &ConfirmationView{ID: c.ID.String(), URL: s.endpoints.Issuer + ConfirmPagePath + c.ID.String(), Tool: c.Tool, Status: c.Status, Expired: !s.now().Before(c.ExpiresAt), ExpiresAt: c.ExpiresAt}, nil
+}
+
 // DecideConfirmation records the person's approval or refusal.
 func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id shared.ID, approve bool, actor Actor) error {
 	if s.confirmations == nil {
 		return ErrConfirmationsUnavailable
+	}
+	c, err := s.confirmations.GetConfirmation(ctx, tenantID, userID, id)
+	if err != nil {
+		return err
 	}
 	if err := s.confirmations.DecideConfirmation(ctx, tenantID, userID, id, approve, s.now()); err != nil {
 		return err
@@ -211,7 +239,42 @@ func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id s
 	if approve {
 		action, msg = auditdom.ActionMCPActionConfirmed, "MCP write action confirmed"
 	}
-	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-		auditapp.NewSuccessEvent(action, auditdom.ResourceTypeMCPGrant, id.String()).WithMessage(msg))
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor, decisionEvent(action, c).WithMessage(msg))
 	return nil
+}
+
+// Why the platform stopped a person's confirmation.
+const (
+	StoppedChanged    = "changed"
+	StoppedRestricted = "campaign_restricted"
+)
+
+// ConfirmationStopped records that nothing was done, because of reason
+// (StoppedChanged, StoppedRestricted), although the person confirmed.
+func (s *Service) ConfirmationStopped(ctx context.Context, tenantID, userID, id shared.ID, reason string, actor Actor) {
+	if s.confirmations == nil {
+		return
+	}
+	c, err := s.confirmations.GetConfirmation(ctx, tenantID, userID, id)
+	if err != nil {
+		s.log.Warn("mcp oauth: read a stopped confirmation", "error", err.Error())
+		return
+	}
+	ev := decisionEvent(auditdom.ActionMCPActionConfirmed, c).WithMetadata("reason", reason).
+		WithMessage("MCP write action stopped: what the page showed is no longer true")
+	if reason == StoppedRestricted {
+		ev = ev.WithMessage("MCP write action stopped: the pentest campaign is closed to AI applications")
+	}
+	ev.Result = auditdom.ResultDenied
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor, ev)
+}
+
+// decisionEvent is the entry of a decision about c: which tool, and which
+// application asked.
+func decisionEvent(action auditdom.Action, c *mcpoauth.Confirmation) auditapp.AuditEvent {
+	return auditapp.NewSuccessEvent(action, auditdom.ResourceTypeMCPGrant, c.ID.String()).
+		WithResourceName(c.Tool).
+		WithMetadata("tool", c.Tool).
+		WithMetadata("client_name", safetext.SingleLine(c.ClientName, 200)).
+		WithMetadata("grant_id", c.GrantID.String())
 }

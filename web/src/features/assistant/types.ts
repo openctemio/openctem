@@ -7,8 +7,8 @@ export interface AssistantStatus {
   reason?: AssistantOffReason
   /** The person may change the organization's AI settings. */
   can_configure: boolean
-  /** Nothing is set up yet, nobody chose off, and the person may set it up. */
-  offer_setup?: boolean
+  /** With reason budget: the limit reached is the organization's own, for its own AI key. */
+  own_limit?: boolean
   /** When the used up budget starts again (reason budget). */
   resets_at?: string
 }

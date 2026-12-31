@@ -1312,7 +1312,7 @@ func (r *ScanRunRepository) ListByScanID(ctx context.Context, scanID shared.ID, 
 	if offset < 0 {
 		offset = 0
 	}
-	query := r.selectQuery() + fmt.Sprintf(" WHERE scan_id = $1 AND parent_run_id IS NULL ORDER BY created_at DESC LIMIT %d OFFSET %d", perPage, offset)
+	query := r.selectQuery() + fmt.Sprintf(" WHERE scan_id = $1 AND parent_run_id IS NULL ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", perPage, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, scanID.String())
 	if err != nil {
@@ -2176,7 +2176,7 @@ func (r *StepRunRepository) selectQuery() string {
 		       findings_count, output, attempt, max_attempts,
 		       queued_at, started_at, completed_at, error_message, error_code, created_at,
 		       step_name, tool, capability, effective_config, sensor_settings,
-		       info_observations, findings_held, findings_refused
+		       info_observations, findings_held, findings_refused, reports_not_saved
 		FROM scan_run_steps
 	`
 }
@@ -2234,6 +2234,7 @@ func (r *StepRunRepository) scanStepRun(rows *sql.Rows) (*scanrun.StepRun, error
 		&sr.InfoObservations,
 		&sr.FindingsHeld,
 		&sr.FindingsRefused,
+		&sr.ReportsNotSaved,
 	)
 
 	if err != nil {

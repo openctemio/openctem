@@ -13,6 +13,9 @@ import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
 import Link from '@/components/link'
+import { formatNumber } from '@/lib/app-locale'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { Lock, Plus, Trophy } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
@@ -20,9 +23,11 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DataTable,
+  EmptyCell,
   EmptyState,
   ErrorState,
   GatedSectionTabs,
+  NameAndChips,
   NoAccessState,
   PageHeader,
   PageStack,
@@ -48,27 +53,35 @@ export default function ProgramsPage() {
         header: t('programs.col.name', 'Program'),
         cell: ({ row }) => {
           const p = row.original
+          // The hint follows the name while the whole name fits beside it,
+          // and moves under it otherwise: the name is never cut for it.
           return (
-            <span className="flex min-w-0 items-center gap-1.5">
-              {p.visibility === 'private' && (
-                <Lock
-                  className="text-muted-foreground h-3.5 w-3.5 shrink-0"
-                  aria-label={t('programs.visibility.private', 'Private')}
-                />
-              )}
-              <Link
-                href={`/programs/${p.id}`}
-                className="truncate font-medium hover:underline"
-                title={p.name}
-              >
-                {p.name}
-              </Link>
-              {p.locked && (
-                <span className="text-muted-foreground shrink-0 text-xs">
-                  {t('programs.locked.badge', 'accept the terms to open')}
+            <NameAndChips
+              name={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {p.visibility === 'private' && (
+                    <Lock
+                      className="text-muted-foreground h-3.5 w-3.5 shrink-0"
+                      aria-label={t('programs.visibility.private', 'Private')}
+                    />
+                  )}
+                  <Link
+                    href={`/programs/${p.id}`}
+                    className="truncate font-medium hover:underline"
+                    title={p.name}
+                  >
+                    {p.name}
+                  </Link>
                 </span>
-              )}
-            </span>
+              }
+              chips={
+                p.locked && (
+                  <span className="text-muted-foreground text-xs">
+                    {t('programs.locked.badge', 'accept the terms to open')}
+                  </span>
+                )
+              }
+            />
           )
         },
       },
@@ -83,7 +96,7 @@ export default function ProgramsPage() {
         header: t('programs.col.platform', 'Platform'),
         cell: ({ row }) => (
           <span className="text-muted-foreground block truncate" title={row.original.platform}>
-            {row.original.platform || '-'}
+            {row.original.platform || <EmptyCell />}
           </span>
         ),
       },
@@ -106,7 +119,7 @@ export default function ProgramsPage() {
         header: t('programs.col.tier', 'Max tier'),
         cell: ({ row }) => (
           <span className="font-mono text-xs">
-            {row.original.locked ? '-' : row.original.max_tier}
+            {row.original.locked || !row.original.max_tier ? <EmptyCell /> : row.original.max_tier}
           </span>
         ),
       },
@@ -117,13 +130,7 @@ export default function ProgramsPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('scope.title', 'Scope')}
-          description={t(
-            'programs.description',
-            'Bug-bounty and disclosure programs you test under their published rules. Their targets are scanned only from your own sensors.'
-          )}
-        >
+        <PageHeader title={t('scope.title', 'Scope')}>
           {canWrite && (
             <Button asChild size="sm">
               <Link href="/programs/new">
@@ -134,6 +141,27 @@ export default function ProgramsPage() {
           )}
         </PageHeader>
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />
+        <PageLead
+          title={t('programs.title', 'Programs')}
+          count={
+            <ListCount
+              failed={(error || !canRead) && 'said-below'}
+              total={data?.length ?? 0}
+              loading={isLoading}
+            />
+          }
+          state={
+            data?.length && !error
+              ? t('programs.lead.active', '{n} active', {
+                  n: formatNumber(data.filter((p) => p.status === 'active').length),
+                })
+              : undefined
+          }
+          help={t(
+            'programs.description',
+            'Bug-bounty and disclosure programs you test under their published rules. Their targets are scanned only from your own sensors.'
+          )}
+        />
 
         {!canRead ? (
           <NoAccessState title={t('programs.title', 'Programs')} />

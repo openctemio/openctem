@@ -18,14 +18,17 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // countedTokens is a budget that only counts.
 type countedTokens struct{ n int }
 
-func (c *countedTokens) Check(context.Context, shared.ID, int, bool) error { return nil }
-func (c *countedTokens) Record(_ context.Context, _ shared.ID, tokens int) error {
+func (c *countedTokens) Check(context.Context, shared.ID, tenant.AIPayer, int, bool) error {
+	return nil
+}
+func (c *countedTokens) Record(_ context.Context, _ shared.ID, _ tenant.AIPayer, tokens int) error {
 	c.n += tokens
 	return nil
 }
@@ -36,11 +39,11 @@ type useCaseReads struct {
 	err error
 }
 
-func (u *useCaseReads) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase) (aidom.UseCaseSetting, error) {
+func (u *useCaseReads) UseCaseSetting(ctx context.Context, tenantID shared.ID, uc aidom.UseCase, conn tenant.AIConnection) (aidom.UseCaseSetting, error) {
 	if u.err != nil {
 		return aidom.UseCaseSetting{}, u.err
 	}
-	return u.UseCaseSettings.UseCaseSetting(ctx, tenantID, uc)
+	return u.UseCaseSettings.UseCaseSetting(ctx, tenantID, uc, conn)
 }
 
 // stoppable is the harness wired as the server does: the AI agents read the AI
@@ -243,7 +246,7 @@ func TestAIRun_StoppedDuringTheSecondQuestion_DB(t *testing.T) {
 // noCounter is a budget whose counter cannot be read.
 type noCounter struct{ countedTokens }
 
-func (*noCounter) Check(_ context.Context, _ shared.ID, _ int, asked bool) error {
+func (*noCounter) Check(_ context.Context, _ shared.ID, _ tenant.AIPayer, _ int, asked bool) error {
 	if asked {
 		return nil
 	}

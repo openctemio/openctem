@@ -6,13 +6,14 @@
 //   - a personal dashboard (and a preview) reads the caller's own data scope
 //     and the pentest campaign rule for the caller;
 //   - an organization dashboard reads the whole organization, after the
-//     dashboard service checked dashboards:org:view and the audience; list
-//     rows (finding titles) still follow the viewer's campaign membership.
+//     dashboard service checked dashboards:org:view and the audience; names
+//     (findings, assets, fixes, campaigns) are only the ones the viewer may
+//     open (org_names.go).
 //
 // Results are stored per dashboard (snapshot.go): a personal snapshot is
 // served only to its owner and only while their scope is the one it was
 // computed for; an organization snapshot holds organization-wide figures and
-// is served to every permitted viewer, its list rows filtered per viewer.
+// is served to every permitted viewer, its names filtered per viewer.
 package widgets
 
 import (
@@ -165,6 +166,16 @@ type WidgetValue struct {
 	Window *Window `json:"window,omitempty"`
 	// PreviousReason says why a previous-period figure is missing.
 	PreviousReason string `json:"previous_reason,omitempty"`
+	// ChangeKnownSince is set when the figure follows the open count back to a
+	// day on which reopened and held findings were not yet recorded: the change
+	// is complete from this time on.
+	ChangeKnownSince *time.Time `json:"change_known_since,omitempty"`
+	// FiguresAt is when the figures were computed, set when the widget could
+	// not be computed since and they are older than the refresh schedule;
+	// absent when they are of the dashboard's computed_at.
+	FiguresAt *time.Time `json:"figures_at,omitempty"`
+	// changesFrom is the first day of the daily flow the figure was built from.
+	changesFrom time.Time
 
 	Scalar   *ScalarValue   `json:"scalar,omitempty"`
 	Ratio    *RatioValue    `json:"ratio,omitempty"`
@@ -181,6 +192,12 @@ type WidgetValue struct {
 	Brief    *BriefValue    `json:"brief,omitempty"`
 	KPIs     *KPIsValue     `json:"kpis,omitempty"`
 	Posture  *PostureValue  `json:"posture,omitempty"`
+	// NamesLimited: an organization widget whose names are only the ones
+	// this viewer may open; totals are still the organization's. It is set by
+	// who the viewer is, not by whether anything was left out.
+	NamesLimited bool `json:"names_limited,omitempty"`
+	// GroupBy is what Category or Matrix is grouped by.
+	GroupBy []dashboard.Dimension `json:"group_by,omitempty"`
 }
 
 // ScalarValue is one count, with the previous period and a sparkline when
@@ -235,6 +252,12 @@ type CategoryRow struct {
 type CategoryValue struct {
 	Rows  []CategoryRow `json:"rows"`
 	Total float64       `json:"total"`
+	// Unsplit: the groups are too small to show this viewer, so only Total
+	// is given.
+	Unsplit bool `json:"unsplit,omitempty"`
+	// RowsLeftOut: rows built on too few items are not shown. It never says
+	// how many.
+	RowsLeftOut bool `json:"rows_left_out,omitempty"`
 }
 
 // SeriesLine is one key of a time series.
@@ -255,9 +278,19 @@ type SeriesValue struct {
 
 // MatrixValue is a count per row and column key.
 type MatrixValue struct {
-	Rows  []string  `json:"rows"`
-	Cols  []string  `json:"cols"`
-	Cells [][]int64 `json:"cells"`
+	Rows []string `json:"rows"`
+	Cols []string `json:"cols"`
+	// Cells[row][col]; null is a cell of a line sent to a restricted viewer
+	// without its split.
+	Cells [][]*int64 `json:"cells"`
+	// Unsplit: the counts are too small to split for this viewer, so only
+	// Total is given.
+	Unsplit bool  `json:"unsplit,omitempty"`
+	Total   int64 `json:"total,omitempty"`
+	// RowTotals and ColTotals: the total of a line sent without its split
+	// (null for the others).
+	RowTotals []*int64 `json:"row_totals,omitempty"`
+	ColTotals []*int64 `json:"col_totals,omitempty"`
 }
 
 // ItemRow is one finding of a list.
@@ -312,7 +345,8 @@ func (s *Service) PersonalData(ctx context.Context, c dashboardapp.Caller, id st
 // OrgData returns every widget of an organization dashboard the caller may
 // read (dashboards:org:view and the audience, checked by the dashboard
 // service; outside the audience the dashboard is not found). The figures
-// are organization-wide; list rows follow the caller's campaign membership.
+// are organization-wide; names are only the ones the caller may open
+// (orgForViewer).
 func (s *Service) OrgData(ctx context.Context, c dashboardapp.Caller, id string) (*DashboardData, error) {
 	d, err := s.dash.GetOrg(ctx, c, id)
 	if err != nil {
@@ -322,7 +356,7 @@ func (s *Service) OrgData(ctx context.Context, c dashboardapp.Caller, id string)
 	if err != nil {
 		return nil, err
 	}
-	return s.forViewer(ctx, out, c, s.campaignViewer(ctx, c))
+	return s.orgForViewer(ctx, out, c)
 }
 
 // Preview computes one widget spec for the caller's own scope (the gallery
@@ -439,7 +473,7 @@ func (s *Service) personalForViewer(ctx context.Context, d *DashboardData, c das
 // fields never leave the server.
 func (s *Service) forViewer(ctx context.Context, d *DashboardData, c dashboardapp.Caller, viewer *shared.ID) (*DashboardData, error) {
 	s.maskModulesOff(ctx, d, c.TenantID)
-	maskAttackPaths(d, c)
+	maskNeeds(d, c)
 	var member map[string]bool
 	for i := range d.Widgets {
 		it := d.Widgets[i].Items
@@ -523,7 +557,11 @@ func (s *Service) widget(ctx context.Context, i int, w dashboard.Widget, factsRe
 			return v
 		}
 	}
-	if err := s.metric(ctx, &v, m, spec, scope); err != nil {
+	err := s.metric(ctx, &v, m, spec, scope)
+	if err == nil {
+		err = s.markChangeKnown(ctx, &v, scope.TenantID)
+	}
+	if err != nil {
 		reason := ReasonFailed
 		if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			reason = ReasonTimeout
@@ -535,6 +573,22 @@ func (s *Service) widget(ctx context.Context, i int, w dashboard.Widget, factsRe
 		v.Levers, v.Brief, v.KPIs, v.Posture = nil, nil, nil, nil
 	}
 	return v
+}
+
+// markChangeKnown says from when the change of the open count is complete, when
+// the figure reaches back further.
+func (s *Service) markChangeKnown(ctx context.Context, v *WidgetValue, tenantID shared.ID) error {
+	if v.changesFrom.IsZero() {
+		return nil
+	}
+	since, err := s.facts.ChangeKnownSince(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if since != nil && !v.changesFrom.After(*since) {
+		v.ChangeKnownSince = since
+	}
+	return nil
 }
 
 //nolint:cyclop // one branch per metric kind and shape
@@ -663,8 +717,15 @@ func (s *Service) count(ctx context.Context, v *WidgetValue, f dashboard.WidgetF
 	if err != nil {
 		return err
 	}
+	return s.countRows(ctx, v, rowsNow, f, gb, win, compare, limit, scope)
+}
+
+// countRows shapes counts already read. A scalar (no group-by) sums the rows,
+// however they were grouped.
+func (s *Service) countRows(ctx context.Context, v *WidgetValue, rowsNow []dashboard.CountRow, f dashboard.WidgetFilter, gb []dashboard.Dimension, win Window, compare bool, limit int, scope dashboard.ReadScope) error {
 	traceable := historyCompatible(f, gb)
 	var days []dashboard.DayRow
+	var err error
 	// The history traces a scalar (sparkline, previous) or one group-by
 	// (previous); a matrix shows the current counts only.
 	if traceable && (len(gb) == 0 || (compare && len(gb) == 1)) {
@@ -676,11 +737,12 @@ func (s *Service) count(ctx context.Context, v *WidgetValue, f dashboard.WidgetF
 		if err != nil {
 			return err
 		}
-		v.Window = &win
+		v.Window, v.changesFrom = &win, win.from
 	}
 	if compare && (!traceable || len(gb) > 1) {
 		v.PreviousReason = ReasonNoHistoryForBy
 	}
+	v.GroupBy = gb
 	switch len(gb) {
 	case 0:
 		var n int64
@@ -782,6 +844,7 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 	for _, r := range cur {
 		med, n := histQuantile(r.Hist, 0.5)
 		if n < minFixedForDuration {
+			cv.RowsLeftOut = true
 			continue // a key with too few fixes has no median
 		}
 		p90, _ := histQuantile(r.Hist, 0.9)
@@ -806,9 +869,12 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 
 // Keys of the flow figures, in a series, its totals and the weekly brief.
 const (
-	flowOpened = "opened"
-	flowFixed  = "fixed"
-	flowNet    = "net"
+	flowOpened   = "opened"
+	flowFixed    = "fixed"
+	flowNet      = "net"
+	flowReopened = "reopened"
+	flowHeld     = "held"
+	flowReleased = "released"
 )
 
 func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFilter, win Window, compare bool, scope dashboard.ReadScope) error {
@@ -816,6 +882,7 @@ func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFi
 	if compare {
 		from = win.prevFrom
 	}
+	v.changesFrom = from
 	days, err := s.facts.Days(ctx, scope, f, "", from, win.to)
 	if err != nil {
 		return err
@@ -823,21 +890,27 @@ func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFi
 	ends := bucketEnds(win.from, win.to, win.Bucket)
 	opened, fixed := flows(days, win.from, ends)
 	sv := &SeriesValue{Bucket: win.Bucket, Series: []SeriesLine{{Key: flowOpened, Points: opened}, {Key: flowFixed, Points: fixed}},
-		Totals: map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}}
+		Totals: map[string]int64{flowOpened: 0, flowFixed: 0, flowReopened: 0, flowHeld: 0, flowReleased: 0, flowNet: 0}}
 	if compare {
-		sv.PreviousTotals = map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}
+		sv.PreviousTotals = map[string]int64{flowOpened: 0, flowFixed: 0, flowReopened: 0, flowHeld: 0, flowReleased: 0, flowNet: 0}
 	}
 	for _, d := range days {
 		day := dayOf(d.Day)
 		if !day.Before(win.from) {
 			sv.Totals[flowOpened] += d.Opened
 			sv.Totals[flowFixed] += d.Fixed
-			// The change of the open count: a finding accepted or marked as a
-			// false alarm leaves it too, so it is not opened minus fixed.
+			sv.Totals[flowReopened] += d.Reopened
+			sv.Totals[flowHeld] += d.Held
+			sv.Totals[flowReleased] += d.Released
+			// The change of the open count: accepted, false alarm, held and
+			// reopened findings change it too, so it is not opened minus fixed.
 			sv.Totals[flowNet] += d.NetDelta
 		} else if compare {
 			sv.PreviousTotals[flowOpened] += d.Opened
 			sv.PreviousTotals[flowFixed] += d.Fixed
+			sv.PreviousTotals[flowReopened] += d.Reopened
+			sv.PreviousTotals[flowHeld] += d.Held
+			sv.PreviousTotals[flowReleased] += d.Released
 			sv.PreviousTotals[flowNet] += d.NetDelta
 		}
 	}
@@ -851,6 +924,7 @@ func (s *Service) openSeries(ctx context.Context, v *WidgetValue, f dashboard.Wi
 	if err != nil {
 		return err
 	}
+	v.changesFrom = win.from
 	days, err := s.facts.Days(ctx, scope, f, by, win.from, win.to)
 	if err != nil {
 		return err
@@ -981,12 +1055,15 @@ func matrix(rows []dashboard.CountRow, gb []dashboard.Dimension) *MatrixValue {
 	sortKeys(rk, gb[0])
 	sortKeys(ck, gb[1])
 	ri, ci := index(rk), index(ck)
-	cells := make([][]int64, len(rk))
+	cells := make([][]*int64, len(rk))
 	for i := range cells {
-		cells[i] = make([]int64, len(ck))
+		cells[i] = make([]*int64, len(ck))
+		for j := range cells[i] {
+			cells[i][j] = new(int64)
+		}
 	}
 	for _, r := range rows {
-		cells[ri[r.Keys[0]]][ci[r.Keys[1]]] += r.Count
+		*cells[ri[r.Keys[0]]][ci[r.Keys[1]]] += r.Count
 	}
 	return &MatrixValue{Rows: rk, Cols: ck, Cells: cells}
 }

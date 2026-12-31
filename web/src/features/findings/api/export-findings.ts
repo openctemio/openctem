@@ -16,10 +16,12 @@ export interface FindingsExportResult {
   filename: string
   /** The cap the API applied, when it said (compare with the list total). */
   maxRows?: number
+  /** CSV only: the file holds as many findings as one export may, so more may match. */
+  full: boolean
 }
 
 /** The API's refusal as an ApiClientError (code, status, details, request id). */
-async function exportError(res: Response): Promise<ApiClientError> {
+export async function exportError(res: Response): Promise<ApiClientError> {
   let code = `HTTP_${res.status}`
   let message = res.statusText || `Export failed (${res.status})`
   let details: Record<string, unknown> | undefined
@@ -93,7 +95,7 @@ export const FINDINGS_EXPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
   network_transport: 'Transport',
   network_service: 'Service',
   family: 'Family',
-  assigned_to: 'Assigned to',
+  assigned_to: 'Assignee',
   observation: 'Observation',
   validation: 'Validation',
   verification_state: 'Verification',
@@ -104,6 +106,12 @@ export const FINDINGS_EXPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
   created_at: 'Created',
   updated_at: 'Updated',
   via: 'AI agents',
+  turn: 'Whose turn',
+  reviewer: 'Reviewer',
+  reviewer_id: 'Reviewer ID',
+  triaged_by: 'Triaged by',
+  triaged_at: 'Triaged on',
+  triage_decision: 'Triage decision',
 }
 
 /** One CSV cell: quoted when it holds a comma, a quote or a line break. */
@@ -143,6 +151,18 @@ function fileNameOf(res: Response, format: 'csv' | 'ndjson'): string {
   return match?.[1] ?? `findings-${new Date().toISOString().slice(0, 10)}.${format}`
 }
 
+/** The records of a CSV text without its header; a quoted cell may hold line breaks. */
+export function countCsvRows(text: string): number {
+  let rows = 0
+  let quoted = false
+  for (const c of text) {
+    if (c === '"') quoted = !quoted
+    else if (c === '\n' && !quoted) rows++
+  }
+  if (text !== '' && !text.endsWith('\n')) rows++
+  return Math.max(0, rows - 1)
+}
+
 /**
  * Downloads the export at `path` (from buildFindingsExportUrl). GET is not a
  * mutation, so no CSRF header is needed; `credentials: 'include'` carries the
@@ -168,7 +188,9 @@ export async function downloadFindingsExport(
     format === 'csv' && options.columnLabel
       ? await withReadableCsvHeader(raw, options.columnLabel)
       : raw
-  const filename = fileNameOf(res, format)
+  const full = format === 'csv' && rawMax > 0 && countCsvRows(await raw.text()) >= rawMax
+  const name = fileNameOf(res, format)
+  const filename = full ? name.replace(/(\.csv)?$/, `-first-${rawMax}.csv`) : name
   let objectUrl: string | null = null
   try {
     objectUrl = URL.createObjectURL(blob)
@@ -180,10 +202,18 @@ export async function downloadFindingsExport(
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl)
   }
-  return { filename, maxRows: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : undefined }
+  return { filename, maxRows: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : undefined, full }
 }
 
-/** True when the list holds more findings than the export could carry. */
-export function exportTruncated(listTotal: number | undefined, maxRows: number | undefined) {
-  return typeof listTotal === 'number' && typeof maxRows === 'number' && listTotal > maxRows
+/**
+ * True when the list holds more findings than the export could carry.
+ * `listCapped`: the list counted only up to `listTotal` and more match.
+ */
+export function exportTruncated(
+  listTotal: number | undefined,
+  maxRows: number | undefined,
+  listCapped = false
+) {
+  if (typeof listTotal !== 'number' || typeof maxRows !== 'number') return false
+  return listCapped ? listTotal >= maxRows : listTotal > maxRows
 }

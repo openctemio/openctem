@@ -33,7 +33,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 - [REST API overview](api/README.md) and [reference notes](api/endpoints.md) (the spec is served at `/openapi.yaml`; see the reference notes for who can read it in production)
 - [API conventions](architecture/api-conventions.md), [dashboard metrics](architecture/dashboard-metrics.md), [list query contract](architecture/list-query-contract.md), [saved views](architecture/saved-views.md), [findings bulk by filter](architecture/findings-bulk-by-filter.md), [findings triage mode](architecture/findings-triage-mode.md), [My Work](architecture/my-work.md), [operations](architecture/operations.md), [custom query language](architecture/query-language.md), [finding practices](architecture/finding-practices.md), [held findings](architecture/held-findings.md), [compliance checks](architecture/compliance-checks.md), [page views and request budgets](architecture/page-views.md), [console API: screens and their data](architecture/console-api-screens.md), [console API examples](architecture/console-api-examples.md)
 - [Work rights](architecture/work-rights.md): how work that outlives its request reads its author's rights again before each step
-- [Tenant API keys](architecture/api-keys.md), [MCP server](architecture/mcp-server.md), [attack paths](architecture/attack-paths.md), [MCP authorization (OAuth 2.1)](architecture/mcp-authorization.md), [error responses a person reads](architecture/error-responses.md)
+- [Tenant API keys](architecture/api-keys.md), [MCP server](architecture/mcp-server.md), [what its read tools send](architecture/mcp-tools/reads.md), [attack paths](architecture/attack-paths.md), [MCP authorization (OAuth 2.1)](architecture/mcp-authorization.md), [error responses a person reads](architecture/error-responses.md)
 - [Credential import](api/credential-import.md), [suppressions](api/suppressions.md)
 
 ## Architecture
@@ -93,6 +93,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 - [Connect CI pipelines](how-to/connect-ci-pipelines.md), [GitLab CI](how-to/gitlab-ci.md), [post the CI gate to GitLab merge requests](how-to/gitlab-merge-request-feedback.md), [register the OpenCTEM GitHub App](how-to/github-app.md)
 - [Verify a domain for EASM](how-to/verify-a-domain-for-easm.md), [EASM monitoring settings](how-to/easm-monitoring-settings.md)
 - [Mark things out of scope, and how it reaches sensors](how-to/mark-out-of-scope.md)
+- [Connect your AI over MCP](how-to/connect-your-ai-over-mcp.md), [let an outside agent verify a finding](how-to/verify-a-finding-with-an-agent.md)
 - [A person cannot sign in](how-to/a-person-cannot-sign-in.md) (platform administrators)
 - [Blocked target names and exceptions](how-to/blocked-target-names.md) (platform owners)
 - [Send mail without an online provider](how-to/send-mail-without-online-smtp.md)

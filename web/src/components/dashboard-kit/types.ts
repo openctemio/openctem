@@ -105,6 +105,10 @@ export interface TimeSeriesResult {
    * an accepted finding and a false alarm leave the open count too.
    */
   net?: number
+  /** Of the flow, in the period: reopened after a close, held for a check, and holds that ended. */
+  reopened?: number
+  held?: number
+  released?: number
   as_of?: string
 }
 
@@ -120,6 +124,9 @@ export interface MatrixResult {
   cols: MatrixAxisItem[]
   /** cells[row][col]; null = not measured. */
   cells: Array<Array<number | null>>
+  /** The total of a row or column whose cells are not given; null for the others. */
+  row_totals?: Array<number | null>
+  col_totals?: Array<number | null>
   as_of?: string
 }
 
@@ -361,9 +368,11 @@ export interface KpiTile {
   unit: 'count' | 'percent' | 'hours'
   polarity: Polarity
   href: string | null
+  /** The counts the figure is made of: P0 and P1, past SLA, not scanned. */
+  parts?: Array<{ key: string; value: number; href: string | null }>
 }
 
-/** Five key figures in one divided strip. */
+/** The key figures of a dashboard. */
 export interface KpisResult {
   shape: 'kpis'
   tiles: KpiTile[]

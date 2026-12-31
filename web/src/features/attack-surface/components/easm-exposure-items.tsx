@@ -11,8 +11,8 @@
  */
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
-import { ListSettle, useSettleSignal } from '@/features/shared/components/settle-group'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useCallback, useMemo, useState } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -47,6 +47,7 @@ import {
   ViewSwitcher,
   type MetricStripItem,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import {
@@ -177,7 +178,7 @@ function AssetCell({
   }
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex max-w-full min-w-0 items-center gap-1.5">
         {primary && <PrimaryAssetMarker />}
         <Link
           href={`/assets/${id}`}
@@ -233,7 +234,8 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
           />
         ),
         cell: ({ row }) => (
-          <div className="min-w-40 max-w-[260px]">
+          // The header holds the column's width; a phone card is narrower.
+          <div className="min-w-0 max-w-[260px]">
             <AssetCell
               id={row.original.asset_id}
               name={row.original.asset_name}
@@ -249,23 +251,30 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
         header: t('attackSurface.exposures.col.severity', 'Severity'),
         cell: ({ row }) =>
           h.onSeverity ? (
-            <button
-              type="button"
-              className="rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={t(
-                'attackSurface.exposures.changeSeverityOf',
-                'Change severity of {title}',
-                {
-                  title: row.original.title,
-                }
+            <ExposureSeverityCell
+              exposure={row.original}
+              control={(badge) => (
+                <button
+                  type="button"
+                  className="rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  // The name starts with the text on the badge.
+                  aria-label={t(
+                    'attackSurface.exposures.changeSeverityOf',
+                    '{severity}, change severity of {title}',
+                    {
+                      severity: labels.severity(row.original.severity),
+                      title: row.original.title,
+                    }
+                  )}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    h.onSeverity?.(row.original)
+                  }}
+                >
+                  {badge}
+                </button>
               )}
-              onClick={(e) => {
-                e.stopPropagation()
-                h.onSeverity?.(row.original)
-              }}
-            >
-              <ExposureSeverityCell exposure={row.original} />
-            </button>
+            />
           ) : (
             <ExposureSeverityCell exposure={row.original} />
           ),
@@ -449,11 +458,14 @@ export function ExposureTypeSummary({
   selected,
   onToggle,
   loading,
+  failed,
 }: {
   counts: ExposureItemStats['by_category'] | undefined
   selected: readonly ExposureDisplayCategory[]
   onToggle: (c: ExposureDisplayCategory) => void
   loading?: boolean
+  /** The counts could not be read: each shows a dash, never 0. */
+  failed?: boolean
 }) {
   const { t } = useTranslation()
   const labels = useLabels()
@@ -489,7 +501,13 @@ export function ExposureTypeSummary({
               {/* The count keeps its width while it loads, so the label wraps
                   the same before and after it arrives (the header holds still). */}
               <span className="min-w-[3ch] shrink-0 text-end font-semibold tabular-nums">
-                {loading ? '' : n}
+                {loading ? (
+                  ''
+                ) : failed ? (
+                  <EmptyCell title={t('common.listCount.failed', 'Could not count')} />
+                ) : (
+                  n
+                )}
               </span>
             </button>
           )
@@ -786,6 +804,23 @@ export function EASMExposureItems() {
       placeholder: t('attackSurface.exposures.search', 'Search exposure or asset…'),
     },
     showColumnToggle: false,
+    figures: (
+      <>
+        <MetricStrip
+          loading={stats.isLoading && !s}
+          error={stats.error && !s ? stats.error : undefined}
+          items={metrics}
+          listFirst
+        />
+        <ExposureTypeSummary
+          counts={s?.by_category}
+          selected={categories}
+          loading={stats.isLoading && !s}
+          failed={!!stats.error && !s}
+          onToggle={(c) => setList('category', toggleValue(categories, c))}
+        />
+      </>
+    ),
     toolbarStart,
     toolbarEnd,
     toolbarBelow,
@@ -802,27 +837,16 @@ export function EASMExposureItems() {
   } as const
 
   return (
-    <ListSettle>
-      <MetricStrip
-        loading={stats.isLoading && !s}
-        error={stats.error && !s ? stats.error : undefined}
-        items={metrics}
-        listFirst
-      />
-      <ExposureTypeSummary
-        counts={s?.by_category}
-        selected={categories}
-        loading={stats.isLoading && !s}
-        onToggle={(c) => setList('category', toggleValue(categories, c))}
-      />
-      <ListTitleRow
+    <>
+      <PageLead
         title={
           view === 'list'
-            ? t('attackSurface.exposures.viewAll', 'All exposures')
+            ? t('attackSurface.lead.exposures', 'Open to the internet')
             : t('attackSurface.exposures.viewAssets', 'Assets with exposures')
         }
         count={
           <ListCount
+            failed={!!active.error && 'said-below'}
             total={view === 'list' ? list.total : groups.total}
             loading={active.isLoading}
             label={
@@ -834,6 +858,17 @@ export function EASMExposureItems() {
             }
           />
         }
+        state={
+          s && active.total > 0
+            ? t('attackSurface.lead.serious', '{n} serious', {
+                n: formatNumber((s.by_severity?.critical ?? 0) + (s.by_severity?.high ?? 0)),
+              })
+            : undefined
+        }
+        help={t(
+          'attackSurface.exposures.pageDescription',
+          'What your external assets expose: open ports, weak TLS, takeover risks, leaked data and more, with the asset each one is on.'
+        )}
       />
       {view === 'list' ? (
         <DataTable
@@ -873,6 +908,6 @@ export function EASMExposureItems() {
         onOpenChange={(open) => !open && setSeverityRow(null)}
         onSuccess={refresh}
       />
-    </ListSettle>
+    </>
   )
 }

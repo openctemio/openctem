@@ -88,12 +88,12 @@ describe('LoginForm from an invitation', () => {
       value === 'alice@corp.example' ? { next: 'sso', org: 'corp' } : { next: 'password', org: '' }
     )
     invited()
-    expect(screen.queryByRole('button', { name: 'Continue with single sign-on' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Continue with your organization' })).toBeNull()
     const email = screen.getByLabelText('Email')
     await userEvent.clear(email)
     await userEvent.type(email, 'alice@corp.example')
     expect(
-      await screen.findByRole('button', { name: 'Continue with single sign-on' })
+      await screen.findByRole('button', { name: 'Continue with your organization' })
     ).toBeEnabled()
     // The invitation is still the invited address's.
     expect(screen.getByTestId('login-invitation')).toHaveTextContent(EMAIL)
@@ -134,7 +134,7 @@ describe('LoginForm from an invitation', () => {
     try {
       invited()
       await userEvent.click(
-        await screen.findByRole('button', { name: 'Continue with single sign-on' })
+        await screen.findByRole('button', { name: 'Continue with your organization' })
       )
       expect(assign).toHaveBeenCalledWith('/api/v1/auth/saml/c1/login?return=invitation')
     } finally {

@@ -39,9 +39,7 @@ export function ScansPageHeader({ children }: { children?: ReactNode }) {
     <>
       {/* "From: <object>" when a link opened the page from an asset, group or sensor. */}
       <FromLink />
-      <PageHeader title={t('scans.header.title')} description={t('scans.header.description')}>
-        {children}
-      </PageHeader>
+      <PageHeader title={t('scans.header.title')}>{children}</PageHeader>
     </>
   )
 }

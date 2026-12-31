@@ -59,6 +59,8 @@ func DefaultPolicy() Policy {
 type Hasher struct {
 	cost   int
 	policy Policy
+	// onRun is told of every bcrypt run (OnRun).
+	onRun func()
 }
 
 // Option configures the Hasher.
@@ -77,6 +79,18 @@ func WithCost(cost int) Option {
 func WithPolicy(policy Policy) Option {
 	return func(h *Hasher) {
 		h.policy = policy
+	}
+}
+
+// OnRun calls f before every bcrypt run, of Hash and of Verify alike. Tests use
+// it to compare the work of two paths without a clock.
+func OnRun(f func()) Option {
+	return func(h *Hasher) { h.onRun = f }
+}
+
+func (h *Hasher) ran() {
+	if h.onRun != nil {
+		h.onRun()
 	}
 }
 
@@ -102,6 +116,7 @@ var compareHash = bcrypt.CompareHashAndPassword
 
 // Hash hashes a password using bcrypt.
 func (h *Hasher) Hash(password string) (string, error) {
+	h.ran()
 	bytes, err := bcrypt.GenerateFromPassword([]byte(stored(password)), h.cost)
 	if err != nil {
 		return "", err
@@ -114,8 +129,10 @@ func (h *Hasher) Hash(password string) (string, error) {
 // that form. How many comparisons run depends only on what was typed, never on
 // whether the first one matched.
 func (h *Hasher) Verify(password, hash string) error {
+	h.ran()
 	err := compareHash([]byte(hash), []byte(password))
 	if s := stored(password); s != password {
+		h.ran()
 		second := compareHash([]byte(hash), []byte(s))
 		if err != nil {
 			err = second

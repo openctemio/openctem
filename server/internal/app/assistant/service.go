@@ -9,12 +9,15 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -60,10 +63,14 @@ const (
 
 // Reasons a question is refused before anything is read or sent.
 var (
-	ErrOff       = errors.New("assistant: turned off for the organization")
-	ErrAIOff     = errors.New("assistant: AI is off for the organization")
-	ErrNoModel   = errors.New("assistant: no AI model is set up")
-	ErrBudget    = errors.New("assistant: the organization's monthly AI budget is used up")
+	ErrOff      = errors.New("assistant: turned off for the organization")
+	ErrAIOff    = errors.New("assistant: AI is off for the organization")
+	ErrNoModel  = errors.New("assistant: no AI model is set up")
+	ErrNoAccess = errors.New("assistant: the person is not on the list of who can use AI")
+	ErrBudget   = errors.New("assistant: the organization's monthly AI budget is used up")
+	// ErrOwnBudget is ErrBudget for the monthly stop the organization set for
+	// its own key.
+	ErrOwnBudget = fmt.Errorf("%w: the organization's own stop", ErrBudget)
 	ErrRunning   = errors.New("assistant: an answer is already being written in this conversation")
 	ErrBusy      = errors.New("assistant: too many answers are being written")
 	ErrStoreDown = errors.New("assistant: the question limit could not be checked")
@@ -86,9 +93,9 @@ type AIConfigReader interface {
 }
 
 // ProviderSource builds the organization's AI provider from its settings.
-// own reports the organization's own provider rather than the platform's.
+// conn is where its requests go: the organization's own provider or the platform's.
 type ProviderSource interface {
-	AssistantProvider(ctx context.Context, tenantID string) (p llm.Provider, own bool, err error)
+	AssistantProvider(ctx context.Context, tenantID string) (p llm.Provider, conn tenant.AIConnection, err error)
 }
 
 // MaskerSource builds the masker of one run under the organization's masking
@@ -99,8 +106,13 @@ type MaskerSource interface {
 
 // Budget is the organization's monthly token budget (*aitriage.BudgetService).
 type Budget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
-	Record(ctx context.Context, tenantID shared.ID, tokens int) error
+	Check(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, estimatedTokens int, asked bool) error
+	Record(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, tokens int) error
+}
+
+// Access is the list of who can use AI (*aiaccess.Service).
+type Access interface {
+	Require(ctx context.Context, tenant, person shared.ID, need aiaccessdom.Level) error
 }
 
 // RunStore counts questions and tracks running answers across instances.
@@ -126,6 +138,7 @@ type Deps struct {
 	Repo      assistantdom.Repository
 	Settings  SettingsReader
 	Config    AIConfigReader
+	Access    Access
 	Providers ProviderSource
 	Maskers   MaskerSource
 	Budget    Budget
@@ -163,37 +176,41 @@ func NewService(d Deps) *Service {
 // Status says whether the person can ask, and why not.
 type Status struct {
 	Enabled bool
-	// Reason is empty when enabled: assistant_off, ai_off, no_model, budget.
+	// Reason is empty when enabled: assistant_off, ai_off, no_model,
+	// no_ai_access, budget.
 	Reason string
 	// ResetsAt is when the used up budget starts again (reason budget).
 	ResetsAt *time.Time
-	// Declined: an administrator saved the assistant as off, so setting it up
-	// is not offered again.
-	Declined bool
+	// OwnLimit: with ReasonBudget, the limit reached is the organization's own.
+	OwnLimit bool
 }
 
 // Reasons of a status.
 const (
-	ReasonOff     = "assistant_off"
-	ReasonAIOff   = "ai_off"
-	ReasonNoModel = "no_model"
-	ReasonBudget  = "budget"
+	ReasonOff      = "assistant_off"
+	ReasonAIOff    = "ai_off"
+	ReasonNoModel  = "no_model"
+	ReasonNoAccess = "no_ai_access"
+	ReasonBudget   = "budget"
 )
 
-// Status reports whether the assistant can answer for the organization.
-func (s *Service) Status(ctx context.Context, tenantID string) (Status, error) {
-	_, err := s.ready(ctx, tenantID)
+// Status reports whether the assistant can answer the person.
+func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
+	tenantID := c.TenantID
+	_, err := s.ready(ctx, c)
 	switch {
 	case err == nil:
 		return Status{Enabled: true}, nil
 	case errors.Is(err, ErrOff):
-		return s.declined(ctx, tenantID, Status{Reason: ReasonOff})
+		return Status{Reason: ReasonOff}, nil
 	case errors.Is(err, ErrAIOff):
-		return s.declined(ctx, tenantID, Status{Reason: ReasonAIOff})
+		return Status{Reason: ReasonAIOff}, nil
 	case errors.Is(err, ErrNoModel):
 		return Status{Reason: ReasonNoModel}, nil
+	case errors.Is(err, ErrNoAccess):
+		return Status{Reason: ReasonNoAccess}, nil
 	case errors.Is(err, ErrBudget):
-		st := Status{Reason: ReasonBudget}
+		st := Status{Reason: ReasonBudget, OwnLimit: errors.Is(err, ErrOwnBudget)}
 		if cfg, cerr := s.d.Config.GetAIConfig(ctx, tenantID); cerr == nil {
 			st.ResetsAt = cfg.BudgetResetsAt
 		}
@@ -202,18 +219,29 @@ func (s *Service) Status(ctx context.Context, tenantID string) (Status, error) {
 	return Status{}, err
 }
 
-// declined says whether an administrator chose off, or nobody chose yet.
-func (s *Service) declined(ctx context.Context, tenantID string, st Status) (Status, error) {
-	set, err := s.d.Settings.Assistant(ctx, tenantID)
-	if err != nil {
-		return Status{}, err
+// allowed refuses who is not on the list of who can use AI now (ErrNoAccess).
+// SECURITY: a list that is not there or cannot be read refuses as well.
+func (s *Service) allowed(ctx context.Context, c Caller) error {
+	if s.d.Access == nil {
+		return errNoList
 	}
-	st.Declined = !set.Enabled && set.UpdatedAt != nil
-	return st, nil
+	tenant, person, err := c.ids()
+	if err != nil {
+		return err
+	}
+	err = s.d.Access.Require(ctx, tenant, person, aiaccessdom.Use)
+	if errors.Is(err, aiaccess.ErrRequired) {
+		return ErrNoAccess
+	}
+	return err
 }
 
-// ready reads the settings and refuses when the assistant cannot answer.
-func (s *Service) ready(ctx context.Context, tenantID string) (assistantdom.Settings, error) {
+var errNoList = errors.New("assistant: the list of who can use AI is not available")
+
+// ready reads the settings and refuses when the assistant cannot answer the
+// person.
+func (s *Service) ready(ctx context.Context, c Caller) (assistantdom.Settings, error) {
+	tenantID := c.TenantID
 	cfg, err := s.d.Config.GetAIConfig(ctx, tenantID)
 	if err != nil {
 		return assistantdom.Settings{}, err
@@ -228,26 +256,28 @@ func (s *Service) ready(ctx context.Context, tenantID string) (assistantdom.Sett
 	if !set.Enabled {
 		return assistantdom.Settings{}, ErrOff
 	}
-	switch cfg.Reason {
-	case "":
-		return set, nil
-	case aitriage.ConfigReasonBudgetExhausted:
-		return assistantdom.Settings{}, ErrBudget
-	default:
+	spent := cfg.Reason == aitriage.ConfigReasonBudgetExhausted || cfg.Reason == aitriage.ConfigReasonOwnLimit
+	if cfg.Reason != "" && !spent {
 		return assistantdom.Settings{}, ErrNoModel
 	}
+	if err := s.allowed(ctx, c); err != nil {
+		return assistantdom.Settings{}, err
+	}
+	if cfg.Reason == aitriage.ConfigReasonOwnLimit {
+		return assistantdom.Settings{}, ErrOwnBudget
+	}
+	if spent {
+		return assistantdom.Settings{}, ErrBudget
+	}
+	return set, nil
 }
 
-// ceiling is the most sensitive class this run may send. Restricted data goes
-// only to the organization's own provider, whatever was stored: the
-// organization may have changed provider since it chose the ceiling.
-func ceiling(set assistantdom.Settings, own bool) aipolicy.Class {
-	c, err := aipolicy.ParseClass(string(set.Ceiling))
+// ceiling is the most sensitive class a run on conn may send: the organization may
+// have changed its provider since it chose the ceiling (assistantdom.Settings.At).
+func ceiling(set assistantdom.Settings, conn tenant.AIConnection) aipolicy.Class {
+	c, err := aipolicy.ParseClass(string(set.At(conn).Ceiling))
 	if err != nil {
 		return aipolicy.ClassPublic
-	}
-	if c == aipolicy.ClassRestricted && !own {
-		return aipolicy.ClassInternal
 	}
 	return c
 }
@@ -269,7 +299,11 @@ var pageTypes = map[string]bool{
 func (p Page) text() (string, error) {
 	if p.Type == "" {
 		if p.Filter != "" {
-			return "the findings list, filtered by " + p.Filter, nil
+			page := "the findings list, filtered by " + p.Filter
+			if utf8.RuneCountInString(page) > assistantdom.MaxPageRunes {
+				return "", fmt.Errorf("%w: the page's filter is too long", shared.ErrValidation)
+			}
+			return page, nil
 		}
 		return "", nil
 	}
@@ -290,7 +324,7 @@ func (s *Service) StartConversation(ctx context.Context, c Caller, question stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.ready(ctx, c.TenantID); err != nil {
+	if _, err := s.ready(ctx, c); err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()

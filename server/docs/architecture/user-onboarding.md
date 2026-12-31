@@ -466,7 +466,7 @@ email (tenant or system SMTP) and is then never in the response
 (`email_failed: true` if the send failed — the owner uses forgot-password);
 only when email cannot be sent is `setup_token` returned, once. The creation is
 written to the organization's audit log as `user.created` by
-`platform-admin:<email>`. The owner created with `POST /api/v1/admin/tenants`
+a platform administrator, who is not named. The owner created with `POST /api/v1/admin/tenants`
 follows the same delivery rule.
 
 Nobody becomes an owner without their consent. For an owner email that
@@ -488,7 +488,7 @@ until mail works. The link is never written to a log.
 Overview's "without owner" item and the Users tab all use one definition of
 an owner who can act: an active membership of an account that is active and
 not erased. Blocking an account (Users > Block) or erasing it therefore makes
-its organizations count as "without owner" and opens recovery, even though the
+its organizations count as "without owner", even though the
 membership row still says active. The users response carries
 `active_owner_count` for every console role, so a read-only administrator
 (who gets no rows) sees the right notice.
@@ -498,7 +498,15 @@ super admin can send `{"email": "...", "name": "...", "recovery": true}` to the
 same endpoint to create a new owner (RFC-022 revision 7). It is refused with
 403 for any other console role, with 409 while any owner is active, and with
 400 when the organization cannot send email: the recovery link is **only
-emailed, never returned**. The suspended owners are left as they are. The
+emailed, never returned**. The suspended owners are left as they are.
+For 7 days after the platform blocked an owner who had used the account, the
+recovery needs the approval of somebody else who was a platform owner before the
+block (428, `organization.recover_owner`): of exactly this organization, new
+address and block, read again when the owner is created. Somebody who was added,
+promoted or reactivated after the block cannot approve it. When nobody can, it is refused with 409
+`OWNER_BLOCKED_RECENTLY`, and `details.until` says until when. Blocking again starts
+the time again; an account nobody ever used, or an owner the organization suspended
+itself, does not count. The
 request is audited as `organization.owner_recovery` in `admin_audit_logs` (high
 severity, refusals included) and as `user.created` with `owner_recovery: true`
 at critical severity in the organization's audit log.
@@ -516,7 +524,7 @@ flow has a hand-over path:
 | Organization invitation | The invitation link is shown to the inviter; the Members page says invitation emails are not sent and offers Copy link. |
 | Console: new organization owner (new person) | The set-password link is shown once as the web app's address (`setup_url`); a lost or expired one is replaced with New setup link on the organization's Users tab. |
 | Console: organization for an existing account | The ownership invitation is recorded as not sent; the console shows the accept address to hand over, and the person sees a banner after signing in ([ownership invitations](organization-ownership-invitations.md#running-without-email)). |
-| Password reset | Forgot-password says reset by email is not available; a super admin copies a one-hour reset link from the user's page in the console. |
+| Password reset | Forgot-password says reset by email is not available; a super admin copies a one-hour reset link from the user's page in the console (not in the first 7 days after email was turned off). |
 | Email verification | A super admin marks the address verified from the user's page in the console. |
 
 ### Ownership transfer (RFC-095 §3.5)

@@ -30,7 +30,7 @@ import (
 var ErrMFARequiredByPolicy = errors.New("two-factor authentication is required for your account")
 
 // mfaReplaceWindow is how long a replacement secret from BeginMFAReplacement
-// can be confirmed.
+// can be confirmed after it was last shown.
 const mfaReplaceWindow = 15 * time.Minute
 
 // MFAPolicyHolders says who requires the person's second factor.
@@ -141,7 +141,8 @@ func (s *AuthService) memberPolicyNeedsSecondFactor(ctx context.Context, tid, us
 // bind an attacker's device; a person who lost their phone uses a recovery
 // code. The current authenticator keeps working until
 // ConfirmMFAReplacement, so the account is never without a second factor.
-func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPassword, code string) (*MFASetup, error) {
+// setupToken: see beginSetup.
+func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPassword, code, setupToken string) (*MFASetup, error) {
 	u, err := s.mfaUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -171,7 +172,7 @@ func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPa
 		s.recordAccountCodeFailure(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email()}, u, "replacement")
 		return nil, ErrMFACodeInvalid
 	}
-	return s.newPendingSecret(ctx, u)
+	return s.beginSetup(ctx, u, f, setupToken)
 }
 
 // ConfirmMFAReplacement proves the new authenticator with one of its codes,
@@ -193,7 +194,7 @@ func (s *AuthService) ConfirmMFAReplacement(ctx context.Context, actx auditapp.A
 	if err != nil || !f.Enabled {
 		return nil, ErrMFANotEnabled
 	}
-	if f.PendingSecretEncrypted == "" || f.PendingCreatedAt == nil || time.Since(*f.PendingCreatedAt) > mfaReplaceWindow {
+	if !f.PendingWithin(mfaReplaceWindow, time.Now()) {
 		return nil, ErrMFANoPendingSetup
 	}
 	secret, err := s.mfaEncryptor.DecryptString(f.PendingSecretEncrypted)

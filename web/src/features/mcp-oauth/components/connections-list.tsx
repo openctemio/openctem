@@ -1,12 +1,23 @@
 'use client'
 
-import { useState } from 'react'
-import { Bot, Database, Loader2, ShieldMinus, ShieldQuestion, Terminal, Unplug } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import {
+  Bot,
+  Database,
+  FileText,
+  FileX,
+  Loader2,
+  ShieldMinus,
+  ShieldQuestion,
+  Terminal,
+  Unplug,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { EmptyState, ErrorState } from '@/features/shared'
 import {
   DataTableRowActions,
@@ -16,7 +27,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe, formatRelative } from '@/lib/format-date'
 
 import { type McpConnection } from '../api/connections'
-import { useMcpLabels } from '../lib/use-mcp-labels'
+import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -31,9 +42,24 @@ interface ConnectionsListProps {
   onRevoke: (id: string) => Promise<void>
   /** Sets a connection that reads all organization data back to its person's scope. */
   onScope?: (id: string) => Promise<void>
+  /** Lets a narrow connection read everything its person may (their own page only). */
+  onReadAsMe?: (id: string) => Promise<void>
+  /** The viewer reads more than the data given to them directly. */
+  readsAll?: boolean
+  /** Stops a connection from reading details of findings; it stays connected. */
+  onStopDetails?: (id: string) => Promise<void>
+  /** Decides whether an application asks before each change (the person's own page). */
+  onAskFirst?: (id: string, ask: boolean) => Promise<void>
+  /** What the organization does with a change; only "at_once" leaves a choice. */
+  organizationChanges?: 'at_once' | 'ask' | 'read_only'
   emptyTitle: string
   emptyDescription: string
+  /** The next step the empty text names (how to connect one). */
+  emptyAction?: ReactNode
 }
+
+/** Holds a scope that changes something: every other one only reads. */
+const canChange = (c: McpConnection) => c.scopes.some((s) => !/[.:]read$/.test(s))
 
 /** Rows shown at first, and added by each "Show more". */
 const STEP = 20
@@ -52,14 +78,21 @@ export function ConnectionsList({
   showUser = false,
   onRevoke,
   onScope,
+  onReadAsMe,
+  readsAll = false,
+  onStopDetails,
+  onAskFirst,
+  organizationChanges = 'at_once',
   emptyTitle,
   emptyDescription,
+  emptyAction,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
-  const { scopeShort } = useMcpLabels()
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
+  const [widening, setWidening] = useState<string | null>(null)
   const [shown, setShown] = useState(STEP)
 
   if (isLoading) {
@@ -80,7 +113,33 @@ export function ConnectionsList({
     )
   }
   if (!connections || connections.length === 0) {
-    return <EmptyState icon={Bot} title={emptyTitle} description={emptyDescription} />
+    return (
+      <EmptyState
+        icon={Bot}
+        title={emptyTitle}
+        description={emptyDescription}
+        action={emptyAction}
+      />
+    )
+  }
+
+  const stopDetails = async (c: McpConnection) => {
+    if (!onStopDetails) return
+    setScoping(c.id)
+    try {
+      await onStopDetails(c.id)
+      toast.success(
+        t('mcp.connections.detailsStopped', '{name} no longer reads details of findings', {
+          name: c.client_name,
+        })
+      )
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, t('mcp.connections.limitFailed', 'Could not limit the application'))
+      )
+    } finally {
+      setScoping(null)
+    }
   }
 
   const confirm = async () => {
@@ -123,6 +182,71 @@ export function ConnectionsList({
     }
   }
 
+  /** Reads only what was given directly while its person reads more. */
+  const narrow = (c: McpConnection) =>
+    !!onReadAsMe && readsAll && c.follows_person === false && !c.full_data
+
+  const readAsMe = async (c: McpConnection) => {
+    if (!onReadAsMe) return
+    setWidening(c.id)
+    try {
+      await onReadAsMe(c.id)
+      toast.success(
+        t('mcp.connections.widened', '{name} now reads everything you may read', {
+          name: c.client_name,
+        })
+      )
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, t('mcp.connections.widenFailed', 'Could not change the application'))
+      )
+    } finally {
+      setWidening(null)
+    }
+  }
+
+  const askFirst = async (c: McpConnection, ask: boolean) => {
+    if (!onAskFirst) return
+    setAsking(c.id)
+    try {
+      await onAskFirst(c.id, ask)
+    } catch (err) {
+      toast.error(
+        getErrorMessage(
+          err,
+          t('mcp.connections.askFirstFailed', 'Could not change the application')
+        )
+      )
+    } finally {
+      setAsking(null)
+    }
+  }
+
+  /** Whether it asks before each change: the person's switch, or a line where there is no choice. */
+  const changes = (c: McpConnection) => {
+    if (!canChange(c) || c.asks_first === undefined || organizationChanges === 'read_only')
+      return null
+    const line = (text: string) => <p className="text-muted-foreground text-xs">{text}</p>
+    if (organizationChanges === 'ask')
+      return line(
+        t('mcp.connections.organizationAsks', 'Your organization asks before each change')
+      )
+    if (!onAskFirst)
+      return c.asks_first ? line(t('mcp.connections.asksFirst', 'Asks before each change')) : null
+    const label = t('mcp.connections.askFirst', 'Ask before each change')
+    return (
+      <label className="flex min-h-9 w-fit items-center gap-2 text-sm">
+        <Switch
+          checked={c.asks_first}
+          disabled={asking === c.id}
+          onCheckedChange={(on) => void askFirst(c, on)}
+          aria-label={`${label}, ${c.client_name}`}
+        />
+        {label}
+      </label>
+    )
+  }
+
   // One row menu, as on the other lists: limiting to the person's own data
   // (only for a connection that reads everything) and disconnecting.
   const rowActions = (c: McpConnection): RowAction[] => [
@@ -136,11 +260,21 @@ export function ConnectionsList({
           },
         ]
       : []),
+    ...(c.finding_details && onStopDetails
+      ? [
+          {
+            label: t('mcp.connections.stopDetails', 'Stop details of findings'),
+            icon: scoping === c.id ? Loader2 : FileX,
+            disabled: scoping === c.id,
+            onClick: () => void stopDetails(c),
+          },
+        ]
+      : []),
     {
       label: t('mcp.connections.disconnect', 'Disconnect'),
       icon: Unplug,
       destructive: true,
-      separatorBefore: !!(c.full_data && onScope),
+      separatorBefore: !!((c.full_data && onScope) || (c.finding_details && onStopDetails)),
       onClick: () => setPending(c),
     },
   ]
@@ -172,10 +306,22 @@ export function ConnectionsList({
                     {t('mcp.client.registeredByOrg', 'Registered by your organization')}
                   </span>
                 )}
-                {c.full_data && (
+                {(c.follows_person || c.full_data) && (
                   <Badge variant="outline" className="gap-1">
                     <Database className="h-3 w-3" aria-hidden />
-                    {t('mcp.connections.fullData', 'All organization data')}
+                    {t('mcp.connections.fullData', 'Reads what its person reads')}
+                  </Badge>
+                )}
+                {narrow(c) && (
+                  <Badge variant="outline" className="gap-1">
+                    <ShieldMinus className="h-3 w-3" aria-hidden />
+                    {t('mcp.connections.narrow', 'Reads only your own data')}
+                  </Badge>
+                )}
+                {c.finding_details && (
+                  <Badge variant="outline" className="gap-1">
+                    <FileText className="h-3 w-3" aria-hidden />
+                    {t('mcp.connections.details', 'Details of findings')}
                   </Badge>
                 )}
               </div>
@@ -184,13 +330,19 @@ export function ConnectionsList({
                   {c.user_name || c.user_email}
                 </p>
               )}
-              <div className="flex flex-wrap gap-1">
-                {c.scopes.map((s) => (
-                  <Badge key={s} variant="secondary" className="text-xs">
-                    {scopeShort(s)}
-                  </Badge>
-                ))}
-              </div>
+              <ScopeBadges scopes={c.scopes} />
+              {narrow(c) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={widening === c.id}
+                  onClick={() => void readAsMe(c)}
+                >
+                  {widening === c.id && <Loader2 className="animate-spin" aria-hidden />}
+                  {t('mcp.connections.readAsMe', 'Read everything I may read')}
+                </Button>
+              )}
+              {changes(c)}
               <p className="text-muted-foreground text-xs">
                 {[
                   t('mcp.connections.connectedOn', 'Connected {date}', {
@@ -261,5 +413,37 @@ export function ConnectionsList({
         handleConfirm={() => confirm()}
       />
     </>
+  )
+}
+
+/**
+ * What the connection may do. "Read for you" covers the narrower reading, so
+ * those are left out beside it; without it the row says what it reads only.
+ */
+function ScopeBadges({ scopes }: { scopes: string[] }) {
+  const { t } = useTranslation()
+  const { scopeShort } = useMcpLabels()
+  const wide = scopes.includes(MCP_READ_SCOPE)
+  const reads = wide ? [MCP_READ_SCOPE] : scopes.filter((s) => s.endsWith('.read'))
+  const acts = scopes.filter((s) => s !== MCP_READ_SCOPE && !s.endsWith('.read'))
+  const badge = (s: string) => (
+    <Badge key={s} variant="secondary" className="text-xs">
+      {scopeShort(s)}
+    </Badge>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {reads.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {!wide && (
+            <span className="text-muted-foreground text-xs">
+              {t('mcp.connections.readsOnly', 'Reads only:')}
+            </span>
+          )}
+          {reads.map(badge)}
+        </div>
+      )}
+      {acts.length > 0 && <div className="flex flex-wrap gap-1">{acts.map(badge)}</div>}
+    </div>
   )
 }

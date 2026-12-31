@@ -27,12 +27,14 @@ type DataScopeRepository struct {
 // schedule, a digest, a stored owner): an active member with an active
 // account, before the end of the membership, who holds a role, directly or
 // through a team. A service account may hold none by design (an AI agent
-// never does); its data scope and the platform's checks limit it. $1 is the
+// never does); its data scope and the platform's checks limit it. The role that
+// lets a person use AI is no membership and does not count. $1 is the
 // tenant, $2 the user.
 const personMayActSQL = `principal_is_active($1, $2)
 		  AND EXISTS (SELECT 1 FROM tenant_members m
 		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
-		  AND (EXISTS (SELECT 1 FROM v_user_role_grants ur WHERE ur.tenant_id = $1 AND ur.user_id = $2)
+		  AND (EXISTS (SELECT 1 FROM v_user_role_grants ur JOIN roles ro ON ro.id = ur.role_id AND ro.ai_level IS NULL
+		                   WHERE ur.tenant_id = $1 AND ur.user_id = $2)
 		       OR EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.kind = 'service'))`
 
 // MayActNow reports whether the user may act now (personMayActSQL).
@@ -53,18 +55,22 @@ func NewDataScopeRepository(db *DB) *DataScopeRepository {
 	return &DataScopeRepository{db: db}
 }
 
+// fullDataRoleSQL is true when user $2 holds a role with full data access in
+// tenant $1, directly or through a team, and is active there. One rule for the
+// scope checks and for what the member's access report says.
+const fullDataRoleSQL = `principal_is_active($1, $2) AND EXISTS (
+	SELECT 1 FROM v_user_role_grants ur
+	JOIN roles ro ON ro.id = ur.role_id
+	WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND ro.has_full_data_access = TRUE
+	  AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id))`
+
 // HasFullDataRole reports whether the user holds a role with
 // has_full_data_access in the tenant. Only an ACTIVE member with an ACTIVE
 // account holds anything: a disabled or offboarded member never gets the
 // bypass, whatever roles are still on file (member lifecycle, RFC-050).
 func (r *DataScopeRepository) HasFullDataRole(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 	var full bool
-	err := r.db.QueryRowContext(ctx,
-		`SELECT principal_is_active($1, $2) AND EXISTS (
-			SELECT 1 FROM v_user_role_grants ur
-			JOIN roles ro ON ro.id = ur.role_id
-			WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND ro.has_full_data_access = TRUE
-			  AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id))`,
+	err := r.db.QueryRowContext(ctx, `SELECT `+fullDataRoleSQL,
 		tenantID.String(), userID.String()).Scan(&full)
 	if err != nil {
 		return false, fmt.Errorf("check full data role: %w", err)
@@ -444,6 +450,41 @@ func (r *DataScopeRepository) FindingPentestAccess(ctx context.Context, tenantID
 		Role:              role.String,
 		PublishedToClient: published,
 	}, nil
+}
+
+// FindingIDsHiddenByCampaign returns those of findingIDs that are pentest
+// findings the user may not see (campaignaccess.HiddenFindingsSQL).
+func (r *DataScopeRepository) FindingIDsHiddenByCampaign(ctx context.Context, tenantID shared.ID, userID string, findingIDs []shared.ID) ([]shared.ID, error) {
+	var uid any
+	if _, err := shared.IDFromString(userID); err == nil {
+		uid = userID
+	}
+	ids := make([]string, len(findingIDs))
+	for i, id := range findingIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, campaignaccess.HiddenFindingsSQL("$1::uuid", "$2::uuid")+` AND hf.id = ANY($3::uuid[])`,
+		tenantID.String(), uid, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list findings hidden by campaign: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("scan finding hidden by campaign: %w", err)
+		}
+		id, err := shared.IDFromString(s)
+		if err != nil {
+			return nil, fmt.Errorf("parse finding id: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list findings hidden by campaign: %w", err)
+	}
+	return out, nil
 }
 
 var _ datascope.PentestAccessReader = (*DataScopeRepository)(nil)

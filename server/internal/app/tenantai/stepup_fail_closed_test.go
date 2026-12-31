@@ -9,6 +9,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/ailimit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -19,9 +20,9 @@ type stepUpRepo struct {
 	triageWrites int
 }
 
-func (r *stepUpRepo) SaveAutoTriagePolicy(context.Context, shared.ID, tenant.AutoTriagePolicy) error {
+func (r *stepUpRepo) SaveAutoTriagePolicy(context.Context, shared.ID, string, tenant.AutoTriagePolicy) (bool, error) {
 	r.triageWrites++
-	return nil
+	return true, nil
 }
 
 func (r *stepUpRepo) writes() int { return r.saves + r.autonomyRepo.writes + r.triageWrites }
@@ -33,15 +34,15 @@ func (r *stepUpRepo) writes() int { return r.saves + r.autonomyRepo.writes + r.t
 func TestAILoosening_StepUpFailsClosed(t *testing.T) {
 	loosen := map[string]func(*Service, string, auditapp.AuditContext) error{
 		"use case auto-apply": func(s *Service, tid string, a auditapp.AuditContext) error {
-			_, err := s.SaveUseCase(context.Background(), tid, "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, a)
+			_, err := s.SaveUseCase(context.Background(), tid, "triage", UseCaseInput{Mode: "auto_apply", Ceiling: "internal", MinConfidence: 0.9}, a, ailimit.MayLoosen)
 			return err
 		},
 		"autonomy limit raised": func(s *Service, tid string, a auditapp.AuditContext) error {
-			_, err := s.SaveAutonomy(context.Background(), tid, AutonomyInput{PerHour: intp(50), PerDay: intp(500)}, a)
+			_, err := s.SaveAutonomy(context.Background(), tid, AutonomyInput{PerHour: intp(50), PerDay: intp(500)}, a, ailimit.MayLoosen)
 			return err
 		},
 		"auto triage turned on": func(s *Service, tid string, a auditapp.AuditContext) error {
-			_, err := s.SaveAutoTriage(context.Background(), tid, tenant.AutoTriagePolicy{Enabled: true, Severities: []string{"low"}}, a)
+			_, err := s.SaveAutoTriage(context.Background(), tid, tenant.AutoTriagePolicy{Enabled: true, Severities: []string{"low"}}, a, ailimit.MayLoosen)
 			return err
 		},
 	}
@@ -54,7 +55,9 @@ func TestAILoosening_StepUpFailsClosed(t *testing.T) {
 				on := tenant.AISettings{}
 				on.SetOptIn(true, "admin", time.Now())
 				base.rows[tid] = on
-				return NewService(repo, nil, nil, nil, nil, nil), repo, tid.String()
+				svc := NewService(repo, nil, nil, nil, nil, nil)
+				svc.SetAIUsers(func(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil })
+				return svc, repo, tid.String()
 			}
 			a := auditapp.AuditContext{ActorID: shared.NewID().String()}
 

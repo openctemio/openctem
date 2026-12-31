@@ -51,7 +51,7 @@ sequenceDiagram
     PA->>API: 4 Turn on sign-in and save
     alt organization has an owner
         API-->>OO: pending change (in-app + email)
-        OO->>API: Settings > Sign-in and oversight > Sign-in > Joining > SSO changes > Approve (step-up)
+        OO->>API: Settings > Security > Sign-in > Joining > SSO changes > Approve (step-up)
     end
     PA->>API: 5 Verify the email domain: add it, publish TXT, Verify now
     API->>API: DNS TXT lookup (_openctem-verify.domain)
@@ -138,11 +138,11 @@ sequenceDiagram
     end
     API->>API: account: bound oid, else email under proof-before-link
     break password account, or another Entra user bound to the email
-        API-->>B: refused (ACCOUNT_LINK_REQUIRED / SSO_DIFFERENT_METHOD)
+        API-->>B: refused (ACCOUNT_LINK_REQUIRED)
     end
     API->>API: membership: member, or just-in-time when auto-provision is on<br/>and the email domain is DNS-verified for the organization
     break domain not verified, not allowed, or JIT off
-        API-->>B: refused (SSO_NOT_A_MEMBER / SSO_DOMAIN_NOT_ALLOWED)
+        API-->>B: refused (ACCOUNT_LINK_REQUIRED, or SSO_DOMAIN_NOT_ALLOWED<br/>when the provider narrows domains)
     end
     API->>API: session for this organization, MFA evidence recorded<br/>(OIDC amr contains mfa; SAML AuthnContext multipleauthn)
     API-->>B: signed in
@@ -190,8 +190,11 @@ In OpenCTEM:
    with copy buttons. Enter the display name, Directory (tenant) ID, Client ID
    and the secret, then save.
 4. If the organization already has an owner, the save waits: an owner approves
-   it in the organization's own app under **Settings > Sign-in and oversight >
-   Sign-in**, tab **Joining**, **SSO changes** (§3).
+   it in the organization's own app under **Settings > Security >
+   Sign-in**, tab **Joining**, **SSO changes** (§3). Until then the provider reads
+   **Waiting for an owner's approval**. **Copy approval link** in the notice above
+   gives you the address of that page to send to an owner; the link itself
+   approves nothing.
 5. Step 2, **Verify the email domain**: add the domain, publish the DNS TXT
    record shown with its copy button, choose Verify now.
 6. Step 3, **Test sign-in**: open the link (`FRONTEND/login?org=<slug>`) in a
@@ -287,6 +290,12 @@ dev, `http://localhost:3000`).
    > `xms_edov == true` and sign in normally. To admit specific external
    > identities, use **Path B** with an explicit domain allow-list.
 
+7. **Only when Entra's own second factor should count** (the "SSO must prove
+   two-factor" switch, or members with a personal address or from outside):
+   **Manifest →** add `{"name": "amr", "essential": false}` to
+   `optionalClaims.idToken`, next to `xms_edov`. Without it Entra does not say
+   whether a second factor was used, and OpenCTEM treats the sign-in as unproven.
+
 ---
 
 ## 3. Configure OpenCTEM
@@ -336,7 +345,7 @@ Fields:
 | Field | Value |
 |-------|-------|
 | `provider` | `entra_id` |
-| `display_name` | Button label, e.g. `Sign in with Company SSO` |
+| `display_name` | Name for administrators and signed-in members, e.g. `Company SSO`. The public sign-in page always says **Continue with Microsoft** |
 | `client_id` | Application (client) ID |
 | `client_secret` | Client secret **Value** (stored AES-256-GCM encrypted, never shown again; leave empty on edit to keep it) |
 | `tenant_identifier` | **Directory (tenant) ID** (GUID, required). `common`, `organizations`, `consumers`, empty values and domain names are refused. |
@@ -349,7 +358,7 @@ an organization that already has an owner. Creating or updating an identity
 provider (and saving a SAML config) is then stored as a pending change (HTTP 202,
 `sso_pending_changes`), every active owner is notified (in-app, plus email when
 SMTP is configured), and nothing is applied until an owner approves it under
-**Settings > Sign-in and oversight > Sign-in**, tab **Joining**, **SSO changes**, in
+**Settings > Security > Sign-in**, tab **Joining**, **SSO changes**, in
 the organization's own app. Changes expire after 7
 days and a newer submission replaces an older one. An organization with no owner
 yet (first-time setup) is applied directly, and so are deletes, SSO enforcement
@@ -404,8 +413,8 @@ Auto-provisioning decision (`jitProvisioningAllowed`), all branches fail-closed:
 - If the provider also set `allowed_domains`, the domain must be on that list too.
 - The organization's email-domain security setting must allow the address.
 
-If JIT isn't permitted, the login is refused with "not a member of this
-organization": the user must be **invited** first (Settings > People and
+If JIT isn't permitted, the login is refused with "You cannot sign in
+this way yet": the user must be **invited** first (Settings > People and
 access > Members, in the organization's app). Also: with the sign-up policy at
 `admin_only`, a federated login can only bind to an existing/pre-invited
 account; it will never create a brand-new user.
@@ -453,6 +462,8 @@ the answer says nothing about whether the email has an account. Code:
 
 **By slug.** `https://app.example.com/login?org=<slug>` works without a verified
 domain. The console shows this URL (**SSO login URL**) once an OIDC provider is active.
+The button reads **Continue with Microsoft**. The page never names the
+organization, and **Not this organization** leads to the ordinary sign-in page.
 
 Both list the organization's **OIDC** providers only. A SAML connection is not
 offered there: people start at its **Login URL (SP-initiated)**
@@ -462,7 +473,8 @@ when its **Sign on URL** is set to that address.
 From there:
 
 1. The UI calls `GET /api/v1/auth/sso/providers?org=<slug-or-reference>` to render
-   the org's SSO buttons (the tenant's own providers).
+   the org's SSO buttons (the tenant's own providers), named Microsoft, Google or
+   Okta: the list is public, so it never carries the `display_name` you typed.
 2. Clicking a button hits `GET /api/v1/auth/sso/entra_id/authorize?org=<slug-or-reference>&redirect_uri=<FRONTEND>/auth/sso/callback/entra_id`,
    which returns the Microsoft authorization URL (with signed `state`, `nonce`,
    PKCE `code_challenge`).
@@ -497,7 +509,8 @@ whether the organization exists. Checklist:
    the same 404; a missing one is a 400 "org parameter is required"
 2. **Path B, tenant config** — does the tenant have an **active** `entra_id`
    provider in the admin console (organization, Single sign-on tab)? Inactive or absent
-   ⇒ 404.
+   ⇒ 404. "Needs client secret" there means the stored secret cannot be read
+   (the encryption key was replaced): enter it again.
 3. **Path A social button** — the button only shows when
    `OAUTH_MICROSOFT_CLIENT_ID` **and** `OAUTH_MICROSOFT_CLIENT_SECRET` are set and
    `OAUTH_ENABLED=true`. If the OAuth handler isn't wired the `/auth/oauth/*`
@@ -525,9 +538,17 @@ The frontend callback isn't on the exact-match allow-list. Add it to
 origins / `OAUTH_FRONTEND_CALLBACK_URL` / `SMTP_BASE_URL`, which seed the derived
 list). It must match the URL the UI sends: `FRONTEND/auth/sso/callback/entra_id`.
 
-### User authenticates but can't get in ("not a member of this organization")
+### User authenticates but can't get in ("You cannot sign in this way yet", `ACCOUNT_LINK_REQUIRED`)
 
-JIT provisioning was refused (§4). Either **verify the email domain** (admin
+The answer is the same whatever the reason, so that it does not tell whether the
+address has an account here. The API log names the reason ("organization sign-in
+refused", `reason`).
+
+**The person has an account with a password.** SSO never takes it over: the
+person signs in with the password and second factor and links the organization's
+sign-in from their account, with a fresh proof.
+
+**The person has no account, or is not a member.** JIT provisioning was refused (§4). Either **verify the email domain** (admin
 console, organization, Single sign-on, Verify the email domain) with `auto_provision=true`
 and the domain's JIT switch on, or **invite** the user (Settings > People and
 access > Members). Confirm the email's domain matches a verified/allowed domain.
@@ -539,19 +560,28 @@ The provider has no Directory (tenant) ID GUID: an empty value, `common`,
 required. Such a provider is not offered and refuses sign-in; enter the GUID
 (the owner approves the change).
 
-### "An account with this email already exists" (`ACCOUNT_LINK_REQUIRED`)
-
-The address belongs to an account with a password. SSO never takes it over:
-the person signs in with the password and second factor and links the
-organization's sign-in from their account, with a fresh proof.
-
 ### "Your identity provider must confirm a second factor" (`MFA_IDP_EVIDENCE_REQUIRED`)
 
 The organization requires IdP MFA evidence and the sign-in carried none. OIDC:
-the id_token `amr` must contain `mfa`; SAML: the assertion's
+the id_token `amr` must contain `mfa`. Entra does not send `amr` by itself in a
+v2.0 token: add it once under `optionalClaims.idToken` in the app registration's manifest
+([Microsoft's page](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims#configure-the-amr-claim-for-an-oidc-application)).
+Entra puts `mfa` in it only after a real second factor: a password alone gives
+`["pwd"]`, a password and an authenticator code `["pwd","totp","mfa"]`. Having an
+authenticator registered is not enough, Entra must ask for it. Sign in once in a
+private window and check it before turning "SSO must prove two-factor" on. SAML: the assertion's
 AuthnContextClassRef must be a multi-factor context (Entra sends
 `http://schemas.microsoft.com/claims/multipleauthn` after MFA). Enforce MFA for
 the application with Conditional Access and sign in again.
+
+### "This organization needs a second step" after a Microsoft sign-in
+
+The organization asks this member for two-factor authentication of their own (a
+personal address under "allowed with two-factor", or an administrator from
+outside) and Entra confirmed none. A person whose account has two-factor on
+types its code in place. Without it, they sign in once with email and password
+and set it up; an account without a password needs an administrator, who can add
+the `amr` claim above so that Entra's own second factor counts.
 
 ### SAML: back on the sign-in page with `error=saml_failed`
 

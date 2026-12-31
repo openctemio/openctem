@@ -15,6 +15,7 @@ import { useMemo } from 'react'
 import { ADMIN_ONLY_PERMISSIONS } from '@/lib/permissions/constants'
 import { usePermissionModules } from './use-roles'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
+import { useModuleText } from '@/features/organization/components/module-settings/use-module-text'
 // Note: PermissionModule is re-exported from usePermissionModules, no need to import here
 
 /**
@@ -31,6 +32,7 @@ function isModuleAvailable(moduleId: string, enabledModuleIds: string[]): boolea
  * Hook to get permission modules filtered by tenant's subscription
  *
  * @param filterByPlan - If true, filters modules by tenant's plan. Default: true
+ * @param options.enabled - false reads nothing (a sheet nobody has opened)
  * @returns Filtered permission modules and loading states
  *
  * @example
@@ -43,24 +45,36 @@ function isModuleAvailable(moduleId: string, enabledModuleIds: string[]): boolea
  */
 export function useTenantPermissionModules(
   filterByPlan: boolean = true,
-  { forCustomRole = false }: { forCustomRole?: boolean } = {}
+  { forCustomRole = false, enabled = true }: { forCustomRole?: boolean; enabled?: boolean } = {}
 ) {
   const {
     modules: rawModules,
     isLoading: modulesLoading,
     error: modulesError,
-  } = usePermissionModules()
+  } = usePermissionModules(enabled)
+  // Module names come from the API in English; show (and search) them in the
+  // reader's language.
+  const { name: moduleName, description: moduleDescription } = useModuleText()
+  const namedModules = useMemo(
+    () =>
+      rawModules.map((m) => ({
+        ...m,
+        name: moduleName(m.id, m.name),
+        description: moduleDescription(m.id, m.description),
+      })),
+    [rawModules, moduleName, moduleDescription]
+  )
   // A custom role may not carry the admin-only permissions (settings decision
   // B1; the API refuses them), so the role editors do not offer them.
   const allModules = useMemo(
     () =>
       forCustomRole
-        ? rawModules.map((m) => ({
+        ? namedModules.map((m) => ({
             ...m,
             permissions: m.permissions.filter((p) => !ADMIN_ONLY_PERMISSIONS.includes(p.id)),
           }))
-        : rawModules,
-    [rawModules, forCustomRole]
+        : namedModules,
+    [namedModules, forCustomRole]
   )
   const { moduleIds: enabledModuleIds, isLoading: tenantModulesLoading } = useTenantModules()
 

@@ -123,6 +123,26 @@ func ReadsOnOwnScope(ctx context.Context) bool {
 	return true
 }
 
+// ReadsAsAdmin and ReadsAsOwner are IsAdmin and IsOwner for data-scope paths
+// only: a connection that reads what its person may read also has the reach of
+// their team role. They give no right to act.
+func ReadsAsAdmin(ctx context.Context) bool {
+	if IsAdmin(ctx) {
+		return true
+	}
+	p := GetMCPPrincipal(ctx)
+	return p != nil && p.FullData && p.Admin && GetAuthProvider(ctx) == AuthProviderMCPOAuth
+}
+
+// ReadsAsOwner: see ReadsAsAdmin.
+func ReadsAsOwner(ctx context.Context) bool {
+	if IsOwner(ctx) {
+		return true
+	}
+	p := GetMCPPrincipal(ctx)
+	return p != nil && p.FullData && p.Owner && GetAuthProvider(ctx) == AuthProviderMCPOAuth
+}
+
 // APIKeyAuthenticator is the slice of the apikey service the middleware needs.
 // Declared here (not imported from the app package) so the middleware depends
 // only on the domain type. Satisfied by *apikey.Service.
@@ -366,6 +386,8 @@ func validReceiptSegment(s string) bool {
 //     decision in their browser session, never automation's (RFC-062).
 //   - /api/v1/mcp-access: the organization MCP policy, which decides what
 //     keys and applications may do on the MCP server.
+//   - /api/v1/agent-work: a person gives work to an AI agent they connected;
+//     an agent never gives itself work.
 //   - /api/v1/auth, /api/v1/admin, /api/v1/tenants, /api/v1/invitations:
 //     sign-in, the platform admin console, organization and membership
 //     management. These are not on the key-capable chain at all; listing them
@@ -386,6 +408,7 @@ var apiKeyDeniedPrefixes = []string{ //nolint:gochecknoglobals // fixed policy t
 	"/api/v1/invitations",
 	"/api/v1/oauth",
 	"/api/v1/mcp-access",
+	"/api/v1/agent-work",
 	// Edge sensor links (RFC-159): pairing hands out keys and a code; a
 	// person in a session decides, never automation.
 	"/api/v1/integrations/edge-links",

@@ -42,7 +42,9 @@ Server
   when the request names that draft's revision.
 - **R11.** Trying a question may include drafts the person wrote in, ranked with the approved text. The draft stands
   in for its file's version in use. No model is called and nothing is stored.
-- **R12.** With `ai_knowledge:read` alone a person reads text in use, in folders for everybody or for their teams.
+- **R12.** With `ai_knowledge:read` alone a person reads text in use, in folders for everybody or for their teams. A
+  restricted folder is read only by the teams it names: one open to everybody stays with `ai_knowledge:manage`. Folders
+  that are not approved, texts not in use, and their names and numbers are not told. Members hold this permission.
 - **R13.** The answer to "who reads this" is worked out from the same rules as retrieval.
 - **R14.** Limits count drafts: 256 KB a file, 50 MB and 2,000 files an organization.
 - **R15.** Each change has an audit entry with ids, version and size, never text. Autosaving writes one entry when a
@@ -54,6 +56,8 @@ Server
 - **R28.** AI reads a passage only from a version whose digest, computed again in the statement that chooses the
   passages, is the approved one. The file then says that its text is not the approved one. Versions approved before the
   digest was recorded have none and keep serving until their next approval.
+- **R30.** Approving a folder lets AI read its approved texts, no more. Texts that wait stay waiting, each until somebody
+  approves it by its digest.
 
 Page
 
@@ -103,7 +107,8 @@ Page
 10. **Rejected** (R7). The reason stands beside the text; the version in use still serves; other waiting files in the
     folder are untouched. Approving in a folder that is off is refused.
 11. **Changed under the approver** (R7). A version sent after the approver opened the file is not approved.
-12. **Reader** (R12). Gets text in use of an organization folder; a team folder's text only as a member; never a
+12. **Reader** (R12). Gets text in use of an organization folder; a team folder's text only as a member; a restricted
+    folder for everybody answers like one that does not exist, and is absent from lists and search; never a
     draft, a waiting or a rejected text. Every change answers 403.
 13. **Another organization** (all). Every route answers 404 for its files, folders, versions and drafts, also as a
     target of a move.
@@ -128,6 +133,8 @@ Page
 26. **Growth** (R29). The tree and the history with 0, a few and 300 files, and with 200 versions of one file.
 27. **An unseen draft survives** (R2). Given somebody deletes a file or a folder, when a colleague starts a closed draft
     in it at that moment, then nothing is deleted and the answer says that the draft changed.
+28. **A folder is not its texts** (R30). A new folder with a waiting text is approved: the text still waits and is not
+    served. A folder that was off is approved: it serves what was approved before and nothing else.
 
 ## Permissions and isolation
 
@@ -205,4 +212,7 @@ Server, on a real database: `ai_knowledge_files_db_test.go` in `internal/infra/p
 | 25 | `TestKnowledgeFiles_ChangedRowIsNotServed` |
 | 26 (server) | `TestKnowledgeFiles_ManyFilesAndVersions` |
 | 27 | `TestKnowledgeFiles_DeletingSparesAnUnseenDraft` |
-| 16, 17, 18, 19, 22 | with the page |
+| 28 | `TestKnowledgeFolderApprovalApprovesNoText_DB`, `TestAIKnowledge_ApproveRacingAddDocument` |
+| 16, 17, 18, 22 (page), also 3, 10, 12, 21, 23, 26 | `web/src/features/ai-knowledge/components/__tests__/knowledge-workspace.test.tsx` |
+| 17, 22 (saving) | `draft-saver.test.ts`, `unsaved-copy.test.ts` in `web/src/components/document-workspace/lib/__tests__` |
+| 19 | `web/src/components/ui/markdown-preview-xss.test.tsx`, `web/src/lib/sanitize-markdown.test.ts` |

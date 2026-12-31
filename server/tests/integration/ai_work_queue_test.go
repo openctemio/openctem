@@ -5,6 +5,7 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"sync"
@@ -26,8 +27,8 @@ type queueRig struct {
 	conn string
 }
 
-func newQueueRig(t *testing.T) *queueRig {
-	r := newRTRig(t)
+func newQueueRig(t *testing.T, on ...*sql.DB) *queueRig {
+	r := newRTRig(t, on...)
 	g := &queueRig{rtRig: r, t: t, ctx: context.Background(), q: postgres.NewAIWorkQueue(&postgres.DB{DB: r.db}), conn: "test:" + shared.NewID().String()}
 	t.Cleanup(func() {
 		_, _ = r.db.ExecContext(g.ctx, `DELETE FROM ai_queue_connections WHERE connection = $1`, g.conn)
@@ -301,14 +302,16 @@ func TestAIQueue_DeadWorker(t *testing.T) {
 		alive, err := g.q.Renew(g.ctx, old)
 		require.NoError(t, err)
 		require.True(t, alive)
-		ended, err := g.q.ReturnDead(g.ctx) // it lives
+		ended, back, err := g.q.ReturnDead(g.ctx) // it lives
 		require.NoError(t, err)
-		require.False(t, slices.ContainsFunc(ended, func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run }))
+		require.False(t, slices.ContainsFunc(append(ended, back...), func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run }))
 		require.Equal(t, "processing 1 -", g.row(old.Run))
 		g.exec(`UPDATE ai_triage_results SET claimed_until = now() - interval '1 second' WHERE id = $1`, old.Run.String())
-		ended, err = g.q.ReturnDead(g.ctx)
+		ended, back, err = g.q.ReturnDead(g.ctx)
 		require.NoError(t, err)
-		require.Equal(t, i == aitriagedom.MaxClaims-1, slices.ContainsFunc(ended, func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run }))
+		mine := func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run && c.Finding == old.Finding }
+		require.Equal(t, i == aitriagedom.MaxClaims-1, slices.ContainsFunc(ended, mine))
+		require.Equal(t, i < aitriagedom.MaxClaims-1, slices.ContainsFunc(back, mine))
 	}
 	require.Equal(t, "failed 1 stuck_timeout", g.row(old.Run))
 	require.Empty(t, g.claim(5))
@@ -719,4 +722,37 @@ func TestAIQueue_AutomationsAskThreeTimesADay(t *testing.T) {
 	_, err = g.db.ExecContext(g.ctx, `UPDATE ai_triage_results SET requested_at = requested_at - interval '1 day' WHERE finding_id = $1`, f[0].String())
 	require.NoError(t, err)
 	require.NoError(t, ask(f[0], two))
+}
+
+// What is held because nobody of its people can use AI: giving AI wakes all of
+// the organization's, and nobody else's. A person who joins one wakes it too, in
+// the same lane as well.
+func TestAIQueue_HeldForAIAccess(t *testing.T) {
+	g, other := newQueueRig(t), newQueueRig(t)
+	a, b, f := g.person(), g.person(), g.findings(2)
+	mine, err := g.ask(a, aitriagedom.LanePress, f...)
+	require.NoError(t, err)
+	theirs, err := other.ask(other.person(), aitriagedom.LanePress, other.findings(1)[0])
+	require.NoError(t, err)
+	hold := func(r *queueRig, n int) {
+		got := r.claim(5)
+		require.Len(t, got, n)
+		for _, c := range got {
+			require.NoError(t, r.q.PutBack(r.ctx, c, time.Hour, aitriagedom.WaitNoAIAccess, false))
+		}
+		require.Empty(t, r.claim(5))
+	}
+	hold(g, 2)
+	hold(other, 1)
+
+	joined, err := g.ask(b, aitriagedom.LanePress, f[0])
+	require.NoError(t, err)
+	require.True(t, joined[0].Joined)
+	require.Equal(t, "-", g.one(`SELECT COALESCE(wait_reason, '-') FROM ai_triage_results WHERE id = $1`, joined[0].Run.String()))
+	hold(g, 1)
+
+	require.NoError(t, g.q.WakeHeld(g.ctx, g.tenant, aitriagedom.WaitNoAIAccess))
+	require.Len(t, g.claim(5), len(mine))
+	require.Empty(t, other.claim(5))
+	require.Equal(t, "no_ai_access", other.one(`SELECT wait_reason FROM ai_triage_results WHERE id = $1`, theirs[0].Run.String()))
 }

@@ -47,6 +47,8 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
 
   const unlimited = data.monthly_tokens === 0
   const noLimit = t('admin.org.aiBudget.noLimit', 'No limit')
+  const own = data.own_provider === true
+  const notApplied = t('admin.org.aiBudget.notApplied', 'Does not apply')
   const useDefault = t('admin.org.aiBudget.useDefault', 'Use the default')
   const failed = (e: unknown) =>
     toast.error(
@@ -67,7 +69,7 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
   const figures = [
     {
       label: t('admin.org.aiBudget.each', 'Each month'),
-      value: unlimited ? noLimit : formatNumber(data.monthly_tokens),
+      value: own ? notApplied : unlimited ? noLimit : formatNumber(data.monthly_tokens),
       note: data.set_by_administrator
         ? t('limits.console.origin.setByOperator', 'Set by an administrator')
         : t('admin.org.aiBudget.default', 'Default of this installation'),
@@ -75,7 +77,7 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
     { label: t('admin.org.aiBudget.used', 'Used this month'), value: formatNumber(data.used) },
     {
       label: t('admin.org.aiBudget.left', 'Left'),
-      value: unlimited ? noLimit : formatNumber(data.left),
+      value: own ? notApplied : unlimited ? noLimit : formatNumber(data.left),
     },
     {
       label: t('admin.org.aiBudget.restarts', 'Starts again'),
@@ -88,15 +90,20 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>
-          {data.enforced
+          {own
             ? t(
-                'admin.org.aiBudget.description',
-                'When the tokens of a month are used up, AI work waits for the next month.'
+                'admin.org.aiBudget.ownKey',
+                'This organization uses its own AI key. The monthly number does not apply to it unless it changes to the platform AI.'
               )
-            : t(
-                'admin.org.aiBudget.notEnforced',
-                'The AI budget is switched off on this installation. Nothing is refused.'
-              )}
+            : data.enforced
+              ? t(
+                  'admin.org.aiBudget.description',
+                  'When the tokens of a month are used up, AI work waits for the next month.'
+                )
+              : t(
+                  'admin.org.aiBudget.notEnforced',
+                  'The AI budget is switched off on this installation. Nothing is refused.'
+                )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -122,7 +129,10 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
           </div>
         ) : (
           <p className="text-body text-muted-foreground">
-            {t('limits.console.org.needsOps', 'Changing a limit needs an operations admin.')}
+            {t(
+              'limits.console.org.needsOps',
+              'Changing a limit needs a role that includes it. Elevate first.'
+            )}
           </p>
         )}
       </CardContent>

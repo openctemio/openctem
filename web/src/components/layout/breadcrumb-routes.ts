@@ -47,11 +47,34 @@ export const PATHS_WITHOUT_PAGE: ReadonlySet<string> = new Set([
   '/settings/scanning',
 ])
 
+/**
+ * Paths whose page only sends the visitor on (/settings opens the first
+ * settings page): a crumb there would lead back to where the reader is.
+ */
+const PATHS_THAT_REDIRECT: ReadonlySet<string> = new Set(['/settings'])
+
 /** Whether `path` (a real URL path, ids included) has a page to link to. */
 export function breadcrumbHasPage(path: string): boolean {
   const pattern = path
     .split('/')
     .map((s) => (isIdSegment(s) ? '[id]' : s))
     .join('/')
-  return !PATHS_WITHOUT_PAGE.has(pattern)
+  return !PATHS_WITHOUT_PAGE.has(pattern) && !PATHS_THAT_REDIRECT.has(pattern)
+}
+
+/**
+ * Where a record page that found nothing leads back to: the nearest level
+ * above the last record id in `pathname` that has a page
+ * (`/settings/integrations/ticketing/mappings/<id>` leads to
+ * `/settings/integrations/ticketing`, as its breadcrumb does). Undefined for a
+ * path that names no record: a list that cannot find itself has no way back.
+ */
+export function recordParentPath(pathname: string): string | undefined {
+  const segments = pathname.split('/').filter(Boolean)
+  const lastId = segments.findLastIndex(isIdSegment)
+  for (let n = lastId; n > 0; n--) {
+    const path = `/${segments.slice(0, n).join('/')}`
+    if (breadcrumbHasPage(path)) return path
+  }
+  return undefined
 }

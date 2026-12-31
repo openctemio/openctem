@@ -6,6 +6,7 @@ import { messages } from '@extension/messages'
 import { assertCompatible, mergeMessages } from '@/lib/extension/merge'
 import en_account from './en/account.json'
 import en_activity from './en/activity.json'
+import en_aiAccess from './en/aiAccess.json'
 import en_aiWork from './en/aiWork.json'
 import en_auditLog from './en/auditLog.json'
 import en_actor from './en/actor.json'
@@ -96,6 +97,7 @@ import en_settings from './en/settings.json'
 import en_securityOverview from './en/securityOverview.json'
 import en_supportAccess from './en/supportAccess.json'
 import en_riskScore from './en/riskScore.json'
+import en_roleTemplates from './en/roleTemplates.json'
 import en_ruleSuggestions from './en/ruleSuggestions.json'
 import en_serverText from './en/serverText.json'
 import en_severity from './en/severity.json'
@@ -125,6 +127,7 @@ type Dictionary = Record<string, string>
 export const enNamespaces: Record<string, Dictionary> = {
   account: en_account,
   activity: en_activity,
+  aiAccess: en_aiAccess,
   aiWork: en_aiWork,
   auditLog: en_auditLog,
   actor: en_actor,
@@ -193,6 +196,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   programs: en_programs,
   reports: en_reports,
   riskScore: en_riskScore,
+  roleTemplates: en_roleTemplates,
   ruleSuggestions: en_ruleSuggestions,
   scanWindows: en_scanWindows,
   tenableSc: en_tenableSc,

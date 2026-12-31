@@ -105,6 +105,33 @@ type Source struct {
 	Bytes            int64
 }
 
+// ForMembers reports a source that people who do not manage knowledge may read when
+// it is open to them: not one marked restricted that names no team.
+func (s *Source) ForMembers() bool {
+	return s.Class != ClassRestricted || s.Visibility == VisibilityTeams
+}
+
+// ForReaders is the source as somebody sees it who only reads what is in use: these
+// documents. Who made and approved it, its teams, and that other texts wait or were
+// refused are left out.
+func (s *Source) ForReaders(inUse []*Document) *Source {
+	out := &Source{
+		ID: s.ID, TenantID: s.TenantID, Name: s.Name, Description: s.Description, Origin: s.Origin, Visibility: s.Visibility,
+		Class: s.Class, Status: s.Status, CreatedAt: s.CreatedAt, UpdatedAt: s.CreatedAt, Documents: len(inUse),
+	}
+	for _, d := range inUse {
+		out.Bytes += int64(d.Bytes)
+		inUseSince := d.CreatedAt
+		if d.DecidedAt != nil {
+			inUseSince = *d.DecidedAt
+		}
+		if inUseSince.After(out.UpdatedAt) {
+			out.UpdatedAt = inUseSince
+		}
+	}
+	return out
+}
+
 // Document is one version of one document.
 type Document struct {
 	ID               shared.ID
@@ -235,17 +262,9 @@ type Repository interface {
 	// refuses it.
 	DeleteSource(ctx context.Context, tenantID, id shared.ID, drafts []shared.ID) error
 	// Decide moves a source from one of from to status, recording the decision.
-	// On approval, every pending document version becomes approved and the
-	// approved version it replaces superseded, in one transaction; quarantined
-	// pending versions are approved only when ackQuarantine is true (else
-	// ErrNotPending when that leaves nothing to approve on an approved source).
-	// seen lists the pending version ids the approver was shown (and whose
-	// authors the four-eyes check looked at); an approval touches only those.
-	// A version added after the approver read the source stays pending for a
-	// later decision, even one the approver wrote. seen is ignored unless
-	// the source is being approved.
+	// It approves no text. ErrStateChanged when the status is no longer in from.
 	Decide(ctx context.Context, tenantID, id shared.ID, from []SourceStatus, to SourceStatus, by shared.ID,
-		selfApproved bool, reason string, ackQuarantine bool, seen []shared.ID) error
+		selfApproved bool, reason string) error
 	// RejectPending rejects the pending versions of a source that stays as it
 	// is (an approved source keeps serving its approved versions).
 	RejectPending(ctx context.Context, tenantID, id, by shared.ID, reason string) error

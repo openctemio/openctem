@@ -3,9 +3,11 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/openctemio/contract/outcome"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -23,6 +25,21 @@ import (
 // came from a command that targeted one of targets.
 type coverageCandidateAssetRepo interface {
 	CoverageCandidateAssets(ctx context.Context, tenantID shared.ID, tool string, targets []string) ([]shared.ID, error)
+}
+
+// AssetBatchReader is implemented by the postgres asset repository: GetByID
+// for many ids, keyed by the id asked for.
+type AssetBatchReader = asset.BatchReader
+
+// judgedAssets loads the assets a run is judged on. When the assets cannot be
+// read it returns nothing: a run without covered assets closes nothing.
+func (s *Service) judgedAssets(ctx context.Context, tenantID shared.ID, ids []shared.ID) map[shared.ID]*asset.Asset {
+	out, err := asset.LoadByIDs(ctx, s.assetRepo, tenantID, ids)
+	if err != nil {
+		s.logger.Warn("the assets a run covers could not be read, none counts as covered", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return out
 }
 
 // resultTargetOutcomes returns the per-target outcomes a command result
@@ -170,6 +187,7 @@ func (s *Service) coveredRunAssets(ctx context.Context, tenantID, commandID shar
 		}
 	}
 	scope := newAlterScope(b)
+	assets := s.judgedAssets(ctx, tenantID, slices.Concat(touched, more))
 	out := make([]shared.ID, 0, len(touched)+len(more))
 	seen := make(map[shared.ID]bool, len(touched)+len(more))
 	keep := func(id shared.ID, ownHostOnly bool) {
@@ -177,8 +195,8 @@ func (s *Service) coveredRunAssets(ctx context.Context, tenantID, commandID shar
 			return
 		}
 		seen[id] = true
-		a, err := s.assetRepo.GetByID(ctx, tenantID, id)
-		if err != nil || a == nil || !scope.mayAlter(a) {
+		a := assets[id]
+		if a == nil || !scope.mayAlter(a) {
 			return
 		}
 		h, _ := parseLocator(a.Name())

@@ -29,7 +29,7 @@ func samlHarness(t *testing.T, verified map[string]bool) (*SSOService, *cbUserRe
 		AccessTokenDuration: time.Minute, RefreshTokenDuration: time.Hour, SessionDuration: time.Hour,
 	}
 	svc := NewSSOService(cbIPRepo{}, cbTenantRepo{}, users, cbSessionRepo{}, cbRefreshRepo{}, crypto.NewNoOpEncryptor(), cfg, logger.NewNop())
-	svc.SetTenantMemberRepo(members)
+	svc.SetTenantMemberRepo(stepMembers{members, svc})
 	svc.SetIdentityRepo(ids)
 	svc.SetDomainVerifier(&fakeDomainVerifier{verified: verified})
 	return svc, users, members, ids
@@ -339,5 +339,102 @@ func TestSAMLIdentity_EntraTidDifferentFromIssuerRefused(t *testing.T) {
 	b.Issuer.Value = "https://sts.windows.net/" + samlTestTID + "/"
 	if !samlEntraClaimsMismatch(b) {
 		t.Fatal("an Entra issuer without a tenantid claim must be refused")
+	}
+}
+
+// firstSignInUsers answers the first lookup as if the account did not exist
+// (or could not be read), refuses the insert, and then shows the account.
+type firstSignInUsers struct {
+	*cbUserRepo
+	firstErr error
+	calls    int
+	later    *userdom.User
+}
+
+func (r *firstSignInUsers) GetByEmail(_ context.Context, _ string) (*userdom.User, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, r.firstErr
+	}
+	return r.later, nil
+}
+
+func (r *firstSignInUsers) GetByID(_ context.Context, id shared.ID) (*userdom.User, error) {
+	if r.later.ID() == id {
+		return r.later, nil
+	}
+	return nil, shared.ErrNotFound
+}
+
+func (r *firstSignInUsers) Create(context.Context, *userdom.User) error { return errTestCreateConflict }
+
+// An account that appears between the lookup and the insert passes the same
+// checks as one found at once.
+func TestSAMLLogin_AccountFoundOnRetryPassesTheSameChecks(t *testing.T) {
+	withPassword, _ := userdom.NewLocalUser("person@corp.com", "Person", "hashed-password")
+	noMember, _ := userdom.New("person@corp.com", "Person")
+	for name, tc := range map[string]struct {
+		later *userdom.User
+		want  error
+	}{
+		"password account":           {withPassword, ErrSSOFederatedTakeover},
+		"account of no organization": {noMember, ErrSSOFederatedNotMember},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, users, members, ids := samlHarness(t, map[string]bool{"corp.com": true})
+			svc.userRepo = &firstSignInUsers{cbUserRepo: users, firstErr: shared.ErrNotFound, later: tc.later}
+			tn := samlTenant(t, "acme")
+			res, err := svc.completeFederatedLogin(context.Background(), tn, "person@corp.com", "Person", "member", true, federatedBinding{}, samlKey(tn, "nid-1"), "")
+			if !errors.Is(err, tc.want) || res != nil {
+				t.Fatalf("got error %v (signed in: %v), want %v", err, res != nil, tc.want)
+			}
+			if len(members.created) != 0 || len(ids.keysOf(tc.later.ID())) != 0 {
+				t.Fatal("a refused sign-in must leave no membership and no identity")
+			}
+		})
+	}
+}
+
+// Two first sign-ins of the same person at once: the second finds the account
+// the first one made and bound, and succeeds.
+func TestSAMLLogin_ConcurrentFirstSignInOfTheSamePerson(t *testing.T) {
+	svc, users, _, ids := samlHarness(t, map[string]bool{"corp.com": true})
+	tn := samlTenant(t, "acme")
+	made, _ := userdom.New("person@corp.com", "Person")
+	repo := &firstSignInUsers{cbUserRepo: users, firstErr: shared.ErrNotFound, later: made}
+	svc.userRepo = repo
+	bound, _ := useridentity.New(made.ID(), samlKey(tn, "nid-1"))
+	svc.identities = &lateIdentities{memIdentities: ids, repo: repo, ident: bound}
+
+	res, err := svc.completeFederatedLogin(context.Background(), tn, "person@corp.com", "Person", "member", true, federatedBinding{}, samlKey(tn, "nid-1"), "")
+	if err != nil || res.User.ID() != made.ID() {
+		t.Fatalf("got error %v, want the account of the first sign-in", err)
+	}
+}
+
+// lateIdentities shows ident only once the account lookup was made.
+type lateIdentities struct {
+	*memIdentities
+	repo  *firstSignInUsers
+	ident *useridentity.Identity
+}
+
+func (l *lateIdentities) GetByKey(ctx context.Context, k useridentity.Key) (*useridentity.Identity, error) {
+	if l.repo.calls > 0 && k.Issuer == l.ident.Key.Issuer && k.Subject == l.ident.Key.Subject {
+		return l.ident, nil
+	}
+	return l.memIdentities.GetByKey(ctx, k)
+}
+
+// A lookup that failed is not "no such account".
+func TestSAMLLogin_FailedAccountLookupRefuses(t *testing.T) {
+	svc, users, members, _ := samlHarness(t, map[string]bool{"corp.com": true})
+	down := errors.New("connection reset")
+	u, _ := userdom.New("person@corp.com", "Person")
+	svc.userRepo = &firstSignInUsers{cbUserRepo: users, firstErr: down, later: u}
+	tn := samlTenant(t, "acme")
+	_, err := svc.completeFederatedLogin(context.Background(), tn, "person@corp.com", "Person", "member", true, federatedBinding{}, samlKey(tn, "nid-1"), "")
+	if !errors.Is(err, down) || len(members.created) != 0 {
+		t.Fatalf("got %v, want the lookup error and nothing created", err)
 	}
 }

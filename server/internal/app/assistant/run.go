@@ -17,8 +17,10 @@ import (
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -48,12 +50,15 @@ const (
 	EndSession        = "session_ended"
 	EndAccessChanged  = "access_changed"
 	EndTurnedOff      = "assistant_off"
+	EndNoAccess       = ReasonNoAccess
 	EndBudget         = "budget"
-	EndProvider       = "provider_error"
-	EndRefused        = "provider_refused"
-	EndModel          = "model_not_available"
-	EndUnreadable     = "unreadable_reply"
-	EndInternal       = "internal"
+	// EndOwnBudget: the organization's own monthly stop for its own key.
+	EndOwnBudget  = "own_budget"
+	EndProvider   = "provider_error"
+	EndRefused    = "provider_refused"
+	EndModel      = "model_not_available"
+	EndUnreadable = "unreadable_reply"
+	EndInternal   = "internal"
 )
 
 // Run is an accepted question about to be answered.
@@ -105,7 +110,7 @@ func (s *Service) Begin(ctx context.Context, in AskInput, sess Session) (*Run, e
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.ready(ctx, in.Caller.TenantID)
+	set, err := s.ready(ctx, in.Caller)
 	if err != nil {
 		return nil, err
 	}
@@ -187,6 +192,10 @@ type outcome struct {
 	prompt     int
 	reply      int
 	sent       string
+	// level is the most sensitive class of data the last model call could hold;
+	// notSentUpTo the last earlier message that was left out of it.
+	level       aipolicy.Class
+	notSentUpTo string
 	// asked: the provider was called, so the question cost something.
 	asked bool
 }
@@ -201,7 +210,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 
 	question := &assistantdom.Message{
 		ID: shared.NewID(), ConversationID: r.conv.ID, TenantID: r.conv.TenantID, UserID: r.conv.UserID,
-		Role: assistantdom.RoleUser, Content: r.question, Status: assistantdom.StatusComplete, CreatedAt: now,
+		Role: assistantdom.RoleUser, Content: r.question, Page: r.page, Status: assistantdom.StatusComplete, CreatedAt: now,
 	}
 	// Kept even when the person has gone already: it is there when they return.
 	qctx, qcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -228,7 +237,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 		ID: shared.NewID(), ConversationID: r.conv.ID, TenantID: r.conv.TenantID, UserID: r.conv.UserID,
 		Role: assistantdom.RoleAssistant, Content: out.answer.content, Steps: out.steps, Status: out.status,
 		UncheckedNumbers: out.answer.uncheckedNumbers, Provider: out.provider, Model: out.model,
-		PromptTokens: out.prompt, CompletionTokens: out.reply, CreatedAt: r.s.now().UTC(),
+		PromptTokens: out.prompt, CompletionTokens: out.reply, DataClass: aidom.DataClass(out.level), CreatedAt: r.s.now().UTC(),
 	}
 	answer.Citations = out.answer.stored()
 	if r.set.KeepPrompts && out.sent != "" {
@@ -257,7 +266,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 		return Message{}, EndInternal, err
 	}
 	msg := toMessage(answer)
-	msg.Counted = counted
+	msg.Counted, msg.NotSentUpTo = counted, out.notSentUpTo
 	if len(out.answer.refs) > 0 {
 		if out.names == nil {
 			out.names = r.describe(ctx, out.answer.refs)
@@ -283,7 +292,7 @@ func (r *Run) describe(ctx context.Context, refs []Ref) map[Ref]Record {
 
 // loop asks the model, runs the tools it names as the person, and ends with
 // an answer or a reason.
-func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record, emit func(Progress)) (out outcome) {
+func (r *Run) loop(ctx context.Context, history earlier, known map[Ref]Record, emit func(Progress)) (out outcome) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
@@ -311,16 +320,13 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		return out
 	}
 
-	provider, own, err := r.s.d.Providers.AssistantProvider(ctx, r.in.Caller.TenantID)
+	provider, conn, err := r.s.d.Providers.AssistantProvider(ctx, r.in.Caller.TenantID)
 	if err != nil {
 		r.s.d.Log.Error("assistant: AI provider unavailable", "error", logger.SanitizeError(err))
 		return stop(assistantdom.StatusFailed, EndProvider)
 	}
-	out.provider, out.model, out.connection = provider.Name(), provider.Model(), "platform"
-	if own {
-		out.connection = "own"
-	}
-	limit := ceiling(r.set, own)
+	out.provider, out.model, out.connection = provider.Name(), provider.Model(), string(conn.ID)
+	limit := ceiling(r.set, conn)
 	masker, err := r.masker(ctx, known)
 	if err != nil {
 		// Without the policy the text would leave unmasked: nothing is sent.
@@ -332,21 +338,27 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 	badTurns := 0
 	for {
 		// The person's rights and the organization's switch, now.
-		fresh, now, reason := r.rightsNow(ctx, own)
+		fresh, now, reason := r.rightsNow(ctx, conn)
 		if reason != "" {
 			return stop(assistantdom.StatusFailed, reason)
 		}
 		if now.AtMost(limit) {
 			limit = now
 		}
+		// What was read while more was allowed is not sent again.
+		in.calls = slices.DeleteFunc(in.calls, func(c call) bool { return !c.level.AtMost(limit) })
+		out.level = limit
 		in.tools = offered(r.sess.Tools(fresh), limit)
 		in.closed = r.sess.Closed(fresh)
 		in.last = len(out.steps) >= maxToolCalls || out.prompt+out.reply+maxCallTokens > maxRunTokens
 		// Masked again on every call: a result may have named an asset the
 		// question or an earlier answer mentions.
 		in.question, in.history = masker.MaskText(visible(r.question)), nil
-		for _, e := range history {
-			in.history = append(in.history, exchange{question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
+		var again []exchange
+		again, out.notSentUpTo = history.within(limit)
+		mask := maskFor(masker, limit)
+		for _, e := range again {
+			in.history = append(in.history, exchange{page: e.page, question: mask(visible(e.question)), answer: mask(visible(defuse(e.answer)))})
 		}
 		if in.fit(maxCallTokens) {
 			// The newest result did not fit whole.
@@ -354,11 +366,11 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 			last.Part, last.Cut = true, true
 		}
 
-		reply, err := r.complete(ctx, provider, in, &out)
+		reply, err := r.complete(ctx, provider, conn.Payer(), in, &out)
 		if err != nil {
 			reason := providerReason(err)
 			o := stop(assistantdom.StatusFailed, reason)
-			if o.status != assistantdom.StatusCanceled && reason != EndBudget {
+			if o.status != assistantdom.StatusCanceled && reason != EndBudget && reason != EndOwnBudget {
 				// A run that ran out of time here was waiting for the provider.
 				o.status, o.answer = assistantdom.StatusFailed, checked{}
 			}
@@ -392,15 +404,16 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		if reason != "" {
 			return stop(assistantdom.StatusFailed, reason)
 		}
+		c.level = limit
 		in.calls = append(in.calls, c)
 	}
 }
 
 // complete makes one model call inside the organization's budget.
-func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out *outcome) (string, error) {
+func (r *Run) complete(ctx context.Context, p llm.Provider, payer tenant.AIPayer, in promptInput, out *outcome) (string, error) {
 	system, user := in.system(), in.user()
 	if r.s.d.Budget != nil {
-		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, estimateTokens(system)+estimateTokens(user)+answerTokens, true); err != nil {
+		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, payer, estimateTokens(system)+estimateTokens(user)+answerTokens, true); err != nil {
 			return "", err
 		}
 	}
@@ -411,7 +424,7 @@ func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out 
 		SystemPrompt: system, UserPrompt: user, MaxTokens: answerTokens, Temperature: 0.1, JSONMode: true,
 	})
 	if res != nil { // a declined question was paid for as well
-		r.spend(ctx, res, out)
+		r.spend(ctx, payer, res, out)
 	}
 	if err != nil {
 		r.s.d.Log.Warn("assistant: model call failed", "provider", p.Name(), "error", logger.SanitizeError(err))
@@ -428,7 +441,7 @@ func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out 
 }
 
 // spend counts the tokens of a call, also when the person has gone.
-func (r *Run) spend(ctx context.Context, res *llm.CompletionResponse, out *outcome) {
+func (r *Run) spend(ctx context.Context, payer tenant.AIPayer, res *llm.CompletionResponse, out *outcome) {
 	out.prompt += res.PromptTokens
 	out.reply += res.CompletionTokens
 	if r.s.d.Budget == nil {
@@ -436,7 +449,7 @@ func (r *Run) spend(ctx context.Context, res *llm.CompletionResponse, out *outco
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := r.s.d.Budget.Record(ctx, r.conv.TenantID, res.PromptTokens+res.CompletionTokens); err != nil {
+	if err := r.s.d.Budget.Record(ctx, r.conv.TenantID, payer, res.PromptTokens+res.CompletionTokens); err != nil {
 		r.s.d.Log.Error("assistant: record token use", "error", logger.SanitizeError(err))
 	}
 }
@@ -455,11 +468,12 @@ func (r *Run) callTool(ctx context.Context, t turn, tools []Tool, limit aipolicy
 			result: `{"error":"no such tool; use only the tools listed"}`}, ""
 	}
 	tool := tools[i]
+	mask := maskFor(masker, limit)
 	refuse := func(code, msg string) call {
 		out.steps = append(out.steps, assistantdom.Step{Tool: tool.Name, Error: code})
 		emit(Progress{Tool: tool.Name, Error: code})
 		b, _ := json.Marshal(map[string]string{"error": code, "message": msg})
-		return call{name: tool.Name, args: clip(masker.MaskText(string(t.Args)), 500), result: masker.MaskText(string(b))}
+		return call{name: tool.Name, args: clip(mask(string(t.Args)), 500), result: mask(string(b))}
 	}
 	args, problem := unmaskArgs(tool, t.Args, masker.Unmasker())
 	if problem != "" {
@@ -489,7 +503,7 @@ func (r *Run) callTool(ctx context.Context, t turn, tools []Tool, limit aipolicy
 	out.addStep(assistantdom.Step{Tool: tool.Name, Part: p.part, LeftOut: p.leftOut, Read: p.read, Total: p.total, Capped: p.capped,
 		Empty: p.empty, List: res.List}, args)
 	emit(Progress{Tool: tool.Name, Rows: p.rows})
-	return call{name: tool.Name, args: clip(masker.MaskText(string(args)), 1000), result: p.text}, ""
+	return call{name: tool.Name, args: clip(mask(string(args)), 1000), result: p.text}, ""
 }
 
 // addStep records a call. A further page of a list read before counts on that
@@ -578,10 +592,11 @@ func repairFor(t turn, err error, last bool) string {
 	return ""
 }
 
-// rightsNow reads the person's rights and the organization's switch again. It
+// rightsNow reads the person's rights, whether they can use AI and the
+// organization's switch again. It
 // returns the person's fresh context and the data class allowed now, or why the
 // run must end.
-func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolicy.Class, string) {
+func (r *Run) rightsNow(ctx context.Context, conn tenant.AIConnection) (context.Context, aipolicy.Class, string) {
 	fresh, err := r.sess.Refresh(ctx)
 	if err != nil {
 		return nil, "", refreshReason(err)
@@ -593,7 +608,13 @@ func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolic
 	if !set.Enabled {
 		return nil, "", EndTurnedOff
 	}
-	return fresh, ceiling(set, own), ""
+	switch err := r.s.allowed(ctx, r.in.Caller); { //errmap:ok only one of them has its own reason
+	case errors.Is(err, ErrNoAccess):
+		return nil, "", EndNoAccess
+	case err != nil:
+		return nil, "", EndInternal
+	}
+	return fresh, ceiling(set, conn), ""
 }
 
 // closedArea is the closed area a reply names or whose tool it asks for.
@@ -655,6 +676,9 @@ func refreshReason(err error) string {
 }
 
 func providerReason(err error) string {
+	if errors.Is(err, aitriage.ErrOwnLimitReached) {
+		return EndOwnBudget
+	}
 	if errors.Is(err, aitriage.ErrBudgetExceeded) || errors.Is(err, aitriage.ErrBudgetUnavailable) {
 		return EndBudget
 	}

@@ -43,7 +43,9 @@ and when a person knows where their request stands.
 - **R22.** Connections take turns too. Each server starts one run for each connection
   with work, then the next round, and goes on after the connection served last.
   A connection that is paused, has no free place or no work costs the others no
-  turn. R4 to R6 decide which run of a connection it is.
+  turn. When every worker of a server is busy its round stops there: a worker
+  that gets free goes to the connection whose turn it is, not to one further on.
+  R4 to R6 decide which run of a connection it is.
 - **R7.** At most 100 waiting per person and 1,000 per organization. What passes
   the limit is refused with the number and the limit; of a selection, nothing is
   queued unless all of it fits. The refusal at 10 requests a minute goes.
@@ -125,6 +127,12 @@ and when a person knows where their request stands.
   connection is busy, away or paused, and the time in steps.
 - **R18.** Administrators see for each connection: waiting and running for each
   lane, the longest wait, the places used now and at most.
+- **R23.** A finding's page says what the server knows about its open run: waiting,
+  working or on hold, with the place, the rough time and the reason of R17, since
+  when, and taking the request back while it waits. The server tells the page at
+  every change of the run, also when it goes back to the queue. The message says
+  only that something changed about that finding; the page reads it through its
+  normal route, and reads again every 30 seconds while a run is open.
 - **R19.** Figures for monitoring: waiting, running and longest wait for each lane,
   runs ended by outcome, places used. No organization or person in a label.
 
@@ -311,7 +319,7 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 |---|---|
 | R1, R2, R3 | `TestAIQueue_*` (claim, dead worker, taken up), `TestQueueWorker_TaskFromBefore` |
 | R4, R5, R6 | `TestQueue*` in `pkg/domain/aitriage`, `TestQueueWorker_ThirtyPeople` |
-| R22 | `TestQueueWorker_ConnectionsTakeTurns`, `TestQueueWorker_NoTurnIsLost`, `TestQueueWorker_TheConnectionServedLastIsGone`, `TestQueueWorker_ARoundEnds` |
+| R22 | `TestQueueWorker_ConnectionsTakeTurns`, `TestQueueWorker_NoTurnIsLost`, `TestQueueWorker_TheConnectionServedLastIsGone`, `TestQueueWorker_ARoundEnds`, `TestQueueWorker_AWorkerFreedInARoundKeepsTheTurn`, `TestQueueWorker_ConnectionsTakeTurnsOnTwoServers` |
 | R7 | `TestAIQueue_Marks`, `TestQueueWorker_MarkedFindings`, `TestRequest_Full` |
 | R8, R13 | `TestAIQueue_WithdrawAllAndCancel`, `TestRequest_PlaceAndCancel` |
 | R9 | `TestRequest_NothingChanged`, `TestRequest_OnlyTheFindingsOwnResult` |
@@ -321,6 +329,7 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 | R17, R18, R21 | `TestAIQueue_State`, `TestRequest_PlaceAndCancel`, `TestRequest_OthersOnTheConnection`, `TestAIQueueRoutes_OthersOnTheConnection_DB` |
 | R19 | `TestCollectorReportsTheSnapshot` |
 | R20 | `TestQueueWorker_RightsWhenTheResultIsUsed` |
+| R23 | `TestQueueWorker_BackInLineIsTold`, `TestQueueWorker_DeadRunBackIsTold`, `TestQueueWorker_EventsCarryNothing`; web `finding-ai-job.test.tsx`, `ai-triage-button.test.tsx` |
 | R7 for assets out of scope | `TestAIQueue_MarksOfHiddenFindingsWait` |
 | R7 after a merge of findings | `TestFindingMerge_AITriageMarkFollowsSurvivor` |
 | What a claim, a place in line and the look for work read | `TestAIWorkQueue_NeverReadsTheWholeQueue`, `TestAIWorkQueue_WhatOthersHaveWaiting` |

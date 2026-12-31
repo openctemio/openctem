@@ -45,8 +45,9 @@ const (
 
 // Bulk-by-filter verbs.
 const (
-	BulkVerbStatus = "status"
-	BulkVerbAssign = "assign"
+	BulkVerbStatus   = "status"
+	BulkVerbAssign   = "assign"
+	BulkVerbReviewer = "reviewer"
 )
 
 var (
@@ -141,7 +142,10 @@ type BulkByFilterInput struct {
 	Status BulkUpdateStatusInput
 	// AssigneeID is the user to assign (verb assign).
 	AssigneeID string
-	Audit      audit.AuditContext
+	// Reviewer is the change of the reviewer's place (verb reviewer); By and
+	// the rights in it are replaced by those read before each chunk.
+	Reviewer ReviewerChange
+	Audit    audit.AuditContext
 }
 
 // BulkByFilterResult is the operation, and whether it runs in the background.
@@ -224,7 +228,7 @@ func (s *VulnerabilityService) BulkByFilter(ctx context.Context, in BulkByFilter
 		TenantID: tenantID, CreatedBy: userID, Kind: kind,
 		IdempotencyKey: in.IdempotencyKey, RequestHash: in.RequestHash, Total: len(ids),
 	}, operation.Budget{
-		Kinds: []operation.Kind{operation.KindFindingsBulkStatus, operation.KindFindingsBulkAssign},
+		Kinds: []operation.Kind{operation.KindFindingsBulkStatus, operation.KindFindingsBulkAssign, operation.KindFindingsBulkReviewer},
 		Since: time.Now().Add(-time.Hour), Max: BulkByFilterHourlyBudget,
 	})
 	if errors.Is(err, operation.ErrBudget) {
@@ -301,6 +305,11 @@ func (s *VulnerabilityService) checkBulkByFilterVerb(ctx context.Context, tenant
 			return "", err
 		}
 		return operation.KindFindingsBulkAssign, nil
+	case BulkVerbReviewer:
+		if err := s.assertReviewer(ctx, tenantID, in.Reviewer.To); err != nil {
+			return "", err
+		}
+		return operation.KindFindingsBulkReviewer, nil
 	}
 	return "", fmt.Errorf("%w: unknown bulk verb", shared.ErrValidation)
 }
@@ -333,6 +342,18 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 	repo, _ := s.findingRepo.(findingIDsRepo)
 	work := workrights.Work{TenantID: op.TenantID, PersonID: op.CreatedBy, Permissions: bulkByFilterPermissions(in)}
 	tenantID := op.TenantID.String()
+	var told assignedAct
+	if assignee, err := shared.IDFromString(in.AssigneeID); err == nil && in.Verb == BulkVerbAssign {
+		// One notice for what was assigned, also when the run stops early.
+		defer func() { s.tellAssigned(context.WithoutCancel(ctx), assignee, &op.CreatedBy, &told) }()
+	}
+	if in.Verb == BulkVerbReviewer {
+		defer func() {
+			c := in.Reviewer
+			c.By = op.CreatedBy
+			s.tellReviewer(context.WithoutCancel(ctx), c, &told)
+		}()
+	}
 	for start := 0; start < len(ids); start += bulkByFilterChunk {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -360,7 +381,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 		for _, id := range chunk {
 			if !keep[id] {
 				p.Skipped++
-				p.Items = appendItem(p.Items, operation.ItemResult{ID: id.String(), Outcome: BulkRowSkipped,
+				p.Items = appendItem(p.Items, operation.ItemResult{ID: id.String(), Outcome: BulkRowSkipped, Code: RefusalNotFound,
 					Reason: "no longer matches the filter, or is outside what you can see"})
 			}
 		}
@@ -370,6 +391,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			case BulkVerbStatus:
 				input := in.Status
 				input.FindingIDs, input.ActorID = apply, work.PersonID.String()
+				input.BulkLimit = BulkLimit{CountedElsewhere: true}
 				input.HasStatusPermission = rights.Has(permission.FindingsStatus)
 				input.HasVerifyPermission = rights.Has(permission.FindingsVerify)
 				input.HasFixApplyPermission = rights.Has(permission.FindingsFixApply)
@@ -377,8 +399,14 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 				res, err = s.BulkUpdateFindingsStatus(actCtx, tenantID, input)
 			case BulkVerbAssign:
 				res, err = s.BulkAssignFindings(actCtx, tenantID, BulkAssignInput{
-					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: work.PersonID.String(),
+					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: work.PersonID.String(), act: &told,
+					BulkLimit: BulkLimit{CountedElsewhere: true},
 				})
+			case BulkVerbReviewer:
+				c := in.Reviewer
+				c.matched, c.BulkLimit = true, BulkLimit{CountedElsewhere: true}
+				c.By, c.MayVerify, c.MayAssign = work.PersonID, rights.Has(permission.FindingsVerify), rights.Has(permission.FindingsAssign)
+				res, err = s.bulkSetReviewer(actCtx, tenantID, apply, c, &told)
 			}
 			if err != nil {
 				return err
@@ -387,13 +415,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			p.Skipped += res.Skipped
 			p.Failed += res.Failed
 			for _, r := range res.Rows {
-				p.Items = appendItem(p.Items, operation.ItemResult{ID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason})
-			}
-			if len(res.Rows) == 0 {
-				for _, e := range res.Errors {
-					id, reason, _ := strings.Cut(e, ": ")
-					p.Items = appendItem(p.Items, operation.ItemResult{ID: id, Outcome: BulkRowFailed, Reason: reason})
-				}
+				p.Items = appendItem(p.Items, operation.ItemResult{ID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason, Code: r.Code, Person: r.Person})
 			}
 		}
 		p.Processed += len(chunk)
@@ -411,6 +433,13 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 func bulkByFilterPermissions(in BulkByFilterInput) []permission.Permission {
 	if in.Verb == BulkVerbAssign {
 		return []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsAssign}
+	}
+	if in.Verb == BulkVerbReviewer {
+		need := []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsVerify}
+		if to := in.Reviewer.To; to != nil && *to != in.Reviewer.By && in.Reviewer.MayAssign {
+			need = append(need, permission.FindingsAssign)
+		}
+		return need
 	}
 	need := []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsStatus}
 	st, _ := vulnerability.ParseFindingStatus(in.Status.Status)
@@ -478,6 +507,12 @@ func (s *VulnerabilityService) auditBulkByFilter(ctx context.Context, in BulkByF
 	target := in.Status.Status
 	if in.Verb == BulkVerbAssign {
 		target = in.AssigneeID
+	}
+	if in.Verb == BulkVerbReviewer {
+		target = "nobody"
+		if in.Reviewer.To != nil {
+			target = in.Reviewer.To.String()
+		}
 	}
 	ev := audit.NewSuccessEvent(auditdom.ActionFindingBulkUpdated, auditdom.ResourceTypeFinding, op.ID.String()).
 		WithMessage(fmt.Sprintf("Bulk %s by filter %s: %d findings", in.Verb, phase, op.Total)).

@@ -31,6 +31,8 @@ import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
 import { StatusSelect } from '../status-select'
+import { FindingTurnLine } from '../finding-turn'
+import { isFindingTurn } from '../../lib/finding-turn'
 import { FindingTicketLinks } from './finding-ticket-links'
 import { SeveritySelect } from '../severity-select'
 import { SeverityProvenance } from './severity-provenance'
@@ -38,6 +40,7 @@ import { useCanMutate } from '@/lib/permissions'
 import { TriageLockedNote } from '../triage-locked-note'
 import { AssigneeSelect } from '../assignee-select'
 import { FindingPeople } from './finding-people'
+import { FindingWhoDid } from './finding-who-did'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { findingAssetTypeLabel } from '../../lib/finding-asset-type'
 import { userTags } from '../../lib/finding-display'
@@ -165,6 +168,16 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
       </PropertyRow>
     )
   }
+  // Why a machine closed it, only where the way it was proven says so. A
+  // retest resolve carries the person who asked for the retest.
+  const automatic =
+    status !== 'resolved'
+      ? null
+      : finding.verification === 'retest'
+        ? t('findings.properties.closedByRetest', 'Automatic, because the retest passed')
+        : finding.verification === 'covered_scan' && !finding.resolvedBy
+          ? t('findings.properties.closedByScan', 'Automatic, because a scan no longer found it')
+          : null
   const label =
     status === 'false_positive'
       ? t('findings.properties.markedFalsePositive', 'Marked false positive')
@@ -177,6 +190,9 @@ export function ClosedStateRow({ finding, status }: { finding: FindingDetail; st
         <span className="tabular-nums">
           {closedOn || <span className="text-muted-foreground">-</span>}
         </span>
+        {automatic && (
+          <span className="block text-xs break-words text-muted-foreground">{automatic}</span>
+        )}
         {note}
       </span>
     </PropertyRow>
@@ -243,6 +259,8 @@ export function FindingProperties({
       ].filter((part): part is string => Boolean(part))
     : []
   const closed = CLOSED.has(triage.status)
+  // A line of words under the status: whose turn it is, or why it is locked.
+  const statusHasNote = locked || isFindingTurn(finding.turn)
   // People's labels only; scanner artefacts (tool, file, type) are noise here.
   const tags = userTags(finding)
   // A version-based match has no scanning tool behind it (RFC-066).
@@ -289,7 +307,12 @@ export function FindingProperties({
       <PropertyGroup>
         {!hideTriage && (
           <>
-            <PropertyRow label={t('findings.properties.status', 'Status')}>
+            <PropertyRow
+              label={t('findings.properties.status', 'Status')}
+              top={statusHasNote}
+              // The note keeps as far from the severity control as the SLA lines from their rule.
+              className={cn(statusHasNote && 'md:pb-2')}
+            >
               <StatusSelect
                 findingId={finding.id}
                 value={triage.status}
@@ -299,6 +322,14 @@ export function FindingProperties({
                 loading={triage.statusBusy}
                 disabled={locked}
               />
+              {/* After a status change the turn is the old one until the finding is read again. */}
+              {triage.status === finding.status && (
+                <FindingTurnLine
+                  turn={finding.turn}
+                  reviewer={finding.reviewer}
+                  className="mt-0.5"
+                />
+              )}
               {/* A locked control says why, once (status, severity and assignee). */}
               {locked && <TriageLockedNote className="mt-0.5 block" />}
             </PropertyRow>
@@ -340,8 +371,11 @@ export function FindingProperties({
         {closed ? (
           <ClosedStateRow finding={finding} status={triage.status} />
         ) : (
-          <PropertyRow label={t('findings.properties.slaDue', 'SLA due')}>
-            <div className="flex flex-col items-start gap-0.5">
+          <PropertyRow
+            label={t('findings.properties.slaDue', 'SLA due')}
+            top={!!finding.slaDeadline}
+          >
+            <div className="flex flex-col items-start gap-0.5 max-md:items-end max-md:group-data-under/row:items-start">
               <SlaDue
                 deadline={finding.slaDeadline}
                 status={finding.slaStatus}
@@ -356,7 +390,13 @@ export function FindingProperties({
           </PropertyRow>
         )}
       </PropertyGroup>
-      <FindingPeople findingId={finding.id} assignee={assigneeNode} />
+      <FindingPeople
+        findingId={finding.id}
+        assignee={assigneeNode}
+        showReviewer={finding.source !== 'pentest'}
+        reviewer={finding.reviewer}
+      />
+      <FindingWhoDid triage={finding.triage} historyLink={!hideTriage} />
 
       {/* Phone: the state rows stay visible, the rest is one tap away. */}
       <PropertyFold

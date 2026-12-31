@@ -126,6 +126,7 @@ func Load(dir string) ([]Migration, error) {
 type ErrDirty struct {
 	Version     int64
 	EarlierTool bool
+	Index       string // Inspect: the migration only builds this index, so up runs it again by itself
 }
 
 func (e ErrDirty) Error() string {
@@ -136,6 +137,10 @@ func (e ErrDirty) Error() string {
 			"and run `openctem-migrate -assume-applied FILE force -1` (add %d to the list if it is complete; "+
 			"otherwise undo its partial changes so up runs it again). Nothing was changed",
 			e.Version, e.Version, e.Version)
+	}
+	if e.Index != "" {
+		return fmt.Sprintf("migration %d was cut off while it built the index %s, and the database is marked dirty: "+
+			"run `openctem-migrate up` again, it finishes this migration by itself; nothing was changed", e.Version, e.Index)
 	}
 	return fmt.Sprintf("migration %d failed midway and the database is marked dirty: check what it changed, "+
 		"then run `openctem-migrate force %d` if it is complete, or undo its partial changes and run "+

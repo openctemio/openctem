@@ -134,6 +134,11 @@ func (h *MCPHandler) sessionAssetFindings(ctx context.Context, tenantID, id stri
 	if left, ok := list["left_out"]; ok {
 		meta["left_out"] = left
 	}
+	if capped, ok := list["left_out_capped"]; ok {
+		meta["left_out_capped"] = capped
+	}
 	rows, _ := list["untrusted_data"].(map[string]any)
-	return map[string]any{vulnerability.FindingLensOpen: list["total"], "top": rows["findings"], "more": list["has_more"]}
+	out := map[string]any{vulnerability.FindingLensOpen: list["total"], "top": rows["findings"], "more": list["has_more"]}
+	noteCappedTotal(out, list["total_capped"] == true)
+	return out
 }

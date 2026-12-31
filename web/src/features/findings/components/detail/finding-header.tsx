@@ -84,6 +84,7 @@ interface FindingHeaderProps {
   finding: FindingDetail
   /** The live status (from the triage state). */
   status: FindingStatus
+  onTriageRequested?: () => void
   onTriageCompleted?: () => void
   /** The page's status move, for the "Mark fix applied" main action. */
   onStatusMove?: (status: FindingStatus, move?: TransitionDecision) => void
@@ -92,6 +93,7 @@ interface FindingHeaderProps {
 export function FindingHeader({
   finding,
   status,
+  onTriageRequested,
   onTriageCompleted,
   onStatusMove,
 }: FindingHeaderProps) {
@@ -308,6 +310,7 @@ export function FindingHeader({
             <AITriageButton
               findingId={finding.id}
               variant="outline"
+              onTriageRequested={onTriageRequested}
               onTriageCompleted={onTriageCompleted}
             />
           </>

@@ -954,7 +954,6 @@ type UpdateMemberRoleInput struct {
 	LeftGroup string `json:"-"`
 }
 
-// UpdateMemberRole updates a member's role.
 // getOwnMembership fetches a membership and verifies it belongs to the caller's
 // tenant (callerTenantID, from the audit context / route tenant). Returns
 // ErrNotFound on any mismatch or missing tenant — anti-enumeration — so a
@@ -972,9 +971,39 @@ func (s *TenantService) getOwnMembership(ctx context.Context, membershipID, call
 	return s.repo.GetMembershipByID(ctx, tid, parsedID)
 }
 
+// serviceAccountMemberships answers whether a membership is a service
+// account's, an AI's account included (postgres.TenantRepository).
+type serviceAccountMemberships interface {
+	IsServiceAccountMembership(ctx context.Context, tenantID, membershipID shared.ID) (bool, error)
+}
+
+// refuseServiceAccountMembership gives every caller the same reason, whichever
+// role was asked for. The write asks the same question in its transaction, so
+// a repository without this answer still cannot store the change.
+func (s *TenantService) refuseServiceAccountMembership(ctx context.Context, m *tenantdom.Membership) error {
+	reader, ok := s.repo.(serviceAccountMemberships)
+	if !ok {
+		return nil
+	}
+	account, err := reader.IsServiceAccountMembership(ctx, m.TenantID(), m.ID())
+	if err != nil {
+		return err
+	}
+	if account {
+		return tenantdom.ErrServiceAccountMemberRole
+	}
+	return nil
+}
+
+// UpdateMemberRole updates a person's team role. A service account has none:
+// its roles are given on its own page.
 func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID string, input UpdateMemberRoleInput, actx auditapp.AuditContext) (*tenantdom.Membership, error) {
 	membership, err := s.getOwnMembership(ctx, membershipID, actx.TenantID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := s.refuseServiceAccountMembership(ctx, membership); err != nil {
 		return nil, err
 	}
 
@@ -1353,8 +1382,8 @@ func (s *TenantService) SearchMembersWithUserInfo(ctx context.Context, tenantID 
 		filters.Limit = 10 // Default limit
 	}
 	// Cap maximum limit
-	if filters.Limit > 100 {
-		filters.Limit = 100
+	if filters.Limit > tenantdom.MaxMemberSearchLimit {
+		filters.Limit = tenantdom.MaxMemberSearchLimit
 	}
 
 	// Validate search string length - return error instead of silent truncation
@@ -1378,6 +1407,9 @@ func (s *TenantService) SearchMembersWithUserInfo(ctx context.Context, tenantID 
 		return nil, fmt.Errorf("%w: unknown member role filter", shared.ErrValidation)
 	}
 
+	if err := s.resolveTwoFactorFilter(ctx, parsedID, &filters); err != nil {
+		return nil, err
+	}
 	return s.repo.SearchMembersWithUserInfo(ctx, parsedID, filters)
 }
 
@@ -2446,6 +2478,9 @@ func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID strin
 		if err := s.guardSSOMFAProofLockout(ctx, tenantID, input.RequesterSessionID, before, security); err != nil {
 			return err
 		}
+		if err := s.guardOwnSecondFactor(ctx, t.ID(), input.RequesterSessionID, before, security); err != nil {
+			return err
+		}
 
 		return t.UpdateSecuritySettings(security)
 	})
@@ -3235,6 +3270,9 @@ func (s *TenantService) UpdateMCPSettings(
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().MCP
+		// When AI has to ask is a choice of its own page (UpdateAIActs):
+		// this one never changes it, not even back to the default.
+		ms.ActsMode, ms.Acts = before.ActsMode, before.Acts
 		return t.UpdateMCPSettings(ms)
 	})
 	if err != nil {
@@ -3247,6 +3285,66 @@ func (s *TenantService) UpdateMCPSettings(
 		WithSeverity(audit.SeverityHigh)
 	s.logAudit(ctx, actx, event)
 	out := t.TypedSettings().MCP
+	return &out, nil
+}
+
+// UpdateMCPFindingDetails turns on or off that verified AI applications may read
+// the description, place and evidence of findings. Turning it on asks every
+// person again: a connection allowed under an earlier switch does not count.
+// A switch that already is that way stays as it is.
+func (s *TenantService) UpdateMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+	changed := false
+	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
+		changed = (t.TypedSettings().MCP.FindingDetails != nil) != on
+		if !changed {
+			return nil
+		}
+		if !on {
+			return t.SetMCPFindingDetails(nil)
+		}
+		return t.SetMCPFindingDetails(&tenantdom.MCPFindingDetails{At: time.Now().UTC().Truncate(time.Microsecond), By: actx.ActorID})
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := t.TypedSettings().MCP
+	if !changed {
+		return &out, nil
+	}
+	actx.TenantID = tenantID
+	if !on {
+		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPDetailsSwitchedOff, audit.ResourceTypeTenant, tenantID).
+			WithMessage("Connected AI applications no longer read details and evidence of findings").
+			WithSeverity(audit.SeverityMedium))
+		return &out, nil
+	}
+	const title, what = "AI applications may read finding details",
+		"details and evidence of findings may go to AI applications members connect, when each member agrees; login data is removed first"
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPDetailsSwitchedOn, audit.ResourceTypeTenant, tenantID).
+		WithMetadata("loosened", true).WithMessage(title+": "+what).WithSeverity(audit.SeverityCritical))
+	s.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.mcp_details_allowed", title, what, "/settings/mcp")
+	return &out, nil
+}
+
+// UpdateAIActs replaces when AI has to ask its person
+// (docs/specs/ai-acts.md) and audits the change with both values.
+func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+	var before tenantdom.MCPSettings
+	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
+		before = t.TypedSettings().MCP
+		ms := before
+		ms.ActsMode, ms.Acts = mode, acts
+		return t.UpdateMCPSettings(ms)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := t.TypedSettings().MCP
+	actx.TenantID = tenantID
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPSettingsUpdated, audit.ResourceTypeTenant, tenantID).
+		WithChanges(auditapp.DiffChanges(before, out)).
+		WithMessage("When AI has to ask: changed").
+		WithSeverity(audit.SeverityHigh))
 	return &out, nil
 }
 

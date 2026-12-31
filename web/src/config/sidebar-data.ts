@@ -119,7 +119,6 @@ const coreSidebarData: SidebarData = {
           // Badge is dynamically fetched from dashboard stats - see useDynamicBadges hook
           permission: Permission.FindingsRead,
           module: 'findings',
-          quickViews: 'findings',
         },
         {
           // The same findings, one row per vulnerability (CVE) with its
@@ -158,7 +157,7 @@ const coreSidebarData: SidebarData = {
           title: 'AI work',
           url: '/ai-work',
           icon: Sparkles, // decoration-ok: the AI icon
-          permission: Permission.AITriageRead,
+          permission: [Permission.AITriageRead, Permission.AITriageTrigger],
           module: 'ai_triage',
         },
         {

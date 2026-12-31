@@ -100,15 +100,18 @@ the email in the body). The answer always has the same two fields:
 - `{"next":"sso","org":"<reference>"}` when the email's domain is claimed (DNS
   proof, exclusive; see below) by an organization that has an active SSO
   provider. The reference is opaque: the organization id and a 30-minute
-  expiry under an HMAC (key derived from the session secret under its own
-  label), never the slug. `GET /auth/sso/providers?org=` and
+  expiry, encrypted (AES-256-GCM, key derived from the session secret under its
+  own label), never the slug, and different each time. A signed reference of a
+  release before works until it expires. `GET /auth/sso/providers?org=` and
   `GET /auth/sso/{provider}/authorize?org=` accept it wherever a slug is
   accepted (`SSOService.ResolveOrg`); an altered or expired one matches no
   organization. The page then shows that organization's SSO buttons, exactly
-  as `?org=` does.
+  as `?org=` does. Neither names the organization: the public list
+  carries only `Microsoft`, `Google` or `Okta`
+  ([spec](../specs/organization-sign-in-labels.md)).
 - `{"next":"password","org":""}` for everything else: an unclaimed, consumer
   or invalid domain, a claimed domain without SSO, a claim conflict, or any
-  error.
+  error. The same reads run for every domain.
 
 It says nothing about the email itself (account or not); the organization is
 shown only for a domain that organization proved it owns, which is what lets
@@ -160,11 +163,13 @@ The claim is therefore **one organization per domain, platform-wide**
   mailbox providers (a maintained list); and disposable-address services (the
   public-domain disposable-email-domains list, embedded at build time and
   refreshed with `server/scripts/update-disposable-domains.sh`).
-- **Rows that predate exclusivity.** Migration 001303 does not drop anyone's
-  access: when two or more organizations had the same domain verified for SSO,
-  every such row is flagged `claim_conflict` and keeps working. The admin
-  console shows a "Claim conflict" badge; the platform administrator removes
-  the wrong claim, and the next re-verify clears the flag on the one left.
+- **Disputed domains.** Where two or more organizations had the same domain
+  verified for SSO before claims became exclusive, migration 001303 flagged
+  every such row `claim_conflict` and deleted none. A flagged domain proves no
+  address for any of them: it admits nobody new, links no account, and does not
+  count as the organization's proved domain. The admin console shows a "Claim
+  conflict" badge; the platform administrator removes the wrong claim, and the
+  next re-verify clears the flag on the one left.
 
 Security: outbound calls use `httpsec.SafeHTTPClient` (refuses loopback/RFC1918/
 link-local), Entra/Graph hosts are fixed strings, an email is required, and the
@@ -215,6 +220,52 @@ submission supersedes an older one. An organization with no active owner yet
 an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,
 `internal/infra/http/handler/sso_change_handler.go`.
+
+Every change that takes effect (a connection added, changed, turned on or off, or
+removed, directly or by an approval) tells every active owner in the app
+(`sso_connection_changed`) and by mail, whoever made it. An owner's decision on a
+proposed change is in the organization's audit log and in the platform's
+(`organization.sso_change_approved`, `organization.sso_change_rejected`).
+Code: `internal/app/auth/sso_connection_notice.go`.
+
+### Who may set up an organization's sign-in
+
+The platform setting `auth.organization_setup` says whether organization owners may
+set up sign-in themselves (`internal/app/organizationsetup`). A new installation
+starts with it on. An upgraded installation that has an organization keeps it off
+until a platform administrator allows it or keeps it as it is
+(`/api/v1/admin/settings/organization-setup`, permission
+`platform.settings.signup.write`). An unreadable value counts as no. The owners'
+own settings are planned; until they ship, the setting has no effect.
+Spec: [organization-sign-in-setup](../specs/organization-sign-in-setup.md).
+
+## The page before an address an organization entered
+
+A connection whose address the organization entered itself does not send the
+browser on at once. The person first sees the host and a Continue button
+([spec](../specs/leaving-page.md)). Today only a platform
+administrator sets addresses up, so no connection is marked and nobody sees the
+page (`LeavingGate` in `internal/app/auth/leaving_page.go` has no origin).
+
+| Sign-in | How the page comes first | How Continue goes on |
+|---|---|---|
+| OpenID Connect | `GET /auth/sso/{provider}/authorize` answers `leave` and starts nothing; the sign-in form shows the page | the web's server asks again with `confirmed=true` |
+| SAML | `GET /auth/saml/{connection}/login` sends the browser to `/leave` | `POST` to the same address, refused from other sites |
+
+Microsoft (`login.microsoftonline.com`) and Google (`accounts.google.com`) go on
+at once. When the server cannot tell who entered an address, it shows the page.
+
+The page never tells a stranger an organization's display name. It shows the
+short name as the person typed it or the link held it, when that is the
+connection's organization, and "An organization" otherwise. Only a browser that
+completed a sign-in to the organization sees the display name.
+
+A browser that signed in after the page skips it for 90 days. The cookie
+`__Host-sso_left` holds up to 8 signed entries, each bound to the organization,
+the connection, the address and the values that decide who can sign in through
+it, so a changed address, client or certificate shows the page again. A second
+signature in each entry proves only the organization, for the name. The key is
+derived from `AUTH_JWT_SECRET` under its own label.
 
 ## Test sign-in
 
@@ -623,8 +674,27 @@ set. Nothing is inferred from identities or sign-in history.
 ## Linking an existing account
 
 A federated sign-in never adopts a password account because the identity
-provider sends its email: it is refused with `403 ACCOUNT_LINK_REQUIRED`. The
-person links the organization's sign-in from their own account instead
+provider sends its email: it is refused with `403 ACCOUNT_LINK_REQUIRED`.
+
+**One answer** (`internal/app/auth/sso_refusal.go`, spec
+[organization-sign-in-one-answer.md](../specs/organization-sign-in-one-answer.md)).
+An address without an account, a person who is not a member, an account with a
+password and an account made another way get the same status, code and text (over
+SAML the same `/login?error=saml_ask_admin`), no sooner than 300 ms after the
+identity was verified. An organization runs its own identity provider, so any
+difference would tell it which addresses have an account here. The reason is in
+the server log.
+
+**Admission in one step** (`internal/app/auth/federated_admission.go`). Whether a
+person gets in is decided before anything is stored. The account, the link and the
+membership are then stored in one transaction
+(`postgres.TenantRepository.Admit`), after the seat check. With a seat limit the
+seats are counted again in that transaction, one admission after the other, so
+people who arrive together do not share the last seat. A person who is refused
+is not linked, and no free seat leaves no account behind. When another sign-in of
+the same person was first, the decision is made once more on what is stored.
+
+The person links the organization's sign-in from their own account instead
 (`internal/app/auth/sso_link.go`, Account > Security, "Organization sign-in").
 This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes
@@ -744,6 +814,16 @@ the exact `GetProvidersForTenant` resolution the login page uses). This stops an
 admin enforcing SSO with no way for anyone to sign in. If the checker is not
 wired the guard is skipped (logged) — the owner break-glass below is the real
 lock-out guarantee.
+
+**The last connection stays while SSO is required.** Deleting or turning off the
+organization's last working connection (OpenID Connect or SAML), saving values
+that stop it from working, or approving a waiting change that does so, answers
+409 `LAST_SSO_CONNECTION` and changes nothing. A connection works when the login
+page would offer it. The check, the write and turning the requirement on take the
+organization's row lock (`internal/infra/postgres/sso_connection_guard.go`), so two
+people acting at once cannot get past it. An organization that already has no
+working connection can still correct or remove what it has. Spec:
+[organization-connection-removal.md](../specs/organization-connection-removal.md).
 
 **Verified-domain precondition** (research/232 D11): turning enforcement on
 (off → on, today from the platform console,

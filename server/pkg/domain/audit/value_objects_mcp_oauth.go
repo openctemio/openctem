@@ -29,6 +29,24 @@ const (
 	// ActionMCPFullDataRemoved records a connection turned back to the
 	// person's own data scope.
 	ActionMCPFullDataRemoved Action = "mcp_grant.full_data_removed"
+	// ActionMCPReachWidened records a person letting a connection made
+	// before read what they may read.
+	ActionMCPReachWidened Action = "mcp_grant.reach_widened"
+	// ActionMCPDetailsAllowed records a person letting a connection read the
+	// details of findings; ActionMCPDetailsRemoved its end.
+	ActionMCPDetailsAllowed Action = "mcp_grant.details_allowed"
+	ActionMCPDetailsRemoved Action = "mcp_grant.details_removed"
+	// ActionMCPDetailsLimitReached records a person's connections reaching the
+	// limit of findings read with details, once an hour.
+	ActionMCPDetailsLimitReached Action = "mcp_grant.details_limit_reached"
+	// ActionMCPDetailsSwitchedOn records the organization letting verified
+	// AI applications read the details of findings; ActionMCPDetailsSwitchedOff
+	// its end.
+	ActionMCPDetailsSwitchedOn  Action = "mcp_settings.details_on"
+	ActionMCPDetailsSwitchedOff Action = "mcp_settings.details_off"
+	// ActionMCPAskFirstChanged records a person deciding whether their
+	// application asks before each comment.
+	ActionMCPAskFirstChanged Action = "mcp_grant.ask_first_changed"
 	// ActionMCPSettingsUpdated records a change of the organization's MCP
 	// policy (RFC-062 §8).
 	ActionMCPSettingsUpdated Action = "mcp_settings.updated"
@@ -73,7 +91,17 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPProofRefused:     SeverityMedium,
 	ActionMCPFullDataAllowed:  SeverityHigh,
 	ActionMCPFullDataRemoved:  SeverityMedium,
+	ActionMCPReachWidened:     SeverityHigh,
+	ActionMCPAskFirstChanged:  SeverityMedium,
 	ActionMCPSettingsUpdated:  SeverityHigh,
+	ActionMCPDetailsAllowed:   SeverityHigh,
+	ActionMCPDetailsRemoved:   SeverityMedium,
+
+	ActionMCPDetailsLimitReached: SeverityMedium,
+
+	ActionMCPDetailsSwitchedOn:  SeverityCritical,
+	ActionMCPDetailsSwitchedOff: SeverityMedium,
+
 	ActionMCPClientRegistered: SeverityMedium,
 	ActionMCPClientDeleted:    SeverityMedium,
 	ActionMCPActionRequested:  SeverityLow,

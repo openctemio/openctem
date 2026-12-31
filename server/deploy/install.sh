@@ -80,7 +80,7 @@
 #   --set NAME=VALUE             any other .env setting for a new .env (repeatable)
 #   --admin-site, --admin-host, --admin-port, --admin-bind, --admin-cidrs,
 #   --admin-public               the platform console's site (see setup.sh -h)
-#   --timeout SECONDS            readiness deadline (default 900;
+#   --timeout SECONDS            readiness deadline (default 1800;
 #                                OPENCTEM_INSTALL_TIMEOUT)
 #   --no-verify                  skip the image signature check (says so loudly)
 #   --force                      continue past failed host checks
@@ -124,7 +124,7 @@ cred_file="${OPENCTEM_INSTALL_CREDENTIALS_FILE:-}"
 kit_out="${OPENCTEM_INSTALL_RECOVERY_KIT_OUT:-}"
 kit_pass_file="${OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE:-}"
 encrypt="${OPENCTEM_INSTALL_ENCRYPT_BACKUPS:-}"
-timeout="${OPENCTEM_INSTALL_TIMEOUT:-900}"
+timeout="${OPENCTEM_INSTALL_TIMEOUT:-1800}"
 version="${OPENCTEM_VERSION:-}"
 yes="" force="" no_verify="" install_docker="" upgrade_from="" upgrade_in_place=""
 setup_args=() sets=()
@@ -724,6 +724,26 @@ else
 	fi
 	rk_ensure_cipher_pass
 fi
+
+# The status directory backup.sh writes and the API mounts read-only. It has to
+# exist before the first container that mounts it: Docker would create it owned
+# by root, and a backup run by this user could not write its status.
+ensure_status_dir() {
+	local dir
+	dir="$(env_get "$env_file" BACKUP_STATUS_DIR)"
+	dir="${dir:-./backup-status}"
+	[[ "$dir" == /* ]] || dir="$here/${dir#./}"
+	if [[ ! -d "$dir" ]]; then
+		if ! mkdir -p "$dir" || ! chmod 0755 "$dir"; then
+			die "cannot create $dir (BACKUP_STATUS_DIR)"
+		fi
+		# Installed with sudo: it belongs to whoever owns this directory.
+		[[ "$(id -u)" -ne 0 ]] || chown --reference="$here" "$dir"
+	elif [[ ! -w "$dir" ]]; then
+		warn "backup.sh cannot write its status to $dir (owned by another user). Fix once: sudo chown -R $(id -u):$(id -g) '$dir'"
+	fi
+}
+ensure_status_dir
 
 # Every docker compose call below reads this directory's .env (COMPOSE_FILE
 # included), whatever the caller's working directory is.

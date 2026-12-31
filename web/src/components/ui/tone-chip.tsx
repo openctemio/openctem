@@ -60,14 +60,15 @@ export function ToneChip({
       data-value={value}
       title={title}
       className={cn(
-        'inline-flex h-[22px] w-fit max-w-[200px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-xs font-medium leading-none',
+        'inline-flex h-[22px] w-fit max-w-[200px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-cap-m',
         TONE_CLASS[tone],
         dashed && 'border-dashed',
         className
       )}
     >
       {Icon && <Icon className="size-3 shrink-0" aria-hidden />}
-      <span className="min-w-0 truncate">{label}</span>
+      {/* The padding keeps descenders and Vietnamese marks clear of the clip. */}
+      <span className="-my-0.5 min-w-0 truncate py-0.5">{label}</span>
     </span>
   )
 }

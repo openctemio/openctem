@@ -269,7 +269,7 @@ func (r *NotificationRepository) List(
 		LEFT JOIN notification_state ns ON ns.tenant_id = $1 AND ns.user_id = $2
 		LEFT JOIN notification_preferences np ON np.tenant_id = $1 AND np.user_id = $2
 		` + where + `
-		ORDER BY n.created_at DESC
+		ORDER BY n.created_at DESC, n.id DESC
 		LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
 
 	args = append(args, page.PerPage, (page.Page-1)*page.PerPage)
@@ -328,11 +328,8 @@ func (r *NotificationRepository) UnreadCount(
 		  AND n.created_at > NOW() - INTERVAL '30 days'
 		  AND (` + audienceClause + `)
 		  AND ` + preferenceFilter("n.notification_type", "n.severity")
-	if scope != nil {
-		var cond string
-		cond, args = notificationScopeCond(scope, args)
-		query += " AND " + cond
-	}
+	cond, args := notificationScopeCond(scope, "$2", args)
+	query += " AND " + cond
 
 	var count int
 	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
@@ -410,7 +407,8 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 					OR EXISTS (
 						SELECT 1 FROM user_accessible_assets uaa
 						WHERE uaa.user_id = tm.user_id AND uaa.tenant_id = $1
-						  AND uaa.asset_id = tf.asset_id))`) + `))
+						  AND uaa.asset_id = tf.asset_id))
+				  AND (`+orgAdminSQL("$1", "tm.user_id")+` OR `+vulnerability.FindingMemberVisibilitySQL("tf", "$1", "tm.user_id")+`)`) + `))
 			OR ($6::text IN ('finding', 'asset') AND NOT EXISTS (
 				SELECT 1 FROM assets ph
 				WHERE ph.id = ` + notificationAssetExpr("$6::text", "$7::uuid", "$1") + `
@@ -708,11 +706,8 @@ func (r *NotificationRepository) buildWhereClause(tenantID, userID shared.ID, fi
 		where += fmt.Sprintf(" AND n.notification_type = $%d", len(args))
 	}
 
-	if filter.DataScope != nil {
-		var cond string
-		cond, args = notificationScopeCond(filter.DataScope, args)
-		where += " AND " + cond
-	}
+	readerCond, args := notificationScopeCond(filter.DataScope, "$2", args)
+	where += " AND " + readerCond
 
 	if filter.IsRead != nil {
 		if *filter.IsRead {
@@ -737,17 +732,38 @@ func notificationAssetExpr(typeExpr, idExpr, tenantExpr string) string {
 
 // notificationScopeCond hides finding and asset notifications whose asset is
 // outside the reader's data scope (a finding's assignee still sees those about
-// it), and a remediation task notification
-// unless at least one of the task's active member findings is in scope (the
-// rule TaskService.GetTask applies); other notifications are unaffected.
-func notificationScopeCond(scope *shared.DataScope, args []any) (string, []any) {
+// it), and a remediation task notification unless the reader may read at least
+// one of the task's member findings: in their data scope, and a pentest finding
+// only as a member of its campaign (the rules TaskService.GetTask applies).
+// Owners and administrators are not narrowed by the campaign rule. A nil scope
+// is a reader without a data scope: only the campaign rule applies.
+// userExpr is the SQL expression of the reader; other notifications are
+// unaffected.
+func notificationScopeCond(scope *shared.DataScope, userExpr string, args []any) (string, []any) {
+	readable := "(" + orgAdminSQL("n.tenant_id", userExpr) + " OR " +
+		vulnerability.FindingMemberVisibilitySQL("tf", "n.tenant_id", userExpr) + ")"
+	if scope == nil {
+		// Hidden only when no active member is readable and some member, past
+		// ones included, is not the reader's to open.
+		return `(COALESCE(n.resource_type, '') <> 'remediation_task'` +
+			` OR EXISTS (` + taskMemberInScopeSQL("n.tenant_id", "n.resource_id", readable) + `)` +
+			` OR NOT EXISTS (SELECT 1 FROM remediation_task_members rtm
+				JOIN findings tf ON tf.tenant_id = rtm.tenant_id AND tf.id = rtm.finding_id
+				WHERE rtm.tenant_id = n.tenant_id AND rtm.task_id = n.resource_id AND NOT ` + readable + `))`, args
+	}
 	cond, scopeArgs := filterspec.AssigneeScopeSQL(notificationAssetExpr("n.resource_type", "n.resource_id", "n.tenant_id"),
 		notificationAssigneeExpr("n.resource_type", "n.resource_id", "n.tenant_id"), scope, len(args)+1)
 	args = append(args, scopeArgs...)
 	taskCond, args := dataScopeCond("tf.asset_id", scope, args)
 	return `(COALESCE(n.resource_type, '') NOT IN ('finding', 'asset', 'remediation_task')` +
 		` OR (n.resource_type IN ('finding', 'asset') AND ` + cond + `)` +
-		` OR (n.resource_type = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("n.tenant_id", "n.resource_id", taskCond) + `)))`, args
+		` OR (n.resource_type = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("n.tenant_id", "n.resource_id", taskCond+" AND "+readable) + `)))`, args
+}
+
+// orgAdminSQL is true when the user is an owner or administrator of the tenant.
+func orgAdminSQL(tenantExpr, userExpr string) string {
+	return `EXISTS (SELECT 1 FROM v_user_effective_role oa WHERE oa.tenant_id = ` + tenantExpr +
+		` AND oa.user_id = ` + userExpr + ` AND oa.role IN ('owner', 'admin'))`
 }
 
 // notificationAssigneeExpr is the assignee of the finding a notice is about

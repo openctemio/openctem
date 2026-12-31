@@ -43,7 +43,7 @@ func TestStartBatch_WaitsForTheScopeCheck(t *testing.T) {
 	} {
 		pairs := &blockedPairs{}
 		s := &Service{logger: logger.NewNop(), planner: pairs, starter: failingStarter{c.err}}
-		if n, err := s.startBatch(context.Background(), shared.NewID(), "resolve.dns", due, scanworkflow.DepthStandard); n != 0 || err != nil || pairs.n != c.want {
+		if n, err := s.startBatch(context.Background(), shared.NewID(), "resolve.dns", due, scanworkflow.DepthStandard, 24*time.Hour); n != 0 || err != nil || pairs.n != c.want {
 			t.Errorf("%s: %d queued, %d blocked, want %d (%v)", name, n, pairs.n, c.want, err)
 		}
 	}

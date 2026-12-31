@@ -137,6 +137,26 @@ export interface TwoFactorImpactCounts {
   api_keys: number
 }
 
+/** Whom a two-factor rule covers: set_up, by_provider and to_do add up to covered. */
+export interface TwoFactorPeople {
+  covered: number
+  set_up: number
+  /** Sign in through the organization's own identity provider. */
+  by_provider: number
+  /** Sign-in refuses them until they act. */
+  to_do: number
+  /** The part of to_do that cannot set it up here. */
+  cannot: number
+  /** The person asking has to act first. */
+  you_to_do: boolean
+}
+
+/** What a two-factor rule would end and whom it touches, asked before it is saved. */
+export interface TwoFactorImpact extends TwoFactorImpactCounts {
+  /** Left out by a server without two-factor sign-in. */
+  people?: TwoFactorPeople
+}
+
 export interface UpdateSecuritySettingsInput {
   /** Also revoke the API keys of covered members who have no second factor. */
   revoke_api_keys_without_factor?: boolean
@@ -327,6 +347,33 @@ export interface PriorityImpact {
   deadlines_tightened: number
   tickets_affected: number
   manual_overrides_kept: number
+}
+
+/** GET /settings/risk-scoring/last-model-change; null when no finding was ranked by it yet. */
+export interface LastModelChangeResponse {
+  change: {
+    /** The scoring change, for the findings filter `p0_by_scoring_change`. */
+    id: number
+    /** The reader does not see every asset: the counts are the organization's, the list is theirs. */
+    limited: boolean
+    at: string
+    finished: boolean
+    findings_checked: number
+    findings_raised: number
+    raised_to_p0: number
+    findings_lowered: number
+    deadlines_tightened: number
+    /** The most urgent ones the reader may see; assets_total counts them all. */
+    assets: {
+      id: string
+      name: string
+      priority_class: string
+      open_findings: number
+      /** The exposure on record: never public, although the asset was reached. */
+      exposure: string
+    }[]
+    assets_total: number
+  } | null
 }
 
 /** POST /settings/risk-scoring/preview: a whole-organization dry run. */

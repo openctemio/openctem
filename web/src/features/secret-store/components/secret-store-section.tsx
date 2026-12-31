@@ -245,6 +245,15 @@ export function SecretStoreSection() {
     [handleEditCredential, handleDeleteClick, t, locale]
   )
 
+  const addButton = (
+    <Can permission={Permission.SecretStoreWrite}>
+      <Button size="sm" onClick={() => setAddDialogOpen(true)}>
+        <Plus className="h-4 w-4" />
+        {t('scans.credentials.add', 'Add credential')}
+      </Button>
+    </Can>
+  )
+
   let body: React.ReactNode
   if (error) {
     body = (
@@ -265,6 +274,9 @@ export function SecretStoreSection() {
           'scans.credentials.empty.description',
           'Add credentials to authenticate with template sources.'
         )}
+        // The header's Add credential is an icon on a phone.
+        headerIconBelow="sm"
+        action={addButton}
       />
     )
   } else {
@@ -283,18 +295,13 @@ export function SecretStoreSection() {
   return (
     <PageStack>
       <PageHeader
-        title={t('settings.item.source-credentials', 'Source credentials')}
+        title={t('settings.item.source-credentials', 'Template source credentials')}
         description={t(
           'settings.page.sourceCredentials.description',
           'Encrypted credentials that template sources use to authenticate (Git tokens, cloud keys and more).'
         )}
       >
-        <Can permission={Permission.SecretStoreWrite}>
-          <Button size="sm" onClick={() => setAddDialogOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t('scans.credentials.add', 'Add credential')}
-          </Button>
-        </Can>
+        {addButton}
       </PageHeader>
 
       {body}

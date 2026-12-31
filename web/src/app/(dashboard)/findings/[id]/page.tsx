@@ -31,7 +31,6 @@ import { useSWRConfig } from 'swr'
 import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import {
-  AlertTriangle,
   FlaskConical,
   Info,
   LayoutGrid,
@@ -54,10 +53,10 @@ import {
 } from '@/features/shared/components/detail'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DetailCallout } from '@/features/shared/components/detail-sheet'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { getTriageCacheKey } from '@/features/ai-triage/api'
+import { FindingAIAnswer } from '@/features/findings/components/detail/finding-ai-answer'
 import {
   useFindingPageApi,
   useFindingValidationEvidenceApi,
@@ -68,12 +67,11 @@ import {
 } from '@/features/findings/api/use-finding-verification'
 import { useFindingActivityFeed } from '@/features/findings/hooks/use-finding-activity-feed'
 import { useFindingTriage } from '@/features/findings/hooks/use-finding-triage'
-import { useFindingEvidenceCount } from '@/features/findings/hooks/use-finding-evidence-count'
 import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
 import { FindingActivityView } from '@/features/findings/components/finding-activity'
-import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
@@ -97,6 +95,7 @@ import {
   ValidationEvidencePanel,
 } from '@/features/findings/components/detail'
 import { FromTaskCrumb } from '@/features/remediation-hub/components/from-task-crumb'
+import { FindingSlaLateBand } from '@/features/findings/components/detail/finding-sla-late-band'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 import { isLoadFailure } from '@/features/findings/components/detail/section-load-error'
 import { PentestDetailsTab } from '@/features/findings/components/detail/pentest-details-tab'
@@ -195,7 +194,7 @@ export default function FindingDetailPage() {
     mutate: mutateFinding,
   } = useFindingPageApi(id, { onError: () => {} })
 
-  const handleTriageCompleted = () => {
+  const refreshTriage = () => {
     if (id) mutate(getTriageCacheKey(id))
     mutateFinding()
   }
@@ -211,16 +210,19 @@ export default function FindingDetailPage() {
     // Nothing else is requested until the finding itself loaded: a bad link
     // costs one request, not three.
     enabled: !!finding,
-    onTriageActivity: handleTriageCompleted,
+    onTriageActivity: refreshTriage,
   })
+  // A run the button saw starting or ending (its own channel, or polling) also
+  // wrote to the timeline: read it, whether or not the feed's channel said so.
+  const handleTriageCompleted = () => {
+    refreshTriage()
+    void feed.refresh()
+  }
 
   const triage = useFindingTriage(
     finding ?? { id, status: 'new', severity: 'medium', assignee: undefined },
     { onStatusChange: () => void mutateFinding(), onAssigneeChange: () => void mutateFinding() }
   )
-
-  // The Evidence tab's number counts every source the tab shows.
-  const evidenceTabCount = useFindingEvidenceCount(finding)
 
   // Tabs: the source layout decides order and which apply; Related is last.
   // Activity is not a tab (it opens the ActivityPanel); `?tab=activity` links
@@ -233,8 +235,8 @@ export default function FindingDetailPage() {
   // reachability check the viewer could run (the requests are the panel's own).
   const { data: validation } = useFindingValidationEvidenceApi(finding?.id ?? null)
   const { data: plan } = useFindingVerificationPlan(finding?.id ?? null)
-  const validationCount = validation?.evidence?.length ?? 0
-  const hasValidation = validationCount > 0 || !!planMethod(plan, 'safe_check')?.available
+  const hasValidation =
+    !!validation?.evidence?.length || !!planMethod(plan, 'safe_check')?.available
   // A key without a label is not a tab (no raw key as a tab name). Evidence is
   // followed by Validation; Related and Details close the strip.
   const tabs = [
@@ -322,6 +324,7 @@ export default function FindingDetailPage() {
           <FindingHeader
             finding={finding}
             status={triage.status}
+            onTriageRequested={() => void feed.refresh()}
             onTriageCompleted={handleTriageCompleted}
             onStatusMove={triage.changeStatus}
           />
@@ -350,13 +353,6 @@ export default function FindingDetailPage() {
                     <TabsTrigger key={key} value={key}>
                       <Icon aria-hidden />
                       {t(`findings.detail.tab.${key}`, TAB_LABEL[key])}
-                      {key === 'evidence' && evidenceTabCount - validationCount > 0 && (
-                        <TabsCount value={evidenceTabCount - validationCount} />
-                      )}
-                      {key === 'validation' && validationCount > 0 && (
-                        <TabsCount value={validationCount} />
-                      )}
-                      {key === 'attack-path' && <TabsCount value={dataFlowCount(finding)} />}
                     </TabsTrigger>
                   )
                 })}
@@ -374,36 +370,14 @@ export default function FindingDetailPage() {
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
                 <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
-                {slaLate && (
-                  <DetailCallout
-                    tone="destructive"
-                    icon={AlertTriangle}
-                    title={
-                      sla?.overdue
-                        ? t('findings.detail.sla.breachedBy', 'SLA breached: {time}', {
-                            time: slaCountdownText(sla, t),
-                          })
-                        : t('findings.detail.sla.breached', 'SLA breached')
-                    }
-                  >
-                    {finding.priorityClass
-                      ? t(
-                          'findings.detail.sla.classPastDeadline',
-                          '{class} findings must be fixed within the SLA; this one is past its deadline.',
-                          { class: finding.priorityClass }
-                        )
-                      : t(
-                          'findings.detail.sla.pastDeadline',
-                          'This finding is past its remediation deadline.'
-                        )}
-                  </DetailCallout>
-                )}
+                {slaLate && <FindingSlaLateBand finding={finding} />}
                 <FindingTaskBand findingId={finding.id} />
               </div>
 
               <div data-slot="finding-panel" className="min-w-0 max-xl:order-4">
                 <TabsContent value="overview">
                   <DetailSectionList>
+                    <FindingAIAnswer findingId={finding.id} severity={finding.severity} />
                     <FindingWhyItMatters finding={finding} flat />
                     <FindingFixCard
                       finding={finding}

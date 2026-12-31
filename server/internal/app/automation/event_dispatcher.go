@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
-	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	"github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
@@ -315,20 +315,11 @@ func (d *WorkflowEventDispatcher) DispatchFindingsCreated(ctx context.Context, t
 	if len(findings) == 0 {
 		return
 	}
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_dispatch")
-				d.logger.Error("panic recovered in workflow dispatch",
-					"tenant_id", tenantID,
-					"panic", r,
-				)
-			}
-		}()
+	safego.Go(safego.With(d.logger, "tenant_id", tenantID), "workflow_dispatch", func() {
 		dispatchCtx, cancel := context.WithTimeout(context.Background(), dispatchTimeout)
 		defer cancel()
 		d.dispatchFindingsCreated(dispatchCtx, tenantID, findings)
-	}()
+	})
 }
 
 // RunFindingsCreated starts the finding_created automations of new findings
@@ -432,6 +423,30 @@ func (d *WorkflowEventDispatcher) dispatchFindingsCreated(ctx context.Context, t
 	return started
 }
 
+// StatusChangeStarts reports whether a change of the status of one of the
+// findings starts a live automation; without findings, whether there is one
+// that such a change can start.
+func (d *WorkflowEventDispatcher) StatusChangeStarts(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) (bool, error) {
+	workflows, err := d.findMatchingWorkflows(ctx, tenantID, automationdom.TriggerTypeFindingStatusChanged)
+	if err != nil {
+		return false, err
+	}
+	for _, wf := range workflows {
+		if wf.Mode != automationdom.ModeLive {
+			continue
+		}
+		if len(findings) == 0 {
+			return true, nil
+		}
+		for _, f := range findings {
+			if d.matchesTriggerFilters(wf, FindingEvent{TenantID: tenantID, Finding: f, EventType: automationdom.TriggerTypeFindingStatusChanged}) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 // DispatchFindingStatusChanged dispatches a `finding_status_changed` event for a
 // single finding whose status just changed. It is wired into
 // VulnerabilityService.UpdateFindingStatus so automation (e.g. a
@@ -454,17 +469,7 @@ func (d *WorkflowEventDispatcher) DispatchFindingStatusChanged(
 		cause = &c
 	}
 
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_dispatch")
-				d.logger.Error("panic recovered in finding_status_changed dispatch",
-					"tenant_id", tenantID,
-					"panic", r,
-				)
-			}
-		}()
-
+	safego.Go(safego.With(d.logger, "tenant_id", tenantID), "workflow_dispatch", func() {
 		dispatchCtx, cancel := context.WithTimeout(context.Background(), dispatchTimeout)
 		defer cancel()
 
@@ -484,7 +489,7 @@ func (d *WorkflowEventDispatcher) DispatchFindingStatusChanged(
 				"error", err,
 			)
 		}
-	}()
+	})
 }
 
 // =============================================================================
@@ -741,17 +746,7 @@ func (d *WorkflowEventDispatcher) DispatchAITriageCompleted(
 	triageData map[string]any,
 ) {
 	// Dispatch asynchronously to avoid blocking
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_dispatch")
-				d.logger.Error("panic recovered in AI triage completed dispatch",
-					"triage_id", triageID,
-					"panic", r,
-				)
-			}
-		}()
-
+	safego.Go(safego.With(d.logger, "triage_id", triageID), "workflow_dispatch", func() {
 		dispatchCtx, cancel := context.WithTimeout(context.Background(), dispatchTimeout)
 		defer cancel()
 
@@ -770,7 +765,7 @@ func (d *WorkflowEventDispatcher) DispatchAITriageCompleted(
 				"error", err,
 			)
 		}
-	}()
+	})
 }
 
 // DispatchAITriageFailed is a convenience method for dispatching ai_triage_failed events.
@@ -780,17 +775,7 @@ func (d *WorkflowEventDispatcher) DispatchAITriageFailed(
 	errorMessage string,
 ) {
 	// Dispatch asynchronously to avoid blocking
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				metrics.RecordPanic("workflow_dispatch")
-				d.logger.Error("panic recovered in AI triage failed dispatch",
-					"triage_id", triageID,
-					"panic", r,
-				)
-			}
-		}()
-
+	safego.Go(safego.With(d.logger, "triage_id", triageID), "workflow_dispatch", func() {
 		dispatchCtx, cancel := context.WithTimeout(context.Background(), dispatchTimeout)
 		defer cancel()
 
@@ -811,7 +796,7 @@ func (d *WorkflowEventDispatcher) DispatchAITriageFailed(
 				"error", err,
 			)
 		}
-	}()
+	})
 }
 
 // =============================================================================

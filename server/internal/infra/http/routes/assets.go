@@ -332,6 +332,12 @@ func registerScopeRoutes(
 		// What a new entry would do (names it would confirm, assets it would
 		// bring into scope); writes nothing. It counts like a scope check.
 		r.POST("/preview", h.PreviewTarget, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
+		// Which of the values about to be added no sensor reaches; writes
+		// nothing, names no sensor and no zone, and counts like a scope
+		// check. Choosing the sensor of an entry changes scan zones: it
+		// needs their permission, and the entry must be readable.
+		r.POST("/reach", h.AskReach, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
+		r.POST("/{id}/sensor", h.ChooseTargetSensor, middleware.RequireAll(permission.ScopeRead, permission.ScanZonesWrite))
 		r.PUT("/{id}", h.UpdateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/activate", h.ActivateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/deactivate", h.DeactivateTarget, middleware.Require(permission.ScopeWrite))
@@ -375,6 +381,8 @@ func registerScopeRoutes(
 	router.Group("/api/v1/scope/exclusions", func(r Router) {
 		// Read operations
 		r.GET("/", h.ListExclusions, middleware.Require(permission.ScopeRead))
+		// How many of the caller's visible assets each exclusion takes out.
+		r.GET("/assets", h.CountExclusionAssets, middleware.Require(permission.ScopeRead))
 		r.GET("/{id}", h.GetExclusion, middleware.Require(permission.ScopeRead))
 
 		// Write operations

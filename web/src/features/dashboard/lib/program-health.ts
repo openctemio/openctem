@@ -17,6 +17,7 @@
 
 import type { CtemState } from './ctem-colors'
 import { formatNumber } from '@/lib/app-locale'
+import { formatPercent } from '@/lib/format-metric'
 
 /** A metric with no wired data source yet (e.g. validation downgrade %). */
 export type MetricStatus = Exclude<CtemState, 'none'> | 'pending'
@@ -87,9 +88,8 @@ export function exposureTrendState(delta: number | null): MetricStatus {
  *
  * `validated` is the denominator (distinct findings with validation evidence).
  * `undefined` denominator → the API predates the metric → 'pending' ("Not
- * measured"). A denominator of 0 is NOT "not measured" — the metric exists, it
- * is just empty until validations run; the caller renders "0% (no validations
- * yet)" and this returns 'pending' (awaiting outcomes, not off/on track). */
+ * measured"). So is a denominator of 0: nothing was validated yet, and the
+ * caller says so. */
 export function downgradeState(
   pct: number | null | undefined,
   validated: number | null | undefined
@@ -128,7 +128,7 @@ export function formatDurationHours(hours: number | null | undefined): string | 
 /** Format a 0–100 rate. Returns null when the value is not measurable. */
 export function formatRatePct(pct: number | null | undefined): string | null {
   if (pct === null || pct === undefined || !Number.isFinite(pct)) return null
-  return `${oneDecimal(pct)}%`
+  return formatPercent(pct)
 }
 
 /** "n of m" style caption; pluralises the noun. */

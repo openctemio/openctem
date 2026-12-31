@@ -22,12 +22,22 @@ import (
 
 type askedAccess struct {
 	tenant shared.ID
+	people shared.ID
 	rule   tenantdom.SecuritySettings
 }
 
 func (a *askedAccess) CountWithoutFactor(_ context.Context, id shared.ID, sec tenantdom.SecuritySettings) (int, int, error) {
 	a.tenant, a.rule = id, sec
 	return 3, 2, nil
+}
+
+func (a *askedAccess) PeopleUnderRule(_ context.Context, id shared.ID, _ tenantdom.SecuritySettings) (*tenantdom.TwoFactorPeople, []string, error) {
+	a.people = id
+	return &tenantdom.TwoFactorPeople{Covered: 9, SetUp: 4, ByProvider: 2, ToDo: 3, Cannot: 1}, nil, nil
+}
+
+func (*askedAccess) RuleRefusesSession(context.Context, string, shared.ID, tenantdom.SecuritySettings) (bool, error) {
+	return true, nil
 }
 
 func (*askedAccess) EndWithoutFactor(context.Context, shared.ID, shared.ID, tenantdom.SecuritySettings, bool) (int, int, error) {
@@ -77,7 +87,7 @@ func TestTwoFactorImpactRoute_OwnerOfTheTokenTenant(t *testing.T) {
 		return w
 	}
 	for _, role := range []string{"admin", "member", "viewer", ""} {
-		if w := get(role); w.Code != http.StatusForbidden || !asked.tenant.IsZero() {
+		if w := get(role); w.Code != http.StatusForbidden || !asked.tenant.IsZero() || !asked.people.IsZero() {
 			t.Errorf("%q: %d %s, want 403 and nothing counted", role, w.Code, w.Body)
 		}
 	}
@@ -85,6 +95,10 @@ func TestTwoFactorImpactRoute_OwnerOfTheTokenTenant(t *testing.T) {
 	var got handler.TwoFactorImpactResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || got.Connections != 3 || got.APIKeys != 2 {
 		t.Fatalf("owner: %d %s", w.Code, w.Body)
+	}
+	want := tenantdom.TwoFactorPeople{Covered: 9, SetUp: 4, ByProvider: 2, ToDo: 3, Cannot: 1, YouToDo: true}
+	if got.People == nil || *got.People != want || asked.people != own {
+		t.Errorf("people %+v of %s, want %+v of the credential's organization", got.People, asked.people, want)
 	}
 	if asked.tenant != own || !asked.rule.MFARequired {
 		t.Errorf("counted %s with %+v, want the credential's organization %s", asked.tenant, asked.rule, own)

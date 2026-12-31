@@ -6,7 +6,7 @@
 // it) through SSL_CERT_FILE. Never run it anywhere else.
 //
 // The authorization code names the identity to sign in as:
-// base64url(JSON {"sub","email","name","hd"}), which the browser test puts in the
+// base64url(JSON {"sub","email","name","hd","nonce"}), which the browser test puts in the
 // redirect it answers for accounts.google.com. The token endpoint answers an
 // RS256 id_token for that identity (issuer https://accounts.google.com,
 // audience FAKE_GOOGLE_CLIENT_ID, email verified), the JWKS endpoint serves
@@ -40,6 +40,12 @@ type identity struct {
 	// HD is the Workspace domain claim; set it to the address's domain for a
 	// Workspace account (whose address the provider vouches for).
 	HD string `json:"hd,omitempty"`
+	// Nonce is the authorization request's nonce, answered in the id_token as
+	// a provider does; organization single sign-on refuses a token without it.
+	Nonce string `json:"nonce,omitempty"`
+	// AMR is how the person proved who they are at the provider (RFC 8176);
+	// left out of the id_token when empty, as most providers do.
+	AMR []string `json:"amr,omitempty"`
 }
 
 const keyID = "fake-google-1"
@@ -102,6 +108,13 @@ func main() {
 		if id.HD != "" {
 			claims["hd"] = id.HD
 		}
+		if id.Nonce != "" {
+			claims["nonce"] = id.Nonce
+			claims["auth_time"] = now.Unix()
+		}
+		if len(id.AMR) > 0 {
+			claims["amr"] = id.AMR
+		}
 		tok := jwtv5.NewWithClaims(jwtv5.SigningMethodRS256, claims)
 		tok.Header["kid"] = keyID
 		idToken, err := tok.SignedString(signing)
@@ -124,15 +137,25 @@ func main() {
 			"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes()),
 		}}})
 	})
-	mux.HandleFunc("GET /oauth2/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
-		id, ok := decodeIdentity(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		if !ok {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
+	// v2 is what the social sign-in reads, v3 (OpenID Connect names) what an
+	// organization's Google Workspace provider reads.
+	userinfo := func(claims func(identity) map[string]any) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			id, ok := decodeIdentity(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+			if !ok {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(claims(id))
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": id.Sub, "email": id.Email, "verified_email": true, "name": id.Name})
-	})
+	}
+	mux.HandleFunc("GET /oauth2/v2/userinfo", userinfo(func(id identity) map[string]any {
+		return map[string]any{"id": id.Sub, "email": id.Email, "verified_email": true, "name": id.Name}
+	}))
+	mux.HandleFunc("GET /oauth2/v3/userinfo", userinfo(func(id identity) map[string]any {
+		return map[string]any{"sub": id.Sub, "email": id.Email, "email_verified": true, "name": id.Name, "hd": id.HD}
+	}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
 	srv := &http.Server{

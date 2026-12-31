@@ -36,6 +36,10 @@ export interface ConsentRequest {
   redirect_host: string
   redirect_uri: string
   loopback_only: boolean
+  /** stored, shipped: the publisher could not be read and a copy was used. */
+  document?: 'published' | 'stored' | 'shipped'
+  /** The day the description was read or compared (YYYY-MM-DD). */
+  document_date?: string
   /** Registered by the organization or published on a host it trusts. */
   verified: boolean
   blocked?: ConsentBlocked
@@ -46,11 +50,24 @@ export interface ConsentRequest {
   /** A request for this publisher is already waiting. */
   access_requested?: boolean
   scopes: ConsentScope[]
-  /**
-   * The person's role has full organization data access, so the page offers
-   * "Allow access to all organization data" (off by default).
-   */
-  full_data_available?: boolean
+  /** The organization lets this application read details of findings when the person agrees here. */
+  finding_details_available?: boolean
+  /** The organization has details on, but this application cannot get them. */
+  finding_details_unavailable?: 'unverified_application'
+  /** "Read for you" may be left out: narrower reading is asked for too. */
+  wide_read_available?: boolean
+  /** How that choice starts: the person's last answer for this application. */
+  wide_read?: boolean
+  /** How much it may do, the widest first; missing when there is nothing to choose. */
+  access_levels?: ConsentAccessLevel[]
+  /** Where that choice starts. */
+  access_level?: AccessLevel
+  /** What the organization does with a change; unknown values allow none. */
+  changes?: ChangeRule
+  /** The person already set this application to ask before each change. */
+  asks_already?: boolean
+  /** Work the person can give it; `agreed` when they agreed to some before. */
+  work?: { agreed?: boolean } | null
   expires_at: string
   /**
    * "code": the application sent the browser here. "device": a terminal
@@ -63,6 +80,16 @@ export interface ConsentRequest {
   requested_at?: string
   your_ip?: string
   same_address?: boolean
+}
+
+export type ChangeRule = 'at_once' | 'ask' | 'read_only'
+
+export type AccessLevel = 'all' | 'findings' | 'propose' | 'read'
+
+export interface ConsentAccessLevel {
+  level: AccessLevel
+  /** What the connection gets with it. */
+  scopes: string[]
 }
 
 export class ConsentError extends Error {
@@ -102,16 +129,32 @@ export async function fetchConsentRequest(id: string): Promise<ConsentRequest> {
   return (await response.json()) as ConsentRequest
 }
 
+/** What the person chose beside Allow; a field only when the page asked. */
+export interface ConsentChoice {
+  findingDetails?: boolean
+  /** The answer to "Read for you"; without it the server gives the narrower reading. */
+  wideRead?: boolean
+  accessLevel?: AccessLevel
+  /** Ask the person before each change; unset leaves changes at once. */
+  askBeforeChanges?: boolean
+}
+
 async function decide(
   id: string,
   decision: 'approve' | 'deny',
-  fullData = false,
+  choice: ConsentChoice = {},
   stepUpRetried = false
 ): Promise<string> {
   const init: RequestInit = { method: 'POST' }
-  if (fullData) {
+  const body = {
+    ...(choice.findingDetails && { finding_details: true }),
+    ...(choice.wideRead !== undefined && { wide_read: choice.wideRead }),
+    ...(choice.accessLevel && { access_level: choice.accessLevel }),
+    ...(choice.askBeforeChanges && { ask_before_changes: true }),
+  }
+  if (Object.keys(body).length > 0) {
     init.headers = { 'Content-Type': 'application/json' }
-    init.body = JSON.stringify({ full_data: true })
+    init.body = JSON.stringify(body)
   }
   const response = await csrfFetch(`${base(id)}/${decision}`, init)
   if (!response.ok) {
@@ -123,7 +166,7 @@ async function decide(
       isStepUpRequired({ statusCode: err.status, code: err.code }) &&
       (await requestStepUp())
     ) {
-      return decide(id, decision, fullData, true)
+      return decide(id, decision, choice, true)
     }
     throw err
   }
@@ -135,10 +178,11 @@ async function decide(
 }
 
 /**
- * fullData allows the connection to read all organization data: offered only
- * to a full-data role (full_data_available) and always needs a fresh step-up.
+ * findingDetails lets it read descriptions, places and evidence of findings:
+ * offered only with finding_details_available.
  */
-export const approveConsent = (id: string, fullData = false) => decide(id, 'approve', fullData)
+export const approveConsent = (id: string, choice: ConsentChoice = {}) =>
+  decide(id, 'approve', choice)
 export const denyConsent = (id: string) => decide(id, 'deny')
 
 /**

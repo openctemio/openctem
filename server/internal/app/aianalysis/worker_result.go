@@ -16,6 +16,7 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/sensorproto/analyze"
 )
@@ -242,7 +243,11 @@ func (w *WorkerExecutor) recordUsage(ctx context.Context, run *aidom.Run, res *a
 		run.PromptTemplateID, run.PromptTemplateDigest = cleanName(res.Template.ID, 64), res.Template.Digest
 	}
 	if total := res.Usage.TokensIn + res.Usage.TokensOut; w.b.budget != nil && total > 0 {
-		if err := w.b.budget.Record(ctx, run.TenantID, total); err != nil {
+		payer := tenant.AIPayerPlatform
+		if run.Executor == aidom.ExecutorTenantWorker {
+			payer = tenant.AIPayerOrganization
+		}
+		if err := w.b.budget.Record(ctx, run.TenantID, payer, total); err != nil {
 			w.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
 	}

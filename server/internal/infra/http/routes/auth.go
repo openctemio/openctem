@@ -245,6 +245,9 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			r.GET("/saml/{connection}/metadata", samlMetadata.ServeHTTP)
 			samlLogin := ChainFunc(h.SAML.Login, federatedRL.FederatedMiddleware("saml-login"))
 			r.GET("/saml/{connection}/login", samlLogin.ServeHTTP)
+			// The page before an address an organization entered goes on here.
+			samlStart := ChainFunc(h.SAML.StartLogin, crossSite, federatedRL.FederatedMiddleware("saml-login"))
+			r.POST("/saml/{connection}/login", samlStart.ServeHTTP)
 			// ACS is a cross-site top-level POST from the IdP — it carries the
 			// signed SAML assertion (validated server-side), not a CSRF-token
 			// form, so it must not sit behind the CSRF middleware.
@@ -399,7 +402,14 @@ func registerIdentityLinkRoutes(router Router, h *handler.OAuthHandler, authMidd
 	if userSyncMiddleware != nil {
 		middlewares = append(middlewares, userSyncMiddleware)
 	}
-	linkRL := newAuthRateLimiter("account-identities").PasswordMiddleware()
+	// The start asks for the proof, so its few attempts a minute are the
+	// limit on guessing one. The completion comes back from the provider with
+	// a state that is random, single use and bound to the account, session and
+	// browser: it has the looser budget of a sign-in callback, so a person who
+	// started in time is not refused after signing in at the provider.
+	authRL := newAuthRateLimiter("account-identities")
+	linkRL := authRL.PasswordMiddleware()
+	completeRL := authRL.FederatedMiddleware("link-complete")
 	withCSRF := func(mws ...Middleware) []Middleware {
 		if csrfProtectionMiddleware != nil {
 			return append([]Middleware{csrfProtectionMiddleware}, mws...)
@@ -412,7 +422,7 @@ func registerIdentityLinkRoutes(router Router, h *handler.OAuthHandler, authMidd
 	}, middlewares...)
 	router.Group("/api/v1/me/sign-in-method-links", func(r Router) {
 		r.POST("/{provider}/start", h.StartLink, withCSRF(linkRL)...)
-		r.POST("/{provider}/complete", h.CompleteLink, linkRL)
+		r.POST("/{provider}/complete", h.CompleteLink, completeRL)
 	}, middlewares...)
 	// A social sign-in refused because its address has an account leaves a
 	// pending link (auth/pending_link.go); the person signs in to that
@@ -442,7 +452,14 @@ func registerSSOLinkRoutes(router Router, h *handler.SSOHandler, authMiddleware,
 	if userSyncMiddleware != nil {
 		middlewares = append(middlewares, userSyncMiddleware)
 	}
-	linkRL := newAuthRateLimiter("sso-links").PasswordMiddleware()
+	// The start asks for the proof, so its few attempts a minute are the
+	// limit on guessing one. The completion comes back from the provider with
+	// a state that is random, single use and bound to the account, session and
+	// browser: it has the looser budget of a sign-in callback, so a person who
+	// started in time is not refused after signing in at the provider.
+	authRL := newAuthRateLimiter("sso-links")
+	linkRL := authRL.PasswordMiddleware()
+	completeRL := authRL.FederatedMiddleware("sso-link-complete")
 	withCSRF := func(mws ...Middleware) []Middleware {
 		if csrfProtectionMiddleware != nil {
 			return append([]Middleware{csrfProtectionMiddleware}, mws...)
@@ -452,7 +469,7 @@ func registerSSOLinkRoutes(router Router, h *handler.SSOHandler, authMiddleware,
 	router.Group("/api/v1/me/sso-links", func(r Router) {
 		r.GET("/", h.ListSSOLinks)
 		r.POST("/{provider}/start", h.StartSSOLink, withCSRF(linkRL)...)
-		r.POST("/{provider}/complete", h.CompleteSSOLink, linkRL)
+		r.POST("/{provider}/complete", h.CompleteSSOLink, completeRL)
 		r.DELETE("/identities/{identity}", h.UnlinkSSOIdentity, withCSRF(linkRL)...)
 	}, middlewares...)
 }

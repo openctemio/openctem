@@ -17,7 +17,7 @@ deploy OpenCTEM with Docker Compose or the all-in-one image, follow
 | `server/Dockerfile.migrations`, `Dockerfile.seed` | The `migrations` and `seed` release images |
 | `server/docker-compose.yml` | Base services: PostgreSQL 17 and Redis 7 (ports published for development). Supported PostgreSQL: 16, 17 and 18; 17 is recommended. |
 | `server/docker-compose.dev.yml` | The API in the `development` target, source bind-mounted |
-| `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-roles` and `migrate` services |
+| `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-check`, `db-roles` and `migrate` services |
 | `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; unencrypted unless turned on ([encrypting backups](backup-and-restore.md#encrypting-these-backups)) |
 | `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)); `backup-encryption on`, `off`, `status` |
 | `server/deploy/docker-compose.backup.yml` | Optional overlay: WAL archiving and scheduled full/differential backups to S3-compatible storage, an SFTP host or a local path ([guide](backup-and-restore.md)) |
@@ -157,7 +157,7 @@ What it does, and what it refuses:
 | `COMPOSE_FILE` | The compose file set is recorded in `.env`, so every later `docker compose` command and upgrade in the directory uses the same files. Once it is set, Compose ignores `docker-compose.override.yml` unless it is listed: when that file exists next to `install.sh`, the installer adds it at the end of `COMPOSE_FILE` (also on a rerun, and says so). Other settings go in `.env`; the API receives the vulnerability feed settings from it (`VULNFEED_*`, `OPENCTEM_EGRESS_PROXY`, `OPENCTEM_EGRESS_NO_PROXY`, `OPENCTEM_HTTPSEC_FEED_PROXY`, `OPENCTEM_HTTPSEC_FEED_NO_PROXY`, `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`; see `.env.example`). |
 | Running stack | Before anything is written, it stops with the exact `.env` line to add when a stack of the same project name runs from another directory (`COMPOSE_PROJECT_NAME`), or was started with an overlay the file set lacks (`COMPOSE_FILE`). The running bundled sensor is dropped only on an explicit `--no-sensor`. A rerun against a healthy stack recreates nothing whose configuration and image are unchanged; the one-shot jobs (TLS, roles, migrations, grants, sensor enrollment) run again, as on every `up`, and change nothing. |
 | Signatures | Every release image of the file set is verified keyless (`docker-publish.yml` at the image's tag; the bundled sensor against the sensor repository's workflow at its tag, the Tenable.sc connector against the connector-tenable repository's `images.yml` at its tag) in a cosign container pinned by digest: nothing to install, no volume or Docker socket mounted. After the pull, each image's digest must equal the verified one. A failed check stops the install. An image override (`API_IMAGE` and the like) is refused: the release identity cannot vouch for it. `--no-verify` skips the check, says so in capitals and prints the `cosign verify` command of every image. Postgres and Redis are the official images, pulled by tag and not signed by this project. |
-| Start | `docker compose pull`, `docker compose run --rm --no-deps api -check-config` (skipped while the API runs: it checked the same configuration at its start), `docker compose up -d`, then a deadline (`--timeout`, default 900 s) for the gateway to turn healthy (it waits for the API, web and console). On a failure it names the service and prints the one `docker compose logs` command that shows why. Then it requests `/login` through the gateway. |
+| Start | `docker compose pull`, `docker compose run --rm --no-deps api -check-config` (skipped while the API runs: it checked the same configuration at its start), `docker compose up -d`, then a deadline (`--timeout`, default 1800 s, so that an upgrade whose migration waits for a busy table is not cut short) for the gateway to turn healthy (it waits for the API, web and console). On a failure it names the service and prints the one `docker compose logs` command that shows why. Then it requests `/login` through the gateway. |
 | First administrator | `bootstrap-admin` as before: the administrators' one-time credentials are shown once, on the terminal. Without a terminal it needs `--credentials-file`, a new file written mode 0600 (read it, then delete it); without either it refuses before changing anything. A later run does not repeat it (`.install-state`). `--org-name` and `--org-owner-email` also create the first organization. |
 | Recovery kit | One file encrypted with age to a recovery passphrase, with what a restore needs besides the database: `.env` (`APP_ENCRYPTION_KEY`, `FINGERPRINT_KEY` and the other secrets), the job signer's key, the gateway and sensor CAs and the backup `cipher_pass` (which the installer creates). At a terminal it asks the passphrase twice (not echoed) and the file name (default `~/openctem-recovery-kit-<host>-<date>.age`, mode 0600, never over an existing file), writes the kit once the stack is healthy, shows its 6-character check code and asks for it back; it cannot be skipped. Without a terminal: `--recovery-kit-out` and `--recovery-passphrase-file`; without them the install writes no kit and ends with one warning in capitals. A later run does not repeat it. Details, the restore drill and restore: [recovery kit](recovery-kit.md). |
 | Sensor | With the bundled sensor, the summary shows whether it enrolled. |
@@ -180,7 +180,8 @@ Start order in `server/deploy/docker-compose.yml` (`depends_on`):
 flowchart LR
     SETUP["setup.sh: .env 0600, generated passwords, APP_ENCRYPTION_KEY, FINGERPRINT_KEY, METRICS_TOKEN, sensor enrollment token"] --> TLS["datastore-tls one-shot: private CA in volume datastore-tls"]
     TLS --> PG["postgres healthy, redis"]
-    PG --> ROLES["db-roles: least-privilege-roles.sql as superuser"]
+    PG --> CHK["db-check: openctem-migrate check, changes nothing"]
+    CHK --> ROLES["db-roles: least-privilege-roles.sql as superuser"]
     ROLES --> MIG["migrate: openctem-migrate up as DB_MIGRATE_USER"]
     MIG --> GR["db-grants: same script after migrate"]
     GR --> API["api: needs db-grants completed, signer healthy, redis"]
@@ -208,7 +209,25 @@ its backups, `certs/`, `backup-secrets/`), leaving an `UPGRADED.txt` that names
 the new directory. A run stopped by a failed check resumes with the same
 command. In a git checkout, check out the new release tag and run
 `./install.sh --upgrade` (or `--upgrade --version vX.Y.Z`). A lower release is
-refused: going back is a restore.
+refused: going back is a restore. Started anyway on a database a newer release
+migrated, the stack stops at the `db-check` one-shot, before any right is
+granted: `docker compose logs db-check` says so, and nothing was changed. Start
+the newer release again, or restore the backup taken before the upgrade.
+
+An `API_VERSION` or `MIGRATIONS_IMAGE` pinned to a release older than the
+compose file also stops at `db-check`; its log says to remove the override.
+
+Choose a moment without a running backup or long report. Compose stops the old
+API before the migrations start, so nobody is served while a migration waits for
+a busy table. If the migrations stop, run the upgrade again when the table is
+free. `openctem-migrate force -1` is needed only when the database is marked
+dirty: see the [runbook](safe-deploy-and-migrations.md#dirty-migration-recovery).
+
+**Upgrading to v0.38.0 with several API servers:** stop all v0.37.0 servers
+before you start v0.38.0. If they ran side by side, restart the v0.38.0 servers
+once. Otherwise part of the findings keep their old priority until the daily
+check, and people may get several partial "Scoring changed" messages. The Compose
+file here runs one API server and needs nothing.
 
 The API image runs in production mode unless `APP_ENV` says otherwise: an unset
 `APP_ENV` means `production`. Check a configuration without starting anything:

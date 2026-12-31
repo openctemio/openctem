@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/group"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -62,9 +63,24 @@ func (r *GroupRoleBindingRepository) listBindings(ctx context.Context, where str
 	return out, rows.Err()
 }
 
-// ListGroupRoles returns the roles bound to a team.
+// ListGroupRoles returns the roles bound to a team, without the one that puts
+// its members on the list of who can use AI (AIAccessRepository).
 func (r *GroupRoleBindingRepository) ListGroupRoles(ctx context.Context, tenantID, groupID shared.ID) ([]group.RoleBinding, error) {
-	return r.listBindings(ctx, "b.tenant_id = $1 AND b.group_id = $2", tenantID.String(), groupID.String())
+	return r.listBindings(ctx, "b.tenant_id = $1 AND b.group_id = $2 AND ro.ai_level IS NULL", tenantID.String(), groupID.String())
+}
+
+// GivesAI implements group.RoleBindingRepository.
+func (r *GroupRoleBindingRepository) GivesAI(ctx context.Context, tenantID, groupID shared.ID) (bool, error) {
+	var gives bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM group_role_bindings b
+		               JOIN roles ro ON ro.id = b.role_id AND ro.tenant_id = b.tenant_id
+		               WHERE b.tenant_id = $1 AND b.group_id = $2 AND ro.ai_level IS NOT NULL)`,
+		tenantID.String(), groupID.String()).Scan(&gives)
+	if err != nil {
+		return false, fmt.Errorf("read whether the team gives AI: %w", err)
+	}
+	return gives, nil
 }
 
 // ListRoleGroups returns the teams a role is bound to.
@@ -92,6 +108,37 @@ func (r *GroupRoleBindingRepository) BindRole(ctx context.Context, tenantID, gro
 	default:
 		return fmt.Errorf("bind role: %w", err)
 	}
+}
+
+// CreateGroupWithContents writes a new team, its managed roles with their
+// bindings, and its first members in one transaction.
+func (r *GroupRoleBindingRepository) CreateGroupWithContents(ctx context.Context, g *group.Group, members []*group.Member, roles []*role.Role, createdBy *shared.ID) error {
+	var by sql.NullString
+	if createdBy != nil {
+		by = sql.NullString{String: createdBy.String(), Valid: true}
+	}
+	roleRepo := &RoleRepository{db: r.db}
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := insertGroup(ctx, tx, g); err != nil {
+			return err
+		}
+		for _, ro := range roles {
+			if err := roleRepo.insertRole(ctx, tx, ro); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO group_role_bindings (tenant_id, group_id, role_id, created_by) VALUES ($1, $2, $3, $4)`,
+				g.TenantID().String(), g.ID().String(), ro.ID().String(), by); err != nil {
+				return fmt.Errorf("bind role: %w", err)
+			}
+		}
+		for _, m := range members {
+			if err := insertGroupMember(ctx, tx, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // UnbindRole removes a binding.
@@ -189,7 +236,8 @@ func (r *GroupRoleBindingRepository) IsExternalMember(ctx context.Context, tenan
 }
 
 // ListUserTeamGrants returns the roles the user holds through the active
-// teams they belong to (an ended membership counts as gone).
+// teams they belong to (an ended membership counts as gone), without those that
+// let them use AI (AIAccessRepository).
 func (r *GroupRoleBindingRepository) ListUserTeamGrants(ctx context.Context, tenantID, userID shared.ID) ([]group.UserTeamGrant, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT g.id, g.name, ro.id, ro.name, ro.managed_group_id IS NOT NULL, COALESCE(ro.template_id, ''), gm.expires_at
@@ -197,7 +245,7 @@ func (r *GroupRoleBindingRepository) ListUserTeamGrants(ctx context.Context, ten
 		JOIN groups g ON g.id = v.group_id AND g.tenant_id = v.tenant_id
 		JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = v.user_id
 		JOIN roles ro ON ro.id = v.role_id AND ro.tenant_id = v.tenant_id
-		WHERE v.tenant_id = $1 AND v.user_id = $2 AND v.source = 'group'
+		WHERE v.tenant_id = $1 AND v.user_id = $2 AND v.source = 'group' AND ro.ai_level IS NULL
 		ORDER BY g.name, ro.name
 		LIMIT $3`, tenantID.String(), userID.String(), maxSubResourceRows)
 	if err != nil {

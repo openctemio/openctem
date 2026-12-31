@@ -6,6 +6,7 @@ import { messages } from '@extension/messages'
 import { assertCompatible, mergeMessages } from '@/lib/extension/merge'
 import vi_account from './vi/account.json'
 import vi_activity from './vi/activity.json'
+import vi_aiAccess from './vi/aiAccess.json'
 import vi_aiWork from './vi/aiWork.json'
 import vi_auditLog from './vi/auditLog.json'
 import vi_actor from './vi/actor.json'
@@ -96,6 +97,7 @@ import vi_settings from './vi/settings.json'
 import vi_securityOverview from './vi/securityOverview.json'
 import vi_supportAccess from './vi/supportAccess.json'
 import vi_riskScore from './vi/riskScore.json'
+import vi_roleTemplates from './vi/roleTemplates.json'
 import vi_ruleSuggestions from './vi/ruleSuggestions.json'
 import vi_serverText from './vi/serverText.json'
 import vi_severity from './vi/severity.json'
@@ -125,6 +127,7 @@ type Dictionary = Record<string, string>
 export const viNamespaces: Record<string, Dictionary> = {
   account: vi_account,
   activity: vi_activity,
+  aiAccess: vi_aiAccess,
   aiWork: vi_aiWork,
   auditLog: vi_auditLog,
   actor: vi_actor,
@@ -193,6 +196,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   programs: vi_programs,
   reports: vi_reports,
   riskScore: vi_riskScore,
+  roleTemplates: vi_roleTemplates,
   ruleSuggestions: vi_ruleSuggestions,
   scanWindows: vi_scanWindows,
   tenableSc: vi_tenableSc,

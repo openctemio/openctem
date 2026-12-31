@@ -21,16 +21,18 @@ import { cn } from '@/lib/utils'
  *   tooltip says so too.
  * - `label`: the full sentence for assistive technology ("26 findings"); the
  *   region is polite and atomic, so a new count is announced once.
- * - While the count is not known yet the slot stays, empty.
+ * - While the count is not known yet the slot holds a grey bar.
  * - `failed`: the list answered but its total is not known. The slot says
  *   "Could not count" ("Not counted" on a phone, the full sentence in its
- *   tooltip) with Retry (`onRetry`) after it.
+ *   tooltip) with Retry (`onRetry`) after it. `'said-below'`: the read failed
+ *   and the message with its Retry stands in place of the rows, so the list's
+ *   name keeps no number and says it no second time.
  */
 export function ListCount({
   total,
   capped = false,
   loading = false,
-  failed = false,
+  failed,
   onRetry,
   label,
   className,
@@ -38,7 +40,8 @@ export function ListCount({
   total: number
   capped?: boolean
   loading?: boolean
-  failed?: boolean
+  /** Required, so that no list shows a failed read as 0. */
+  failed: boolean | 'said-below'
   onRetry?: () => void
   /** "26 findings": read instead of the bare number. */
   label?: string
@@ -54,6 +57,7 @@ export function ListCount({
         second: t('common.listCount.cappedHint', 'Counted up to this number'),
       })
     : scopeHint
+  if (failed === 'said-below') return null
   if (failed && !loading) {
     const reason = t('common.listCount.failed', 'Could not count')
     return (
@@ -88,13 +92,17 @@ export function ListCount({
       aria-atomic="true"
       title={loading ? undefined : hint}
       className={cn(
-        'inline-flex h-5 shrink-0 items-center rounded-full text-cap-m tabular-nums text-muted-foreground',
+        // As wide with one or two digits as its grey bar, so what follows it
+        // stays put when the number arrives.
+        'inline-flex h-5 min-w-8 shrink-0 items-center justify-center rounded-full text-cap-m tabular-nums text-muted-foreground',
         // The pill is drawn once there is a number in it.
         !loading && 'bg-surface-raised px-2',
         className
       )}
     >
-      {loading ? null : label ? (
+      {loading ? (
+        <span aria-hidden="true" className="h-3 w-8 rounded-sm bg-muted" />
+      ) : label ? (
         <>
           <span aria-hidden="true">{text}</span>
           <span className="sr-only">{label}</span>
@@ -238,6 +246,7 @@ export function ListTitleRow({
   ref,
   'data-testid': testId,
 }: {
+  /** The name, or the button that changes it (the view picker). */
   title: React.ReactNode
   /** The list's `ListCount`. */
   count?: React.ReactNode
@@ -300,7 +309,15 @@ export function ListTitleRow({
         <h2
           data-testid={titleTestId}
           data-cut-tooltip=""
-          className={nameHidden ? 'sr-only' : 'min-w-0 truncate text-sm font-medium'}
+          className={
+            nameHidden
+              ? 'sr-only'
+              : cn(
+                  'min-w-0 text-sm font-medium',
+                  // A button as the name (the view picker) shortens its own text.
+                  typeof title === 'string' ? 'truncate' : 'flex'
+                )
+          }
           title={!nameHidden && typeof title === 'string' ? title : undefined}
         >
           {title}

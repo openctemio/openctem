@@ -17,12 +17,15 @@ import {
   StackedCell,
   type MetricStripItem,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { AttackSurfaceSectionTabs } from '@/features/attack-surface'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FilterToggle } from '@/features/shared/components/filter-toggle'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { useUrlFilter } from '@/hooks/use-url-param'
+import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
 import type {
@@ -100,6 +103,8 @@ function usePaging(prefix: string) {
 export function WebSurfaceView() {
   const { t } = useTranslation()
   const canRead = useHasPermission(Permission.AssetsRead)
+  const workflowsOn = useModuleEnabled('scan_workflows')
+  const canOpenWorkflows = useHasPermission(Permission.ScanWorkflowsRead) && workflowsOn
   const [tabParam, setTabParam] = useUrlFilter('tab', 'origins')
   const tab: WebSurfaceTab = isWebSurfaceTab(tabParam) ? tabParam : 'origins'
 
@@ -470,6 +475,15 @@ export function WebSurfaceView() {
         }
       : undefined
 
+  const figures = (
+    <MetricStrip
+      loading={stats.isLoading && !s}
+      error={stats.error && !s ? stats.error : undefined}
+      items={metrics}
+      listFirst
+    />
+  )
+
   // Each token is a child of the toolbar's start, so a phone can hold the
   // ones that do not filter in the Filters sheet one by one.
   const toolbarStart = (
@@ -554,19 +568,25 @@ export function WebSurfaceView() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
+        <AttackSurfaceSectionTabs />
+        <PageLead
+          title={
+            tab === 'origins'
+              ? t('attackSurface.lead.webSites', 'Web sites')
+              : t(`attackSurface.web.view.${tab}`, TAB_LABEL[tab])
+          }
+          count={
+            <ListCount
+              failed={!!active.error && 'said-below'}
+              total={active.total}
+              loading={loadingRows}
+            />
+          }
+          help={t(
             'attackSurface.web.description',
             'What your web origins serve: endpoints, their parameters (names only), the same path across origins, and what changed.'
           )}
-        />
-        <AttackSurfaceSectionTabs />
-        <MetricStrip
-          loading={stats.isLoading && !s}
-          error={stats.error && !s ? stats.error : undefined}
-          items={metrics}
-          listFirst
         />
         <div>
           {tab === 'origins' ? (
@@ -578,6 +598,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination
@@ -585,11 +606,29 @@ export function WebSurfaceView() {
               pagination={paging.pagination}
               onPaginationChange={paging.setPagination}
               pageSizeOptions={PAGE_SIZES}
-              emptyMessage={t('attackSurface.web.empty.origins', 'No web origins yet')}
-              emptyDescription={t(
-                'attackSurface.web.empty.originsHint',
-                'Crawl a web service (a workflow with a web crawl step) to record what it serves.'
-              )}
+              emptyState={{
+                nothingYet: (
+                  <EmptyState
+                    card={false}
+                    icon={Globe}
+                    title={t('attackSurface.web.empty.origins', 'No web origins yet')}
+                    description={t(
+                      'attackSurface.web.empty.originsHint',
+                      'Crawl a web service (a workflow with a web crawl step) to record what it serves.'
+                    )}
+                    // The hint names a workflow: the way to one, for who may see them.
+                    action={
+                      canOpenWorkflows ? (
+                        <Button asChild variant="outline" size="sm">
+                          <Link href="/scans/workflows">
+                            {t('attackSurface.web.empty.openWorkflows', 'Open scan workflows')}
+                          </Link>
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ),
+              }}
             />
           ) : tab === 'endpoints' ? (
             <DataTable
@@ -601,6 +640,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination
@@ -623,6 +663,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination
@@ -646,6 +687,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination

@@ -61,7 +61,6 @@ export default function SlaCompliancePage() {
     { onError: () => undefined }
   )
 
-  const pastDueTotal = sla.tiles.pastDue ?? 0
   // The three groups do not cover every open finding: the rest have no SLA
   // deadline. Say so, so the four tiles add up for the reader.
   const { pastDue, dueSoon, onTrack, open } = sla.tiles
@@ -69,6 +68,9 @@ export default function SlaCompliancePage() {
     pastDue != null && dueSoon != null && onTrack != null && open != null
       ? open - pastDue - dueSoon - onTrack
       : 0
+  // With no deadline running, "nothing is past due" says nothing.
+  const noneTracked = pastDue === 0 && dueSoon === 0 && onTrack === 0
+  const noneTrackedTitle = t('sla.noDeadlines', 'No open finding has a deadline yet')
   const failed = Boolean(sla.error || list.error)
 
   const tileText: Record<ComplianceTile, { label: string; hint: string }> = {
@@ -234,8 +236,10 @@ export default function SlaCompliancePage() {
                 <EmptyState
                   card={false}
                   className="py-6"
-                  icon={CheckCircle2}
-                  title={t('sla.severity.empty', 'Nothing is past due')}
+                  icon={noneTracked ? Timer : CheckCircle2}
+                  title={
+                    noneTracked ? noneTrackedTitle : t('sla.severity.empty', 'Nothing is past due')
+                  }
                 />
               ) : (
                 <div className="space-y-3">
@@ -294,13 +298,16 @@ export default function SlaCompliancePage() {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="text-section">{t('sla.list.title', 'Past due findings')}</h2>
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  'sla.list.description',
-                  '{n, plural, one {# finding} other {# findings}} past the SLA deadline, oldest deadline first.',
-                  { n: list.data?.total ?? pastDueTotal }
-                )}
-              </p>
+              {/* No sentence without its number: a read that failed is not "0 findings". */}
+              {(list.data || pastDue != null) && (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'sla.list.description',
+                    '{n, plural, one {# finding} other {# findings}} past the SLA deadline, oldest deadline first.',
+                    { n: list.data?.total ?? pastDue ?? 0 }
+                  )}
+                </p>
+              )}
             </div>
             <Link
               href={findingsHref(tileFilter('pastDue'))}
@@ -314,11 +321,20 @@ export default function SlaCompliancePage() {
           ) : list.error ? null : (list.data?.total ?? 0) === 0 ? (
             <EmptyState
               icon={Timer}
-              title={t('sla.list.emptyTitle', 'Nothing is past due')}
-              description={t(
-                'sla.list.emptyDescription',
-                'No open finding in your scope is past its remediation deadline.'
-              )}
+              title={
+                noneTracked ? noneTrackedTitle : t('sla.list.emptyTitle', 'Nothing is past due')
+              }
+              description={
+                noneTracked
+                  ? t(
+                      'sla.noDeadlinesHint',
+                      'A finding gets its deadline from the SLA policy when it is found.'
+                    )
+                  : t(
+                      'sla.list.emptyDescription',
+                      'No open finding in your scope is past its remediation deadline.'
+                    )
+              }
             />
           ) : (
             <DataTable

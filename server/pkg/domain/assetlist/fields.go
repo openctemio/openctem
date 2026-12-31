@@ -258,6 +258,9 @@ func build(scanned bool) *filterspec.Registry {
 		}
 		nf := *f
 		switch nf.Name {
+		case "id":
+			// The order of a walk over every asset: it never changes.
+			nf.Sortable = true
 		case "name":
 			nf.Ops = []filterspec.Op{filterspec.OpIn, filterspec.OpNotIn, filterspec.OpContains}
 			nf.Normalize = filterspec.NormalizeGlob
@@ -343,8 +346,8 @@ func build(scanned bool) *filterspec.Registry {
 			}},
 		filterspec.Field{Name: "business_unit", Type: filterspec.TypeID, Ops: onlyIn, SQL: colID,
 			Templates: map[filterspec.Op]string{
-				filterspec.OpIn: `EXISTS (SELECT 1 FROM business_unit_assets ba JOIN business_units bu ON bu.id = ba.business_unit_id AND bu.tenant_id = {tenant}
-					WHERE ba.asset_id = a.id AND ba.business_unit_id = ANY({arg}))`,
+				// Added to the unit or through an asset group linked to it.
+				filterspec.OpIn: `a.id IN (SELECT m.asset_id FROM business_unit_members m WHERE m.tenant_id = {tenant} AND m.business_unit_id = ANY({arg}))`,
 			}},
 		filterspec.Field{Name: "asset_group", Type: filterspec.TypeID, Ops: onlyIn, SQL: colID, MaxValues: 20,
 			Templates: map[filterspec.Op]string{
@@ -442,6 +445,9 @@ func build(scanned bool) *filterspec.Registry {
 				filterspec.OpIn: `EXISTS (SELECT 1 FROM easm_evidence sje WHERE sje.asset_id = a.id AND sje.tenant_id = {tenant}
 					AND sje.rule = 'matches_scope_target' AND sje.source = ANY (ARRAY(SELECT 'scope_target:' || x FROM unnest({arg}) AS x)))`,
 			}},
+		filterspec.Field{Name: "excluded_by", Type: filterspec.TypeID, Ops: onlyIn, SQL: colID, MaxValues: 20, Expensive: true,
+			Doc:       "exclusion in effect that takes the asset out of scope",
+			Templates: map[filterspec.Op]string{filterspec.OpIn: excludedBySQL}},
 		filterspec.Field{Name: "scope_status", Type: filterspec.TypeEnum, Enum: []string{ScopeStatusInScope, ScopeStatusNotCovered, ScopeStatusExcluded, ScopeStatusInternal},
 			Ops: onlyIn, SQL: ScopeStatusSQL("a"), Expensive: true},
 		filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: onlyEq, SQL: colID,

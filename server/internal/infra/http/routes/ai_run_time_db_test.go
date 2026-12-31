@@ -20,6 +20,8 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -48,9 +50,9 @@ func (m *slowModel) Complete(ctx context.Context, req llm.CompletionRequest) (*l
 // ctxTokens counts like the database does: not for a request that is over.
 type ctxTokens struct{ used atomic.Int64 }
 
-func (*ctxTokens) Check(context.Context, shared.ID, int, bool) error { return nil }
+func (*ctxTokens) Check(context.Context, shared.ID, tenant.AIPayer, int, bool) error { return nil }
 
-func (c *ctxTokens) Record(ctx context.Context, _ shared.ID, tokens int) error {
+func (c *ctxTokens) Record(ctx context.Context, _ shared.ID, _ tenant.AIPayer, tokens int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -69,9 +71,14 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 	h.executor.SetBudget(tokens)
 	a := h.aiAgent("suggest")
 
+	owner, err := userdom.NewLocalUserWithID(shared.MustIDFromString(h.owner.id), "owner@example.com", "An")
+	if err != nil {
+		t.Fatal(err)
+	}
 	auth := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), middleware.UserIDKey, h.owner.id)
+			ctx = context.WithValue(ctx, middleware.LocalUserKey, owner)
 			ctx = context.WithValue(ctx, middleware.TenantIDKey, h.org)
 			ctx = context.WithValue(ctx, middleware.IsAdminKey, true)
 			ctx = context.WithValue(ctx, middleware.PermissionsKey,
@@ -82,6 +89,7 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 	ai := handler.NewAIAnalysisHandler(h.aiAgents, logger.NewNop())
 	ai.SetExecutor(h.executor)
 	router := infrahttp.NewChiRouter()
+	letEverybodyUseAI(t)
 	registerAIAnalysisRoutes(router, ai, auth, nil, func(next http.Handler) http.Handler { return next }, nil)
 	server := middleware.TimeoutWithStreams(requestLimit, handler.StreamTimeout, logger.NewNop())(
 		router.(interface{ Handler() http.Handler }).Handler())
@@ -109,6 +117,9 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 		tokens.used.Store(0)
 		f := h.findingFor(a, "medium")
 		rec := ask(context.Background(), f)
+		if len(model.asked) == 0 {
+			t.Fatalf("the model was not asked: %d %s", rec.Code, rec.Body)
+		}
 		<-model.asked
 		if status, used := ended(f); status != string(aidom.RunCompleted) || used != 120 {
 			t.Errorf("the run ended %s with %d tokens, want completed with 120", status, used)

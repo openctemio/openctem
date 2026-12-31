@@ -22,8 +22,13 @@ import (
 //	/admin/settings/alerts         any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told);
 //	                                           test: super_admin
+//	/admin/alert-destinations      any admin   test and seen: super_admin
 //	/admin/settings/auth-mfa       any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
+//	/admin/settings/organization-setup  any admin  PUT: platform owner + fresh step-up + reason
+//	                                           (critical audit, admins told, every
+//	                                           organization's log); keep: platform
+//	                                           owner, no step-up (nothing opens)
 //	/admin/settings/email-relay    any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
 //	/admin/settings/leaked-secret-storage  any admin   PUT: super_admin + fresh step-up
@@ -73,6 +78,13 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 		}
 	}
 	captcha, region, quota, alerts, ai := ps.Captcha != nil, ps.Region != nil, ps.StorageQuota != nil, ps.Alerts != nil, ps.AI != nil
+	dests := ps.AlertDestinations != nil
+	// Each test sends real messages: bounded per administrator, together with
+	// the test e-mail.
+	var testLimit []Middleware
+	if h.AdminEmailTestLimiter != nil {
+		testLimit = append(testLimit, h.AdminEmailTestLimiter.WriteMiddleware())
+	}
 	social := ps.SocialLogin != nil
 	// The client check asks a provider with a secret: bounded like a sign-in
 	// attempt, in its own bucket.
@@ -112,6 +124,13 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 		r.GET("/", on(mfaFloor, ps.GetMFAFloor))
 		r.PUT("/", on(mfaFloor, ps.UpdateMFAFloor), freshStepUp("settings.auth_mfa"))
 	}, adminMiddlewares...)
+	// Keeping the setting opens nothing, so only a change asks for a code.
+	orgSetup := ps.OrganizationSetup != nil
+	router.Group("/api/v1/admin/settings/organization-setup", func(r Router) {
+		r.GET("/", on(orgSetup, ps.GetOrganizationSetup))
+		r.PUT("/", on(orgSetup, ps.UpdateOrganizationSetup), freshStepUp("settings.organization_setup"))
+		r.POST("/keep", on(orgSetup, ps.KeepOrganizationSetup))
+	}, adminMiddlewares...)
 	emailRelay := ps.EmailRelay != nil
 	router.Group("/api/v1/admin/settings/email-relay", func(r Router) {
 		r.GET("/", on(emailRelay, ps.GetEmailRelay))
@@ -121,11 +140,18 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 	router.Group("/api/v1/admin/settings/leaked-secret-storage", func(r Router) {
 		r.GET("/", on(leakedSecrets, ps.GetLeakedSecretStorage))
 		r.PUT("/", on(leakedSecrets, ps.UpdateLeakedSecretStorage), freshStepUp("settings.leaked_secret_storage"))
+		r.GET("/clear-fields", on(leakedSecrets, ps.GetLeakedClearFields))
+		r.POST("/encrypt", on(leakedSecrets, ps.EncryptLeakedClearFields), freshStepUp("leaked_accounts.encrypt_fields"))
 	}, adminMiddlewares...)
 	router.Group("/api/v1/admin/settings/alerts", func(r Router) {
 		r.GET("/", on(alerts, ps.GetAlertWebhook))
 		r.PUT("/", on(alerts, ps.UpdateAlertWebhook), freshStepUp("settings.alerts"))
-		r.POST("/test", on(alerts, ps.TestAlertWebhook))
+		r.POST("/test", on(dests, ps.TestAlertWebhook), testLimit...)
+	}, adminMiddlewares...)
+	router.Group("/api/v1/admin/alert-destinations", func(r Router) {
+		r.GET("/", on(dests, ps.ListAlertDestinations))
+		r.POST("/{id}/test", on(dests, ps.TestAlertDestination), testLimit...)
+		r.POST("/{id}/seen", on(dests, ps.AnswerAlertDestination))
 	}, adminMiddlewares...)
 	router.Group("/api/v1/admin/settings/ai", func(r Router) {
 		r.GET("/", on(ai, ps.GetPlatformAI))

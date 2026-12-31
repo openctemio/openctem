@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +30,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import {
   Plus,
   Shield,
@@ -62,6 +64,7 @@ import {
   writeActionPermissionIds,
 } from '../lib/permission-kind'
 import { roleTemplates, useAuthzReference } from '../lib/authz-reference'
+import { useTemplateText } from '../lib/role-templates'
 
 interface CreateRoleSheetProps {
   open: boolean
@@ -86,6 +89,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
     true,
     {
       forCustomRole: true,
+      enabled: useOpenedOnce(open),
     }
   )
 
@@ -99,8 +103,16 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
 
   // Role templates (from the generated authorization reference)
   const { reference } = useAuthzReference(open)
-  const templates = useMemo(() => (reference ? roleTemplates(reference) : []), [reference])
+  const templateText = useTemplateText()
+  const templates = useMemo(
+    () => (reference ? roleTemplates(reference).map(templateText) : []),
+    [reference, templateText]
+  )
   const [templateId, setTemplateId] = useState('')
+
+  // What is missing, said on Create; it goes away with the next change.
+  const [problem, setProblem] = useState<string>()
+  useEffect(() => setProblem(undefined), [form])
 
   // UI state
   const [searchQuery, setSearchQuery] = useState('')
@@ -233,10 +245,18 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
 
   // Handle create
   const handleCreate = async () => {
-    if (!form.name.trim()) {
-      toast.error(t('org.roleSheet.nameRequired', 'Enter a role name'))
-      return
-    }
+    // The button stays on and says what is missing. A role may give full data
+    // access and nothing else; one that gives neither would do nothing.
+    const missing = !form.name.trim()
+      ? t('org.roleSheet.nameRequired', 'Enter a role name')
+      : form.permissions.length === 0 && !form.hasFullDataAccess
+        ? t(
+            'org.roleSheet.permissionRequired',
+            'This role allows nothing yet. Choose at least one permission.'
+          )
+        : undefined
+    setProblem(missing)
+    if (missing) return
 
     try {
       await createRole({
@@ -325,9 +345,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                       </Select>
                       <p className="text-xs text-muted-foreground">
                         {templateId
-                          ? (templates.find((tpl) => tpl.id === templateId)?.personas ?? []).join(
-                              ', '
-                            )
+                          ? templates.find((tpl) => tpl.id === templateId)?.description
                           : t(
                               'org.roleSheet.templateHint',
                               'Least-privilege starting points for the people in a CTEM program. You can only save permissions you hold yourself.'
@@ -675,11 +693,12 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
         </SheetBody>
 
         {/* Footer */}
+        <DialogSubmitError message={problem} />
         <SheetFooter>
           <Button variant="ghost" onClick={() => handleOpenChange(false)}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button onClick={handleCreate} disabled={isCreating || !form.name.trim()}>
+          <Button onClick={handleCreate} disabled={isCreating}>
             {isCreating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (

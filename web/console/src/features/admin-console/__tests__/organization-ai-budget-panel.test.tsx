@@ -61,6 +61,15 @@ describe('OrganizationAIBudgetPanel', () => {
     expect(screen.getByText(/switched off on this installation/)).toBeInTheDocument()
   })
 
+  it('says the monthly number does not apply to an organization on its own key', () => {
+    state.data = { ...budget, own_provider: true }
+    render(<OrganizationAIBudgetPanel tenantId="t-1" canManage />)
+    expect(screen.getByText(/uses its own AI key/)).toBeInTheDocument()
+    expect(screen.getAllByText('Does not apply')).toHaveLength(2)
+    expect(screen.queryByText('1,000,000')).not.toBeInTheDocument()
+    expect(screen.queryByText('750,000')).not.toBeInTheDocument()
+  })
+
   it('sets a number for the organization of the page; an empty field is not no limit', async () => {
     const user = userEvent.setup()
     state.save.mockResolvedValue(budget)
@@ -99,7 +108,7 @@ describe('OrganizationAIBudgetPanel', () => {
     state.data = budget
     rerender(<OrganizationAIBudgetPanel tenantId="t-1" canManage={false} />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.getByText(/needs an operations admin/)).toBeInTheDocument()
+    expect(screen.getByText(/needs a role that includes/)).toBeInTheDocument()
   })
 
   it('keeps the dialog open and says why when saving fails', async () => {

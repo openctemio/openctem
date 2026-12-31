@@ -39,6 +39,10 @@ type PlatformUserSummary struct {
 	MFAEnabled            bool
 	IsPlatformAdmin       bool
 	Erased                bool
+	// HasPassword: a password is stored. UsesOrganization: an organization's
+	// single sign-on signed it in.
+	HasPassword      bool
+	UsesOrganization bool
 	// Blocked platform-wide by an administrator (users.status 'suspended'),
 	// when and why (docs/architecture/organization-suspension.md).
 	BlockedAt     *time.Time
@@ -115,7 +119,8 @@ func (d *PlatformUserDirectory) selectSQL() string {
 	       COALESCE((SELECT f.enabled FROM user_mfa f WHERE f.user_id = u.id), FALSE),
 	       EXISTS (SELECT 1 FROM admin_users a WHERE a.user_id = u.id),
 	       u.erased_at IS NOT NULL,
-	       u.blocked_at, COALESCE(u.blocked_reason, '')
+	       u.blocked_at, COALESCE(u.blocked_reason, ''),
+	       COALESCE(u.password_hash, '') <> '', u.sso_signed_in_at IS NOT NULL
 	FROM users u`
 }
 
@@ -129,7 +134,7 @@ func scanPlatformUser(sc interface{ Scan(...any) error }) (PlatformUserSummary, 
 	)
 	if err := sc.Scan(&s.ID, &s.Email, &s.Name, &s.Status, &s.AuthProvider, &s.EmailVerified,
 		&locked, &s.FailedLogins, &lastFailed, &s.LastFailedLoginReason, &lastLogin, &s.CreatedAt, &memberships, &s.MFAEnabled,
-		&s.IsPlatformAdmin, &s.Erased, &blockedAt, &s.BlockedReason); err != nil {
+		&s.IsPlatformAdmin, &s.Erased, &blockedAt, &s.BlockedReason, &s.HasPassword, &s.UsesOrganization); err != nil {
 		return s, err
 	}
 	if blockedAt.Valid {
@@ -291,6 +296,19 @@ func (d *PlatformUserDirectory) Get(ctx context.Context, id shared.ID) (*Platfor
 		return nil, fmt.Errorf("user sessions: %w", err)
 	}
 	return out, nil
+}
+
+// ByAddress returns the account of a whole email address, or
+// shared.ErrNotFound.
+func (d *PlatformUserDirectory) ByAddress(ctx context.Context, address string) (*PlatformUserSummary, error) {
+	s, err := scanPlatformUser(d.db.QueryRowContext(ctx, d.selectSQL()+` WHERE lower(u.email) = lower($1)`, address))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: user", shared.ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user by address: %w", err)
+	}
+	return &s, nil
 }
 
 func (d *PlatformUserDirectory) memberships(ctx context.Context, id shared.ID) ([]PlatformUserMembership, error) {

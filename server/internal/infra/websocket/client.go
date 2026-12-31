@@ -468,6 +468,10 @@ func (c *Client) handleSubscribe(msg *Message) {
 			"client_id", c.ID,
 			"channel", req.Channel,
 		)
+	} else if !c.IsSubscribed(req.Channel) {
+		// Past the limit: confirming it would tell the page it is live.
+		c.sendErrorWithRequestID("SUBSCRIPTION_LIMIT", "Too many subscriptions", req.RequestID)
+		return
 	}
 
 	// Send confirmation

@@ -32,7 +32,32 @@ export function WhyCard({
   onCreateTask?: (upgrade: CveExposureUpgrade) => void
 }) {
   const { t } = useTranslation()
-  const { components, upgrades } = exposure
+  const { components, upgrades, findings } = exposure
+  // This card speaks of open findings only: why it is empty depends on them.
+  const empty =
+    findings.total === 0
+      ? {
+          title: t('vulnPage.why.noFindingTitle', 'No finding of this vulnerability'),
+          text: t(
+            'vulnPage.why.noFinding',
+            'The affected package and its fix show here once a finding names it.'
+          ),
+        }
+      : findings.active === 0
+        ? {
+            title: t('vulnPage.why.closedTitle', 'No open finding left'),
+            text: t(
+              'vulnPage.why.closed',
+              'Every finding of this vulnerability is closed. The timeline says when.'
+            ),
+          }
+        : {
+            title: t('vulnPage.why.noneTitle', 'No installed package named'),
+            text: t(
+              'vulnPage.why.none',
+              'The findings name no installed package. The scanners that reported them check the service or host, not a package version.'
+            ),
+          }
   return (
     <Card data-slot="why-card" className="min-w-0">
       <CardHeader className="pb-3">
@@ -40,14 +65,7 @@ export function WhyCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {components.length === 0 ? (
-          <EmptyState
-            card={false}
-            title={t('vulnPage.why.noneTitle', 'No installed package named')}
-            description={t(
-              'vulnPage.why.none',
-              'The findings name no installed package. The scanners that reported them check the service or host, not a package version.'
-            )}
-          />
+          <EmptyState card={false} title={empty.title} description={empty.text} />
         ) : (
           <div className="-mx-6 overflow-x-auto">
             <Table>

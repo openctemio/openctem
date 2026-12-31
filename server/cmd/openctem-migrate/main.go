@@ -51,6 +51,8 @@ Commands:
               (V = -1: only clear the dirty flag, so up runs the failed migration again)
   version     print the highest applied version (and "dirty" after a failed migration)
   status      print the applied count and every pending migration
+  check       refuse a database with an applied migration DIR does not ship (a newer
+              release migrated it); changes nothing
 
 A database the earlier tool (golang-migrate) migrated is taken over on the first
 up: the migrations of the release whose last migration is its version
@@ -74,7 +76,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	lockTimeout := fs.Int("lock-timeout", 15, "seconds to wait for another run's migration lock")
 	stmtLockTimeout := fs.Duration("statement-lock-timeout", migrate.DefaultStatementLockTimeout,
 		"PostgreSQL lock_timeout of each migration file: how long a statement waits for a table lock before "+
-			"the file fails (one that runs as one transaction is tried 3 times, then left not applied); 0 = wait forever")
+			"the try fails; 0 = wait forever")
+	busyWait := fs.Duration("busy-table-wait", migrate.DefaultBusyTableWait,
+		"how long a migration that runs as one transaction is tried again while a table stays busy, before up gives up "+
+			"and leaves it not applied; give a shorter time (such as 2m) to hear of it sooner; 0 = 3 tries")
 	assumeFile := fs.String("assume-applied", "", "file listing the versions the earlier tool applied (one per line), "+
 		"to take over a database no release in released.json matches")
 	fs.Bool("verbose", false, "accepted for compatibility; progress is always printed")
@@ -98,7 +103,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if dir == "" && *source != "" {
 		dir = strings.TrimPrefix(*source, "file://")
 	}
-	if dir == "" || *dbURL == "" || fs.NArg() == 0 || *lockTimeout < 0 || *stmtLockTimeout < 0 {
+	if dir == "" || *dbURL == "" || fs.NArg() == 0 || *lockTimeout < 0 || *stmtLockTimeout < 0 || *busyWait < 0 {
 		fs.Usage()
 		return 2
 	}
@@ -144,6 +149,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 		StatementLockTimeout: *stmtLockTimeout,
 	}
+	if r.BusyTableWait = *busyWait; *busyWait == 0 {
+		r.BusyTableWait = -1 // the runner's "3 tries"
+	}
 	if *stmtLockTimeout == 0 {
 		r.StatementLockTimeout = -1 // the runner's "none"
 	}
@@ -156,6 +164,8 @@ func command(ctx context.Context, r *migrate.Runner, cmd string, rest []string, 
 ) int {
 	switch cmd {
 	case "up":
+		priorityModelNotice(ctx, r.DB, priorityModelLimit, r.Logf)
+		unfinishedReportsNotice(ctx, r.DB, unfinishedReportsLimit, r.Logf)
 		if _, err := r.Up(ctx); err != nil {
 			return errf("%v", err)
 		}
@@ -183,6 +193,11 @@ func command(ctx context.Context, r *migrate.Runner, cmd string, rest []string, 
 		}
 	case "version", "status":
 		return report(ctx, r, cmd == "status", stdout, errf)
+	case "check":
+		if err := migrate.Check(ctx, r.DB, r.Migrations); err != nil {
+			return errf("%v", err)
+		}
+		_, _ = fmt.Fprintln(stdout, "every applied migration is one this release ships")
 	default:
 		return errf("unknown command %q", cmd)
 	}

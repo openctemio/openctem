@@ -1,5 +1,6 @@
-import type { Page, Route as PlaywrightRoute } from '@playwright/test'
+import type { Locator, Page, Route as PlaywrightRoute } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { needsSeeded } from './seed'
 
 /**
  * Nothing in a list's header jumps (owner rule): on every list with the shared
@@ -23,8 +24,9 @@ import { test, expect } from '../fixtures/authenticated-page'
  *   State);
  * - a column sorted, the density changed, a row selected (the bulk bar is an
  *   overlay), the row's drawer opened and closed;
- * - the second page opened (a test of its own: it needs more rows than one
- *   page holds, and is skipped when the seed has fewer).
+ * - the second page opened, or on a phone "Show more" pressed (a test of its
+ *   own: it needs more rows than one page holds, which the CI seed gives
+ *   every list).
  *
  * Allowed, and only these:
  * - the table moves down once when the chips row first appears, and back up
@@ -81,7 +83,7 @@ type ListSpec = {
   bulkBar?: boolean
   /** A row opens an overlay on the list (not another page). */
   drawer?: boolean
-  /** The list shows only once it has ever held a row (skipped on a seed without one). */
+  /** The list shows only once it has ever held a row (the CI seed gives it one). */
   optional?: boolean
 }
 
@@ -306,17 +308,20 @@ async function snap(page: Page): Promise<Snap> {
         !b.closest('[data-slot="list-toolbar-region"], [data-slot="list-toolbar"], nav, header')
     )
     const name = (b: HTMLElement) =>
-      // A metric tile by its label: its count and detail line arrive after it.
-      // Without numbers otherwise: a count arrives after its label.
-      (
-        b.querySelector('[data-slot="metric-label"]')?.textContent ||
-        b.getAttribute('aria-label') ||
-        b.textContent ||
-        ''
-      )
-        .replace(/\d[\d,.]*\+?/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+      // The view picker reads the view it shows: it is one button whatever it says.
+      b.matches('[data-testid="view-picker"]')
+        ? 'view picker'
+        : // A metric tile by its label: its count and detail line arrive after it.
+          // Without numbers otherwise: a count arrives after its label.
+          (
+            b.querySelector('[data-slot="metric-label"]')?.textContent ||
+            b.getAttribute('aria-label') ||
+            b.textContent ||
+            ''
+          )
+            .replace(/\d[\d,.]*\+?/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
     const mid = main.getBoundingClientRect().left + main.getBoundingClientRect().width / 2
     const titleEnd: Record<string, Box> = {}
     const titleStart: string[] = []
@@ -324,9 +329,9 @@ async function snap(page: Page): Promise<Snap> {
       // A changed view's own buttons come and go with the change.
       if (b.closest('[data-slot="list-view-actions"]')) continue
       // The shared title row names its groups; elsewhere, by the half it is in.
-      const atEnd = b.closest('[data-slot="list-title-end"]')
+      const atEnd = b.closest('[data-slot="list-title-end"], [data-slot="page-lead-end"]')
         ? true
-        : b.closest('[data-slot="list-title-start"]')
+        : b.closest('[data-slot="list-title-start"], [data-slot="page-lead-start"]')
           ? false
           : b.getBoundingClientRect().left >= mid
       if (atEnd) titleEnd[name(b)] = box(b)
@@ -336,7 +341,12 @@ async function snap(page: Page): Promise<Snap> {
     let listTop: number | null = null
     let el: Element | null = region
     while (el && listTop === null) {
-      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      const after: Element[] = []
+      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) after.push(n)
+      // As a person sees them: on a phone the figures stand after the rows
+      // (CSS order), whatever their place in the document.
+      after.sort((m, n) => Number(getComputedStyle(m).order) - Number(getComputedStyle(n).order))
+      for (const n of after) {
         const r = n.getBoundingClientRect()
         if (r.height > 0 && getComputedStyle(n).display !== 'none') {
           listTop = Math.round(r.top + scrolled)
@@ -425,9 +435,17 @@ function compare(step: string, a: Snap, b: Snap, modeSwitch: false | 'phone' | '
     const rowGrew = a.chipsRow !== null && b.chipsRow !== null && delta === b.chipsRow - a.chipsRow
     const tokensGrew =
       tokensWrap && delta === stackEdge(b) - stackEdge(a) + chipsPart(b) - chipsPart(a)
+    // Query mode on a phone: the row of end actions, and the chips row that is on
+    // both sides loses or gains lines, because the filter's chips step aside.
+    const modeRewrapped =
+      phoneModeSwitch &&
+      a.chipsRow !== null &&
+      b.chipsRow !== null &&
+      Math.abs(delta - (b.chipsRow - a.chipsRow)) === ROW
     if (!(
       rowGrew ||
       tokensGrew ||
+      modeRewrapped ||
       (phoneModeSwitch && Math.abs(delta) === ROW) ||
       (rowCame && delta === step) ||
       (rowWent && delta === -step) ||
@@ -520,10 +538,16 @@ async function firstPaint(page: Page, shownSelector: string): Promise<FirstPaint
         h: Math.round(r.height),
       }
     }
-    const row = document.querySelector('main [data-slot="list-title-row"]')
+    const row = document.querySelector(
+      'main [data-slot="list-title-row"], main [data-slot="page-lead"]'
+    )
     return {
       title: row && row.getClientRects().length > 0 ? box(row) : null,
-      titleEnd: Array.from(row?.querySelectorAll('[data-slot="list-title-end"] button') ?? [])
+      titleEnd: Array.from(
+        row?.querySelectorAll(
+          '[data-slot="list-title-end"] button, [data-slot="page-lead-end"] button'
+        ) ?? []
+      )
         .filter((b) => b.getClientRects().length > 0)
         .map(box),
     }
@@ -628,20 +652,7 @@ async function openList(
   return input.isVisible()
 }
 
-const NO_LIST = 'the list shows only once it has held a row: the seed has none'
-
-/**
- * Known movement, each with its owner and a request in the UI v2 list-family
- * notes. A case listed here is fixme until its owner lands the fix; remove
- * the entry with that fix.
- */
-function knownMovement(route: Route, width: number, locale: 'en' | 'vi'): string | null {
-  if (route === '/scans' && width === 390 && locale === 'vi')
-    return 'scans page (scans list owner): on first load in Vietnamese the first token narrows by 2 px when the rows arrive'
-  if (route === '/assets' && width === 1440 && locale === 'vi')
-    return 'assets page (assets list owner): on first load in Vietnamese the title-row end buttons move when the count arrives'
-  return null
-}
+const HELD_ROW = 'a list that has held a row'
 
 export function headerHoldsStill(route: Route) {
   const list: ListSpec = LISTS[route]
@@ -650,8 +661,6 @@ export function headerHoldsStill(route: Route) {
       if (!list.core && locale === 'vi' && width !== 1440 && width !== 390) continue
       test(`${route} header holds still at ${width}px ${locale}`, async ({ page, baseURL }) => {
         test.setTimeout(300_000)
-        const known = knownMovement(route, width, locale)
-        test.fixme(!!known, known ?? '')
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.context().addCookies([{ name: 'locale', value: locale, url: baseURL! }])
         await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
@@ -668,7 +677,8 @@ export function headerHoldsStill(route: Route) {
           // The first load: what is painted before the rows arrive stays put.
           const release = await holdBack(page, list.data)
           await page.goto(route)
-          const head = 'main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]'
+          const head =
+            'main [data-slot="list-title-row"], main [data-slot="page-lead"], main [data-slot="list-toolbar-region"]'
           if (list.optional) await shownOrEmpty(page, head, 45_000)
           else
             await page
@@ -687,7 +697,7 @@ export function headerHoldsStill(route: Route) {
           await release()
           if (drawn) await settle(page)
           const shown = drawn && (await input.isVisible())
-          test.skip(!!list.optional && !shown, NO_LIST)
+          needsSeeded(!list.optional || shown, HELD_ROW)
           expect(shown, 'the list toolbar shows').toBe(true)
           compareFirstPaint(
             `${route} ${width} ${locale}: first load`,
@@ -738,8 +748,37 @@ export function headerHoldsStill(route: Route) {
             })
           }
 
-          // A view: a quick view of the list in the sidebar, then the first
-          // built-in view of the Views menu, then a saved view.
+          // A view: from the list's title when that is the picker (Findings).
+          const picker = page.getByTestId('view-picker')
+          if (await picker.isVisible()) {
+            const choose = async (item: Locator) => {
+              await expect(async () => {
+                if ((await picker.getAttribute('aria-expanded')) !== 'true') await picker.click()
+                await item.click({ timeout: 5_000 })
+              }).toPass({ timeout: 30_000 })
+            }
+            const panel = page.getByRole('dialog', { name: /findings views|chế độ xem phát hiện/i })
+            await step('choose a view', async () => {
+              await choose(panel.getByRole('link').nth(1))
+              await page.waitForURL((u) => u.search !== `?${params.toString()}`)
+            })
+            await sync()
+            if (saved) {
+              const { id, name } = saved
+              await step('open a saved view', async () => {
+                await choose(panel.getByRole('button', { name, exact: true }))
+                await page.waitForURL((u) => u.searchParams.get('view') === id)
+              })
+              await step('leave the saved view', async () => {
+                await choose(panel.getByRole('link').first())
+                await page.waitForURL((u) => u.searchParams.get('view') !== id)
+              })
+              await sync()
+            }
+          }
+
+          // A quick view of the list in the sidebar, then the first built-in
+          // view of the Views menu, then a saved view.
           const quick = page.locator(`[data-slot="sidebar"] a[href^="${route}?"]:visible`).nth(1)
           if (await quick.isVisible().catch(() => false)) {
             await step('open a quick view', async () => {
@@ -965,9 +1004,10 @@ export function headerHoldsStill(route: Route) {
 }
 
 /**
- * The second page (data-dependent: the list must hold more rows than one
- * page shows; the seed gives Findings 26, see `e2e/ci/seed.sh`). The pager is
- * under the rows: going to page 2 and back moves nothing above them.
+ * The second page (the list must hold more rows than one page shows: the
+ * last block of `e2e/ci/seed.sh` gives every list here at least 26). The pager
+ * is under the rows: going to page 2 and back moves nothing above them. A
+ * phone has no pages: "Show more" puts the next cards under the ones shown.
  */
 export function pagingHoldsStill(route: Route) {
   const list: ListSpec = LISTS[route]
@@ -983,14 +1023,29 @@ export function pagingHoldsStill(route: Route) {
         toolbarShown(list),
         list.optional
       )
-      test.skip(!!list.optional && !shown, NO_LIST)
+      needsSeeded(!list.optional || shown, HELD_ROW)
       expect(shown, 'the list toolbar shows').toBe(true)
       await settle(page)
       const pager = page.locator('main [data-slot="data-table-pager"]')
-      const next = pager.getByRole('button', { name: 'Next page', exact: true })
-      const more = (await next.isVisible().catch(() => false)) && (await next.isEnabled())
-      test.skip(!more, 'page 2 needs more rows than one page holds: the seed has fewer here')
+      const phone = width < 768
+      const next = phone
+        ? page.locator('main').getByRole('button', { name: /^Show \d+ more$/ })
+        : pager.getByRole('button', { name: 'Next page', exact: true })
+      needsSeeded(
+        (await next.isVisible().catch(() => false)) && (await next.isEnabled()),
+        `more rows on ${route} than one page holds`
+      )
       const before = await snap(page)
+      if (phone) {
+        const cards = page.locator('main [data-phone-card]')
+        const first = await cards.count()
+        await next.click()
+        await expect.poll(() => cards.count(), { timeout: 15_000 }).toBeGreaterThan(first)
+        await settle(page)
+        await toTop(page)
+        compare(`${route} ${width}: more cards`, before, await snap(page))
+        return
+      }
       await next.click()
       await settle(page)
       await toTop(page)
@@ -1030,7 +1085,7 @@ export function pagesLoad(route: Route) {
       toolbarShown(list),
       list.optional
     )
-    test.skip(!!list.optional && !shown, NO_LIST)
+    needsSeeded(!list.optional || shown, HELD_ROW)
     expect(shown, 'the list toolbar shows').toBe(true)
     await settle(page)
     const sound = async (step: string) => {
@@ -1111,7 +1166,10 @@ export function changedViewSaysSo() {
       compare(`/findings ${width} ${locale}: a filter added`, before, changed)
       // The name is read whole beside Modified and the menu (from a tablet up).
       if (width >= 768) {
-        const cut = await title.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
+        const cut = await title
+          .locator('span')
+          .first()
+          .evaluate((el) => el.scrollWidth > el.clientWidth + 1)
         expect(cut, `view name "${baseName}" cut at ${width}px ${locale}`).toBe(false)
       }
 
@@ -1137,7 +1195,7 @@ export function changedViewSaysSo() {
       const overlap = await row.evaluate((el) => {
         const kids = Array.from(
           el.querySelectorAll(
-            '[data-slot="list-title-start"] > *, [data-slot="list-title-end"] > *'
+            '[data-slot="list-title-start"] > *, [data-slot="list-title-end"] > *, [data-slot="page-lead-start"] > *, [data-slot="page-lead-end"] > *'
           )
         )
           .filter((n) => n.getClientRects().length > 0)
@@ -1250,7 +1308,7 @@ export function saysItsCountOnce(route: Route) {
           toolbarShown(list),
           list.optional
         )
-        test.skip(!!list.optional && !shown, NO_LIST)
+        needsSeeded(!list.optional || shown, HELD_ROW)
         await expect(page.locator('main [data-slot="list-count"]:visible')).toHaveText(/\d/, {
           timeout: 45_000,
         })
@@ -1268,27 +1326,33 @@ export function saysItsCountOnce(route: Route) {
 }
 
 /**
- * The sidebar's quick views: on the hovered row the pin takes the count's
- * place; the count is never drawn under it (counts of 1 to 4 digits).
+ * The sidebar's pinned views: on the hovered row the pin button takes the
+ * count's place; the count is never drawn under it (counts of 1 to 4 digits).
  */
-export function quickViewPinNeverCoversTheCount() {
-  test('a quick view row: the pin never covers its count', async ({ page }) => {
+export function pinNeverCoversTheCount() {
+  test('a pinned view: the pin button never covers its count', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
     const counts = [7, 26, 345, 1234]
-    await page.route('**/api/v1/findings/quick-views*', async (route) => {
+    const views = ['active', 'needs_triage', 'my_queue', 'closed']
+    // The bootstrap carries the pins.
+    await page.route(/\/api\/v1\/me\/bootstrap(\?|$)/, async (route) => {
       const response = await route.fetch()
       const json = await response.json()
-      ;(json.views ?? []).forEach((v: { count?: number }, i: number) => {
-        v.count = counts[i % counts.length]
-      })
+      json.pins = {
+        ...json.pins,
+        data: views.map((ref, i) => ({
+          kind: 'quick_view',
+          ref,
+          params: 'state=open',
+          count: counts[i],
+        })),
+      }
       await route.fulfill({ response, json })
     })
     await page.goto('/findings')
-    const rows = page.locator(
-      '[data-slot="sidebar"] [data-slot="sidebar-menu-sub-item"]:has([data-slot="pin-action"])'
-    )
-    await expect(rows.first()).toBeVisible({ timeout: 30_000 })
+    const rows = page.locator('[data-slot="nav-pinned-item"]:has([data-slot="pin-action"])')
+    await expect(rows).toHaveCount(views.length, { timeout: 30_000 })
     const n = Math.min(await rows.count(), counts.length)
     expect(n).toBeGreaterThan(0)
     for (let i = 0; i < n; i++) {
@@ -1457,7 +1521,8 @@ async function headerFrame(page: Page): Promise<HeaderFrame> {
       const r = el.getBoundingClientRect()
       return [r.x, r.y, r.width, r.height].map(Math.round).join(',')
     }
-    const title = main?.querySelector('[data-slot="list-title-row"]') ?? null
+    const title =
+      main?.querySelector('[data-slot="list-title-row"], [data-slot="page-lead"]') ?? null
     const toolbar =
       main?.querySelector('[data-slot="list-toolbar-region"], [data-slot="list-toolbar"]') ?? null
     const edges = [title, toolbar].filter(shown).map((el) => el.getBoundingClientRect().bottom)
@@ -1508,7 +1573,9 @@ export function firstLoadHoldsStill(route: string, opts: { optional?: boolean } 
       const release = await holdBack(page, /^\/api\/v1\//)
       await page.goto(route)
       const head = page
-        .locator('main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]')
+        .locator(
+          'main [data-slot="list-title-row"], main [data-slot="page-lead"], main [data-slot="list-toolbar-region"]'
+        )
         .first()
       const drawn = await head.waitFor({ state: 'visible', timeout: 45_000 }).then(
         () => true,
@@ -1517,7 +1584,7 @@ export function firstLoadHoldsStill(route: string, opts: { optional?: boolean } 
       const painted = drawn ? await headerFrame(page) : null
       await release()
       await settle(page)
-      test.skip(!!opts.optional && !drawn, NO_LIST)
+      needsSeeded(!opts.optional || drawn, HELD_ROW)
       expect(drawn, 'the list header shows').toBe(true)
       const after = await headerFrame(page)
       const problems: string[] = []

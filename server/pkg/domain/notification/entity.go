@@ -57,6 +57,9 @@ const (
 	// TypeSSOChangePending tells an organization owner that a platform
 	// administrator proposed an SSO change that waits for their approval.
 	TypeSSOChangePending = "sso_change_pending"
+	// TypeSSOConnectionChanged tells an organization owner that a sign-in
+	// connection was added, changed, turned on or off, or removed.
+	TypeSSOConnectionChanged = "sso_connection_changed"
 	// TypeMemberLifecycle tells administrators that a member lifecycle action
 	// needs them: a disable paused schedules, or a deprovisioned member still
 	// owns work to reassign.
@@ -104,6 +107,9 @@ const (
 	// still own it, and tells owners and administrators when a person says
 	// an asset is not theirs (docs/architecture/owner-confirmation.md).
 	TypeOwnerConfirmation = "owner_confirmation"
+	// TypeAIAgentWork tells a person what became of the findings they gave to an
+	// AI agent (docs/specs/agent-work.md).
+	TypeAIAgentWork = "agent_work"
 )
 
 // Notification represents an in-app notification.
@@ -448,11 +454,11 @@ func IsValidType(t string) bool {
 		TypeMemberInvited, TypeMemberJoined, TypeRoleChanged,
 		TypeCampaignMemberAdded, TypeCampaignMemberRemoved, TypeCampaignMemberRoleChange,
 		TypeCampaignStatusChange,
-		TypeSLABreach, TypeSystemAlert, TypeSSOChangePending,
+		TypeSLABreach, TypeSystemAlert, TypeSSOChangePending, TypeSSOConnectionChanged,
 		TypeMemberLifecycle, TypeCISecurity, TypeSensorSecurity, TypeScopeChange,
 		TypeScanWindowOverride, TypeScanApproval, TypeAttackSurfaceDigest, TypeCoverageGap,
 		TypeFindingApproval, TypeFindingApprovalDigest, TypeMCPAccessRequest,
-		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation, TypeRemediationTask:
+		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation, TypeRemediationTask, TypeAIAgentWork:
 		return true
 	}
 	return false

@@ -21,6 +21,7 @@ ai_knowledge_sources
 ai_mask_maps
 ai_queue_pauses
 ai_queue_turns
+ai_run_handoffs
 ai_run_knowledge
 ai_runs
 ai_triage_budgets
@@ -60,6 +61,7 @@ asset_liveness
 asset_merge_log
 asset_owner_confirmation_runs
 asset_owner_confirmations
+asset_package_lists
 asset_port_queue
 asset_ports
 asset_program_links
@@ -158,6 +160,7 @@ dash_dirty_assets
 dash_dirty_parked
 dash_fact_status
 dash_ingest_day
+dash_open_day
 dash_refresh_requests
 dash_snapshots
 dashboard_audience
@@ -208,6 +211,7 @@ finding_issue_links
 finding_link_keys
 finding_location_merges
 finding_locations
+finding_open_gaps
 finding_priority_queue
 finding_rekey_runs
 finding_remediation_keys
@@ -248,6 +252,7 @@ lifecycle_schemes
 lifecycle_sub_statuses
 mcp_access_requests
 mcp_action_confirmations
+mcp_connection_work
 mcp_oauth_clients
 mcp_oauth_grants
 mcp_oauth_requests
@@ -332,11 +337,13 @@ scope_effect_state
 scope_exclusions
 scope_name_exceptions
 scope_provider_keeps
+scope_sensor_choices
 scope_snapshots
 scope_target_approvals
 scope_target_ci_trusts
 scope_targets
 scoring_change_impacts
+scoring_change_p0_findings
 scoring_changes
 sensor_config_reports
 sensor_content_policies

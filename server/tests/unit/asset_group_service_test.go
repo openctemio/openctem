@@ -80,7 +80,7 @@ func (m *mockAssetGroupServiceRepo) Create(_ context.Context, group *assetgroup.
 	return nil
 }
 
-func (m *mockAssetGroupServiceRepo) GetByID(_ context.Context, id shared.ID) (*assetgroup.AssetGroup, error) {
+func (m *mockAssetGroupServiceRepo) GetByTenantAndID(_ context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
 	m.getByIDCalls++
 	if m.getByIDErr != nil {
 		return nil, m.getByIDErr
@@ -88,14 +88,6 @@ func (m *mockAssetGroupServiceRepo) GetByID(_ context.Context, id shared.ID) (*a
 	g, ok := m.groups[id.String()]
 	if !ok {
 		return nil, shared.ErrNotFound
-	}
-	return g, nil
-}
-
-func (m *mockAssetGroupServiceRepo) GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
-	g, err := m.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
 	}
 	// Enforce tenant scoping like the real repository (WHERE tenant_id = ?),
 	// so cross-tenant access surfaces as ErrNotFound.
@@ -203,6 +195,14 @@ func (m *mockAssetGroupServiceRepo) AddAssets(_ context.Context, groupID shared.
 		}
 	}
 	return own, nil
+}
+
+func (m *mockAssetGroupServiceRepo) UnitLinks(_ context.Context, _, _ shared.ID, _ string, _ *shared.DataScope) (current, named *shared.ID, err error) {
+	return nil, nil, nil
+}
+
+func (m *mockAssetGroupServiceRepo) UnitVisible(_ context.Context, _, _ shared.ID, _ *shared.DataScope) (bool, error) {
+	return true, nil
 }
 
 func (m *mockAssetGroupServiceRepo) FilterTenantAssetIDs(_ context.Context, _ shared.ID, assetIDs []shared.ID) ([]shared.ID, error) {
@@ -744,7 +744,7 @@ func TestDeleteAssetGroup(t *testing.T) {
 
 		existing := seedAssetGroup(repo, tenantID, "To Delete", assetgroup.EnvironmentTesting, assetgroup.CriticalityLow)
 
-		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID())
+		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID(), true)
 		if err != nil {
 			t.Fatalf("DeleteAssetGroup failed: %v", err)
 		}
@@ -763,7 +763,7 @@ func TestDeleteAssetGroup(t *testing.T) {
 		repo := newMockAssetGroupServiceRepo()
 		svc := newTestAssetGroupService(repo)
 
-		_, err := svc.DeleteAssetGroup(context.Background(), shared.NewID().String(), shared.NewID())
+		_, err := svc.DeleteAssetGroup(context.Background(), shared.NewID().String(), shared.NewID(), true)
 		if err == nil {
 			t.Fatal("expected error for non-existent group")
 		}
@@ -780,7 +780,7 @@ func TestDeleteAssetGroup(t *testing.T) {
 
 		existing := seedAssetGroup(repo, tenantID, "Error Delete", assetgroup.EnvironmentProduction, assetgroup.CriticalityHigh)
 
-		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID())
+		_, err := svc.DeleteAssetGroup(context.Background(), tenantID.String(), existing.ID(), true)
 		if err == nil {
 			t.Fatal("expected error from repo")
 		}
@@ -1459,7 +1459,7 @@ func TestBulkDeleteAssetGroups(t *testing.T) {
 
 		groupIDs := []string{g1.ID().String(), g2.ID().String(), nonExistentID.String()}
 
-		res := svc.BulkDeleteAssetGroups(context.Background(), tenantID.String(), groupIDs)
+		res := svc.BulkDeleteAssetGroups(context.Background(), tenantID.String(), groupIDs, true)
 		// 2 succeed, 1 fails (not found)
 		if res.Succeeded != 2 {
 			t.Errorf("expected 2 deleted, got %d", res.Succeeded)
@@ -1478,7 +1478,7 @@ func TestBulkDeleteAssetGroups(t *testing.T) {
 		repo := newMockAssetGroupServiceRepo()
 		svc := newTestAssetGroupService(repo)
 
-		res := svc.BulkDeleteAssetGroups(context.Background(), shared.NewID().String(), []string{"bad-id", "worse-id"})
+		res := svc.BulkDeleteAssetGroups(context.Background(), shared.NewID().String(), []string{"bad-id", "worse-id"}, true)
 		if res.Succeeded != 0 {
 			t.Errorf("expected 0 deleted for all invalid IDs, got %d", res.Succeeded)
 		}

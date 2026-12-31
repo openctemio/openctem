@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 
@@ -84,6 +85,8 @@ func (s *BusinessUnitService) Create(ctx context.Context, input CreateBusinessUn
 	if err := s.repo.Create(ctx, bu); err != nil {
 		return nil, fmt.Errorf("failed to create business unit: %w", err)
 	}
+	bu.ShowStats(businessunitdom.Stats{}) // new: it holds nothing yet
+	bu.ShowFindings(businessunitdom.FindingCounts{})
 	if scope.Restricted() {
 		bu.HideOwnerEmail()
 	}
@@ -231,11 +234,12 @@ func (s *BusinessUnitService) visible(ctx context.Context, tid, bid shared.ID, s
 }
 
 // writableUnit loads the unit for a change by the caller. A restricted
-// caller may change a unit visible to them, or an empty one: no asset and no
-// unit below it (a unit they just created). A unit whose assets all sit in
-// the units below it is not empty: its name, criticality and placement
-// reach those assets (criticality is inherited down the hierarchy). Any
-// other unit answers businessunit.ErrNotFound, as a read does.
+// caller may change a unit visible to them, or an empty one: no asset, no
+// unit below it and no hidden unit above it (a unit they just created). A
+// unit whose assets all sit in the units below it is not empty: its name,
+// criticality and placement reach those assets (criticality is inherited down
+// the hierarchy). Any other unit answers businessunit.ErrNotFound, as a read
+// does.
 func (s *BusinessUnitService) writableUnit(ctx context.Context, tid, bid shared.ID) (*businessunitdom.BusinessUnit, *shared.DataScope, error) {
 	bu, err := s.repo.GetByID(ctx, tid, bid)
 	if err != nil {
@@ -259,6 +263,17 @@ func (s *BusinessUnitService) writableUnit(ctx context.Context, tid, bid shared.
 	if len(ids) > 0 {
 		return nil, nil, businessunitdom.ErrNotFound
 	}
+	// An asset put into the unit shows the units above it too, so an empty
+	// unit below a hidden one is not the caller's to change.
+	if parent := bu.ParentID(); parent != nil {
+		ok, err := s.visible(ctx, tid, *parent, scope)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			return nil, nil, businessunitdom.ErrNotFound
+		}
+	}
 	children, err := s.repo.List(ctx, businessunitdom.Filter{TenantID: &tid, ParentID: &bid}, pagination.New(1, 1))
 	if err != nil {
 		return nil, nil, err
@@ -269,13 +284,12 @@ func (s *BusinessUnitService) writableUnit(ctx context.Context, tid, bid shared.
 	return bu, scope, nil
 }
 
-// present prepares units for the caller's response, in memory only. Every
-// caller gets counts computed now (the stored rollup counters change only
-// when an asset joins or leaves the unit, so they miss every finding opened
-// or fixed since); a scoped caller's cover only the assets they may see (a
-// restricted reader would otherwise learn how many assets and findings sit
-// outside their scope), and a restricted caller never gets the owner email
-// (personal data).
+// present prepares units for the caller's response, in memory only. The
+// stored rollup counters are never shown (they change only when an asset is
+// added to or taken from the unit directly). A scoped caller's figures cover
+// only the assets they may see (a restricted reader would otherwise learn how
+// many assets and findings sit outside their scope), and a restricted caller
+// never gets the owner email (personal data).
 func (s *BusinessUnitService) present(ctx context.Context, tid shared.ID, scope *shared.DataScope, units ...*businessunitdom.BusinessUnit) error {
 	if len(units) == 0 {
 		return nil
@@ -288,13 +302,35 @@ func (s *BusinessUnitService) present(ctx context.Context, tid shared.ID, scope 
 	if err != nil {
 		return err
 	}
+	counts, counted := s.findingCounts(ctx, tid, ids, scope)
 	for _, u := range units {
-		u.ShowStats(stats[u.ID()])
+		st := stats[u.ID()]
+		u.ShowStats(st)
+		if counted || st.AssetCount == 0 { // no asset, no finding: a counted 0
+			u.ShowFindings(counts[u.ID()])
+		}
 		if scope != nil && scope.Restricted() {
 			u.HideOwnerEmail()
 		}
 	}
 	return nil
+}
+
+// unitFindingsTimeout is how long an answer waits for the finding counts.
+const unitFindingsTimeout = 3 * time.Second
+
+// findingCounts reads the finding counts of the units, or counted=false when
+// they are not counted yet, fail or take too long: a unit is shown without
+// them, never withheld and never with a 0 nobody counted.
+func (s *BusinessUnitService) findingCounts(ctx context.Context, tid shared.ID, ids []shared.ID, scope *shared.DataScope) (map[shared.ID]businessunitdom.FindingCounts, bool) {
+	ctx, cancel := context.WithTimeout(ctx, unitFindingsTimeout)
+	defer cancel()
+	counts, counted, err := s.repo.ScopedFindingCounts(ctx, tid, ids, scope)
+	if err != nil {
+		s.logger.Warn("count the findings of business units", "tenant_id", tid.String(), "units", len(ids), "error", err)
+		return nil, false
+	}
+	return counts, counted
 }
 
 // List lists the BUs visible to the caller; the total counts only those.
@@ -309,6 +345,14 @@ func (s *BusinessUnitService) List(ctx context.Context, tenantID string, filter 
 	res, err := s.repo.List(ctx, filter, page)
 	if err != nil {
 		return res, err
+	}
+	if filter.NamesOnly {
+		if scope.Restricted() {
+			for _, u := range res.Data {
+				u.HideOwnerEmail()
+			}
+		}
+		return res, nil
 	}
 	if err := s.present(ctx, tid, scope, res.Data...); err != nil {
 		return pagination.Result[*businessunitdom.BusinessUnit]{}, err

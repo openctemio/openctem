@@ -733,6 +733,7 @@ func (s *FindingActivityService) broadcastActivityEvent(ctx context.Context, act
 			"actor_name":    actorName,
 			"actor_email":   actorEmail,
 			"changes":       ShownChanges(activity),
+			"source":        string(activity.Source()),
 			"created_at":    activity.CreatedAt().Format("2006-01-02T15:04:05.000Z"),
 		},
 	}

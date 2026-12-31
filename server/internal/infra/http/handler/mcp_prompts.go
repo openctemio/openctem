@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -216,11 +217,11 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 	// Enforce the key's scope — same gate as tools. API keys are never admin.
 	if missing := prompt.missingPerm(ctx); missing != "" {
 		h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultDenied, true)
-		if h.writeScopeChallenge(w, r, req.ID, missing) {
+		if h.writeScopeChallenge(w, r, req.ID, false, missing) {
 			return
 		}
 		h.writeError(w, req.ID, rpcInvalidParams, promptErrorText(mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this prompt needs (" + missing + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}))
+			Message: "this connection may not use this prompt. " + sayMissing(ctx, false, missing) + mcpPolicyDecision()}))
 		return
 	}
 
@@ -312,7 +313,7 @@ func (h *MCPHandler) promptExecSummary(ctx context.Context, tenantID string, arg
 		if len(top) == cap(top) {
 			break
 		}
-		top = append(top, map[string]any{"title": f.Title(), "severity": string(f.Severity()), "status": string(f.Status())})
+		top = append(top, map[string]any{recordTitleField: findingdetails.Title(f, f.Title(), false), paramSeverity: string(f.Severity()), argStatus: string(f.Status())})
 	}
 	data, err := dataMessage("pentest campaign context and the delivered report's finding statistics", map[string]any{
 		"campaign":     toCampaignDTO(campaign, members, role),
@@ -367,7 +368,7 @@ func (h *MCPHandler) promptFindingWriteup(ctx context.Context, tenantID string, 
 	payload := map[string]any{"finding": toPentestFindingDTO(f, true)}
 	label := "pentest finding fields"
 	if !middleware.HasPermission(ctx, string(permission.PentestTemplatesRead)) {
-		payload["matching_template"] = noAccessSection("finding templates", permission.PentestTemplatesRead)
+		payload["matching_template"] = noAccessSection(ctx, "finding templates", permission.PentestTemplatesRead)
 	} else if tmpl := h.matchTemplate(ctx, tenantID, f); tmpl != nil {
 		payload["matching_template"] = toTemplateDTO(tmpl)
 		label += " and a matching house-style template"
@@ -424,7 +425,7 @@ func (h *MCPHandler) promptRemediationGuidance(ctx context.Context, tenantID str
 		cwe = cwes[0]
 	}
 	data, err := dataMessage("finding remediation context (terse remediation + classification)", map[string]any{
-		"title":                f.Title(),
+		recordTitleField:       findingdetails.Title(f, f.Title(), false),
 		"severity":             string(f.Severity()),
 		"cwe":                  cwe,
 		"owasp_category":       metaStr(meta, "owasp_category"),

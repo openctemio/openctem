@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Building2,
-  Check,
   CheckCircle2,
   Loader2,
   ShieldCheck,
@@ -30,11 +29,15 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTenant } from '@/context/tenant-provider'
+import { useOwnAccess } from '@/features/ai-access/api/use-ai-access'
+import { NoAIAccess } from '@/features/ai-access/components/no-ai-access'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { ErrorState } from '@/features/shared/components/error-state'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 
 import { allowPublisher, requestPublisherAccess } from '../api/access-requests'
 import {
+  type AccessLevel,
   approveConsent,
   ConsentError,
   type ConsentRequest,
@@ -44,8 +47,10 @@ import {
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { useMcpLabels } from '../lib/use-mcp-labels'
-import { formatDateTime } from '@/lib/app-locale'
+import { formatDate, formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { AccessChoice, requestAtLevel } from './access-choice'
+import { ConsentScopes } from './consent-scopes'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -62,7 +67,8 @@ interface ConsentViewProps {
  */
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
-  const { scopeTitle, clientKind, blockedMessage } = useMcpLabels()
+  const { clientKind, blockedMessage } = useMcpLabels()
+  const { data: ownAccess, error: accessError, mutate: readAccess } = useOwnAccess(true)
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -73,7 +79,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [confirmAllow, setConfirmAllow] = useState(false)
   const [allowing, setAllowing] = useState(false)
   const [reload, setReload] = useState(0)
-  const [fullData, setFullData] = useState(false)
+  const [findingDetails, setDetails] = useState(false)
+  const [wideRead, setWideRead] = useState(false)
+  const [askEach, setAskEach] = useState(false)
+  const [level, setLevel] = useState<AccessLevel | ''>('')
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
 
@@ -96,10 +105,14 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setLoading(true)
     setError(null)
     // The choice never carries over to another organization or request.
-    setFullData(false)
+    setDetails(false)
+    setAskEach(false)
     fetchConsentRequest(requestId)
       .then((r) => {
-        if (!cancelled) setRequest(r)
+        if (cancelled) return
+        setRequest(r)
+        setWideRead(r.wide_read === true)
+        setLevel(r.access_level ?? '')
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof ConsentError && e.message ? e.message : unavailable)
@@ -112,6 +125,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     }
   }, [requestId, validId, tenantId, reload, unavailable])
 
+  const asksWideRead = request?.wide_read_available === true
+
   const decide = useCallback(
     async (decision: 'approve' | 'deny') => {
       if (!validId) return
@@ -120,7 +135,12 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       try {
         const to =
           decision === 'approve'
-            ? await approveConsent(requestId, fullData)
+            ? await approveConsent(requestId, {
+                findingDetails,
+                ...(asksWideRead ? { wideRead } : {}),
+                ...(level ? { accessLevel: level } : {}),
+                ...(askEach ? { askBeforeChanges: true } : {}),
+              })
             : await denyConsent(requestId)
         if (to === '') {
           setDone(decision === 'approve' ? 'approved' : 'denied')
@@ -137,7 +157,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, t]
+    [requestId, validId, findingDetails, asksWideRead, wideRead, level, askEach, t]
   )
 
   const ask = async () => {
@@ -169,7 +189,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     }
   }
 
-  const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
+  const chosen = useMemo(() => request && requestAtLevel(request, level), [request, level])
+  const grantable = useMemo(() => chosen?.scopes.filter((s) => s.granted) ?? [], [chosen])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
 
   if (!validId) {
@@ -222,6 +243,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   })
   const requested = asked || !!request.access_requested
   const device = request.flow === 'device'
+  // Every call of the application would be refused: whom to ask, and no Allow.
+  const noAI = !blocked && ownAccess?.role === 'none'
+  // Not known because the read failed: Allow could make a connection that does nothing.
+  const accessUnread = !blocked && !ownAccess && !!accessError
 
   return (
     <EntryCard>
@@ -255,6 +280,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           </>
         )}
       </div>
+      {(request.document === 'stored' || request.document === 'shipped') && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'mcp.consent.documentCopy',
+            "This server could not read the publisher's page. It used the description from {date}.",
+            { date: formatDate(request.document_date, { dateStyle: 'medium', timeZone: 'UTC' }) }
+          )}
+        </p>
+      )}
 
       <div className="flex flex-col gap-3.5">
         <section aria-labelledby="consent-org" className="space-y-2">
@@ -293,70 +327,70 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <h2 id="consent-scopes" className="text-sm font-medium">
             {t('mcp.consent.scopesHeading', 'It will be able to, as you:')}
           </h2>
-          <ul className="space-y-1.5">
-            {request.scopes.map((s) => (
-              <li key={s.scope} className="flex items-start gap-2 text-sm">
-                {s.granted ? (
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-                ) : (
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                )}
-                <span className={s.granted ? undefined : 'text-muted-foreground line-through'}>
-                  {scopeTitle(s.scope, s.title)}
-                  {s.not_allowed && (
-                    <span className="ml-2 text-xs no-underline">
-                      {t('mcp.consent.notAllowed', '(not allowed by your organization)')}
-                    </span>
-                  )}
-                  {s.write && s.granted && (
-                    <Badge variant="destructive" className="ml-2">
-                      {t('mcp.consent.changesData', 'Changes data')}
-                    </Badge>
-                  )}
-                  {!s.granted && (
-                    <span className="sr-only">
-                      {' '}
-                      {t(
-                        'mcp.consent.notGranted',
-                        '(not granted: you do not have this access here)'
-                      )}
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {level && request.access_levels && (
+            <AccessChoice
+              levels={request.access_levels}
+              value={level}
+              onChange={setLevel}
+              verified={verified}
+              hasWork={request.work?.agreed === true}
+              labelledBy="consent-scopes"
+            />
+          )}
+          <ConsentScopes
+            request={chosen ?? request}
+            wideRead={wideRead}
+            onWideRead={setWideRead}
+            disabled={deciding !== null}
+          />
           <p className="text-xs text-muted-foreground">
             {t(
               'mcp.consent.seesWhatYouSee',
-              'It sees only what you can see in this organization, and loses access when you do. You can disconnect it at any time.'
+              'Reads what you can read in the console, and loses access when you do. You can disconnect it at any time.'
             )}
           </p>
         </section>
 
-        {request.full_data_available && (
-          <section aria-labelledby="consent-full-data" className="space-y-2">
+        {request.finding_details_unavailable && (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'mcp.consent.detailsUnverified',
+              'This application will not get details and evidence of findings: nobody has checked who publishes it.'
+            )}
+          </p>
+        )}
+
+        {request.finding_details_available && (
+          <section aria-labelledby="consent-details" className="space-y-2">
             <div className="flex items-start gap-3 rounded-md border p-3">
               <Checkbox
-                id="consent-full-data-option"
-                checked={fullData}
-                onCheckedChange={(v) => setFullData(v === true)}
+                id="consent-details-option"
+                checked={findingDetails}
+                onCheckedChange={(v) => setDetails(v === true)}
                 disabled={deciding !== null}
                 className="mt-0.5"
-                aria-describedby="consent-full-data-desc"
+                aria-describedby="consent-details-desc"
               />
               <div className="space-y-1">
                 <label
-                  id="consent-full-data"
-                  htmlFor="consent-full-data-option"
+                  id="consent-details"
+                  htmlFor="consent-details-option"
                   className="text-sm font-medium"
                 >
-                  {t('mcp.consent.fullData', 'Allow access to all organization data')}
+                  {t('mcp.consent.details', 'Allow details and evidence of findings')}
                 </label>
-                <p id="consent-full-data-desc" className="text-xs text-muted-foreground">
+                <p id="consent-details-desc" className="text-xs text-muted-foreground">
                   {t(
-                    'mcp.consent.fullDataDesc',
-                    'Without this, it sees only the assets your own groups give you. With it, it sees every asset and finding in this organization, as an administrator does. You will be asked to confirm your identity. It stops seeing everything as soon as your role loses this access, and the connection ends sooner than usual (7 days).'
+                    'mcp.consent.detailsDesc',
+                    'Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.'
+                  )}{' '}
+                  {t(
+                    'mcp.details.leakedSecrets',
+                    'For a leaked secret, the lines around it are sent with its value hidden.'
+                  )}{' '}
+                  {t(
+                    'mcp.details.warning',
+                    'Login data is removed first, and most passwords written in ordinary words, but not all. Do not write passwords into texts. Host names stay readable, and what was sent cannot be taken back.'
                   )}
                 </p>
               </div>
@@ -455,6 +489,14 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             </AlertDescription>
           </Alert>
         )}
+        {noAI && <NoAIAccess />}
+        {accessUnread && (
+          <ErrorState
+            title={t('mcp.consent.ownAccess', 'Your AI access')}
+            error={accessError}
+            onRetry={() => void readAccess()}
+          />
+        )}
         {!verified && !blocked && !device && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
@@ -474,12 +516,44 @@ export function ConsentView({ requestId }: ConsentViewProps) {
               {t('mcp.consent.writeTitle', 'This application can change data')}
             </AlertTitle>
             <AlertDescription>
-              {t(
-                'mcp.consent.confirmEach',
-                'Each change still asks you to confirm it in {product}.'
-              )}
+              {request.changes === 'ask'
+                ? t(
+                    'mcp.consent.confirmEach',
+                    'Your organization requires your approval in {product} for each change.'
+                  )
+                : request.changes === 'at_once'
+                  ? t('mcp.consent.changesAtOnce', 'It makes changes at once, in your name.')
+                  : t(
+                      'mcp.consent.changesOff',
+                      'Your organization lets AI applications only read for now.'
+                    )}
             </AlertDescription>
           </Alert>
+        )}
+        {hasWrite && request.changes === 'at_once' && (
+          <div className="flex items-start gap-3 rounded-md border p-3">
+            <Checkbox
+              id="consent-ask-each"
+              checked={request.asks_already || askEach}
+              onCheckedChange={(v) => setAskEach(v === true)}
+              disabled={deciding !== null || request.asks_already}
+              className="mt-0.5"
+              aria-describedby={request.asks_already ? 'consent-ask-each-desc' : undefined}
+            />
+            <div className="space-y-1">
+              <label htmlFor="consent-ask-each" className="text-sm font-medium">
+                {t('mcp.consent.askEach', 'Ask me before each change')}
+              </label>
+              {request.asks_already && (
+                <p id="consent-ask-each-desc" className="text-xs text-muted-foreground">
+                  {t(
+                    'mcp.consent.asksAlready',
+                    'You switched this on before. Change it under Connected applications.'
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
         )}
         {grantable.length === 0 && (
           <Alert>
@@ -507,14 +581,18 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           {deciding === 'deny' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {t('mcp.common.cancel', 'Cancel')}
         </Button>
-        <Button
-          variant="signal"
-          onClick={() => void decide('approve')}
-          disabled={deciding !== null || isSwitching || grantable.length === 0 || !!blocked}
-        >
-          {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t('mcp.consent.allow', 'Allow')}
-        </Button>
+        {!noAI && !accessUnread && (
+          <Button
+            variant="signal"
+            onClick={() => void decide('approve')}
+            disabled={
+              deciding !== null || isSwitching || !ownAccess || grantable.length === 0 || !!blocked
+            }
+          >
+            {deciding === 'approve' && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {t('mcp.consent.allow', 'Allow')}
+          </Button>
+        )}
       </EntryActions>
 
       <ConfirmDialog
@@ -631,7 +709,7 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
               'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time.'
             )}{' '}
             <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
-              {t('mcp.consent.device.doneLink', 'Connected applications')}
+              {t('mcp.consent.device.doneLink', 'My connected AI apps')}
             </Link>
           </>
         ) : (

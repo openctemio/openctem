@@ -51,6 +51,9 @@ const SAFE_CALLS = new Set([
   'hrefWith',
   'newScanHref',
   'contextHref',
+  // features/organization/components/two-factor-impact.tsx: `/settings/members?` with two
+  // fixed words and a boolean as URLSearchParams values.
+  'peopleToDoHref',
   // app/(dashboard)/settings/roles/page.tsx: `/settings/roles?role=` with the id URI-encoded in the query.
   'roleHref',
   // app/(dashboard)/settings/sla-policies/page.tsx: `/settings/sla-policies?policy=` with the id URI-encoded in the query.
@@ -108,6 +111,9 @@ const SAFE_TAGS = new Set(['SafeExternalLink'])
  * route builder or a constant.
  */
 const REVIEWED = new Set([
+  // Rendered only when the value starts with otpauth://totp/ (tested), an address that opens an
+  // authenticator app and cannot run script; safeHref() allows web addresses only.
+  'components/security/authenticator-setup.tsx|a|href={uri}',
   // AI work: lead.href is one of the page's own literals (/settings/ai) or /ai-work/ with the check id
   // encoded; groupHref() and seriousHref() are a fixed same-origin /ai-work prefix with the ids passed through encodeURIComponent.
   'features/ai-checks/components/check-page.tsx|Link|href={lead.href}',
@@ -115,6 +121,10 @@ const REVIEWED = new Set([
   'features/ai-checks/components/results-page.tsx|QueueCard|href={groupHref(id, g.key)}',
   'features/ai-checks/components/results-page.tsx|Link|href={seriousHref(id)}',
   'features/ai-checks/components/group-page.tsx|Link|href={seriousHref(id)}',
+  // hrefOf() is /findings/ with the id encoded.
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(row.original)}',
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(q)}',
+  'features/ai-checks/components/questions-table.tsx|QueueCard|href={hrefOf(q)}',
   // href is one of the two literals of PLACE; findingHref() is /findings/ with the id encoded.
   'features/ai-checks/components/no-false-positive.tsx|Link|href={href}',
   'features/ai-checks/components/unanswered-page.tsx|Link|href={findingHref(item)}',
@@ -148,8 +158,6 @@ const REVIEWED = new Set([
   // Navigation config (src/config/*) and settings/category tables in code.
   // /settings lists the settings nav items and search results built from them
   // (src/config/settings-nav.ts urls, plus '#<anchor id>' from the same file).
-  'app/(dashboard)/settings/page.tsx|Link|href={item.url}',
-  'app/(dashboard)/settings/page.tsx|Link|href={r.href}',
   // integrationManageHref returns one of the constant settings paths only.
   'app/(dashboard)/settings/integrations/page.tsx|Link|href={integrationManageHref(i)}',
   'app/(dashboard)/settings/integrations/page.tsx|LinkCard|href={category.href}',
@@ -161,6 +169,8 @@ const REVIEWED = new Set([
   'components/layout/breadcrumb-nav.tsx|Link|href={item.path}',
   // readReturnPath(): only a same-app path ("/x", never "//x" or a URL).
   'components/layout/settings-sidebar-nav.tsx|SidebarViewSwitch|href={backHref}',
+  // A path of settings-nav.ts (settingsHome), never data.
+  'components/layout/sidebar-footer-links.tsx|SidebarViewSwitch|href={home}',
   // The prop of the shared Settings / Back to app row; its callers are listed here.
   'components/layout/sidebar-nav-view.tsx|SidebarLink|href={href}',
   'components/layout/sidebar-brand.tsx|Link|href={href}',
@@ -199,6 +209,8 @@ const REVIEWED = new Set([
   'features/scans/components/managed-scans-section.tsx|Link|href={COVERAGE_SETTINGS_HREF}',
   // Same constant internal route, shown in the runs tab's coverage summary.
   'features/scans/components/scan-runs-tab.tsx|Link|href={COVERAGE_SETTINGS_HREF}',
+  // PLATFORM_CA_DOWNLOAD_PATH is the string constant '/api/v1/sensors/platform-ca' exported by platform-ca-panel.tsx.
+  'features/mcp-oauth/components/trust-certificate.tsx|a|href={PLATFORM_CA_DOWNLOAD_PATH}',
   // Prop passthroughs: every caller passes a literal or route builder.
   'features/shared/components/link-card.tsx|Link|href={href}',
   'features/dashboard/components/activity-item.tsx|Link|href={href}',

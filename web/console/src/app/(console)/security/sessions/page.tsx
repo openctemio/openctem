@@ -237,6 +237,7 @@ export default function AdminSessionsPage() {
                 <ListCount
                   total={sessions.length}
                   loading={!data}
+                  failed={!!error && 'said-below'}
                   label={t(
                     'admin.sessions.total',
                     '{count, plural, one {# session} other {# sessions}}',

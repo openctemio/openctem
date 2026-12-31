@@ -211,7 +211,7 @@ describe('OrganizationLimitsPanel', () => {
     mockLimits(OVER)
     render(<OrganizationLimitsPanel tenantId="t1" canManage={false} />)
     expect(screen.queryByRole('button', { name: /set the assets limit/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/needs an operations admin/i)).toBeInTheDocument()
+    expect(screen.getByText(/needs a role that includes/i)).toBeInTheDocument()
   })
 
   it('a limit needs a reason before it can be saved', async () => {
@@ -237,6 +237,17 @@ describe('OrganizationLimitsPanel', () => {
         expires_at: undefined,
       })
     )
+  })
+
+  it('an earlier reason is not sent again, and the field says who reads it', async () => {
+    const user = userEvent.setup()
+    mockLimits(OVER)
+    render(<OrganizationLimitsPanel tenantId="t1" canManage />)
+    await user.click(screen.getByRole('button', { name: /set the assets limit/i }))
+    const reason = screen.getByLabelText('Reason')
+    expect(reason).toHaveValue('')
+    expect(reason).toHaveAccessibleDescription(/The organization will see this reason\.$/)
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('removing a limit asks first', async () => {

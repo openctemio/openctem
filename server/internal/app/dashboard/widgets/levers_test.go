@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,9 @@ func (f *storyFacts) CountOpen(_ context.Context, s dashboard.ReadScope, w dashb
 		return []dashboard.CountRow{{Count: f.past}}, nil
 	case len(w.SLAState) == 1 && w.SLAState[0] == "warning":
 		return []dashboard.CountRow{{Count: f.due}}, nil
+	case len(w.PriorityClass) == 2 && len(gb) == 1:
+		p0 := f.priorityOpen / 3
+		return []dashboard.CountRow{{Keys: []string{"P0"}, Count: p0}, {Keys: []string{"P1"}, Count: f.priorityOpen - p0}}, nil
 	case len(w.PriorityClass) == 2:
 		return []dashboard.CountRow{{Count: f.priorityOpen}}, nil
 	}
@@ -156,12 +160,82 @@ func TestNetChange_IsNotFoundMinusFixed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Items[0].Kind != BriefChange || b.Items[0].Variant != VariantDown || b.Items[0].Chips[2].Value != 7 {
+	if b.Items[0].Kind != BriefChange || b.Items[0].Variant != VariantDown || b.Items[0].Chips[5].Value != 7 {
 		t.Errorf("brief %+v", b.Items[0])
 	}
 	v := s.widget(context.Background(), 0, ctemWidget("flow.new_vs_fixed", "diverging", 0), true, orgScope(shared.NewID()))
 	if v.Series == nil || v.Series.Totals["net"] != -3 || v.Series.Totals["opened"] != 6 {
 		t.Errorf("flow %s %+v", v.Reason, v.Series)
+	}
+}
+
+// Five old findings reopened, nothing new and nothing fixed: five more open,
+// said as five reopened, never as "finding faster than fixing".
+func TestNetChange_SaysReopened(t *testing.T) {
+	facts := richFacts()
+	facts.days = []dashboard.DayRow{{Day: time.Now().UTC(), Reopened: 5, NetDelta: 5}}
+	s := NewService(nil, nil, facts, nil)
+	b, err := s.brief(context.Background(), orgScope(shared.NewID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := b.Items[0]
+	if c.Kind != BriefChange || c.Variant != VariantUp || c.Chips[2] != (BriefChip{Key: "reopened", Value: 5}) || c.Chips[5].Value != 0 {
+		t.Errorf("brief %+v", c)
+	}
+	v := s.widget(context.Background(), 0, ctemWidget("flow.new_vs_fixed", "diverging", 0), true, orgScope(shared.NewID()))
+	if v.Series == nil || v.Series.Totals["net"] != 5 || v.Series.Totals["reopened"] != 5 {
+		t.Errorf("flow %s %+v", v.Reason, v.Series)
+	}
+}
+
+// Each cause of the change is told apart: 2 reopened, 3 held, 1 no longer held
+// and 1 accepted give one fewer open.
+func TestNetChange_TellsReopenedAndHeldApart(t *testing.T) {
+	facts := richFacts()
+	facts.days = []dashboard.DayRow{{Day: time.Now().UTC(), Reopened: 2, Held: 3, Released: 1, NetDelta: -1}}
+	b, err := NewService(nil, nil, facts, nil).brief(context.Background(), orgScope(shared.NewID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []BriefChip{{Key: "opened"}, {Key: "fixed"}, {Key: "reopened", Value: 2}, {Key: "held", Value: 3}, {Key: "released", Value: 1}, {Key: "closed_otherwise", Value: 1}}
+	if !slices.Equal(b.Items[0].Chips, want) {
+		t.Errorf("chips %+v, want %+v", b.Items[0].Chips, want)
+	}
+}
+
+// A period that began before reopened and held findings were recorded says from
+// when its figure is complete; a later one says nothing.
+func TestChangeKnownSince(t *testing.T) {
+	yesterday, lastYear := time.Now().UTC().AddDate(0, 0, -1), time.Now().UTC().AddDate(-1, 0, 0)
+	facts := richFacts()
+	s := NewService(nil, nil, facts, nil)
+	show := func(w dashboard.Widget) WidgetValue {
+		return s.widget(context.Background(), 0, w, true, orgScope(shared.NewID()))
+	}
+	compared := func(w dashboard.Widget) dashboard.Widget {
+		w.Config["data"].(map[string]any)["time"] = map[string]any{"compare": string(dashboard.ComparePreviousPeriod)}
+		return w
+	}
+	for _, w := range []dashboard.Widget{
+		ctemWidget("flow.new_vs_fixed", "diverging", 0),
+		ctemWidget("brief.weekly", "brief", 0),
+		compared(ctemWidget("exposure.kpis", "kpi", 0)),
+	} {
+		for _, tc := range []struct {
+			name        string
+			known, want *time.Time
+		}{{"recorded always", nil, nil}, {"recorded before the period", &lastYear, nil}, {"recorded within the period", &yesterday, &yesterday}} {
+			facts.changeKnown = tc.known
+			if v := show(w); v.State != StateReady || v.ChangeKnownSince != tc.want {
+				t.Errorf("%s, %s: state %s (%s), since %v, want %v", v.Metric, tc.name, v.State, v.Reason, v.ChangeKnownSince, tc.want)
+			}
+		}
+	}
+	// A figure that does not follow the open count back says nothing.
+	facts.changeKnown = &yesterday
+	if v := show(ctemWidget("exposure.levers", "levers", 0)); v.ChangeKnownSince != nil {
+		t.Errorf("levers: since %v", v.ChangeKnownSince)
 	}
 }
 
@@ -187,7 +261,7 @@ func TestBrief_DeterministicSentences(t *testing.T) {
 		t.Errorf("change %+v", items[0])
 	}
 	// 8 found, 13 fixed, 7 fewer open: 2 left without a fix.
-	if c := items[0].Chips; len(c) != 3 || c[2].Key != "closed_otherwise" || c[2].Value != 2 {
+	if c := items[0].Chips; len(c) != 6 || c[5].Key != "closed_otherwise" || c[5].Value != 2 {
 		t.Errorf("chips %+v", c)
 	}
 	for _, c := range items[0].Chips {
@@ -258,6 +332,56 @@ func TestKPIs_FiveTilesFromTheSinglePaths(t *testing.T) {
 	}
 	if *ts[4].Value != 75 || ts[4].Drill != drillUncovered {
 		t.Errorf("coverage %+v", ts[4])
+	}
+}
+
+// The parts a tile splits into come from the reads the strip already makes,
+// add up to what they split, and open the list they count.
+func TestKPIs_PartsAddUpAndLinkToTheirLists(t *testing.T) {
+	facts := richFacts()
+	s := NewService(nil, nil, facts, nil)
+	k, err := s.kpis(context.Background(), orgScope(shared.NewID()), newWindow(time.Now(), dashboard.WidgetTime{}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := k.Tiles[0].Parts
+	if len(p) != 2 || p[0].Key != "P0" || p[0].Value != 10 || p[1].Key != "P1" || p[1].Value != 21 {
+		t.Fatalf("priority parts %+v", p)
+	}
+	if float64(p[0].Value+p[1].Value) != *k.Tiles[0].Value {
+		t.Errorf("parts do not add up to %v: %+v", *k.Tiles[0].Value, p)
+	}
+	if p[0].Drill != drillHref(dashboard.WidgetFilter{PriorityClass: []string{"P0"}}) {
+		t.Errorf("P0 drill %q", p[0].Drill)
+	}
+	want := []KPIPart{{Key: KPIPartBreached, Value: 40, Drill: drillHref(dashboard.WidgetFilter{SLAState: []string{"breached"}})}}
+	if !slices.Equal(k.Tiles[2].Parts, want) {
+		t.Errorf("sla parts %+v", k.Tiles[2].Parts)
+	}
+	want = []KPIPart{{Key: KPIPartUncovered, Value: 50, Drill: drillUncovered}}
+	if !slices.Equal(k.Tiles[4].Parts, want) {
+		t.Errorf("coverage parts %+v", k.Tiles[4].Parts)
+	}
+}
+
+// Nothing measured: a ratio has no part. A count of nothing is still a count,
+// so the priority parts are there and are zero.
+func TestKPIs_NoPartsWithoutDenominators(t *testing.T) {
+	s := NewService(nil, nil, &storyFacts{}, nil)
+	k, err := s.kpis(context.Background(), orgScope(shared.NewID()), newWindow(time.Now(), dashboard.WidgetTime{}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, tile := range k.Tiles {
+		if i == 0 {
+			if len(tile.Parts) != 2 || tile.Parts[0].Value != 0 || tile.Parts[1].Value != 0 {
+				t.Errorf("%s parts %+v, want P0 and P1 at zero", tile.Key, tile.Parts)
+			}
+			continue
+		}
+		if len(tile.Parts) != 0 {
+			t.Errorf("%s has parts %+v", tile.Key, tile.Parts)
+		}
 	}
 }
 

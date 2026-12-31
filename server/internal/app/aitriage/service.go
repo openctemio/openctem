@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/activity"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	ailimitapp "github.com/openctemio/openctem/server/internal/app/ailimit"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
@@ -33,6 +34,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/version"
 )
 
 // WorkflowEventDispatcherInterface defines the interface for dispatching workflow events.
@@ -57,6 +59,9 @@ const FalsePositiveProposalThreshold = 0.9
 // member who may ask for a triage of this finding, and may they still see it?
 type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+	// UsesAI: the person is on the organization's list of who can use AI now. An
+	// error means unknown, never yes.
+	UsesAI(ctx context.Context, tenantID, person shared.ID) (bool, error)
 }
 
 // personWaits reports whether a person asked for the run and waits for it: by how
@@ -196,6 +201,7 @@ type TriageBroadcaster interface {
 
 // AITriageService handles AI-powered vulnerability triage operations.
 type AITriageService struct {
+	limits             *ailimitapp.Guard   // nil: refuses a loosening all the same
 	autonomy           AutonomySwitch      // nil: files nothing by itself
 	modules            AITriageModuleGuard // nil: auto-triage ignores modules
 	triageRepo         aitriagedom.Repository
@@ -214,6 +220,7 @@ type AITriageService struct {
 	requesterRights    RequesterRights       // rights of the person who asked, now
 	verdicts           VerdictKeeper         // answers of AI checks
 	evidence           EvidenceReader        // what scanners recorded, for AI checks
+	dataFlows          DataFlowReader        // steps of the data flow of a code finding
 	fpProposer         FalsePositiveProposer // records confident false-positive verdicts as pending approvals
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
@@ -266,6 +273,10 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 }
 
 func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (*aimask.Masker, aibundle.Input, error) {
+	// The names in its code are looked up below, so it is read first.
+	if err := s.readDataFlows(ctx, tenantID, f); err != nil {
+		return nil, aibundle.Input{}, err
+	}
 	if s.masking == nil {
 		m, err := aimask.New(key, aimask.FullPolicy())
 		return m, aibundle.Input{}, err
@@ -554,6 +565,12 @@ type TriageResultResponse struct {
 	Look      *LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is.
 	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Automatic: nobody asked. Rule is the automation that did, for readers who may
+	// open it.
+	Automatic bool      `json:"automatic,omitempty"`
+	Rule      *RuleView `json:"rule,omitempty"`
+	// Settings is what the answer was made with, for readers with ai_triage:read.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
 // =============================================================================
@@ -633,11 +650,17 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	if err != nil {
 		return nil, err
 	}
-	s.wake()
 	run := runs[0]
+	if run.InWork {
+		return &TriageResponse{Status: StatusWithAI}, nil
+	}
+	if run.AIAgentOnIt {
+		return nil, ErrAIAgentOnIt
+	}
+	s.wake()
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
 	if !run.Joined {
-		s.announceWaiting(tenantID, findingID, run.Run)
+		s.announceChanged(tenantID, findingID)
 	}
 	if out.Waiting, err = s.waitingRun(ctx, tenantID, *person, findingID); err != nil {
 		s.logger.Warn("AI triage: place in the queue not read", "error", err)
@@ -754,20 +777,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		return fail(FailUnavailable)
 	}
 
-	// Broadcast real-time WebSocket event for triage started
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", findingID.String())
-		event := map[string]any{
-			"type": "triage_started",
-			"triage": map[string]any{
-				"id":         resultID.String(),
-				"finding_id": findingID.String(),
-				"tenant_id":  tenantID.String(),
-				"status":     "processing",
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, tenantID.String())
-	}
+	s.announceChanged(tenantID, findingID)
 
 	// Extract AI settings from tenant settings JSON. Consent is checked again:
 	// an administrator may have turned AI triage off after the request.
@@ -785,7 +795,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	}
 	// The triage use case, checked again: an administrator may have turned
 	// it off or lowered its ceiling since the request (fail closed).
-	useCase, err := s.triageSetting(ctx, tenantID)
+	useCase, err := s.triageSetting(ctx, tenantID, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: failed to read the triage use case", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)
@@ -868,7 +878,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			Temperature:  temperature,
 			JSONMode:     true,
 		})
-		s.recordTokens(ctx, tenantID, res)
+		s.recordTokens(ctx, tenantID, aiSettings.Payer(), res)
 		return res, err
 	}
 
@@ -880,27 +890,41 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	send := func(system, prompt string) (*llm.CompletionResponse, error) {
 		// BUDGET (RFC-008): pre-check before the LLM call. ErrBudgetExceeded
 		// fails the triage with an explicit audit trail.
-		// The cap counts every organization's tokens, with the platform key or
-		// its own: one counter, one limit.
+		// The platform's monthly limit holds for the platform's key; on its own
+		// key only the organization's stop does. The payer is that of the
+		// settings the provider was built from.
 		if s.budget != nil {
 			// Best-effort prompt-token estimate: the provider-side count
 			// is more accurate but we don't have it until after the call.
 			// Under-estimating is OK — we Record the real count below.
 			estimated := estimateTokens(system) + estimateTokens(prompt) + s.platformCfg.MaxTokens
-			if err := s.budget.Check(ctx, tenantID, estimated, waited); err != nil {
+			if err := s.budget.Check(ctx, tenantID, aiSettings.Payer(), estimated, waited); err != nil {
 				if errors.Is(err, ErrBudgetExceeded) {
 					s.logTriageBudgetExhausted(ctx, tenantID.String(), resultID.String(), findingID.String())
 					metrics.AITriageBudgetExhaustedTotal.WithLabelValues().Inc()
-					if claimed { // it waits until there is budget again
-						return nil, &aitriagedom.WaitsError{After: budgetRetry, Reason: aitriagedom.WaitBudget}
+					wait, code := aitriagedom.WaitBudget, FailBudgetExhausted
+					if errors.Is(err, ErrOwnLimitReached) {
+						wait, code = aitriagedom.WaitOwnLimit, FailOwnLimit
 					}
-					return nil, s.failTriage(ctx, result, FailBudgetExhausted)
+					if claimed { // it waits until there is budget again
+						return nil, &aitriagedom.WaitsError{After: budgetRetry, Reason: wait}
+					}
+					return nil, s.failTriage(ctx, result, code)
 				}
 				// ErrBudgetUnavailable (nobody waits, or strict):
 				// transient, the queue retries.
 				s.logger.Error("AI triage: budget service unavailable", "error", err, "result_id", resultID.String())
 				return nil, fail(FailBudgetUnavailable)
 			}
+		}
+
+		// Nothing is sent that nobody could account for later.
+		if err := s.keepSent(ctx, result, aitriagedom.Settings{
+			Product: version.Get().Version, Provider: provider.Name(), Model: provider.Model(),
+			Ceiling: string(useCase.Ceiling), Masked: masker.Policy().Masked(),
+		}); err != nil {
+			s.logger.Error("AI triage: what is sent could not be recorded", "error", err, "result_id", resultID.String())
+			return nil, fail(FailInternal)
 		}
 
 		llmResp, err := complete(system, prompt)
@@ -1110,7 +1134,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			s.logger.Error("AI triage: masking unavailable for the second question", "error", merr, "result_id", resultID.String())
 		}
 		r := aisecond.Ask(ctx, provider, budget, aisecond.Config{MaxTokens: s.platformCfg.MaxTokens, Temperature: temperature},
-			aisecond.Request{TenantID: tenantID, Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true,
+			aisecond.Request{TenantID: tenantID, Payer: aiSettings.Payer(), Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true,
 				Asset: now.Asset, Ransomware: now.Ransomware})
 		analysis.PromptTokens += r.TokensIn
 		analysis.CompletionTokens += r.TokensOut
@@ -1132,7 +1156,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	if propose || leans {
 		looked, why := s.groundFor(ctx, finding, ceiling, aiSettings.Connection(), func(system, prompt string) (*llm.CompletionResponse, error) {
 			if s.budget != nil {
-				if err := s.budget.Check(ctx, tenantID, estimateTokens(system)+estimateTokens(prompt)+s.platformCfg.MaxTokens, s.personWaits(ctx, result)); err != nil {
+				if err := s.budget.Check(ctx, tenantID, aiSettings.Payer(), estimateTokens(system)+estimateTokens(prompt)+s.platformCfg.MaxTokens, s.personWaits(ctx, result)); err != nil {
 					return nil, err
 				}
 			}
@@ -1258,20 +1282,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		s.workflowDispatcher.DispatchAITriageCompleted(ctx, tenantID, findingID, resultID, triageData)
 	}
 
-	// Broadcast real-time WebSocket event for triage completion
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", findingID.String())
-		event := map[string]any{
-			"type": "triage_completed",
-			"triage": map[string]any{
-				"id":         resultID.String(),
-				"finding_id": findingID.String(),
-				"tenant_id":  tenantID.String(),
-				"status":     "completed",
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, tenantID.String())
-	}
+	s.announceChanged(tenantID, findingID)
 	s.tellAskers(ctx, tenantID, findingID, resultID, false)
 
 	return nil
@@ -1280,11 +1291,11 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 // recordTokens counts what a call cost against the organization's budget,
 // whether or not its answer can be used. An error is logged and does not fail
 // the triage.
-func (s *AITriageService) recordTokens(ctx context.Context, tenantID shared.ID, res *llm.CompletionResponse) {
+func (s *AITriageService) recordTokens(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, res *llm.CompletionResponse) {
 	if s.budget == nil || res == nil || res.TotalTokens <= 0 {
 		return
 	}
-	if err := s.budget.Record(ctx, tenantID, res.TotalTokens); err != nil {
+	if err := s.budget.Record(ctx, tenantID, payer, res.TotalTokens); err != nil {
 		s.logger.Warn("failed to record AI triage token usage",
 			"tenant_id", tenantID.String(), "tokens", res.TotalTokens, "error", err)
 	}
@@ -1435,22 +1446,7 @@ func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.Tr
 		s.workflowDispatcher.DispatchAITriageFailed(ctx, result.TenantID(), result.FindingID(), result.ID(), code)
 	}
 
-	// Broadcast real-time WebSocket event for triage failure
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", result.FindingID().String())
-		event := map[string]any{
-			"type": "triage_failed",
-			"triage": map[string]any{
-				"id":         result.ID().String(),
-				"finding_id": result.FindingID().String(),
-				"tenant_id":  result.TenantID().String(),
-				"status":     "failed",
-				"error_code": code,
-				"llm_model":  result.LLMModel(),
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, result.TenantID().String())
-	}
+	s.announceChanged(result.TenantID(), result.FindingID())
 
 	if updateErr == nil {
 		s.tellAskers(ctx, result.TenantID(), result.FindingID(), result.ID(), true)
@@ -1488,7 +1484,8 @@ func (s *AITriageService) GetTriageResult(ctx context.Context, tenantID, resultI
 		return nil, err
 	}
 
-	return s.toTriageResultResponse(result), nil
+	out := s.toTriageResultResponse(result)
+	return out, s.nameGivers(ctx, tid, out)
 }
 
 // GetLatestTriageByFinding retrieves the latest triage result for a finding, and
@@ -1526,6 +1523,9 @@ func (s *AITriageService) GetLatestTriageByFinding(ctx context.Context, tenantID
 		switch {
 		case err == nil:
 			out.LastAnswer = s.toTriageResultResponse(last)
+			if err := s.nameGivers(ctx, tid, out.LastAnswer); err != nil {
+				return nil, err
+			}
 		case !errors.Is(err, shared.ErrNotFound):
 			return nil, err
 		}
@@ -1568,7 +1568,7 @@ func (s *AITriageService) ListTriageHistory(ctx context.Context, tenantID, findi
 		responses[i] = s.toTriageResultResponse(r)
 	}
 
-	return responses, total, nil
+	return responses, total, s.nameGivers(ctx, tid, responses...)
 }
 
 // =============================================================================
@@ -1589,6 +1589,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int
 }
 
 // BulkTriageJob represents a single job in bulk triage.
@@ -1604,7 +1606,9 @@ const (
 	bulkQueued    = "queued"
 	bulkJoined    = "joined"
 	bulkUnchanged = "unchanged"
-	bulkFailed    = "failed"
+	// StatusWithAI: a large work has the finding; nothing was asked.
+	StatusWithAI = "with_ai"
+	bulkFailed   = "failed"
 )
 
 // RequestBulkTriage queues every finding of a selection that may be sent, or
@@ -1694,11 +1698,20 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 		}
 		s.wake()
 		for _, r := range runs {
+			if r.InWork {
+				response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: r.Finding.String(), Status: StatusWithAI})
+				response.AlreadyWithAI++
+				continue
+			}
+			if r.AIAgentOnIt {
+				refuse(r.Finding.String(), FailAIAgentOnIt)
+				continue
+			}
 			job := BulkTriageJob{FindingID: r.Finding.String(), JobID: r.Run.String(), Status: bulkQueued}
 			if r.Joined {
 				job.Status = bulkJoined
 			} else {
-				s.announceWaiting(tenantID, r.Finding, r.Run)
+				s.announceChanged(tenantID, r.Finding)
 			}
 			response.Jobs = append(response.Jobs, job)
 			response.Queued++
@@ -1793,6 +1806,7 @@ func (s *AITriageService) toTriageResultResponse(r *aitriagedom.TriageResult) *T
 		SeverityNeedsPerson:     r.SeverityNeedsPerson(),
 		OlderInformation:        olderInformation(r),
 		Answer:                  answerOf(r.Answer()),
+		Settings:                r.Settings(),
 	}
 }
 
@@ -1976,9 +1990,11 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
+	flowNotes, flowOrders := writeDataFlow(&b, fence, f, m, allow)
 
 	notes, orders := writeEvidence(&b, fence, f, ceiling, m, k.recorded, allow)
-	suspicious = suspicious || orders
+	notes = append(notes, flowNotes...)
+	suspicious = suspicious || orders || flowOrders
 
 	writeContext(&b, f, k, allow, allowID, field, masked)
 
@@ -2333,21 +2349,7 @@ func (s *AITriageService) RecoverStuckJobs(ctx context.Context, input RecoverStu
 				"status", job.Status(),
 			)
 
-			// Broadcast WebSocket event for the failed job
-			if s.triageBroadcaster != nil {
-				channel := fmt.Sprintf("triage:%s", job.FindingID().String())
-				event := map[string]any{
-					"type": "triage_failed",
-					"triage": map[string]any{
-						"id":         job.ID().String(),
-						"finding_id": job.FindingID().String(),
-						"tenant_id":  job.TenantID().String(),
-						"status":     "failed",
-						"error_code": errorMsg,
-					},
-				}
-				s.triageBroadcaster.BroadcastTriage(channel, event, job.TenantID().String())
-			}
+			s.announceChanged(job.TenantID(), job.FindingID())
 
 			// Log audit event
 			s.logTriageFailed(ctx, job.TenantID().String(), job.ID().String(), job.FindingID().String(), errorMsg)
@@ -2388,6 +2390,9 @@ const (
 	ConfigReasonOwnProviderNotConfigured = "own_provider_not_configured"
 	// ConfigReasonBudgetExhausted: the monthly AI token budget is used up.
 	ConfigReasonBudgetExhausted = "budget_exhausted"
+	// ConfigReasonOwnLimit: on the organization's own key, the monthly stop the
+	// organization set is reached.
+	ConfigReasonOwnLimit = "own_limit_reached"
 )
 
 // AIConfigInfo represents the AI configuration info returned to the UI.
@@ -2395,6 +2400,10 @@ type AIConfigInfo struct {
 	// Mode is the effective AI mode: platform, byok or disabled (disabled
 	// until the organization opted in).
 	Mode string `json:"mode"`
+	// TokenPayer says whose key pays and so whose numbers the monthly fields
+	// hold: platform (its limit) or organization (its own key: its own stop,
+	// 0 = none). Empty while AI is off.
+	TokenPayer string `json:"token_payer,omitempty"`
 	// Provider is the LLM provider: claude, openai, gemini
 	Provider string `json:"provider"`
 	// Model is the model being used
@@ -2404,7 +2413,7 @@ type AIConfigInfo struct {
 	// budget is not used up).
 	IsEnabled bool `json:"is_enabled"`
 	// Reason says why IsEnabled is false: not_enabled,
-	// platform_not_configured or budget_exhausted.
+	// platform_not_configured, budget_exhausted or own_limit_reached.
 	Reason string `json:"reason,omitempty"`
 	// PlatformConfigured: the platform has an AI provider, also said while
 	// the organization has not opted in.
@@ -2413,12 +2422,41 @@ type AIConfigInfo struct {
 	AutoTriageEnabled bool `json:"auto_triage_enabled"`
 	// AutoTriageSeverities is the list of severities for auto-triage
 	AutoTriageSeverities []string `json:"auto_triage_severities,omitempty"`
-	// MonthlyTokenLimit is the monthly token budget for platform AI (0 = unlimited)
+	// MonthlyTokenLimit is the month's tokens of who pays (0 = no limit)
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
-	// TokensUsedThisMonth is the platform AI tokens used this month
+	// TokensUsedThisMonth is the tokens used this month on the payer's key
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// YourRole is how far the person who asks may use AI: use, work or none.
+	// Filled in where the person is known.
+	YourRole string `json:"your_role,omitempty"`
 	// BudgetResetsAt is when the monthly budget starts again (nil: none).
 	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
+}
+
+// monthlyTokens fills the month's numbers of whoever pays: the platform's
+// limit and count on its key, the organization's own stop and count on its own
+// key, where the platform's limit is no concern of it.
+func (s *AITriageService) monthlyTokens(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, info *AIConfigInfo) {
+	own := payer == tenant.AIPayerOrganization
+	if !own && !s.budget.Enabled() {
+		return
+	}
+	st, err := s.budget.Status(ctx, tenantID)
+	if err != nil {
+		return
+	}
+	limit, used, reached := st.Limit, st.Used, ConfigReasonBudgetExhausted
+	if own {
+		limit, used, reached = st.OwnLimit, st.OwnUsed, ConfigReasonOwnLimit
+	}
+	info.MonthlyTokenLimit, info.TokensUsedThisMonth = limit, used
+	if st.PeriodEnd.IsZero() || (limit == 0 && !own) {
+		return
+	}
+	info.BudgetResetsAt = &st.PeriodEnd
+	if limit > 0 && used >= limit {
+		info.Reason = reached
+	}
 }
 
 // GetAIConfig returns the AI availability and configuration for a tenant.
@@ -2483,16 +2521,10 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 			info.Reason = ConfigReasonPlatformNotConfigured
 		}
 	}
-	// The monthly cap counts the organization's tokens in both modes.
-	if mode != tenant.AIModeDisabled && info.Reason == "" && s.budget != nil && s.budget.Enabled() {
-		if st, err := s.budget.Status(ctx, tid); err == nil {
-			info.MonthlyTokenLimit, info.TokensUsedThisMonth = st.Limit, st.Used
-			if st.Limit > 0 && !st.PeriodEnd.IsZero() {
-				info.BudgetResetsAt = &st.PeriodEnd
-			}
-			if st.Limit > 0 && st.Used >= st.Limit {
-				info.Reason = ConfigReasonBudgetExhausted
-			}
+	if mode != tenant.AIModeDisabled {
+		info.TokenPayer = string(aiSettings.Payer())
+		if info.Reason == "" && s.budget != nil {
+			s.monthlyTokens(ctx, tid, aiSettings.Payer(), info)
 		}
 	}
 	info.IsEnabled = info.Reason == ""

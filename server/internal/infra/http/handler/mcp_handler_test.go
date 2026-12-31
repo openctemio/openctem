@@ -46,6 +46,7 @@ type fakeFindingReader struct {
 	gotListCaller findingapp.FilterCaller
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
+	listCapped    bool
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -54,19 +55,34 @@ type fakeFindingReader struct {
 	// finding, when set, is returned by GetFindingWithScope so tests can exercise
 	// rich-DTO projection (e.g. evidence redaction).
 	finding *vulnerability.Finding
+	// set, when set, is what GetFindingsWithScope knows; setReads counts it.
+	set      map[shared.ID]*vulnerability.Finding
+	setReads int
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
-func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error) {
+func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec
 	if f.scopeErr != nil {
-		return pagination.Result[*vulnerability.Finding]{}, f.scopeErr
+		return findingapp.FindingListPage{}, f.scopeErr
 	}
-	return pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}), nil
+	return findingapp.FindingListPage{TotalCapped: f.listCapped,
+		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
+}
+func (f *fakeFindingReader) FindingPeople(context.Context, string, []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
+	return nil, nil
+}
+
+func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {
+	out := map[shared.ID]vulnerability.FindingTurn{}
+	for _, x := range findings {
+		out[x.ID()] = x.Turn(vulnerability.FindingTurnSignals{})
+	}
+	return out, nil
 }
 func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, actingUserID string, _ bool) (*vulnerability.Finding, error) {
 	f.gotTenant = tenantID
@@ -75,6 +91,22 @@ func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, 
 		return nil, f.scopeErr
 	}
 	return f.finding, nil
+}
+func (f *fakeFindingReader) GetFindingsWithScope(ctx context.Context, tenantID string, ids []shared.ID, actingUserID string, isAdmin bool) (map[shared.ID]*vulnerability.Finding, error) {
+	f.setReads++
+	out := map[shared.ID]*vulnerability.Finding{}
+	for _, id := range ids {
+		if got, ok := f.set[id]; ok {
+			out[id] = got
+		} else if f.set == nil {
+			got, err := f.GetFindingWithScope(ctx, tenantID, id.String(), actingUserID, isAdmin)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = got
+		}
+	}
+	return out, nil
 }
 func (f *fakeFindingReader) GetFindingStatsBySpec(_ context.Context, c findingapp.FilterCaller, _ *filterspec.Spec) (*vulnerability.FindingStats, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
@@ -191,6 +223,7 @@ func TestMCP_Initialize(t *testing.T) {
 
 func TestMCP_ToolsListSchemasAreValid(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
+	h.ListEveryTool()
 	_, resp := doRPC(t, h, "tenant-a", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if resp.Error != nil {
 		t.Fatalf("tools/list errored: %+v", resp.Error)
@@ -290,8 +323,12 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"drop_tables","arguments":{}}}`
 	_, resp := doRPC(t, h, "tenant-a", body)
-	if resp.Error == nil {
-		t.Fatal("expected an error for an unknown tool")
+	var res struct {
+		IsError bool `json:"isError"`
+	}
+	_ = json.Unmarshal(resp.Result, &res)
+	if resp.Error != nil || !res.IsError {
+		t.Fatalf("expected an error result for an unknown tool: %+v %s", resp.Error, resp.Result)
 	}
 }
 
@@ -299,6 +336,7 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 // narrow key never even sees a tool it could not call.
 func TestMCP_ToolsListFilteredByScope(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
+	h.ListEveryTool()
 	// Key carries only findings:read.
 	_, resp := doRPCScoped(t, h, "tenant-a", "user-1", []string{"findings:read"},
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
@@ -1213,6 +1251,9 @@ func (a fakeTotalAssets) ListAssets(_ context.Context, in assetapp.ListAssetsInp
 func (a fakeTotalAssets) ListAssetsWhere(context.Context, assetapp.ListCaller, assetapp.ListQuery) (assetdom.WhereResult, error) {
 	return assetdom.WhereResult{Total: a.total}, nil
 }
+func (a fakeTotalAssets) GetAssets(context.Context, string, []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	return nil, shared.ErrNotFound
+}
 func (a fakeTotalAssets) GetAsset(context.Context, string, string) (*assetdom.Asset, error) {
 	return nil, shared.ErrNotFound
 }
@@ -1251,8 +1292,9 @@ func doRPCAs(t *testing.T, h *MCPHandler, provider string, fullData bool, scopes
 // Every asset and finding tool explains a partial view in one line: a
 // person whose role reads everything in the console is told how many of
 // the organization's assets the connection sees; anyone else is told only
-// that their scope covers nothing, never the organization's size. A
-// connection allowed to read all organization data gets no notice.
+// that their scope covers nothing, never the organization's size. A narrow
+// connection of a person who reads more also says how to widen it. A
+// connection that reads all organization data gets no notice.
 func TestMCP_ScopeNotice(t *testing.T) {
 	tools := []string{"list_assets", "list_findings", "finding_stats", "list_active_cves"}
 	noAssets := []string{"findings:read"}
@@ -1270,9 +1312,9 @@ func TestMCP_ScopeNotice(t *testing.T) {
 		{"member, scope covers nothing", middleware.AuthProviderAPIKey, false, false, allReadScopes, 0, 960, "You can see 0 assets", "960"},
 		{"member, scope covers assets", middleware.AuthProviderAPIKey, false, false, allReadScopes, 3, 960, "", "960"},
 		{"full-data person, key", middleware.AuthProviderAPIKey, false, true, allReadScopes, 0, 960, "You can see 0 of 960 assets", "reconnect"},
-		{"full-data person, oauth", middleware.AuthProviderMCPOAuth, false, true, allReadScopes, 4, 960, "You can see 4 of 960 assets; the rest are not assigned to a group you belong to. This connection reads only your groups' assets: reconnect", ""},
+		{"full-data person, oauth", middleware.AuthProviderMCPOAuth, false, true, allReadScopes, 4, 960, "You can see 4 of 960 assets; the rest are not assigned to a group you belong to. This connection reads only the data given to you directly; open ", ""},
 		{"full-data person, all assets in scope", middleware.AuthProviderMCPOAuth, false, true, allReadScopes, 960, 960, "", ""},
-		{"full-data person, no assets:read", middleware.AuthProviderMCPOAuth, false, true, noAssets, 0, 960, "You can see 0 assets", "960"},
+		{"full-data person, no assets:read", middleware.AuthProviderMCPOAuth, false, true, noAssets, 0, 960, "let it read everything you may read", "960"},
 		{"oauth allowed full data", middleware.AuthProviderMCPOAuth, true, true, allReadScopes, 960, 960, "", ""},
 	}
 	for _, c := range cases {

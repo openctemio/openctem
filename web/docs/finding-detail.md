@@ -10,13 +10,13 @@ How `/findings/[id]` and the findings drawer are laid out, and why. The code is 
 A finding page has to answer five questions on the first screen, without scrolling
 or switching tabs:
 
-| Question                           | Where it is answered                                                                |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| What is it?                        | Header: type, CVE / CWE (linked), and the title, which wraps                        |
-| How bad is it for **us**, and why? | "Why it matters": the P-class, the classifier's reason, and the signals behind it   |
-| Where is it?                       | Properties rail: the asset with its type, criticality and exposure                  |
-| How do I fix it?                   | "Fix": the one concrete action for this type of finding                             |
-| Who owns it, and by when?          | Properties rail: status, severity, assignee, SLA due date with days left or overdue |
+| Question                           | Where it is answered                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| What is it?                        | Header: type, CVE / CWE (linked), and the title, which wraps                                             |
+| How bad is it for **us**, and why? | "Why it matters": the P-class, the classifier's reason, and the signals behind it                        |
+| Where is it?                       | Properties rail: the asset with its type, criticality and exposure                                       |
+| How do I fix it?                   | "Fix": the one concrete action for this type of finding                                                  |
+| Who owns it, and by when?          | Properties rail: status and whose turn it is, severity, assignee, SLA due date with days left or overdue |
 
 Everything else (description, code, request and response, identifiers, raw scanner
 metadata) is one tab or one disclosure away; activity and comments are one click away
@@ -38,11 +38,12 @@ in the activity panel.
   labelled as global, and attack paths and combined exposures are shown as the
   reason an issue matters.
 - **A dismissal needs a reason**, and the reason goes into the timeline.
-- **The Evidence tab shows every source.** Tool evidence, re-verify and validation
-  results, the compliance controls card, code, attachments and uploaded files are
-  always rendered when they exist; "No evidence" appears only when all of them are
-  empty. The number on the tab counts all of them. Uploaded files are loaded through
-  the API client; a failure shows a row with Retry instead of an empty section.
+- **The Evidence tab shows every source.** It starts with the evidence people add: one editor (text, files that are
+  picked, dropped or pasted, and a link) and one list of notes and files, newest first. Files are offered on manual,
+  bug bounty and red team findings. A pentest finding keeps its evidence in its campaign and shows its uploaded files
+  as a block of their own, with "No evidence" only when every source is empty. Tool evidence, re-verify and validation
+  results, code and attachments follow when they exist; the compliance controls card comes last. No tab of this page carries a
+  number, and the notes are read when the Evidence tab opens. Uploaded files are loaded through the API client; a failure shows a row with Retry.
 - **A request waiting on someone is visible where you are.** While a
   false-positive or accepted-risk request is pending, `FindingApprovalBand`
   (page and drawer) shows the requested status, who asked, when and why, whatever
@@ -76,7 +77,7 @@ in the activity panel.
 
 3. **One concrete fix, by type.** Lead with the action and its exact command. Put
    the full remediation plan one click away.
-4. **The properties rail is the only place for state.** Status, severity, priority,
+4. **The properties rail is the only place for state.** Status (with whose turn it is under it), severity, priority,
    assignee, SLA, asset, source, first and last seen, tickets, tags and ID each
    appear once. Rows without a value are hidden.
 5. **Activity is a panel, not a tab and not a permanent column.** The old layout
@@ -117,7 +118,8 @@ Findings > CVE-2024-21538                          (top bar breadcrumb)
 cross-spawn ReDoS vulnerability          [...] [Re-verify] [AI triage] [main action]
 Overview | Evidence 4 | Validation 2 | Remediation | Related | Details
 ------------------------------------------------------------------------------
-[!] SLA overdue by 143 days                          Status     [New v]
+[!] SLA breached: 143 days overdue                   Status     [New v]
+                                                                Waiting for review
                                                      Severity   [High (7.5) v]
 Why it matters                                       Priority   P1
   P1 Urgent, fix within 30 days                      SLA due    May 12, 2026

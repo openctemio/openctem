@@ -14,13 +14,7 @@ export default function AttackSurfaceLookalikesPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'lookalikes.pageDescription',
-            'Domains registered by others that imitate yours, found without contacting them.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <EASMLookalikes />
       </PageStack>

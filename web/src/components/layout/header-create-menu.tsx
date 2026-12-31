@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/context/i18n-provider'
 import { useCreateActions, type CreateAction } from '@/hooks/use-create-actions'
 import { CREATE_PREFIX, useCreateChords } from '@/hooks/use-create-chords'
+import { heldByUnsavedChanges } from '@/hooks/use-unsaved-changes-guard'
 import { cn } from '@/lib/utils'
 import { HEADER_ICON_BUTTON, HEADER_MENU } from './header-controls'
 
@@ -29,7 +30,12 @@ export function HeaderCreateMenu() {
   const { t } = useTranslation()
   const router = useRouter()
   const actions = useCreateActions()
-  const run = useCallback((a: CreateAction) => router.push(a.href), [router])
+  const run = useCallback(
+    (a: CreateAction) => {
+      if (!heldByUnsavedChanges(a.href)) router.push(a.href)
+    },
+    [router]
+  )
   useCreateChords(actions, run)
 
   if (actions.length === 0) return null

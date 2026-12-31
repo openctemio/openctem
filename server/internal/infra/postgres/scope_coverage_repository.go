@@ -26,11 +26,13 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/lib/pq"
 
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/edgeaddr"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -38,12 +40,13 @@ import (
 
 // ScopeCoverageRepository counts scope coverage of the inventory.
 type ScopeCoverageRepository struct {
-	db *DB
+	db           *DB
+	matchTimeout time.Duration
 }
 
 // NewScopeCoverageRepository creates the repository.
 func NewScopeCoverageRepository(db *DB) *ScopeCoverageRepository {
-	return &ScopeCoverageRepository{db: db}
+	return &ScopeCoverageRepository{db: db, matchTimeout: exclusionMatchTimeout}
 }
 
 // scopeCoverageAssetTypes are the stored internet-facing asset types (the EASM
@@ -205,7 +208,7 @@ const maxExclusionSample = 10
 // tenant), with up to ten names. Results are in item order. One statement,
 // and one each for resolvingNames and otherNameMatches.
 func (r *ScopeCoverageRepository) ExclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
-	return r.exclusionMatches(ctx, tenantID, ds, items, true, scopeapp.MatchParts{OtherNames: true, ResolvingNames: true})
+	return r.exclusionMatches(ctx, tenantID, ds, items, true, scopeapp.MatchParts{OtherNames: true, ResolvingNames: true, SiteTargets: true})
 }
 
 // ExclusionMatchCounts is ExclusionMatches without the findings of the assets
@@ -215,7 +218,19 @@ func (r *ScopeCoverageRepository) ExclusionMatchCounts(ctx context.Context, tena
 	return r.exclusionMatches(ctx, tenantID, ds, items, false, parts)
 }
 
+// ExclusionAssetCounts counts the assets each exclusion matches, with their
+// open findings and those closed as out of scope: the figures of the
+// out-of-scope list.
+func (r *ScopeCoverageRepository) ExclusionAssetCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
+	return r.exclusionMatches(ctx, tenantID, ds, items, true, scopeapp.MatchParts{})
+}
+
 func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, preview bool, parts scopeapp.MatchParts) ([]scopeapp.ExclusionMatch, error) {
+	out, err := r.matchAll(ctx, tenantID, ds, items, preview, parts)
+	return out, readTimeoutAfter(ctx, readScopeMatches, r.matchTimeout, scopeapp.ErrExclusionMatchTimeout, err)
+}
+
+func (r *ScopeCoverageRepository) matchAll(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, preview bool, parts scopeapp.MatchParts) ([]scopeapp.ExclusionMatch, error) {
 	out := make([]scopeapp.ExclusionMatch, len(items))
 	if len(items) == 0 {
 		return out, nil
@@ -228,51 +243,7 @@ func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID
 	for i, it := range items {
 		kinds[i], patterns[i] = it.ExclusionType, it.Pattern
 	}
-	args := []any{tenantID.String(), pq.Array(kinds), pq.Array(patterns)}
-	sc, args := scopeClause("a.id", ds, args)
-	open, critical, keptOpen := "0", "0", "0"
-	if preview {
-		open = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
-				   AND f.status IN ` + scopeEffectsOpenStatuses + `)`
-		critical = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
-				   AND f.status IN ` + scopeEffectsOpenStatuses + `
-				   AND (f.severity = 'critical' OR f.priority_class = 'P0' OR COALESCE(f.is_in_kev, false)))`
-		keptOpen = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
-				   AND f.status IN ` + scopeEffectsOpenStatuses + ` AND ` + keptOpenSQL("f") + `)`
-	}
-	//nolint:gosec // G202: the match, count and scope clauses are fixed SQL with numbered placeholders
-	rows, err := r.db.QueryContext(ctx, `
-		WITH items AS (
-			SELECT i.kind, i.pattern, i.ord FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS i(kind, pattern, ord)
-		), inv AS (
-			SELECT a.id, a.name, lower(a.name) AS lname, hh.host,
-				CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip,
-				`+open+` AS open_findings,
-				`+critical+` AS critical_findings,
-				`+keptOpen+` AS kept_open_findings
-			FROM assets a CROSS JOIN LATERAL (SELECT `+assetHostSQL("a")+` AS host) hh
-			WHERE a.tenant_id = $1 AND a.deleted_at IS NULL`+sc+`
-		)
-		SELECT items.ord, count(inv.id), COALESCE(sum(inv.open_findings), 0), COALESCE(sum(inv.critical_findings), 0), COALESCE(sum(inv.kept_open_findings), 0), COALESCE((array_agg(inv.name ORDER BY inv.name) FILTER (WHERE inv.id IS NOT NULL))[1:`+fmt.Sprint(maxExclusionSample)+`], '{}')
-		FROM items
-		LEFT JOIN inv ON `+scopePatternMatchSQL("items.kind", "items.pattern", "inv.host", "inv.ip", "inv.lname")+`
-		GROUP BY items.ord
-		ORDER BY items.ord`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("preview exclusion matches: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var ord, n, open, critical, keptOpen int
-		var sample []string
-		if err := rows.Scan(&ord, &n, &open, &critical, &keptOpen, pq.Array(&sample)); err != nil {
-			return nil, err
-		}
-		if ord >= 1 && ord <= len(out) {
-			out[ord-1] = scopeapp.ExclusionMatch{Matched: n, OpenFindings: open, CriticalFindings: critical, KeptOpenFindings: keptOpen, Sample: sample}
-		}
-	}
-	if err := rows.Err(); err != nil {
+	if err := r.countMatches(ctx, tenantID, ds, kinds, patterns, preview, out); err != nil {
 		return nil, err
 	}
 	if parts.ResolvingNames {
@@ -285,12 +256,103 @@ func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID
 			return nil, err
 		}
 	}
-	if preview {
+	if parts.SiteTargets {
 		if err := r.siteHostMatches(ctx, tenantID, ds, kinds, patterns, out); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// exclusionMatchTimeout bounds counting what patterns match: it reads the
+// names of the whole inventory.
+const exclusionMatchTimeout = 15 * time.Second
+
+// exclusionMatchSQL is, for each pattern ($2 kinds, $3 patterns), the live
+// assets of the tenant ($1) it matches: columns ord, id, name. The same
+// answer as scopePatternMatchSQL on every pair, but each pattern and each
+// host is read once, and a host meets the patterns by equality: whole, or its
+// last labels, as many as a wildcard has (depths).
+func exclusionMatchSQL(scopeCond string) string {
+	return `
+		items AS MATERIALIZED (
+			SELECT i.ord, i.kind, ` + assetlist.ScopeEntryNormSQL("i") + `
+			FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS i(kind, pattern, ord)),
+		names AS MATERIALIZED (SELECT * FROM items WHERE kind IN ('domain', 'subdomain', 'email_domain')),
+		depths AS MATERIALIZED (SELECT DISTINCT cardinality(string_to_array(root, '.')) AS d FROM names WHERE wild),
+		addrs AS MATERIALIZED (SELECT * FROM items WHERE kind IN ('ip_address', 'cidr', 'ip_range')),
+		others AS MATERIALIZED (SELECT * FROM items
+			WHERE kind NOT IN ('domain', 'subdomain', 'email_domain', 'ip_address', 'cidr', 'ip_range')),
+		inv AS MATERIALIZED (
+			SELECT h.id, h.name, h.host, CASE WHEN pg_input_is_valid(h.host, 'inet') THEN h.host::inet END AS ip
+			FROM (SELECT a.id, a.name, ` + assetHostSQL("a") + ` AS host FROM assets a
+			      WHERE a.tenant_id = $1 AND a.deleted_at IS NULL` + scopeCond + ` OFFSET 0) h),
+		hit AS MATERIALIZED (
+			SELECT n.ord, inv.id, inv.name FROM inv JOIN names n ON NOT n.wild AND n.root = inv.host
+			UNION ALL
+			SELECT n.ord, p.id, p.name
+			FROM (SELECT l.id, l.name, array_to_string(l.parts[cardinality(l.parts) - d + 1:], '.') AS suffix
+			      FROM (SELECT inv.id, inv.name, string_to_array(inv.host, '.') AS parts FROM inv OFFSET 0) l
+			      JOIN depths ON d <= cardinality(l.parts)) p
+			JOIN names n ON n.wild AND n.root = p.suffix
+			UNION ALL
+			SELECT x.ord, inv.id, inv.name FROM inv
+			JOIN addrs x ON inv.ip <<= x.net OR (inv.ip >= x.lo AND inv.ip <= x.lo_hi)
+			WHERE inv.ip IS NOT NULL
+			UNION ALL
+			SELECT o.ord, inv.id, inv.name FROM inv
+			JOIN others o ON ` + assetlist.ScopeNormMatchSQL("o", "o.kind", "inv.host", "inv.ip", "lower(inv.name)") + `)`
+}
+
+// countMatches fills the matched assets of each pattern, a sample of their
+// names and, with findings, how many findings those assets have.
+func (r *ScopeCoverageRepository) countMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, kinds, patterns []string, findings bool, out []scopeapp.ExclusionMatch) error {
+	args := []any{tenantID.String(), pq.Array(kinds), pq.Array(patterns)}
+	sc, args := scopeClause("a.id", ds, args)
+	tx, err := beginRead(ctx, r.db.DB, r.matchTimeout)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Compiling this statement costs more than running it (as for
+	// SyncAssetFlags).
+	if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+		return err
+	}
+	counts := `SELECT NULL::uuid AS asset_id, 0 AS open, 0 AS critical, 0 AS kept_open, 0 AS closed WHERE false`
+	if findings {
+		open := `f.status IN ` + scopeEffectsOpenStatuses
+		counts = `SELECT f.asset_id, count(*) FILTER (WHERE ` + open + `) AS open,
+				count(*) FILTER (WHERE ` + open + ` AND (f.severity = 'critical' OR f.priority_class = 'P0' OR COALESCE(f.is_in_kev, false))) AS critical,
+				count(*) FILTER (WHERE ` + open + ` AND ` + keptOpenSQL("f") + `) AS kept_open,
+				count(*) FILTER (WHERE f.status = 'resolved' AND f.closure_reason = 'out_of_scope') AS closed
+			FROM findings f WHERE f.tenant_id = $1 AND f.asset_id IN (SELECT id FROM hit)
+			  AND (` + open + ` OR f.status = 'resolved')
+			GROUP BY f.asset_id`
+	}
+	//nolint:gosec // G202: the match, count and scope clauses are fixed SQL with numbered placeholders
+	rows, err := tx.QueryContext(ctx, `
+		WITH `+exclusionMatchSQL(sc)+`,
+		fc AS MATERIALIZED (`+counts+`)
+		SELECT hit.ord, count(*), COALESCE(sum(fc.open), 0), COALESCE(sum(fc.critical), 0), COALESCE(sum(fc.kept_open), 0), COALESCE(sum(fc.closed), 0),
+			(array_agg(hit.name ORDER BY hit.name))[1:`+fmt.Sprint(maxExclusionSample)+`]
+		FROM hit LEFT JOIN fc ON fc.asset_id = hit.id
+		GROUP BY hit.ord`, args...)
+	if err != nil {
+		return fmt.Errorf("count what exclusions match: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ord int
+		var m scopeapp.ExclusionMatch
+		if err := rows.Scan(&ord, &m.Matched, &m.OpenFindings, &m.CriticalFindings, &m.KeptOpenFindings, &m.ClosedFindings, pq.Array(&m.Sample)); err != nil {
+			return err
+		}
+		if ord >= 1 && ord <= len(out) {
+			out[ord-1] = m
+		}
+	}
+	return rows.Err()
 }
 
 // siteHostMatches fills, for each URL that covers a whole site, the assets on

@@ -6,16 +6,20 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -36,13 +40,12 @@ func (e toolInputError) Error() string { return e.msg }
 func actingUser(ctx context.Context) string { return middleware.GetUserID(ctx) }
 
 // callerIsAdmin is the administrator bypass a tool read passes to the
-// services: exactly what the person's own REST request passes
-// (middleware.IsAdmin) when the tools run on the person's session, and never
-// for a delegated credential (an `oct_` key or an MCP connection), whatever the
-// context says. A tool therefore returns what the same caller gets from the
-// REST endpoint, never more (docs/architecture/ai-assistant.md).
+// finding and asset services: the one of the person's REST request
+// (middleware.IsAdmin) when the tools run on their session, and of a
+// connection that reads what its person reads while that person is an
+// administrator. Never for a key or a narrow connection.
 func callerIsAdmin(ctx context.Context) bool {
-	return !middleware.IsDelegatedCredential(ctx) && middleware.IsAdmin(ctx)
+	return !middleware.ReadsOnOwnScope(ctx) && middleware.ReadsAsAdmin(ctx)
 }
 
 // mcpDefaultLimit / mcpMaxLimit bound how many rows a list tool returns, so an
@@ -88,25 +91,70 @@ type mcpFindingDTO struct {
 	DisplayTitle string `json:"display_title,omitempty"`
 	Severity     string `json:"severity"`
 	Status       string `json:"status"`
-	CVE          string `json:"cve,omitempty"`
-	AssetID      string `json:"asset_id,omitempty"`
-	Source       string `json:"source,omitempty"`
+	// Turn is who the finding waits for (check, fix, approver, platform, none).
+	Turn string `json:"turn,omitempty"`
+	// Reviewer checks it, ReviewerAI is the person whose AI works on it now,
+	// TriagedBy made the last triage decision. An application is told no
+	// names of people: see mcpWho.
+	Reviewer       string     `json:"reviewer,omitempty"`
+	ReviewerAI     string     `json:"reviewer_ai,omitempty"`
+	TriagedBy      string     `json:"triaged_by,omitempty"`
+	TriagedAt      *time.Time `json:"triaged_at,omitempty"`
+	TriageDecision string     `json:"triage_decision,omitempty"`
+	CVE            string     `json:"cve,omitempty"`
+	AssetID        string     `json:"asset_id,omitempty"`
+	Source         string     `json:"source,omitempty"`
 	// Priority, KEV, EPSS and SLA as the findings list shows them.
-	PriorityClass   string    `json:"priority_class,omitempty"`
-	KEV             bool      `json:"kev"`
-	EPSSScore       *float64  `json:"epss_score,omitempty"`
-	SLAStatus       string    `json:"sla_status,omitempty"`
-	FirstDetectedAt time.Time `json:"first_detected_at"`
+	PriorityClass   string     `json:"priority_class,omitempty"`
+	KEV             bool       `json:"kev"`
+	EPSSScore       *float64   `json:"epss_score,omitempty"`
+	SLAStatus       string     `json:"sla_status,omitempty"`
+	SLADeadline     *time.Time `json:"sla_deadline,omitempty"`
+	FirstDetectedAt time.Time  `json:"first_detected_at"`
+	// ConsoleURL is the finding's page (connected applications and keys only).
+	ConsoleURL string `json:"console_url,omitempty"`
 	// AssetOutOfScope: the finding is hidden now, because its asset is not
 	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
 }
 
-func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
+// What an application is told of a person a finding names: never an id and
+// never a name. The person sees the names on the finding's page.
+const (
+	mcpMe           = "me"
+	mcpSomebodyElse = "somebody else"
+	mcpNobody       = "nobody"
+)
+
+// mcpWho says whether id is me, the person the application acts for.
+func mcpWho(id, me string) string {
+	if me != "" && id == me {
+		return mcpMe
+	}
+	return mcpSomebodyElse
+}
+
+func (d *mcpFindingDTO) setPeople(p vulnerability.FindingPeople, me string) {
+	r := toFindingPeople(p)
+	d.Reviewer, d.TriagedBy = mcpNobody, mcpNobody
+	if r.Reviewer != nil {
+		d.Reviewer = mcpWho(r.Reviewer.ID, me)
+	}
+	if r.ReviewerAI != nil {
+		d.ReviewerAI = mcpWho(r.ReviewerAI.ID, me)
+	}
+	if r.TriagedBy != nil {
+		d.TriagedBy = mcpWho(r.TriagedBy.ID, me)
+	}
+	d.TriagedAt, d.TriageDecision = r.TriagedAt, r.TriageDecision
+}
+
+// toFindingDTO is one finding of a list. whole: see wholeAddresses.
+func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFindingDTO {
 	return mcpFindingDTO{
 		ID:           f.ID().String(),
-		Title:        f.Title(),
-		DisplayTitle: vulnerability.FindingDisplayTitle(f, assetName),
+		Title:        findingdetails.Title(f, f.Title(), whole),
+		DisplayTitle: shownDisplayTitle(f, assetName, whole),
 		Severity:     string(f.Severity()),
 		Status:       string(f.Status()),
 		CVE:          f.CVEID(),
@@ -121,6 +169,7 @@ func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
 		KEV:             f.IsInKEV(),
 		EPSSScore:       f.EPSSScore(),
 		SLAStatus:       string(f.SLAStatus()),
+		SLADeadline:     f.SLADeadline(),
 		FirstDetectedAt: f.FirstDetectedAt(),
 		AssetOutOfScope: f.AssetOutOfScope(),
 	}
@@ -172,8 +221,9 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_findings",
 			Description: "List this tenant's findings you can see, with the findings list's filters and order " +
 				"(the console's Findings page). Comma lists are OR within a filter; filters are ANDed; filter takes " +
-				"the search box syntax for anything else. Paged: " +
-				"page and limit, with total and next_page. A finding is one issue on one asset with its own " +
+				"the search box syntax for anything else. For a connected application the page's defaults apply where you set nothing " +
+				"(open ones, no compliance checks, usually no informational ones) and left_out counts the rest: state=closed, " +
+				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
 				"status: the same CVE can be false_positive on one asset and new on another." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(mcpFindingListSchema),
 			RequiredPerm: string(permission.FindingsRead),
@@ -181,15 +231,14 @@ func (h *MCPHandler) buildTools() []mcpTool {
 		},
 		{
 			Name:         "get_finding",
-			Description:  "Get a single finding by its ID, scoped to this tenant." + mcpUntrustedHint,
-			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
+			Description:  mcpGetFindingDescription + mcpUntrustedHint,
+			InputSchema:  json.RawMessage(mcpGetFindingSchema),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolGetFinding,
 		},
 		{
 			Name: "finding_stats",
-			Description: "Aggregate finding posture for this tenant: totals by severity and " +
-				"status plus risk rollups (open KEV findings, high-EPSS open findings, SLA-breached). " +
+			Description: "Counts of this organization's findings you can see. " + mcpFindingStatsNote +
 				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +
 				"total of list_active_cves.",
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
@@ -226,7 +275,9 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_finding_transitions",
 			Description: "The status moves of a finding this key may make, from the one transition engine every " +
 				"status change uses: each move with allowed, how (direct, an approval request, the duplicate picker), " +
-				"the inputs it needs, or the reason codes why not. Read-only." + mcpUntrustedHint,
+				"the inputs it needs, or the reason codes why not: missing_permission is a right the user lacks, connection_lacks_right one " +
+				"they have and may use themselves at console_url. pending_request is a request that waits for its decision; " +
+				"until then no other can be made. Read-only." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListFindingTransitions,
@@ -275,7 +326,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Module:       moduledom.ModuleCompliance,
 			call:         h.toolCompliancePosture,
 		},
-	}, append(h.buildAssetTools(), h.buildPentestTools()...)...)
+	}, slices.Concat(h.buildAssetTools(), h.buildPentestTools(), h.buildTaskTools())...)
 }
 
 // --- tool executors ----------------------------------------------------------
@@ -287,17 +338,21 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
-const mcpFindingListSchema = `{"type":"object","properties":{` +
+var mcpFindingListSchema = `{"type":"object","properties":{` +
+	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
 	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
+	`"turn":{"type":"string","description":"who the finding waits for: comma list of check (decide whether it is real or whether the fix holds), fix, approver (a status request waits), platform (a retest runs)"},` +
+	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
+	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
 	`"source":{"type":"string","description":"comma list, e.g. sca,sast,dast,secret,iac,container,pentest"},` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown (benchmark check result)"},` +
 	`"informational":{"type":"boolean","description":"only informational findings (severity info or none), or false for none of them"},` +
-	`"search":{"type":"string","description":"free text over title, file, rule, CVE and asset name"},` +
+	`"search":{"type":"string","description":"free text over title, rule, CVE and asset name, and the file where details of findings are allowed; for a host use asset_name"},` +
 	`"asset_id":{"type":"string","description":"comma list of asset UUIDs"},` +
 	`"asset_type":{"type":"string","description":"comma list of asset types, e.g. domain,subdomain,repository"},` +
 	`"asset_domain":{"type":"string","description":"comma list of domains: example.com is the name and every asset under it (addresses it resolves to, services, certificates); *.example.com only under it"},` +
@@ -313,15 +368,20 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
 	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
-	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); default priority, severity, newest"},` +
+	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); fields: ` +
+	strings.Join(vulnerability.FindingFields.SortableFields(nil), ", ") + `; most overdue first is open_sla_deadline; default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
 type findingListArgs struct {
+	View          string   `json:"view"`
 	Filter        string   `json:"filter"`
 	Severity      string   `json:"severity"`
 	Status        string   `json:"status"`
 	State         string   `json:"state"`
+	Turn          string   `json:"turn"`
+	Reviewer      string   `json:"reviewer"`
+	TriagedBy     string   `json:"triaged_by"`
 	Source        string   `json:"source"`
 	Practice      string   `json:"practice"`
 	ExclPractice  string   `json:"exclude_practice"`
@@ -348,6 +408,43 @@ type findingListArgs struct {
 	Limit         int      `json:"limit"`
 }
 
+// findingSortNames are names an AI application tries for a sort because the
+// filter, or the row it reads, is called so; each with the list's own name.
+const findingSortNames = "cvss=cvss_score epss=epss_score kev=is_in_kev priority=priority_class " +
+	"first_seen=first_detected_at last_seen=last_seen_at created=created_at updated=updated_at"
+
+// findingSortColumn is the list's own name for one of findingSortNames, ""
+// for any other.
+func findingSortColumn(name string) string {
+	for _, pair := range strings.Fields(findingSortNames) {
+		if tried, own, _ := strings.Cut(pair, "="); tried == name {
+			return own
+		}
+	}
+	return ""
+}
+
+// findingSortWords puts the list's own names in a sort. The SLA status has no
+// order of its own: asked for either way, the most overdue open finding is
+// first. Any other name goes on as sent, and the list answers with its choices.
+func findingSortWords(sort string) string {
+	keys := strings.Split(sort, ",")
+	for i, k := range keys {
+		k = strings.TrimSpace(k)
+		name := strings.ToLower(strings.TrimPrefix(k, "-"))
+		switch own := findingSortColumn(name); {
+		case name == "sla_status" || name == "sla":
+			k = "open_sla_deadline"
+		case own != "" && strings.HasPrefix(k, "-"):
+			k = "-" + own
+		case own != "":
+			k = own
+		}
+		keys[i] = k
+	}
+	return strings.Join(keys, ",")
+}
+
 // values renders the arguments as the findings list's query params, so the
 // list's own parser validates them (unknown values, bad times, unsortable
 // fields are refused).
@@ -361,6 +458,15 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("severity", strings.ToLower(a.Severity))
 	set("status", strings.ToLower(a.Status))
 	set("state", strings.ToLower(a.State))
+	set("turn", strings.ToLower(a.Turn))
+	person := func(field, v string) {
+		if v = strings.ToLower(strings.TrimSpace(v)); v != "me" && v != "nobody" {
+			field += "_id"
+		}
+		set(field, v)
+	}
+	person("reviewer", a.Reviewer)
+	person("triaged_by", a.TriagedBy)
 	set("source", strings.ToLower(a.Source))
 	set("practice", strings.ToLower(a.Practice))
 	set("practice_not", strings.ToLower(a.ExclPractice))
@@ -378,7 +484,7 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("updated_at_gte", a.UpdatedAfter)
 	set("updated_at_lte", a.UpdatedBefore)
 	set(scope.OutOfScopeFilter, strings.ToLower(a.OutOfScope))
-	set("sort", a.Sort)
+	set("sort", findingSortWords(a.Sort))
 	if a.KEV != nil {
 		q.Set("is_in_kev", fmt.Sprint(*a.KEV))
 	}
@@ -432,56 +538,112 @@ func (h *MCPHandler) toolListFindings(ctx context.Context, tenantID string, raw 
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	return h.listFindings(ctx, tenantID, a)
+	if middleware.GetMCPPrincipal(ctx) == nil || a.UpdatedAfter != "" {
+		// A key's script gets what it asks for, and a client that polls for
+		// changes also needs the findings that were closed.
+		return h.listFindings(ctx, tenantID, a)
+	}
+	return h.listFindingsAsPage(ctx, tenantID, &a)
 }
 
-func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
+// listFindingsAsPage is the list a person sees on the Findings page: its
+// default filters where the arguments leave them open, and in left_out how
+// many findings those leave out. a holds the filters it used afterwards.
+func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a *findingListArgs) (map[string]any, error) {
+	if strings.TrimSpace(a.View) != "" {
+		// A saved view says itself what it shows, as on the page.
+		return h.listFindings(ctx, tenantID, *a)
+	}
+	anyState := a.State == ""
+	d := applyListDefault(a, h.includesInformational(ctx, tenantID))
+	d.closed = anyState && a.State != ""
+	res, err := h.listFindings(ctx, tenantID, *a)
+	if err != nil {
+		return nil, err
+	}
+	return res, h.addLeftOut(ctx, tenantID, *a, d, res)
+}
+
+// queryFindings runs the findings list as the caller, without what AI
+// applications may not read.
+func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (finding.FindingListPage, *filterspec.Spec, error) {
+	var none finding.FindingListPage
 	q, err := a.values()
 	if err != nil {
-		return nil, err
+		return none, nil, err
 	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true,
+		Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
 	if err != nil {
-		return nil, filterInputError(err)
+		return none, spec, filterInputError(err)
+	}
+	if spec, err = h.withSavedView(ctx, tenantID, spec, a.View); err != nil {
+		return none, spec, err
 	}
 	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
-		return nil, err
+		return none, spec, err
+	}
+	if err := tooManyConditions(spec); err != nil {
+		return none, spec, err
+	}
+	if err := h.filtersByWhatIsSent(ctx, spec, false); err != nil {
+		return none, spec, err
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
-		return nil, err
+		return none, spec, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
-		return nil, filterInputError(err)
+		return none, spec, filterInputError(err)
+	}
+	return res, spec, nil
+}
+
+func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
+	res, spec, err := h.queryFindings(ctx, tenantID, a)
+	if err != nil {
+		return nil, err
+	}
+	turns, err := h.findings.FindingTurns(ctx, tenantID, res.Data)
+	if err != nil {
+		return nil, err
+	}
+	people, err := h.findings.FindingPeople(ctx, tenantID, res.Data)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
-		out = append(out, toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names)))
+		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names), h.wholeAddresses(ctx, f))
+		dto.Turn = string(turns[f.ID()])
+		dto.setPeople(people[f.ID()], actingUser(ctx))
+		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+		out = append(out, dto)
 	}
 	meta := pageMeta(pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}, res.Total)
+	noteCappedTotal(meta, res.TotalCapped)
 	meta["status_note"] = mcpStatusNote
+	if note := h.searchNote(ctx, spec); note != "" {
+		meta["search_note"] = note
+	}
 	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"findings": out}, meta), nil
 }
 
-func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	id, err := uuidArg(raw, "finding_id")
-	if err != nil {
-		return nil, err
+// The words a model reads beside a total that stopped counting, so it never
+// repeats the limit as if it were the number of findings.
+const mcpCappedTotalNote = "more than 10,000 findings match: counting stopped at total, so say \"more than 10,000\". " +
+	"finding_stats has the exact counts of the organization."
+
+// noteCappedTotal marks a findings total that stopped counting.
+func noteCappedTotal(meta map[string]any, capped bool) {
+	if capped {
+		meta["total_capped"], meta["total_note"] = true, mcpCappedTotalNote
 	}
-	// Scoped read: the key owner's data-scope + pentest membership apply.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return nil, err
-	}
-	return untrustedResult(toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil)), map[string]any{"finding_id": id}), nil
 }
 
 // findingAssetName names f's asset for its display title. The person may read
@@ -491,15 +653,12 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 // only, so call it for a finding the caller already read. cache (may be nil)
 // saves repeat lookups on a page; a failed read leaves the name out.
 func (h *MCPHandler) findingAssetName(ctx context.Context, tenantID string, f *vulnerability.Finding, cache map[string]string) string {
-	if h.assets == nil || f.AssetID().IsZero() {
-		return ""
-	}
 	id := f.AssetID().String()
 	if name, ok := cache[id]; ok {
 		return name
 	}
 	name := ""
-	if a, err := h.assets.GetAsset(ctx, tenantID, id); err == nil && a != nil {
+	if a := h.findingAsset(ctx, tenantID, f); a != nil {
 		name = a.Name()
 	}
 	if cache != nil {
@@ -508,8 +667,58 @@ func (h *MCPHandler) findingAssetName(ctx context.Context, tenantID string, f *v
 	return name
 }
 
-func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
-	return h.findingStats(ctx, tenantID, findingListArgs{})
+// findingAsset is f's asset, nil when it cannot be read. The rule of
+// findingAssetName holds: only its name, and what follows from its type for
+// the finding's target, may be shown.
+func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulnerability.Finding) *assetdom.Asset {
+	if h.assets == nil || f.AssetID().IsZero() {
+		return nil
+	}
+	a, err := h.assets.GetAsset(ctx, tenantID, f.AssetID().String())
+	if err != nil {
+		return nil
+	}
+	return a
+}
+
+// mcpFindingStatsNote tells a model which states each figure of finding_stats
+// counts, so a count of every state is never repeated as the open one.
+const mcpFindingStatsNote = "open and open_by_severity count open findings only, and open_by_severity adds up " +
+	"to open: use them to say how many are open, in all or of one severity. kev_open, epss_high_open and " +
+	"sla_breached (past the deadline) count open findings too. total, by_severity_all_states and by_status " +
+	"count every state, closed included, and each adds up to total. resolved counts status resolved only: " +
+	"false positives, accepted risks, duplicates, drafts and findings in review are neither open nor resolved. " +
+	"In both severity splits info means informational, severity none included. " +
+	"With no filter list_findings lists the open ones: left_out, where present, counts the open findings both " +
+	"leave out, which no other figure includes. "
+
+// severityCounts is a split by severity under the names the answers use.
+func severityCounts(in map[vulnerability.Severity]int64) map[string]int64 {
+	out := make(map[string]int64, len(in))
+	for k, v := range in {
+		out[string(k)] = v
+	}
+	return out
+}
+
+// toolFindingStats counts what list_findings lists: a connected person gets
+// the Findings page's defaults and what they leave out, a key every finding,
+// as each gets from the list.
+func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	if middleware.GetMCPPrincipal(ctx) == nil {
+		return h.findingStats(ctx, tenantID, findingListArgs{})
+	}
+	res, err := h.sessionFindingStats(ctx, tenantID, raw)
+	if err != nil {
+		return nil, err
+	}
+	out, ok := res.(map[string]any)
+	if !ok {
+		return res, nil
+	}
+	delete(out, consoleListField)
+	out[fieldSay] = statsSay(out)
+	return out, nil
 }
 
 func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
@@ -528,29 +737,26 @@ func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	stats, err := h.findings.GetFindingStatsBySpec(ctx, caller, spec)
 	if err != nil {
 		return nil, err
-	}
-	bySeverity := make(map[string]int64, len(stats.BySeverity))
-	for k, v := range stats.BySeverity {
-		bySeverity[string(k)] = v
 	}
 	byStatus := make(map[string]int64, len(stats.ByStatus))
 	for k, v := range stats.ByStatus {
 		byStatus[string(k)] = v
 	}
 	out := map[string]any{
-		"total":          stats.Total,
-		"open":           stats.OpenCount,
-		"resolved":       stats.ResolvedCount,
-		"by_severity":    bySeverity,
-		"by_status":      byStatus,
-		"kev_open":       stats.KevOpen,
-		"epss_high_open": stats.EpssHighOpen,
-		"sla_breached":   stats.SLABreached,
+		metaTotal:                stats.Total,
+		stateFilterOpen:          stats.OpenCount,
+		"open_by_severity":       severityCounts(stats.OpenBySeverity),
+		"resolved":               stats.ResolvedCount,
+		"by_severity_all_states": severityCounts(stats.BySeverity),
+		"by_status":              byStatus,
+		"kev_open":               stats.KevOpen,
+		"epss_high_open":         stats.EpssHighOpen,
+		"sla_breached":           stats.SLABreached,
 	}
 	h.noteScope(ctx, tenantID, out)
 	return out, nil
@@ -564,20 +770,22 @@ type activeCVEArgs struct {
 	Limit    int      `json:"limit"`
 }
 
-// mcpFilterCaller is the caller of a compiled findings read made by a tool:
+// filterCaller is the caller of a compiled findings read made by a tool:
 // the key owner (never with the administrator bypass) or the signed-in person
 // (with the bypass their REST request has, callerIsAdmin), and on the owner's
 // own scope rows unless the connection was allowed to read all organization
 // data (middleware.ReadsOnOwnScope, the same decision the data-scope enforcer
 // and every REST read make). One caller for every findings tool, so their
-// counts agree.
-func mcpFilterCaller(ctx context.Context, tenantID string) finding.FilterCaller {
+// counts agree. It carries the fields the caller may filter by, so no tool can
+// forget them.
+func (h *MCPHandler) filterCaller(ctx context.Context, tenantID string) finding.FilterCaller {
 	return finding.FilterCaller{
 		TenantID: tenantID,
 		UserID:   actingUser(ctx),
 		IsAdmin:  callerIsAdmin(ctx),
 		APIKey:   middleware.ReadsOnOwnScope(ctx),
 		Has:      func(p string) bool { return middleware.HasPermission(ctx, p) },
+		Fields:   h.filterFields(ctx),
 	}
 }
 
@@ -602,47 +810,14 @@ func (h *MCPHandler) toolListActiveCVEs(ctx context.Context, tenantID string, ra
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	if a.MinEPSS != nil && (*a.MinEPSS < 0 || *a.MinEPSS > 1) {
-		return nil, toolInputError{"min_epss must be between 0 and 1"}
-	}
-	q := url.Values{"state": {"open"}}
-	if a.Severity != "" {
-		q.Set("severity", strings.ToLower(strings.TrimSpace(a.Severity)))
-	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
-	if err != nil {
-		return nil, toolInputError{"severity must be one of critical, high, medium, low, info, none"}
-	}
-	page, limit := pageOf(a.Page, a.Limit)
-	opts := vulnerability.CVEListOptions{EPSSGte: a.MinEPSS, Page: page, PerPage: limit,
-		Sort: vulnerability.CVEListSort{Key: vulnerability.CVEListSortRisk}}
+	args := cveListArgs{Severity: a.Severity, MinEPSS: a.MinEPSS, Page: a.Page, Limit: a.Limit}
 	if a.KEVOnly {
-		kev := true
-		opts.KEV = &kev
+		args.KEV = &a.KEVOnly
 	}
-	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	rows, meta, err := h.listCVEs(ctx, tenantID, args)
 	if err != nil {
 		return nil, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
-	caller.PentestAIAllowTLP = aiTLPs
-	res, err := h.findings.ListCVEExposures(ctx, caller, spec, opts)
-	if err != nil {
-		return nil, err
-	}
-	rows := make([]mcpCVERow, 0, len(res.Data))
-	for _, it := range res.Data {
-		st := "in catalog"
-		if !it.InCatalog {
-			st = "not in catalog"
-		}
-		rows = append(rows, mcpCVERow{CVEListItem: it, CatalogStatus: st})
-	}
-	meta := pageMeta(pagination.Pagination{Page: page, PerPage: limit}, res.Total)
-	meta["open_kev_findings"] = res.Summary.OpenKEVFindings
-	meta["kev_cves"] = res.Summary.KEV
-	meta["status_note"] = mcpStatusNote
-	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"cves": rows}, meta), nil
 }
 
@@ -676,7 +851,7 @@ func (h *MCPHandler) toolExplainPriority(ctx context.Context, tenantID string, r
 		return nil, err
 	}
 	// reason and rule_name are written by people in the tenant.
-	return untrustedResult(exp, map[string]any{"finding_id": id}), nil
+	return untrustedResult(priorityFor(ctx, *exp), map[string]any{aiCheckFindingID: id}), nil
 }
 
 // toolListFindingTransitions lists the key owner's allowed moves of one
@@ -694,16 +869,73 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
+	transitions, status, err := h.findingMoves(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	meta := map[string]any{aiCheckFindingID: id, argStatus: status.String()}
+	pending, err := h.pendingRequest(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if u := h.findingURL(ctx, tenantID, id); u != "" {
+		meta["console_url"] = u
+	}
+	if pending != nil {
+		meta["pending_request"] = toFindingRequest(pending, actingUser(ctx))
+	}
+	// The names of the moves can be the organization's own words.
+	return untrustedResult(map[string]any{"transitions": transitions}, meta), nil
+}
+
+// blockRequestPending is why a request is not possible now: one waits for its
+// decision already.
+const blockRequestPending = "request_pending"
+
+// pendingRequest is the request of a finding that waits for its decision, or
+// nil. The caller has read the finding.
+func (h *MCPHandler) pendingRequest(ctx context.Context, tenantID, id string) (*vulnerability.Approval, error) {
+	if h.work.Approvals == nil {
+		return nil, nil //nolint:nilnil // no requests on this server
+	}
+	list, err := h.work.Approvals.ListFindingApprovals(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range list {
+		if a.Status == vulnerability.ApprovalStatusPending {
+			return a, nil
+		}
+	}
+	return nil, nil //nolint:nilnil // none waits
+}
+
+// findingMoves are the status changes the caller may make of a finding they
+// already read.
+func (h *MCPHandler) findingMoves(ctx context.Context, tenantID, id string) ([]findinglifecycle.Decision, vulnerability.FindingStatus, error) {
 	has := func(p permission.Permission) bool { return middleware.HasPermission(ctx, string(p)) }
-	transitions, status, err := h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
+	moves, status, err := h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
 		Status: has(permission.FindingsStatus), Verify: has(permission.FindingsVerify), FixApply: has(permission.FindingsFixApply),
 		Triage: has(permission.FindingsTriage), Write: has(permission.FindingsWrite) || has(permission.FindingsRequest), Approve: has(permission.FindingsApprove),
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	// The names of the moves can be the organization's own words.
-	return untrustedResult(map[string]any{"transitions": transitions}, map[string]any{"finding_id": id, argStatus: status.String()}), nil
+	pending, err := h.pendingRequest(ctx, tenantID, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if pending != nil {
+		// One request at a time: the others wait for its decision.
+		for i := range moves {
+			if m := &moves[i]; m.Mode == vulnerability.TransitionRequest {
+				m.Allowed = false
+				m.Blocked = append(m.Blocked, vulnerability.TransitionBlock{Code: blockRequestPending})
+			}
+		}
+	}
+	sayWhoLacks(ctx, moves)
+	return moves, status, nil
 }
 
 // toolExposureChains returns exposure chains narrowed to the key owner's data
@@ -773,7 +1005,20 @@ func (h *MCPHandler) toolListRemediationGroups(ctx context.Context, tenantID str
 	page, limit := pageOf(a.Page, a.Limit)
 	lo := min((page-1)*limit, len(groups))
 	hi := min(lo+limit, len(groups))
-	return untrustedResult(map[string]any{"groups": groups[lo:hi]}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+	return untrustedResult(map[string]any{"groups": shownGroups(groups[lo:hi])}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, int64(len(groups)))), nil
+}
+
+// shownGroups are groups without the keyed hash of a secret, which its group is
+// named by. The slice of the service stays as it is.
+func shownGroups(groups []remediationdom.Group) []remediationdom.Group {
+	const rotate = remediationdom.KindRotate + ":secret"
+	out := slices.Clone(groups)
+	for i, g := range out {
+		if strings.HasPrefix(g.Key, rotate) {
+			out[i].Key, out[i].Title = rotate, findingdetails.SecretTitle(g.Title)
+		}
+	}
+	return out
 }
 
 type assetListArgs struct {
@@ -794,7 +1039,7 @@ func (h *MCPHandler) toolListAssets(ctx context.Context, tenantID string, raw js
 	in := asset.ListAssetsInput{
 		TenantID:     tenantID,
 		ActingUserID: actingUser(ctx),    // confine to the caller's data scope
-		IsAdmin:      callerIsAdmin(ctx), // never for a key or MCP connection
+		IsAdmin:      callerIsAdmin(ctx), // never for a key or a narrow connection
 		Search:       a.Search,
 		Sort:         "-risk_score", // riskiest first
 		Page:         page,
@@ -844,42 +1089,47 @@ const mcpScopeNoticeEmpty = "You can see 0 assets: none is assigned to a group y
 // organization data in the web console: they may see the total there.
 const mcpScopeNoticePartial = "You can see %d of %d assets; the rest are not assigned to a group you belong to."
 
-// mcpScopeNoticeReconnect follows the partial notice on an MCP OAuth
-// connection, which its person can allow to read all organization data.
-const mcpScopeNoticeReconnect = " This connection reads only your groups' assets: reconnect and allow access " +
-	"to all organization data to read them all."
-
 // noteScope adds scope_notice to meta when the connection reads on its
 // person's own scope rows and those leave assets out. It is best effort: a
 // lookup failure leaves the result as it is. The visible count reads the
 // asset list as the same caller. The organization's total is read, as a
 // count only, when the person holds a full-data role (they see it in the
 // web console) and the connection may read assets; anyone else is told
-// only that their scope covers nothing.
-func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[string]any) {
+// only that their scope covers nothing. It returns the visible count, and
+// whether it was made. A connection that reads less than its person may also
+// says so (narrowNotice).
+func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[string]any) (int64, bool) {
 	if h.assets == nil || !middleware.ReadsOnOwnScope(ctx) {
-		return
+		return 0, false
 	}
-	user := actingUser(ctx)
-	visible, err := h.assets.ListAssets(ctx, asset.ListAssetsInput{
-		TenantID: tenantID, ActingUserID: user, IsAdmin: false, Page: 1, PerPage: 1,
-	})
-	if err != nil {
-		return
+	visible, ok := h.visibleAssets(ctx, tenantID)
+	if !ok {
+		return 0, false
 	}
-	if total, ok := h.orgAssetTotal(ctx, tenantID, user); ok {
-		if visible.Total < total {
-			n := fmt.Sprintf(mcpScopeNoticePartial, visible.Total, total)
-			if middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth {
-				n += mcpScopeNoticeReconnect
-			}
-			meta["scope_notice"] = n
-		}
-		return
-	}
-	if visible.Total == 0 {
+	narrow := h.narrowNotice(ctx, tenantID)
+	total, ok := h.orgAssetTotal(ctx, tenantID, actingUser(ctx))
+	switch {
+	case ok && visible < total:
+		meta["scope_notice"] = strings.TrimSpace(fmt.Sprintf(mcpScopeNoticePartial, visible, total) + " " + narrow)
+	case ok:
+	case narrow != "":
+		meta["scope_notice"] = narrow
+	case visible == 0:
 		meta["scope_notice"] = mcpScopeNoticeEmpty
 	}
+	return visible, true
+}
+
+// visibleAssets counts the assets the caller sees, with the read and the
+// rights of list_assets; false when the count failed.
+func (h *MCPHandler) visibleAssets(ctx context.Context, tenantID string) (int64, bool) {
+	res, err := h.assets.ListAssets(ctx, asset.ListAssetsInput{
+		TenantID: tenantID, ActingUserID: actingUser(ctx), IsAdmin: callerIsAdmin(ctx), Page: 1, PerPage: 1,
+	})
+	if err != nil {
+		return 0, false
+	}
+	return res.Total, true
 }
 
 // orgAssetTotal is the number of assets the person sees in the web console

@@ -44,7 +44,8 @@ scope; stored snapshots are only the history behind a trend line.
   (`net_open_delta`): the net change of `flow.new_vs_fixed`, the weekly brief
   and `open_change` of the executive summary, which Program health shows. It is
   not opened minus fixed: an accepted finding and a false alarm leave the open
-  count too.
+  count too, a finding that is held leaves it that day, and one that is reopened
+  or released comes back that day. The text names each of these.
 - "Open findings" has one definition, the open lens (the findings list's
   `state=open`): `GET /findings/stats` returns `open_count` equal to
   `by_state.open`, and the scheduled report uses it.
@@ -94,7 +95,7 @@ stored in one table (`user_dashboards.kind`):
   members gained it through a custom role, naming them. `dashboards:org:manage`
   is granted to owner and admin.
 - **Full-data grade.** Organization dashboards show organization-wide numbers
-  and the names in their lists, so `dashboards:org:view` counts like full data
+  (names in their lists follow the reader, see "Scope and isolation"), so `dashboards:org:view` counts like full data
   access (`permission.IsFullDataGrade`): a role holding it is privileged, an
   outside member holding it needs a second factor at sign-in, and binding such a
   role to a team is owner-only with a recent sign-in.
@@ -172,6 +173,24 @@ dashboard opens `/dashboards?edit=<id>&kind=organization`, offered to
 and the audience; a viewer gets 403, a dashboard outside the audience 404).
 A copy of a template stores the template's name and description in the
 viewer's language and opens on the dashboard.
+
+The form copies what it opens with, so it waits for a fresh read. A dashboard
+that is not there, a refusal and a failed read each say so, with Back. "New
+dashboard" opens the same form (`/dashboards?new=1`); nothing is stored until
+it is saved.
+
+### Two editors of one dashboard
+
+Spec: [dashboard-two-editors.md](../specs/dashboard-two-editors.md). A save
+replaces the whole dashboard, so it names the version it started from. Every
+dashboard the API returns has a `revision`, a hash of its name, description,
+columns and layout (`pkg/domain/dashboard/revision.go`; a new default, order,
+schedule or audience does not change it). `PUT` takes it back as
+`expected_revision` and compares it on the locked row: another content is
+answered with 409 `DASHBOARD_CHANGED` and nothing is stored. The web always sends
+it, from the copy the editor or the form opened with, and then offers to load
+the newer version or to save the person's own as a copy
+(`components/save-conflict.tsx`). Left out, the save replaces what is stored.
 
 ### Planned
 
@@ -375,7 +394,9 @@ computed for the read's scope and stored in the snapshot.
 
 - Each stage has a state (`good`, `warn`, `crit`, `not_measured`):
   coverage shares are good from 80 %, need attention from 40 %; open P0 is
-  good at 0, off track from 5; within SLA is good from 90 %, needs attention
+  off track from 5 and needs attention from 1; with no open P0 the Prioritize
+  stage still needs attention while a known-exploited (KEV) finding is open,
+  and is good only with neither; within SLA is good from 90 %, needs attention
   from 70 %. `focus` is the stage with the largest gap (the first off track,
   else the first that needs attention); the web marks it as the current step.
 - `crown_jewels.exposed` counts crown jewels with an open finding of the
@@ -529,7 +550,7 @@ reduced motion) and marks the change. Every figure is a link of at least
 44 px on a phone. Part-to-whole bars are `stacked-bar.tsx`; a test keeps
 the kit to one component per pattern (`shared-patterns.test.ts`).
 
-### Story widgets: levers, weekly brief, KPI strip
+### Story widgets: levers, weekly brief, key figures
 
 Three metrics tell the dashboard's story above the fold. Like every widget
 they are computed by the refresher into the snapshot (never on open), read
@@ -557,16 +578,19 @@ total). Code: `internal/app/dashboard/widgets/levers.go`, `brief.go`,
   Cards carry kind and numbers only (plus a one-fix suggestion title); the web
   words them from translated templates. No asset names are shown.
 - **`brief.weekly`** (shape `brief`): up to three deterministic sentences:
-  the last seven days' new against fixed findings and those closed another way
-  (accepted, false alarm, gone), worded by the net change (F2, chips without a link,
+  the last seven days' new against fixed findings, those reopened, held or
+  released, and those closed another way (accepted, false alarm, gone), worded by the net change (F2, chips without a link,
   daily flows are not a list), the first lever, and the P0-P2 findings due soon
   and past their SLA (or the KEV open count when there are none); `quiet` when
   nothing applies. No generated text.
 - **`exposure.kpis`** (shape `kpis`, viz `kpi`): P0-P1 open, KEV open, within
-  SLA, median time to fix and discovery coverage in one strip, each computed
+  SLA, median time to fix and discovery coverage in one card, each computed
   by the same code path as its single-figure metric; a figure that cannot be
-  measured is `not_measured` with its reason, never 0. Rendered with the
-  shared `MetricStrip`.
+  measured is `not_measured` with its reason, never 0. A tile may carry
+  `parts`: P0 and P1 (one grouped read of the same facts, so they add up to
+  the tile), the findings past their SLA and the assets without a scan in the
+  coverage window. The card leads with a tile that has a split and shows past
+  SLA as a count.
 
 Permissions on a personal read: the widgets need `findings:read`; without
 `assets:read` the parts read from the coverage ledger are removed on the way
@@ -894,8 +918,20 @@ permission mask and the data scope apply as for every widget. Without a gate
   of `dashboards:org:view` still follows their own scope, so its figures
   equal their findings list.
 - **Organization** reads compute the whole organization (findings without
-  an asset included), pentest findings counted; list rows (finding titles)
-  apply the viewer's campaign membership.
+  an asset included), pentest findings counted. Totals are the same for every
+  reader; names follow the reader. Every data, refresh and home read leaves
+  through one exit that filters a copy of the stored result:
+  list rows apply the viewer's campaign membership; a viewer with a limited
+  data scope gets only rows on assets they can see now (one visibility query
+  per read, rows without an asset left out), no fix titles, and only the
+  campaigns their own campaign list returns; without the metric's permission
+  (`findings:read`, `remediation:read`, `attack_surface:paths:read`) there are
+  no names at all, and without `findings:read` no out-of-scope count. Such a
+  widget carries `names_limited: true`, whether or not anything was left out,
+  and never a count of what was. The catalog fields `needs` (a permission every
+  reader must hold) and `about_person` (refused on organization dashboards)
+  apply at the same exit; a new metric kind must say whether it carries names
+  (`org_names_test.go`).
 - Every read leaves out findings on program-only and soft-deleted assets,
   like every dashboard read.
 - Results are stored per dashboard (see "Snapshots and refresh"): a
@@ -914,7 +950,8 @@ permission mask and the data scope apply as for every widget. Without a gate
   without scope rows and an administrator; another tenant's and unpublished
   findings never show; organization reads, 403 without the permission, 404
   outside the audience and for another person's dashboard; preview refusals;
-  measured SLA and time to fix), `internal/app/dashboard/widgets` unit tests.
+  measured SLA and time to fix), `dashboard_org_names_db_test.go` (names on an
+  organization dashboard follow the reader, totals do not), `internal/app/dashboard/widgets` unit tests.
 
 ## Snapshots and refresh
 
@@ -959,6 +996,14 @@ and `last_refresh_error`.
   minutes. Manual and paused dashboards are never refreshed on a schedule.
   Refresh-now records older than a day and personal snapshots nobody opened
   for 14 days are pruned (recomputed on the next open).
+- **A widget that fails** (`snapshot_keep.go`) keeps its last figure; the others get their new one.
+  The figure comes only from the stored snapshot of the same tenant, owner, kind and `scope_key`, and
+  only for the same question (widget type and config: moving or resizing a widget keeps it). Its time
+  is sent as `figures_at` once it is older than the refresh schedule, and the card shows it. Without
+  an earlier figure the widget is `error`, as before. When no widget could be computed, `computed_at`
+  stays the time of the figures. The dashboard is computed again after 5 minutes, then 10, 20 and 40,
+  at most an hour, plus up to a quarter at random, never later than its schedule. Page views read the
+  stored result and compute nothing. A manual or paused dashboard is not tried again by itself.
 - **Personal snapshots** are computed for the owner as they are now: in a
   request from the caller's data scope; in the refresher from the owner's
   membership (administrator and owner from the role, scope through
@@ -990,7 +1035,9 @@ and `last_refresh_error`.
   `dashboard_snapshot_hardening_db_test.go` (one refresh in flight per
   dashboard, refund, preview limit, pentest findings without a campaign in
   the trends); `dashboard_snapshot_migrations_db_test.go` (member removal
-  trigger, the all-f campaign id and the rebuild request, up and down).
+  trigger, the all-f campaign id and the rebuild request, up and down);
+  `snapshot_keep_test.go` (a failed widget keeps its figure, its time, the
+  retry distance, no computation on page views, never across scopes).
 
 ## Fact layer
 
@@ -1028,6 +1075,9 @@ scoped read never does (the same rule as the findings list).
 | `dash_fact_status` | tenant | `rebuilt_at` (last full rebuild, NULL = never built), `aged_marked_at` |
 | `dash_ingest_day` | tenant × UTC day × source kind (`sensor`, `import`, `connector`, `ci`) × tool | `reports`, `received`, `created`, `still_detected`, `reopened`, `closed`, `skipped`, `failed`, `suppressed`. Not per asset and not maintained by the facts maintainer: the receipt writer upserts it in the transaction that records each ingest ([ingest-receipts.md](ingest-receipts.md)); kept 13 months; organization-wide only |
 
+The daily snapshot (`dash_open_day`) is not a fact: it is a record, and is never derived again. See
+[Daily snapshot](#daily-snapshot).
+
 What is stored, exactly:
 
 - **Published findings only.** Pentest `draft` and `in_review` findings are
@@ -1052,8 +1102,16 @@ What is stored, exactly:
   31, 61 or 91-day boundary since its last run.
 - **F2 is derived from finding timestamps**: opened on the day of
   `first_detected_at`, fixed and dispositioned on the day of `resolved_at`,
-  reopened on the day of `last_reopened_at`, each with the finding's
-  current severity and priority. A closed finding without `resolved_at` is
+  each with the finding's current severity and priority. A finding that was closed or held and counts
+  again leaves the open count on the day it was closed or held and is back on the
+  day it was reopened or released (`reopened`, `held` and `released` are counted
+  apart). Each such period is a row of
+  `finding_open_gaps` (`kind` `closed` or `held`), written by a trigger with the change itself. When two findings
+  are merged, each row keeps its own periods and days; `kind` `merged` keeps the day the survivor was found itself
+  when it takes over an earlier first-seen date (docs/specs/figures-agree.md). Periods from
+  before that table existed are not known, so a change that reaches back further carries
+  `change_known_since` and the page says from which date it is complete
+  (`dash_fact_status.change_known_since`, empty for an organization created later). A closed finding without `resolved_at` is
   counted neither as fixed nor as dispositioned, and leaves the open count on
   the day it was opened, so it never counts as open. With that rule, for
   any scope and day D: open findings at D = open findings now (F1) minus the
@@ -1182,16 +1240,27 @@ run by one replica at a time, so a long rebuild never delays the queue.
 
 - Lists the tenants with change marks and serves them in round-robin from
   the tenant after the one served last, each for at most a 5 s slice within a
-  25 s tick: one busy tenant cannot starve the others.
-- Each claim is one call of `dash_process_dirty(tenant, n)` (n = 500 at
-  most), one transaction: it claims the oldest rows of assets that are not
+  25 s tick: one busy tenant cannot starve the others. A tenant that waits
+  alone, or is the last one left, gets the rest of the tick; one that still
+  has marks after its slice gets another turn while there is time.
+- Four assets of a tenant are recomputed at once, each lane on a database
+  connection of its own. An asset belongs to one lane by its id, so two lanes
+  never wait for each other's per-asset lock.
+- Each claim is one call of `dash_process_dirty(tenant, n, lane, lanes,
+  soft)` (n = 500 at most), one transaction: it claims the oldest rows of the
+  lane's assets that are not
   parked with `FOR UPDATE SKIP LOCKED` (never a row a running writer or
   another maintainer holds), ORs the reason bits
   per asset, recomputes the assets whose bits include 1 (findings) or 16 (age
   band), and deletes exactly the claimed ids. Reasons 2, 4 and 8 (asset row,
   group membership, ownership) do not change per-asset facts and are consumed
-  without a recompute. A failure rolls the whole claim back: marks stay, facts
-  stay.
+  without a recompute. After two fifths of its bound a claim starts no further
+  asset: what it did is kept, and the marks of the rest stay for the next
+  claim. A failure rolls the whole claim back: marks stay, facts stay.
+- Only fact rows that differ are written. An upsert that changes nothing
+  still reads, locks and logs its row; that was most of the cost of a refresh.
+  Measured at 2 million findings, 1,000 assets marked: 292 s of work before,
+  29 to 31 s now with four lanes, 93 to 99 s when every row is new.
 - Assets are recomputed in id order, as full runs do, so two transactions
   never wait on each other's per-asset locks in a cycle.
 - Each claim is bounded: `statement_timeout` is 5 s (less when the tick has
@@ -1208,7 +1277,7 @@ tenant's dashboards would stay stale (before this, the log showed
 `process dashboard dirty queue: pq: canceling statement due to user request`
 every 30 s for one tenant). Instead:
 
-1. The tenant's claim size drops to a quarter (500, 125, 31, 7, 1) and
+1. The lane's claim size drops to a quarter (500, 125, 31, 7, 1) and
    doubles back after each claim that finishes. Counted in
    `openctem_dashboard_fact_batch_stops_total{reason}` (`statement_timeout`,
    `lock_timeout`).
@@ -1216,6 +1285,8 @@ every 30 s for one tenant). Instead:
    in `dash_dirty_parked` (tenant, asset, attempts, reason, parked and retry
    times). The queue skips the asset's marks and the rest drains. Nothing is
    dropped: the marks stay in `dash_dirty_assets`.
+   The findings without an asset have one mark of their own (the all-zero id),
+   parked and retried like any other.
 3. The reconcile controller retries each due parked asset on its own
    (`dash_process_parked`, up to 2 minutes, at most half of its tick). On
    success the marks are processed and the asset is unparked; when it stops
@@ -1286,6 +1357,39 @@ The same controller, once a day:
   [database roles](../deployment/database-roles.md)). It stays in the
   controller rather than in migrations so installations that upgrade rarely
   keep their partitions and retention without a release.
+
+### Daily snapshot
+
+F2 derives the past from what a finding looks like today, so a changed priority or a moved asset
+redraws it, and deadlines, owners and memberships have no past at all. `dash_open_day` stores the
+figures on the day itself ([spec](../specs/dashboard-daily-snapshot.md)). No widget reads it yet.
+
+**The figures start on the day of the upgrade.** Earlier days cannot be filled in. A day on which the
+platform did not run has no rows: it is missing, not zero.
+
+| Column | Meaning |
+|---|---|
+| `tenant_id`, `day`, `subject_kind`, `subject_id`, `priority_class` | the key. `day` is the UTC day. Kinds: `organization`, `business_service`, `business_unit`, `no_business_service`, `no_business_unit` (all-zero `subject_id` but for a service or unit). Every subject has all five classes, zeros included |
+| `open_count`, `overdue`, `no_deadline`, `reachable`, `kev` | the open lens of F1; overdue is `breached`, no deadline is `none` |
+| `oldest_open_days` | whole days since the first detection of the oldest open finding, read from the findings; NULL when none is open |
+| `assets`, `assets_with_owner` | of the subject, the same on its five rows: never add them up. Only a **primary or secondary** owner counts, a user or a group, while the data quality scorecard counts one in any role |
+| `taken_at` | when it was counted |
+
+- Written by the `dashboard-day-snapshot` controller
+  (`internal/infra/controller/dashboard_day_snapshot.go`), every 10 minutes and one replica at a
+  time, for the organizations that are due: once when the day starts, and once more in its last hour,
+  which replaces the first and is the day's close. An organization whose facts are not built yet is
+  not due.
+- One organization is one transaction with a statement limit of 2 minutes. One that fails is logged
+  and stays due; the next tick starts after the organization served last.
+- The counts use the read predicates of the widgets (`baseWhere`, `assetWhere`, `findingWhere`), so
+  a change of those rules applies from that day on, never backwards.
+- Subjects overlap (an asset can be in several services): never add subjects up. A deleted service or
+  unit keeps its past days.
+- Retention is that of F2 (`dash_history_start()`), applied when the organization's next day is
+  written; deleting the organization removes its rows.
+- The rows cover the whole organization. A reader must not show them to a viewer with a limited data
+  scope or on a dashboard published for a part of the organization.
 
 ### Metrics and alerts
 
@@ -1474,7 +1578,7 @@ widget kit's frame, with its own error boundary.
   (name with the default star, widgets, columns, last change; the name and
   the row open the dashboard, the row menu holds Customize, Edit details,
   Set as my default and Delete; a failed read shows the error state with
-  Retry), with New dashboard (blank) in the header and the templates below
+  Retry, on `/` too), with New dashboard (blank) in the header and the templates below
   it. "Use template" copies one into a personal dashboard; the copy is a
   stored dashboard like any other. Stored
   dashboards are never rearranged when a template changes: copies get the
@@ -1535,7 +1639,10 @@ widget kit's frame, with its own error boundary.
     rows), Enter to configure, D to duplicate and Delete to remove (with
     Undo). Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo and redo within the session;
     every change is announced to screen readers. Save stores the layout;
-    Cancel drops the session.
+    Cancel drops the session. Every way out with unsaved changes asks first:
+    Cancel, a link, the browser's Back, closing the tab (the shared
+    `LeaveGuard`), and choosing another dashboard. The editor keeps the copy
+    it opened with, whatever another tab does meanwhile.
   - Each widget's header holds only the drag handle, the title (truncated,
     full name on hover), Configure and a More menu with Move earlier / later,
     Narrower / Wider, Shorter / Taller, Duplicate and, after a separator,
@@ -1661,7 +1768,8 @@ Rules every visualization follows:
   `aria-describedby` while open) gives the title, two or three figures, the
   definition and a link to the same list as the figure; Escape, moving the
   pointer out or moving focus out closes it; the second tap on touch follows
-  the link. A healthy source's wire carries a travelling light (a short
+  the link. A healthy source's wire, and every outcome wire with a figure,
+  carries a travelling light (a short
   bright dash, a CSS animation of `stroke-dashoffset` only, so no layout per
   frame); its speed follows the findings received on a log scale
   (`flowDuration`, 3.2 s per cycle for the smallest to 1.1 s for the
@@ -1702,7 +1810,7 @@ its ends sit side by side, and the rows it joins exist before it is measured.
 |---|---|---|
 | narrow, under 660 px | one column in reading order: the first three sources and "N more", the received to actionable figures, the ring (at most 18 rem, 78 % of the width), the stages (three then two per row under 420 px, five in a row above), the outcomes; no wires | under 560 px: sources, then the summary; the health note under each source's name; no wires |
 | mid, 660 to 899 px | the first three sources in one row above; the core (figures, ring, stages) beside the outcomes, wires from the ring to the outcomes | from 560 px (`INTAKE_SIDE`, a full-width card in a 1024 px window): the source rows in a dashed frame at a fixed 20 rem at the left edge, so each row (kind icon, name, kind chip, figure, bar) is one unit and its figure never drifts from its name; the summary in a dashed frame at the right edge (`clamp(13rem, 22cqi, 18rem)`); the curves take every pixel between (`minmax(2.5rem, 1fr)`) and grow with the card |
-| wide, 900 px and more (a full-width card from a 1280 px window with the sidebar open) | three columns that fill the card: sources in a thin dashed frame (`border-border-strong`, `rounded-lg`, `p-1.5`) flush with the left padding at a reading width (`clamp(16rem, 24cqi, 19rem)`, so a source's name, kind and figure fit and its status wraps under it, never cut off), outcomes in the same dashed frame flush with the right padding (`clamp(13rem, 17cqi, 16rem)`), each outcome a box with its label above its figure (the phone's tile), the core taking every pixel between (`minmax(0, 1fr)`); the rings grow with the core and the wires span the rest, from the sources frame to the outer ring and from the ring to the outcomes frame | same as mid |
+| wide, 900 px and more (a full-width card from a 1280 px window with the sidebar open) | three columns that fill the card: sources flush with the left padding at a reading width (`clamp(16rem, 24cqi, 19rem)`, so a source's name, kind and figure fit and its status wraps under it, never cut off), outcomes flush with the right padding (`clamp(13rem, 17cqi, 16rem)`), each source row and each outcome framed on its own by the logo corners (a bracket in the strong border colour top left and bottom right on the card surface, corners rounded like the buttons, `framed-figure.ts`, on every band; while something is overdue, Past SLA is mirrored, top right and bottom left, red like its number; the ring has no frame), an outcome's label above its figure, the core taking every pixel between (`minmax(0, 1fr)`); the rings grow with the core and the wires span the rest, from each source's frame to the outer ring and from the ring to each outcome's frame | same as mid |
 
 The rings are `clamp(15rem, min(100% - 6rem, 34cqi), 30rem)` from the mid
 band (at least 6 rem left in the core for the wires; about 310 px in a

@@ -94,7 +94,7 @@ describe('BriefViz', () => {
   it('builds each sentence from its figures and links only exact lists', () => {
     render(<BriefViz result={brief} />)
     const items = screen.getAllByRole('listitem')
-    expect(items[0]).toHaveTextContent('Open exposure fell this week: 13 fixed against 8 new.')
+    expect(items[0]).toHaveTextContent('Open exposure fell this week: 8 found, 13 fixed.')
     expect(within(items[0]).queryByRole('link')).toBeNull()
     expect(items[1]).toHaveTextContent('4 P0–P2 findings reach the SLA soon, and 10 are past it.')
     const links = within(items[1]).getAllByRole('link')
@@ -168,19 +168,131 @@ const kpis: KpisResult = {
   ],
 }
 
+const withParts: KpisResult = {
+  shape: 'kpis',
+  tiles: kpis.tiles.map((t) => {
+    if (t.key === 'priority_open')
+      return {
+        ...t,
+        parts: [
+          { key: 'P0', value: 10, href: '/findings?priority_class=P0&state=open' },
+          { key: 'P1', value: 21, href: '/findings?priority_class=P1&state=open' },
+        ],
+      }
+    if (t.key === 'sla_within')
+      return {
+        ...t,
+        parts: [{ key: 'breached', value: 40, href: '/findings?sla_status=breached&state=open' }],
+      }
+    if (t.key === 'coverage')
+      return { ...t, parts: [{ key: 'uncovered', value: 50, href: '/assets?coverage=uncovered' }] }
+    return t
+  }),
+}
+
+const slot = (c: HTMLElement, name: string) =>
+  Array.from(c.querySelectorAll<HTMLElement>(`[data-slot="${name}"]`))
+
 describe('KpiStripViz', () => {
-  it('draws five figures in one strip, each opening its list', () => {
+  it('leads with the figure that has a split, drawn as one bar and two links', () => {
+    const { container } = render(<KpiStripViz result={withParts} />)
+    const [lead] = slot(container, 'key-lead')
+    expect(lead).toHaveTextContent('P0–P1 open')
+    expect(lead).toHaveTextContent('31')
+    expect(lead).toHaveTextContent('\u221212')
+    const segments = slot(lead, 'split-segment')
+    expect(segments.map((s) => s.style.flexGrow)).toEqual(['10', '21'])
+    expect(within(lead).getByRole('link', { name: /P0 10/ })).toHaveAttribute(
+      'href',
+      '/findings?priority_class=P0&state=open'
+    )
+    expect(within(lead).getByRole('link', { name: /P1 21/ })).toHaveAttribute(
+      'href',
+      '/findings?priority_class=P1&state=open'
+    )
+    expect(within(lead).getByRole('link', { name: /P0–P1 open/ })).toHaveAttribute(
+      'href',
+      '/findings?priority_class=P0,P1&state=open'
+    )
+  })
+
+  it('draws no segment for an empty part', () => {
+    const result: KpisResult = {
+      shape: 'kpis',
+      tiles: [
+        {
+          ...withParts.tiles[0],
+          parts: [
+            { key: 'P0', value: 0, href: null },
+            { key: 'P1', value: 31, href: null },
+          ],
+        },
+      ],
+    }
+    const { container } = render(<KpiStripViz result={result} />)
+    expect(slot(container, 'split-segment')).toHaveLength(1)
+    expect(container).toHaveTextContent('P0 0')
+  })
+
+  it('puts past SLA first, mirrored and red while something is overdue', () => {
+    const { container } = render(<KpiStripViz result={withParts} />)
+    const frames = slot(container, 'key-figure')
+    expect(frames).toHaveLength(4)
+    expect(frames[0]).toHaveTextContent('Past SLA')
+    expect(frames[0]).toHaveTextContent('40')
+    expect(frames[0]).toHaveTextContent('78% still within SLA')
+    expect(frames[0]).toHaveAttribute('href', '/findings?sla_status=breached&state=open')
+    expect(frames[0].className).toContain('before:border-destructive')
+    expect(frames[1]).toHaveTextContent('Known exploited')
+    expect(frames[1].className).toContain('before:border-border-strong')
+    expect(frames[1]).toHaveAttribute('href', '/findings?is_in_kev=true&state=open')
+    expect(frames[3]).toHaveTextContent('50 not scanned in 30 days')
+  })
+
+  it('keeps the usual frame and ink when nothing is overdue', () => {
+    const result: KpisResult = {
+      shape: 'kpis',
+      tiles: [
+        { ...withParts.tiles[2], value: 100, parts: [{ key: 'breached', value: 0, href: null }] },
+      ],
+    }
+    const { container } = render(<KpiStripViz result={result} />)
+    const [frame] = slot(container, 'key-figure')
+    expect(frame.className).not.toContain('destructive')
+    expect(frame.innerHTML).not.toContain('text-destructive')
+  })
+
+  it('frames every figure equally when none has a split', () => {
     const { container } = render(<KpiStripViz result={kpis} />)
-    expect(container.querySelectorAll('[data-slot="metric-strip"]')).toHaveLength(1)
-    const tiles = container.querySelectorAll('[data-slot="metric-tile"]')
-    expect(tiles).toHaveLength(5)
-    expect(tiles[0]).toHaveTextContent('P0–P1 open')
-    expect(tiles[0]).toHaveAttribute('href', '/findings?priority_class=P0,P1&state=open')
-    expect(tiles[2]).toHaveTextContent('78')
+    expect(slot(container, 'key-lead')).toHaveLength(0)
+    const frames = slot(container, 'key-figure')
+    expect(frames).toHaveLength(5)
+    // A snapshot without the breached count keeps the share within SLA.
+    const sla = frames.find((f) => f.textContent?.includes('Within SLA'))
+    expect(sla).toHaveTextContent('78%')
     // Not measured: no number, no link.
-    expect(tiles[3]).toHaveTextContent('Not measured')
-    expect(tiles[3].tagName).not.toBe('A')
-    expect(tiles[3]).toHaveAttribute('data-state', 'not-measured')
-    expect(tiles[0]).not.toHaveAttribute('data-state')
+    const none = frames.find((f) => f.textContent?.includes('Time to fix'))!
+    expect(none).toHaveTextContent('Not measured')
+    expect(none.tagName).not.toBe('A')
+    expect(none).toHaveAttribute('data-state', 'not-measured')
+  })
+
+  it('says nothing about change without a previous value', () => {
+    const result: KpisResult = {
+      shape: 'kpis',
+      tiles: [{ ...kpis.tiles[1], previous: null }],
+    }
+    const { container } = render(<KpiStripViz result={result} />)
+    expect(slot(container, 'delta')).toHaveLength(0)
+  })
+
+  it.each([1, 2, 3, 4, 5, 6])('holds %i figures', (n) => {
+    const result: KpisResult = {
+      shape: 'kpis',
+      tiles: Array.from({ length: n }, (_, i) => ({ ...kpis.tiles[1], key: `custom_${i}` })),
+    }
+    const { container } = render(<KpiStripViz result={result} />)
+    expect(slot(container, 'key-figure')).toHaveLength(n)
+    expect(slot(container, 'key-lead')).toHaveLength(0)
   })
 })

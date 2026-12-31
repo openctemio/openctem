@@ -24,9 +24,6 @@ type Repository interface {
 	// Create persists a new asset group.
 	Create(ctx context.Context, group *AssetGroup) error
 
-	// GetByID retrieves an asset group by its ID.
-	GetByID(ctx context.Context, id shared.ID) (*AssetGroup, error)
-
 	// GetByTenantAndID retrieves an asset group by tenant and ID (tenant-scoped).
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*AssetGroup, error)
 
@@ -58,6 +55,14 @@ type Repository interface {
 	// AddAssets adds assets to a group. Only assets of the group's own
 	// tenant are written; it returns how many of assetIDs are such assets.
 	AddAssets(ctx context.Context, groupID shared.ID, assetIDs []shared.ID) (int, error)
+
+	// UnitVisible reports whether the business unit the group is linked to is
+	// visible in scope; true for a group without one.
+	UnitVisible(ctx context.Context, tenantID, groupID shared.ID, scope *shared.DataScope) (bool, error)
+
+	// UnitLinks returns the business unit the group is linked to and the one
+	// label names, each nil when there is none or it is not visible in scope.
+	UnitLinks(ctx context.Context, tenantID, groupID shared.ID, label string, scope *shared.DataScope) (current, named *shared.ID, err error)
 
 	// FilterTenantAssetIDs returns the subset of assetIDs that are assets of
 	// tenantID.
@@ -217,6 +222,9 @@ type Stats struct {
 	TotalAssets      int64
 	TotalFindings    int64
 	AverageRiskScore float64
+	// FindingsAsOf is set when the finding counts lag: the time of the oldest
+	// finding change they do not contain yet.
+	FindingsAsOf *time.Time
 }
 
 // GroupAsset represents a simplified asset for group context.

@@ -144,8 +144,7 @@ const (
 	EventTypeApprovalRejected  EventType = "approval_rejected"
 
 	// EventTypeWorkflowNotification fires from a workflow notification action
-	// node that has no provider-specific integration bound to it, i.e. the
-	// operator authored a workflow step whose only purpose is to notify.
+	// node: through the outbox, or straight to the one channel the step names.
 	EventTypeWorkflowNotification EventType = "workflow_notification"
 
 	// Exposure events

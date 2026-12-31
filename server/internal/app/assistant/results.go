@@ -190,11 +190,7 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 	s.addNumbers(string(kept))
 	rows, part, leftOut := countRows(v), isPart(v), leftOutByDefault(v)
 	if tool.Class != aipolicy.ClassPublic {
-		mask := m.MaskText
-		if restrictedOK {
-			// Restricted data is masked in full, whatever the policy leaves out.
-			mask = m.MaskStrict
-		}
+		mask := maskFor(m, ceiling)
 		// A key can come from a scanner too (the names in imported metadata).
 		v = mapKeys(mapStrings(v, mask), mask)
 	}
@@ -210,6 +206,15 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 		}
 	}
 	return p, nil
+}
+
+// maskFor masks text that can hold data up to limit. Restricted data is masked in
+// full, whatever the policy leaves out.
+func maskFor(m *aimask.Masker, limit aipolicy.Class) func(string) string {
+	if aipolicy.ClassRestricted.AtMost(limit) {
+		return m.MaskStrict
+	}
+	return m.MaskText
 }
 
 func marshal(v any) ([]byte, error) {
@@ -396,11 +401,15 @@ func asNumber(v any) (float64, bool) {
 // kind and count.
 const leftOutField = "left_out"
 
+// leftOutClosed is the kind a list of open findings never held: the model
+// reads its count, the note under the answer does not speak of it.
+const leftOutClosed = "closed"
+
 func leftOutByDefault(v any) bool {
 	root, _ := v.(map[string]any)
 	counts, _ := root[leftOutField].(map[string]any)
-	for _, c := range counts {
-		if n, ok := asNumber(c); ok && n > 0 {
+	for kind, c := range counts {
+		if n, ok := asNumber(c); ok && n > 0 && kind != leftOutClosed {
 			return true
 		}
 	}

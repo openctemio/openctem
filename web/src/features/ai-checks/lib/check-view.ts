@@ -30,12 +30,14 @@ export type NoticeAction =
   'open_connection' | 'raise_limit' | 'new_trial' | 'continue' | 'takeover' | 'review'
 
 export interface CheckNotice {
-  reason: HeldReason | 'too_many_waiting' | 'unknown'
+  reason: HeldReason | 'too_many_waiting' | 'outside_hours' | 'unknown'
   since: string | null
   /** It goes on by itself; nobody has to do anything. */
   waits: boolean
   /** When it asks the model again; null: not known, or it does not ask again. */
   next: string | null
+  /** Outside its hours: when they begin, in the zone they were set in. */
+  opens?: { from: string; zone: string }
   /** It asks the model again from time to time: a person may pause that, or ask now. */
   retries: boolean
   action: NoticeAction | null
@@ -84,6 +86,17 @@ export function checkNotice(check: AICheck): CheckNotice | null {
       action: allowed ? (rule.action ?? null) : null,
     }
   }
+  if (check.hours_open_at) {
+    return {
+      reason: 'outside_hours',
+      since: null,
+      waits: true,
+      next: check.hours_open_at,
+      opens: check.hours && { from: check.hours.from, zone: check.hours.zone },
+      retries: false,
+      action: null,
+    }
+  }
   if (slow) {
     return {
       reason: 'too_many_waiting',
@@ -117,10 +130,10 @@ export function noFalsePositive(check: AICheck) {
   return { rows, every, missing, blocked: rows.length > 0 && every && missing.length > 0 }
 }
 
-/** Milliseconds until the next read; 0: no more reads. */
-export function pollEvery(check: AICheck | undefined): number {
-  if (!check || ended(check)) return 0
+/** Milliseconds until the next read; 0: the work has ended, no more reads. */
+export function pollEvery(check: AICheck): number {
+  if (ended(check)) return 0
   if (check.state === 'preparing') return 2_000
-  if (check.held || check.state === 'in_line') return 30_000
+  if (check.held || check.hours_open_at || check.state === 'in_line') return 30_000
   return 5_000
 }

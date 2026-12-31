@@ -88,6 +88,27 @@ export function hasSessionCookie(read: CookieReader): boolean {
 }
 
 /**
+ * An organization is open: the cookie holds the JSON the app writes, with the
+ * organization's id. Anything else (v0.37.0 left a bare name after a sign-in
+ * through the organization's provider) selects none, so /auth/continue opens
+ * one. A routing hint only, like the markers below.
+ */
+function hasOpenOrganization(read: CookieReader): boolean {
+  const raw = read(sessionCookieNames().tenant)
+  if (!raw) return false
+  // The cookie reader decodes the value once; a value it left encoded is read too.
+  for (const text of [() => raw, () => decodeURIComponent(raw)]) {
+    try {
+      const value = JSON.parse(text()) as { id?: unknown } | null
+      return typeof value?.id === 'string' && value.id !== ''
+    } catch {
+      // Not JSON in this form.
+    }
+  }
+  return false
+}
+
+/**
  * The session belongs to a person with no organization: the web set the
  * account-only marker and there is no organization selected. A tenant cookie
  * wins, so a stale marker never hides an organization the person has opened.
@@ -95,7 +116,7 @@ export function hasSessionCookie(read: CookieReader): boolean {
  */
 export function isAccountOnlySession(read: CookieReader): boolean {
   const names = sessionCookieNames()
-  return !!read(names.accountOnly) && !read(names.tenant)
+  return !!read(names.accountOnly) && !hasOpenOrganization(read)
 }
 
 /** A page an account-only session may open (exact path, trailing slash ignored). */
@@ -114,7 +135,7 @@ export function needsLanding(read: CookieReader): boolean {
   const names = sessionCookieNames()
   return (
     looksLikeJwt(read(names.refresh)) &&
-    !read(names.tenant) &&
+    !hasOpenOrganization(read) &&
     !read(names.accountOnly) &&
     !read(names.pendingTenants)
   )
@@ -127,7 +148,7 @@ export function needsLanding(read: CookieReader): boolean {
 function awaitsChoice(read: CookieReader): boolean {
   const names = sessionCookieNames()
   const list = read(names.pendingTenants)
-  return !!list && list !== '[]' && !read(names.tenant) && looksLikeJwt(read(names.refresh))
+  return !!list && list !== '[]' && !hasOpenOrganization(read) && looksLikeJwt(read(names.refresh))
 }
 
 /** A page that opens without an organization (picker, onboarding, account pages). */

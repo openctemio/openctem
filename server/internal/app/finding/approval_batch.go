@@ -356,6 +356,11 @@ func (s *VulnerabilityService) RequestGroupException(ctx context.Context, in Gro
 	if err := store.CreateBatch(ctx, b, members); err != nil {
 		return nil, err
 	}
+	asked := make([]*vulnerability.Finding, 0, len(plans))
+	for _, p := range plans {
+		asked = append(asked, p.f)
+	}
+	s.firstDecision(ctx, in.TenantID, in.RequestedBy.String(), asked)
 	if preview.DecidedAlone {
 		return s.decideGroupAlone(ctx, store, in, b, plans, preview)
 	}
@@ -589,7 +594,7 @@ func (s *VulnerabilityService) ApproveGroupException(ctx context.Context, tenant
 	var org orgPolicy
 	shortened := 0
 	for _, f := range findings {
-		ev, err := s.evaluateFindingRequest(ctx, f, kind, b.RequestedBy, false, false, known...)
+		ev, err := s.evaluateFindingRequest(withWorkGiver(ctx, b.WorkGiver), f, kind, b.RequestedBy, false, false, known...)
 		if err != nil {
 			return nil, err
 		}

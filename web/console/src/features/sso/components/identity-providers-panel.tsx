@@ -18,6 +18,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import {
   createOrgIdentityProvider,
   deleteOrgIdentityProvider,
@@ -29,6 +30,8 @@ import { OidcSignInTest } from './oidc-sign-in-test'
 import { ProviderSetupGuide } from './provider-setup-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
+import { TonePill } from '@/features/shared/components/tone-pill'
+import { pendingProviders } from '@console/features/sso-setup/lib/sso-setup'
 import { entraNeedsDirectoryId } from '../lib/entra-directory'
 import { usePendingSSOChanges } from '@console/features/saml/api/use-saml-config'
 import {
@@ -74,7 +77,8 @@ export function IdentityProvidersPanel({
   const { t } = useTranslation()
   // SSO Identity Providers state
   const { data: identityProviders, appUrl, mutate: mutateIdPs } = useOrgIdentityProviders(tenantId)
-  const { mutate: mutatePending } = usePendingSSOChanges(tenantId)
+  const { data: pending, mutate: mutatePending } = usePendingSSOChanges(tenantId)
+  const waiting = pendingProviders(pending?.changes)
   const [ssoExpandedProvider, setSsoExpandedProvider] = useState<SSOProviderType | null>(null)
   const [ssoForms, setSsoForms] = useState<
     Record<
@@ -273,6 +277,15 @@ export function IdentityProvidersPanel({
           const isExpanded = ssoExpandedProvider === providerDef.value
           const form = getSsoForm(providerDef.value)
           const isSaving = ssoSaving === providerDef.value
+          const secretError = fieldErrorProps(
+            `idp-${providerDef.value}-secret`,
+            existing?.client_secret_unreadable
+              ? t(
+                  'admin.identityProvidersPanel.clientSecretUnreadableNotice',
+                  'Sign-in through this provider is refused: the stored client secret cannot be read. Enter the client secret again and save.'
+                )
+              : null
+          )
 
           return (
             <Collapsible
@@ -284,19 +297,35 @@ export function IdentityProvidersPanel({
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between p-4 text-start hover:bg-accent/50 transition-colors"
+                    className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 text-start hover:bg-accent/50 transition-colors"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-1 basis-20 items-center gap-3">
                       <div>
                         <p className="font-medium">{providerDef.label}</p>
                         <p className="text-muted-foreground text-xs">{providerDef.description}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="ms-auto flex items-center gap-2">
+                      {waiting.has(providerDef.value) && (
+                        <TonePill
+                          tone="warning"
+                          label={t(
+                            'admin.pendingSsoChangesNotice.waitingForAnOwnerS',
+                            "Waiting for an owner's approval"
+                          )}
+                        />
+                      )}
                       {isConfigured &&
                       entraNeedsDirectoryId(providerDef.value, existing.tenant_identifier) ? (
                         <Badge variant="destructive">
                           {t('admin.identityProvidersPanel.needsDirectoryId', 'Needs directory ID')}
+                        </Badge>
+                      ) : existing?.client_secret_unreadable ? (
+                        <Badge variant="destructive">
+                          {t(
+                            'admin.identityProvidersPanel.needsClientSecret',
+                            'Needs client secret'
+                          )}
                         </Badge>
                       ) : isConfigured ? (
                         <Badge variant={existing.is_active ? 'default' : 'secondary'}>
@@ -304,7 +333,7 @@ export function IdentityProvidersPanel({
                             ? t('admin.identityProvidersPanel.active', 'Active')
                             : t('admin.identityProvidersPanel.inactive', 'Inactive')}
                         </Badge>
-                      ) : (
+                      ) : waiting.has(providerDef.value) ? null : (
                         <Badge variant="outline" className="text-muted-foreground">
                           {t('admin.identityProvidersPanel.notSetUp', 'Not set up')}
                         </Badge>
@@ -423,6 +452,7 @@ export function IdentityProvidersPanel({
                               onChange={(e) =>
                                 updateSsoForm(providerDef.value, 'client_secret', e.target.value)
                               }
+                              {...secretError.control}
                               placeholder={
                                 isConfigured
                                   ? t(
@@ -436,6 +466,7 @@ export function IdentityProvidersPanel({
                               }
                               disabled={!canManage}
                             />
+                            <FieldError {...secretError.message} />
                           </div>
                         </div>
 
@@ -655,7 +686,11 @@ function ProviderValues({
           },
           {
             label: t('admin.identityProvidersPanel.clientSecret', 'Client secret'),
-            value: existing ? t('admin.ssoSetup.secretStored', 'Stored, not shown') : '',
+            value: existing?.client_secret_unreadable
+              ? t('admin.ssoSetup.secretUnreadable', 'Stored, but cannot be read')
+              : existing
+                ? t('admin.ssoSetup.secretStored', 'Stored, not shown')
+                : '',
           },
           {
             label: t('admin.identityProvidersPanel.allowedEmailDomains', 'Allowed email domains'),
@@ -674,7 +709,7 @@ function ProviderValues({
               ? existing.default_role === 'viewer'
                 ? t('admin.samlConfigForm.viewer', 'Viewer')
                 : existing.default_role === 'fixer'
-                  ? t('admin.samlConfigForm.fixer', 'Fixer')
+                  ? t('admin.samlConfigForm.fixer', 'Remediator')
                   : t('admin.samlConfigForm.member', 'Member')
               : '',
           },

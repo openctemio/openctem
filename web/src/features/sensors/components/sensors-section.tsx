@@ -695,7 +695,8 @@ export function SensorsSection({
         { header: t('sensors.list.csv.scans'), accessor: (s) => s.total_scans },
         { header: t('sensors.list.csv.findings'), accessor: (s) => s.total_findings },
       ],
-      'sensors'
+      'sensors',
+      t
     )
   }, [filteredSensors, now, thresholds, channel, t])
 
@@ -1071,7 +1072,8 @@ export function SensorsSection({
       count={
         <ListCount
           total={filteredSensors.length}
-          loading={!sensorsData || !!error}
+          loading={!sensorsData}
+          failed={!!error && 'said-below'}
           label={t(
             filteredSensors.length === 1 ? 'sensors.list.count.one' : 'sensors.list.count.other',
             undefined,
@@ -1182,7 +1184,8 @@ export function SensorsSection({
         >
           <TabsList>
             <TabsTrigger value="sensors">
-              {t('sensors.list.tab.sensors')} <TabsCount value={roleCount} pending={isLoading} />
+              {t('sensors.list.tab.sensors')}{' '}
+              <TabsCount value={sensorsData ? roleCount : null} pending={isLoading} />
             </TabsTrigger>
             {canReadZones && (
               <TabsTrigger value="zones">

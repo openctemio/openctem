@@ -10,9 +10,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { devLog } from '@/lib/logger'
 import { useTenant } from '@/context/tenant-provider'
-import { useFindingChannel, type ConnectionState } from '@/hooks/use-websocket'
-import type { Activity, ActivityType } from '../types'
-import { retestActivity } from '../lib/retest-activity'
+import { useFindingChannel } from '@/hooks/use-websocket'
+import { mapActivity } from '../api/use-finding-activities-api'
+import type { Activity } from '../types'
 
 // ============================================
 // WEBSOCKET EVENT TYPES
@@ -30,6 +30,7 @@ interface WSActivityEvent {
     actor_type: string
     actor_name?: string
     actor_email?: string
+    source?: string
     changes?: Record<string, unknown>
     /** Provenance; an AI agent's activity carries `ai` here. */
     source_metadata?: Record<string, unknown>
@@ -39,121 +40,6 @@ interface WSActivityEvent {
 
 /** Connection status for UI indicators */
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error' | 'unsupported'
-
-// ============================================
-// MAPPERS
-// ============================================
-
-/**
- * Map activity type to frontend ActivityType
- */
-function mapActivityType(apiType: string): ActivityType {
-  const typeMap: Record<string, ActivityType> = {
-    created: 'created',
-    status_changed: 'status_changed',
-    severity_changed: 'severity_changed',
-    resolved: 'status_changed',
-    reopened: 'reopened',
-    assigned: 'assigned',
-    unassigned: 'unassigned',
-    triage_updated: 'status_changed',
-    false_positive_marked: 'false_positive_marked',
-    duplicate_marked: 'duplicate_marked',
-    comment_added: 'comment',
-    comment_updated: 'comment',
-    comment_deleted: 'comment',
-    scan_detected: 'created',
-    auto_resolved: 'status_changed',
-    auto_reopened: 'reopened',
-    linked: 'linked',
-    unlinked: 'linked',
-    sla_warning: 'status_changed',
-    sla_breach: 'status_changed',
-    ai_triage: 'ai_triage',
-    ai_triage_requested: 'ai_triage_requested',
-    ai_triage_failed: 'ai_triage_failed',
-  }
-  return typeMap[apiType] || 'status_changed'
-}
-
-/**
- * Map WebSocket activity event to frontend Activity type
- */
-function mapWSActivity(event: WSActivityEvent): Activity {
-  const api = event.activity
-  const actorType = api.actor_type
-
-  const actor =
-    actorType === 'system'
-      ? ('system' as const)
-      : actorType === 'ai'
-        ? ('ai' as const)
-        : {
-            id: api.actor_id || 'unknown',
-            name: api.actor_name || 'Unknown User',
-            email: api.actor_email || '',
-            role: 'analyst' as const,
-          }
-
-  // Extract values from changes JSONB
-  const changes = api.changes || {}
-  const previousValue = (changes.old_status as string) || (changes.old_severity as string)
-  const newValue = (changes.new_status as string) || (changes.new_severity as string)
-  const reason = changes.reason as string | undefined
-  const content = (changes.content as string) || (changes.preview as string) || undefined
-
-  // Extract assignment-related fields
-  const assigneeName = changes.assignee_name as string | undefined
-  const assigneeEmail = changes.assignee_email as string | undefined
-  const assigneeId = changes.assignee_id as string | undefined
-  const previousAssigneeName = changes.previous_assignee_name as string | undefined
-
-  // Merge all changes into metadata
-  const metadata = {
-    ...api.source_metadata,
-    ...changes,
-    activityType: api.activity_type,
-    actorType: api.actor_type,
-    actorId: api.actor_id,
-    assigneeName,
-    assigneeEmail,
-    assigneeId,
-    previousAssigneeName,
-  }
-
-  const retest = retestActivity(api.activity_type, changes)
-
-  return {
-    id: api.id,
-    type: retest?.type ?? mapActivityType(api.activity_type),
-    actor,
-    content: retest?.content ?? content,
-    metadata,
-    previousValue,
-    newValue,
-    reason,
-    createdAt: api.created_at,
-  }
-}
-
-/**
- * Map WebSocket connection state to ConnectionStatus
- */
-function mapConnectionState(state: ConnectionState): ConnectionStatus {
-  switch (state) {
-    case 'connecting':
-    case 'reconnecting':
-      return 'connecting'
-    case 'connected':
-      return 'connected'
-    case 'disconnected':
-      return 'disconnected'
-    case 'error':
-      return 'error'
-    default:
-      return 'disconnected'
-  }
-}
 
 // ============================================
 // HOOK
@@ -169,6 +55,8 @@ interface UseActivityStreamOptions {
    * Events other than `activity_created` are never mapped to activities.
    */
   onEvent?: (event: { type: string } & Record<string, unknown>) => void
+  /** The channel is live again after a gap: what happened meanwhile was not sent. */
+  onResubscribed?: () => void
   /** Callback when connection status changes */
   onStatusChange?: (status: ConnectionStatus) => void
   /** Maximum reconnection attempts before giving up (handled by WebSocket client) */
@@ -214,7 +102,7 @@ export function useActivityStream(
   findingId: string | null,
   options: UseActivityStreamOptions = {}
 ): UseActivityStreamReturn {
-  const { enabled = true, onActivity, onStatusChange, onEvent } = options
+  const { enabled = true, onActivity, onStatusChange, onEvent, onResubscribed } = options
 
   const { currentTenant } = useTenant()
 
@@ -223,13 +111,17 @@ export function useActivityStream(
   const onActivityRef = useRef(onActivity)
   const onStatusChangeRef = useRef(onStatusChange)
   const onEventRef = useRef(onEvent)
+  const onResubscribedRef = useRef(onResubscribed)
+  /** The finding whose channel was live at least once. */
+  const wasLiveRef = useRef<string | null>(null)
 
   // Keep refs updated
   useEffect(() => {
     onActivityRef.current = onActivity
     onStatusChangeRef.current = onStatusChange
     onEventRef.current = onEvent
-  }, [onActivity, onStatusChange, onEvent])
+    onResubscribedRef.current = onResubscribed
+  }, [onActivity, onStatusChange, onEvent, onResubscribed])
 
   // Handle incoming activity event from WebSocket
   const handleActivityEvent = useCallback((data: WSActivityEvent) => {
@@ -240,7 +132,7 @@ export function useActivityStream(
       return
     }
     try {
-      const activity = mapWSActivity(data)
+      const activity = mapActivity({ ...data.activity, changes: data.activity.changes ?? {} })
 
       setRealtimeActivities((prev) => {
         // Avoid duplicates
@@ -258,7 +150,7 @@ export function useActivityStream(
   }, [])
 
   // Use WebSocket channel for finding activities
-  const { isSubscribed } = useFindingChannel<WSActivityEvent>(
+  const { isSubscribed, isRefused } = useFindingChannel<WSActivityEvent>(
     enabled && currentTenant ? findingId : null,
     {
       enabled: enabled && !!currentTenant,
@@ -268,10 +160,17 @@ export function useActivityStream(
 
   // Update status based on subscription state
   useEffect(() => {
-    const newStatus: ConnectionStatus = isSubscribed ? 'connected' : 'connecting'
+    const newStatus: ConnectionStatus = isSubscribed
+      ? 'connected'
+      : isRefused
+        ? 'error'
+        : 'connecting'
     setStatus(newStatus)
     onStatusChangeRef.current?.(newStatus)
-  }, [isSubscribed])
+    if (!isSubscribed) return
+    if (wasLiveRef.current === findingId) onResubscribedRef.current?.()
+    wasLiveRef.current = findingId
+  }, [isSubscribed, isRefused, findingId])
 
   // Clear real-time activities
   const clearActivities = useCallback(() => {
@@ -297,6 +196,3 @@ export function useActivityStream(
     clearActivities,
   }
 }
-
-// Re-export ConnectionStatus type and mapConnectionState for external use
-export { mapConnectionState }

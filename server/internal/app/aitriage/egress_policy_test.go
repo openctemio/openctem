@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
@@ -24,6 +25,12 @@ import (
 )
 
 // --- fakes --------------------------------------------------------------
+
+// noCampaigns answers for an administrator, who sees every finding: nothing else is asked.
+type noCampaigns struct {
+	datascope.Repository
+	datascope.PentestAccessReader
+}
 
 // fakeLLM counts calls: the assertion that content was never sent.
 type fakeLLM struct {
@@ -121,7 +128,7 @@ func (f *fakeAISettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings
 	out.SignIn, out.HeadersEnc, out.CAPEM, out.PerMinute, out.MaxParallel = f.s.SignIn, f.s.HeadersEnc, f.s.CAPEM, f.s.PerMinute, f.s.MaxParallel
 	out.EnabledAt, out.EnabledBy = f.s.EnabledAt, f.s.EnabledBy
 	out.UpdatedAt = f.s.UpdatedAt
-	out.AutoTriageEnabled, out.AutoTriageSeverities = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities
+	out.AutoTriageEnabled, out.AutoTriageSeverities, out.AutoTriageBy = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities, f.s.AutoTriageBy
 	return out, nil
 }
 
@@ -341,7 +348,7 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	tn, err := tenant.NewTenant("Org", "org-egress", "creator")
 	require.NoError(t, err)
 	ai := &fakeAISettings{}
-	ai.s.SetOptIn(true, "admin", time.Now()) // the organization opted in
+	ai.s.SetOptIn(true, shared.NewID().String(), time.Now()) // the organization opted in
 	h := &egressHarness{
 		llm:      &fakeLLM{resp: validTriageJSON},
 		triage:   newFakeTriageRepo(),
@@ -351,6 +358,7 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	}
 	h.svc = NewAITriageService(h.triage, fakeFindings{mu: &h.findingsMu, byID: h.findings}, fakeTenants{t: tn}, nil,
 		nil, config.AITriageConfig{AnthropicAPIKey: "test-only", MaxTokens: 100}, logger.NewNop())
+	h.svc.SetDataScope(datascope.New(noCampaigns{}, func(context.Context) datascope.Caller { return datascope.Caller{IsAdmin: true} }, logger.NewNop()))
 	h.svc.SetAISettingsRepository(ai)
 	h.ai = ai
 	h.triage.settings = tn.Settings

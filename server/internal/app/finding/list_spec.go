@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -42,12 +41,19 @@ type FilterCaller struct {
 	// campaigns kept away from AI applications (a TLP outside these levels,
 	// or AI assistants turned off for the campaign). The MCP tools set it.
 	PentestAIAllowTLP []string
+	// Fields, when set, is what the caller may filter, search and sort by
+	// instead of vulnerability.FindingFields. The MCP tools set it.
+	Fields *filterspec.Registry
 }
 
 // compileFor compiles a findings spec as the caller's actor, with the
-// branch default and the caller's AI TLP limit.
+// branch default, the fields the caller may use and its AI TLP limit.
 func compileFor(c FilterCaller, spec *filterspec.Spec, actor filterspec.Actor) (*filterspec.Where, error) {
-	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
+	fields := vulnerability.FindingFields
+	if c.Fields != nil {
+		fields = c.Fields
+	}
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), fields, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +78,7 @@ func withAITLP(w *filterspec.Where, tlps []string) *filterspec.Where {
 // filters. postgres.FindingRepository implements it.
 type findingWhereRepo interface {
 	ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error)
+	ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], bool, error)
 	CountWhere(ctx context.Context, w *filterspec.Where) (int64, error)
 	GetStatsWhere(ctx context.Context, w *filterspec.Where) (*vulnerability.FindingStats, error)
 }
@@ -87,17 +94,26 @@ func (s *VulnerabilityService) FilterActor(ctx context.Context, c FilterCaller) 
 // filterActor resolves c's data scope with e. It fails closed: a member's
 // read with no enforcer wired, or a failed scope lookup, is an error.
 func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (filterspec.Actor, error) {
+	actor, _, err := filterActorKind(ctx, e, c)
+	return actor, err
+}
+
+// filterActorKind is filterActor, and says whether the caller has all data of
+// the organization: not when a private program is hidden from them, and not
+// when the scope is missing or was not decided.
+func filterActorKind(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (_ filterspec.Actor, allData bool, _ error) {
 	tenantID, err := shared.IDFromString(c.TenantID)
 	if err != nil {
-		return filterspec.Actor{}, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+		return filterspec.Actor{}, false, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
 	var userID shared.ID
 	if c.UserID != "" {
 		if userID, err = shared.IDFromString(c.UserID); err != nil {
-			return filterspec.Actor{}, fmt.Errorf("%w: invalid acting user", shared.ErrValidation)
+			return filterspec.Actor{}, false, fmt.Errorf("%w: invalid acting user", shared.ErrValidation)
 		}
 	}
 	var scope *shared.DataScope
+	kind := datascope.ResolutionNone
 	switch {
 	case c.UserID == "":
 		// Every caller of this path is a request. A caller with no user is
@@ -107,29 +123,32 @@ func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (fi
 		scope = &shared.DataScope{TenantID: tenantID}
 	case !c.IsAdmin:
 		if e == nil {
-			return filterspec.Actor{}, errors.New("data scope enforcer not configured")
+			return filterspec.Actor{}, false, errors.New("data scope enforcer not configured")
 		}
 		// An API key never inherits its holder's full-data role.
-		scope, err = e.ResolveFor(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: false, APIKey: c.APIKey})
+		scope, kind, err = e.ResolveForKind(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: false, APIKey: c.APIKey})
 	case e != nil:
 		// An administrator is not narrowed to scope rows, but private
 		// program assets stay hidden unless they are an owner or a member
 		// (RFC-065 §15.3).
-		scope, err = e.ResolveFor(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: true, IsOwner: e.CallerOf(ctx).IsOwner, APIKey: c.APIKey})
+		scope, kind, err = e.ResolveForKind(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: true, IsOwner: e.CallerOf(ctx).IsOwner, APIKey: c.APIKey})
 	}
 	if err != nil {
-		return filterspec.Actor{}, fmt.Errorf("resolve data scope: %w", err)
+		return filterspec.Actor{}, false, fmt.Errorf("resolve data scope: %w", err)
 	}
-	return filterspec.UserActor(filterspec.UserActorInput{
+	actor, err := filterspec.UserActor(filterspec.UserActorInput{
 		TenantID: tenantID, UserID: userID, IsAdmin: c.IsAdmin, Scope: scope, Has: c.Has,
 	})
+	return actor, kind == datascope.ResolutionUnrestricted, err
 }
 
 // ListFindingsBySpec lists findings for a decoded filter, as the caller. A
 // filter that does not compile for the caller (a field they may not use)
-// returns a *filterspec.Error.
-func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error) {
-	var empty pagination.Result[*vulnerability.Finding]
+// returns a *filterspec.Error. Its total stops at
+// vulnerability.FindingCountCap (TotalCapped), so an answer never waits for a
+// count of a whole organization.
+func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (FindingListPage, error) {
+	var empty FindingListPage
 	repo, ok := s.findingRepo.(findingWhereRepo)
 	if !ok {
 		return empty, errNoFindingWhereRepo
@@ -142,7 +161,12 @@ func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterC
 	if err != nil {
 		return empty, err
 	}
-	return repo.ListWhere(ctx, where, pagination.New(spec.Page, spec.PerPage))
+	page := FindingListPage{}
+	page.Result, page.TotalCapped, err = repo.ListWhereCapped(ctx, where, pagination.New(spec.Page, spec.PerPage))
+	if err != nil {
+		return empty, err
+	}
+	return page, nil
 }
 
 type findingReasonsRepo interface {
@@ -167,24 +191,44 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
-// findingDuplicatesRepo counts the duplicates of a page of findings.
-type findingDuplicatesRepo interface {
-	CountDuplicatesOfWhere(ctx context.Context, w *filterspec.Where, ids []shared.ID) (map[shared.ID]int, error)
+// findingPageFactsRepo reads what a list shows of its findings beside their own
+// rows, for the whole page in one statement.
+type findingPageFactsRepo interface {
+	ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (result pagination.Result[*vulnerability.Finding], more, marked bool, err error)
+	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
 
-// ListFindingsWithDuplicatesBySpec is ListFindingsBySpec plus, per listed
-// finding, how many findings marked as its duplicates the caller can read.
-// The count is compiled with the same actor as the list (tenant, data
+// FindingListPage is one page of the findings list.
+type FindingListPage struct {
+	pagination.Result[*vulnerability.Finding]
+	// TotalCapped: more findings match than Total says.
+	TotalCapped bool
+}
+
+// FindingRowFacts is what a list row says beside the finding's own fields.
+type FindingRowFacts struct {
+	Turn       vulnerability.FindingTurn
+	Duplicates int
+	People     vulnerability.FindingPeople
+}
+
+// ListFindingsWithFactsBySpec is ListFindingsBySpec plus, per listed finding,
+// whose turn it is, who it names (FindingPeople) and how many findings marked as its duplicates the caller
+// can read. The count is compiled with the same actor as the list (tenant, data
 // scope, private programs, pentest membership), so a duplicate on an asset
-// outside the caller's scope is neither shown nor counted. One extra
-// statement whatever the page size.
-func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], map[shared.ID]int, error) {
-	var empty pagination.Result[*vulnerability.Finding]
+// outside the caller's scope is neither shown nor counted. For a caller
+// with all data it is asked for only when a finding of the page has a marked
+// duplicate at all; for everybody else always, or the time of the answer would
+// tell of duplicates they cannot read. One extra
+// statement whatever the page size, for all facts together. With capped the
+// total stops at vulnerability.FindingCountCap.
+func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec, capped bool) (FindingListPage, map[shared.ID]FindingRowFacts, error) {
+	var empty FindingListPage
 	repo, ok := s.findingRepo.(findingWhereRepo)
 	if !ok {
 		return empty, nil, errNoFindingWhereRepo
 	}
-	actor, err := s.FilterActor(ctx, c)
+	actor, allData, err := filterActorKind(ctx, s.dataScope, c)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -192,31 +236,49 @@ func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Cont
 	if err != nil {
 		return empty, nil, err
 	}
-	result, err := repo.ListWhere(ctx, where, pagination.New(spec.Page, spec.PerPage))
+	page, result := pagination.New(spec.Page, spec.PerPage), FindingListPage{}
+	facts, ok := s.findingRepo.(findingPageFactsRepo)
+	marked := true
+	switch {
+	case ok && allData:
+		// marked goes to the next read and nowhere else. What remains: the time
+		// can tell somebody with all data of a duplicate in a pentest campaign
+		// they are not in.
+		result.Result, result.TotalCapped, marked, err = facts.ListWhereMarked(ctx, where, page, capped)
+	case capped:
+		result.Result, result.TotalCapped, err = repo.ListWhereCapped(ctx, where, page)
+	default:
+		result.Result, err = repo.ListWhere(ctx, where, page)
+	}
 	if err != nil {
 		return empty, nil, err
 	}
-	dups, ok := s.findingRepo.(findingDuplicatesRepo)
 	if !ok {
 		return result, nil, nil
 	}
-	// The count is an enhancement: when it cannot be computed the list stands
-	// without it.
 	visible, err := filterspec.Compile(&filterspec.Spec{}, vulnerability.FindingFields, actor)
 	if err != nil {
-		s.logger.Debug("compile duplicate visibility failed", "error", err)
-		return result, nil, nil
+		return empty, nil, err
+	}
+	tid, err := shared.IDFromString(c.TenantID)
+	if err != nil {
+		return empty, nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	ids := make([]shared.ID, 0, len(result.Data))
 	for _, f := range result.Data {
 		ids = append(ids, f.ID())
 	}
-	counts, err := dups.CountDuplicatesOfWhere(ctx, visible, ids)
+	// Without the facts there is no list, rather than one with a wrong turn.
+	read, err := facts.FindingPageFactsWhere(ctx, visible, tid, ids, marked)
 	if err != nil {
-		s.logger.Debug("count duplicates failed", "error", err)
-		return result, nil, nil
+		return empty, nil, err
 	}
-	return result, counts, nil
+	out := make(map[shared.ID]FindingRowFacts, len(result.Data))
+	for _, f := range result.Data {
+		x := read[f.ID()]
+		out[f.ID()] = FindingRowFacts{Turn: f.Turn(x.FindingTurnSignals), Duplicates: x.Duplicates, People: x.FindingPeople}
+	}
+	return result, out, nil
 }
 
 // GetFindingStatsBySpec computes the findings stats for a decoded filter, as
@@ -409,6 +471,7 @@ func (s *FindingActionsService) GetRelatedCVEsBySpec(
 
 type findingFacetRepo interface {
 	CountFacetsWhere(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
+	CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
 }
 
 // QuickViewCount is one quick view with its count for the caller.
@@ -465,7 +528,8 @@ func (s *VulnerabilityService) CountQuickViews(ctx context.Context, c FilterCall
 }
 
 // CountQuickViewsOf is CountQuickViews for the named views only (nil: every
-// view), in display order; an unknown key is ignored. The Inbox summary
+// view but those counted on request), in display order; an unknown key is
+// ignored. The Inbox summary
 // counts its four finding queues this way: the same params and the same
 // compile path as the quick views, without the facets it does not show.
 func (s *VulnerabilityService) CountQuickViewsOf(ctx context.Context, c FilterCaller, includeInformational bool, keys []string) ([]QuickViewCount, error) {
@@ -489,12 +553,9 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 	if err != nil {
 		return nil, err
 	}
-	views := vulnerability.FindingQuickViews(includeInformational)
-	if keys != nil {
-		views = slices.DeleteFunc(views, func(v vulnerability.FindingQuickView) bool { return !slices.Contains(keys, v.Key) })
-		if len(views) == 0 {
-			return []QuickViewCount{}, nil
-		}
+	views := vulnerability.FindingQuickViewsOf(includeInformational, keys)
+	if len(views) == 0 {
+		return []QuickViewCount{}, nil
 	}
 	parse := func(key, params string) (*filterspec.Spec, error) {
 		q, perr := url.ParseQuery(params)
@@ -593,7 +654,7 @@ type PracticeCounts struct {
 // caller's scoped WHERE, so a count never reaches outside the caller's
 // tenant, data scope or pentest membership, and each count equals the total
 // of the same list with that practice.
-func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (*PracticeCounts, error) {
+func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCaller, spec *filterspec.Spec, capped bool) (*PracticeCounts, error) {
 	repo, ok := s.findingRepo.(findingFacetRepo)
 	if !ok {
 		return nil, errNoFindingWhereRepo
@@ -618,7 +679,11 @@ func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCalle
 	if err != nil {
 		return nil, err
 	}
-	counts, err := repo.CountFacetsWhere(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
+	count := repo.CountFacetsWhere
+	if capped {
+		count = repo.CountFacetsWhereCapped
+	}
+	counts, err := count(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
 	if err != nil {
 		return nil, err
 	}

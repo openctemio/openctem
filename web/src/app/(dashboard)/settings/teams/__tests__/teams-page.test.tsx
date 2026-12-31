@@ -156,6 +156,27 @@ describe('Teams page', () => {
     expect(screen.getByTestId('no-team-access-note')).toBeInTheDocument()
   })
 
+  it('says All, not 0, for a team that sees every asset', () => {
+    groupsState = {
+      groups: [
+        group({
+          id: 'leads',
+          name: 'Leads',
+          member_count: 3,
+          asset_count: 0,
+          access: { presets: [], scope_mode: 'all_assets', privileged: true, other_roles: 0 },
+        }),
+      ],
+      isError: false,
+    }
+    show()
+    const row = within(screen.getByRole('table'))
+      .getByRole('link', { name: 'Leads' })
+      .closest('tr')!
+    expect(within(row).getByText('All')).toBeInTheDocument()
+    expect(within(row).queryByText('0')).toBeNull()
+  })
+
   it('narrows by kind from the URL and shows it as a chip', () => {
     show('?kind=external')
     const table = screen.getByRole('table')
@@ -177,7 +198,7 @@ describe('Teams page', () => {
   it('a reader without the create permission is told the page is view only', () => {
     canMutate = false
     show()
-    expect(screen.getByText(/View only\. Only owners and administrators/)).toBeInTheDocument()
+    expect(screen.getByText('View only. An administrator can change this.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Create team/ })).toBeNull()
   })
 
@@ -206,7 +227,7 @@ describe('Assignment rules tab', () => {
     show('?tab=assignment-rules')
     await user.click(screen.getByRole('button', { name: /Create rule/ }))
     const dialog = await screen.findByRole('dialog')
-    const critical = within(dialog).getByRole('button', { name: 'critical' })
+    const critical = within(dialog).getByRole('button', { name: 'Critical' })
     expect(critical).toHaveAttribute('aria-pressed', 'false')
     await user.click(critical)
     expect(critical).toHaveAttribute('aria-pressed', 'true')

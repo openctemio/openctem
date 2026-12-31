@@ -82,6 +82,13 @@ func seedFactFinding(ctx context.Context, t *testing.T, db *sql.DB, tenant share
 		epss, f.detectedAgo, created, resolved, reopened, dup); err != nil {
 		t.Fatalf("seed finding %+v: %v", f, err)
 	}
+	if reopened != nil {
+		// It was closed two days before it was reopened.
+		if _, err := db.ExecContext(ctx, `INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from, gap_until)
+			VALUES ($1, $2, 'closed', now() - $3::interval - interval '2 days', now() - $3::interval)`, tenant.String(), id.String(), reopened); err != nil {
+			t.Fatalf("seed the period of finding %+v: %v", f, err)
+		}
+	}
 	return id
 }
 
@@ -275,8 +282,10 @@ func TestDashboardFacts_EqualDirectQueries_DB(t *testing.T) {
 				`SELECT ` + key + `, ` + day("resolved_at") + `, count(*)::int ` + base + ` AND status = 'resolved' AND resolved_at IS NOT NULL GROUP BY 1, 2, 3, 4, 5`},
 			"dispositioned": {`SELECT asset_id, severity, priority_class, pentest_campaign_id, day, dispositioned FROM dash_asset_day WHERE tenant_id = $1 AND dispositioned <> 0`,
 				`SELECT ` + key + `, ` + day("resolved_at") + `, count(*)::int ` + base + ` AND status IN ('false_positive', 'accepted', 'duplicate') AND resolved_at IS NOT NULL GROUP BY 1, 2, 3, 4, 5`},
+			// A closed finding without a close date never counts as open, so it did
+			// not come back either.
 			"reopened": {`SELECT asset_id, severity, priority_class, pentest_campaign_id, day, reopened FROM dash_asset_day WHERE tenant_id = $1 AND reopened <> 0`,
-				`SELECT ` + key + `, ` + day("last_reopened_at") + `, count(*)::int ` + base + ` AND last_reopened_at IS NOT NULL GROUP BY 1, 2, 3, 4, 5`},
+				`SELECT ` + key + `, ` + day("gap_until") + `, count(*)::int ` + strings.Replace(base, "FROM findings", "FROM (SELECT f.*, g.gap_until FROM findings f JOIN finding_open_gaps g ON g.finding_id = f.id) f", 1) + ` AND (resolved_at IS NOT NULL OR ` + vulnerability.OpenStatusSQL("status") + `) GROUP BY 1, 2, 3, 4, 5`},
 			"fixed within SLA": {`SELECT asset_id, severity, priority_class, pentest_campaign_id, day, fixed_within_sla FROM dash_asset_day WHERE tenant_id = $1 AND fixed_within_sla <> 0`,
 				`SELECT ` + key + `, ` + day("resolved_at") + `, count(*)::int ` + base + ` AND status = 'resolved' AND resolved_at IS NOT NULL AND sla_deadline IS NOT NULL AND sla_status = 'on_track' GROUP BY 1, 2, 3, 4, 5`},
 		}

@@ -254,8 +254,8 @@ function neutralise(node: HastNode): void {
  *  3. URL attrs with non-whitelisted scheme → rewrite to `#`.
  *  4. class → only the classes the pipeline itself emits.
  *  5. id and in-page `#fragment` links → `user-content-` prefix.
- *  6. <img> that is not an uploaded file → plain link to the URL, never
- *     auto-loaded.
+ *  6. <img> that is not an uploaded file → plain link with its
+ *     description and URL, never auto-loaded.
  *  7. Links to another origin → rel="noopener noreferrer nofollow" and
  *     referrerpolicy="no-referrer".
  */
@@ -308,9 +308,10 @@ export function sanitiseNode(node: HastNode, _index?: number, _parent?: HastNode
   }
   if (tag === 'img' && 'src' in props && !isLoadableSource(props.src)) {
     const src = String(props.src)
+    const alt = typeof props.alt === 'string' ? props.alt.trim() : ''
     node.tagName = 'a'
     node.properties = { href: src, ...(isRemoteSource(src) ? externalLinkProps() : {}) }
-    node.children = [{ type: 'text', value: src }]
+    node.children = [{ type: 'text', value: alt ? `${alt} (${src})` : src }]
     return
   }
   // Any other element that fetches its src on render (video, audio, source,

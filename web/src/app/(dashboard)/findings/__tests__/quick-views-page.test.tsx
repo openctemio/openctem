@@ -1,7 +1,7 @@
 /**
  * The Findings list with quick views (research 234 D1): the metric strip and
- * the state tabs are gone; the sidebar carries the views and their counts, and
- * the page loads one stats response and one quick-views response.
+ * the state tabs are gone; the list's title is the picker of its views, and the
+ * page loads one stats response and one quick-views response.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
@@ -33,7 +33,8 @@ vi.mock('@/features/findings/api/use-findings-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/findings/api/use-findings-api')>()),
   useFindingApi: () => ({ data: undefined }),
   useFindingsApi: (filters: Record<string, unknown>) => {
-    listCalls.push(filters)
+    // The practice counts are a request of their own, not the list.
+    if (!filters.include) listCalls.push(filters)
     return {
       data: { data: [], total: 0, page: 1, per_page: 20 },
       error: undefined,
@@ -61,6 +62,7 @@ vi.mock('@/features/findings/api/use-findings-api', async (importOriginal) => ({
 }))
 
 const sourcesCalls: boolean[] = []
+const quickViewsPractice: Array<string | undefined> = []
 const quickViewsState: { views: Array<{ key: string; count: number; params: string }> } = {
   views: [],
 }
@@ -83,7 +85,15 @@ vi.mock('@/features/saved-views/api/use-saved-views', async (orig) => ({
 }))
 
 vi.mock('@/features/findings/api/use-quick-views', () => ({
-  useFindingQuickViews: () => ({ data: { views: quickViewsState.views } }),
+  useFindingQuickViews: (on: boolean, practice?: string) => {
+    if (on) quickViewsPractice.push(practice)
+    // Every other practice holds one hundred times as many of each.
+    const views = quickViewsState.views.map((v) => ({
+      ...v,
+      count: v.count * (practice ? 100 : 1),
+    }))
+    return { data: on ? { views } : undefined }
+  },
   refreshFindingQuickViews: vi.fn(),
 }))
 vi.mock('@/features/config/api/finding-source-api', () => ({
@@ -103,7 +113,16 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
 }))
 vi.mock('@/features/saved-views/components/saved-views-menu', async (orig) => ({
   ...(await orig<typeof import('@/features/saved-views/components/saved-views-menu')>()),
-  SavedViewsMenu: () => null,
+  // The picker is tested on its own; here it is its title and its views.
+  SavedViewsMenu: ({
+    picker,
+  }: {
+    picker?: { title: string; views: PickerView[]; onWanted: () => void }
+  }) => {
+    picked.views = picker?.views ?? []
+    picked.open = picker?.onWanted ?? (() => {})
+    return <span>{picker?.title || 'Loading…'}</span>
+  },
 }))
 vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -130,7 +149,11 @@ vi.mock('@/features/assets/hooks/use-assets', () => ({
   useAsset: () => ({ asset: null, isLoading: false, error: undefined }),
 }))
 
+import type { PickerView } from '@/features/saved-views/components/view-picker-rows'
+import { quickViewHref } from '@/features/findings/lib/quick-views'
 import FindingsPage from '../page'
+
+const picked: { views: PickerView[]; open: () => void } = { views: [], open: () => {} }
 
 function openAt(search: string) {
   window.history.replaceState(null, '', `/findings${search}`)
@@ -143,6 +166,7 @@ beforeEach(() => {
   statsCalls.length = 0
   sourcesCalls.length = 0
   quickViewsState.views = []
+  quickViewsPractice.length = 0
   savedViewsState.views = []
   savedViewsState.isLoading = false
 })
@@ -200,6 +224,47 @@ describe('Findings list with quick views', () => {
     { key: 'active', count: 12, params: 'state=open' },
     { key: 'needs_triage', count: 3, params: 'status=new' },
   ]
+
+  const ALL = [
+    ['active', 'state=open', 'Active'],
+    ['needs_triage', 'status=new', 'Needs triage'],
+    ['my_queue', 'state=open&related_to=me', 'My queue'],
+    ['sla_breached', 'state=open&sla_status=overdue,exceeded', 'SLA breached'],
+    ['pending_approval', 'pending_approval=true', 'Pending approval'],
+    [
+      'accepted_expiring',
+      'status=accepted&acceptance_expires_at_lte=P30D',
+      'Accepted, expiring soon',
+    ],
+    ['closed', 'state=closed', 'Closed'],
+  ] as const
+  const allViews = ALL.map(([key, params], i) => ({ key, params, count: i + 1 }))
+
+  it.each(ALL)('an old link to %s still opens and names it', (_key, params, name) => {
+    quickViewsState.views = allViews
+    openAt(quickViewHref(params).replace('/findings', ''))
+    render(<FindingsPage />)
+    expect(title()).toHaveTextContent(name)
+    expect(modified()).toBeNull()
+  })
+
+  it('the picker lists every view but the approvals, keeping the practice', () => {
+    quickViewsState.views = allViews
+    openAt('?practice=external&state=closed')
+    render(<FindingsPage />)
+    expect(picked.views.map((v) => v.label)).toEqual(
+      ALL.filter(([key]) => key !== 'pending_approval').map(([, , name]) => name)
+    )
+    expect(picked.views.every((v) => v.href.endsWith('&practice=external'))).toBe(true)
+    expect(picked.views.filter((v) => v.current).map((v) => v.key)).toEqual(['closed'])
+    expect(picked.views.filter((v) => v.danger).map((v) => v.key)).toEqual(['sla_breached'])
+    // Its counts are the practice's, asked only when it opens.
+    expect(quickViewsPractice.every((p) => p === undefined)).toBe(true)
+    expect(picked.views.map((v) => v.count)).toEqual(Array(6).fill(undefined))
+    act(() => picked.open())
+    expect(quickViewsPractice.at(-1)).toBe('external')
+    expect(picked.views.map((v) => v.count)).toEqual([100, 200, 300, 400, 600, 700])
+  })
 
   it('a plain list is the Active view, unchanged: no Modified, Save view or Reset', () => {
     quickViewsState.views = QUICK

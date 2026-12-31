@@ -16,5 +16,7 @@ export function transformAIConfig(api: ApiAIConfigResponse): AIConfig {
     autoTriageSeverities: api.auto_triage_severities,
     monthlyTokenLimit: api.monthly_token_limit,
     tokensUsedThisMonth: api.tokens_used_this_month,
+    tokenPayer: api.token_payer,
+    yourRole: api.your_role,
   }
 }

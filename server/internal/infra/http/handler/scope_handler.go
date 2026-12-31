@@ -15,6 +15,7 @@ import (
 	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
 	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	"github.com/go-chi/chi/v5"
 
@@ -44,6 +45,8 @@ type ScopeHandler struct {
 	waitStarter ScopeWaitStarter
 	programs    HiddenPrograms
 	effects     ScopeEffectReader
+	// reach is the sensor of private ranges.
+	reach ScopeReach
 }
 
 // HiddenPrograms lists the private programs whose entries the caller may
@@ -127,11 +130,11 @@ func (h *ScopeHandler) discover(tenantID string, t *scopedom.Target) {
 func (h *ScopeHandler) startWaits(tenantID string, t *scopedom.Target) {
 	if h.waitStarter != nil && t != nil && t.IsActive() {
 		if id, err := shared.IDFromString(tenantID); err == nil {
-			go func() {
+			safego.Go(safego.With(h.logger, "tenant_id", tenantID), "scope_start_waiting_scans", func() {
 				ctx, cancel := context.WithTimeout(context.Background(), scopeWaitTimeout)
 				defer cancel()
 				h.waitStarter.StartScansAwaitingScope(ctx, id)
-			}()
+			})
 		}
 	}
 }
@@ -158,6 +161,7 @@ func (h *ScopeHandler) targetOut(r *http.Request, t *scopedom.Target) ScopeTarge
 	h.addAttestationStatus(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addCITrustLinks(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addTargetAccess(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
+	h.addSensorStates(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	return out
 }
 
@@ -602,6 +606,14 @@ type ScopeTargetResponse struct {
 	// their own request while it waits for approval) or none (it needs access
 	// to all assets).
 	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
+	// Sensor says whether a sensor reaches the entry's private address or
+	// range: not_needed (not private, or one does), missing, on_approval
+	// (the chosen sensor joins when the entry is approved) or too_wide (no
+	// scan zone can hold the range in one piece). The answer to a request
+	// that names a sensor is also applied or failed.
+	Sensor string `json:"sensor,omitempty" enums:"not_needed,missing,on_approval,too_wide,applied,failed"`
+	// SensorChoice is the waiting choice (sensor: on_approval).
+	SensorChoice *ScopeSensorChoice `json:"sensor_choice,omitempty"`
 }
 
 // ScopeApprovalResponse is one approval of a scope entry.
@@ -667,6 +679,9 @@ type ScopeExclusionResponse struct {
 	// Approval: who can approve it while it waits. Set in the answer to a
 	// change of this one exclusion, not in the list.
 	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
+	// CoveredBy is the exclusion in effect that makes this one redundant
+	// (list with include=overview or covered=true).
+	CoveredBy *ExclusionCoverResponse `json:"covered_by,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.
@@ -733,6 +748,9 @@ type CreateScopeTargetRequest struct {
 	AuthorizationSource string `json:"authorization_source" validate:"omitempty,max=40"`
 	// LetterID names the letter of an authorization_letter entry.
 	LetterID string `json:"letter_id" validate:"omitempty,uuid"`
+	// SensorID names the sensor that reaches a private address or range
+	// that no sensor reaches yet. Needs sensors:zones:write.
+	SensorID string `json:"sensor_id" validate:"omitempty,uuid"`
 }
 
 // UpdateScopeTargetRequest represents the request to update a scope target.
@@ -937,6 +955,8 @@ func writeScopeEntryError(w http.ResponseWriter, err error) bool {
 		status = http.StatusForbidden
 	case errors.Is(err, shared.ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, shared.ErrQueryTimeout):
+		status = http.StatusServiceUnavailable
 	}
 	apierror.New(status, apierror.Code(de.Code), de.Message).WriteJSON(w)
 	return true
@@ -1108,6 +1128,7 @@ func (h *ScopeHandler) ListTargets(w http.ResponseWriter, r *http.Request) {
 	h.addAttestationStatus(r, outs, result.Data)
 	h.addCITrustLinks(r, outs, result.Data)
 	h.addTargetAccess(r, outs, result.Data)
+	h.addSensorStates(r, outs, result.Data)
 
 	response := ScopeTargetListResponse{ListResponse: ListResponse[ScopeTargetResponse]{
 		Data:       responses,
@@ -1158,6 +1179,11 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sensorID, ok := h.chosenSensor(w, r, req.SensorID)
+	if !ok {
+		return
+	}
+
 	input := scope.CreateTargetInput{
 		TenantID:      tenantID,
 		TargetType:    req.TargetType,
@@ -1184,8 +1210,13 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetCreated, target.ID().String(), nil, target)
+	// The sensor first: scans that wait for this entry start with it.
+	states := h.chooseSensor(r, sensorID, []*scopedom.Target{target})
 	h.discover(tenantID, target)
 	out := h.joinedOut(r, target)
+	if s, ok := states[target.ID().String()]; ok {
+		out.Sensor = string(s)
+	}
 
 	// Check for pattern overlaps (non-blocking warnings)
 	var warnings []string
@@ -1394,7 +1425,7 @@ func (h *ScopeHandler) DeactivateTarget(w http.ResponseWriter, r *http.Request) 
 
 // ListExclusions handles GET /api/v1/scope/exclusions
 // @Summary      List scope exclusions
-// @Description  Get a paginated list of scope exclusions for the current tenant
+// @Description  Get a paginated list of scope exclusions for the current tenant. With include=overview, overview says how many end within 30 days and how many another exclusion in effect makes redundant (the same reason, everything it names, for at least as long), and each such row names it in covered_by.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -1402,7 +1433,11 @@ func (h *ScopeHandler) DeactivateTarget(w http.ResponseWriter, r *http.Request) 
 // @Param        statuses     query     string  false  "Filter by statuses (comma-separated)"
 // @Param        is_approved  query     bool    false  "Filter by approval status"
 // @Param        search       query     string  false  "Search by pattern"
-// @Param        include      query     string  false  "status_counts: also count every exclusion per status (status_counts), whatever the filters"
+// @Param        include      query     string  false  "status_counts: also count every exclusion per status (status_counts), whatever the filters; overview: also overview and covered_by"
+// @Param        kinds        query     string  false  "Filter by reason (comma-separated): do_not_scan, not_ours, retired"
+// @Param        ends_within_days  query  int   false  "Only what has not ended and ends within so many days (1 to 366)"
+// @Param        covered      query     bool    false  "true: only what another exclusion in effect makes redundant"
+// @Param        sort         query     string  false  "created_at, expires_at or pattern, with - for descending (default -created_at); one without an end date comes last"
 // @Param        page         query     int     false  "Page number" default(1)
 // @Param        per_page     query     int     false  "Items per page" default(20)
 // @Success      200  {object}  ScopeExclusionListResponse
@@ -1427,6 +1462,10 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		Search:         query.Get("search"),
 		Page:           paging.Page,
 		PerPage:        paging.PerPage,
+		Kinds:          parseQueryArray(query.Get("kinds")),
+		EndsWithinDays: parseQueryInt(query.Get("ends_within_days"), 0),
+		CoveredOnly:    query.Get("covered") == queryParamTrue,
+		Sort:           query.Get("sort"),
 	}
 
 	result, err := h.service.ListExclusions(r.Context(), input)
@@ -1465,6 +1504,12 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		}
 		response.StatusCounts = statusCountsJSON(counts)
 	}
+	if input.CoveredOnly || wantsInclude(r, "overview") {
+		if err := h.addExclusionOverview(r, &response); err != nil {
+			h.handleServiceError(w, "Scope exclusion", err)
+			return
+		}
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
@@ -1481,6 +1526,7 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 // @Failure      400   {object}  apierror.Error
 // @Failure      409   {object}  apierror.Error
 // @Failure      500   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Security     BearerAuth
 // @Router       /scope/exclusions [post]
 func (h *ScopeHandler) CreateExclusion(w http.ResponseWriter, r *http.Request) {
@@ -1564,6 +1610,7 @@ func (h *ScopeHandler) GetExclusion(w http.ResponseWriter, r *http.Request) {
 // @Failure      500   {object}  apierror.Error
 // @Security     BearerAuth
 // @Failure      403  {object}  apierror.Error "Strict: takes an exclusion in effect out of effect or shortens it without the approval permission, or by its requester"
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Router       /scope/exclusions/{id} [put]
 func (h *ScopeHandler) UpdateExclusion(w http.ResponseWriter, r *http.Request) {
 	exclusionID := chi.URLParam(r, "id")

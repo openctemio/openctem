@@ -39,6 +39,7 @@ import {
   getMitreTacticForTechnique,
   type MitreTactic,
 } from '@/features/pentest/lib/mitre-attack'
+import { formatPercent } from '@/lib/format-metric'
 
 // ============================================
 // Types
@@ -142,8 +143,8 @@ function buildCoverageMap(
   if (source === 'all' || source === 'simulation') {
     for (const sim of simulations) {
       const tactic = simulationTactic(sim)
-      // One that never ran has exercised nothing.
-      if (!tactic || !sim.last_result) continue
+      // One that never ran, or whose run sent nothing, has exercised nothing.
+      if (!tactic || !sim.last_result || sim.last_result === 'expected') continue
       upsert(tactic.id, sim.technique_id, sim.technique_name || sim.technique_id, {
         simulationCount: sim.count,
         bypassed: sim.last_result === 'bypassed' ? sim.count : 0,
@@ -410,7 +411,7 @@ export default function MitreCoveragePage() {
       if (sim.last_result === 'detected' || sim.last_result === 'prevented') detected += sim.count
     }
 
-    const coverage = totalTechniques > 0 ? Math.round((covered / totalTechniques) * 100) : 0
+    const coverage = totalTechniques > 0 ? (covered / totalTechniques) * 100 : 0
     return { covered, totalTechniques, coverage, bypassed, detected }
   }, [coverageMap, enrichedTacticTechniques, simulations, source])
 
@@ -501,8 +502,12 @@ export default function MitreCoveragePage() {
               <CardDescription>
                 {t(
                   'validation.attackCoverage.matrixSummary',
-                  '{covered} of {total} techniques covered, {pct}% coverage. Each cell is a technique; its colour shows coverage and severity.',
-                  { covered: stats.covered, total: stats.totalTechniques, pct: stats.coverage }
+                  '{covered} of {total} techniques covered, {pct} coverage. Each cell is a technique; its colour shows coverage and severity.',
+                  {
+                    covered: stats.covered,
+                    total: stats.totalTechniques,
+                    pct: formatPercent(stats.coverage),
+                  }
                 )}
               </CardDescription>
             </div>

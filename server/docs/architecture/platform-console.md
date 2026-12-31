@@ -108,6 +108,13 @@ happened), block reason, memberships and sessions are on the account's page,
 whose viewing is audited ([a person cannot sign in](../how-to/a-person-cannot-sign-in.md)). Every list view writes an admin audit row
 (`platform_user.list`, with the state, search and page).
 
+When the search is one whole email address, the list answer also carries `sign_in`: why this address cannot sign in. The
+account's page carries the same. The cause comes from the account as it is now; the refused tries that leave nothing on an
+account come from `refused_sign_ins`, a small table with a keyed hash of the address, a row per address, reason and UTC
+day, a daily cap and 30 days of rows ([spec](../specs/refused-sign-ins-stay-visible.md)). A sign-in only notes the try in
+memory (`internal/app/refusedsignin`); it is written a few seconds later, and at a stop. No organization route reads it.
+The Users page shows it in a box above the table, and the account's page above the details.
+
 ### Accounts on a server that cannot send email
 
 `GET /api/v1/auth/providers` reports `email_delivery` (SMTP is configured).
@@ -120,9 +127,9 @@ admin audit row:
 
 | Action | Route | Rules |
 |---|---|---|
-| Copy reset link | `POST /api/v1/admin/platform-users/{id}/reset-link` | local accounts only; refused (`EMAIL_AVAILABLE`) while email works; one-hour link, returned once with `Cache-Control: no-store`, stored only as a hash, never written to the audit row or the logs; a new link replaces the old one; following it does not bypass the account's second factor |
+| Copy reset link | `POST /api/v1/admin/platform-users/{id}/reset-link` | local accounts only; refused (`EMAIL_AVAILABLE`) while email works, and for 7 days after email was turned off (409); one-hour link, returned once with `Cache-Control: no-store`, stored only as a hash, never written to the audit row or the logs; a new link replaces the old one; following it does not bypass the account's second factor |
 | Mark email verified | `POST .../mark-verified` | unverified local accounts, only while email does not work |
-| New setup link (organization Users tab) | `POST /api/v1/admin/platform-users/{id}/setup-link` with `organization_id` | ops_admin and up (`platform.tenants.owner_bootstrap`, the permission that created that owner), fresh step-up; only an organization's new owner who never set a password and belongs to no other organization (404 for another organization's account); 24-hour set-password link returned once as `setup_url`, `no-store`, stored only as a hash, never in the audit row or the logs; a new link replaces the old one; refused (`EMAIL_AVAILABLE`) while email works ([ownership invitations](organization-ownership-invitations.md#running-without-email)) |
+| New setup link (organization Users tab) | `POST /api/v1/admin/platform-users/{id}/setup-link` with `organization_id` | ops_admin and up (`platform.tenants.owner_bootstrap`, the permission that created that owner), fresh step-up; only an organization's new owner who never set a password and belongs to no other organization (404 for another organization's account), while nobody else has used the organization (409 `ORGANIZATION_IN_USE`); 24-hour set-password link returned once as `setup_url`, `no-store`, stored only as a hash, never in the audit row or the logs; a new link replaces the old one; refused (`EMAIL_AVAILABLE`) while email works ([ownership invitations](organization-ownership-invitations.md#running-without-email)) |
 | Reset two-factor | `POST .../mfa/reset` | needs a second super admin's approval of that exact account (four-eyes, `user.reset_mfa`); removes the factor and recovery codes, ends every session, tells the user by email when email works; platform administrator accounts are refused |
 
 The link is a bearer secret: hand it over on a channel you trust. Organization
@@ -211,7 +218,8 @@ the alert webhook).
 | Deployment region, once, before the first organization (the platform's system tenant does not count) | Settings > Configuration | `/admin/settings/region` | `DEPLOYMENT_REGION` locks it | guarded; immutable once set |
 | Default storage quota per organization (an organization's `storage_mb` limit wins; 0 = no quota) | Settings > Limits | `/admin/settings/storage-quota` | `STORAGE_TENANT_QUOTA_MB` is the default until the console stores one | super admin + step-up, audited |
 | The scan identification markers every organization's scan jobs carry: a User-Agent and up to 4 request headers, each optionally enforced (no organization, program or sensor-local layer replaces it); organizations add their own over them ([scan identification](scan-identification.md)) | System > Scan identification | `/admin/settings/scan-identification` | none | step-up and a reason, audited, every administrator notified |
-| Alert webhook (HTTPS only, SSRF-guarded, optional HMAC signature), with "send a test alert" | Settings > Alerts | `/admin/settings/alerts`, `/test` | none (the kit's host probes stay host-side) | guarded; the previous receiver is told first |
+| Alert webhook (HTTPS only, SSRF-guarded, optional HMAC signature) | Settings > Alerts | `/admin/settings/alerts`, `/test` | none (the kit's host probes stay host-side) | guarded; the previous receiver is told first |
+| State and last result of every alert destination (e-mail, webhook), "send test", and the answer to "Did you see the test message?" | Settings > Alerts | `/admin/alert-destinations`, `/{id}/test`, `/{id}/seen` | none | any administrator reads; test and answer: super admin, both audited |
 | Platform AI provider (Claude, OpenAI, Gemini or an OpenAI-compatible server with a base URL), model and key, a toggle to allow a private-network server, a model allow-list, off by default, with "test the key" | Settings > AI provider | `/admin/settings/ai`, `/test` | any of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` locks it | guarded |
 | Whether the platform's AI model is internal and who runs it (off by default; lets each organization choose to send it real data; another address ends it) | Settings > AI provider | `/admin/settings/ai/internal` | not available while the environment pins the provider | guarded (fresh step-up, reason, critical audit, notice) |
 | Whether organizations may use their own AI provider and key (on by default; off stops every own provider at its next call, no fall back to the platform key) | Settings > AI provider | `/admin/settings/ai/org-policy` | not locked by the environment | guarded (fresh step-up, reason, critical audit, notice) |
@@ -240,6 +248,16 @@ How each applies without a restart:
 - Alert webhook: the system watch and the setting notices fan out to e-mail
   and the webhook. The address is treated as a credential (only its host is
   shown); delivery never follows the address into a log or error.
+- Alert destinations (`internal/app/platformalert`, `destinations.go`): one
+  sender for both, which keeps the outcome of every message as a fixed word
+  (never the receiver's text) in the platform setting `alerts.destinations`.
+  A destination is *working* once an administrator said that they saw a test,
+  *not confirmed* before, and *broken* after 3 failures in a row, one hour
+  without success, a first message that failed, or the answer "not seen". A
+  new address (webhook address, or mail server, user and sender) starts
+  again. When none works the console says that alerts reach nobody: in "Needs
+  attention" on Overview, one line on the Alerts page, a mark in the header of
+  every other page ([specification](../specs/alerts-and-incidents.md)).
 - AI provider: the AI client reads the console provider per request when no
   environment key is set; platform mode is refused with a clear message
   (`AI_PLATFORM_NOT_CONFIGURED`) until a provider is on. A provider sends
@@ -294,6 +312,11 @@ and token exchange), cannot join an organization (409
 `ACCOUNT_CANNOT_JOIN_ORGANIZATION`) and cannot approve a four-eyes request.
 Other administrators may also be members on the main site (one identity);
 only break-glass accounts are console-only.
+
+At the first console enrolment the same browser is shown the same QR code for
+15 minutes, also after signing in again; another browser gets a new one
+([how](user-two-factor-authentication.md#the-same-qr-code-until-the-setup-is-done)).
+The console's cookie is `__Host-admin_mfa_setup`.
 
 A new administrator gets a new, dedicated account by default. For a person
 whose only e-mail already has an account, a super admin can instead promote
@@ -412,6 +435,37 @@ break-glass account. Design and threat model:
   refuses console requests from peers in `ADMIN_DENY_PEER_CIDRS` that are not
   trusted proxies.
 
+## What the organization sees
+
+A change an administrator makes to one organization's settings is also in that
+organization's own audit log, as `platform.setting_changed`: what changed, the
+values before and after, when, and the reason given. It says "Platform
+administrator" and never who; the name, address and browser stay in the
+administrators' log. This covers limits, modules, the AI use of a month, shared
+sensors and scan approval (`internal/app/platformchange`). The idle policy and a
+suspension have entries of their own and name nobody either; a suspension also
+leaves out the reason. Changes of sign-in, the first owner and the audit chain,
+console pages opened without a support grant and support sessions keep their own
+entries too.
+
+Those entries are stored with the person, also the ones from earlier versions.
+The person is taken out whenever the organization reads them: list, detail,
+history of a resource, activity, export (CSV and JSON lines), API, sensor
+timeline, security overview, e-mails and notifications. The actor is
+`platform-admin`; there is no id, address, browser or second-step detail, and the
+person's e-mail address is taken out of the text and the values. Searching for
+that address, or filtering by the person's id, finds nothing. The stored rows and
+the hash chain do not change. Entries of support access keep the
+administrator's name, and only the name, because an owner chose that person.
+
+- The entry is written first. When it cannot be written, nothing changes and the
+  answer is 503.
+- When the change then fails to save, a second entry says so.
+- A reason written before this log was kept is never copied to it, and the
+  console no longer fills it in.
+
+Spec: [platform-changes-in-organization-log.md](../specs/platform-changes-in-organization-log.md).
+
 ## Four-eyes approvals
 
 Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md#revision-24-four-eyes-approvals)).
@@ -433,6 +487,7 @@ Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md
 | Reset another administrator's console second factor | always (their next sign-in enrolls a new factor) |
 | Open sign-up | the stored sign-up policy opens wider than before |
 | Re-sign an organization's audit chain | always |
+| Restore an owner within 7 days of blocking one | an owner recovery of an organization when the platform blocked one of its owners, who had used the account, in the last 7 days (`organization.recover_owner`; the target is the organization, the new owner's address and the time of the block). Only somebody who was a platform owner before the block can approve, and it is the one action that never runs alone: when nobody can approve, it is refused until the 7 days have passed |
 | Reset a user's two-factor authentication | always (`user.reset_mfa`, target `user:<id>`; a person who lost their device and codes) |
 
 How it works for the administrators:

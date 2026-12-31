@@ -39,25 +39,74 @@ function install() {
 
 install()
 
+/** Focus is on its way back to the button of a surface that just closed. */
+let returning = false
+
+/** Whether focus arrives because a surface closed: a tooltip then stays closed. */
+const isFocusReturning = () => returning
+
+/** Gives the focus back to `el` without its tooltip coming up. */
+function returnFocusTo(el: HTMLElement | null | undefined) {
+  returning = true
+  el?.focus({ preventScroll: true })
+  returning = false
+}
+
+/**
+ * Whether the person has already moved on to something else. Focus goes back in
+ * a timer after the surface has left, and on a busy page a click is handled
+ * before that timer. Taking the focus then would close what the click opened.
+ * The leaving surface itself, and something that only holds the element the focus
+ * goes back to (a dialog around it), are not "else".
+ */
+function focusIsElsewhere(leaving: EventTarget | null, back: HTMLElement | null) {
+  const active = document.activeElement
+  if (!active || active === document.body) return false
+  if (leaving instanceof Node && leaving.contains(active)) return false
+  return !(back && active.contains(back))
+}
+
 /**
  * The `onCloseAutoFocus` of a surface's Content: the caller's handler first;
- * when it did not take over and focus is nowhere after Radix is done, back to
- * the last opener if it is still on the page.
+ * nothing when the focus is already elsewhere; when neither took over and focus
+ * is nowhere after Radix is done, back to the last opener if it is still on the
+ * page.
  */
 function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
+    // The handler, or Radix right after it, moves the focus in this same task.
+    returning = true
+    queueMicrotask(() => {
+      returning = false
+    })
     handler?.(event)
     if (event.defaultPrevented) return
+    if (focusIsElsewhere(event.target, lastOpener)) {
+      event.preventDefault()
+      return
+    }
     const opener = lastOpener
     setTimeout(() => {
       // The page may be gone by now (a closed window, a finished test).
       if (typeof document === 'undefined') return
       const active = document.activeElement
       if ((!active || active === document.body) && opener?.isConnected) {
-        opener.focus({ preventScroll: true })
+        returnFocusTo(opener)
       }
     }, 0)
   }
+}
+
+/**
+ * For an `onCloseAutoFocus` that knows itself where the focus goes: back to `el`,
+ * unless the person is on something else by now. A surface can take a while to
+ * leave, and what was opened from it may be in use already. Without `el` on the
+ * page the surface's default applies.
+ */
+function giveFocusBack(event: Event, el: HTMLElement | null | undefined) {
+  if (!el?.isConnected) return
+  event.preventDefault()
+  if (!focusIsElsewhere(event.target, el)) returnFocusTo(el)
 }
 
 /** Test hook: forget the remembered opener. */
@@ -65,4 +114,4 @@ function resetOpenerForTests() {
   lastOpener = null
 }
 
-export { closeAutoFocus, resetOpenerForTests }
+export { closeAutoFocus, giveFocusBack, isFocusReturning, resetOpenerForTests, returnFocusTo }

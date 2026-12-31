@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
-import { CORNER_EDGE, useCornerLift, useCornerRoom } from '@/components/ui/corner-clearance'
+import {
+  CORNER_BUTTON,
+  CORNER_EDGE,
+  useCornerLift,
+  useCornerRoom,
+} from '@/components/ui/corner-clearance'
 import { useTranslation } from '@/context/i18n-provider'
 
 const WIDTH = 400
@@ -13,10 +18,12 @@ const TOP_BAR = 48
 /**
  * The assistant's window: it floats in the lower right corner above the page,
  * which keeps its width and stays usable. Dialogs, drawers and menus of the
- * page lie above it.
+ * page lie above it. It grows out of its button and goes back into it
+ * (globals.css, "The assistant's window").
  */
 export function AssistantWindow({
   ref,
+  open,
   large,
   header,
   footer,
@@ -24,6 +31,8 @@ export function AssistantWindow({
   children,
 }: {
   ref: RefObject<HTMLElement | null>
+  /** False while it is on its way out: seen, but out of reach. */
+  open: boolean
   large: boolean
   header: ReactNode
   footer: ReactNode
@@ -34,6 +43,10 @@ export function AssistantWindow({
   const width = large ? LARGE_WIDTH : WIDTH
   const lift = useCornerLift(width)
   useCornerRoom(width)
+  // The centre of the button, which may stand lower: a bar can touch the wide
+  // window alone.
+  const buttonLift = useCornerLift(CORNER_BUTTON)
+  const centre = CORNER_BUTTON / 2
   // A control that goes away when it is pressed (a suggested question, Back)
   // would drop the focus on the page, and Escape with it: the window keeps it.
   const focused = useRef<Element | null>(null)
@@ -52,12 +65,16 @@ export function AssistantWindow({
       tabIndex={-1}
       aria-label={t('assistant.ask', 'Ask')}
       data-slot="assistant-window"
+      data-state={open ? 'open' : 'closed'}
+      inert={!open}
+      aria-hidden={!open || undefined}
       data-size={large ? 'large' : 'normal'}
       className="fixed right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-dialog border bg-background shadow-overlay outline-none print:hidden"
       style={{
         width,
         bottom: CORNER_EDGE + lift,
         height: large ? room : `min(${HEIGHT}px, ${room})`,
+        transformOrigin: `calc(100% - ${centre}px) calc(100% - ${centre + buttonLift - lift}px)`,
       }}
       onFocus={(e) => {
         focused.current = e.target

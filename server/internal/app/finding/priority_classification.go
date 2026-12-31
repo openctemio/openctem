@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/telemetry"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -83,6 +84,21 @@ func (s *PriorityClassificationService) SetDataScope(e *datascope.Enforcer) {
 	s.dataScope = e
 }
 
+// ModelChangeReader reads what the newest priority model changed.
+type ModelChangeReader interface {
+	LastModelChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*scoring.LastModelChange, error)
+}
+
+// LastModelChange returns what the newest priority model changed for the
+// organization, naming only assets the caller may see. Nil when nothing did.
+func (s *PriorityClassificationService) LastModelChange(ctx context.Context, tenantID shared.ID, r ModelChangeReader) (*scoring.LastModelChange, error) {
+	scope, err := s.dataScope.ResolveStrict(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return r.LastModelChange(s.dataScope.WithFindingViewer(ctx), tenantID, scope)
+}
+
 // SetControlLookup wires the compensating control lookup for priority calculation.
 func (s *PriorityClassificationService) SetControlLookup(lookup CompensatingControlLookup) {
 	s.controlLookup = lookup
@@ -124,6 +140,10 @@ type ReachabilityOracle interface {
 	ReachableForPentest(ctx context.Context, tenantID shared.ID) (map[string]bool, error)
 }
 
+// ErrReachabilityPaused is what a ReachabilityOracle answers while it does not
+// repeat a lookup that took too long. The failure itself was reported before.
+var ErrReachabilityPaused = errors.New("attack-path reachability is not looked up for now")
+
 // SetReachabilityOracle wires attack-path reachability into classification.
 // Optional — nil keeps the asset-exposure-only fallback.
 func (s *PriorityClassificationService) SetReachabilityOracle(o ReachabilityOracle) {
@@ -142,6 +162,9 @@ func (s *PriorityClassificationService) reachableSet(ctx context.Context, tenant
 		read = s.reachabilityOracle.ReachableForPentest
 	}
 	set, err := read(ctx, tenantID)
+	if errors.Is(err, ErrReachabilityPaused) {
+		return nil
+	}
 	if err != nil {
 		s.logger.Warn("attack-path reachability lookup failed", "tenant_id", tenantID.String(), "error", err.Error())
 		return nil
@@ -436,7 +459,7 @@ func (s *PriorityClassificationService) ClassifyFinding(
 
 	// Explainability: record that a business unit / service raised the asset's
 	// effective criticality, so the classification reason is auditable.
-	classification.Reason = appendCriticalityReason(classification.Reason, critReason)
+	classification.Reason = explainReason(classification, pctx, critReason)
 
 	// Apply classification
 	previousClass := finding.PriorityClass()
@@ -562,12 +585,16 @@ func (s *PriorityClassificationService) publishIfChanged(
 	if previousClass != nil && *previousClass == c.Class {
 		return // no transition
 	}
+	if model, ok := scoring.ModelChangeFrom(ctx); ok && !model.Closed {
+		// A new platform model can move many findings to P0 at once: its one
+		// summary, critical then, stands for all of them.
+		return
+	}
 	if changeEventsCoalesced(ctx) && c.Class != vulnerability.PriorityP0 {
 		// A recompute caused by a scoring change: the worker sends one
 		// summary for the whole change instead of one event per finding.
-		// A move INTO P0 still gets its own event (security first: it opens
-		// the ticket and starts the workflow a P0 needs; the flood guard
-		// below still bounds it). Every other move is in the summary.
+		// A move INTO P0 still gets its own event (the flood guard below
+		// bounds it). Every other move is in the summary.
 		return
 	}
 
@@ -671,7 +698,7 @@ func (s *PriorityClassificationService) EnrichAndClassifyQuietly(
 		f := fc.finding
 		classification := classifyContext(rules, fc.pctx)
 		// Explainability: record a BU / service criticality bump on the reason.
-		classification.Reason = appendCriticalityReason(classification.Reason, fc.critReason)
+		classification.Reason = explainReason(classification, fc.pctx, fc.critReason)
 
 		previousClass := f.PriorityClass()
 		f.SetPriorityClassification(classification.Class, classification.Reason)
@@ -1035,6 +1062,16 @@ func (s *PriorityClassificationService) buildPriorityContext(
 		// display-only. Additive — it can only raise reachability, never lower it.
 		if reachable[a.ID().String()] {
 			ctx.IsInternetAccessible = true
+			if ctx.ReachableFromCount == 0 {
+				ctx.ReachableFromCount = 1
+			}
+		}
+
+		// The rule every page uses (asset.InternetFacing): a source reached the
+		// asset from the internet, whatever its exposure says. The reason names
+		// it when nothing else made the finding reachable.
+		if a.IsInternetFacing() && !ctx.IsInternetAccessible {
+			ctx.IsInternetAccessible, ctx.ReachedNotPublic = true, true
 			if ctx.ReachableFromCount == 0 {
 				ctx.ReachableFromCount = 1
 			}

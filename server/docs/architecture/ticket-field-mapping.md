@@ -7,6 +7,7 @@ Design: [RFC-097](../rfcs/RFC-097-ticket-field-mapping.md). Related: [ticketing 
 | Layer | Path | Role |
 |---|---|---|
 | Domain | `pkg/domain/ticketmap/` | spec, attribute catalog, template language, validation, drift, rendering, workflow paths, inbound intents and decisions, presets, import/export, diff |
+| Preview access | `internal/server/ticket_mapping_wiring.go` | a preview shows a finding by its data scope and pentest campaign; a task shows and counts only the findings the caller may open, and is not found with none |
 | Application | `internal/app/ticketmap/` | profiles and versions, live metadata, preview, simulator, copy, suggest; object values (`values.go`) |
 | Tracker | `internal/infra/jira/metadata.go`, `mapping_tracker.go` | create metadata, project statuses, resolutions, workflow transitions, issue snapshot; per-integration client |
 | Storage | `internal/infra/postgres/ticket_mapping_repository.go` | `ticket_mapping_profiles`, `ticket_mapping_versions` |
@@ -111,6 +112,8 @@ the source attribute. Authorization is unchanged: suggest stays
 
 - One profile per (tenant, integration, object kind, project, issue type); one open draft and one published
   version per profile (partial unique indexes).
+- Reading a profile whose published or draft version row is missing still returns the profile: the missing
+  numbers are listed in `missing_versions` and that version is left out. Saving a draft writes the draft row again.
 - Inbound capability is a property of the attribute in code; the stored spec cannot widen it.
 - Redaction and encoding run on every rendered value and cannot be disabled by a profile.
 - An unreachable target status or a missing required transition value is an error, never a guessed status.

@@ -14,6 +14,7 @@ import {
   DataTable,
   DataTableColumnHeader,
   DataTableRowActions,
+  EmptyCell,
   EmptyState,
   DetailField,
   DetailFieldGrid,
@@ -57,6 +58,7 @@ import {
   FRAMEWORKS_KEY,
   useFrameworkControls,
   useAssessments,
+  assessmentsKey,
   useUpdateAssessment,
   useComplianceStats,
   type ComplianceFrameworkApi,
@@ -65,7 +67,7 @@ import {
 } from '@/features/compliance/api/use-compliance-api'
 import { mutate as swrMutate } from '@/lib/swr-mutate'
 import { exportToCsv } from '@/hooks/use-csv-export'
-import { frameworkMissing } from '@/features/compliance/lib/framework-missing'
+import { RegisterCapNote } from '@/features/shared/components/register-cap-note'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Tag } from '@/components/ui/tag'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
@@ -73,6 +75,7 @@ import {
   CheckCircleGlyph,
   HalfCircleGlyph,
   RingDotGlyph,
+  DashedCircleGlyph,
   SlashedCircleGlyph,
   type StatusGlyph,
 } from '@/components/ui/status-glyphs'
@@ -93,7 +96,7 @@ interface ControlRow {
   description: string
   category: string
   status: ControlStatus
-  priority: Priority
+  priority?: Priority // nobody chose one: none is shown
   owner: string
   dueDate?: string
   evidenceCount: number
@@ -105,50 +108,72 @@ interface ControlRow {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** Without an assessment, or with a state unknown here, nobody has said how the control stands. */
 function mapAssessmentStatus(s: string | undefined): ControlStatus {
   if (s === 'implemented') return 'implemented'
   if (s === 'partial') return 'partial'
   if (s === 'not_implemented') return 'not_implemented'
   if (s === 'not_applicable') return 'not_applicable'
-  return 'not_implemented'
+  return 'not_assessed'
 }
 
-function mapAssessmentPriority(p: string | undefined): Priority {
+function mapAssessmentPriority(p: string | undefined): Priority | undefined {
   if (p === 'critical') return 'critical'
   if (p === 'high') return 'high'
   if (p === 'medium') return 'medium'
   if (p === 'low') return 'low'
-  return 'medium'
+  return undefined
 }
 
-const statusLabels: Record<ControlStatus, string> = {
-  implemented: 'Implemented',
-  partial: 'Partial',
-  not_implemented: 'Not implemented',
-  not_applicable: 'N/A',
+type Translate = ReturnType<typeof useTranslation>['t']
+
+function statusLabel(t: Translate, status: ControlStatus): string {
+  switch (status) {
+    case 'implemented':
+      return t('scoping.compliance.card.implemented', 'Implemented')
+    case 'partial':
+      return t('scoping.compliance.card.partial', 'Partial')
+    case 'not_implemented':
+      return t('scoping.compliance.filter.notImplemented', 'Not implemented')
+    case 'not_applicable':
+      return t('scoping.compliance.card.notApplicable', 'N/A')
+    case 'not_assessed':
+      return t('scoping.compliance.filter.notAssessed', 'Not assessed')
+  }
+}
+
+function priorityLabel(t: Translate, priority: Priority): string {
+  switch (priority) {
+    case 'critical':
+      return t('scoping.compliance.priority.critical', 'Critical')
+    case 'high':
+      return t('scoping.compliance.priority.high', 'High')
+    case 'medium':
+      return t('scoping.compliance.priority.medium', 'Medium')
+    case 'low':
+      return t('scoping.compliance.priority.low', 'Low')
+  }
 }
 
 /**
  * Control status on the shared workflow tones (research/247 section 4): not
  * implemented is open work, partial is in progress, implemented is done and
- * not applicable is closed.
+ * not applicable is closed. A control nobody assessed is waiting for a first
+ * look.
  */
 const CONTROL_STATUS_TONE: Record<ControlStatus, { tone: StatusTone; icon: StatusGlyph }> = {
   not_implemented: { tone: 'open', icon: RingDotGlyph },
   partial: { tone: 'progress', icon: HalfCircleGlyph },
   implemented: { tone: 'resolved', icon: CheckCircleGlyph },
   not_applicable: { tone: 'closed', icon: SlashedCircleGlyph },
+  not_assessed: { tone: 'triage', icon: DashedCircleGlyph },
 }
 
 function ControlStatusBadge({ status }: { status: ControlStatus }) {
+  const { t } = useTranslation()
   const cfg = CONTROL_STATUS_TONE[status] ?? CONTROL_STATUS_TONE.not_applicable
   return (
-    <StatusLozenge
-      tone={cfg.tone}
-      icon={cfg.icon}
-      value={status}
-      label={statusLabels[status] ?? status}
-    />
+    <StatusLozenge tone={cfg.tone} icon={cfg.icon} value={status} label={statusLabel(t, status)} />
   )
 }
 
@@ -160,12 +185,14 @@ const CONTROL_PRIORITY_LEVEL: Record<Priority, 1 | 2 | 3 | 4> = {
   low: 1,
 }
 
-function ControlPriorityTag({ priority }: { priority: Priority }) {
+function ControlPriorityTag({ priority }: { priority?: Priority }) {
+  const { t } = useTranslation()
+  if (!priority) return <EmptyCell title={t('scoping.compliance.priority.notSet', 'Not set')} />
   return (
     <Tag
       variant="plain"
       level={CONTROL_PRIORITY_LEVEL[priority] ?? 2}
-      label={<span className="capitalize">{priority}</span>}
+      label={priorityLabel(t, priority)}
     />
   )
 }
@@ -188,12 +215,10 @@ function FrameworkCard({
   // Nothing assessed yet: no score. "0% compliant" with 0 of 103 controls
   // assessed read as a failed audit.
   const assessed = implemented + partial + notImpl + notApplicable
-  // A control nobody has assessed is listed as "Not implemented" on the
-  // Controls tab, so it counts as missing here too: the card and the list
-  // give one number.
-  const missing = frameworkMissing({ total, implemented, partial, notApplicable })
-  const score =
-    assessed > 0 && total > 0 ? Math.round(((implemented + partial * 0.5) / total) * 100) : null
+  // Missing is what somebody found missing. A control nobody has assessed is
+  // counted on its own, as the Controls tab lists it.
+  const notAssessed = Math.max(total - assessed, 0)
+  const score = assessed > 0 && total > 0 ? ((implemented + partial * 0.5) / total) * 100 : null
   const counts = [
     {
       key: 'implemented',
@@ -204,8 +229,13 @@ function FrameworkCard({
     {
       key: 'missing',
       label: t('scoping.compliance.card.missing', 'Missing'),
-      value: missing,
+      value: notImpl,
       danger: true,
+    },
+    {
+      key: 'notAssessed',
+      label: t('scoping.compliance.filter.notAssessed', 'Not assessed'),
+      value: notAssessed,
     },
     { key: 'na', label: t('scoping.compliance.card.notApplicable', 'N/A'), value: notApplicable },
   ]
@@ -292,11 +322,21 @@ export default function CompliancePage() {
   } = useFrameworks()
   const { data: apiStats, error: statsError, mutate: retryStats } = useComplianceStats()
 
+  // Both tabs start from the frameworks: without them neither has a list.
+  const frameworksFailed =
+    frameworksError && !frameworksData ? (
+      <ErrorState
+        title={t('scoping.compliance.frameworksErrorTitle', 'frameworks')}
+        error={frameworksError}
+        onRetry={() => void retryFrameworks()}
+      />
+    ) : null
+
   const frameworks = useMemo(() => frameworksData?.data ?? [], [frameworksData])
 
   // Selected framework for controls tab
   // Filters and the active tab live in the URL so a view can be linked.
-  const [selectedFrameworkId, setSelectedFrameworkId] = useUrlFilter('framework', 'all')
+  const [selectedFrameworkId, setSelectedFrameworkId] = useUrlFilter('framework', '')
   const [statusParam, setSelectedStatus] = useUrlFilter('status', 'all')
   const selectedStatus = statusParam as ControlStatus | 'all'
   const [tabParam, setTab] = useUrlFilter('tab', 'frameworks')
@@ -306,26 +346,37 @@ export default function CompliancePage() {
 
   const [formData, setFormData] = useState({
     status: 'partial' as ControlStatus,
-    priority: 'medium' as Priority,
+    priority: '' as Priority | '',
     owner: '',
     dueDate: '',
     notes: '',
   })
 
-  // Controls + assessments for the selected framework (or the first one).
+  // The Controls tab always lists one framework: the one in the address, else
+  // the first one, which the filter then shows by its name.
   // Only the Controls tab shows them: the Frameworks tab (the default) reads
-  // each framework's own stats, so loading two 200-row lists there only cost
-  // two requests on every visit.
+  // each framework's own stats, so loading both lists there only cost two
+  // requests on every visit.
   const activeFrameworkId =
-    selectedFrameworkId !== 'all' ? selectedFrameworkId : (frameworks[0]?.id ?? '')
+    selectedFrameworkId && selectedFrameworkId !== 'all'
+      ? selectedFrameworkId
+      : (frameworks[0]?.id ?? '')
   const controlsFrameworkId = activeTab === 'controls' ? activeFrameworkId : ''
   const {
     data: controlsData,
     isLoading: loadingControls,
     error: controlsError,
     mutate: retryControls,
-  } = useFrameworkControls(controlsFrameworkId, 1, 200)
-  const { data: assessmentsData } = useAssessments(controlsFrameworkId, 1, 200)
+  } = useFrameworkControls(controlsFrameworkId)
+  // Without the assessments every control would read "Not assessed", so
+  // the list waits for them and shows their error as its own.
+  const {
+    data: assessmentsData,
+    isLoading: loadingAssessments,
+    error: assessmentsError,
+    mutate: retryAssessments,
+  } = useAssessments(controlsFrameworkId)
+  const listError = controlsError ?? (assessmentsData ? undefined : assessmentsError)
 
   // Build control rows by merging controls + assessments
   const controlRows: ControlRow[] = useMemo(() => {
@@ -350,7 +401,7 @@ export default function CompliancePage() {
         title: c.title,
         description: c.description,
         category: c.category,
-        status: a ? mapAssessmentStatus(a.status) : 'not_implemented',
+        status: mapAssessmentStatus(a?.status),
         priority: mapAssessmentPriority(a?.priority),
         owner: a?.owner ?? '',
         dueDate: a?.due_date,
@@ -374,22 +425,13 @@ export default function CompliancePage() {
     return {
       totalFrameworks: apiStats?.total_frameworks ?? frameworks.length,
       totalControls: apiStats?.total_controls ?? 0,
-      byStatus: {
-        implemented: controlRows.filter((r) => r.status === 'implemented').length,
-        partial: controlRows.filter((r) => r.status === 'partial').length,
-        not_implemented: controlRows.filter((r) => r.status === 'not_implemented').length,
-        not_applicable: controlRows.filter((r) => r.status === 'not_applicable').length,
-      },
-      averageComplianceScore: (() => {
-        const total = controlRows.length
-        if (!total) return 0
-        const implemented = controlRows.filter((r) => r.status === 'implemented').length
-        const partial = controlRows.filter((r) => r.status === 'partial').length
-        return Math.round(((implemented + partial * 0.5) / total) * 100)
-      })(),
-      overdueControls: apiStats?.overdue_controls ?? 0,
     }
-  }, [apiStats, frameworks, controlRows])
+  }, [apiStats, frameworks])
+
+  // On the Controls tab both figures are about the listed framework, counted
+  // by the server over every control of it. The Frameworks tab shows the total
+  // over all frameworks; the API has no such count of implemented controls.
+  const listedFramework = frameworks.find((f) => f.id === controlsFrameworkId)
 
   // Update assessment mutation (keyed per control)
   const { trigger: updateAssessment, isMutating: isSaving } = useUpdateAssessment(
@@ -402,26 +444,29 @@ export default function CompliancePage() {
       await updateAssessment({
         framework_id: editRequirement.frameworkId,
         status: formData.status,
-        priority: formData.priority,
+        priority: formData.priority || undefined,
         owner: formData.owner || undefined,
         notes: formData.notes || undefined,
         due_date: formData.dueDate || undefined,
       })
       // Invalidate the assessments and the frameworks' stats
       await Promise.all([
-        swrMutate(
-          `/api/v1/compliance/assessments?framework_id=${editRequirement.frameworkId}&page=1&per_page=200`
-        ),
+        swrMutate(assessmentsKey(editRequirement.frameworkId)),
         swrMutate(FRAMEWORKS_KEY),
       ])
-      toast.success('Control assessment updated')
+      toast.success(t('scoping.compliance.edit.saved', 'Control assessment updated'))
       setEditRequirement(null)
     } catch {
-      toast.error('Failed to save assessment')
+      toast.error(t('scoping.compliance.edit.saveFailed', 'Could not save the assessment'))
     }
   }
 
+  // Without the assessments every row would be written as "Not assessed".
+  const exportReady =
+    activeTab === 'frameworks' ? !!frameworksData : !!controlsData && !!assessmentsData
+
   const handleExport = () => {
+    if (!exportReady) return
     // The Frameworks tab exports what it shows: one row per framework with
     // its counts. The Controls tab exports the controls of the framework it
     // lists, as filtered.
@@ -447,45 +492,69 @@ export default function CompliancePage() {
           },
           {
             header: t('scoping.compliance.card.missing', 'Missing'),
-            accessor: (f) =>
-              frameworkMissing({
-                total: f.stats?.TotalControls ?? f.total_controls,
-                implemented: f.stats?.Implemented ?? 0,
-                partial: f.stats?.Partial ?? 0,
-                notApplicable: f.stats?.NotApplicable ?? 0,
-              }),
+            accessor: (f) => f.stats?.NotImplemented ?? 0,
           },
           {
             header: t('scoping.compliance.card.notApplicable', 'N/A'),
             accessor: (f) => f.stats?.NotApplicable ?? 0,
           },
+          {
+            header: t('scoping.compliance.filter.notAssessed', 'Not assessed'),
+            accessor: (f) => f.stats?.NotAssessed ?? '',
+          },
         ],
-        'compliance-frameworks'
+        'compliance-frameworks',
+        t
       )
       return
     }
     exportToCsv(
       filteredRows,
       [
-        { header: 'Framework', accessor: (r) => r.frameworkName },
-        { header: 'Control ID', accessor: (r) => r.controlId },
-        { header: 'Title', accessor: (r) => r.title },
-        { header: 'Category', accessor: (r) => r.category },
-        { header: 'Status', accessor: (r) => statusLabels[r.status] },
-        { header: 'Priority', accessor: (r) => r.priority },
-        { header: 'Owner', accessor: (r) => r.owner },
-        { header: 'Due Date', accessor: (r) => r.dueDate ?? '' },
-        { header: 'Evidence', accessor: (r) => r.evidenceCount },
-        { header: 'Findings', accessor: (r) => r.findingCount },
+        {
+          header: t('scoping.compliance.column.framework', 'Framework'),
+          accessor: (r) => r.frameworkName,
+        },
+        {
+          header: t('scoping.compliance.column.controlId', 'Control ID'),
+          accessor: (r) => r.controlId,
+        },
+        { header: t('scoping.compliance.column.title', 'Title'), accessor: (r) => r.title },
+        {
+          header: t('scoping.compliance.column.category', 'Category'),
+          accessor: (r) => r.category,
+        },
+        {
+          header: t('scoping.compliance.column.status', 'Status'),
+          accessor: (r) => statusLabel(t, r.status),
+        },
+        {
+          header: t('scoping.compliance.column.priority', 'Priority'),
+          accessor: (r) => (r.priority ? priorityLabel(t, r.priority) : ''),
+        },
+        { header: t('scoping.compliance.column.owner', 'Owner'), accessor: (r) => r.owner },
+        {
+          header: t('scoping.compliance.column.dueDate', 'Due date'),
+          accessor: (r) => r.dueDate ?? '',
+        },
+        {
+          header: t('scoping.compliance.column.evidence', 'Evidence'),
+          accessor: (r) => r.evidenceCount,
+        },
+        {
+          header: t('scoping.compliance.column.findings', 'Findings'),
+          accessor: (r) => r.findingCount,
+        },
       ],
-      'compliance-controls'
+      'compliance-controls',
+      t
     )
   }
 
   const openEdit = (req: ControlRow) => {
     setFormData({
       status: req.status,
-      priority: req.priority,
+      priority: req.priority ?? '',
       owner: req.owner,
       dueDate: req.dueDate ? req.dueDate.split('T')[0] : '',
       notes: req.notes || '',
@@ -503,14 +572,18 @@ export default function CompliancePage() {
     {
       key: 'controls',
       label: t('scoping.compliance.metric.controls', 'Controls'),
-      value: apiStats?.total_controls ?? stats.totalControls,
-      // Counted from the selected framework's controls, loaded on the Controls tab.
-      hint:
+      value:
         activeTab === 'controls'
-          ? t('scoping.compliance.metric.implemented', '{count} implemented', {
-              count: stats.byStatus.implemented,
-            })
-          : undefined,
+          ? (listedFramework?.stats?.TotalControls ??
+            listedFramework?.total_controls ??
+            controlsData?.total ??
+            '—')
+          : stats.totalControls,
+      hint: listedFramework?.stats
+        ? t('scoping.compliance.metric.implemented', '{count} implemented', {
+            count: listedFramework.stats.Implemented,
+          })
+        : undefined,
       href: '/compliance?tab=controls',
     },
   ]
@@ -519,7 +592,12 @@ export default function CompliancePage() {
     {
       accessorKey: 'title',
       meta: { kind: 'name' },
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Control" />,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('scoping.compliance.column.control', 'Control')}
+        />
+      ),
       cell: ({ row }) => (
         <div className="min-w-0">
           <p className="truncate font-medium">{row.original.title}</p>
@@ -533,25 +611,40 @@ export default function CompliancePage() {
     {
       accessorKey: 'frameworkName',
       meta: { kind: 'status' },
-      header: 'Framework',
+      header: t('scoping.compliance.column.framework', 'Framework'),
       cell: ({ row }) => <Tag label={row.original.frameworkName} />,
     },
     {
       accessorKey: 'status',
       meta: { kind: 'status' },
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('scoping.compliance.column.status', 'Status')}
+        />
+      ),
       cell: ({ row }) => <ControlStatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'priority',
       meta: { kind: 'status' },
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Priority" />,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('scoping.compliance.column.priority', 'Priority')}
+        />
+      ),
       cell: ({ row }) => <ControlPriorityTag priority={row.original.priority} />,
     },
     {
       accessorKey: 'evidenceCount',
       meta: { kind: 'number' },
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Evidence" />,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('scoping.compliance.column.evidence', 'Evidence')}
+        />
+      ),
       cell: ({ row }) => (
         <span className="text-sm tabular-nums text-muted-foreground">
           {formatCount(row.original.evidenceCount)}
@@ -591,11 +684,10 @@ export default function CompliancePage() {
     <>
       <FilterSelect
         label={t('scoping.compliance.filter.framework', 'Framework')}
-        value={selectedFrameworkId}
-        allValue="all"
-        allLabel={t('scoping.compliance.filter.firstFramework', 'First framework')}
+        value={activeFrameworkId}
+        clearable={false}
         options={frameworks.map((fw) => ({ value: fw.id, label: fw.name }))}
-        onChange={(v) => setSelectedFrameworkId(v || 'all')}
+        onChange={setSelectedFrameworkId}
       />
       <FilterSelect
         label={t('scoping.compliance.filter.status', 'Status')}
@@ -610,6 +702,10 @@ export default function CompliancePage() {
             label: t('scoping.compliance.filter.notImplemented', 'Not implemented'),
           },
           { value: 'not_applicable', label: t('scoping.compliance.card.notApplicable', 'N/A') },
+          {
+            value: 'not_assessed',
+            label: t('scoping.compliance.filter.notAssessed', 'Not assessed'),
+          },
         ]}
         onChange={(v) => setSelectedStatus(v || 'all')}
       />
@@ -627,7 +723,13 @@ export default function CompliancePage() {
               "How far each compliance framework's controls are implemented."
             )}
           >
-            <Button iconOnlyBelow="sm" variant="outline" size="sm" onClick={handleExport}>
+            <Button
+              iconOnlyBelow="sm"
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={!exportReady}
+            >
               <Download className="h-4 w-4 sm:me-2" />
               <span className="sr-only sm:not-sr-only">
                 {t('scoping.compliance.export.button', 'Export')}
@@ -670,17 +772,16 @@ export default function CompliancePage() {
                     <Skeleton key={i} className="h-48 rounded-xl" />
                   ))}
                 </div>
-              ) : frameworksError && !frameworksData ? (
-                <ErrorState
-                  title={t('scoping.compliance.frameworksErrorTitle', 'frameworks')}
-                  error={frameworksError}
-                  onRetry={() => void retryFrameworks()}
-                />
+              ) : frameworksFailed ? (
+                frameworksFailed
               ) : frameworks.length === 0 ? (
                 <EmptyState
                   icon={Shield}
-                  title="No frameworks yet"
-                  description="Compliance frameworks appear here once they are configured."
+                  title={t('scoping.compliance.noFrameworks.title', 'No frameworks yet')}
+                  description={t(
+                    'scoping.compliance.noFrameworks.description',
+                    'Compliance frameworks appear here once they are configured.'
+                  )}
                 />
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -699,13 +800,15 @@ export default function CompliancePage() {
             </TabsContent>
 
             <TabsContent value="controls">
-              {loadingControls ? (
+              {loadingFrameworks || loadingControls || loadingAssessments ? (
                 <div className="space-y-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <Skeleton key={i} className="h-12 w-full" />
                   ))}
                 </div>
-              ) : controlRows.length === 0 && !controlsError ? (
+              ) : frameworksFailed && !activeFrameworkId ? (
+                frameworksFailed
+              ) : controlRows.length === 0 && !listError ? (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center gap-2">{filterSelects}</div>
                   <EmptyState
@@ -722,17 +825,27 @@ export default function CompliancePage() {
               ) : (
                 <DataTable
                   columns={columns}
-                  data={filteredRows}
-                  error={controlsError}
-                  onRetry={() => void retryControls()}
+                  data={assessmentsData ? filteredRows : []}
+                  error={listError}
+                  onRetry={() => {
+                    void retryControls()
+                    void retryAssessments()
+                  }}
                   errorTitle={t('scoping.compliance.errorTitle', 'controls')}
                   searchPlaceholder={t('scoping.compliance.search', 'Search controls…')}
-                  toolbarEnd={filterSelects}
+                  toolbarStart={filterSelects}
                   onRowClick={setViewRequirement}
-                  emptyMessage="No controls match these filters"
-                  emptyDescription="Try a different status."
+                  emptyMessage={t(
+                    'scoping.compliance.noMatch.title',
+                    'No controls match these filters'
+                  )}
+                  emptyDescription={t(
+                    'scoping.compliance.noMatch.description',
+                    'Try a different status.'
+                  )}
                 />
               )}
+              <RegisterCapNote pages={controlsData} />
             </TabsContent>
           </Tabs>
         </PageStack>
@@ -756,7 +869,7 @@ export default function CompliancePage() {
               actions={
                 <Button size="sm" onClick={() => openEdit(viewRequirement)}>
                   <Pencil className="h-4 w-4" />
-                  Update status
+                  {t('scoping.compliance.action.updateStatus', 'Update status')}
                 </Button>
               }
               onClose={() => setViewRequirement(null)}
@@ -764,10 +877,13 @@ export default function CompliancePage() {
           }
         >
           <div className="space-y-5">
-            <DetailStatGrid aria-label="Key numbers">
-              <DetailStat label="Evidence" value={viewRequirement.evidenceCount} />
+            <DetailStatGrid aria-label={t('scoping.compliance.detail.keyNumbers', 'Key numbers')}>
               <DetailStat
-                label="Open findings"
+                label={t('scoping.compliance.column.evidence', 'Evidence')}
+                value={viewRequirement.evidenceCount}
+              />
+              <DetailStat
+                label={t('scoping.compliance.detail.openFindings', 'Open findings')}
                 value={viewRequirement.findingCount}
                 tone={viewRequirement.findingCount > 0 ? 'destructive' : 'default'}
               />
@@ -775,21 +891,25 @@ export default function CompliancePage() {
 
             <DetailSections>
               {viewRequirement.description && (
-                <DetailSection title="Description">
+                <DetailSection title={t('scoping.compliance.detail.description', 'Description')}>
                   <p className="text-sm text-muted-foreground">{viewRequirement.description}</p>
                 </DetailSection>
               )}
 
-              <DetailSection title="Assessment">
+              <DetailSection title={t('scoping.compliance.detail.assessment', 'Assessment')}>
                 <DetailFieldGrid>
-                  <DetailField label="Owner">{viewRequirement.owner || '—'}</DetailField>
+                  <DetailField label={t('scoping.compliance.column.owner', 'Owner')}>
+                    {viewRequirement.owner || '—'}
+                  </DetailField>
                   {viewRequirement.dueDate && (
-                    <DetailField label="Due date">
+                    <DetailField label={t('scoping.compliance.column.dueDate', 'Due date')}>
                       {formatDate(new Date(viewRequirement.dueDate))}
                     </DetailField>
                   )}
                   {viewRequirement.lastAssessed && (
-                    <DetailField label="Last assessed">
+                    <DetailField
+                      label={t('scoping.compliance.detail.lastAssessed', 'Last assessed')}
+                    >
                       {formatDate(new Date(viewRequirement.lastAssessed))}
                     </DetailField>
                   )}
@@ -797,7 +917,7 @@ export default function CompliancePage() {
               </DetailSection>
 
               {viewRequirement.notes && (
-                <DetailSection title="Notes">
+                <DetailSection title={t('scoping.compliance.detail.notes', 'Notes')}>
                   <p className="text-sm whitespace-pre-wrap text-muted-foreground">
                     {viewRequirement.notes}
                   </p>
@@ -812,7 +932,7 @@ export default function CompliancePage() {
       <Dialog open={!!editRequirement} onOpenChange={(open) => !open && setEditRequirement(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Update control status</DialogTitle>
+            <DialogTitle>{t('scoping.compliance.edit.title', 'Update control status')}</DialogTitle>
             <DialogDescription>
               {editRequirement && `${editRequirement.frameworkName}, ${editRequirement.controlId}`}
             </DialogDescription>
@@ -821,7 +941,9 @@ export default function CompliancePage() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="control-status">Status</Label>
+                  <Label htmlFor="control-status">
+                    {t('scoping.compliance.column.status', 'Status')}
+                  </Label>
                   <Select
                     value={formData.status}
                     onValueChange={(v) => setFormData({ ...formData, status: v as ControlStatus })}
@@ -830,33 +952,44 @@ export default function CompliancePage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="implemented">Implemented</SelectItem>
-                      <SelectItem value="partial">Partial</SelectItem>
-                      <SelectItem value="not_implemented">Not implemented</SelectItem>
-                      <SelectItem value="not_applicable">N/A</SelectItem>
+                      <SelectItem value="implemented">{statusLabel(t, 'implemented')}</SelectItem>
+                      <SelectItem value="partial">{statusLabel(t, 'partial')}</SelectItem>
+                      <SelectItem value="not_implemented">
+                        {statusLabel(t, 'not_implemented')}
+                      </SelectItem>
+                      <SelectItem value="not_applicable">
+                        {statusLabel(t, 'not_applicable')}
+                      </SelectItem>
+                      <SelectItem value="not_assessed">{statusLabel(t, 'not_assessed')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="control-priority">Priority</Label>
+                  <Label htmlFor="control-priority">
+                    {t('scoping.compliance.column.priority', 'Priority')}
+                  </Label>
                   <Select
                     value={formData.priority}
                     onValueChange={(v) => setFormData({ ...formData, priority: v as Priority })}
                   >
                     <SelectTrigger id="control-priority">
-                      <SelectValue />
+                      <SelectValue
+                        placeholder={t('scoping.compliance.priority.notSet', 'Not set')}
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="critical">Critical</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="critical">{priorityLabel(t, 'critical')}</SelectItem>
+                      <SelectItem value="high">{priorityLabel(t, 'high')}</SelectItem>
+                      <SelectItem value="medium">{priorityLabel(t, 'medium')}</SelectItem>
+                      <SelectItem value="low">{priorityLabel(t, 'low')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="control-owner">Owner</Label>
+                <Label htmlFor="control-owner">
+                  {t('scoping.compliance.column.owner', 'Owner')}
+                </Label>
                 <ControlOwnerPicker
                   id="control-owner"
                   value={formData.owner}
@@ -864,7 +997,9 @@ export default function CompliancePage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="control-due">Due date</Label>
+                <Label htmlFor="control-due">
+                  {t('scoping.compliance.column.dueDate', 'Due date')}
+                </Label>
                 <Input
                   id="control-due"
                   type="date"
@@ -873,7 +1008,9 @@ export default function CompliancePage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="control-notes">Notes</Label>
+                <Label htmlFor="control-notes">
+                  {t('scoping.compliance.detail.notes', 'Notes')}
+                </Label>
                 <Textarea
                   id="control-notes"
                   value={formData.notes}
@@ -885,10 +1022,12 @@ export default function CompliancePage() {
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditRequirement(null)}>
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </Button>
             <Button onClick={handleEditSave} disabled={isSaving}>
-              {isSaving ? 'Saving…' : 'Save changes'}
+              {isSaving
+                ? t('scoping.compliance.edit.saving', 'Saving…')
+                : t('scoping.compliance.edit.save', 'Save changes')}
             </Button>
           </DialogFooter>
         </DialogContent>

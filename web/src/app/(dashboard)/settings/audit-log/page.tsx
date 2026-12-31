@@ -23,6 +23,7 @@ import {
   CellText,
 } from '@/features/shared'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
+import { BreakText, breakLongWords } from '@/features/shared/components/break-text'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { ListCount } from '@/features/shared/components/list-title-row'
@@ -66,6 +67,7 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { AuditChainCheck } from '@/features/audit-log/components/audit-chain-check'
+import { PERIODS, periodSince, type AuditPeriod } from '@/features/audit-log/lib/periods'
 import {
   formatDate as localeFormatDate,
   formatDateTime,
@@ -87,20 +89,10 @@ const RESULT_OPTIONS: AuditResult[] = ['success', 'failure', 'denied']
 const SEVERITY_OPTIONS: readonly AuditSeverity[] = SEVERITY_LEVELS
 const FILTER_PARAMS = ['q', 'result', 'severity', 'period', 'hide_system']
 
-/** Periods the list can be narrowed to, newest events first. */
-export const PERIODS = { '24h': 1, '7d': 7, '30d': 30 } as const
-export type AuditPeriod = keyof typeof PERIODS
 const PERIOD_WORDS: Record<AuditPeriod, [string, string]> = {
   '24h': ['auditLog.period.24h', 'Last 24 hours'],
   '7d': ['auditLog.period.7d', 'Last 7 days'],
   '30d': ['auditLog.period.30d', 'Last 30 days'],
-}
-
-/** The start of a period ending at `end`, cut to the minute (a stable request key). */
-export function periodSince(period: AuditPeriod, end: number): string {
-  const start = new Date(end - PERIODS[period] * 86_400_000)
-  start.setUTCSeconds(0, 0)
-  return start.toISOString()
 }
 
 /** The clock, read only from event handlers (a new period ends now). */
@@ -129,8 +121,18 @@ function ResultBadge({ result }: { result: AuditResult }) {
   return <Badge variant={result === 'success' ? 'secondary' : 'destructive'}>{label}</Badge>
 }
 
-const actorText = (log: AuditLog, t: TFn) =>
-  log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+/** The actor the API gives for a platform administrator, named only in a support session. */
+const PLATFORM_ACTOR = 'platform-admin'
+
+const actorText = (log: AuditLog, t: TFn) => {
+  if (log.actor_email === PLATFORM_ACTOR)
+    return log.actor_name
+      ? t('auditLog.supportAdministrator', '{name} (platform administrator)', {
+          name: toDisplayText(log.actor_name, 200),
+        })
+      : t('auditLog.platformAdministrator', 'Platform administrator')
+  return log.actor_email ? toDisplayText(log.actor_email, 200) : t('auditLog.system', 'System')
+}
 // An event without a resource name shows the kind of resource, never its id.
 const resourceText = (log: AuditLog, typeLabel: (type: string) => string) =>
   toDisplayText(log.resource_name || typeLabel(log.resource_type), 200)
@@ -503,6 +505,7 @@ export default function AuditLogPage() {
       <ListCount
         total={total}
         loading={isLoading}
+        failed={isError && 'said-below'}
         label={countLabel}
         className="hidden sm:inline-flex"
       />
@@ -660,10 +663,7 @@ export default function AuditLogPage() {
                   <SeverityBadge severity={selectedLog.severity} />
                 </>
               }
-              meta={[
-                selectedLog.actor_email || t('auditLog.system', 'System'),
-                formatDateTime(new Date(selectedLog.timestamp)),
-              ]}
+              meta={[actorText(selectedLog, t), formatDateTime(new Date(selectedLog.timestamp))]}
               menu={[
                 {
                   label: t('auditLog.copyResourceId', 'Copy resource ID'),
@@ -693,7 +693,9 @@ export default function AuditLogPage() {
           <DetailSections>
             {selectedLog.message && (
               <DetailSection title={t('auditLog.detail.message', 'Message')}>
-                <p className="text-sm break-words text-muted-foreground">{selectedLog.message}</p>
+                <p className="text-sm break-words text-muted-foreground">
+                  {breakLongWords(selectedLog.message)}
+                </p>
               </DetailSection>
             )}
 
@@ -701,7 +703,7 @@ export default function AuditLogPage() {
               <DetailFieldGrid>
                 <DetailField label={t('auditLog.col.actor', 'Actor')}>
                   <span className="break-words">
-                    {selectedLog.actor_email || t('auditLog.system', 'System')}
+                    <BreakText>{actorText(selectedLog, t)}</BreakText>
                   </span>
                 </DetailField>
                 {selectedLog.actor_ip && (
@@ -731,7 +733,9 @@ export default function AuditLogPage() {
                   {resourceTypeLabel(selectedLog.resource_type)}
                 </DetailField>
                 <DetailField label={t('auditLog.detail.name', 'Name')}>
-                  <span className="break-words">{selectedLog.resource_name || '-'}</span>
+                  <span className="break-words">
+                    <BreakText>{selectedLog.resource_name || '-'}</BreakText>
+                  </span>
                 </DetailField>
                 <DetailField label={t('auditLog.detail.id', 'ID')} full>
                   <DetailCopyId
@@ -761,8 +765,10 @@ export default function AuditLogPage() {
                 <DetailFieldGrid>
                   {Object.entries(selectedLog.metadata).map(([key, value]) => (
                     <DetailField key={key} label={canonicalAuditMetadataKey(key)}>
-                      <span className="font-mono text-xs break-all">
-                        {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                      <span className="font-mono text-xs [overflow-wrap:anywhere]">
+                        <BreakText>
+                          {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                        </BreakText>
                       </span>
                     </DetailField>
                   ))}

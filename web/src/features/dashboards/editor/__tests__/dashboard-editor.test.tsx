@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ApiClientError } from '@/lib/api/error-handler'
 import type { Dashboard } from '../../api/dashboards.types'
 import type { CatalogMetric, WidgetCatalog } from '../../api/widget-spec'
 import { DashboardEditor } from '../dashboard-editor'
@@ -8,10 +9,13 @@ import { DashboardEditor } from '../dashboard-editor'
 const api = vi.hoisted(() => ({
   update: vi.fn(() => Promise.resolve({})),
   updateOrg: vi.fn(() => Promise.resolve({})),
+  create: vi.fn(),
 }))
 vi.mock('../../api/use-dashboards-api', () => ({
   updateDashboard: api.update,
   updateOrgDashboard: api.updateOrg,
+  createDashboard: api.create,
+  fetchMyDashboards: () => Promise.resolve({ data: [{ id: 'd1', name: 'Mine' }] }),
 }))
 const preview = vi.hoisted(() => vi.fn())
 vi.mock('../../api/widget-data', () => ({ previewWidget: preview }))
@@ -374,5 +378,106 @@ describe('DashboardEditor guards and config panel', () => {
     expect(within(panel).getByRole('button', { name: 'Apply' })).toBeDisabled()
     await userEvent.type(input, '5')
     expect(within(panel).getByRole('button', { name: 'Apply' })).toBeEnabled()
+  })
+
+  it('a step that changes nothing leaves Save off and Cancel silent', async () => {
+    const onExit = vi.fn()
+    render(<DashboardEditor dashboard={dashboard} kind="personal" onExit={onExit} />)
+    const first = screen.getAllByTestId('editor-card')[0]
+    fireEvent.keyDown(first, { key: 'ArrowLeft' })
+    fireEvent.keyDown(first, { key: 'ArrowUp', shiftKey: true })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+    // Moved there and back again: nothing to save either.
+    fireEvent.keyDown(screen.getAllByTestId('editor-card')[0], { key: 'ArrowRight' })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    fireEvent.keyDown(screen.getAllByTestId('editor-card')[1], { key: 'ArrowLeft' })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onExit).toHaveBeenCalledWith(false)
+  })
+
+  it('a link out of the editor asks first while something is unsaved', async () => {
+    render(
+      <>
+        <a href="/some-in-app-page">Findings</a>
+        <DashboardEditor dashboard={dashboard} kind="personal" onExit={() => {}} />
+      </>
+    )
+    expect(fireEvent.click(screen.getByText('Findings'))).toBe(true)
+    fireEvent.keyDown(screen.getAllByTestId('editor-card')[0], { key: 'ArrowRight' })
+    expect(fireEvent.click(screen.getByText('Findings'))).toBe(false)
+    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Stay on this page' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  describe('a dashboard saved elsewhere meanwhile', () => {
+    const opened = { ...dashboard, revision: 'r1' }
+    const change = () =>
+      fireEvent.keyDown(screen.getAllByTestId('editor-card')[0], { key: 'Delete' })
+    const saveIt = () => userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const refuse = (code: string, status: number) =>
+      api.update.mockRejectedValueOnce(new ApiClientError('no', code, status))
+
+    it('is saved against the version the editor opened with, not one read since', async () => {
+      const { rerender } = render(
+        <DashboardEditor dashboard={opened} kind="personal" onExit={() => {}} />
+      )
+      change()
+      rerender(
+        <DashboardEditor
+          dashboard={{ ...opened, revision: 'r2', name: 'Renamed' }}
+          kind="personal"
+          onExit={() => {}}
+        />
+      )
+      await saveIt()
+      expect(api.update).toHaveBeenCalledWith(
+        'd1',
+        expect.objectContaining({ expected_revision: 'r1', name: 'Mine' })
+      )
+    })
+
+    it('says so, keeps the changes, and loads the newer version only when asked', async () => {
+      const onExit = vi.fn()
+      render(<DashboardEditor dashboard={opened} kind="personal" onExit={onExit} />)
+      change()
+      refuse('DASHBOARD_CHANGED', 409)
+      await saveIt()
+      expect(await screen.findByText('This dashboard has a newer version')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+      expect(onExit).not.toHaveBeenCalled()
+      expect(screen.getAllByTestId('editor-card')).toHaveLength(1)
+      refuse('DASHBOARD_CHANGED', 409)
+      await saveIt()
+      await userEvent.click(await screen.findByRole('button', { name: 'Load the newer version' }))
+      expect(onExit).toHaveBeenCalledWith(true)
+    })
+
+    it('stores the changes as a dashboard of their own', async () => {
+      const onExit = vi.fn()
+      const copy = { ...opened, id: 'd9', name: 'Mine (my version)' }
+      api.create.mockResolvedValue(copy)
+      render(<DashboardEditor dashboard={opened} kind="personal" onExit={onExit} />)
+      change()
+      refuse('DASHBOARD_CHANGED', 409)
+      await saveIt()
+      await userEvent.click(await screen.findByRole('button', { name: 'Save mine as a copy' }))
+      await waitFor(() => expect(onExit).toHaveBeenCalledWith(true, copy))
+      const input = api.create.mock.calls[0][0] as { name: string; layout: unknown[] }
+      expect(input.name).toBe('Mine (my version)')
+      expect(input.layout).toHaveLength(1)
+    })
+
+    it('a deleted dashboard can still be stored as a copy', async () => {
+      render(<DashboardEditor dashboard={opened} kind="personal" onExit={() => {}} />)
+      change()
+      refuse('NOT_FOUND', 404)
+      await saveIt()
+      expect(await screen.findByText('This dashboard is no longer available')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Load the newer version' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Save mine as a copy' })).toBeEnabled()
+    })
   })
 })

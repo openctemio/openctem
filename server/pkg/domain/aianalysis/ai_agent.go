@@ -20,6 +20,8 @@ var (
 	ErrRunNotFound     = fmt.Errorf("%w: AI run not found", shared.ErrNotFound)
 	// ErrRunInFlight: a run of this use case for this subject is live.
 	ErrRunInFlight = fmt.Errorf("%w: an AI run for this subject is already in progress", shared.ErrConflict)
+	// ErrAIAgentOnIt: an AI agent a person connected works on this subject now.
+	ErrAIAgentOnIt = fmt.Errorf("%w: an AI agent is working on this subject", shared.ErrConflict)
 	// ErrOwnerRequired: an AI agent keeps at least one accountable owner.
 	ErrOwnerRequired = fmt.Errorf("%w: an AI agent needs at least one accountable owner", shared.ErrValidation)
 	// ErrNotAllowed: the AI agent's effective permissions do not allow the
@@ -209,6 +211,7 @@ var deniedExact = map[string]bool{
 var deniedPrefixes = []string{
 	"settings:", "team:", "integrations:", "audit:", "sensors:", "service_accounts:",
 	"findings:suppressions:", "scans:", "ai_knowledge:",
+	"ai_settings:", "ai_access:", "ai_connections:",
 }
 
 var deniedSuffixes = []string{":approve", ":delete", ":export", ":reveal"}

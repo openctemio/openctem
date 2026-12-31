@@ -233,7 +233,7 @@ func parseOptID(field, s string) (*shared.ID, error) {
 // @Param        assignee     query  string  false  "me (assigned to the caller or one of their groups) or a user ID"
 // @Param        group_id     query  string  false  "Assigned group ID"
 // @Param        action_id    query  string  false  "Remediation action ID"
-// @Param        action_kind  query  string  false  "Action kind (upgrade, rotate, sol, manual)"
+// @Param        action_kind  query  string  false  "Action kind (upgrade, rotate, sol, control, manual)"
 // @Param        campaign_id  query  string  false  "Campaign ID"
 // @Param        finding_id   query  string  false  "Tasks this finding is a member of"
 // @Param        no_campaign  query  bool    false  "Only tasks in no campaign"
@@ -880,9 +880,9 @@ func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, finding.ErrBulkTooLarge):
 		// Above the bulk ceiling: the caller confirms and sends the request
 		// again with "approved": true (the web console asks first).
-		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_TOO_LARGE", "message": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_TOO_LARGE", "message": apierror.FromServiceError(err, "").Message})
 	case errors.Is(err, finding.ErrBulkBudgetExceeded):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_BUDGET_EXCEEDED", "message": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_BUDGET_EXCEEDED", "message": apierror.FromServiceError(err, "").Message})
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound(notFoundMessage(err)).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):

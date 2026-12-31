@@ -199,6 +199,85 @@ func TestSensorInventoryFollowsDefaultBranch(t *testing.T) {
 		require.NotEmpty(t, out.PackagesNote)
 	})
 
+	t.Run("an older report leaves the list alone and closes nothing", func(t *testing.T) {
+		e := newSensorInventoryEnv(t)
+		tid := e.tn.tenant
+		send := func(at time.Time, version, rule string) *ingest.Output {
+			t.Helper()
+			r := e.report(e.tn, mainBranch, version)
+			r.Metadata.GeneratedAt, r.Metadata.CoverageType = at, ctis.CoverageFull
+			r.Findings = []ctis.Finding{{Type: ctis.FindingTypeVulnerability, Title: rule, Severity: ctis.SeverityHigh,
+				RuleID: rule, AssetRef: "repo"}}
+			out, err := e.rig.svc.Ingest(context.Background(), &sensor.Sensor{ID: e.tn.sensor, TenantID: &tid,
+				Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}, ingest.Input{Report: r})
+			require.NoError(t, err)
+			require.Empty(t, out.Errors)
+			e.match(e.tn)
+			return out
+		}
+		status := func(where string, arg any) string {
+			t.Helper()
+			var s string
+			require.NoError(t, e.pdb.QueryRowContext(context.Background(),
+				`SELECT status FROM findings WHERE tenant_id = $1 AND `+where, tid.String(), arg).Scan(&s))
+			return s
+		}
+		require.Empty(t, send(time.Now().UTC(), affected, "RULE-NEW").PackagesNote)
+		require.Equal(t, "new", status("tool_name = $2", "version-match"))
+
+		// The older list names the fixed version: taken, it would close the
+		// match and queue nothing back.
+		out := send(time.Now().UTC().Add(-24*time.Hour), fixed, "RULE-OLD")
+		require.Equal(t, []string{affected}, e.versions(e.tn))
+		require.Equal(t, 1, out.PackagesNotRecorded)
+		require.Contains(t, out.PackagesNote, "older than the list of")
+		require.Equal(t, "new", status("tool_name = $2", "version-match"), "the older list closed the match")
+		require.Equal(t, "new", status("rule_id = $2", "RULE-OLD"), "a finding of the older report is taken")
+		require.Equal(t, "new", status("rule_id = $2", "RULE-NEW"), "the older report closed a newer finding")
+		pending, _, _ := e.proposals(tid)
+		require.Zero(t, pending)
+
+		// The same list, newer, does replace it and closes the match.
+		send(time.Now().UTC(), fixed, "RULE-NEW")
+		require.Equal(t, []string{fixed}, e.versions(e.tn))
+		require.Equal(t, "resolved", status("tool_name = $2", "version-match"))
+	})
+
+	t.Run("a report that runs again only adds, and only when it is not older", func(t *testing.T) {
+		e := newSensorInventoryEnv(t)
+		tid := e.tn.tenant
+		send := func(at time.Time, version string, again bool) *ingest.Output {
+			t.Helper()
+			r := e.report(e.tn, mainBranch, version)
+			r.Metadata.GeneratedAt, r.Metadata.CoverageType = at, ctis.CoverageFull
+			out, err := e.rig.svc.Ingest(context.Background(), &sensor.Sensor{ID: e.tn.sensor, TenantID: &tid,
+				Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive},
+				ingest.Input{Report: r, Options: ingest.Options{RanAgain: again}})
+			require.NoError(t, err)
+			require.Empty(t, out.Errors)
+			return out
+		}
+		proof := func() time.Time {
+			t.Helper()
+			var at time.Time
+			require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT complete_observed_at FROM asset_package_lists
+				WHERE tenant_id = $1 AND asset_id = $2`, tid.String(), e.repoID(e.tn).String()).Scan(&at))
+			return at
+		}
+		known := time.Now().UTC().Add(-time.Hour)
+		send(known, affected, false)
+		before := proof()
+
+		out := send(known.Add(-24*time.Hour), fixed, true)
+		require.Equal(t, []string{affected}, e.versions(e.tn), "an older report added its package")
+		require.Equal(t, 1, out.PackagesNotRecorded)
+		require.Contains(t, out.PackagesNote, "older than the list of")
+
+		send(known.Add(time.Minute), fixed, true)
+		require.ElementsMatch(t, []string{affected, fixed}, e.versions(e.tn), "it adds and removes nothing")
+		require.Equal(t, before, proof(), "a report that runs again proves nothing")
+	})
+
 	t.Run("the first default comes from a report, once", func(t *testing.T) {
 		e := newSensorInventoryEnv(t)
 		e.scan(e.tn, mainBranch, affected)

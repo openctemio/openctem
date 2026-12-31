@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -40,14 +41,16 @@ const (
 
 // Budget is the organization's monthly token budget.
 type Budget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
-	Record(ctx context.Context, tenantID shared.ID, tokens int) error
+	Check(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, estimatedTokens int, asked bool) error
+	Record(ctx context.Context, tenantID shared.ID, payer tenant.AIPayer, tokens int) error
 }
 
 // Request is one opinion to check.
 type Request struct {
 	TenantID shared.ID
-	Finding  *vulnerability.Finding
+	// Payer is whose key the provider of the question uses.
+	Payer   tenant.AIPayer
+	Finding *vulnerability.Finding
 	// Ceiling is the data class that may be sent; code only from restricted.
 	Ceiling aipolicy.Class
 	// Masker is made for this question, by the masking setting of this moment
@@ -100,7 +103,7 @@ func Ask(ctx context.Context, p llm.Provider, b Budget, cfg Config, req Request)
 	if b != nil {
 		// Nobody asked for a second question: without a counter it is not asked,
 		// and the opinion stays a suggestion.
-		if err := b.Check(ctx, req.TenantID, (len(systemPrompt)+len(prompt))/4+cfg.MaxTokens, false); err != nil {
+		if err := b.Check(ctx, req.TenantID, req.Payer, (len(systemPrompt)+len(prompt))/4+cfg.MaxTokens, false); err != nil {
 			return missing(Result{}, err)
 		}
 	}
@@ -115,7 +118,7 @@ func Ask(ctx context.Context, p llm.Provider, b Budget, cfg Config, req Request)
 	if resp != nil {
 		out.TokensIn, out.TokensOut = resp.PromptTokens, resp.CompletionTokens
 		if b != nil && resp.TotalTokens > 0 {
-			if rerr := b.Record(context.WithoutCancel(ctx), req.TenantID, resp.TotalTokens); rerr != nil {
+			if rerr := b.Record(context.WithoutCancel(ctx), req.TenantID, req.Payer, resp.TotalTokens); rerr != nil {
 				out.Err = rerr
 			}
 		}

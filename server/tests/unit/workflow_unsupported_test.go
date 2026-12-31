@@ -190,7 +190,7 @@ func TestUpdateWorkflow_CannotActivateUnsupported_ButCanDeactivate(t *testing.T)
 	if _, err := service.UpdateWorkflow(ctx, automationsvc.UpdateWorkflowInput{TenantID: tenantID, WorkflowID: wf.ID, IsActive: &off}); err != nil {
 		t.Fatalf("deactivate must be allowed: %v", err)
 	}
-	_, err = service.UpdateWorkflow(ctx, automationsvc.UpdateWorkflowInput{TenantID: tenantID, WorkflowID: wf.ID, IsActive: &on})
+	_, err = service.UpdateWorkflow(ctx, automationsvc.UpdateWorkflowInput{TenantID: tenantID, UserID: shared.NewID(), WorkflowID: wf.ID, IsActive: &on})
 	assertUnsupportedErr(t, err, "action:assign_team")
 	if wf.IsActive {
 		t.Fatal("workflow was activated")
