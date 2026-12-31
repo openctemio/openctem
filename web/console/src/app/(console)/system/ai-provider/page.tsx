@@ -6,6 +6,7 @@ import { useAdmin } from '@console/features/admin-console/components/admin-conso
 import { usePlatformAI } from '@console/features/admin-console/api/use-platform-settings'
 import { PlatformAIForm } from '@console/features/admin-console/components/platform-ai-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /** Settings -> AI provider: the platform AI provider and key (RFC-079). */
 export default function AIProviderSettingsPage() {
@@ -23,10 +24,7 @@ export default function AIProviderSettingsPage() {
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}
       onRetry={() => void mutate()}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.ai.write" />}
     >
       {data && <PlatformAIForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />}
     </SettingsPage>

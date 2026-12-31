@@ -14,7 +14,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
-// toolText is the text of a tool answer.
+// toolText is the text of a tool answer, without the block that names the
+// organization, which every answer carries.
 func toolText(t *testing.T, body string) string {
 	t.Helper()
 	var rpc struct {
@@ -22,7 +23,8 @@ func toolText(t *testing.T, body string) string {
 			Content []struct{ Text string } `json:"content"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal([]byte(body), &rpc); err != nil || len(rpc.Result.Content) != 1 {
+	if err := json.Unmarshal([]byte(body), &rpc); err != nil || len(rpc.Result.Content) != 2 ||
+		!strings.Contains(rpc.Result.Content[1].Text, `"organization":`) {
 		t.Fatalf("no tool answer: %.600s", body)
 	}
 	return rpc.Result.Content[0].Text

@@ -33,7 +33,15 @@ function wrapper({ children }: PropsWithChildren) {
 describe('useSamlConfig', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('does not ask for a connection that cannot exist yet', async () => {
+    mockFetch.mockResolvedValueOnce({ has_address: false })
+    const { result } = renderHook(() => useSamlConfig('t1'), { wrapper })
+    await waitFor(() => expect(result.current.data).toBeNull())
+    expect(mockFetch).not.toHaveBeenCalledWith('/tenants/t1/sso/saml', undefined)
+  })
+
   it('resolves to null on 404 (not configured)', async () => {
+    mockFetch.mockResolvedValueOnce({ has_address: true })
     mockFetch.mockRejectedValueOnce(new AdminApiError('not found', 404))
     const { result } = renderHook(() => useSamlConfig('t1'), { wrapper })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
@@ -42,6 +50,7 @@ describe('useSamlConfig', () => {
   })
 
   it('returns the config and scopes the request to the organization', async () => {
+    mockFetch.mockRejectedValueOnce(new AdminApiError('APP_URL not set', 409))
     mockFetch.mockResolvedValueOnce({
       idp_entity_id: 'e',
       idp_sso_url: 's',
@@ -58,6 +67,7 @@ describe('useSamlConfig', () => {
   })
 
   it('propagates non-404 errors', async () => {
+    mockFetch.mockResolvedValueOnce({ has_address: true })
     mockFetch.mockRejectedValueOnce(new AdminApiError('boom', 500))
     const { result } = renderHook(() => useSamlConfig('t1'), { wrapper })
     await waitFor(() => expect(result.current.error).toBeDefined())

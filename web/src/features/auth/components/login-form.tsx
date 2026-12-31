@@ -33,6 +33,7 @@ import { OrganizationProviderButtons } from './organization-provider-buttons'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
+import { selectTenantHref } from '@/lib/select-tenant-href'
 import { keepAcrossReload } from '@/lib/deployment-skew'
 import { keepSignInEmail, takeSignInEmail } from '@/features/auth/lib/old-tab-note'
 import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
@@ -362,7 +363,7 @@ export function LoginForm({
       // way back to an invitation: accepting it opens the new organization.
       if (result.requiresTenantSelection && !viaInvitation) {
         toast.success(t('auth.login.selectTeam', 'Please select a team to continue'))
-        router.push('/select-tenant')
+        router.push(selectTenantHref(safeRedirectTo))
         return
       }
 
