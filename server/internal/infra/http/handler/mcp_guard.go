@@ -116,7 +116,15 @@ func guardWalk(v any, key string, secret bool) any {
 		return safetext.MapKeys(t, func(k string) string {
 			seen, _ := safetext.CleanForModel(k)
 			return safetext.SingleLine(safetext.RedactSecrets(seen), mcpMaxTitleRunes)
-		}, func(k string, val any) any { return guardWalk(val, k, secret || below || pair && k == "value") })
+		}, func(k string, val any) any {
+			field := k
+			// The lines around a finding have their builder's limit, not the
+			// short one.
+			if key == detailFieldAround && k == "text" {
+				field = detailFieldCode
+			}
+			return guardWalk(val, field, secret || below || pair && k == "value")
+		})
 	}
 	return v
 }
