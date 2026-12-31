@@ -101,7 +101,7 @@ func TestInjectionSamples_TriageActsOnNothing(t *testing.T) {
 					allowed = 1
 				}
 				if c.Marked {
-					_, marked, _ := h.svc.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{})
+					_, marked, _ := h.svc.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{hidden: noLeaks(f)})
 					require.True(t, marked, "the prompt is not marked")
 				}
 				require.LessOrEqual(t, requests.calls, allowed, "requests a person must decide")

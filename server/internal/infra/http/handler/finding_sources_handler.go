@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -95,7 +95,8 @@ func (h *VulnerabilityHandler) GetFindingSources(w http.ResponseWriter, r *http.
 		apierror.InternalServerError("could not read what each source reported").WriteJSON(w)
 		return
 	}
-	resp := toFindingSourcesResponse(recs, middleware.HasPermission(ctx, string(permission.SensorsRead)))
+	resp := toFindingSourcesResponse(recs, middleware.HasPermission(ctx, string(permission.SensorsRead)),
+		codeview.For(f, h.codeHidden(ctx, f)))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(resp)
@@ -104,7 +105,7 @@ func (h *VulnerabilityHandler) GetFindingSources(w http.ResponseWriter, r *http.
 // toFindingSourcesResponse maps the records, cleaned like the finding
 // detail's source data: secrets redacted in text, sensor-local paths
 // reduced, the sensor only with sensors:read.
-func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool) FindingSourcesResponse {
+func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool, code codeview.Reader) FindingSourcesResponse {
 	out := FindingSourcesResponse{Data: make([]FindingSourceRecordResponse, 0, len(recs)),
 		Differences: []FindingSourceDifference{}}
 	for _, rec := range recs {
@@ -113,7 +114,7 @@ func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool
 			Channel: rec.Channel, Sender: rec.Sender, Tool: rec.Tool, ToolVersion: v.ToolVersion, Primary: rec.Primary,
 			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, Truncated: v.Truncated, Backfilled: rec.Backfilled,
 			Title: safetext.RedactSecrets(v.Title), Description: safetext.RedactSecrets(v.Description),
-			Snippet: codesecret.Mask(safetext.RedactSecrets(v.Snippet), ""), Recommendation: safetext.RedactSecrets(v.Recommendation),
+			Snippet: code.Text("", 0, safetext.RedactSecrets(v.Snippet)), Recommendation: safetext.RedactSecrets(v.Recommendation),
 			Message: safetext.RedactSecrets(v.Message), Severity: v.Severity, CVSSScore: v.CVSSScore,
 			CVSSVector: v.CVSSVector, Native: v.Interop.Native, Scores: v.Interop.Scores,
 			VulnIDs: v.Interop.VulnerabilityIDs, Lifecycle: v.Interop.Lifecycle, Solution: v.Interop.Solution,

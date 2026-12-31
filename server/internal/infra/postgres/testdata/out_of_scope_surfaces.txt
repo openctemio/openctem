@@ -478,3 +478,4 @@ pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores 
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
 pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
+internal/infra/postgres/finding_secret_places.go:secretPlacesSQL	keeps them: a secret of any finding hides the code beside it, out of scope or not
