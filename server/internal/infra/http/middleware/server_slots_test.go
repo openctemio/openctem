@@ -23,7 +23,7 @@ func newSlotRig(t *testing.T) *slotRig {
 
 func slotRequest(tenant string, wait time.Duration) (*http.Request, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), TenantIDKey, tenant), wait)
-	return httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx), cancel
+	return httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil), cancel
 }
 
 // ask sends n requests of tenant that stay in the handler, and does not wait.

@@ -30,7 +30,7 @@ func newReadRig(t *testing.T, maxOpenConns int) *readRig {
 
 func readRequest(tenant string, wait time.Duration) (*http.Request, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), middleware.TenantIDKey, tenant), wait)
-	return httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx), cancel
+	return httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil), cancel
 }
 
 // ask sends n requests that stay in the handler and returns how many got in.
