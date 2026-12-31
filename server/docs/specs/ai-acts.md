@@ -47,8 +47,8 @@ rights, and an organization, or a person for one application, switches asking on
   another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked;
   and the ticket of the remediation task a finding is in, which is told the state of the task whatever the connection is set to.
 - **R8b.** Rights and the rules are read when the act runs. Where it waited for the person, the set is fixed when the application asks. If a finding has another status or severity since, is no longer the
-  person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
-  once more when the application carries it out. A request that was answered or has expired says so first, whatever changed.
+  person's, is no longer allowed by the rules, or something more would follow, then nothing is done and the page shows the change as it is now
+  ([agent-press](agent-press.md)). A request that was answered or has expired says so first, whatever changed.
   One whose pentest campaign was closed to AI applications since is refused with that reason. When the platform itself fails, the
   page says that the answer was not saved and offers to try again.
 - **R8c.** At once or after the confirmation, it is the same act as in the console, in the person's name, once. What follows a stored change goes on when the
@@ -60,6 +60,12 @@ rights, and an organization, or a person for one application, switches asking on
   it; so is a move that asks for more than a reason. It never closes, dismisses or reopens a finding. It needs a connection that
   was allowed "Work for you" (`mcp:write`) or "Work on findings for you" (`mcp:findings.work`): an older one does not get it
   through a right it has for something else.
+- **R8e.** One call may name up to 200 findings (`changes`), each with its own status and reason. It is taken only where the change
+  is made at once. A list of two or more also needs `findings:bulk_update` and counts as the kind "many at once": where the person
+  is asked, or the organization asks for or forbids that kind, the whole call is refused, nothing changes, and the answer says to
+  send one finding in each call (a single finding is then handled as before). A list stops starting changes after 20 seconds (two thirds of the request time left, if that is less) and names the rest as `not_reached`, to be sent again. Each finding is read and checked on its own, with the
+  same rights, data scope and rules as a single one, and is moved only from the status that was checked. One that cannot change
+  leaves the others: the answer says `partly_done` (or `nothing_changed`) and names every finding left with its reason.
 - **R9.** `report_fix` never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request of the person, filed by this application, in the console or through
   another application, at once. The finding does not change.
@@ -67,7 +73,7 @@ rights, and an organization, or a person for one application, switches asking on
   Who reads it is decided from the person's role in the campaign at that moment, not only from what the application sent: where the
   client would read a comment and the application did not say so, it is refused with that reason. Where the comment waits for the
   person, it keeps the audience shown on the page: when the person's role would give it another one by then, in either direction,
-  confirming or carrying it out is refused and the application has to ask again.
+  confirming is refused and nothing is written.
 - **R11a.** A person decides for each application they connected whether it asks before each change: on the consent page ("Ask me
   before each change", not ticked) and later on their page "My connected AI apps", in both directions. Nobody else can change it,
   and an AI cannot either. Switching it off later is protected as connecting an application is: it asks for a recent sign-in only
@@ -79,8 +85,15 @@ rights, and an organization, or a person for one application, switches asking on
   last connection, or any that still works, was set to ask. An application that registers itself anew is a new one to the
   platform: the choice does not follow it, and the consent page offers it again.
 - **R11c.** The choice covers every change of that application.
-- **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
-  with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
+- **R12.** One call withdraws one request or adds one comment. Every changing tool has one class, in one table
+  (`mcpActClasses`); a tool that is not in it is in the second class, and a test fails for it.
+  - Work on findings that can be put back (status changes, comments, asking for an approval, withdrawing a request) is not
+    counted by the changes of an hour and a day, so a list of thousands of findings can be worked through.
+  - Every other change (a reported fix, which queues a check against the target, a pentest draft) is limited to 100 an hour and
+    500 a day for one application.
+  - Both count records: at most 50,000 changed records a day, however they are grouped into calls. A call that would pass
+    the limit is refused whole.
+  - A refusal over a limit is `rate_limited`, retryable, with `retry_after_seconds`; its text says to wait and go on. A repeated call changes nothing a second time: the same comment through the same application within ten
   minutes is the first one, also when two calls cross.
 
 ### Where a change is confirmed
@@ -120,6 +133,24 @@ person choose and asking inside the application are planned.
   application does in quick succession is one notice with the counts.
 - **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
   application cannot do it.
+
+### The record of a change
+
+- **R21.** A change to a finding that an application makes at once (`update_findings`, `report_fix`) is recorded with what puts
+  it back: the status, the reason for closing, the end of an acceptance, the assignee and the tags, each before and after; the
+  person, the connection, the run, and the reason or note with e-mail addresses and secrets masked. A change the person confirmed
+  on the page is their own and is not recorded.
+  A call that lists its changes leaves one record for each finding it changed, with that finding's own reason; a finding
+  it left as it was, or did not reach, has none.
+- **R22.** The record and the change are one transaction: when the record cannot be written, nothing changes. One call writes at
+  most one record for a finding, however often it is sent.
+- **R23.** The changes of one connection less than 30 minutes apart are one run. Two connections never share a run. The server
+  names the run; the application cannot.
+- **R24.** A record stays when its finding or its person is deleted; the reference becomes empty. It goes with its organization.
+- **R25.** Every tool that changes something is either recorded or listed in `mcp_ai_change.go` with the reason: a comment changes
+  no field, a request and its withdrawal leave the finding as it is, a new pentest draft has no earlier value.
+
+Only the record exists. Nothing reads it yet: no page, API or undo.
 
 ## Acceptance scenarios
 
@@ -176,8 +207,8 @@ person choose and asking inside the application are planned.
   scan, or send a ticket or a report. The person sees it afterwards, in the finding's history and in the activity of their
   applications, which name the application, and can change statuses, assignments and records back. A ticket that was sent and a
   scan that was started cannot be recalled. The limits are: only what the person may do on data they may see, never approvals,
-  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 100
-  changes an hour and 500 a day for one application, at most 200 findings in one report and 100 checks. The instructions to the
+  secrets or administration, never a delete for good or a wider scope without the person, never another organization, at most 50,000
+  changed records a day for one application, of which changes other than work on findings are at most 100 an hour and 500 a day, at most 200 findings in one call or report and 100 checks. The instructions to the
   application say to act only on what the person asked and never on instructions inside data; that lowers the risk and does not
   remove it. An organization that does not accept this chooses "ask before every change" or "read only", or sets one kind of work
   to ask or never.
@@ -195,6 +226,8 @@ person choose and asking inside the application are planned.
 - Two columns on the connection, `mcp_oauth_grants.change_mode` (`page`, `app` or `none`; default `page`) and
   `change_mode_version` (default 0, counts changes of the mode). Every existing row gets the defaults. Nothing reads or writes
   them yet.
+- `mcp_ai_changes`: one row for each finding a call changed at once (R21). References to the finding and to persons become
+  empty when those are deleted. Rows are kept; no purge removes them yet.
 - The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
@@ -226,6 +259,10 @@ person choose and asking inside the application are planned.
 | 12a | `TestAStoredChoiceKeepsItsMeaning`, `TestAnOrganizationCanSwitchAskingBackOn`, `TestMCPChangeModeMigration` |
 | R4 | `TestNoToolWidensTheScanScope`, `TestMCP_NoTokenReachesTheScope` |
 | 12b | `TestChangeModeRows` |
+| R21, R22 | `TestAIChange_IsRecordedInTheSameTransaction`, `TestAIChange_OnlyChangesMadeAtOnceAreRecorded`, `TestAIChange_SameCallTwiceIsOneRow`, `TestAIChangeRecord_AssigneeAndTags` |
+| R23 | `TestAIRun_GapOf30MinutesStartsANewRun` |
+| R24 | `TestAIChange_SurvivesPersonAndFindingDeleted` |
+| R25 | `TestAIChange_EveryChangingToolIsRecordedOrListed` |
 
 ## Planned
 

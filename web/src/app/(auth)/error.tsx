@@ -6,7 +6,6 @@ import { devLog } from '@/lib/logger'
 import { isOldTabError, recoverFromError } from '@/lib/deployment-skew'
 import { reportRouteError } from '@/lib/error-reporting'
 import { useTranslation } from '@/context/i18n-provider'
-import Link from '@/components/link'
 import { Loader2 } from 'lucide-react'
 import { EntryActions, EntryCard, EntryHeader } from '@/components/entry'
 import { Button } from '@/components/ui/button'
@@ -111,8 +110,13 @@ export default function AuthError({ error, reset }: ErrorProps) {
         <Button variant="signal" onClick={oldTab ? () => window.location.reload() : reset}>
           {oldTab ? t('errors.routeError.reload', 'Reload') : t('auth.error.tryAgain', 'Try again')}
         </Button>
-        <Button variant="outline" asChild>
-          <Link href="/login">{t('auth.error.backToSignIn', 'Back to sign in')}</Link>
+        {/* A page load: a link does nothing when this is the sign-in page already. */}
+        <Button
+          variant="outline"
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+          onClick={() => window.location.assign('/login')}
+        >
+          {t('auth.error.backToSignIn', 'Back to sign in')}
         </Button>
         <ReportProblem error={error} />
       </EntryActions>

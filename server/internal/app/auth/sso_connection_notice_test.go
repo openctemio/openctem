@@ -91,3 +91,55 @@ func TestConnectionChanged_TellsEveryOwner(t *testing.T) {
 		t.Errorf("actor %+v, want a platform administrator", inApp.got[0].Message.Params["actor"])
 	}
 }
+
+type fullMail struct {
+	SSOChangeMailer
+	got map[string]ConnectionChange
+}
+
+func (m *fullMail) NotifySSOConnectionChanged(_ context.Context, email, _, _ string, c ConnectionChange) {
+	m.got[email] = c
+}
+
+// Turned off by the platform: the owners learn why, and only an owner who can
+// really get in with a password is told so.
+func TestConnectionChanged_SaysWhyAndHowToGetIn(t *testing.T) {
+	owners := []ssochange.OwnerContact{
+		{UserID: shared.NewID(), Email: "linh@example.com", CanUsePassword: true},
+		{UserID: shared.NewID(), Email: "minh@example.com"},
+	}
+	for _, tc := range []struct {
+		change ConnectionChange
+		code   string
+		says   []string
+	}{
+		{ConnectionChange{Action: ConnectionStopped, Provider: "entra_id", Name: "Corp", Reason: "directory taken over", Locked: true},
+			"sso.connection.stopped_locked", []string{"Corp", "turned off", "locked", "directory taken over", "a platform administrator"}},
+		{ConnectionChange{Action: ConnectionStopped, Provider: "saml", Reason: "short stop"},
+			"sso.connection.stopped", []string{"SAML", "turned off", "short stop"}},
+		{ConnectionChange{Action: ConnectionUnlocked, Reason: "directory is safe"},
+			"sso.connection.unlocked", []string{"unlocked", "directory is safe"}},
+		{ConnectionChange{Action: ConnectionsLocked, Reason: "directory taken over"},
+			"sso.connection.locked", []string{"locked", "directory taken over", "a platform administrator"}},
+	} {
+		inApp, mail := &capturedInApp{}, &fullMail{got: map[string]ConnectionChange{}}
+		svc := &SSOChangeService{owners: msgSSOOwners{list: owners}, inApp: inApp, mailer: mail, logger: logger.NewNop()}
+		tc.change.TenantID, tc.change.ByPlatform = shared.NewID(), true
+		svc.ConnectionChanged(context.Background(), tc.change)
+		if len(inApp.got) != 2 || len(mail.got) != 2 {
+			t.Fatalf("%s: %d notices, %d mails", tc.code, len(inApp.got), len(mail.got))
+		}
+		n := inApp.got[0]
+		if a, ok := n.Message.Params["action"].(*notificationdom.Message); !ok || a.Code != tc.code || n.Message.Validate() != nil {
+			t.Errorf("%s: message %+v", tc.code, n.Message)
+		}
+		for _, want := range tc.says {
+			if !strings.Contains(n.Body, want) {
+				t.Errorf("%s: %q does not say %q", tc.code, n.Body, want)
+			}
+		}
+		if !mail.got["linh@example.com"].CanUsePassword || mail.got["minh@example.com"].CanUsePassword {
+			t.Errorf("%s: the way in is not each owner's own: %+v", tc.code, mail.got)
+		}
+	}
+}

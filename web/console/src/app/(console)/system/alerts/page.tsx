@@ -10,6 +10,7 @@ import {
 import { AlertDestinationsList } from '@console/features/admin-console/components/alert-destinations-list'
 import { AlertWebhookForm } from '@console/features/admin-console/components/alert-webhook-form'
 import { adminHas } from '@console/features/admin-console/types'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 /** Settings > Alerts: where alerts go, whether they arrive, and the webhook. */
 export default function AlertsSettingsPage() {
@@ -29,10 +30,7 @@ export default function AlertsSettingsPage() {
       state={error ? 'error' : webhook.data && destinations.data ? 'ready' : 'loading'}
       error={error}
       onRetry={reload}
-      readOnly={
-        !canEdit &&
-        t('admin.settings.superAdminOnly', 'Only a super admin can change this setting.')
-      }
+      readOnly={!canEdit && <RoleRequiredNotice permission="platform.settings.general.write" />}
     >
       {destinations.data && (
         <AlertDestinationsList

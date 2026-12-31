@@ -22,8 +22,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/codeview"
 	"github.com/openctemio/openctem/server/pkg/aimask"
-	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -74,6 +74,9 @@ type Input struct {
 	// Evidence is what a scanner recorded, already cleaned and limited to the
 	// connection and the ceiling (aievidence). nil: none.
 	Evidence *aievidence.Evidence
+	// Hidden is where the leaked secrets of the finding's files are
+	// (codeview.Load). The zero value sends no code.
+	Hidden codeview.Hidden
 }
 
 // Excerpt is one retrieved knowledge excerpt.
@@ -378,7 +381,7 @@ func candidates(in Input, words aievidence.Words) []candidate {
 		add(aipolicy.FieldFindingFile, fmt.Sprintf("%s:%d", vulnerability.DisplayPath(f.FilePath()), f.StartLine()), true, true)
 	}
 	// Masked where it is read too, whatever wrote it.
-	add(aipolicy.FieldFindingSnippet, codesecret.Mask(f.Snippet(), f.FilePath()), true, true)
+	add(aipolicy.FieldFindingSnippet, codeview.For(f, in.Hidden).Snippet(), true, true)
 	add(aipolicy.FieldFindingMessage, words.Message, true, true)
 	add(aipolicy.FieldFindingAdvice, words.Advice, true, true)
 	if risk := f.DataExposureRisk(); risk.Stated() {

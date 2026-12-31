@@ -160,7 +160,7 @@ func (c *AssetCorrelator) CorrelateHostRecent(
 	}
 
 	// Addresses that do not identify a machine never match.
-	ips = slices.DeleteFunc(ips, func(ip string) bool { return !asset.AddressIdentifiesMachine(ip) })
+	ips = identifyingIPs(ips)
 
 	// Guard: no IPs → can't correlate
 	if len(ips) == 0 {
@@ -238,9 +238,10 @@ func (c *AssetCorrelator) CorrelateHostRecent(
 //     that name one IP differently from renaming the asset back and forth on
 //     every scan; the price is that renaming a host back to an earlier name
 //     is not followed.
-//   - A worse name (FQDN -> short name, hostname -> IP) never wins.
+//   - A worse name (FQDN -> short name, hostname -> IP) never wins, nor does
+//     one many machines share (asset.IsGenericHostName).
 func shouldAdoptName(existing *asset.Asset, incomingName string, unambiguous bool) bool {
-	if incomingName == "" || incomingName == existing.Name() {
+	if incomingName == "" || incomingName == existing.Name() || asset.IsGenericHostName(incomingName) {
 		return false
 	}
 	incoming, current := nameQuality(incomingName), nameQuality(existing.Name())
@@ -312,7 +313,7 @@ func nameQuality(name string) int {
 		return 0
 	}
 	// IP address — least preferred (can change via DHCP)
-	if looksLikeIP(name) {
+	if looksLikeIP(name) || asset.IsGenericHostName(name) {
 		return 10
 	}
 	// Short hostname without domain (e.g., "server01")
@@ -427,6 +428,11 @@ func ExtractAllIPs(properties map[string]any, assetName string) []string {
 		ipSet[ip] = true
 	}
 	return mapKeys(ipSet)
+}
+
+// identifyingIPs keeps the addresses that identify a machine.
+func identifyingIPs(ips []string) []string {
+	return slices.DeleteFunc(ips, func(ip string) bool { return !asset.AddressIdentifiesMachine(ip) })
 }
 
 func mapKeys(m map[string]bool) []string {

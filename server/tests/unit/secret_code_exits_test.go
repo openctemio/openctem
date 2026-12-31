@@ -26,6 +26,8 @@ var findingCodeReaders = map[string]string{
 	"internal/infra/postgres/finding_repository.go":        "storage",
 	"internal/app/ingest/processor_findings.go":            "storage, hidden before",
 	"pkg/domain/vulnerability/finding_source_record.go":    "storage, hidden before",
+	"internal/app/codeview/codeview.go":                    "the one way code goes out, internal/app/codeview tests",
+	"internal/app/codeview/credential.go":                  "asks whether the value was taken out",
 	"internal/app/aibundle/bundle.go":                      "TestBuild_SecretFindingNeverSendsSnippet",
 	"internal/app/aitriage/service.go":                     "TestTriagePrompt_NoSnippetForASecretFinding",
 	"internal/app/aisecond/second.go":                      "second_test.go",

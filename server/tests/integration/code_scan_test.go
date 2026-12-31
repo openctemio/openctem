@@ -2,12 +2,17 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	codescanapp "github.com/openctemio/openctem/server/internal/app/codescan"
+	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/codescan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -79,19 +84,20 @@ func TestCodeScanSettingsAndRebaseline(t *testing.T) {
 
 	// Re-baseline: main is recorded, main and develop are queued, the
 	// feature branch is not.
-	n, st, err := svc.Rebaseline(ctx, tenant, repoID, actor)
+	n, _, err := svc.Rebaseline(ctx, tenant, repoID, actor)
 	if err != nil || n != 2 {
 		t.Fatalf("rebaseline: %d %v", n, err)
 	}
 	states := map[string]string{}
-	for _, b := range st.Branches {
+	stored, err := postgres.NewCodeScanRepository(db).Branches(ctx, tenant, []shared.ID{repoID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range stored[repoID] {
 		states[b.Name] = b.BaselineState
 	}
 	if states["main"] != codescan.BaselineQueued || states["develop"] != codescan.BaselineQueued || states["feature/x"] != codescan.BaselineNone {
 		t.Fatalf("branch states: %v", states)
-	}
-	if sum := st.Summary(); sum[codescan.BaselineQueued] != 2 {
-		t.Fatalf("summary: %v", sum)
 	}
 	if n, _, _ := svc.Rebaseline(ctx, tenant, repoID, actor); n != 0 {
 		t.Fatal("queued branches were queued again")
@@ -207,5 +213,87 @@ func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
 	protect("{default}")
 	if n, _, err := svc.Rebaseline(ctx, tenant, unknown, actor); err != nil || n != 1 {
 		t.Errorf("after the default branch was set: %d %v", n, err)
+	}
+}
+
+// Nothing runs a full scan that is started from here: the request is refused
+// with what to do and writes nothing, and a mark an earlier version left
+// reads as before that request.
+func TestFullScanRequestNotAvailable(t *testing.T) {
+	sqldb := setupTestDB(t)
+	t.Cleanup(func() { _ = sqldb.Close() })
+	ctx, log := context.Background(), logger.NewNop()
+	db := &postgres.DB{DB: sqldb}
+	h := handler.NewCIAdminHandler(nil, nil, log)
+	h.SetCodeScanService(codescanapp.NewService(postgres.NewCodeScanRepository(db), auditapp.NewAuditService(postgres.NewAuditRepository(db), log), log))
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sqldb.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant, other, repo := shared.NewID(), shared.NewID(), shared.NewID()
+	for _, id := range []shared.ID{tenant, other} {
+		exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, id.String(), "csn-"+id.String())
+		t.Cleanup(func() {
+			_, _ = sqldb.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, id.String())
+		})
+	}
+	exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'acme/api', 'repository')`, repo.String(), tenant.String())
+	exec(`INSERT INTO asset_repositories (asset_id, default_branch, clone_url) VALUES ($1, 'main', 'https://example.com/acme/api.git')`, repo.String())
+	exec(`INSERT INTO repository_branches (repository_id, name, is_default, default_source, baseline_state, baseline_at, last_full_scan_at, last_full_scan_trigger)
+		VALUES ($1, 'develop', false, NULL, 'queued', NULL, NULL, 'manual'),
+		       ($1, 'release/1', true, 'admin', 'queued', NOW() - interval '2 days', NOW() - interval '2 days', 'schedule')`, repo.String())
+	exec(`INSERT INTO code_scan_settings (id, tenant_id, protected_branches, capabilities, schedule, routing, enabled)
+		VALUES (gen_random_uuid(), $1, '{"{default}",develop}', '{sast}', 'weekly', 'auto', true)`, tenant.String())
+
+	call := func(as shared.ID, route http.HandlerFunc) (int, string) {
+		t.Helper()
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+		r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, as.String()))
+		r.SetPathValue("id", repo.String())
+		w := httptest.NewRecorder()
+		route(w, r)
+		return w.Code, w.Body.String()
+	}
+	stored := func() (out string) {
+		t.Helper()
+		if err := sqldb.QueryRowContext(ctx, `SELECT string_agg(name || ' ' || baseline_state || ' ' || updated_at, ',' ORDER BY name)
+			|| ' audits ' || (SELECT count(*) FROM audit_logs WHERE tenant_id = $2) FROM repository_branches WHERE repository_id = $1`,
+			repo.String(), tenant.String()).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	before := stored()
+	code, body := call(tenant, h.RebaselineCodeScanRepository)
+	if code != http.StatusConflict || !strings.Contains(body, `"CODE_SCAN_START_NOT_AVAILABLE"`) ||
+		!strings.Contains(body, "Starting a full scan from here is not available yet. Run a pipeline on the default branch instead.") {
+		t.Errorf("request: %d %s", code, body)
+	}
+	if after := stored(); after != before {
+		t.Errorf("a refused request wrote something:\n%s\n%s", before, after)
+	}
+	if code, body := call(other, h.RebaselineCodeScanRepository); code != http.StatusNotFound {
+		t.Errorf("another organization: %d %s", code, body)
+	}
+
+	code, body = call(tenant, h.GetCodeScanRepository)
+	var got handler.CodeScanRepositoryResponse
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK || len(got.Branches) != 2 {
+		t.Fatalf("status: %d %s %v", code, body, err)
+	}
+	for _, b := range got.Branches {
+		want, trigger := codescan.BaselineNone, ""
+		if b.Name == "release/1" {
+			want, trigger = codescan.BaselineDone, "schedule"
+		}
+		if b.BaselineState != want || b.LastFullScanTrigger != trigger {
+			t.Errorf("%s: %s %q, want %s %q", b.Name, b.BaselineState, b.LastFullScanTrigger, want, trigger)
+		}
+	}
+	if got.Baseline[codescan.BaselineQueued] != 0 || got.Baseline[codescan.BaselineNone] != 1 || got.Baseline[codescan.BaselineDone] != 1 {
+		t.Errorf("summary: %v", got.Baseline)
 	}
 }

@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/codeview"
+	"github.com/openctemio/openctem/server/internal/app/codeview/codeviewtest"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -32,7 +35,7 @@ func readFrom(t *testing.T, f *vulnerability.Finding, src Source, parts ...Part)
 	if len(parts) == 0 {
 		parts = []Part{PartLocation, PartEvidence}
 	}
-	all, err := NewService(&store{rec: evidencedom.ForAI{}}, said{}, said{}).Read(context.Background(),
+	all, err := seeing(&store{rec: evidencedom.ForAI{}}, said{}, said{}).Read(context.Background(),
 		[]*vulnerability.Finding{f}, parts, connection, Sources{f.AssetID(): src})
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +61,39 @@ func TestDetails_CodeCarriesTheLinesAround(t *testing.T) {
 	d = readFrom(t, f, fromRepository)
 	if d.Evidence.Around != nil || d.CodeAccess().Recorded != RecordedLine {
 		t.Errorf("lines that do not hold the reported one went out: %+v", d.Evidence.Around)
+	}
+}
+
+// The lines around go out through codeview: none unchecked, and none of a file
+// a leaked secret was reported in.
+func TestDetails_AroundGoesThroughCodeview(t *testing.T) {
+	f := codeFinding(t)
+	sources := Sources{f.AssetID(): fromRepository}
+	read := func(s *Service) Details {
+		t.Helper()
+		all, err := s.Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartEvidence}, connection, sources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all[f.ID()]
+	}
+	d := read(NewService(&store{}, said{}, said{}))
+	a := d.CodeAccess()
+	if d.Evidence != nil || !slices.Contains(d.LeftOut, LeftOut{Part: "around", Reason: ReasonNotChecked}) ||
+		a.Recorded != RecordedNone || a.WhyNone != "" || !strings.Contains(a.Say, sayLeftOut) {
+		t.Errorf("unchecked: %+v, %+v, %+v", d.Evidence, d.LeftOut, a)
+	}
+
+	s := NewService(&store{}, said{}, said{})
+	s.SetSecretPlaces(codeviewtest.Places{List: []codeview.Place{
+		{FindingID: shared.NewID(), AssetID: f.AssetID(), Path: f.FilePath(), Start: 13, End: 13},
+	}})
+	d = read(s)
+	if d.Evidence == nil || d.Evidence.Around == nil {
+		t.Fatalf("%+v %+v", d.Evidence, d.LeftOut)
+	}
+	if text := d.Evidence.Around.Text + d.Evidence.Code; strings.Contains(text, "request.args") || strings.Contains(text, "db.execute") {
+		t.Errorf("lines of a file with a leaked secret: %q", text)
 	}
 }
 
@@ -226,7 +262,7 @@ func TestDetails_CodeAccessSaysWhyThereAreNoLines(t *testing.T) {
 	}
 	// The asset could not be read: nothing is said about where it was scanned.
 	f := bare("")
-	all, err := NewService(&store{}, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartEvidence}, connection, nil)
+	all, err := seeing(&store{}, said{}, said{}).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartEvidence}, connection, nil)
 	if err != nil || all[f.ID()].CodeAccess().WhyNone != WhyNotSent {
 		t.Errorf("%v, %+v", err, all[f.ID()].CodeAccess())
 	}
