@@ -8,7 +8,9 @@ import (
 
 // Repository defines the interface for session persistence.
 type Repository interface {
-	// Create creates a new session.
+	// Create creates a new session. One that continues another (Continues) ends
+	// that one with its refresh tokens in the same step, or is refused with
+	// ErrSessionRevoked when it is over already.
 	Create(ctx context.Context, session *Session) error
 
 	// GetByID retrieves a session by its ID.

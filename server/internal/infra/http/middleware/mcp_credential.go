@@ -10,7 +10,6 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
-	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -135,19 +134,7 @@ func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTok
 				writeRateLimited(w, d, "Rate limit exceeded: all of your connected applications share one hourly budget")
 				return
 			}
-			perms := p.Permissions
-			if perms == nil {
-				perms = []string{}
-			}
-			ctx := r.Context()
-			ctx = context.WithValue(ctx, TenantIDKey, p.TenantID)
-			ctx = context.WithValue(ctx, UserIDKey, p.UserID)
-			ctx = context.WithValue(ctx, PermissionsKey, perms)
-			ctx = context.WithValue(ctx, IsAdminKey, false)
-			ctx = context.WithValue(ctx, AuthProviderKey, AuthProviderMCPOAuth)
-			ctx = scangov.WithOrigin(ctx, scangov.OriginMCP)
-			ctx = context.WithValue(ctx, MCPPrincipalKey, p)
-			ctx = withConnectionLabel(ctx, p)
+			ctx := withMCPPrincipal(r.Context(), p)
 			notePrincipal(ctx)
 			if ctxLogger := logger.FromContext(ctx); ctxLogger != nil {
 				ctx = logger.ToContext(ctx, ctxLogger.WithContext(ctx))
